@@ -153,13 +153,13 @@ func reachesOf(t Target, proj *specs.Project, r specs.Resource) ([]invoke.Grant,
 				Label:    reach.Label,
 				Handle:   specs.Handle(t.Project, t.Environment, id),
 				Ops:      reach.Ops,
-				Settings: merged(settingsFor(reach.Kind, reach, target), instanceSettings(target)),
+				Settings: merged(settingsFor(reach.Kind, reach, target), instanceSettings(proj, target, id)),
 				Refused:  unservable(reach, target),
 			}
 
 			// A locally served model is a workload, located here where the project is open.
 			if reach.Kind == modelKind {
-				grant.Settings = merged(grant.Settings, localModelScope(proj, target, id))
+				grant.Settings = merged(grant.Settings, localModelScope(proj, target))
 			}
 
 			// Starting a workflow is sending to its first step's queue, recorded by the lowering
@@ -295,13 +295,13 @@ const (
 )
 
 // servedBy fills in where a `dial` on a channel lands, resolving the serving name
-// here so no backing needs manifests on the request path. The scope is the chain
-// specs.ScopeOf produces. A name resolving to nothing refuses only this grant (Ref()
+// here so no backing needs manifests on the request path. The path is resolved from
+// the channel's own scope. A name resolving to nothing refuses only this grant (Ref()
 // catches it at compile for tcc output).
 func servedBy(proj *specs.Project, t Target, channel specs.Resource, id string, grant *invoke.Grant) {
 	declared := specs.ReadChannel(channel)
-	kind, name := declared.Serve.Kind, declared.Serve.Name
-	if kind == "" || name == "" {
+	kind, path := declared.Serve.Kind, declared.Serve.Name
+	if kind == "" || path == "" {
 		grant.Refused = fmt.Sprintf("channel %q names nothing that serves it, so a dial has nowhere to land", grant.Label)
 		return
 	}
@@ -314,7 +314,7 @@ func servedBy(proj *specs.Project, t Target, channel specs.Resource, id string, 
 		return
 	}
 
-	at := specs.ScopeOf(scope, declared.Serve.Namespace)
+	at, name := specs.RefPath(scope, path)
 	server, _, err := proj.Resource(at, kind, name)
 	if err != nil {
 		grant.Refused = fmt.Sprintf("channel %q is served by %s/%s, which is not in this project: %s", grant.Label, kind, name, err)
@@ -343,21 +343,19 @@ func servedBy(proj *specs.Project, t Target, channel specs.Resource, id string, 
 	grant.Settings = merged(grant.Settings, map[string]string{
 		settingProtocol:     declared.Protocol,
 		settingServeKind:    kind,
-		settingServeName:    name,
-		settingServeScope:   "/" + strings.Join(at, "/"),
+		settingServeName:    specs.PathOf(at, name),
 		settingServePort:    declared.Serve.Port,
 		settingServeRuntime: runtime,
 	})
 }
 
-// What a channel's own block becomes. The namespace travels RESOLVED, as the
-// chain the server was found in, under the attribute's own key.
+// What a channel's own block becomes. The path to its server travels RESOLVED, from
+// the root, under the attribute's own key.
 const (
-	settingProtocol   = specs.ChannelKeyProtocol
-	settingServeKind  = specs.ChannelServeKeyKind
-	settingServeName  = specs.ChannelServeKeyName
-	settingServeScope = specs.ChannelServeKeyNamespace
-	settingServePort  = specs.ChannelServeKeyPort
+	settingProtocol  = specs.ChannelKeyProtocol
+	settingServeKind = specs.ChannelServeKeyKind
+	settingServeName = specs.ChannelServeKeyName
+	settingServePort = specs.ChannelServeKeyPort
 
 	settingServeRuntime = invoke.SettingServeRuntime
 )
@@ -366,30 +364,22 @@ const (
 // a tool up by label and needs the address. Not refused when unlocatable:
 // proj.Reached already resolved the grant.
 func invokedAt(proj *specs.Project, target specs.Resource, id string, grant *invoke.Grant) {
-	_, scope, _, ok := proj.Locate(id)
+	_, scope, name, ok := proj.Locate(id)
 	if !ok {
 		return
 	}
-
-	grant.Settings = merged(grant.Settings, map[string]string{
-		settingInvokeName:  specs.ReadFunction(target).Name,
-		settingInvokeScope: "/" + strings.Join(scope, "/"),
-	})
+	grant.Settings = merged(grant.Settings, map[string]string{settingInvoked: specs.PathOf(scope, name)})
 }
 
-// Where an `invoke` grant's target actually lives.
-const (
-	settingInvokeName  = "invoke/name"
-	settingInvokeScope = "invoke/namespace"
-)
+// Where an `invoke` grant's target actually lives, from the root.
+const settingInvoked = "invoke/path"
 
 // guardedBy fills in who decides what this caller may do to the target, resolved
 // here as servedBy does. The scope is the target's, not the caller's. A guard
 // resolving to nothing is refused, so an unrunnable guard never reads as unguarded.
 func guardedBy(proj *specs.Project, t Target, target specs.Resource, id string, grant *invoke.Grant) {
-	guardian := specs.ReadAuthorizer(target)
-	name := guardian.Name
-	if name == "" {
+	path := specs.ReadAuthorizerBlock(target).Authorizer
+	if path == "" {
 		return
 	}
 	if grant.Refused != "" {
@@ -401,15 +391,15 @@ func guardedBy(proj *specs.Project, t Target, target specs.Resource, id string, 
 	_, scope, _, ok := proj.Locate(id)
 	if !ok {
 		grant.Refused = fmt.Sprintf("%s %q is guarded by %q and could not be located in this project",
-			grant.Kind, grant.Label, name)
+			grant.Kind, grant.Label, path)
 		return
 	}
 
-	at := specs.ScopeOf(scope, guardian.Namespace)
+	at, name := specs.RefPath(scope, path)
 	guard, _, err := proj.Resource(at, specs.KindFunction, name)
 	if err != nil {
 		grant.Refused = fmt.Sprintf("%s %q is guarded by the function %q, which is not in this project: %s",
-			grant.Kind, grant.Label, name, err)
+			grant.Kind, grant.Label, path, err)
 		return
 	}
 
@@ -417,22 +407,16 @@ func guardedBy(proj *specs.Project, t Target, target specs.Resource, id string, 
 	// request.
 	if world := specs.ReadFunction(guard).Implements; world != wasm.WorldAuthorizer {
 		grant.Refused = fmt.Sprintf("%s %q is guarded by %q, which implements %q rather than an authorizer",
-			grant.Kind, grant.Label, name, world)
+			grant.Kind, grant.Label, path, world)
 		return
 	}
 
-	grant.Settings = merged(grant.Settings, map[string]string{
-		settingAuthorizer:      name,
-		settingAuthorizerScope: "/" + strings.Join(at, "/"),
-	})
+	grant.Settings = merged(grant.Settings, map[string]string{settingAuthorizer: specs.PathOf(at, name)})
 }
 
-// What a resource's own `authorizer:` block becomes, under the keys
-// pkg/invoke/wasm reads it by. The namespace travels RESOLVED.
-const (
-	settingAuthorizer      = specs.AuthorizerKeyName
-	settingAuthorizerScope = specs.AuthorizerKeyNamespace
-)
+// What a resource's own `authorizer:` becomes, under the key pkg/invoke/wasm reads it
+// by: the path RESOLVED, from the root.
+const settingAuthorizer = specs.AuthorizerBlockKeyAuthorizer
 
 // settingsFor is what the TARGET (and, for a mount, the entry) declared, in the
 // vocabulary's own attribute paths.
@@ -461,32 +445,26 @@ func settingsFor(kind string, reach specs.Reach, target specs.Resource) map[stri
 	return nil
 }
 
-// localModelScope is the namespace chain holding the workload serving a local model:
-// the model's scope and then the declared namespace.
-func localModelScope(proj *specs.Project, target specs.Resource, id string) map[string]string {
+// localModelScope is the workload serving a local model. The compiler resolved it to
+// an id; the backing finds a workload by its path, so the id travels as one.
+func localModelScope(proj *specs.Project, target specs.Resource) map[string]string {
 	inference := specs.ReadModel(target).Inference
 	if inference.Kind != specs.ModelInferenceKindLocal {
 		return nil
 	}
-
-	_, scope, _, ok := proj.Locate(id)
+	_, scope, name, ok := proj.Locate(inference.LocalName)
 	if !ok {
 		return nil
 	}
-
-	resolved := specs.ScopeOf(scope, inference.LocalNamespace)
-	if len(resolved) == 0 {
-		// The project root. An empty value is still a value — the backing has
-		// to tell "the root" from "nobody worked it out".
-		return map[string]string{settingLocalScope: ""}
-	}
-	return map[string]string{settingLocalScope: strings.Join(resolved, "/")}
+	return map[string]string{settingLocalName: specs.PathOf(scope, name)}
 }
 
-// settingLocalScope is where that chain travels. It is not one of the
-// vocabulary's own attribute paths because it is not an attribute: it is what
-// `inference/local/namespace` RESOLVED to.
-const settingLocalScope = "inference/local/scope"
+// rooted is a path written on the resource id, resolved from that resource's scope
+// to the root, the one spelling a setting carries a reference in.
+func rooted(proj *specs.Project, id, path string) string {
+	_, scope, _, _ := proj.Locate(id)
+	return specs.PathOf(specs.RefPath(scope, path))
+}
 
 // modelSettings carries where inference happens and how it is called. The credential
 // stays a reference, resolved by the vault at the call. Parameters travel because
@@ -506,10 +484,7 @@ func modelSettings(target specs.Resource) map[string]string {
 	// The branch first, then its fields, so a backing need not infer the shape.
 	put(specs.ModelInferenceKeyKind, model.Inference.Kind)
 	put(specs.ModelInferenceKeyRemoteEndpoint, model.Inference.RemoteEndpoint)
-	put(specs.ModelInferenceKeyRemoteCredentialsName, model.Inference.RemoteCredentialsName)
-	put(specs.ModelInferenceKeyRemoteCredentialsNamespace, model.Inference.RemoteCredentialsNamespace)
-	put(specs.ModelInferenceKeyLocalName, model.Inference.LocalName)
-	put(specs.ModelInferenceKeyLocalNamespace, model.Inference.LocalNamespace)
+	put(specs.ModelInferenceKeyRemoteCredentials, model.Inference.RemoteCredentials)
 	put(specs.ModelInferenceKeyLocalPort, model.Inference.LocalPort)
 
 	parameters := model.Parameters
@@ -582,8 +557,8 @@ func syncSettings(reach specs.Reach, target specs.Resource) map[string]string {
 	if f := queue.RetryFactor; f != nil {
 		out[specs.SyncQueueKeyRetryFactor] = strconv.FormatFloat(*f, 'g', -1, 64)
 	}
-	if name := queue.DeadLetterName; name != "" {
-		out[specs.SyncQueueKeyDeadLetterName] = name
+	if id := queue.DeadLetter; id != "" {
+		out[specs.SyncQueueKeyDeadLetter] = id
 	}
 
 	// WHERE AN ITEM IS POSTED comes from the ENTRY, because it is per use: one
@@ -655,8 +630,7 @@ func databaseSettings(target specs.Resource) map[string]string {
 		put(specs.DatabaseSqlKeyTls, sql.Tls)
 		put(specs.DatabaseSqlKeyConsensus, sql.Consensus)
 		number(specs.DatabaseSqlKeySize, sql.Size)
-		put(specs.DatabaseSqlKeyCredentialsName, sql.CredentialsName)
-		put(specs.DatabaseSqlKeyCredentialsNamespace, sql.CredentialsNamespace)
+		put(specs.DatabaseSqlKeyCredentials, sql.Credentials)
 	case specs.DatabaseTypeDocument:
 		document := database.Document
 		put(specs.DatabaseDocumentKeyEngine, document.Engine)
@@ -665,8 +639,7 @@ func databaseSettings(target specs.Resource) map[string]string {
 		put(specs.DatabaseDocumentKeyTls, document.Tls)
 		put(specs.DatabaseDocumentKeyConsensus, document.Consensus)
 		number(specs.DatabaseDocumentKeySize, document.Size)
-		put(specs.DatabaseDocumentKeyCredentialsName, document.CredentialsName)
-		put(specs.DatabaseDocumentKeyCredentialsNamespace, document.CredentialsNamespace)
+		put(specs.DatabaseDocumentKeyCredentials, document.Credentials)
 	case specs.DatabaseTypeKv:
 		kv := database.Kv
 		put(specs.DatabaseKvKeyEngine, kv.Engine)
@@ -725,18 +698,15 @@ func unservable(reach specs.Reach, target specs.Resource) string {
 
 // instanceSettings carries the cross-kind `instances:` block. The admission switch is
 // a Captures() attribute, so its presence is the declaration.
-func instanceSettings(target specs.Resource) map[string]string {
+func instanceSettings(proj *specs.Project, target specs.Resource, id string) map[string]string {
 	instances := specs.ReadInstances(target)
 	if instances.Admission == "" {
 		return nil
 	}
 
 	out := map[string]string{settingAdmission: instances.Admission}
-	if name := instances.ValidatorName; name != "" {
-		out[settingValidator] = name
-	}
-	if namespace := instances.ValidatorNamespace; namespace != "" {
-		out[settingValidated] = namespace
+	if path := instances.Validator; path != "" {
+		out[settingValidator] = rooted(proj, id, path)
 	}
 	// A limit of zero is an answer, not an absence.
 	if limit := instances.Limit; limit != nil {
@@ -799,10 +769,10 @@ func unservableKind(reach specs.Reach, target specs.Resource) string {
 
 	// Nothing encrypts cache entries with the named key, so every peer would hold
 	// plaintext.
-	if key := specs.ReadCache(target).Encryption; key.KeyName != "" {
-		return fmt.Sprintf("%s %q is encrypted with the secret %s%s, and a cache here stores its entries as written — "+
+	if key := specs.ReadCache(target).Encryption.Key; key != "" {
+		return fmt.Sprintf("%s %q is encrypted with the secret %s, and a cache here stores its entries as written — "+
 			"every peer holding a copy would hold them in the clear",
-			reach.Kind, reach.Label, key.KeyName, inNamespace(key.KeyNamespace))
+			reach.Kind, reach.Label, key)
 	}
 	return ""
 }
@@ -850,8 +820,10 @@ const (
 	// The `instances:` block, under the keys pkg/invoke/wasm reads it by.
 	settingAdmission = specs.InstancesKeyAdmission
 	settingLimit     = specs.InstancesKeyLimit
-	settingValidator = specs.InstancesKeyValidatorName
-	settingValidated = specs.InstancesKeyValidatorNamespace
+	settingValidator = specs.InstancesKeyValidator
+
+	// The workload serving a local model, carried resolved.
+	settingLocalName = specs.ModelInferenceKeyLocalName
 
 	// What a storage declared: which data model, how big, whether old versions
 	// are kept, and how long any version lives.
@@ -898,7 +870,6 @@ func settingsOf(w specs.WorkloadBlock) map[string]string {
 
 	put(specs.WorkloadBlockKeyServeKind, w.ServeKind)
 	put(specs.WorkloadBlockKeyServeName, w.ServeName)
-	put(specs.WorkloadBlockKeyServeNamespace, w.ServeNamespace)
 	put(specs.WorkloadBlockKeyServePort, w.ServePort)
 
 	put(specs.WorkloadBlockKeyExecutionCall, w.ExecutionCall)
@@ -923,7 +894,7 @@ type ranPackage struct {
 // packageOf reads the package a workload names. The reference compiled to the
 // package's id, so it is found by id rather than by a name looked up again.
 func packageOf(t Target, proj *specs.Project, w specs.WorkloadBlock) (ranPackage, error) {
-	id := w.PackageName
+	id := w.Package
 	if id == "" {
 		return ranPackage{}, fmt.Errorf("%w: %s/%s names no package", ErrNoRuntime, t.Kind, t.Name)
 	}
@@ -1001,11 +972,11 @@ func (s *Service) Resolve(ctx context.Context, t Target) (invoke.Spec, error) {
 		return s.resolved(ctx, t, held)
 	}
 
-	resource, resourceID, home, err := proj.Found(t.Scope, t.Kind, t.Name)
+	resource, resourceID, err := proj.Resource(t.Scope, t.Kind, t.Name)
 	if err != nil {
 		return invoke.Spec{}, err
 	}
-	held, err := specOf(t, home, pointer, proj, resource, resourceID)
+	held, err := specOf(t, t.Scope, pointer, proj, resource, resourceID)
 	if err != nil {
 		return invoke.Spec{}, err
 	}

@@ -1,13 +1,11 @@
 id: ee3f7129-6665-835c-8e16-0935b1d12fd4
 description: a container queue consumer built from this repository - ready when the pool says so; nothing restarts it, so it declares no liveness
-package:
-    name: worker-pool-code
+package: worker-pool-code
 ports:
     work:
         number: 8080
 readiness:
-    function:
-        name: pool-ready
+    function: pool-ready
 execution:
     memory: 256MB
 scale:

@@ -1,7 +1,6 @@
 id: e26fcd3c-f6ad-8a35-9881-f5bc5833207e
 description: the wasm tier - a component this platform builds, so it has an entrypoint to call
-package:
-    name: reindex-code
+package: reindex-code
 execution:
     call: reindex
     timeout: 5m

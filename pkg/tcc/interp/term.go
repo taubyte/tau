@@ -32,6 +32,10 @@ const (
 	OfScope
 	// OfJoin is several terms, in order, one after the other.
 	OfJoin
+	// OfRooted is a path written where the source lives, made absolute from the root.
+	OfRooted
+	// OfBase is the name a path ends in.
+	OfBase
 )
 
 func (o Origin) String() string {
@@ -48,6 +52,10 @@ func (o Origin) String() string {
 		return "where what is produced was put"
 	case OfJoin:
 		return "a join"
+	case OfRooted:
+		return "a path written where the source lives"
+	case OfBase:
+		return "the name a path ends in"
 	}
 	return "unknown"
 }
@@ -92,6 +100,14 @@ func Next[T string | engine.AKey](field T) Term {
 // Scope is where this lowering put what it produced, absolute from the root;
 // empty for a vocabulary with no Lowerable, which drops any write using it.
 func Scope() Term { return Term{origin: OfScope} }
+
+// Rooted is the path t fills, written where the source lives, made absolute from the
+// root (engine.RefPath read from the source's own scope). What a lowering produces lives
+// elsewhere, so a reference its author wrote travels into it this way.
+func Rooted(t Term) Term { return Term{origin: OfRooted, parts: []Term{t}} }
+
+// Base is the name the path t fills ends in, which is what it is filed under.
+func Base(t Term) Term { return Term{origin: OfBase, parts: []Term{t}} }
 
 // segments is an attribute's key as levels of the object, from either spelling.
 func segments[T string | engine.AKey](field T) []string {
@@ -243,6 +259,10 @@ func (t Term) String() string {
 		return t.text
 	case OfScope:
 		return "{scope}"
+	case OfRooted:
+		return "{rooted " + t.parts[0].String() + "}"
+	case OfBase:
+		return "{base " + t.parts[0].String() + "}"
 	case OfJoin:
 		var b strings.Builder
 		for _, p := range t.parts {
@@ -258,10 +278,12 @@ func (t Term) String() string {
 type env struct {
 	res, each, next map[string]any
 	scope           string
+	// home is the scope the resource being lowered lives in.
+	home string
 
-	// names is every resource's name by id, so a reference read out of the compiled
-	// object, which holds the id, is written back as an author names it.
-	names map[string]string
+	// paths is every resource's path from the root by id, so a reference read out of
+	// the compiled object, which holds the id, is written back as an author names it.
+	paths map[string]string
 }
 
 // value is this term's value with its type intact, which only a term reading one
@@ -273,6 +295,26 @@ func (t Term) value(e env) (any, bool) {
 		return t.text, true
 	case OfScope:
 		return e.scope, e.scope != ""
+	case OfRooted:
+		written, ok := t.parts[0].fill(e)
+		if !ok {
+			return nil, false
+		}
+		if at, known := e.paths[written]; known {
+			return "/" + at, true
+		}
+		scope, name := engine.RefPath(e.home, written)
+		return "/" + strings.TrimPrefix(scope+"/"+name, "/"), true
+	case OfBase:
+		written, ok := t.parts[0].fill(e)
+		if !ok {
+			return nil, false
+		}
+		if at, known := e.paths[written]; known {
+			written = at
+		}
+		_, name := engine.RefPath("", written)
+		return name, name != ""
 	case OfJoin:
 		return t.fill(e)
 	case OfElement:

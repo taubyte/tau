@@ -35,8 +35,7 @@ var (
 const (
 	settingAdmission = specs.InstancesKeyAdmission
 	settingLimit     = specs.InstancesKeyLimit
-	settingValidator = specs.InstancesKeyValidatorName
-	settingValidated = specs.InstancesKeyValidatorNamespace
+	settingValidator = specs.InstancesKeyValidator
 )
 
 // reason is why an open did not happen, in the three shapes every interface

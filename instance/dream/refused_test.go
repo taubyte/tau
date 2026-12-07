@@ -104,6 +104,15 @@ func TestAFunctionWithoutATierItRunsOnIsRefused(t *testing.T) {
 	})
 }
 
+// A path names one place, read from where it is written: a bare name never walks out to
+// a parent, and a path into a namespace the project lacks names nothing.
+func TestAReferenceThatNamesNothingIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/reference/outward", "68bb3694-bcc8-4abd-89ef-bb0c3bb7fe0d", `no package named "hello-code" in /eu`},
+		{"refused/reference/nowhere", "a5e9d83f-0668-4b14-bf90-19df7078908a", `no package named "hello-code" in /eu`},
+	})
+}
+
 // A warp package says what it is written in and which module runs first; a directory
 // of modules says neither.
 func TestAWarpPackageThatDoesNotSayHowItRunsIsRefused(t *testing.T) {
@@ -120,7 +129,7 @@ func TestAStreamDeclaredWronglyIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
 		{"refused/stream/local", "1d1a76f3-d18f-86e3-96cf-feb444370e00", "unknown key 'local'"},
 		{"refused/stream/sasl", "80a83bdb-9863-8023-83a2-63c18ec5d586", `invalid value "gssapi"; valid values here: scram-sha-512, scram-sha-256, plain`},
-		{"refused/stream/nocredentials", "6971bd7f-d4ac-84f7-8f71-039a29c71bb1", "required attribute 'kafka/credentials/name'"},
+		{"refused/stream/nocredentials", "6971bd7f-d4ac-84f7-8f71-039a29c71bb1", "required attribute 'kafka/credentials'"},
 	})
 }
 
@@ -217,7 +226,7 @@ func TestAPortItsServiceDoesNotDeclareIsRefused(t *testing.T) {
 
 func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/certificate/proxy", "96acd1d8-c6f3-427e-82e9-7b9e245ac518", "required attribute 'tls/default/name'"},
+		{"refused/certificate/proxy", "96acd1d8-c6f3-427e-82e9-7b9e245ac518", "required attribute 'tls/default'"},
 	})
 
 	type testCase struct{ project, says string }
@@ -236,7 +245,7 @@ func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
 
 func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/zone/updaterless", "a30778ed-232e-4395-aa30-b4b3822ddcc1", "required attribute 'updater/name'"},
+		{"refused/zone/updaterless", "a30778ed-232e-4395-aa30-b4b3822ddcc1", "required attribute 'updater'"},
 		{"refused/zone/twotargets", "d970a4ff-4820-4049-aa4d-9387e377099f", "gateway and proxy each match, and only one may be set"},
 	})
 

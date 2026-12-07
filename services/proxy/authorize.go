@@ -20,22 +20,23 @@ var ErrRefusedByAuthorizer = errors.New("proxy: the authorizer refused the conne
 // authorizer when it names one.
 func (s *Service) authorized(ctx context.Context, r specs.Resource, b Bind, scope []string, conn *invoke.Connection) error {
 	guard := specs.ReadProxy(r).Authorizer
-	if guard.Name == "" {
+	if guard == "" {
 		return nil
 	}
 
+	at, name := specs.RefPath(scope, guard)
 	out, err := s.reach.workers.Authorize(ctx, specs.Address{
 		Project:     b.Project,
 		Environment: b.Environment,
-		Scope:       specs.ScopeOf(scope, guard.Namespace),
+		Scope:       at,
 		Kind:        specs.KindFunction,
-		Name:        guard.Name,
+		Name:        name,
 	}, conn)
 	if err != nil {
-		return fmt.Errorf("proxy: authorizer %s could not be run: %w", guard.Name, err)
+		return fmt.Errorf("proxy: authorizer %s could not be run: %w", guard, err)
 	}
 	if out.Refused != "" {
-		return fmt.Errorf("%w: %s: %s", ErrRefusedByAuthorizer, guard.Name, out.Refused)
+		return fmt.Errorf("%w: %s: %s", ErrRefusedByAuthorizer, guard, out.Refused)
 	}
 	return nil
 }

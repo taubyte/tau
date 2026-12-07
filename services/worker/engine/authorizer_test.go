@@ -23,12 +23,13 @@ const (
 	guardPackageID = "639edb4e-04fb-8a5f-818c-8fd5023ad38d"
 	nestedCache    = "c159a6dd-0fd4-8dc3-9d03-2ea410e10bc1"
 	nestedNSID     = "d26a90a5-2bbc-8dfa-93c6-01c6c0d38bbb"
+	rootedCache    = "4b1e7f0a-5c2d-4e8f-9a3b-6d7c8e9f0a1b"
 )
 
-// guardedProject is one cache guarded by `authorizer`, plus a second cache one
-// namespace down guarded by the SAME name with no namespace written — which is
-// what proves the walk goes outward from the target.
-func guardedProject(t *testing.T, guard *pb.Authorizer) *specs.Project {
+// guardedProject is one cache guarded by `authorizer`, plus two caches one
+// namespace down guarded by the SAME name: one writing no namespace, which is
+// its own and holds no guard, and one writing the root.
+func guardedProject(t *testing.T, guard string) *specs.Project {
 	t.Helper()
 
 	link := func(path ...string) *pb.Strings {
@@ -41,12 +42,12 @@ func guardedProject(t *testing.T, guard *pb.Authorizer) *specs.Project {
 			Function: map[string]*pb.Function{
 				guardFuncID: {
 					Name: "keeper", Implements: "authorizer",
-					Package:   &pb.PackageBlock{Name: guardPackageID},
+					Package:   guardPackageID,
 					Execution: &pb.FunctionExecution{Call: "authorize", Memory: 8388608},
 				},
 				plainFuncID: {
 					Name: "plain", Implements: "handler",
-					Package:   &pb.PackageBlock{Name: guardPackageID},
+					Package:   guardPackageID,
 					Execution: &pb.FunctionExecution{Call: "handle", Memory: 8388608},
 				},
 			},
@@ -58,18 +59,19 @@ func guardedProject(t *testing.T, guard *pb.Authorizer) *specs.Project {
 				nestedNSID: {
 					Name: "local",
 					Cache: map[string]*pb.Cache{
-						// No namespace written, so the guard must be found in the parent.
-						nestedCache: {Name: "deep", Size: 1000, Consensus: "crdt", Authorizer: &pb.Authorizer{Name: "keeper"}},
+						nestedCache: {Name: "deep", Size: 1000, Consensus: "crdt", Authorizer: "keeper"},
+						rootedCache: {Name: "rooted", Size: 1000, Consensus: "crdt", Authorizer: "/keeper"},
 					},
 				},
 			},
 		},
 		Indexes: map[string]*pb.Strings{
-			"projects/" + guardProject + "/function/keeper/links":                         link("function", guardFuncID),
-			"projects/" + guardProject + "/function/plain/links":                          link("function", plainFuncID),
-			"projects/" + guardProject + "/cache/one/links":                               link("cache", cacheOneID),
-			"projects/" + guardProject + "/namespace/local/links":                         link("namespace", nestedNSID),
-			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/deep/links": link("namespace", nestedNSID, "cache", nestedCache),
+			"projects/" + guardProject + "/function/keeper/links":                           link("function", guardFuncID),
+			"projects/" + guardProject + "/function/plain/links":                            link("function", plainFuncID),
+			"projects/" + guardProject + "/cache/one/links":                                 link("cache", cacheOneID),
+			"projects/" + guardProject + "/namespace/local/links":                           link("namespace", nestedNSID),
+			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/deep/links":   link("namespace", nestedNSID, "cache", nestedCache),
+			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/rooted/links": link("namespace", nestedNSID, "cache", rootedCache),
 		},
 	})
 	require.NoError(t, err)
@@ -88,37 +90,36 @@ func guardOf(t *testing.T, proj *specs.Project, scope []string, name, id string)
 }
 
 func TestAGuardResolvesToAnAuthorizer(t *testing.T) {
-	proj := guardedProject(t, &pb.Authorizer{Name: "keeper"})
+	proj := guardedProject(t, "keeper")
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Empty(t, grant.Refused)
-	require.Equal(t, "keeper", grant.Settings["authorizer/name"])
-	require.Equal(t, "/", grant.Settings["authorizer/namespace"],
-		"the project root, stated rather than left empty for a reader to guess")
+	require.Equal(t, "/keeper", grant.Settings[settingAuthorizer], "the path from the root, stated rather than left for a reader to resolve")
 }
 
-func TestAnOmittedGuardNamespaceWalksOutFromTheTarget(t *testing.T) {
-	proj := guardedProject(t, &pb.Authorizer{Name: "keeper"})
+func TestAGuardIsLookedForWhereItsPathSays(t *testing.T) {
+	proj := guardedProject(t, "keeper")
 
 	grant := guardOf(t, proj, []string{"local"}, "deep", nestedCache)
-	require.Empty(t, grant.Refused, "the guard is in the parent and the walk goes outward")
-	require.Equal(t, "keeper", grant.Settings["authorizer/name"])
-	require.Equal(t, "/local", grant.Settings["authorizer/namespace"],
-		"where the walk STARTED, which is what the tier needs to resolve it again")
+	require.Contains(t, grant.Refused, "not in this project", "a bare name is in the target's own scope, which holds no guard")
+
+	grant = guardOf(t, proj, []string{"local"}, "rooted", rootedCache)
+	require.Empty(t, grant.Refused)
+	require.Equal(t, "/keeper", grant.Settings[settingAuthorizer])
 }
 
 func TestAGuardThatImplementsTheHandlerIsRefused(t *testing.T) {
-	proj := guardedProject(t, &pb.Authorizer{Name: "plain"})
+	proj := guardedProject(t, "plain")
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Contains(t, grant.Refused, "plain")
 	require.Contains(t, grant.Refused, "rather than an authorizer")
 	require.False(t, grant.Allows("get"), "a refused grant allows nothing")
-	require.Empty(t, grant.Settings["authorizer/name"], "and carries no guard to be asked")
+	require.Empty(t, grant.Settings[settingAuthorizer], "and carries no guard to be asked")
 }
 
 func TestAGuardThatResolvesToNothingIsRefused(t *testing.T) {
-	proj := guardedProject(t, &pb.Authorizer{Name: "ghost"})
+	proj := guardedProject(t, "ghost")
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Contains(t, grant.Refused, "ghost")
@@ -126,15 +127,15 @@ func TestAGuardThatResolvesToNothingIsRefused(t *testing.T) {
 }
 
 func TestAnUnguardedTargetCarriesNoGuard(t *testing.T) {
-	proj := guardedProject(t, nil)
+	proj := guardedProject(t, "")
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Empty(t, grant.Refused)
-	require.NotContains(t, grant.Settings, "authorizer/name")
+	require.NotContains(t, grant.Settings, settingAuthorizer)
 }
 
 func TestAGuardDoesNotOverwriteAnExistingRefusal(t *testing.T) {
-	proj := guardedProject(t, &pb.Authorizer{Name: "ghost"})
+	proj := guardedProject(t, "ghost")
 	target, _, err := proj.Resource(nil, "cache", "one")
 	require.NoError(t, err)
 

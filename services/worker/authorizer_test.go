@@ -22,10 +22,7 @@ import (
 func guardedGrant() invoke.Grant {
 	return invoke.Grant{
 		Kind: "cache", Label: "orders", Handle: "shop/prod/QmOrders", Ops: []string{"get"},
-		Settings: map[string]string{
-			settingAuthorizer:      "keeper",
-			settingAuthorizerScope: "/shop",
-		},
+		Settings: map[string]string{settingAuthorizer: "/shop/keeper"},
 	}
 }
 
@@ -184,7 +181,7 @@ func guardedBy(name string) invoke.Grant {
 	return invoke.Grant{
 		Kind: "cache", Label: "orders", Handle: "shop/prod/QmOrders/tenant-7",
 		Ops:      []string{"get", "put", "delete"},
-		Settings: map[string]string{settingAuthorizer: name},
+		Settings: map[string]string{settingAuthorizer: "/" + name},
 	}
 }
 

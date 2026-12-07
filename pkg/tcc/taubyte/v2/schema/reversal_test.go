@@ -49,7 +49,7 @@ func TestWorkflowCarriesBackWhatItCarriesAway(t *testing.T) {
 
 	// and where failure goes comes back from the queue's dead-letter, which is where the
 	// lowering put it
-	onError := by["on_error steps -> sync/queue/dead_letter/name"]
+	onError := by["on_error steps -> sync/queue/dead_letter"]
 	assert.Equal(t, onError.Field, "on_error")
 	assert.Assert(t, onError.Composed())
 

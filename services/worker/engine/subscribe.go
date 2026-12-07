@@ -167,7 +167,6 @@ func streamSettings(target specs.Resource) map[string]string {
 	put(specs.StreamKeyHost, stream.Host)
 	put(specs.StreamKeyTls, stream.Tls)
 	put(specs.StreamKeySasl, stream.Sasl)
-	put(specs.StreamCredentialsKeyName, stream.Credentials.Name)
-	put(specs.StreamCredentialsKeyNamespace, stream.Credentials.Namespace)
+	put(specs.StreamKeyCredentials, stream.Credentials)
 	return out
 }

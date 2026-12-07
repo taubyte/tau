@@ -17,12 +17,9 @@ import (
 // the full set the caller gets on the target, so the host may keep it and keep
 // decisions off the hot path; where it is kept is the composer's (Authorizers).
 
-// The vocabulary's paths the composer writes onto a guarded grant; the namespace
-// arrives resolved.
-const (
-	settingAuthorizer      = specs.AuthorizerKeyName
-	settingAuthorizerScope = specs.AuthorizerKeyNamespace
-)
+// The vocabulary's path the composer writes a guarded grant's guard under, resolved
+// to a path from the project root.
+const settingAuthorizer = specs.AuthorizerBlockKeyAuthorizer
 
 // Authorizers answers what one caller may do to one guarded target: a seam, since
 // asking means running a second function as another world, which this tier must

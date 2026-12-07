@@ -1,7 +1,6 @@
 id: a0f6371e-c0d0-4496-9fbe-b0db3baccd79
 description: listens on http alone
-package:
-    name: whoami-code
+package: whoami-code
 ports:
     http:
         number: 80

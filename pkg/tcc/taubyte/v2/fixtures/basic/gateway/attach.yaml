@@ -3,8 +3,7 @@ description: the door a browser attaches through - a bus owns no name of its own
 # NO `methods:`. A websocket handshake is a GET and nothing else reaches this,
 # so naming methods here would only be a way to get it wrong.
 # A BUS NEEDS A GUARD, and it is the gateway's: one authorizer covers every route.
-authorizer:
-    name: doorman
+authorizer: doorman
 routes:
     - path: /
       match: prefix

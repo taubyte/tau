@@ -1,7 +1,6 @@
 id: ba7506cd-07ac-8dbd-968f-c91a5bebc3f9
 description: the cache's own authorizer - handed the caller and the operation, it returns the ops that caller gets
-package:
-    name: tier-check-code
+package: tier-check-code
 implements: authorizer
 execution:
     call: authorize

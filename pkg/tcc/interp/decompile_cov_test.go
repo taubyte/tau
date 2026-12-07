@@ -112,7 +112,7 @@ var dcFiles = map[string]string{
 	"/app/eu/meta.yaml":       "id: A1\n",
 	"/app/eu/lib/own.yaml":    "id: L2\n",
 	"/agent/bot/meta.yaml":    "id: G1\nuses: core\nfn:\n    checkout:\n        lib: core\n        timeout: 1m\n",
-	"/agent/bot/fn/tool.yaml": "id: F4\ntype: http\nuses: core\ntimeout: 3s\n",
+	"/agent/bot/fn/tool.yaml": "id: F4\ntype: http\nuses: /core\ntimeout: 3s\n",
 	"/app/eu/fn/job.yaml":     "id: F3\ntype: http\nuses: own\n",
 }
 
@@ -183,7 +183,7 @@ func testDecompileWritesWhatWasAuthored(t *testing.T, containerFirst bool) {
 	assert.Equal(t, readDoc(t, out, "/fn/peer.yaml")["type"], "p2p")
 
 	job := readDoc(t, out, "/app/eu/fn/job.yaml")
-	assert.Equal(t, job["uses"], "own", "the scope's own library first")
+	assert.Equal(t, job["uses"], "own", "the scope's own library, by its bare name")
 	assert.Equal(t, readDoc(t, out, "/app/eu/meta.yaml")["id"], "A1")
 	main := readDoc(t, out, "/domain/main.yaml")
 	assert.DeepEqual(t, main, map[string]any{"id": "D1", "fqdn": "a.example.com", "zone": "zones/a.zone"})
@@ -192,10 +192,10 @@ func testDecompileWritesWhatWasAuthored(t *testing.T, containerFirst bool) {
 	assert.Equal(t, string(zone), "@ IN A 1.2.3.4\n")
 
 	bot := readDoc(t, out, "/agent/bot/meta.yaml")
-	assert.Equal(t, bot["uses"], "core")
+	assert.Equal(t, bot["uses"], "core", "a container's own references resolve where it is named")
 	assert.DeepEqual(t, bot["fn"], map[string]any{"checkout": map[string]any{"lib": "core", "timeout": "1m0s"}})
 	tool := readDoc(t, out, "/agent/bot/fn/tool.yaml")
-	assert.Equal(t, tool["uses"], "core")
+	assert.Equal(t, tool["uses"], "/core", "a root library from inside a scope is spelled from the root")
 	assert.Equal(t, tool["timeout"], "3s")
 
 	assert.DeepEqual(t, dcCompile(t, out, containerFirst), flat)

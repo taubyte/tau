@@ -207,7 +207,7 @@ func TestAnInstanceOfABusIsAttachedToByPath(t *testing.T) {
 	// only inbound control: the instance name is the caller's, so the project has to
 	// have a point at which it says no.
 	require.Equal(t, []string{"room-42"}, h.Workers.seenInstances())
-	require.Equal(t, "may-open", h.Workers.settings()[0]["instances/validator/name"])
+	require.Equal(t, "/shop/may-open", h.Workers.settings()[0][specs.InstancesKeyValidator])
 }
 
 func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {

@@ -209,8 +209,8 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 		// Container group (applications): a bare common block plus a nested map of
 		// every resource kind. Keyed by its Singular() Go name.
 		if iter.Group && len(iter.Children) > 0 {
-			spec, _ := iter.Meta["singular"].(string)
-			if spec == "" {
+			spec, ok := containerSpec(iter)
+			if !ok {
 				return nil, fmt.Errorf("container group %q has no Singular() declaration", name)
 			}
 			defs[spec] = g.objectSchema(iter, iter.Children, spec)
@@ -249,6 +249,15 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// containerSpec is a container iterator's $def name: its Singular() declaration.
+func containerSpec(iter *engine.Node) (string, bool) {
+	if !iter.Group || len(iter.Children) == 0 {
+		return "", false
+	}
+	spec, _ := iter.Meta["singular"].(string)
+	return spec, spec != ""
 }
 
 // groupDoc is a group iterator's own documentation, if it declared any.
@@ -330,6 +339,10 @@ func (g jsonSchemaGen) objectSchema(iter *engine.Node, nested []*engine.Node, ti
 		}
 		if spec, ok := resourceSpec(node.Children[0]); ok {
 			props.set(name, resourceMap(spec, name, node.Children[0]))
+		} else if spec, ok := containerSpec(node.Children[0]); ok {
+			// A container inside a container (a namespace's namespaces) is the one $def
+			// the root declared, so a scope that holds itself is a reference, not a copy.
+			props.set(name, resourceMap(spec, name, node.Children[0]))
 		}
 	}
 	// A nested group with no Resource descriptor (a resource's access block) is data
@@ -362,6 +375,9 @@ func (g jsonSchemaGen) objectSchema(iter *engine.Node, nested []*engine.Node, ti
 			continue
 		}
 		if _, isResource := resourceSpec(node.Children[0]); isResource {
+			continue
+		}
+		if _, isContainer := containerSpec(node.Children[0]); isContainer {
 			continue
 		}
 		// A list is an ordered sequence of the same element, so it emits items

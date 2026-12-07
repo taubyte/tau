@@ -64,13 +64,7 @@ func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope 
 			return specs.Address{}, "", peeked, fmt.Errorf("%w: %s", ErrUndecided, d.Refused)
 
 		case d.To != nil:
-			return specs.Address{
-				Project:     b.Project,
-				Environment: b.Environment,
-				Scope:       specs.ScopeOf(scope, d.To.Namespace),
-				Kind:        d.To.Kind,
-				Name:        d.To.Name,
-			}, d.To.Port, peeked, nil
+			return destined(b, scope, d.To), d.To.Port, peeked, nil
 		}
 
 		// It wants more. Both ceilings are checked before a byte is read, so a
@@ -108,26 +102,32 @@ func (s *Service) lastWord(ctx context.Context, at specs.Address, conn *invoke.C
 	if d.To == nil {
 		return specs.Address{}, "", peeked, fmt.Errorf("%w: the connection ended after %d bytes", ErrUndecided, len(peeked))
 	}
+	return destined(b, scope, d.To), d.To.Port, peeked, nil
+}
+
+// destined is where a router sent the connection, read from the proxy's scope.
+func destined(b Bind, scope []string, to *invoke.Endpoint) specs.Address {
+	at, name := specs.RefPath(scope, to.Path())
 	return specs.Address{
 		Project:     b.Project,
 		Environment: b.Environment,
-		Scope:       specs.ScopeOf(scope, d.To.Namespace),
-		Kind:        d.To.Kind,
-		Name:        d.To.Name,
-	}, d.To.Port, peeked, nil
+		Scope:       at,
+		Kind:        to.Kind,
+		Name:        name,
+	}
 }
 
 // routerAt is where this proxy's router function lives.
 func (s *Service) routerAt(r specs.Resource, b Bind, scope []string) (specs.Address, error) {
 	router := specs.ReadProxy(r).Router
-	name := router.Name
-	if name == "" {
+	if router == "" {
 		return specs.Address{}, fmt.Errorf("%w: it is router-routed and names no router", ErrUnservable)
 	}
+	at, name := specs.RefPath(scope, router)
 	return specs.Address{
 		Project:     b.Project,
 		Environment: b.Environment,
-		Scope:       specs.ScopeOf(scope, router.Namespace),
+		Scope:       at,
 		Kind:        specs.KindFunction,
 		Name:        name,
 	}, nil

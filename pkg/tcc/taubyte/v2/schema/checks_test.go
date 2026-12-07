@@ -60,7 +60,7 @@ func hasNo(t *testing.T, found []schema.Finding, substr string) {
 	}
 }
 
-const appBody = "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\n"
+const appBody = "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\n"
 
 func TestAuditReachability(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{"/service/lonely.yaml": appBody})
@@ -83,7 +83,7 @@ func TestAuditDelivery(t *testing.T) {
 
 	found = auditDocs(t, nil, map[string]string{
 		"/sync/work.yaml":  "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
-		"/function/f.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\nsync:\n    work:\n        ops: [receive]\n",
+		"/function/f.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\nsync:\n    work:\n        ops: [receive]\n",
 	})
 	hasNo(t, found, "deliver port")
 }
@@ -167,7 +167,7 @@ func TestAuditServedPackages(t *testing.T) {
 
 func TestAWebsiteOfAnythingButFilesIsRefusedWhereItWasWritten(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/website/app.yaml": "id: " + idFor("app") + "\npackage:\n    name: wasm\n",
+		"/website/app.yaml": "id: " + idFor("app") + "\npackage: wasm\n",
 	})
 	has(t, found, schema.Broken, "serves package wasm")
 	n := 0
@@ -225,7 +225,7 @@ func compileSite(t *testing.T, website, names, label string) map[string]any {
 // whatever its case or root dot, or a wildcard over its first label. A certificate
 // covers names in the project's zones only, and a generated name needs none.
 func TestACertificateCoversWhatNamesIt(t *testing.T) {
-	site := "id: " + idFor("app") + "\npackage:\n    name: site\n"
+	site := "id: " + idFor("app") + "\npackage: site\n"
 	uncovered := "zone: injects www.example.com onto gateway app, and no certificate of the project covers it"
 	type testCase struct{ name, label, names, broken string }
 	for _, c := range []testCase{
@@ -274,7 +274,7 @@ func route(gw map[string]any) map[string]any {
 }
 
 func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
-	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\npath: /docs\nserve:\n    mode: spa\n")
+	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage: site\npath: /docs\nserve:\n    mode: spa\n")
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, gw["name"], "app", "the gateway is the website's, under its name")
@@ -289,13 +289,13 @@ func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 	assert.Equal(t, nested(route(gw), "path"), "/docs")
 	assert.Equal(t, nested(route(gw), "strip_prefix"), true, "a site is built for /")
 	assert.Equal(t, nested(route(gw), "handler", "kind"), "package")
-	assert.Equal(t, nested(route(gw), "handler", "name"), "site", "the handler is the website's package, by name as a route names it")
+	assert.Equal(t, nested(route(gw), "handler", "name"), "/site", "the handler is the website's package, by its path from the root")
 	assert.Equal(t, nested(route(gw), "handler", "mode"), "spa")
 	assert.Equal(t, nested(route(gw), "handler", "index"), "index.html", "the website's default carries over")
 }
 
 func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
-	flat := compileSite(t, "id: "+idFor("app")+"\npackage:\n    name: site\n", `[example.com]`, "")
+	flat := compileSite(t, "id: "+idFor("app")+"\npackage: site\n", `[example.com]`, "")
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, nested(route(gw), "path"), "/")
@@ -304,13 +304,13 @@ func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
 
 func TestAuditHostWorlds(t *testing.T) {
 	fn := func(world string) string {
-		body := "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+		body := "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
 		if world != "" {
 			body += "implements: " + world + "\n"
 		}
 		return body
 	}
-	gw := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer:\n    name: t\n"
+	gw := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer: t\n"
 	app := appBody + "ports:\n    p:\n        number: 80\n"
 
 	// built for a gateway, used by a gateway
@@ -329,24 +329,24 @@ func TestAuditHostWorlds(t *testing.T) {
 	found = auditDocs(t, nil, map[string]string{
 		"/function/t.yaml": fn("http-authorizer"),
 		"/service/a.yaml":  app,
-		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nauthorizer:\n    name: t\nforward:\n    service:\n        name: a\n        port: p\n",
+		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nauthorizer: t\nforward:\n    service:\n        name: a\n        port: p\n",
 	})
 	has(t, found, schema.Broken, "is used as a proxy-authorizer by proxy/p authorizer, and implements http-authorizer")
 }
 
 func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
 	fn := func(world string) string {
-		b := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\npackage:\n    name: wasm\nexecution:\n    call: c\n    timeout: 1s\n    memory: 1MB\n"
+		b := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\npackage: wasm\nexecution:\n    call: c\n    timeout: 1s\n    memory: 1MB\n"
 		if world != "" {
 			b += "implements: " + world + "\n"
 		}
 		return b
 	}
 	cacheWith := func(validator string) string {
-		return "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 32MB\nttl: 24h\nconsensus: crdt\ninstances:\n    limit: 0\n    validator:\n        name: " + validator + "\n"
+		return "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 32MB\nttl: 24h\nconsensus: crdt\ninstances:\n    limit: 0\n    validator: " + validator + "\n"
 	}
 	routeRouter := func(router string) string {
-		return "id: b7d433ce-1198-8649-9e86-65b495af8899\nrouter:\n    name: " + router + "\n"
+		return "id: b7d433ce-1198-8649-9e86-65b495af8899\nrouter: " + router + "\n"
 	}
 
 	// An admission validator built as a plain handler.
@@ -443,8 +443,8 @@ func TestAuditVariableAsFile(t *testing.T) {
 func TestAuditGhostFunctions(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/service/a.yaml": appBody + "ports:\n    p:\n        number: 80\n",
-		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer:\n    name: ghost\n",
-		"/cache/c.yaml":   "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\nauthorizer:\n    name: alsoghost\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer: ghost\n",
+		"/cache/c.yaml":   "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\nauthorizer: alsoghost\n",
 	})
 	has(t, found, schema.Broken, "is named as a gateway-transformer by gateway/g transformer, and does not exist")
 	has(t, found, schema.Broken, "is named as a authorizer by cache/c authorizer, and does not exist")
@@ -486,13 +486,13 @@ func TestAuditReportsALoweringFaultAgainstItsSource(t *testing.T) {
 	const wf = "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nstart: reserve\nsteps:\n    - name: reserve\n      call:\n          function: %s\n      attempts: 2\n"
 
 	found := auditDocs(t, nil, map[string]string{
-		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
 		"/workflow/checkout.yaml": strings.Replace(wf, "%s", "reserve", 1),
 	})
 	hasNo(t, found, "does not exist")
 
 	found = auditDocs(t, nil, map[string]string{
-		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
 		"/workflow/checkout.yaml": strings.Replace(wf, "%s", "resrve", 1),
 	})
 	f := findOne(t, found, "does not exist")
@@ -617,7 +617,7 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 }
 
 func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
-	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: /wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
 	kv := "id: 2a36498e-808b-8101-a0fd-38cc074805ad\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
 	vec := "id: 0e6d8288-de95-8435-8b75-2563e57a4f11\nvector:\n    dimensions: 8\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
 
@@ -644,19 +644,19 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 	has(t, found, schema.Broken, "asks to exec database/mem, which is a vector database and has search, upsert, delete")
 	hasNo(t, found, "asks to search")
 
-	// A target in another scope resolves like every other reference: a written
-	// namespace, and the outward walk of a bare name.
+	// A target in another scope resolves like every other reference: in the namespace
+	// written beside it.
 	const meta = "id: 6d4f607e-e1c2-81dd-8b10-06df3d28cee3\nname: billing\n"
 	found = auditDocs(t, nil, map[string]string{
 		"/namespace/billing/meta.yaml":           meta,
 		"/namespace/billing/database/books.yaml": kv,
-		"/function/f.yaml":                       fn + "database:\n    books:\n        namespace: /billing\n        ops: [search]\n",
+		"/function/f.yaml":                       fn + "database:\n    books:\n        name: /billing/books\n        ops: [search]\n",
 	})
 	has(t, found, schema.Broken, "asks to search database/books, which is a kv database")
 
 	found = auditDocs(t, nil, map[string]string{
 		"/namespace/billing/meta.yaml":       meta,
-		"/namespace/billing/function/g.yaml": fn + "database:\n    tokens:\n        ops: [exec]\n",
+		"/namespace/billing/function/g.yaml": fn + "database:\n    tokens:\n        name: /tokens\n        ops: [exec]\n",
 		"/database/tokens.yaml":              kv,
 	})
 	has(t, found, schema.Broken, "asks to exec database/tokens, which is a kv database")
@@ -678,10 +678,10 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 	docs := map[string]string{
 		"/secret/k.yaml":   "id: 55802f1c-7404-8477-9634-09040ec30f24\n",
-		"/model/opus.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\nidentifier: x\nformat: openai\ninference:\n    remote:\n        endpoint: https://api.example.com\n        credentials:\n            name: k\n",
+		"/model/opus.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\nidentifier: x\nformat: openai\ninference:\n    remote:\n        endpoint: https://api.example.com\n        credentials: k\n",
 		"/agent/a.yaml": "id: 3011aa5b-db11-89f5-a04e-842c06d1683b\n" +
-			"model:\n    name: opus\nlimits:\n    steps: 4\n" +
-			"memory:\n    embedder:\n        name: opus\n    dimensions: 8\n    size: 1MB\n",
+			"model: opus\nlimits:\n    steps: 4\n" +
+			"memory:\n    embedder: opus\n    dimensions: 8\n    size: 1MB\n",
 	}
 
 	// There IS a lowered entry to check: without this the assertion below passes for
@@ -855,7 +855,7 @@ func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 
 // A step calls or waits, one of the two: the compile refuses both and neither.
 func TestAStepDoesOneThing(t *testing.T) {
-	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
 	step := func(body string) error {
 		return compileError(t, map[string]string{
 			"/function/reserve.yaml":  fn,
@@ -871,7 +871,7 @@ func TestAStepDoesOneThing(t *testing.T) {
 // A name answers for one resource, which may answer on many names: two zones
 // reaching one site at the same name are one resource, not two.
 func TestANameAnswersForOneResource(t *testing.T) {
-	site := func(name string) string { return "id: " + idFor(name) + "\npackage:\n    name: site\n" }
+	site := func(name string) string { return "id: " + idFor(name) + "\npackage: site\n" }
 	inject := func(label, to string) string {
 		return "    - name: \"" + label + "\"\n      to:\n          website: " + to + "\n"
 	}

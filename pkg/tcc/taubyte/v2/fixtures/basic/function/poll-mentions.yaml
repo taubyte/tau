@@ -1,7 +1,6 @@
 id: 73652a6e-c6d9-8cba-8fae-7f841e9b4d8d
 description: polls slack for mentions and publishes what it read - this is what a connector kind was, written in kinds that already exist
-package:
-    name: poll-mentions-code
+package: poll-mentions-code
 execution:
     call: poll-mentions
     timeout: 30s

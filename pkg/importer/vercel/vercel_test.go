@@ -39,7 +39,7 @@ func TestTheBuildHalfIsWhatTheFileIsFor(t *testing.T) {
 	doc, ok := r.Doc("website", SiteName)
 	require.True(t, ok, "got %v", r.Resources)
 	built := SiteName + "-code"
-	require.Equal(t, map[string]any{"name": built}, doc["package"])
+	require.Equal(t, built, doc["package"])
 	require.NotContains(t, doc, "host",
 		"it answers at its generated name, as a Vercel project does before a domain is added, which it names nowhere")
 	pkg, ok := r.Doc("package", built)

@@ -78,3 +78,35 @@ func TestAFieldUnderASwitchIsAddressable(t *testing.T) {
 		t.Error("an attribute the group lacks")
 	}
 }
+
+func TestScopeOf(t *testing.T) {
+	for _, c := range [][3]string{
+		{"", "", ""},
+		{"shop", "", "shop"},
+		{"shop", "/", ""},
+		{"shop/eu", "/billing", "billing"},
+		{"shop", "/billing/", "billing"},
+		{"", "eu", "eu"},
+		{"shop", "eu", "shop/eu"},
+	} {
+		if got := ScopeOf(c[0], c[1]); got != c[2] {
+			t.Errorf("ScopeOf(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestRefPath(t *testing.T) {
+	for _, c := range [][4]string{
+		{"", "orders", "", "orders"},
+		{"shop", "orders", "shop", "orders"},
+		{"shop", "/orders", "", "orders"},
+		{"shop", "eu/orders", "shop/eu", "orders"},
+		{"shop/eu", "/billing/books", "billing", "books"},
+		{"", "eu/orders", "eu", "orders"},
+	} {
+		scope, name := RefPath(c[0], c[1])
+		if scope != c[2] || name != c[3] {
+			t.Errorf("RefPath(%q, %q) = %q, %q; want %q, %q", c[0], c[1], scope, name, c[2], c[3])
+		}
+	}
+}

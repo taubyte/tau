@@ -1,0 +1,7 @@
+id: 9ebe7ae7-bedb-4cec-b561-4061eb88128c
+description: names its package under a namespace that is not there
+package: /eu/hello-code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MB

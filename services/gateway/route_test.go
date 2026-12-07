@@ -127,7 +127,7 @@ func TestAMethodMissIsNotAPathMiss(t *testing.T) {
 func TestAGatewayRoutedByAFunctionAnswersEverything(t *testing.T) {
 	router := candidate{
 		host:    specs.Host{Kind: "gateway", Name: "zz"},
-		gateway: specs.Gateway{Name: "zz", Routing: specs.GatewayRoutingRouter, Router: specs.Router{Name: "edge"}},
+		gateway: specs.Gateway{Name: "zz", Routing: specs.GatewayRoutingRouter, Router: "edge"},
 	}
 
 	for _, method := range []string{"GET", "POST"} {
@@ -203,20 +203,26 @@ func TestTheHandlersScope(t *testing.T) {
 	elsewhere := candidate{
 		host: specs.Host{Kind: "gateway", Name: "g", Scope: []string{"shop"}},
 		gateway: specs.Gateway{Name: "g", Routes: []specs.GatewayRoutesEntry{{
-			Path: "/", Handler: specs.GatewayRoutesEntryHandler{Kind: "function", Name: "invoice", Namespace: "/billing"},
+			Path: "/", Handler: specs.GatewayRoutesEntryHandler{Kind: "function", Name: "/billing/invoice"},
 		}}},
 	}
 	m, _, _ = pick(&regex.Cache{}, elsewhere, "/", "GET")
-	require.Equal(t, []string{"billing"}, m.address("shop", "prod").Scope)
+	at := m.address("shop", "prod")
+	require.Equal(t, []string{"billing"}, at.Scope)
+	require.Equal(t, "invoice", at.Name)
 
-	require.Nil(t, splitScope(""))
-	require.Nil(t, splitScope("/"))
-	require.Equal(t, []string{"shop", "local"}, splitScope("/shop/local"))
-	require.Equal(t, []string{"shop", "local"}, splitScope("shop/local/"))
+	below := candidate{
+		host: specs.Host{Kind: "gateway", Name: "g", Scope: []string{"shop"}},
+		gateway: specs.Gateway{Name: "g", Routes: []specs.GatewayRoutesEntry{{
+			Path: "/", Handler: specs.GatewayRoutesEntryHandler{Kind: "function", Name: "eu/invoice"},
+		}}},
+	}
+	m, _, _ = pick(&regex.Cache{}, below, "/", "GET")
+	require.Equal(t, []string{"shop", "eu"}, m.address("shop", "prod").Scope, "a relative path is below the gateway")
 }
 
 func TestARouterIsTheGateways(t *testing.T) {
-	m := match{gateway: specs.Gateway{Routing: specs.GatewayRoutingRouter, Router: specs.Router{Name: "everything"}}}
+	m := match{gateway: specs.Gateway{Routing: specs.GatewayRoutingRouter, Router: "everything"}}
 
 	name, _ := m.router()
 	require.Equal(t, "everything", name)
@@ -236,11 +242,15 @@ func TestTheAuthorizerIsReadWhereTheCompilerPutsIt(t *testing.T) {
 	require.NoError(t, err)
 	name, scope := match{candidate: candidate{gateway: specs.ReadGateway(front)}}.guard()
 	require.Equal(t, "doorman", name, "the gateway's authorizer, as compiled")
-	require.Nil(t, scope, "no namespace written, so the gateway's own scope")
+	require.Nil(t, scope, "a bare name, so the gateway's own scope")
 
-	name, scope = match{candidate: candidate{gateway: specs.Gateway{
-		Authorizer: specs.Authorizer{Name: "everything", Namespace: "/shop"},
-	}}}.guard()
+	name, scope = match{candidate: candidate{
+		host:    specs.Host{Scope: []string{"edge"}},
+		gateway: specs.Gateway{Authorizer: "/shop/everything"},
+	}}.guard()
 	require.Equal(t, "everything", name)
 	require.Equal(t, []string{"shop"}, scope)
+
+	name, _ = match{}.guard()
+	require.Empty(t, name, "nothing guards it")
 }

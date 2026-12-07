@@ -121,9 +121,7 @@ func buildBlock() *Node {
 				Doc("Commands", "Run in one shell, in order; the first to fail fails the build. A secret is read with the helper, e.g. \"export NPM_TOKEN=$(/.taubyte/secret npm-token)\".")),
 		}, GroupDoc("One step: commands run in one toolchain image, over the source the steps before it left.")),
 		DefineGroup("inputs", DefineIter([]*Attribute{
-			String("namespace", IsNamespacePath(), Delegable(), InSection("build"),
-				Doc("Namespace", "Where that package lives. Omitted means this resource's own scope, then its parents.")),
-			String("name", IsDNSLabel(), Ref("package"), Required(), Delegable(), InSection("build"),
+			String("name", IsReference(), Ref("package"), Required(), Delegable(), InSection("build"),
 				Doc("Package", "A package whose artifact this build reads, mounted read-only at .inputs/<this entry's key>. It is built first, and a new build of it builds this one again.")),
 		}, GroupDoc("Another package's artifact, read by this build."))),
 	)
@@ -132,9 +130,7 @@ func buildBlock() *Node {
 // packageRef is what a workload runs: a package, by reference.
 func packageRef() []*Attribute {
 	return []*Attribute{
-		String(Key("package", "namespace"), IsNamespacePath(), InSection("code"),
-			Doc("Package Namespace", "Where that package lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("package", "name"), IsDNSLabel(), Ref("package"), Required(), InSection("code"),
+		String("package", IsReference(), Ref("package"), Required(), InSection("code"),
 			Doc("Package", "What this runs. The package says what it is, where its code comes from and how it is built.")),
 	}
 }

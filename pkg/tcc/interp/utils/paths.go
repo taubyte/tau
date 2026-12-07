@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/object"
 	"github.com/taubyte/tau/pkg/tcc/transform"
@@ -49,98 +48,25 @@ func IndexById(ct transform.Context[object.Refrence], group, name, id, nameField
 	return err
 }
 
-func localResolveNameToId(store transform.Store[object.Refrence], ctp []any, group, name, nameField string) (string, error) {
-	if len(ctp) == 0 {
-		return "", errors.New("context path is empty")
-	}
-
-	op, err := objectsPathToStringPath(ctp[1:], nameField, group, name)
-	if err != nil {
-		return "", err
-	}
-
-	if !store.String(op).Exist() {
-		return "", errors.New("not indexed")
-	}
-
-	return store.String(op).Get(), nil
-}
-
-// ResolveNameToId resolves a referenced name to its compiled id, honouring scope
-// qualifiers (a name is a variable name, so they cannot collide):
-//
-//   - "name"      current scope, then ancestors up to root (default)
-//   - "/name"     the root/global scope only (absolute)
-//   - "../name"   the parent scope, exact (repeatable: "../../name")
-func ResolveNameToId(ct transform.Context[object.Refrence], group, name, nameField string) (string, error) {
+// ScopeName is the scope a context path is at, as slash-joined scope names with "" the
+// project root.
+func ScopeName(ct transform.Context[object.Refrence], nameField string) (string, error) {
 	ctp := ct.Path()
 	if len(ctp) == 0 {
 		return "", errors.New("context path is empty")
 	}
+	return objectsPathToStringPath(ctp[1:], nameField)
+}
 
-	scope, bare, exact, err := scopeFor(ctp, name)
-	if err != nil {
-		return "", err
-	}
-
-	if exact {
-		return localResolveNameToId(ct.Store(), scope, group, bare, nameField)
-	}
-	var ret string
-	for _, at := range Outward(scope) {
-		if ret, err = localResolveNameToId(ct.Store(), at, group, bare, nameField); err == nil {
-			return ret, nil
+// ResolveName is the id of group's resource called name in scope, and nowhere else.
+func ResolveName(store transform.Store[object.Refrence], scope, group, name string) (string, error) {
+	key := path.Join(scope, group, name)
+	if !store.String(key).Exist() {
+		where := "the project root"
+		if scope != "" {
+			where = "/" + scope
 		}
+		return "", fmt.Errorf("no %s named %q in %s", group, name, where)
 	}
-	return "", err
-}
-
-// Outward is the chain a default reference resolves along: the scope itself, then
-// each parent up to the root (app -> project -> root), matching the worker's order.
-func Outward(scope []any) [][]any {
-	out := make([][]any, 0, len(scope))
-	for i := len(scope); i >= 1; i-- {
-		out = append(out, scope[:i])
-	}
-	return out
-}
-
-// scopeFor strips leading scope qualifiers from name and returns the target scope
-// path (a prefix of ctp), the bare name, and whether resolution is exact (no
-// ancestor fallback). "/" targets root; each leading "../" climbs one level.
-func scopeFor(ctp []any, name string) (scope []any, bare string, exact bool, err error) {
-	if strings.HasPrefix(name, "/") {
-		return ctp[:1], name[1:], true, nil // root/global, absolute
-	}
-	up := 0
-	for strings.HasPrefix(name, "../") {
-		up++
-		name = strings.TrimPrefix(name, "../")
-	}
-	if up == 0 {
-		return ctp, name, false, nil // default: current scope + ancestor fallback
-	}
-	if up >= len(ctp) {
-		return nil, name, false, fmt.Errorf("reference scope %q climbs above the project root", name)
-	}
-	return ctp[:len(ctp)-up], name, true, nil // parent(s), exact
-}
-
-func ResolveNamesToId(ct transform.Context[object.Refrence], group string, names []string, nameField string) ([]string, error) {
-	ctp := ct.Path()
-	if len(ctp) == 0 {
-		return nil, errors.New("context path is empty")
-	}
-
-	ret := make([]string, 0, len(names))
-	for _, name := range names {
-		r, err := ResolveNameToId(ct, group, name, nameField)
-		if err != nil {
-			return nil, err
-		}
-
-		ret = append(ret, r)
-	}
-
-	return ret, nil
+	return store.String(key).Get(), nil
 }

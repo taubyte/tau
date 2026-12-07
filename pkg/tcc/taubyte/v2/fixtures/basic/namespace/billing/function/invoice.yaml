@@ -1,7 +1,6 @@
 id: bb1e1c81-94d6-84cb-af91-23d592768734
 description: bills an order; reads a cache, writes the books
-package:
-    name: invoice-code
+package: invoice-code
 execution:
     call: invoice
     timeout: 10s
@@ -13,4 +12,5 @@ database:
     ledger:
         ops: [exec]
     profiles:
+        name: /profiles
         ops: [get, query]

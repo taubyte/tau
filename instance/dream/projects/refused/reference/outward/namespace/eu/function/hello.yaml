@@ -1,0 +1,7 @@
+id: 3afcb2bb-b6bb-4520-9682-f37f730766e4
+description: writes the root package as if it were its own
+package: hello-code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MB

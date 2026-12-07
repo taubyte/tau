@@ -203,7 +203,7 @@ func TestTheCredentialIsSentTheWayEachFormatWants(t *testing.T) {
 
 			held := &fixedVault{value: "s3cret"}
 			_, err := asking(t, held, nil).Infer(context.Background(),
-				modelGrant(p.URL, c.format, map[string]string{"inference/remote/credentials/name": "QmKey"}),
+				modelGrant(p.URL, c.format, map[string]string{specs.ModelInferenceKeyRemoteCredentials: "QmKey"}),
 				&invoke.Inference{Messages: []invoke.Message{{Role: "user", Content: "hi"}}})
 			require.NoError(t, err)
 
@@ -333,12 +333,11 @@ func TestALocalModelIsDialledThroughPlacement(t *testing.T) {
 	grant := invoke.Grant{
 		Kind: "model", Label: "brain", Handle: "shop/prod/QmModel", Ops: []string{"infer"},
 		Settings: map[string]string{
-			"identifier":            "llama-3.1-70b",
-			"format":                "openai",
-			"inference/kind":        "local",
-			"inference/local/name":  "llama",
-			"inference/local/port":  "http",
-			"inference/local/scope": "local/ml",
+			"identifier":           "llama-3.1-70b",
+			"format":               "openai",
+			"inference/kind":       "local",
+			"inference/local/name": "/local/ml/llama",
+			"inference/local/port": "http",
 		},
 	}
 
@@ -624,7 +623,7 @@ func TestAHandleThatNamesNoDeploymentIsRefused(t *testing.T) {
 
 	for _, handle := range []string{"", "shop", "shop/prod"} {
 		credentialed := modelGrant(p.URL, "openai", map[string]string{
-			"inference/remote/credentials/name": "QmKey",
+			specs.ModelInferenceKeyRemoteCredentials: "QmKey",
 		})
 		credentialed.Handle = handle
 
@@ -671,7 +670,7 @@ func TestACredentialOnANodeWithNoVaultIsRefused(t *testing.T) {
 	p := newProvider(t, openaiReply)
 
 	_, err := ask(t, modelGrant(p.URL, "openai", map[string]string{
-		"inference/remote/credentials/name": "QmKey",
+		specs.ModelInferenceKeyRemoteCredentials: "QmKey",
 	}), &invoke.Inference{Messages: []invoke.Message{{Role: "user", Content: "hi"}}})
 	require.ErrorContains(t, err, "reads no secret")
 }
@@ -681,7 +680,7 @@ func TestACredentialThatCannotBeReadIsReported(t *testing.T) {
 
 	_, err := asking(t, &failingVault{err: errors.New("the vault is sealed")}, nil).
 		Infer(context.Background(), modelGrant(p.URL, "openai", map[string]string{
-			"inference/remote/credentials/name": "QmKey",
+			specs.ModelInferenceKeyRemoteCredentials: "QmKey",
 		}), &invoke.Inference{Messages: []invoke.Message{{Role: "user", Content: "hi"}}})
 
 	require.ErrorContains(t, err, "the vault is sealed")

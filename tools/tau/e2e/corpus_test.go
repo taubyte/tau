@@ -542,6 +542,8 @@ var corpus = []corpusCase{
 	{name: "refused/environments/missing", refused: "declares no environments"},
 	{name: "refused/function/noruntime", refused: "attribute type has an empty key: write one of wasm, warp, oci or assets"},
 	{name: "refused/function/unknownruntime", refused: "unknown key 'nodejs'"},
+	{name: "refused/reference/outward", refused: `no package named "hello-code" in /eu`},
+	{name: "refused/reference/nowhere", refused: `no package named "hello-code" in /eu`},
 	{name: "refused/warp/nolanguage", refused: "required attribute 'warp/language'"},
 	{name: "refused/warp/noentry", refused: "required attribute 'warp/entry'"},
 	{name: "refused/warp/mismatch", refused: "is written in python and its entry is main.js"},

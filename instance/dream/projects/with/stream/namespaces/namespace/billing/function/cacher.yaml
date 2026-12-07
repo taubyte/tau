@@ -1,18 +1,17 @@
 id: 163085fb-6eaf-4cd2-bb6d-70cce972188f
 description: a subscriber in billing, named as the one in the other namespace is - it writes each message under a key of its own
-package:
-    name: cacher-code
+package: /cacher-code
 execution:
     call: handle
     timeout: 15s
     memory: 32MiB
 cache:
     sessions:
-        namespace: /
+        name: /sessions
         ops: [put]
 stream:
     orders:
-        namespace: /
+        name: /orders
         ops: [subscribe]
         deliver:
             path: /put/sessions/billing-orders

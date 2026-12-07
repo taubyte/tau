@@ -67,14 +67,16 @@ func TestValidateFieldReadsABlockAsABlock(t *testing.T) {
 	fn := []string{"function", "checkout"}
 	pkg := []string{"package", "paylib"}
 
-	assert.NilError(t, s.ValidateField(fn, []string{"package"}, map[string]any{"name": "paylib"}))
+	assert.NilError(t, s.ValidateField(fn, []string{"execution"}, map[string]any{"call": "checkout"}))
 	assert.NilError(t, s.ValidateField(pkg, []string{"source"}, map[string]any{"git": "https://github.com/acme/paylib"}))
 	assert.NilError(t, s.ValidateField(pkg, []string{"source"}, "agents/support"))
-	assert.NilError(t, s.ValidateField(fn, []string{"package", "name"}, "paylib"))
+	assert.NilError(t, s.ValidateField(fn, []string{"package"}, "paylib"))
+	assert.Assert(t, s.ValidateField(fn, []string{"package"}, map[string]any{"name": "paylib"}) != nil,
+		"a reference is a path, not a block")
 
 	// the leaves keep their own checks
-	assert.Assert(t, s.ValidateField(fn, []string{"package", "name"}, "not a name!") != nil,
-		"a block's leaf stopped being checked")
+	assert.Assert(t, s.ValidateField(fn, []string{"package"}, "not a name!") != nil,
+		"a reference stopped being checked")
 	// and a mapping under a key that heads no block is still the wrong type
 	assert.Assert(t, s.ValidateField(fn, []string{"name"}, map[string]any{"x": "y"}) != nil,
 		"any mapping at all now validates clean")

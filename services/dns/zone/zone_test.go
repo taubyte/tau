@@ -80,11 +80,11 @@ func projectWith(t *testing.T, apex, extra string) *specs.Project {
 		"/project.yaml":                                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/zone/own.yaml":                                            "fqdn: " + apex + "\n" + extra,
 		"/package/warren-code.yaml":                                 "wasm: {}\n",
-		"/function/warren.yaml":                                     "package:\n    name: warren-code\n" + resolver,
+		"/function/warren.yaml":                                     "package: warren-code\n" + resolver,
 		"/namespace/billing/meta.yaml":                              "name: billing\n",
 		"/namespace/billing/namespace/dns/meta.yaml":                "name: dns\n",
 		"/namespace/billing/namespace/dns/package/warren-code.yaml": "wasm: {}\n",
-		"/namespace/billing/namespace/dns/function/warren.yaml":     "package:\n    name: warren-code\n" + resolver,
+		"/namespace/billing/namespace/dns/function/warren.yaml":     "package: warren-code\n" + resolver,
 	}
 	fs := afero.NewMemMapFs()
 	for path, doc := range docs {
@@ -210,7 +210,7 @@ func TestRecordsComeOffTheZoneThatCoversTheName(t *testing.T) {
 }
 
 func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
-	i, h := zoning(t, "example.com", "resolver:\n    name: warren\n    namespace: /billing/dns\n")
+	i, h := zoning(t, "example.com", "resolver: /billing/dns/warren\n")
 	w := &workers{answer: &invoke.Resolution{Exists: true, Records: []string{"geo 60 IN A 203.0.113.9"}}}
 
 	z, err := zone.New(i, h, w)
@@ -230,7 +230,7 @@ func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
 
 func TestNobodyIsAskedWhenThereIsNothingToAsk(t *testing.T) {
 	t.Run("no zone covers it", func(t *testing.T) {
-		i, h := zoning(t, "example.com", "resolver:\n    name: warren\n")
+		i, h := zoning(t, "example.com", "resolver: warren\n")
 		w := &workers{}
 		z, err := zone.New(i, h, w)
 		require.NoError(t, err)
@@ -255,7 +255,7 @@ func TestNobodyIsAskedWhenThereIsNothingToAsk(t *testing.T) {
 }
 
 func TestAResolverThatFailedIsReportedAndNotSwallowed(t *testing.T) {
-	i, h := zoning(t, "example.com", "resolver:\n    name: warren\n")
+	i, h := zoning(t, "example.com", "resolver: warren\n")
 	w := &workers{err: errors.New("no worker took it")}
 
 	z, err := zone.New(i, h, w)

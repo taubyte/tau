@@ -2,8 +2,7 @@ id: 77556d50-a8e2-88a0-b429-3ea3f50686d2
 description: the same door, on a name this cloud hands out rather than one anybody owns - a generated name needs no zone and no certificate block, because it sits under the cloud's own wildcard
 # GATEWAY-WIDE, covering every route this gateway serves: an authorizer is the
 # gateway's, never a route's.
-authorizer:
-    name: doorman
+authorizer: doorman
 routes:
     - path: /
       match: prefix

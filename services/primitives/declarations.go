@@ -169,7 +169,7 @@ func deliveryOf(spec Spec, declared specs.SyncQueue) queue.Config {
 
 	// A dead letter compiles to another queue's id, scoped as this queue is. Without one,
 	// pkg/queue derives an undeclared keyspace, which retention.go bounds.
-	if dead := declared.DeadLetterName; dead != "" {
+	if dead := declared.DeadLetter; dead != "" {
 		cfg.DeadLetter = Spec{
 			Project: spec.Project, Environment: spec.Environment,
 			Type: queueType, Name: dead,

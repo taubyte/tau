@@ -14,8 +14,8 @@ func TestProducedTwiceNamesTheStep(t *testing.T) {
 	for path, body := range map[string]string{
 		"/project.yaml":      "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		"/package/wasm.yaml": standingPackages["/package/wasm.yaml"],
-		"/function/a.yaml":   "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution:\n    call: a\n    timeout: 10s\n    memory: 16MB\n",
-		"/function/b.yaml":   "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: b\n    timeout: 10s\n    memory: 16MB\n",
+		"/function/a.yaml":   "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution:\n    call: a\n    timeout: 10s\n    memory: 16MB\n",
+		"/function/b.yaml":   "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: wasm\nexecution:\n    call: b\n    timeout: 10s\n    memory: 16MB\n",
 		// two steps called the same thing, so both derive sync/w-s
 		"/workflow/w.yaml": "id: bbe5f975-c1dd-86e1-bf62-5efb3a191c82\nstart: s\nsteps:\n    - name: s\n      call:\n          function: a\n    - name: s\n      call:\n          function: b\n",
 	} {

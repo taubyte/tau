@@ -271,7 +271,7 @@ func TestValidateFieldAndResource(t *testing.T) {
 		"/pipeline/ok.yaml":       "mode: fast\njob: j1\ninline: {}\n",
 		"/pipeline/bad.yaml":      "mode: medium\njob: ghost\ntrigger: pubsub\nstreaming: {}\nbuild:\n  commands: {}\n",
 		"/pipeline/empty.yaml":    "mode: ''\ntrigger: 3\nobject:\n  size: 1\nremote: {}\n",
-		"/apps/a/pipeline/p.yaml": "mode: slow\njob: [j1, j2, 7, '']\ninline: {}\n",
+		"/apps/a/pipeline/p.yaml": "mode: slow\njob: [/j1, j2, 7, '']\ninline: {}\n",
 	})
 
 	assert.NilError(t, s.ValidateField([]string{"pipeline", "ok"}, []string{"mode"}, "slow"))
@@ -344,12 +344,17 @@ func TestComplete(t *testing.T) {
 	got, err = s.Complete([]string{"apps", "a", "pipeline", "p"}, []string{"job"}, "")
 	assert.NilError(t, err)
 	sort.Strings(got)
-	assert.DeepEqual(t, got, []string{"Alpha", "al", "beta"})
+	assert.DeepEqual(t, got, []string{"al", "beta"})
+
+	got, err = s.Complete([]string{"apps", "a", "pipeline", "p"}, []string{"job"}, "/")
+	assert.NilError(t, err)
+	sort.Strings(got)
+	assert.DeepEqual(t, got, []string{"/Alpha", "/a/", "/beta"})
 
 	got, err = s.Complete([]string{"apps", "a", "pipeline", "p"}, []string{"job"}, "al")
 	assert.NilError(t, err)
 	sort.Strings(got)
-	assert.DeepEqual(t, got, []string{"Alpha", "al"})
+	assert.DeepEqual(t, got, []string{"al"})
 
 	got, err = s.Complete([]string{"pipeline", "p"}, []string{"note"}, "")
 	assert.NilError(t, err)

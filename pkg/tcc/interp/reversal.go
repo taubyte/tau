@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"path"
 	"sort"
 	"strings"
 
@@ -245,7 +246,7 @@ func valueAt(d Derived, as string) (string, bool) {
 	case targetName:
 		for _, w := range d.Writes {
 			if w.On.Kind != "" {
-				return w.On.Name, true
+				return spell(d.Scope, path.Join(w.On.Scope, w.On.Name)), true
 			}
 		}
 		return "", false
@@ -268,10 +269,10 @@ func soleTarget(ws []write) (Term, bool) {
 		if w.onKind == "" {
 			continue
 		}
-		if !t.Empty() && !w.onName.Equal(t) {
+		if !t.Empty() && !w.onPath.Equal(t) {
 			return Term{}, false
 		}
-		t = w.onName
+		t = w.onPath
 	}
 	return t, !t.Empty()
 }

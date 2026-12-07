@@ -89,47 +89,33 @@ func checkVaries(root *Node) error {
 	for _, name := range declared {
 		known[name] = true
 	}
-	var walk func(*Node) error
-	walk = func(n *Node) error {
-		if n == nil {
-			return nil
-		}
+	var err error
+	EachNode(root, func(n *Node) bool {
 		for _, attr := range n.Attributes {
 			for _, name := range VariesBy(attr) {
 				if !known[name] {
-					return fmt.Errorf("engine: attribute %q varies by %q, which the root does not declare (it declares %s)", attr.Name, name, listOrNone(declared))
+					err = fmt.Errorf("engine: attribute %q varies by %q, which the root does not declare (it declares %s)", attr.Name, name, listOrNone(declared))
+					return false
 				}
 			}
 		}
-		for _, child := range n.Children {
-			if err := walk(child); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	return walk(root)
+		return true
+	})
+	return err
 }
 
 // variesByMore is every attribute under root that varies by two variables or more, in
 // the order a walk meets them: the only ones whose values can collide.
 func variesByMore(root *Node) []*Attribute {
 	var out []*Attribute
-	var walk func(*Node)
-	walk = func(n *Node) {
-		if n == nil {
-			return
-		}
+	EachNode(root, func(n *Node) bool {
 		for _, attr := range n.Attributes {
 			if len(VariesBy(attr)) >= 2 {
 				out = append(out, attr)
 			}
 		}
-		for _, child := range n.Children {
-			walk(child)
-		}
-	}
-	walk(root)
+		return true
+	})
 	return out
 }
 

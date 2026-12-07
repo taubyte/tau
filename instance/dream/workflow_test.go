@@ -144,7 +144,7 @@ func deadLetterOf(t *testing.T, n *nodeDream.Node, project string) string {
 	require.NoError(t, err)
 
 	for _, g := range spec.Reaches {
-		if dead := g.Settings["queue/dead_letter/name"]; g.Kind == "sync" && dead != "" {
+		if dead := g.Settings[specs.SyncQueueKeyDeadLetter]; g.Kind == "sync" && dead != "" {
 			return specs.Handle(project, "prod", dead)
 		}
 	}

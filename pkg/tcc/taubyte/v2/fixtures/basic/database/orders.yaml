@@ -4,6 +4,5 @@ sql:
     postgres:
         host: db.example.com:5432
         database: orders
-        credentials:
-            name: stripe
+        credentials: stripe
         tls: verify-full

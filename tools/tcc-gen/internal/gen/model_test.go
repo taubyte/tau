@@ -54,14 +54,12 @@ func TestANestedGroupIsEntriesNotFields(t *testing.T) {
 func TestSharedBlocksAreFoundNotListed(t *testing.T) {
 	_, types := modelOf(t)
 
-	for _, kind := range []string{"Function", "Storage", "Workflow"} {
-		require.Equal(t, "Authorizer", memberOf(t, types[kind], "Authorizer").goType(), kind)
+	for _, kind := range []string{"Cache", "Database", "Storage", "Bus"} {
+		require.Equal(t, "Instances", memberOf(t, types[kind], "Instances").goType(), kind)
 	}
-	require.Equal(t, "Instances", memberOf(t, types["Database"], "Instances").goType())
-	require.Equal(t, "Authorizer", memberOf(t, types["Cache"], "Authorizer").goType())
-	require.Equal(t, "Authorizer", memberOf(t, types["Proxy"], "Authorizer").goType(),
-		"the gateway's and the proxy's authorizers are one declaration")
-	require.Equal(t, "Authorizer", memberOf(t, types["Gateway"], "Authorizer").goType())
+	for _, kind := range []string{"Function", "Storage", "Cache", "Proxy", "Gateway"} {
+		require.Equal(t, "string", memberOf(t, types[kind], "Authorizer").goType(), "an authorizer is a path: %s", kind)
+	}
 	require.Equal(t, "map[string]VariablesEntry", memberOf(t, types["Package"], "Variables").goType(),
 		"a package's values are a workload's shape, so one entry")
 
@@ -76,7 +74,7 @@ func TestACoreNameIsNotShadowed(t *testing.T) {
 	// core is given one a shared block is named after.
 	reserved := reservedNames("specs")
 	require.True(t, reserved["Host"], "the core's own names are reserved")
-	reserved["Router"] = true
+	reserved["Instances"] = true
 	var kinds []string
 	for _, g := range v2.GenerationRoot() {
 		if name, _ := g.Match.(string); name != "" && len(g.Children) > 0 {
@@ -85,12 +83,12 @@ func TestACoreNameIsNotShadowed(t *testing.T) {
 	}
 	m := buildModel(v2.GenerationRoot(), kinds, reserved)
 	for _, td := range m.order {
-		if td.name == "Proxy" {
-			require.Equal(t, "RouterBlock", memberOf(t, td, "Router").goType())
+		if td.name == "Database" {
+			require.Equal(t, "InstancesBlock", memberOf(t, td, "Instances").goType())
 			return
 		}
 	}
-	t.Fatal("no proxy in the model")
+	t.Fatal("no database in the model")
 }
 
 func TestABlockOfDefaultsHasNoDeclared(t *testing.T) {

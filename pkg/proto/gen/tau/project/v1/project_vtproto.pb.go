@@ -2237,13 +2237,10 @@ func (m *Service) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
-	if m.Package != nil {
-		size, err := m.Package.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Package) > 0 {
+		i -= len(m.Package)
+		copy(dAtA[i:], m.Package)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Package)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -2726,21 +2723,6 @@ func (m *AgentEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -2818,21 +2800,6 @@ func (m *BusEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	if m.Deliver != nil {
 		size, err := m.Deliver.MarshalToSizedBufferVT(dAtA[:i])
@@ -2993,21 +2960,6 @@ func (m *CacheEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -3086,21 +3038,6 @@ func (m *ChannelEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -3178,21 +3115,6 @@ func (m *DatabaseEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -3331,21 +3253,6 @@ func (m *FunctionEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -3425,20 +3332,20 @@ func (m *ServiceLiveness) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.FunctionName) > 0 {
-		i -= len(m.FunctionName)
-		copy(dAtA[i:], m.FunctionName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.FunctionName)))
+	if len(m.Function) > 0 {
+		i -= len(m.Function)
+		copy(dAtA[i:], m.Function)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Function)))
 		i--
-		dAtA[i] = 0xe
+		dAtA[i] = 0xf
 		i--
-		dAtA[i] = 0xab
+		dAtA[i] = 0xb5
 		i--
-		dAtA[i] = 0xe2
+		dAtA[i] = 0xca
 		i--
-		dAtA[i] = 0x9d
+		dAtA[i] = 0xdd
 		i--
-		dAtA[i] = 0xfa
+		dAtA[i] = 0xb2
 	}
 	if len(m.Kind) > 0 {
 		i -= len(m.Kind)
@@ -3467,21 +3374,6 @@ func (m *ServiceLiveness) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x85
 		i--
 		dAtA[i] = 0xe0
-	}
-	if len(m.FunctionNamespace) > 0 {
-		i -= len(m.FunctionNamespace)
-		copy(dAtA[i:], m.FunctionNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.FunctionNamespace)))
-		i--
-		dAtA[i] = 0xa
-		i--
-		dAtA[i] = 0x8e
-		i--
-		dAtA[i] = 0x9d
-		i--
-		dAtA[i] = 0xa9
-		i--
-		dAtA[i] = 0xa2
 	}
 	if len(m.HttpPath) > 0 {
 		i -= len(m.HttpPath)
@@ -3608,21 +3500,6 @@ func (m *McpEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -3700,84 +3577,6 @@ func (m *ModelEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *PackageBlock) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *PackageBlock) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *PackageBlock) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -3858,20 +3657,20 @@ func (m *ServiceReadiness) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.FunctionName) > 0 {
-		i -= len(m.FunctionName)
-		copy(dAtA[i:], m.FunctionName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.FunctionName)))
+	if len(m.Function) > 0 {
+		i -= len(m.Function)
+		copy(dAtA[i:], m.Function)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Function)))
 		i--
-		dAtA[i] = 0xe
+		dAtA[i] = 0xf
 		i--
-		dAtA[i] = 0xab
+		dAtA[i] = 0xb5
 		i--
-		dAtA[i] = 0xe2
+		dAtA[i] = 0xca
 		i--
-		dAtA[i] = 0x9d
+		dAtA[i] = 0xdd
 		i--
-		dAtA[i] = 0xfa
+		dAtA[i] = 0xb2
 	}
 	if len(m.Kind) > 0 {
 		i -= len(m.Kind)
@@ -3887,21 +3686,6 @@ func (m *ServiceReadiness) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0xda
 		i--
 		dAtA[i] = 0x92
-	}
-	if len(m.FunctionNamespace) > 0 {
-		i -= len(m.FunctionNamespace)
-		copy(dAtA[i:], m.FunctionNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.FunctionNamespace)))
-		i--
-		dAtA[i] = 0xa
-		i--
-		dAtA[i] = 0x8e
-		i--
-		dAtA[i] = 0x9d
-		i--
-		dAtA[i] = 0xa9
-		i--
-		dAtA[i] = 0xa2
 	}
 	if len(m.HttpPath) > 0 {
 		i -= len(m.HttpPath)
@@ -4010,21 +3794,6 @@ func (m *SandboxEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -4163,21 +3932,6 @@ func (m *SecretEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -4256,21 +4010,6 @@ func (m *StorageEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -4348,21 +4087,6 @@ func (m *StreamEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	if m.Deliver != nil {
 		size, err := m.Deliver.MarshalToSizedBufferVT(dAtA[:i])
@@ -4459,21 +4183,6 @@ func (m *SyncEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	if m.Deliver != nil {
 		size, err := m.Deliver.MarshalToSizedBufferVT(dAtA[:i])
@@ -4649,21 +4358,6 @@ func (m *VolumeEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	if len(m.Path) > 0 {
 		i -= len(m.Path)
 		copy(dAtA[i:], m.Path)
@@ -4757,21 +4451,6 @@ func (m *WorkerEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -4849,21 +4528,6 @@ func (m *WorkflowEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x97
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -5127,13 +4791,10 @@ func (m *Function) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -5175,13 +4836,10 @@ func (m *Function) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
-	if m.Package != nil {
-		size, err := m.Package.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Package) > 0 {
+		i -= len(m.Package)
+		copy(dAtA[i:], m.Package)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Package)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -5553,69 +5211,6 @@ func (m *Function) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *Authorizer) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *Authorizer) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *Authorizer) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
-	return len(dAtA) - i, nil
-}
-
 func (m *FunctionExecution) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
@@ -5962,13 +5557,10 @@ func (m *Worker) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -6010,13 +5602,10 @@ func (m *Worker) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
-	if m.Package != nil {
-		size, err := m.Package.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Package) > 0 {
+		i -= len(m.Package)
+		copy(dAtA[i:], m.Package)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Package)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -6719,13 +6308,10 @@ func (m *Sandbox) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -6785,13 +6371,10 @@ func (m *Sandbox) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
-	if m.Package != nil {
-		size, err := m.Package.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Package) > 0 {
+		i -= len(m.Package)
+		copy(dAtA[i:], m.Package)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Package)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -8781,21 +8364,6 @@ func (m *PackageBuildInputsEntry) MarshalToSizedBufferVT(dAtA []byte) (int, erro
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -8986,21 +8554,6 @@ func (m *PackageSource) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x82
 	}
-	if len(m.ImagePullSecretName) > 0 {
-		i -= len(m.ImagePullSecretName)
-		copy(dAtA[i:], m.ImagePullSecretName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ImagePullSecretName)))
-		i--
-		dAtA[i] = 0x9
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0x9c
-		i--
-		dAtA[i] = 0xa3
-		i--
-		dAtA[i] = 0xb2
-	}
 	if len(m.Builtin) > 0 {
 		i -= len(m.Builtin)
 		copy(dAtA[i:], m.Builtin)
@@ -9015,6 +8568,21 @@ func (m *PackageSource) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0xe6
 		i--
 		dAtA[i] = 0xca
+	}
+	if len(m.ImagePullSecret) > 0 {
+		i -= len(m.ImagePullSecret)
+		copy(dAtA[i:], m.ImagePullSecret)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ImagePullSecret)))
+		i--
+		dAtA[i] = 0x4
+		i--
+		dAtA[i] = 0xed
+		i--
+		dAtA[i] = 0xf2
+		i--
+		dAtA[i] = 0xb5
+		i--
+		dAtA[i] = 0xda
 	}
 	if len(m.Path) > 0 {
 		i -= len(m.Path)
@@ -9045,21 +8613,6 @@ func (m *PackageSource) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0xe9
 		i--
 		dAtA[i] = 0xca
-	}
-	if len(m.ImagePullSecretNamespace) > 0 {
-		i -= len(m.ImagePullSecretNamespace)
-		copy(dAtA[i:], m.ImagePullSecretNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ImagePullSecretNamespace)))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0xaa
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xa6
-		i--
-		dAtA[i] = 0x8a
 	}
 	if len(m.Value) > 0 {
 		i -= len(m.Value)
@@ -9399,13 +8952,10 @@ func (m *Website) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
-	if m.Package != nil {
-		size, err := m.Package.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Package) > 0 {
+		i -= len(m.Package)
+		copy(dAtA[i:], m.Package)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Package)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -10141,13 +9691,10 @@ func (m *Cache) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -10580,35 +10127,20 @@ func (m *CacheEncryption) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.KeyNamespace) > 0 {
-		i -= len(m.KeyNamespace)
-		copy(dAtA[i:], m.KeyNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.KeyNamespace)))
+	if len(m.Key) > 0 {
+		i -= len(m.Key)
+		copy(dAtA[i:], m.Key)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Key)))
 		i--
-		dAtA[i] = 0x7
+		dAtA[i] = 0x4
 		i--
-		dAtA[i] = 0xc1
+		dAtA[i] = 0x85
 		i--
-		dAtA[i] = 0xf0
+		dAtA[i] = 0xbb
 		i--
-		dAtA[i] = 0x97
+		dAtA[i] = 0x81
 		i--
-		dAtA[i] = 0xf2
-	}
-	if len(m.KeyName) > 0 {
-		i -= len(m.KeyName)
-		copy(dAtA[i:], m.KeyName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.KeyName)))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0xeb
-		i--
-		dAtA[i] = 0xa9
-		i--
-		dAtA[i] = 0x99
-		i--
-		dAtA[i] = 0xc2
+		dAtA[i] = 0x82
 	}
 	return len(dAtA) - i, nil
 }
@@ -10643,6 +10175,21 @@ func (m *Instances) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if len(m.Validator) > 0 {
+		i -= len(m.Validator)
+		copy(dAtA[i:], m.Validator)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Validator)))
+		i--
+		dAtA[i] = 0xd
+		i--
+		dAtA[i] = 0xa0
+		i--
+		dAtA[i] = 0xda
+		i--
+		dAtA[i] = 0xa1
+		i--
+		dAtA[i] = 0xd2
+	}
 	if len(m.Admission) > 0 {
 		i -= len(m.Admission)
 		copy(dAtA[i:], m.Admission)
@@ -10670,34 +10217,6 @@ func (m *Instances) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x90
 		i--
 		dAtA[i] = 0xb0
-	}
-	if len(m.ValidatorNamespace) > 0 {
-		i -= len(m.ValidatorNamespace)
-		copy(dAtA[i:], m.ValidatorNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ValidatorNamespace)))
-		i--
-		dAtA[i] = 0x7
-		i--
-		dAtA[i] = 0x8e
-		i--
-		dAtA[i] = 0x80
-		i--
-		dAtA[i] = 0xd0
-		i--
-		dAtA[i] = 0xba
-	}
-	if len(m.ValidatorName) > 0 {
-		i -= len(m.ValidatorName)
-		copy(dAtA[i:], m.ValidatorName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ValidatorName)))
-		i--
-		dAtA[i] = 0x21
-		i--
-		dAtA[i] = 0x81
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0xe2
 	}
 	return len(dAtA) - i, nil
 }
@@ -10983,13 +10502,10 @@ func (m *Database) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -11454,21 +10970,6 @@ func (m *DatabaseDocument) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xba
 	}
-	if len(m.CredentialsNamespace) > 0 {
-		i -= len(m.CredentialsNamespace)
-		copy(dAtA[i:], m.CredentialsNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.CredentialsNamespace)))
-		i--
-		dAtA[i] = 0xa
-		i--
-		dAtA[i] = 0xf9
-		i--
-		dAtA[i] = 0x86
-		i--
-		dAtA[i] = 0xf1
-		i--
-		dAtA[i] = 0xaa
-	}
 	if len(m.Host) > 0 {
 		i -= len(m.Host)
 		copy(dAtA[i:], m.Host)
@@ -11499,6 +11000,21 @@ func (m *DatabaseDocument) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
+	if len(m.Credentials) > 0 {
+		i -= len(m.Credentials)
+		copy(dAtA[i:], m.Credentials)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Credentials)))
+		i--
+		dAtA[i] = 0x4
+		i--
+		dAtA[i] = 0xbf
+		i--
+		dAtA[i] = 0xb7
+		i--
+		dAtA[i] = 0xb1
+		i--
+		dAtA[i] = 0xca
+	}
 	if m.Size != nil {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(*m.Size))
 		i--
@@ -11511,21 +11027,6 @@ func (m *DatabaseDocument) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x92
 		i--
 		dAtA[i] = 0xf0
-	}
-	if len(m.CredentialsName) > 0 {
-		i -= len(m.CredentialsName)
-		copy(dAtA[i:], m.CredentialsName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.CredentialsName)))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0xbf
-		i--
-		dAtA[i] = 0xd1
-		i--
-		dAtA[i] = 0x9b
-		i--
-		dAtA[i] = 0x82
 	}
 	if len(m.Database) > 0 {
 		i -= len(m.Database)
@@ -11679,21 +11180,6 @@ func (m *DatabaseSql) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xba
 	}
-	if len(m.CredentialsNamespace) > 0 {
-		i -= len(m.CredentialsNamespace)
-		copy(dAtA[i:], m.CredentialsNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.CredentialsNamespace)))
-		i--
-		dAtA[i] = 0xa
-		i--
-		dAtA[i] = 0xf9
-		i--
-		dAtA[i] = 0x86
-		i--
-		dAtA[i] = 0xf1
-		i--
-		dAtA[i] = 0xaa
-	}
 	if len(m.Host) > 0 {
 		i -= len(m.Host)
 		copy(dAtA[i:], m.Host)
@@ -11724,6 +11210,21 @@ func (m *DatabaseSql) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
+	if len(m.Credentials) > 0 {
+		i -= len(m.Credentials)
+		copy(dAtA[i:], m.Credentials)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Credentials)))
+		i--
+		dAtA[i] = 0x4
+		i--
+		dAtA[i] = 0xbf
+		i--
+		dAtA[i] = 0xb7
+		i--
+		dAtA[i] = 0xb1
+		i--
+		dAtA[i] = 0xca
+	}
 	if m.Size != nil {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(*m.Size))
 		i--
@@ -11736,21 +11237,6 @@ func (m *DatabaseSql) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x92
 		i--
 		dAtA[i] = 0xf0
-	}
-	if len(m.CredentialsName) > 0 {
-		i -= len(m.CredentialsName)
-		copy(dAtA[i:], m.CredentialsName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.CredentialsName)))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0xbf
-		i--
-		dAtA[i] = 0xd1
-		i--
-		dAtA[i] = 0x9b
-		i--
-		dAtA[i] = 0x82
 	}
 	if len(m.Database) > 0 {
 		i -= len(m.Database)
@@ -12135,13 +11621,10 @@ func (m *Storage) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -12945,13 +12428,10 @@ func (m *Volume) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -13634,13 +13114,10 @@ func (m *Secret) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -14268,13 +13745,10 @@ func (m *Sync) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -14840,35 +14314,20 @@ func (m *SyncQueue) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x98
 	}
-	if len(m.DeadLetterName) > 0 {
-		i -= len(m.DeadLetterName)
-		copy(dAtA[i:], m.DeadLetterName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.DeadLetterName)))
+	if len(m.DeadLetter) > 0 {
+		i -= len(m.DeadLetter)
+		copy(dAtA[i:], m.DeadLetter)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.DeadLetter)))
 		i--
-		dAtA[i] = 0x6
+		dAtA[i] = 0x4
 		i--
-		dAtA[i] = 0xfb
+		dAtA[i] = 0xf9
 		i--
-		dAtA[i] = 0xc5
+		dAtA[i] = 0xb1
 		i--
-		dAtA[i] = 0xaa
+		dAtA[i] = 0x91
 		i--
-		dAtA[i] = 0xfa
-	}
-	if len(m.DeadLetterNamespace) > 0 {
-		i -= len(m.DeadLetterNamespace)
-		copy(dAtA[i:], m.DeadLetterNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.DeadLetterNamespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0xae
-		i--
-		dAtA[i] = 0xb8
-		i--
-		dAtA[i] = 0xea
+		dAtA[i] = 0xba
 	}
 	if m.RetryFactor != nil {
 		i -= 8
@@ -15050,13 +14509,10 @@ func (m *Zone) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x9a
 		}
 	}
-	if m.Resolver != nil {
-		size, err := m.Resolver.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Resolver) > 0 {
+		i -= len(m.Resolver)
+		copy(dAtA[i:], m.Resolver)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Resolver)))
 		i--
 		dAtA[i] = 0xc
 		i--
@@ -15103,13 +14559,10 @@ func (m *Zone) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x92
 	}
-	if m.Updater != nil {
-		size, err := m.Updater.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Updater) > 0 {
+		i -= len(m.Updater)
+		copy(dAtA[i:], m.Updater)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Updater)))
 		i--
 		dAtA[i] = 0xb
 		i--
@@ -15743,21 +15196,6 @@ func (m *ZoneInjectEntryTo) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x92
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	if len(m.Gateway) > 0 {
 		i -= len(m.Gateway)
 		copy(dAtA[i:], m.Gateway)
@@ -15772,132 +15210,6 @@ func (m *ZoneInjectEntryTo) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x94
 		i--
 		dAtA[i] = 0x8a
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *ZoneResolver) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *ZoneResolver) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *ZoneResolver) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *ZoneUpdater) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *ZoneUpdater) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *ZoneUpdater) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -16745,13 +16057,10 @@ func (m *Gateway) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -16763,13 +16072,10 @@ func (m *Gateway) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if m.Transformer != nil {
-		size, err := m.Transformer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Transformer) > 0 {
+		i -= len(m.Transformer)
+		copy(dAtA[i:], m.Transformer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Transformer)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -16972,13 +16278,10 @@ func (m *Gateway) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xb2
 	}
-	if m.Router != nil {
-		size, err := m.Router.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Router) > 0 {
+		i -= len(m.Router)
+		copy(dAtA[i:], m.Router)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Router)))
 		i--
 		dAtA[i] = 0x6
 		i--
@@ -17405,69 +16708,6 @@ func (m *GatewayRateLimit) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *Router) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *Router) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *Router) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
-	return len(dAtA) - i, nil
-}
-
 func (m *GatewayRoutesEntry) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
@@ -17674,21 +16914,6 @@ func (m *GatewayRoutesEntryHandler) MarshalToSizedBufferVT(dAtA []byte) (int, er
 		i--
 		dAtA[i] = 0xd2
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	if len(m.Index) > 0 {
 		i -= len(m.Index)
 		copy(dAtA[i:], m.Index)
@@ -17716,69 +16941,6 @@ func (m *GatewayRoutesEntryHandler) MarshalToSizedBufferVT(dAtA []byte) (int, er
 		dAtA[i] = 0x94
 		i--
 		dAtA[i] = 0xba
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *GatewayTransformer) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *GatewayTransformer) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *GatewayTransformer) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -18076,13 +17238,10 @@ func (m *Proxy) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -18229,13 +17388,10 @@ func (m *Proxy) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if m.Router != nil {
-		size, err := m.Router.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Router) > 0 {
+		i -= len(m.Router)
+		copy(dAtA[i:], m.Router)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Router)))
 		i--
 		dAtA[i] = 0x6
 		i--
@@ -18547,21 +17703,6 @@ func (m *ProxyForward) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -18680,35 +17821,20 @@ func (m *ProxyTls) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.DefaultNamespace) > 0 {
-		i -= len(m.DefaultNamespace)
-		copy(dAtA[i:], m.DefaultNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.DefaultNamespace)))
-		i--
-		dAtA[i] = 0xd
-		i--
-		dAtA[i] = 0xfb
-		i--
-		dAtA[i] = 0xd0
-		i--
-		dAtA[i] = 0xaf
-		i--
-		dAtA[i] = 0xea
-	}
-	if len(m.DefaultName) > 0 {
-		i -= len(m.DefaultName)
-		copy(dAtA[i:], m.DefaultName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.DefaultName)))
+	if len(m.Default) > 0 {
+		i -= len(m.Default)
+		copy(dAtA[i:], m.Default)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Default)))
 		i--
 		dAtA[i] = 0x9
 		i--
-		dAtA[i] = 0xc9
+		dAtA[i] = 0xce
 		i--
-		dAtA[i] = 0x95
+		dAtA[i] = 0xed
 		i--
-		dAtA[i] = 0xea
+		dAtA[i] = 0xf6
 		i--
-		dAtA[i] = 0x82
+		dAtA[i] = 0xda
 	}
 	if len(m.Mode) > 0 {
 		i -= len(m.Mode)
@@ -18955,13 +18081,10 @@ func (m *Smtp) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -19504,21 +18627,6 @@ func (m *Target) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	if len(m.Path) > 0 {
 		i -= len(m.Path)
 		copy(dAtA[i:], m.Path)
@@ -19764,13 +18872,10 @@ func (m *Ssh) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -20872,21 +19977,6 @@ func (m *ReplicationOf) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -21132,13 +20222,10 @@ func (m *Stream) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -21375,13 +20462,10 @@ func (m *Stream) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x9a
 		}
 	}
-	if m.Credentials != nil {
-		size, err := m.Credentials.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Credentials) > 0 {
+		i -= len(m.Credentials)
+		copy(dAtA[i:], m.Credentials)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Credentials)))
 		i--
 		dAtA[i] = 0x4
 		i--
@@ -21551,69 +20635,6 @@ func (m *Stream) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			i--
 			dAtA[i] = 0xf2
 		}
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *StreamCredentials) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *StreamCredentials) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *StreamCredentials) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -21845,13 +20866,10 @@ func (m *Bus) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -22450,13 +21468,10 @@ func (m *Mcp) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -23129,13 +22144,10 @@ func (m *Channel) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -23582,21 +22594,6 @@ func (m *ChannelServe) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
-	}
 	return len(dAtA) - i, nil
 }
 
@@ -23860,13 +22857,10 @@ func (m *Model) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -24328,35 +23322,20 @@ func (m *ModelInference) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xf2
 	}
-	if len(m.LocalNamespace) > 0 {
-		i -= len(m.LocalNamespace)
-		copy(dAtA[i:], m.LocalNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.LocalNamespace)))
-		i--
-		dAtA[i] = 0x8
-		i--
-		dAtA[i] = 0x9f
-		i--
-		dAtA[i] = 0xa4
-		i--
-		dAtA[i] = 0xa2
-		i--
-		dAtA[i] = 0xb2
-	}
-	if len(m.RemoteCredentialsNamespace) > 0 {
-		i -= len(m.RemoteCredentialsNamespace)
-		copy(dAtA[i:], m.RemoteCredentialsNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.RemoteCredentialsNamespace)))
+	if len(m.RemoteCredentials) > 0 {
+		i -= len(m.RemoteCredentials)
+		copy(dAtA[i:], m.RemoteCredentials)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.RemoteCredentials)))
 		i--
 		dAtA[i] = 0x7
 		i--
-		dAtA[i] = 0xb4
+		dAtA[i] = 0xec
 		i--
-		dAtA[i] = 0x95
+		dAtA[i] = 0x93
 		i--
-		dAtA[i] = 0xe8
+		dAtA[i] = 0xd5
 		i--
-		dAtA[i] = 0xaa
+		dAtA[i] = 0xda
 	}
 	if len(m.LocalPort) > 0 {
 		i -= len(m.LocalPort)
@@ -24372,21 +23351,6 @@ func (m *ModelInference) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0xbd
 		i--
 		dAtA[i] = 0xd2
-	}
-	if len(m.RemoteCredentialsName) > 0 {
-		i -= len(m.RemoteCredentialsName)
-		copy(dAtA[i:], m.RemoteCredentialsName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.RemoteCredentialsName)))
-		i--
-		dAtA[i] = 0x1
-		i--
-		dAtA[i] = 0x93
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xa6
-		i--
-		dAtA[i] = 0xb2
 	}
 	return len(dAtA) - i, nil
 }
@@ -24807,13 +23771,10 @@ func (m *Agent) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -24885,13 +23846,10 @@ func (m *Agent) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Model != nil {
-		size, err := m.Model.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Model) > 0 {
+		i -= len(m.Model)
+		copy(dAtA[i:], m.Model)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Model)))
 		i--
 		dAtA[i] = 0x8
 		i--
@@ -25378,20 +24336,20 @@ func (m *AgentMemory) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.EmbedderName) > 0 {
-		i -= len(m.EmbedderName)
-		copy(dAtA[i:], m.EmbedderName)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.EmbedderName)))
+	if len(m.Embedder) > 0 {
+		i -= len(m.Embedder)
+		copy(dAtA[i:], m.Embedder)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Embedder)))
 		i--
-		dAtA[i] = 0xf
+		dAtA[i] = 0x5
 		i--
-		dAtA[i] = 0xed
+		dAtA[i] = 0xfa
 		i--
-		dAtA[i] = 0x8d
+		dAtA[i] = 0xfc
 		i--
-		dAtA[i] = 0xee
+		dAtA[i] = 0xeb
 		i--
-		dAtA[i] = 0xc2
+		dAtA[i] = 0xb2
 	}
 	if m.Dimensions != nil {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(*m.Dimensions))
@@ -25406,21 +24364,6 @@ func (m *AgentMemory) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xf8
 	}
-	if len(m.EmbedderNamespace) > 0 {
-		i -= len(m.EmbedderNamespace)
-		copy(dAtA[i:], m.EmbedderNamespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.EmbedderNamespace)))
-		i--
-		dAtA[i] = 0x2
-		i--
-		dAtA[i] = 0xcf
-		i--
-		dAtA[i] = 0x9e
-		i--
-		dAtA[i] = 0xb6
-		i--
-		dAtA[i] = 0x92
-	}
 	if m.Size != nil {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(*m.Size))
 		i--
@@ -25433,69 +24376,6 @@ func (m *AgentMemory) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x92
 		i--
 		dAtA[i] = 0xf0
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *AgentModel) MarshalVT() (dAtA []byte, err error) {
-	if m == nil {
-		return nil, nil
-	}
-	size := m.SizeVT()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *AgentModel) MarshalToVT(dAtA []byte) (int, error) {
-	size := m.SizeVT()
-	return m.MarshalToSizedBufferVT(dAtA[:size])
-}
-
-func (m *AgentModel) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
-	if m == nil {
-		return 0, nil
-	}
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if m.unknownFields != nil {
-		i -= len(m.unknownFields)
-		copy(dAtA[i:], m.unknownFields)
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0x6
-		i--
-		dAtA[i] = 0xce
-		i--
-		dAtA[i] = 0xba
-		i--
-		dAtA[i] = 0x97
-		i--
-		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	return len(dAtA) - i, nil
 }
@@ -25863,13 +24743,10 @@ func (m *Workflow) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0xc2
 		}
 	}
-	if m.Authorizer != nil {
-		size, err := m.Authorizer.MarshalToSizedBufferVT(dAtA[:i])
-		if err != nil {
-			return 0, err
-		}
-		i -= size
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+	if len(m.Authorizer) > 0 {
+		i -= len(m.Authorizer)
+		copy(dAtA[i:], m.Authorizer)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Authorizer)))
 		i--
 		dAtA[i] = 0x9
 		i--
@@ -26745,21 +25622,6 @@ func (m *WorkflowStepsEntryCall) MarshalToSizedBufferVT(dAtA []byte) (int, error
 		dAtA[i] = 0xec
 		i--
 		dAtA[i] = 0x9a
-	}
-	if len(m.Namespace) > 0 {
-		i -= len(m.Namespace)
-		copy(dAtA[i:], m.Namespace)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Namespace)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xb3
-		i--
-		dAtA[i] = 0xd2
-		i--
-		dAtA[i] = 0xdf
-		i--
-		dAtA[i] = 0xfa
 	}
 	if len(m.Result) > 0 {
 		i -= len(m.Result)
@@ -28579,8 +27441,8 @@ func (m *Service) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Package != nil {
-		l = m.Package.SizeVT()
+	l = len(m.Package)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Workflow) > 0 {
@@ -28712,10 +27574,6 @@ func (m *AgentEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28741,10 +27599,6 @@ func (m *BusEntry) SizeVT() (n int) {
 	_ = l
 	if m.Deliver != nil {
 		l = m.Deliver.SizeVT()
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Namespace)
-	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Name)
@@ -28788,10 +27642,6 @@ func (m *CacheEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28815,10 +27665,6 @@ func (m *ChannelEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28842,10 +27688,6 @@ func (m *DatabaseEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28885,10 +27727,6 @@ func (m *FunctionEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28933,10 +27771,6 @@ func (m *ServiceLiveness) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.FunctionNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if m.Failures != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Failures))
 	}
@@ -28944,7 +27778,7 @@ func (m *ServiceLiveness) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.FunctionName)
+	l = len(m.Function)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -28958,10 +27792,6 @@ func (m *McpEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -28991,10 +27821,6 @@ func (m *ModelEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29007,24 +27833,6 @@ func (m *ModelEntry) SizeVT() (n int) {
 			l = len(s)
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *PackageBlock) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -29057,15 +27865,11 @@ func (m *ServiceReadiness) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.FunctionNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Kind)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.FunctionName)
+	l = len(m.Function)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -29079,10 +27883,6 @@ func (m *SandboxEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29122,10 +27922,6 @@ func (m *SecretEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29149,10 +27945,6 @@ func (m *StorageEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29180,10 +27972,6 @@ func (m *StreamEntry) SizeVT() (n int) {
 		l = m.Deliver.SizeVT()
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29209,10 +27997,6 @@ func (m *SyncEntry) SizeVT() (n int) {
 	_ = l
 	if m.Deliver != nil {
 		l = m.Deliver.SizeVT()
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Namespace)
-	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Name)
@@ -29264,10 +28048,6 @@ func (m *VolumeEntry) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29291,10 +28071,6 @@ func (m *WorkerEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29318,10 +28094,6 @@ func (m *WorkflowEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -29496,8 +28268,8 @@ func (m *Function) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Package != nil {
-		l = m.Package.SizeVT()
+	l = len(m.Package)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Workflow) > 0 {
@@ -29513,8 +28285,8 @@ func (m *Function) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -29605,24 +28377,6 @@ func (m *Function) SizeVT() (n int) {
 			mapEntrySize := 1 + len(k) + protohelpers.SizeOfVarint(uint64(len(k))) + l
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *Authorizer) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -29808,8 +28562,8 @@ func (m *Worker) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Package != nil {
-		l = m.Package.SizeVT()
+	l = len(m.Package)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Workflow) > 0 {
@@ -29825,8 +28579,8 @@ func (m *Worker) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -30102,8 +28856,8 @@ func (m *Sandbox) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Package != nil {
-		l = m.Package.SizeVT()
+	l = len(m.Package)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Workflow) > 0 {
@@ -30123,8 +28877,8 @@ func (m *Sandbox) SizeVT() (n int) {
 		l = m.Lifetime.SizeVT()
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -30821,10 +29575,6 @@ func (m *PackageBuildInputsEntry) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -30873,10 +29623,6 @@ func (m *PackageSource) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.ImagePullSecretNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Config)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -30885,11 +29631,11 @@ func (m *PackageSource) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.Builtin)
+	l = len(m.ImagePullSecret)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.ImagePullSecretName)
+	l = len(m.Builtin)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -31092,8 +29838,8 @@ func (m *Website) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Package != nil {
-		l = m.Package.SizeVT()
+	l = len(m.Package)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Workflow) > 0 {
@@ -31378,8 +30124,8 @@ func (m *Cache) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -31481,11 +30227,7 @@ func (m *CacheEncryption) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.KeyName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.KeyNamespace)
+	l = len(m.Key)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -31499,18 +30241,14 @@ func (m *Instances) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.ValidatorName)
-	if l > 0 {
-		n += 4 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.ValidatorNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if m.Limit != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Limit))
 	}
 	l = len(m.Admission)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Validator)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -31683,8 +30421,8 @@ func (m *Database) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -31792,22 +30530,18 @@ func (m *DatabaseDocument) SizeVT() (n int) {
 	if l > 0 {
 		n += 4 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.CredentialsName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if m.Size != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Size))
+	}
+	l = len(m.Credentials)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Engine)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Host)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.CredentialsNamespace)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -31854,22 +30588,18 @@ func (m *DatabaseSql) SizeVT() (n int) {
 	if l > 0 {
 		n += 4 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.CredentialsName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if m.Size != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Size))
+	}
+	l = len(m.Credentials)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Engine)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Host)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.CredentialsNamespace)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -32081,8 +30811,8 @@ func (m *Storage) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -32371,8 +31101,8 @@ func (m *Volume) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -32638,8 +31368,8 @@ func (m *Secret) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -32886,8 +31616,8 @@ func (m *Sync) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -33013,11 +31743,7 @@ func (m *SyncQueue) SizeVT() (n int) {
 	if m.RetryFactor != nil {
 		n += 13
 	}
-	l = len(m.DeadLetterNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.DeadLetterName)
+	l = len(m.DeadLetter)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -33241,8 +31967,8 @@ func (m *Zone) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Updater != nil {
-		l = m.Updater.SizeVT()
+	l = len(m.Updater)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Id)
@@ -33255,8 +31981,8 @@ func (m *Zone) SizeVT() (n int) {
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
 	}
-	if m.Resolver != nil {
-		l = m.Resolver.SizeVT()
+	l = len(m.Resolver)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Sandbox) > 0 {
@@ -33347,10 +32073,6 @@ func (m *ZoneInjectEntryTo) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Kind)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -33360,42 +32082,6 @@ func (m *ZoneInjectEntryTo) SizeVT() (n int) {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Proxy)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *ZoneResolver) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *ZoneUpdater) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -33737,8 +32423,8 @@ func (m *Gateway) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Router != nil {
-		l = m.Router.SizeVT()
+	l = len(m.Router)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Caching != nil {
@@ -33811,12 +32497,12 @@ func (m *Gateway) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Transformer != nil {
-		l = m.Transformer.SizeVT()
+	l = len(m.Transformer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -33970,24 +32656,6 @@ func (m *GatewayRateLimit) SizeVT() (n int) {
 	return n
 }
 
-func (m *Router) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
 func (m *GatewayRoutesEntry) SizeVT() (n int) {
 	if m == nil {
 		return 0
@@ -34033,10 +32701,6 @@ func (m *GatewayRoutesEntryHandler) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Mode)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -34050,24 +32714,6 @@ func (m *GatewayRoutesEntryHandler) SizeVT() (n int) {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Port)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *GatewayTransformer) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -34176,8 +32822,8 @@ func (m *Proxy) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Router != nil {
-		l = m.Router.SizeVT()
+	l = len(m.Router)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Name)
@@ -34236,8 +32882,8 @@ func (m *Proxy) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -34345,10 +32991,6 @@ func (m *ProxyForward) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -34398,11 +33040,7 @@ func (m *ProxyTls) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.DefaultName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.DefaultNamespace)
+	l = len(m.Default)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -34576,8 +33214,8 @@ func (m *Smtp) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -34688,10 +33326,6 @@ func (m *Target) SizeVT() (n int) {
 	var l int
 	_ = l
 	l = len(m.Path)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Namespace)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -34870,8 +33504,8 @@ func (m *Ssh) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -35227,10 +33861,6 @@ func (m *ReplicationOf) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -35318,8 +33948,8 @@ func (m *Stream) SizeVT() (n int) {
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	if m.Credentials != nil {
-		l = m.Credentials.SizeVT()
+	l = len(m.Credentials)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Sync) > 0 {
@@ -35412,8 +34042,8 @@ func (m *Stream) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -35498,24 +34128,6 @@ func (m *Stream) SizeVT() (n int) {
 			mapEntrySize := 1 + len(k) + protohelpers.SizeOfVarint(uint64(len(k))) + l
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *StreamCredentials) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -35678,8 +34290,8 @@ func (m *Bus) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -35922,8 +34534,8 @@ func (m *Mcp) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -36183,8 +34795,8 @@ func (m *Channel) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -36280,10 +34892,6 @@ func (m *ChannelServe) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.Name)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -36461,8 +35069,8 @@ func (m *Model) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -36562,19 +35170,11 @@ func (m *ModelInference) SizeVT() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.RemoteCredentialsName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	l = len(m.LocalPort)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
-	l = len(m.RemoteCredentialsNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.LocalNamespace)
+	l = len(m.RemoteCredentials)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -36776,8 +35376,8 @@ func (m *Agent) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Model != nil {
-		l = m.Model.SizeVT()
+	l = len(m.Model)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Package) > 0 {
@@ -36806,8 +35406,8 @@ func (m *Agent) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -36955,32 +35555,10 @@ func (m *AgentMemory) SizeVT() (n int) {
 	if m.Size != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Size))
 	}
-	l = len(m.EmbedderNamespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if m.Dimensions != nil {
 		n += 5 + protohelpers.SizeOfVarint(uint64(*m.Dimensions))
 	}
-	l = len(m.EmbedderName)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	n += len(m.unknownFields)
-	return n
-}
-
-func (m *AgentModel) SizeVT() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Namespace)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Name)
+	l = len(m.Embedder)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -37240,8 +35818,8 @@ func (m *Workflow) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	if m.Authorizer != nil {
-		l = m.Authorizer.SizeVT()
+	l = len(m.Authorizer)
+	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Tags) > 0 {
@@ -37417,10 +35995,6 @@ func (m *WorkflowStepsEntryCall) SizeVT() (n int) {
 	var l int
 	_ = l
 	l = len(m.Result)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Namespace)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -45346,7 +43920,7 @@ func (m *Service) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Package", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -45356,27 +43930,23 @@ func (m *Service) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Package == nil {
-				m.Package = &PackageBlock{}
-			}
-			if err := m.Package.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Package = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 292387824:
 			if wireType != 2 {
@@ -46532,38 +45102,6 @@ func (m *AgentEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: AgentEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -46734,38 +45272,6 @@ func (m *BusEntry) UnmarshalVT(dAtA []byte) error {
 			if err := m.Deliver.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
-			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
@@ -47017,38 +45523,6 @@ func (m *CacheEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: CacheEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -47184,38 +45658,6 @@ func (m *ChannelEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ChannelEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -47351,38 +45793,6 @@ func (m *DatabaseEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: DatabaseEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -47608,38 +46018,6 @@ func (m *FunctionEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: FunctionEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -47910,38 +46288,6 @@ func (m *ServiceLiveness) UnmarshalVT(dAtA []byte) error {
 			}
 			m.HttpPath = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 339274388:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field FunctionNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.FunctionNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 402032732:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Failures", wireType)
@@ -47994,9 +46340,9 @@ func (m *ServiceLiveness) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Kind = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 481235423:
+		case 517363158:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field FunctionName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Function", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -48024,7 +46370,7 @@ func (m *ServiceLiveness) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.FunctionName = string(dAtA[iNdEx:postIndex])
+			m.Function = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -48077,38 +46423,6 @@ func (m *McpEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: McpEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -48276,38 +46590,6 @@ func (m *ModelEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ModelEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -48391,121 +46673,6 @@ func (m *ModelEntry) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Ops = append(m.Ops, string(dAtA[iNdEx:postIndex]))
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *PackageBlock) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: PackageBlock: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: PackageBlock: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -48692,38 +46859,6 @@ func (m *ServiceReadiness) UnmarshalVT(dAtA []byte) error {
 			}
 			m.HttpPath = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 339274388:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field FunctionNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.FunctionNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 420740514:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Kind", wireType)
@@ -48756,9 +46891,9 @@ func (m *ServiceReadiness) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Kind = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 481235423:
+		case 517363158:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field FunctionName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Function", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -48786,7 +46921,7 @@ func (m *ServiceReadiness) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.FunctionName = string(dAtA[iNdEx:postIndex])
+			m.Function = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -48839,38 +46974,6 @@ func (m *SandboxEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: SandboxEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -49095,38 +47198,6 @@ func (m *SecretEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: SecretEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -49262,38 +47333,6 @@ func (m *StorageEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: StorageEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -49465,38 +47504,6 @@ func (m *StreamEntry) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -49667,38 +47674,6 @@ func (m *SyncEntry) UnmarshalVT(dAtA []byte) error {
 			if err := m.Deliver.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
-			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
@@ -50014,38 +47989,6 @@ func (m *VolumeEntry) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Path = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -50181,38 +48124,6 @@ func (m *WorkerEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: WorkerEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -50348,38 +48259,6 @@ func (m *WorkflowEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: WorkflowEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -52006,7 +49885,7 @@ func (m *Function) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Package", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -52016,27 +49895,23 @@ func (m *Function) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Package == nil {
-				m.Package = &PackageBlock{}
-			}
-			if err := m.Package.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Package = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 292387824:
 			if wireType != 2 {
@@ -52171,7 +50046,7 @@ func (m *Function) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -52181,27 +50056,23 @@ func (m *Function) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -53007,121 +50878,6 @@ func (m *Function) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.Bus[mapkey] = mapvalue
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *Authorizer) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: Authorizer: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: Authorizer: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -54806,7 +52562,7 @@ func (m *Worker) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Package", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -54816,27 +52572,23 @@ func (m *Worker) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Package == nil {
-				m.Package = &PackageBlock{}
-			}
-			if err := m.Package.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Package = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 292387824:
 			if wireType != 2 {
@@ -54971,7 +52723,7 @@ func (m *Worker) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -54981,27 +52733,23 @@ func (m *Worker) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -57491,7 +55239,7 @@ func (m *Sandbox) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Package", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -57501,27 +55249,23 @@ func (m *Sandbox) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Package == nil {
-				m.Package = &PackageBlock{}
-			}
-			if err := m.Package.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Package = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 292387824:
 			if wireType != 2 {
@@ -57692,7 +55436,7 @@ func (m *Sandbox) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -57702,27 +55446,23 @@ func (m *Sandbox) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -63974,38 +61714,6 @@ func (m *PackageBuildInputsEntry) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: PackageBuildInputsEntry: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -64300,38 +62008,6 @@ func (m *PackageSource) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Value = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 44669537:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ImagePullSecretNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ImagePullSecretNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 67071641:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Config", wireType)
@@ -64396,6 +62072,38 @@ func (m *PackageSource) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Path = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 163025755:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ImagePullSecret", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ImagePullSecret = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		case 278251113:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Builtin", wireType)
@@ -64427,38 +62135,6 @@ func (m *PackageSource) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Builtin = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 323543606:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ImagePullSecretName", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ImagePullSecretName = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 324095344:
 			if wireType != 2 {
@@ -66277,7 +63953,7 @@ func (m *Website) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Package", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -66287,27 +63963,23 @@ func (m *Website) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Package == nil {
-				m.Package = &PackageBlock{}
-			}
-			if err := m.Package.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Package = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 292387824:
 			if wireType != 2 {
@@ -68923,7 +66595,7 @@ func (m *Cache) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -68933,27 +66605,23 @@ func (m *Cache) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -69820,9 +67488,9 @@ func (m *CacheEncryption) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: CacheEncryption: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 61688216:
+		case 135649296:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field KeyName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Key", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -69850,39 +67518,7 @@ func (m *CacheEncryption) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.KeyName = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 252150142:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field KeyNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.KeyNamespace = string(dAtA[iNdEx:postIndex])
+			m.Key = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -69935,70 +67571,6 @@ func (m *Instances) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: Instances: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 8653740:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorName", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ValidatorName = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 238552327:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ValidatorNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ValidatorNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 316334342:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Limit", wireType)
@@ -70050,6 +67622,38 @@ func (m *Instances) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Admission = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 444781082:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Validator", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Validator = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -71661,7 +69265,7 @@ func (m *Database) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -71671,27 +69275,23 @@ func (m *Database) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -72625,9 +70225,29 @@ func (m *DatabaseDocument) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Database = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 50235824:
+		case 60875054:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Size", wireType)
+			}
+			var v int64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Size = &v
+		case 150846233:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CredentialsName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Credentials", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -72655,28 +70275,8 @@ func (m *DatabaseDocument) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.CredentialsName = string(dAtA[iNdEx:postIndex])
+			m.Credentials = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 60875054:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Size", wireType)
-			}
-			var v int64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.Size = &v
 		case 235272067:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Engine", wireType)
@@ -72740,38 +70340,6 @@ func (m *DatabaseDocument) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Host = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 367277845:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CredentialsNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.CredentialsNamespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 420175687:
 			if wireType != 2 {
@@ -73055,9 +70623,29 @@ func (m *DatabaseSql) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Database = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 50235824:
+		case 60875054:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Size", wireType)
+			}
+			var v int64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.Size = &v
+		case 150846233:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CredentialsName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Credentials", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -73085,28 +70673,8 @@ func (m *DatabaseSql) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.CredentialsName = string(dAtA[iNdEx:postIndex])
+			m.Credentials = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 60875054:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Size", wireType)
-			}
-			var v int64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.Size = &v
 		case 235272067:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Engine", wireType)
@@ -73170,38 +70738,6 @@ func (m *DatabaseSql) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Host = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 367277845:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CredentialsNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.CredentialsNamespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 420175687:
 			if wireType != 2 {
@@ -75083,7 +72619,7 @@ func (m *Storage) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -75093,27 +72629,23 @@ func (m *Storage) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -77667,7 +75199,7 @@ func (m *Volume) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -77677,27 +75209,23 @@ func (m *Volume) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -80125,7 +77653,7 @@ func (m *Secret) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -80135,27 +77663,23 @@ func (m *Secret) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -82468,7 +79992,7 @@ func (m *Sync) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -82478,27 +80002,23 @@ func (m *Sync) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -83519,9 +81039,9 @@ func (m *SyncQueue) UnmarshalVT(dAtA []byte) error {
 			iNdEx += 8
 			v2 := float64(math.Float64frombits(v))
 			m.RetryFactor = &v2
-		case 173896589:
+		case 166037783:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DeadLetterNamespace", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field DeadLetter", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -83549,39 +81069,7 @@ func (m *SyncQueue) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.DeadLetterNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 233712303:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DeadLetterName", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.DeadLetterName = string(dAtA[iNdEx:postIndex])
+			m.DeadLetter = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 248642963:
 			if wireType != 0 {
@@ -85562,7 +83050,7 @@ func (m *Zone) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Updater", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -85572,27 +83060,23 @@ func (m *Zone) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Updater == nil {
-				m.Updater = &ZoneUpdater{}
-			}
-			if err := m.Updater.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Updater = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 389575346:
 			if wireType != 2 {
@@ -85664,7 +83148,7 @@ func (m *Zone) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Resolver", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -85674,27 +83158,23 @@ func (m *Zone) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Resolver == nil {
-				m.Resolver = &ZoneResolver{}
-			}
-			if err := m.Resolver.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Resolver = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 438301827:
 			if wireType != 2 {
@@ -86446,38 +83926,6 @@ func (m *ZoneInjectEntryTo) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Gateway = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 420740514:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Kind", wireType)
@@ -86573,236 +84021,6 @@ func (m *ZoneInjectEntryTo) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Proxy = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *ZoneResolver) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: ZoneResolver: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: ZoneResolver: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *ZoneUpdater) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: ZoneUpdater: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: ZoneUpdater: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -89976,7 +87194,7 @@ func (m *Gateway) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Router", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -89986,27 +87204,23 @@ func (m *Gateway) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Router == nil {
-				m.Router = &Router{}
-			}
-			if err := m.Router.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Router = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 219661478:
 			if wireType != 2 {
@@ -90666,7 +87880,7 @@ func (m *Gateway) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Transformer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -90676,33 +87890,29 @@ func (m *Gateway) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Transformer == nil {
-				m.Transformer = &GatewayTransformer{}
-			}
-			if err := m.Transformer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Transformer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 313470451:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -90712,27 +87922,23 @@ func (m *Gateway) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -91891,121 +89097,6 @@ func (m *GatewayRateLimit) UnmarshalVT(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *Router) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: Router: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: Router: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
 func (m *GatewayRoutesEntry) UnmarshalVT(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -92303,38 +89394,6 @@ func (m *GatewayRoutesEntryHandler) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Index = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 208600922:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Mode", wireType)
@@ -92462,121 +89521,6 @@ func (m *GatewayRoutesEntryHandler) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Port = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *GatewayTransformer) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: GatewayTransformer: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: GatewayTransformer: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -93572,7 +90516,7 @@ func (m *Proxy) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Router", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -93582,27 +90526,23 @@ func (m *Proxy) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Router == nil {
-				m.Router = &Router{}
-			}
-			if err := m.Router.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Router = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
@@ -94156,7 +91096,7 @@ func (m *Proxy) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -94166,27 +91106,23 @@ func (m *Proxy) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -95116,38 +92052,6 @@ func (m *ProxyForward) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ProxyForward: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -95470,9 +92374,9 @@ func (m *ProxyTls) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Mode = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 321171104:
+		case 322662251:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DefaultName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Default", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -95500,39 +92404,7 @@ func (m *ProxyTls) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.DefaultName = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 468615933:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field DefaultNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.DefaultNamespace = string(dAtA[iNdEx:postIndex])
+			m.Default = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -97126,7 +93998,7 @@ func (m *Smtp) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -97136,27 +94008,23 @@ func (m *Smtp) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -98100,38 +94968,6 @@ func (m *Target) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Path = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
@@ -99769,7 +96605,7 @@ func (m *Ssh) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -99779,27 +96615,23 @@ func (m *Ssh) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -103023,38 +99855,6 @@ func (m *ReplicationOf) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ReplicationOf: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -103851,7 +100651,7 @@ func (m *Stream) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Credentials", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -103861,27 +100661,23 @@ func (m *Stream) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Credentials == nil {
-				m.Credentials = &StreamCredentials{}
-			}
-			if err := m.Credentials.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Credentials = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 159044483:
 			if wireType != 2 {
@@ -104757,7 +101553,7 @@ func (m *Stream) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -104767,27 +101563,23 @@ func (m *Stream) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -105561,121 +102353,6 @@ func (m *Stream) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.Bus[mapkey] = mapvalue
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *StreamCredentials) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: StreamCredentials: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: StreamCredentials: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -107219,7 +103896,7 @@ func (m *Bus) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -107229,27 +103906,23 @@ func (m *Bus) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -109534,7 +106207,7 @@ func (m *Mcp) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -109544,27 +106217,23 @@ func (m *Mcp) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -111952,7 +108621,7 @@ func (m *Channel) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -111962,27 +108631,23 @@ func (m *Channel) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -112808,38 +109473,6 @@ func (m *ChannelServe) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ChannelServe: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
@@ -114510,7 +111143,7 @@ func (m *Model) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -114520,27 +111153,23 @@ func (m *Model) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -115402,38 +112031,6 @@ func (m *ModelInference) UnmarshalVT(dAtA []byte) error {
 			return fmt.Errorf("proto: ModelInference: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
-		case 38730342:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RemoteCredentialsName", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.RemoteCredentialsName = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 97942490:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field LocalPort", wireType)
@@ -115466,9 +112063,9 @@ func (m *ModelInference) UnmarshalVT(dAtA []byte) error {
 			}
 			m.LocalPort = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 248557189:
+		case 263232859:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RemoteCredentialsNamespace", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field RemoteCredentials", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -115496,39 +112093,7 @@ func (m *ModelInference) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.RemoteCredentialsNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 276636198:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field LocalNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.LocalNamespace = string(dAtA[iNdEx:postIndex])
+			m.RemoteCredentials = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 317182750:
 			if wireType != 2 {
@@ -117295,7 +113860,7 @@ func (m *Agent) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Model", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -117305,27 +113870,23 @@ func (m *Agent) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Model == nil {
-				m.Model = &AgentModel{}
-			}
-			if err := m.Model.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Model = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 289095560:
 			if wireType != 2 {
@@ -117589,7 +114150,7 @@ func (m *Agent) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -117599,27 +114160,23 @@ func (m *Agent) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -118828,38 +115385,6 @@ func (m *AgentMemory) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.Size = &v
-		case 87880546:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field EmbedderNamespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.EmbedderNamespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 116972559:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Dimensions", wireType)
@@ -118880,9 +115405,9 @@ func (m *AgentMemory) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.Dimensions = &v
-		case 531918568:
+		case 200009398:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field EmbedderName", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Embedder", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -118910,122 +115435,7 @@ func (m *AgentMemory) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.EmbedderName = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *AgentModel) UnmarshalVT(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return protohelpers.ErrIntOverflow
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: AgentModel: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: AgentModel: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 221892979:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
+			m.Embedder = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -121378,7 +117788,7 @@ func (m *Workflow) UnmarshalVT(dAtA []byte) error {
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Authorizer", wireType)
 			}
-			var msglen int
+			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -121388,27 +117798,23 @@ func (m *Workflow) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				msglen |= int(b&0x7F) << shift
+				stringLen |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
-			if msglen < 0 {
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
 				return protohelpers.ErrInvalidLength
 			}
-			postIndex := iNdEx + msglen
+			postIndex := iNdEx + intStringLen
 			if postIndex < 0 {
 				return protohelpers.ErrInvalidLength
 			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			if m.Authorizer == nil {
-				m.Authorizer = &Authorizer{}
-			}
-			if err := m.Authorizer.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
+			m.Authorizer = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 337054440:
 			if wireType != 2 {
@@ -122798,38 +119204,6 @@ func (m *WorkflowStepsEntryCall) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Result = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 181310975:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Namespace", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Namespace = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 433622723:
 			if wireType != 2 {

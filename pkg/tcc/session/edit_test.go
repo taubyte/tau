@@ -7,7 +7,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func TestCompleteAReferenceByWhereItLooks(t *testing.T) {
+func TestCompleteAReferenceInTheScopeItsPathNames(t *testing.T) {
 	s := newSession(t, fullBindings(), map[string]string{
 		"/job/top.yaml":                   "id: t\n",
 		"/apps/a/job/near.yaml":           "id: n\n",
@@ -15,31 +15,42 @@ func TestCompleteAReferenceByWhereItLooks(t *testing.T) {
 		"/apps/a/apps/in/log/l.yaml":      "id: l\n",
 		"/apps/a/apps/in/pipeline/p.yaml": "target:\n  kind: job\n",
 		"/apps/b/job/far.yaml":            "id: f\n",
-		"/pipeline/k.yaml":                "target:\n  kind: log\n  in: a/in\n",
+		"/pipeline/k.yaml":                "target:\n  kind: log\n",
 		"/pipeline/unchosen.yaml":         "target: {}\n",
 		"/pipeline/alien.yaml":            "target:\n  kind: nothing\n",
 	})
 	inner := []string{"apps", "a", "apps", "in", "pipeline", "p"}
+	name := []string{"target", "name"}
 
-	got, err := s.Complete(inner, []string{"target", "name"}, "")
+	got, err := s.Complete(inner, name, "")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"deep", "near", "top"})
+	assert.DeepEqual(t, got, []string{"deep"})
+	got, err = s.Complete(inner, name, "/")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"/top", "/a/", "/b/"})
+	got, err = s.Complete(inner, name, "/a/n")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"/a/near"})
 
-	got, err = s.Complete([]string{"pipeline", "k"}, []string{"target", "name"}, "")
+	got, err = s.Complete([]string{"pipeline", "k"}, name, "a/in/")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"l"})
+	assert.DeepEqual(t, got, []string{"a/in/l"})
 
 	for _, nothing := range []string{"unchosen", "alien"} {
-		got, err = s.Complete([]string{"pipeline", nothing}, []string{"target", "name"}, "")
+		got, err = s.Complete([]string{"pipeline", nothing}, name, "")
 		assert.NilError(t, err)
 		assert.DeepEqual(t, got, []string{})
 	}
 
-	assert.NilError(t, s.ValidateField(inner, []string{"target", "name"}, "near"))
-	assert.ErrorContains(t, s.ValidateField(inner, []string{"target", "name"}, "far"), `no job named "far" in scope`)
-	assert.NilError(t, s.ValidateField([]string{"pipeline", "k"}, []string{"target", "name"}, "l"))
-	assert.ErrorContains(t, s.ValidateField([]string{"pipeline", "k"}, []string{"target", "name"}, "deep"), `no log named "deep"`)
-	assert.NilError(t, s.ValidateField([]string{"pipeline", "unchosen"}, []string{"target", "name"}, "anything"),
+	assert.NilError(t, s.ValidateField(inner, name, "deep"))
+	assert.NilError(t, s.ValidateField(inner, name, "/a/near"))
+	assert.NilError(t, s.ValidateField(inner, name, "/top"))
+	for _, elsewhere := range []string{"near", "top", "far", "/b/near"} {
+		assert.ErrorContains(t, s.ValidateField(inner, name, elsewhere), `no job named "`+elsewhere+`" in scope`)
+	}
+	assert.NilError(t, s.ValidateField([]string{"pipeline", "k"}, name, "a/in/l"))
+	assert.ErrorContains(t, s.ValidateField([]string{"pipeline", "k"}, name, "deep"), `no log named "deep"`)
+	assert.NilError(t, s.ValidateField([]string{"pipeline", "unchosen"}, name, "anything"),
 		"no kind chosen is nothing to check against")
 }
 

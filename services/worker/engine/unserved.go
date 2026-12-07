@@ -56,9 +56,9 @@ func appliedWith(spec *invoke.Spec, t Target, proj *specs.Project, r specs.Resou
 	// A PULL CREDENTIAL IS NOT CARRIED TO THE BACKENDS: neither pulls with
 	// one. An image on a private registry would fail to pull with an error
 	// about authentication that the config had answered.
-	if name := pkg.Source.ImagePullSecretName; name != "" {
-		refused = append(refused, fmt.Sprintf("its package %s names the pull secret %s%s, and this cloud pulls images anonymously — "+
-			"push it to a registry that needs no credential", pkg.Name, name, inNamespace(pkg.Source.ImagePullSecretNamespace)))
+	if secret := pkg.Source.ImagePullSecret; secret != "" {
+		refused = append(refused, fmt.Sprintf("its package %s names the pull secret %s, and this cloud pulls images anonymously — "+
+			"push it to a registry that needs no credential", pkg.Name, secret))
 	}
 
 	if len(refused) == 0 {
@@ -78,8 +78,8 @@ func probes(spec *invoke.Spec, app specs.Service) []string {
 	case specs.ServiceReadinessKindHttp:
 		spec.Readiness = &invoke.Probe{Path: readiness.HttpPath, Port: readiness.HttpPort}
 	case specs.ServiceReadinessKindFunction:
-		refused = append(refused, fmt.Sprintf("readiness asks the function %s%s, and nothing here calls a function to decide whether an instance may take work",
-			readiness.FunctionName, inNamespace(readiness.FunctionNamespace)))
+		refused = append(refused, fmt.Sprintf("readiness asks the function %s, and nothing here calls a function to decide whether an instance may take work",
+			readiness.Function))
 	}
 
 	// Nothing watches a running instance after readiness: it is replaced when it exits,
@@ -88,7 +88,7 @@ func probes(spec *invoke.Spec, app specs.Service) []string {
 	if liveness := app.Liveness; liveness.Declared {
 		check := fmt.Sprintf("GET %s on port %q", liveness.HttpPath, liveness.HttpPort)
 		if liveness.Kind == specs.ServiceLivenessKindFunction {
-			check = fmt.Sprintf("the function %s%s", liveness.FunctionName, inNamespace(liveness.FunctionNamespace))
+			check = fmt.Sprintf("the function %s", liveness.Function)
 		}
 		failures := int64(0)
 		if liveness.Failures != nil {
@@ -122,13 +122,6 @@ func unlistened(runtime string, app specs.Service) []string {
 
 // runtimeContainer is the tier with a cgroup.
 const runtimeContainer = specs.PackageTypeOci
-
-func inNamespace(namespace string) string {
-	if namespace == "" {
-		return ""
-	}
-	return " in " + namespace
-}
 
 func orNone[T fmt.Stringer](v *T) string {
 	if v == nil {

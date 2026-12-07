@@ -29,6 +29,7 @@ var (
 	DefineGroup     = engine.DefineGroup
 	DefineIter      = engine.DefineIter
 	DefineIterGroup = engine.DefineIterGroup
+	DefineScope     = engine.DefineScope
 	DefineList      = engine.DefineList
 	DefineBlock     = engine.DefineBlock
 
@@ -51,11 +52,15 @@ var (
 	Text             = interp.Text
 	Concat           = interp.Concat
 	Scope            = interp.Scope
+	Rooted           = interp.Rooted
+	RefPath          = engine.RefPath
+	Base             = interp.Base
 	Doc              = engine.Doc
 	Either           = engine.Either
 	Answers          = engine.Answers
 	ByName           = engine.ByName
 	NameFrom         = engine.NameFrom
+	ScopeOf          = engine.ScopeOf
 	Serves           = engine.Serves
 	Inbound          = engine.Inbound
 	EmitValidation   = engine.EmitValidation

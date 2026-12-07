@@ -1,6 +1,7 @@
 package specs_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -93,7 +94,7 @@ func TestOneLabelResolvesToADifferentCachePerNamespace(t *testing.T) {
 	require.NotEqual(t, theirs, deeper, "and the nested one is its own again")
 }
 
-func TestAnAbsoluteNamespaceIsFromTheRoot(t *testing.T) {
+func TestAnAbsolutePathIsFromTheRoot(t *testing.T) {
 	p := basic(t)
 
 	// A resource sitting in /shop reaching /billing must find billing's, not
@@ -101,11 +102,12 @@ func TestAnAbsoluteNamespaceIsFromTheRoot(t *testing.T) {
 	notify, _, err := p.Resource([]string{"shop"}, "function", "notify")
 	require.NoError(t, err)
 
-	for _, reach := range notify.Reaches("database") {
-		if reach.Namespace == "" {
+	absolute := 0
+	for _, reach := range notify.Reaches("cache") {
+		if !strings.HasPrefix(reach.Name, "/") {
 			continue
 		}
-		require.True(t, reach.Namespace[0] == '/', "this test wants an absolute one")
+		absolute++
 
 		_, id, err := p.Reached([]string{"shop"}, reach)
 		require.NoError(t, err, reach.Label)
@@ -116,17 +118,18 @@ func TestAnAbsoluteNamespaceIsFromTheRoot(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, id, other)
 	}
+	require.NotZero(t, absolute, "the fixture's notify reaches the orders cache by an absolute path")
 }
 
-func TestAnOmittedNamespaceResolvesOutward(t *testing.T) {
+func TestABareNameIsTheAskersOwn(t *testing.T) {
 	p := basic(t)
-	r, _ := invoice(t)
+	reach := specs.Reach{Kind: "cache", Label: "orders", Ops: []string{"get"}}
 
-	reach := r.Reaches("cache")[0]
-	require.Empty(t, reach.Namespace)
+	// orders is at the root: not found from billing unless the path says where.
+	_, _, err := p.Reached([]string{"billing"}, reach)
+	require.ErrorIs(t, err, specs.ErrNotFound)
 
-	// invoice is in /billing and the cache is at the root: found by walking
-	// out, and not found at all if the walk stopped.
+	reach.Name = "/orders"
 	_, id, err := p.Reached([]string{"billing"}, reach)
 	require.NoError(t, err)
 	require.NotEmpty(t, id)

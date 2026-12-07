@@ -23,10 +23,9 @@ func channelGrant() invoke.Grant {
 		Handle: "shop/prod/745a8d6f-2433-8180-891e-57c2d0abe63c",
 		Ops:    []string{"dial"},
 		Settings: map[string]string{
-			"protocol":        "reserve",
-			"serve/kind":      "function",
-			"serve/name":      "checkout",
-			"serve/namespace": "/",
+			"protocol":   "reserve",
+			"serve/kind": "function",
+			"serve/name": "/checkout",
 		},
 	}
 }

@@ -73,20 +73,24 @@ func TestTheTierComesFromTheVocabulary(t *testing.T) {
 	require.Equal(t, 20*time.Second, spec.Timeout, "a duration compiles to nanoseconds and comes back a duration")
 }
 
-func TestANameResolvesInTheScopeThatAsked(t *testing.T) {
+func TestATargetNamesWhereItsResourceLives(t *testing.T) {
 	h := newHarness(t)
 
 	invokeOver(t, h, target("function", "relay", "shop", "local"))
-	invokeOver(t, h, target("service", "api", "shop", "local"))
+	invokeOver(t, h, target("service", "api"))
 
 	started := h.Runtime.specs()
 	require.Len(t, started, 2)
 	require.NotEqual(t, started[0].Name, started[1].Name)
 
-	// The same api reached from the root and from a grandchild scope is one
-	// instance, because it is one resource.
 	invokeOver(t, h, target("service", "api"))
 	require.Len(t, h.Runtime.specs(), 2, "no third cold start: the third call found the api's instance warm")
+
+	// The root's api is not looked for outward from a scope it is not in.
+	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
+		Target: target("service", "api", "shop", "local"), Method: "GET", Path: "/orders",
+	}))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
 func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
@@ -301,7 +305,7 @@ func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/module.yaml": "id: 10b9d632-8f55-828d-a0fe-6d903729369e\nwarp:\n    language: javascript\n    entry: worker.js\n",
-		"/function/greet.yaml": "id: a3e54c72-6d75-8a73-916f-a40b75d75420\npackage:\n    name: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
+		"/function/greet.yaml": "id: a3e54c72-6d75-8a73-916f-a40b75d75420\npackage: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
 	})
 	greet := specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: "greet"}
 

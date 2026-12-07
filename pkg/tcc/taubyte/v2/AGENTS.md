@@ -112,8 +112,7 @@ What does NOT work is anything the INTERPRETER runs per object instance — `Ref
 `OnlyWhen` — because a list compiles to one ordered value rather than to children.
 `DefineList` panics at construction if an attribute declares one, so this is a build
 failure and never a quietly mis-compiled field. Name another resource from inside an
-element the way every cross-namespace reference does — a `namespace` and a `name`
-(§5) — not a `Ref()`.
+element the way every reference does — a path (§6) — not a `Ref()`.
 
 ### A group or a list under a key: `DefineBlock`
 
@@ -150,17 +149,15 @@ A closed set of alternative keys, with `Key()` capturing which branch was taken 
 the branch's own fields hanging off the same `Either`:
 
 ```go
-String("handler",           Path("route","handler", Either(handlerKinds...)),              Key(), …)
-String("handler-namespace", Path("route","handler", Either(handlerKinds...), "namespace"), …)
-String("handler-name",      Path("route","handler", Either(handlerKinds...), "name"), Required(), …)
+String("handler",      Path("route","handler", Either(handlerKinds...)),         Key(), …)
+String("handler-name", Path("route","handler", Either(handlerKinds...), "name"), Required(), …)
 ```
 
 ```yaml
 route:
     handler:
         function:              # the switch
-            namespace: /shop/local
-            name: notify
+            name: /shop/local/notify
 ```
 
 A key outside the set fails to compile with `attribute handler has an empty key` —
@@ -190,7 +187,7 @@ writers touching different halves of it collide over one cell.
 ```go
 String("execution-call", Path("execution", "call"))   // nesting is DECLARED
 String("execution/call")                              // panics
-Tag("route/handler/namespace")                        // panics
+Tag("route/handler/name")                             // panics
 ```
 
 **This is what `Path(...)` is for.** Hierarchy is segments the engine builds levels from;
@@ -233,30 +230,28 @@ routing is a route, and meaningless when a router routes everything.
 set — the author picking the kind stood in for "traffic goes here" — which a router
 breaks: its kind is fixed and it is still where the request goes.
 
-### A reference is a BLOCK, and `{kind}/{name}` is never written
+### A reference is a PATH, and `{kind}/{name}` is never written
 
 ```yaml
-model:                       source:                    dead-letter:
-    namespace: /shop             component: paylib          name: orders_dead
-    name: opus
+model: /shop/opus            dead_letter: orders-dead
 ```
 
-Three facts, three places. The KIND is on the `Ref` and never repeated in the value — a
-second copy is free to disagree the moment a group is renamed. The NAMESPACE is authored
-beside the name, which `model/opus` had nowhere to put, so it silently meant "somewhere up
-from here". And the compiled value is **the id alone**: ids are unique, so nothing else is
-needed to find the resource.
+The KIND is on the `Ref` and never repeated in the value — a second copy is free to
+disagree the moment a group is renamed. The NAMESPACE is the path's leading segments:
+`opus` is in the writer's own scope, `eu/opus` below it, `/shop/opus` from the project
+root. Nothing walks outward, so a path names one place or nothing. And the compiled value
+is **the id alone**: ids are unique, so nothing else is needed to find the resource.
 
 `Prefix(...)` is gone. It was always `group + "/"` — the same fact a third time — and
 single-versus-list is the attribute's own type (`String` vs `StringSlice`).
 
 This is also why `agent.model` is no longer destroyed. `model` is a kind AND an attribute,
-so the attribute's block and the access group generated for the kind land at one key —
+so the attribute and the access group generated for the kind land at one key —
 and they coexist, because **a key an attribute declares is not an entry of the group that
 shares its name** (`engine/node.go`, `claimedUnder`), and a second declaration arriving at
 a key MERGES rather than replacing it.
 
-Resource names are variable names: `orders-dead` is not one.
+Resource names are DNS labels, and a path is labels joined by `/`.
 
 ### `Tag(x)` on an attribute already named `x` deletes the field
 
@@ -301,10 +296,12 @@ name.
 - **Polymorphic refs.** `Ref(group)` binds exactly one group. A target that may be one
   of several kinds is either the `Either` switch of §3 (kind as a key) or one field per
   kind.
-- **Recursive schema nodes.** Making a group a child of its own iterator produces a
-  cyclic node graph, and `interp/shape.go`'s `eachIterIn` has no visited set — it
-  recurses until the stack dies. Declare the depth instead
-  (`namespacesGroup(MaxNamespaceDepth)`).
+- **Hand-unrolled nesting.** A scope that holds itself is `engine.DefineScope`:
+  `engine.Root` gives its iterator every resource group and the scope itself, so
+  namespaces nest to any depth and no level is written out. The node graph is then
+  cyclic. A walk led by data ends where the data ends; a walk over the schema alone
+  goes through `engine.EachNode` or `engine.EachGroup`, which visit each node once,
+  never a hand-rolled recursion.
 - ~~**More than one walked container.**~~ Fixed 2026-08-22, because a second one was
   needed: `ContainerKeys` (`interp/shape.go`) answers with EVERY top-level group whose
   iterator is a group — including a kind that is a resource AND a container, which is what
@@ -321,11 +318,11 @@ Do not smuggle structure into strings. A route is not
 per-field error locations — four of the five reasons the DSL exists. If the shape does
 not fit, say so and stop; do not invent a seventh encoding.
 
-This is also why a cross-namespace reference is TWO fields and not one packed path.
-`transformers` briefly took addresses — `redact`, `/shop/tier_header` — which is one
-dimension in a string and defensible on its own, but it made the same reference look
-different depending on where it appeared: a handler and an authorizer spell it
-`namespace` + `name`. One notation, everywhere, is worth more than the shorter line.
+A reference is not smuggled structure. A path is one dimension, the scope chain down to
+a name, and it is spelled the same everywhere: a package, an authorizer, a handler and an
+access entry all write `/shop/tier-header`. It was once two fields, `namespace` + `name`,
+and that made every consumer join them back into the path it meant. One notation,
+everywhere, is worth more than a second field.
 
 (The one accepted exception is `zones.records`, which uses zone-file presentation
 lines — an actual industry interchange format, not an invented grammar. The cost is
@@ -337,17 +334,20 @@ at the line that is wrong.)
 ## 6. References
 
 ```go
-String(Key("certificate", "secret", "name"), Ref("secret"), …)   // name → id
+String(Key("certificate", "secret"), Ref("secret"), …)   // path → id
 ```
 
 The attribute's type says whether it holds one reference or a list: `resolveRefAttr`
-(`interp/refs.go`) resolves a `String` as one name and a `StringSlice` as a list of names,
+(`interp/refs.go`) resolves a `String` as one path and a `StringSlice` as a list of paths,
 to ids either way.
 
-Names resolve in the authoring scope, then walk up to the project root
-(`interp/utils/paths.go`). A sibling namespace's resource has no spelling, so it simply
-does not resolve — that is the isolation, and the error is `not indexed`, which names
-neither the field nor the file. Worth improving one day; do not paper over it.
+A path is read from the authoring scope, one way (`engine.RefPath`): `orders` there,
+`eu/orders` below it, `/orders` at the root, `/billing/orders` from the root down. It
+never walks outward, so a resource at the root is `/orders` from inside a namespace, and
+a path into a namespace that does not exist resolves to nothing. A `ByName` reference
+keeps the written path in the compiled object instead of an id; a consumer reads it from
+the resource's own scope with `specs.RefPath`, and a value the worker hands on is the
+absolute path (`specs.PathOf`).
 
 ---
 
@@ -445,9 +445,9 @@ Lowers(
         Named(Concat(Attr("name"), Text("-"), Each("name"))),
         Sets("max-attempts", Each("attempts")),
         // who reaches it, and with which of the target kind's own verbs
-        Reaches("receive", From("function", Each("run"), Each("namespace"))),
+        Reaches("receive", From("function", Rooted(Each("run")))),
         Reaches("send",
-            From("function", Each("run"), Each("namespace")),
+            From("function", Rooted(Each("run"))),
             To("queue", Concat(Attr("name"), Text("-"), Next("name")))),
     ),
 )
@@ -455,8 +455,9 @@ Lowers(
 
 **A VALUE IS A TERM, NOT A TEMPLATE.** `Attr(f)` is a field of the resource being lowered,
 `Each(f)` one of the element `PerEach` names, `Next(f)` one of the element after it,
-`Text` is fixed text, `Scope()` is where the produced resources were put, and `Concat`
-puts several in a row. They take the same key spellings everything else does, so a nested
+`Text` is fixed text, `Scope()` is where the produced resources were put, `Concat`
+puts several in a row, `Rooted(t)` is a path written where the source lives made absolute,
+and `Base(t)` is the name a path ends in. They take the same key spellings everything else does, so a nested
 field is `Attr(Key("memory","size"))` and the `/` between levels is the engine's to write
 — §4 holds here too, which `"{memory/size}"` quietly did not.
 
@@ -510,8 +511,7 @@ Four things fall out, none of which needed a new mechanism:
 - a produced queue's `dead_letter` is an ordinary `Ref()` resolving to the sibling queue
   beside it, because a bare name resolves in the scope it is written in;
 - what reaches in says where: `Scope()` is the produced scope, absolute from the project
-  root, so `Reaches(...)` writes `namespace:` on the entry beside the ops (that key is the
-  access block's field name, not the kind of scope it points into);
+  root, so `Reaches(...)` writes that path as the entry's `name:` beside the ops;
 - **there is no fourth produced resource.** The scope is the source, so nothing is
   recorded as produced for it and nothing draws a card for a box that IS the scope.
 
@@ -580,7 +580,7 @@ Rules that came out of getting each of these wrong first:
   error before anything is written, not a finding about an object that has already lost
   the file.
 - **What the author wrote is theirs.** An op they already granted is not recorded as
-  granted, a namespace they wrote on an entry is not replaced — or decompiling to what
+  granted, a path they wrote on an entry is not replaced — or decompiling to what
   they wrote would delete their own lines.
 - **Read the lowering as a PICTURE before believing it.** Three modelling errors were
   invisible in the config and obvious as a diagram: a queue feeding a queue, nothing
@@ -612,11 +612,10 @@ projects/<pid>[/<scope-kind>/<sid>]…/<kind>/<name>/links
     -> branches/<b>/projects/<pid>[/<scope-kind>/<sid>]…/<kind>/<rid>
 ```
 
-It answers the question every v2 edge asks. A compiled resource carries its target's
-NAME, never its id — `kv/orders` plus where to look — so a node holding
-`(scope, kind, name)` has to turn that into a resource, and without a table that is a
-walk of every scope's every group. Resolving outward, which is what a bare name does
-(`scoping.go`), is dropping the last two segments and asking again.
+It answers the question every `ByName` edge asks. Such a reference carries its target's
+PATH, never its id, so a node holding `(scope, kind, name)` has to turn that into a
+resource, and without a table that is a walk of every scope's every group. A path names
+one scope, so it is one lookup: nothing walks outward to a parent.
 
 Three properties of the shape, each a decision rather than an inheritance:
 

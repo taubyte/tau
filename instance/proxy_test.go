@@ -91,7 +91,7 @@ func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 
 func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, projectDeclaringAProxy(t, "tls:\n    mode: terminate\n    default:\n        name: given\n",
+	n := proxying(t, mn, projectDeclaringAProxy(t, "tls:\n    mode: terminate\n    default: given\n",
 		"/certificate/given.yaml", "names: [db.shop.example.com]\nsource: provided\n"))
 
 	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)

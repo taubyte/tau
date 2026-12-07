@@ -253,7 +253,7 @@ func servable(t testing.TB, c *pb.Compiled) *pb.Compiled {
 	// a registry credential is the package's, which every workload naming it carries
 	for _, pkg := range root.GetPackage() {
 		if source := pkg.GetSource(); source != nil {
-			source.ImagePullSecretName, source.ImagePullSecretNamespace = "", ""
+			source.ImagePullSecret = ""
 		}
 	}
 	for _, svc := range root.GetService() {

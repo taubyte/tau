@@ -963,7 +963,7 @@ type Service struct {
 	Mcp           map[string]*McpEntry          `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry        `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                        `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock                 `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Package       string                        `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
 	Ports         map[string]*ServicePortsEntry `protobuf:"bytes,487178414,rep,name=ports,proto3" json:"ports,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Readiness     *ServiceReadiness             `protobuf:"bytes,314383477,opt,name=readiness,proto3" json:"readiness,omitempty"`
 	Sandbox       map[string]*SandboxEntry      `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1116,11 +1116,11 @@ func (x *Service) GetName() string {
 	return ""
 }
 
-func (x *Service) GetPackage() *PackageBlock {
+func (x *Service) GetPackage() string {
 	if x != nil {
 		return x.Package
 	}
-	return nil
+	return ""
 }
 
 func (x *Service) GetPorts() map[string]*ServicePortsEntry {
@@ -1218,7 +1218,6 @@ func (x *Service) GetWorkflow() map[string]*WorkflowEntry {
 type AgentEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1262,13 +1261,6 @@ func (x *AgentEntry) GetName() string {
 	return ""
 }
 
-func (x *AgentEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *AgentEntry) GetOps() []string {
 	if x != nil {
 		return x.Ops
@@ -1288,7 +1280,6 @@ type BusEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1335,13 +1326,6 @@ func (x *BusEntry) GetDeliver() *Deliver {
 func (x *BusEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *BusEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -1417,7 +1401,6 @@ func (x *Deliver) GetPort() string {
 type CacheEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1461,13 +1444,6 @@ func (x *CacheEntry) GetName() string {
 	return ""
 }
 
-func (x *CacheEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *CacheEntry) GetOps() []string {
 	if x != nil {
 		return x.Ops
@@ -1486,7 +1462,6 @@ func (x *CacheEntry) GetTimeout() int64 {
 type ChannelEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1530,13 +1505,6 @@ func (x *ChannelEntry) GetName() string {
 	return ""
 }
 
-func (x *ChannelEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *ChannelEntry) GetOps() []string {
 	if x != nil {
 		return x.Ops
@@ -1555,7 +1523,6 @@ func (x *ChannelEntry) GetTimeout() int64 {
 type DatabaseEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1595,13 +1562,6 @@ func (*DatabaseEntry) Descriptor() ([]byte, []int) {
 func (x *DatabaseEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *DatabaseEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -1677,7 +1637,6 @@ func (x *ServiceExecution) GetMemory() int64 {
 type FunctionEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1717,13 +1676,6 @@ func (*FunctionEntry) Descriptor() ([]byte, []int) {
 func (x *FunctionEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *FunctionEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -1789,15 +1741,14 @@ func (x *ServiceLimits) GetConcurrency() int64 {
 
 // ServiceLiveness is the "liveness" block of Service.
 type ServiceLiveness struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Failures          *int64                 `protobuf:"varint,402032732,opt,name=failures,proto3,oneof" json:"failures,omitempty"`
-	FunctionName      string                 `protobuf:"bytes,481235423,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
-	FunctionNamespace string                 `protobuf:"bytes,339274388,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
-	HttpPath          string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
-	HttpPort          string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
-	Kind              string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Failures      *int64                 `protobuf:"varint,402032732,opt,name=failures,proto3,oneof" json:"failures,omitempty"`
+	Function      string                 `protobuf:"bytes,517363158,opt,name=function,proto3" json:"function,omitempty"`
+	HttpPath      string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
+	HttpPort      string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ServiceLiveness) Reset() {
@@ -1837,16 +1788,9 @@ func (x *ServiceLiveness) GetFailures() int64 {
 	return 0
 }
 
-func (x *ServiceLiveness) GetFunctionName() string {
+func (x *ServiceLiveness) GetFunction() string {
 	if x != nil {
-		return x.FunctionName
-	}
-	return ""
-}
-
-func (x *ServiceLiveness) GetFunctionNamespace() string {
-	if x != nil {
-		return x.FunctionNamespace
+		return x.Function
 	}
 	return ""
 }
@@ -1876,7 +1820,6 @@ func (x *ServiceLiveness) GetKind() string {
 type McpEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	Tools         []string               `protobuf:"bytes,256263332,rep,name=tools,proto3" json:"tools,omitempty"`
@@ -1921,13 +1864,6 @@ func (x *McpEntry) GetName() string {
 	return ""
 }
 
-func (x *McpEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *McpEntry) GetOps() []string {
 	if x != nil {
 		return x.Ops
@@ -1953,7 +1889,6 @@ func (x *McpEntry) GetTools() []string {
 type ModelEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1997,13 +1932,6 @@ func (x *ModelEntry) GetName() string {
 	return ""
 }
 
-func (x *ModelEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *ModelEntry) GetOps() []string {
 	if x != nil {
 		return x.Ops
@@ -2018,59 +1946,6 @@ func (x *ModelEntry) GetTimeout() int64 {
 	return 0
 }
 
-// PackageBlock is the "package" block of Function, Sandbox, Service, Website, Worker.
-type PackageBlock struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PackageBlock) Reset() {
-	*x = PackageBlock{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[23]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PackageBlock) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PackageBlock) ProtoMessage() {}
-
-func (x *PackageBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[23]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PackageBlock.ProtoReflect.Descriptor instead.
-func (*PackageBlock) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{23}
-}
-
-func (x *PackageBlock) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *PackageBlock) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // ServicePortsEntry is one entry of "ports" in Service, keyed by name.
 type ServicePortsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2081,7 +1956,7 @@ type ServicePortsEntry struct {
 
 func (x *ServicePortsEntry) Reset() {
 	*x = ServicePortsEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[24]
+	mi := &file_tau_project_v1_project_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2093,7 +1968,7 @@ func (x *ServicePortsEntry) String() string {
 func (*ServicePortsEntry) ProtoMessage() {}
 
 func (x *ServicePortsEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[24]
+	mi := &file_tau_project_v1_project_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2106,7 +1981,7 @@ func (x *ServicePortsEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServicePortsEntry.ProtoReflect.Descriptor instead.
 func (*ServicePortsEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{24}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ServicePortsEntry) GetNumber() int64 {
@@ -2118,19 +1993,18 @@ func (x *ServicePortsEntry) GetNumber() int64 {
 
 // ServiceReadiness is the "readiness" block of Service.
 type ServiceReadiness struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	FunctionName      string                 `protobuf:"bytes,481235423,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
-	FunctionNamespace string                 `protobuf:"bytes,339274388,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
-	HttpPath          string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
-	HttpPort          string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
-	Kind              string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Function      string                 `protobuf:"bytes,517363158,opt,name=function,proto3" json:"function,omitempty"`
+	HttpPath      string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
+	HttpPort      string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ServiceReadiness) Reset() {
 	*x = ServiceReadiness{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[25]
+	mi := &file_tau_project_v1_project_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2142,7 +2016,7 @@ func (x *ServiceReadiness) String() string {
 func (*ServiceReadiness) ProtoMessage() {}
 
 func (x *ServiceReadiness) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[25]
+	mi := &file_tau_project_v1_project_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2155,19 +2029,12 @@ func (x *ServiceReadiness) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceReadiness.ProtoReflect.Descriptor instead.
 func (*ServiceReadiness) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{25}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{24}
 }
 
-func (x *ServiceReadiness) GetFunctionName() string {
+func (x *ServiceReadiness) GetFunction() string {
 	if x != nil {
-		return x.FunctionName
-	}
-	return ""
-}
-
-func (x *ServiceReadiness) GetFunctionNamespace() string {
-	if x != nil {
-		return x.FunctionNamespace
+		return x.Function
 	}
 	return ""
 }
@@ -2197,7 +2064,6 @@ func (x *ServiceReadiness) GetKind() string {
 type SandboxEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2206,7 +2072,7 @@ type SandboxEntry struct {
 
 func (x *SandboxEntry) Reset() {
 	*x = SandboxEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[26]
+	mi := &file_tau_project_v1_project_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2218,7 +2084,7 @@ func (x *SandboxEntry) String() string {
 func (*SandboxEntry) ProtoMessage() {}
 
 func (x *SandboxEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[26]
+	mi := &file_tau_project_v1_project_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2231,19 +2097,12 @@ func (x *SandboxEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxEntry.ProtoReflect.Descriptor instead.
 func (*SandboxEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{26}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SandboxEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *SandboxEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2273,7 +2132,7 @@ type ServiceScale struct {
 
 func (x *ServiceScale) Reset() {
 	*x = ServiceScale{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[27]
+	mi := &file_tau_project_v1_project_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2285,7 +2144,7 @@ func (x *ServiceScale) String() string {
 func (*ServiceScale) ProtoMessage() {}
 
 func (x *ServiceScale) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[27]
+	mi := &file_tau_project_v1_project_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2298,7 +2157,7 @@ func (x *ServiceScale) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceScale.ProtoReflect.Descriptor instead.
 func (*ServiceScale) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{27}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ServiceScale) GetMax() int64 {
@@ -2319,7 +2178,6 @@ func (x *ServiceScale) GetMin() int64 {
 type SecretEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2328,7 +2186,7 @@ type SecretEntry struct {
 
 func (x *SecretEntry) Reset() {
 	*x = SecretEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[28]
+	mi := &file_tau_project_v1_project_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2340,7 +2198,7 @@ func (x *SecretEntry) String() string {
 func (*SecretEntry) ProtoMessage() {}
 
 func (x *SecretEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[28]
+	mi := &file_tau_project_v1_project_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2353,19 +2211,12 @@ func (x *SecretEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretEntry.ProtoReflect.Descriptor instead.
 func (*SecretEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{28}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SecretEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *SecretEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2388,7 +2239,6 @@ func (x *SecretEntry) GetTimeout() int64 {
 type StorageEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2397,7 +2247,7 @@ type StorageEntry struct {
 
 func (x *StorageEntry) Reset() {
 	*x = StorageEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[29]
+	mi := &file_tau_project_v1_project_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2409,7 +2259,7 @@ func (x *StorageEntry) String() string {
 func (*StorageEntry) ProtoMessage() {}
 
 func (x *StorageEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[29]
+	mi := &file_tau_project_v1_project_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,19 +2272,12 @@ func (x *StorageEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageEntry.ProtoReflect.Descriptor instead.
 func (*StorageEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{29}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StorageEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *StorageEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2458,7 +2301,6 @@ type StreamEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2467,7 +2309,7 @@ type StreamEntry struct {
 
 func (x *StreamEntry) Reset() {
 	*x = StreamEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[30]
+	mi := &file_tau_project_v1_project_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2479,7 +2321,7 @@ func (x *StreamEntry) String() string {
 func (*StreamEntry) ProtoMessage() {}
 
 func (x *StreamEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[30]
+	mi := &file_tau_project_v1_project_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2492,7 +2334,7 @@ func (x *StreamEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEntry.ProtoReflect.Descriptor instead.
 func (*StreamEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{30}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StreamEntry) GetDeliver() *Deliver {
@@ -2505,13 +2347,6 @@ func (x *StreamEntry) GetDeliver() *Deliver {
 func (x *StreamEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *StreamEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2535,7 +2370,6 @@ type SyncEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2544,7 +2378,7 @@ type SyncEntry struct {
 
 func (x *SyncEntry) Reset() {
 	*x = SyncEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[31]
+	mi := &file_tau_project_v1_project_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2556,7 +2390,7 @@ func (x *SyncEntry) String() string {
 func (*SyncEntry) ProtoMessage() {}
 
 func (x *SyncEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[31]
+	mi := &file_tau_project_v1_project_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2569,7 +2403,7 @@ func (x *SyncEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncEntry.ProtoReflect.Descriptor instead.
 func (*SyncEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{31}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SyncEntry) GetDeliver() *Deliver {
@@ -2582,13 +2416,6 @@ func (x *SyncEntry) GetDeliver() *Deliver {
 func (x *SyncEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *SyncEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2619,7 +2446,7 @@ type VariablesEntry struct {
 
 func (x *VariablesEntry) Reset() {
 	*x = VariablesEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[32]
+	mi := &file_tau_project_v1_project_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2631,7 +2458,7 @@ func (x *VariablesEntry) String() string {
 func (*VariablesEntry) ProtoMessage() {}
 
 func (x *VariablesEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[32]
+	mi := &file_tau_project_v1_project_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2644,7 +2471,7 @@ func (x *VariablesEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariablesEntry.ProtoReflect.Descriptor instead.
 func (*VariablesEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{32}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *VariablesEntry) GetAs() string {
@@ -2672,7 +2499,6 @@ func (x *VariablesEntry) GetValue() string {
 type VolumeEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
@@ -2682,7 +2508,7 @@ type VolumeEntry struct {
 
 func (x *VolumeEntry) Reset() {
 	*x = VolumeEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[33]
+	mi := &file_tau_project_v1_project_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2694,7 +2520,7 @@ func (x *VolumeEntry) String() string {
 func (*VolumeEntry) ProtoMessage() {}
 
 func (x *VolumeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[33]
+	mi := &file_tau_project_v1_project_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2707,19 +2533,12 @@ func (x *VolumeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeEntry.ProtoReflect.Descriptor instead.
 func (*VolumeEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{33}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *VolumeEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *VolumeEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2749,7 +2568,6 @@ func (x *VolumeEntry) GetTimeout() int64 {
 type WorkerEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2758,7 +2576,7 @@ type WorkerEntry struct {
 
 func (x *WorkerEntry) Reset() {
 	*x = WorkerEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[34]
+	mi := &file_tau_project_v1_project_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2770,7 +2588,7 @@ func (x *WorkerEntry) String() string {
 func (*WorkerEntry) ProtoMessage() {}
 
 func (x *WorkerEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[34]
+	mi := &file_tau_project_v1_project_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2783,19 +2601,12 @@ func (x *WorkerEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerEntry.ProtoReflect.Descriptor instead.
 func (*WorkerEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{34}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *WorkerEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *WorkerEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2818,7 +2629,6 @@ func (x *WorkerEntry) GetTimeout() int64 {
 type WorkflowEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
 	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2827,7 +2637,7 @@ type WorkflowEntry struct {
 
 func (x *WorkflowEntry) Reset() {
 	*x = WorkflowEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[35]
+	mi := &file_tau_project_v1_project_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2839,7 +2649,7 @@ func (x *WorkflowEntry) String() string {
 func (*WorkflowEntry) ProtoMessage() {}
 
 func (x *WorkflowEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[35]
+	mi := &file_tau_project_v1_project_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2852,19 +2662,12 @@ func (x *WorkflowEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowEntry.ProtoReflect.Descriptor instead.
 func (*WorkflowEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{35}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *WorkflowEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *WorkflowEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -2887,7 +2690,7 @@ func (x *WorkflowEntry) GetTimeout() int64 {
 type Function struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                     `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -2901,7 +2704,7 @@ type Function struct {
 	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Package       string                     `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
 	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -2918,7 +2721,7 @@ type Function struct {
 
 func (x *Function) Reset() {
 	*x = Function{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[36]
+	mi := &file_tau_project_v1_project_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2930,7 +2733,7 @@ func (x *Function) String() string {
 func (*Function) ProtoMessage() {}
 
 func (x *Function) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[36]
+	mi := &file_tau_project_v1_project_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2943,7 +2746,7 @@ func (x *Function) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Function.ProtoReflect.Descriptor instead.
 func (*Function) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{36}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Function) GetAgent() map[string]*AgentEntry {
@@ -2953,11 +2756,11 @@ func (x *Function) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Function) GetAuthorizer() *Authorizer {
+func (x *Function) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Function) GetBus() map[string]*BusEntry {
@@ -3051,11 +2854,11 @@ func (x *Function) GetName() string {
 	return ""
 }
 
-func (x *Function) GetPackage() *PackageBlock {
+func (x *Function) GetPackage() string {
 	if x != nil {
 		return x.Package
 	}
-	return nil
+	return ""
 }
 
 func (x *Function) GetSandbox() map[string]*SandboxEntry {
@@ -3128,59 +2931,6 @@ func (x *Function) GetWorkflow() map[string]*WorkflowEntry {
 	return nil
 }
 
-// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow.
-type Authorizer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Authorizer) Reset() {
-	*x = Authorizer{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[37]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Authorizer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Authorizer) ProtoMessage() {}
-
-func (x *Authorizer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[37]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Authorizer.ProtoReflect.Descriptor instead.
-func (*Authorizer) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{37}
-}
-
-func (x *Authorizer) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *Authorizer) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // FunctionExecution is the "execution" block of Function.
 type FunctionExecution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3194,7 +2944,7 @@ type FunctionExecution struct {
 
 func (x *FunctionExecution) Reset() {
 	*x = FunctionExecution{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[38]
+	mi := &file_tau_project_v1_project_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3206,7 +2956,7 @@ func (x *FunctionExecution) String() string {
 func (*FunctionExecution) ProtoMessage() {}
 
 func (x *FunctionExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[38]
+	mi := &file_tau_project_v1_project_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3219,7 +2969,7 @@ func (x *FunctionExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionExecution.ProtoReflect.Descriptor instead.
 func (*FunctionExecution) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{38}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *FunctionExecution) GetCall() string {
@@ -3254,7 +3004,7 @@ func (x *FunctionExecution) GetTimeout() int64 {
 type Worker struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                     `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -3268,7 +3018,7 @@ type Worker struct {
 	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Package       string                     `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
 	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -3285,7 +3035,7 @@ type Worker struct {
 
 func (x *Worker) Reset() {
 	*x = Worker{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[39]
+	mi := &file_tau_project_v1_project_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3297,7 +3047,7 @@ func (x *Worker) String() string {
 func (*Worker) ProtoMessage() {}
 
 func (x *Worker) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[39]
+	mi := &file_tau_project_v1_project_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3310,7 +3060,7 @@ func (x *Worker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Worker.ProtoReflect.Descriptor instead.
 func (*Worker) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{39}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Worker) GetAgent() map[string]*AgentEntry {
@@ -3320,11 +3070,11 @@ func (x *Worker) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Worker) GetAuthorizer() *Authorizer {
+func (x *Worker) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Worker) GetBus() map[string]*BusEntry {
@@ -3418,11 +3168,11 @@ func (x *Worker) GetName() string {
 	return ""
 }
 
-func (x *Worker) GetPackage() *PackageBlock {
+func (x *Worker) GetPackage() string {
 	if x != nil {
 		return x.Package
 	}
-	return nil
+	return ""
 }
 
 func (x *Worker) GetSandbox() map[string]*SandboxEntry {
@@ -3508,7 +3258,7 @@ type WorkerExecution struct {
 
 func (x *WorkerExecution) Reset() {
 	*x = WorkerExecution{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[40]
+	mi := &file_tau_project_v1_project_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3520,7 +3270,7 @@ func (x *WorkerExecution) String() string {
 func (*WorkerExecution) ProtoMessage() {}
 
 func (x *WorkerExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[40]
+	mi := &file_tau_project_v1_project_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3533,7 +3283,7 @@ func (x *WorkerExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerExecution.ProtoReflect.Descriptor instead.
 func (*WorkerExecution) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{40}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *WorkerExecution) GetCall() string {
@@ -3568,7 +3318,7 @@ func (x *WorkerExecution) GetTimeout() int64 {
 type Sandbox struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                     `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -3582,7 +3332,7 @@ type Sandbox struct {
 	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Package       string                     `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
 	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -3599,7 +3349,7 @@ type Sandbox struct {
 
 func (x *Sandbox) Reset() {
 	*x = Sandbox{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[41]
+	mi := &file_tau_project_v1_project_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3611,7 +3361,7 @@ func (x *Sandbox) String() string {
 func (*Sandbox) ProtoMessage() {}
 
 func (x *Sandbox) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[41]
+	mi := &file_tau_project_v1_project_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3624,7 +3374,7 @@ func (x *Sandbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Sandbox.ProtoReflect.Descriptor instead.
 func (*Sandbox) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{41}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Sandbox) GetAgent() map[string]*AgentEntry {
@@ -3634,11 +3384,11 @@ func (x *Sandbox) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Sandbox) GetAuthorizer() *Authorizer {
+func (x *Sandbox) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Sandbox) GetBus() map[string]*BusEntry {
@@ -3732,11 +3482,11 @@ func (x *Sandbox) GetName() string {
 	return ""
 }
 
-func (x *Sandbox) GetPackage() *PackageBlock {
+func (x *Sandbox) GetPackage() string {
 	if x != nil {
 		return x.Package
 	}
-	return nil
+	return ""
 }
 
 func (x *Sandbox) GetSandbox() map[string]*SandboxEntry {
@@ -3820,7 +3570,7 @@ type SandboxExecution struct {
 
 func (x *SandboxExecution) Reset() {
 	*x = SandboxExecution{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[42]
+	mi := &file_tau_project_v1_project_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3832,7 +3582,7 @@ func (x *SandboxExecution) String() string {
 func (*SandboxExecution) ProtoMessage() {}
 
 func (x *SandboxExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[42]
+	mi := &file_tau_project_v1_project_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3845,7 +3595,7 @@ func (x *SandboxExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxExecution.ProtoReflect.Descriptor instead.
 func (*SandboxExecution) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{42}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *SandboxExecution) GetCpu() int64 {
@@ -3873,7 +3623,7 @@ type SandboxLifetime struct {
 
 func (x *SandboxLifetime) Reset() {
 	*x = SandboxLifetime{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[43]
+	mi := &file_tau_project_v1_project_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3885,7 +3635,7 @@ func (x *SandboxLifetime) String() string {
 func (*SandboxLifetime) ProtoMessage() {}
 
 func (x *SandboxLifetime) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[43]
+	mi := &file_tau_project_v1_project_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3898,7 +3648,7 @@ func (x *SandboxLifetime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxLifetime.ProtoReflect.Descriptor instead.
 func (*SandboxLifetime) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{43}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SandboxLifetime) GetIdle() int64 {
@@ -3948,7 +3698,7 @@ type Cron struct {
 
 func (x *Cron) Reset() {
 	*x = Cron{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[44]
+	mi := &file_tau_project_v1_project_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3960,7 +3710,7 @@ func (x *Cron) String() string {
 func (*Cron) ProtoMessage() {}
 
 func (x *Cron) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[44]
+	mi := &file_tau_project_v1_project_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3973,7 +3723,7 @@ func (x *Cron) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cron.ProtoReflect.Descriptor instead.
 func (*Cron) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{44}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Cron) GetAgent() map[string]*AgentEntry {
@@ -4180,7 +3930,7 @@ type Package struct {
 
 func (x *Package) Reset() {
 	*x = Package{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[45]
+	mi := &file_tau_project_v1_project_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4192,7 +3942,7 @@ func (x *Package) String() string {
 func (*Package) ProtoMessage() {}
 
 func (x *Package) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[45]
+	mi := &file_tau_project_v1_project_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4205,7 +3955,7 @@ func (x *Package) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Package.ProtoReflect.Descriptor instead.
 func (*Package) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{45}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Package) GetAgent() map[string]*AgentEntry {
@@ -4411,7 +4161,7 @@ type PackageBuild struct {
 
 func (x *PackageBuild) Reset() {
 	*x = PackageBuild{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[46]
+	mi := &file_tau_project_v1_project_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4423,7 +4173,7 @@ func (x *PackageBuild) String() string {
 func (*PackageBuild) ProtoMessage() {}
 
 func (x *PackageBuild) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[46]
+	mi := &file_tau_project_v1_project_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4436,7 +4186,7 @@ func (x *PackageBuild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageBuild.ProtoReflect.Descriptor instead.
 func (*PackageBuild) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{46}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PackageBuild) GetDockerfilePath() string {
@@ -4478,14 +4228,13 @@ func (x *PackageBuild) GetSteps() []*PackageBuildStepsEntry {
 type PackageBuildInputsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PackageBuildInputsEntry) Reset() {
 	*x = PackageBuildInputsEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[47]
+	mi := &file_tau_project_v1_project_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4497,7 +4246,7 @@ func (x *PackageBuildInputsEntry) String() string {
 func (*PackageBuildInputsEntry) ProtoMessage() {}
 
 func (x *PackageBuildInputsEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[47]
+	mi := &file_tau_project_v1_project_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4510,19 +4259,12 @@ func (x *PackageBuildInputsEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageBuildInputsEntry.ProtoReflect.Descriptor instead.
 func (*PackageBuildInputsEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{47}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *PackageBuildInputsEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *PackageBuildInputsEntry) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -4540,7 +4282,7 @@ type PackageBuildStepsEntry struct {
 
 func (x *PackageBuildStepsEntry) Reset() {
 	*x = PackageBuildStepsEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[48]
+	mi := &file_tau_project_v1_project_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4552,7 +4294,7 @@ func (x *PackageBuildStepsEntry) String() string {
 func (*PackageBuildStepsEntry) ProtoMessage() {}
 
 func (x *PackageBuildStepsEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[48]
+	mi := &file_tau_project_v1_project_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4565,7 +4307,7 @@ func (x *PackageBuildStepsEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageBuildStepsEntry.ProtoReflect.Descriptor instead.
 func (*PackageBuildStepsEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{48}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PackageBuildStepsEntry) GetCache() []string {
@@ -4598,24 +4340,23 @@ func (x *PackageBuildStepsEntry) GetName() string {
 
 // PackageSource is the "source" block of Package.
 type PackageSource struct {
-	state                    protoimpl.MessageState `protogen:"open.v1"`
-	Branch                   string                 `protobuf:"bytes,377966779,opt,name=branch,proto3" json:"branch,omitempty"`
-	Builtin                  string                 `protobuf:"bytes,278251113,opt,name=builtin,proto3" json:"builtin,omitempty"`
-	Config                   string                 `protobuf:"bytes,67071641,opt,name=config,proto3" json:"config,omitempty"`
-	Git                      string                 `protobuf:"bytes,338348070,opt,name=git,proto3" json:"git,omitempty"`
-	Image                    string                 `protobuf:"bytes,324095344,opt,name=image,proto3" json:"image,omitempty"`
-	ImagePullSecretName      string                 `protobuf:"bytes,323543606,opt,name=image_pull_secret_name,json=imagePullSecretName,proto3" json:"image_pull_secret_name,omitempty"`
-	ImagePullSecretNamespace string                 `protobuf:"bytes,44669537,opt,name=image_pull_secret_namespace,json=imagePullSecretNamespace,proto3" json:"image_pull_secret_namespace,omitempty"`
-	Kind                     string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
-	Path                     string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
-	Value                    string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Branch          string                 `protobuf:"bytes,377966779,opt,name=branch,proto3" json:"branch,omitempty"`
+	Builtin         string                 `protobuf:"bytes,278251113,opt,name=builtin,proto3" json:"builtin,omitempty"`
+	Config          string                 `protobuf:"bytes,67071641,opt,name=config,proto3" json:"config,omitempty"`
+	Git             string                 `protobuf:"bytes,338348070,opt,name=git,proto3" json:"git,omitempty"`
+	Image           string                 `protobuf:"bytes,324095344,opt,name=image,proto3" json:"image,omitempty"`
+	ImagePullSecret string                 `protobuf:"bytes,163025755,opt,name=image_pull_secret,json=imagePullSecret,proto3" json:"image_pull_secret,omitempty"`
+	Kind            string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Path            string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Value           string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PackageSource) Reset() {
 	*x = PackageSource{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[49]
+	mi := &file_tau_project_v1_project_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4627,7 +4368,7 @@ func (x *PackageSource) String() string {
 func (*PackageSource) ProtoMessage() {}
 
 func (x *PackageSource) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[49]
+	mi := &file_tau_project_v1_project_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4640,7 +4381,7 @@ func (x *PackageSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageSource.ProtoReflect.Descriptor instead.
 func (*PackageSource) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{49}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PackageSource) GetBranch() string {
@@ -4678,16 +4419,9 @@ func (x *PackageSource) GetImage() string {
 	return ""
 }
 
-func (x *PackageSource) GetImagePullSecretName() string {
+func (x *PackageSource) GetImagePullSecret() string {
 	if x != nil {
-		return x.ImagePullSecretName
-	}
-	return ""
-}
-
-func (x *PackageSource) GetImagePullSecretNamespace() string {
-	if x != nil {
-		return x.ImagePullSecretNamespace
+		return x.ImagePullSecret
 	}
 	return ""
 }
@@ -4724,7 +4458,7 @@ type PackageWarp struct {
 
 func (x *PackageWarp) Reset() {
 	*x = PackageWarp{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[50]
+	mi := &file_tau_project_v1_project_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4736,7 +4470,7 @@ func (x *PackageWarp) String() string {
 func (*PackageWarp) ProtoMessage() {}
 
 func (x *PackageWarp) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[50]
+	mi := &file_tau_project_v1_project_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4749,7 +4483,7 @@ func (x *PackageWarp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageWarp.ProtoReflect.Descriptor instead.
 func (*PackageWarp) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{50}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PackageWarp) GetEntry() string {
@@ -4780,7 +4514,7 @@ type Website struct {
 	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock             `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Package       string                    `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
 	Path          string                    `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
 	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -4799,7 +4533,7 @@ type Website struct {
 
 func (x *Website) Reset() {
 	*x = Website{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[51]
+	mi := &file_tau_project_v1_project_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4811,7 +4545,7 @@ func (x *Website) String() string {
 func (*Website) ProtoMessage() {}
 
 func (x *Website) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[51]
+	mi := &file_tau_project_v1_project_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4824,7 +4558,7 @@ func (x *Website) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Website.ProtoReflect.Descriptor instead.
 func (*Website) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{51}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Website) GetAgent() map[string]*AgentEntry {
@@ -4904,11 +4638,11 @@ func (x *Website) GetName() string {
 	return ""
 }
 
-func (x *Website) GetPackage() *PackageBlock {
+func (x *Website) GetPackage() string {
 	if x != nil {
 		return x.Package
 	}
-	return nil
+	return ""
 }
 
 func (x *Website) GetPath() string {
@@ -5007,7 +4741,7 @@ type WebsiteServe struct {
 
 func (x *WebsiteServe) Reset() {
 	*x = WebsiteServe{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[52]
+	mi := &file_tau_project_v1_project_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5019,7 +4753,7 @@ func (x *WebsiteServe) String() string {
 func (*WebsiteServe) ProtoMessage() {}
 
 func (x *WebsiteServe) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[52]
+	mi := &file_tau_project_v1_project_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5032,7 +4766,7 @@ func (x *WebsiteServe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebsiteServe.ProtoReflect.Descriptor instead.
 func (*WebsiteServe) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{52}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *WebsiteServe) GetIndex() string {
@@ -5060,7 +4794,7 @@ func (x *WebsiteServe) GetNotFound() string {
 type Cache struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -5092,7 +4826,7 @@ type Cache struct {
 
 func (x *Cache) Reset() {
 	*x = Cache{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[53]
+	mi := &file_tau_project_v1_project_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5104,7 +4838,7 @@ func (x *Cache) String() string {
 func (*Cache) ProtoMessage() {}
 
 func (x *Cache) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[53]
+	mi := &file_tau_project_v1_project_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5117,7 +4851,7 @@ func (x *Cache) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cache.ProtoReflect.Descriptor instead.
 func (*Cache) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{53}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *Cache) GetAgent() map[string]*AgentEntry {
@@ -5127,11 +4861,11 @@ func (x *Cache) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Cache) GetAuthorizer() *Authorizer {
+func (x *Cache) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Cache) GetBus() map[string]*BusEntry {
@@ -5312,15 +5046,14 @@ func (x *Cache) GetWorkflow() map[string]*WorkflowEntry {
 // CacheEncryption is the "encryption" block of Cache.
 type CacheEncryption struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyName       string                 `protobuf:"bytes,61688216,opt,name=key_name,json=keyName,proto3" json:"key_name,omitempty"`
-	KeyNamespace  string                 `protobuf:"bytes,252150142,opt,name=key_namespace,json=keyNamespace,proto3" json:"key_namespace,omitempty"`
+	Key           string                 `protobuf:"bytes,135649296,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CacheEncryption) Reset() {
 	*x = CacheEncryption{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[54]
+	mi := &file_tau_project_v1_project_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5332,7 +5065,7 @@ func (x *CacheEncryption) String() string {
 func (*CacheEncryption) ProtoMessage() {}
 
 func (x *CacheEncryption) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[54]
+	mi := &file_tau_project_v1_project_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5345,37 +5078,29 @@ func (x *CacheEncryption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CacheEncryption.ProtoReflect.Descriptor instead.
 func (*CacheEncryption) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{54}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{52}
 }
 
-func (x *CacheEncryption) GetKeyName() string {
+func (x *CacheEncryption) GetKey() string {
 	if x != nil {
-		return x.KeyName
-	}
-	return ""
-}
-
-func (x *CacheEncryption) GetKeyNamespace() string {
-	if x != nil {
-		return x.KeyNamespace
+		return x.Key
 	}
 	return ""
 }
 
 // Instances is the "instances" block of Bus, Cache, Database, Storage.
 type Instances struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Admission          string                 `protobuf:"bytes,430453267,opt,name=admission,proto3" json:"admission,omitempty"`
-	Limit              *int64                 `protobuf:"varint,316334342,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
-	ValidatorName      string                 `protobuf:"bytes,8653740,opt,name=validator_name,json=validatorName,proto3" json:"validator_name,omitempty"`
-	ValidatorNamespace string                 `protobuf:"bytes,238552327,opt,name=validator_namespace,json=validatorNamespace,proto3" json:"validator_namespace,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Admission     string                 `protobuf:"bytes,430453267,opt,name=admission,proto3" json:"admission,omitempty"`
+	Limit         *int64                 `protobuf:"varint,316334342,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	Validator     string                 `protobuf:"bytes,444781082,opt,name=validator,proto3" json:"validator,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Instances) Reset() {
 	*x = Instances{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[55]
+	mi := &file_tau_project_v1_project_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5387,7 +5112,7 @@ func (x *Instances) String() string {
 func (*Instances) ProtoMessage() {}
 
 func (x *Instances) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[55]
+	mi := &file_tau_project_v1_project_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5400,7 +5125,7 @@ func (x *Instances) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Instances.ProtoReflect.Descriptor instead.
 func (*Instances) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{55}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *Instances) GetAdmission() string {
@@ -5417,16 +5142,9 @@ func (x *Instances) GetLimit() int64 {
 	return 0
 }
 
-func (x *Instances) GetValidatorName() string {
+func (x *Instances) GetValidator() string {
 	if x != nil {
-		return x.ValidatorName
-	}
-	return ""
-}
-
-func (x *Instances) GetValidatorNamespace() string {
-	if x != nil {
-		return x.ValidatorNamespace
+		return x.Validator
 	}
 	return ""
 }
@@ -5435,7 +5153,7 @@ func (x *Instances) GetValidatorNamespace() string {
 type Database struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -5467,7 +5185,7 @@ type Database struct {
 
 func (x *Database) Reset() {
 	*x = Database{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[56]
+	mi := &file_tau_project_v1_project_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5479,7 +5197,7 @@ func (x *Database) String() string {
 func (*Database) ProtoMessage() {}
 
 func (x *Database) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[56]
+	mi := &file_tau_project_v1_project_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5492,7 +5210,7 @@ func (x *Database) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Database.ProtoReflect.Descriptor instead.
 func (*Database) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{56}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *Database) GetAgent() map[string]*AgentEntry {
@@ -5502,11 +5220,11 @@ func (x *Database) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Database) GetAuthorizer() *Authorizer {
+func (x *Database) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Database) GetBus() map[string]*BusEntry {
@@ -5686,22 +5404,21 @@ func (x *Database) GetWorkflow() map[string]*WorkflowEntry {
 
 // DatabaseDocument is the "document" block of Database.
 type DatabaseDocument struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	Consensus            string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	CredentialsName      string                 `protobuf:"bytes,50235824,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
-	CredentialsNamespace string                 `protobuf:"bytes,367277845,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
-	Database             string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
-	Engine               string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
-	Host                 string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
-	Size                 *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	Tls                  string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Consensus     string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	Credentials   string                 `protobuf:"bytes,150846233,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	Database      string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
+	Engine        string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Host          string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
+	Size          *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Tls           string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DatabaseDocument) Reset() {
 	*x = DatabaseDocument{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[57]
+	mi := &file_tau_project_v1_project_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5713,7 +5430,7 @@ func (x *DatabaseDocument) String() string {
 func (*DatabaseDocument) ProtoMessage() {}
 
 func (x *DatabaseDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[57]
+	mi := &file_tau_project_v1_project_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5726,7 +5443,7 @@ func (x *DatabaseDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseDocument.ProtoReflect.Descriptor instead.
 func (*DatabaseDocument) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{57}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *DatabaseDocument) GetConsensus() string {
@@ -5736,16 +5453,9 @@ func (x *DatabaseDocument) GetConsensus() string {
 	return ""
 }
 
-func (x *DatabaseDocument) GetCredentialsName() string {
+func (x *DatabaseDocument) GetCredentials() string {
 	if x != nil {
-		return x.CredentialsName
-	}
-	return ""
-}
-
-func (x *DatabaseDocument) GetCredentialsNamespace() string {
-	if x != nil {
-		return x.CredentialsNamespace
+		return x.Credentials
 	}
 	return ""
 }
@@ -5797,7 +5507,7 @@ type DatabaseKv struct {
 
 func (x *DatabaseKv) Reset() {
 	*x = DatabaseKv{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[58]
+	mi := &file_tau_project_v1_project_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5809,7 +5519,7 @@ func (x *DatabaseKv) String() string {
 func (*DatabaseKv) ProtoMessage() {}
 
 func (x *DatabaseKv) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[58]
+	mi := &file_tau_project_v1_project_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5822,7 +5532,7 @@ func (x *DatabaseKv) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseKv.ProtoReflect.Descriptor instead.
 func (*DatabaseKv) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{58}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *DatabaseKv) GetConsensus() string {
@@ -5848,22 +5558,21 @@ func (x *DatabaseKv) GetSize() int64 {
 
 // DatabaseSql is the "sql" block of Database.
 type DatabaseSql struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	Consensus            string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	CredentialsName      string                 `protobuf:"bytes,50235824,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
-	CredentialsNamespace string                 `protobuf:"bytes,367277845,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
-	Database             string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
-	Engine               string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
-	Host                 string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
-	Size                 *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	Tls                  string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Consensus     string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	Credentials   string                 `protobuf:"bytes,150846233,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	Database      string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
+	Engine        string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Host          string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
+	Size          *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Tls           string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DatabaseSql) Reset() {
 	*x = DatabaseSql{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[59]
+	mi := &file_tau_project_v1_project_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5875,7 +5584,7 @@ func (x *DatabaseSql) String() string {
 func (*DatabaseSql) ProtoMessage() {}
 
 func (x *DatabaseSql) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[59]
+	mi := &file_tau_project_v1_project_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5888,7 +5597,7 @@ func (x *DatabaseSql) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseSql.ProtoReflect.Descriptor instead.
 func (*DatabaseSql) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{59}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *DatabaseSql) GetConsensus() string {
@@ -5898,16 +5607,9 @@ func (x *DatabaseSql) GetConsensus() string {
 	return ""
 }
 
-func (x *DatabaseSql) GetCredentialsName() string {
+func (x *DatabaseSql) GetCredentials() string {
 	if x != nil {
-		return x.CredentialsName
-	}
-	return ""
-}
-
-func (x *DatabaseSql) GetCredentialsNamespace() string {
-	if x != nil {
-		return x.CredentialsNamespace
+		return x.Credentials
 	}
 	return ""
 }
@@ -5961,7 +5663,7 @@ type DatabaseVector struct {
 
 func (x *DatabaseVector) Reset() {
 	*x = DatabaseVector{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[60]
+	mi := &file_tau_project_v1_project_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5973,7 +5675,7 @@ func (x *DatabaseVector) String() string {
 func (*DatabaseVector) ProtoMessage() {}
 
 func (x *DatabaseVector) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[60]
+	mi := &file_tau_project_v1_project_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5986,7 +5688,7 @@ func (x *DatabaseVector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatabaseVector.ProtoReflect.Descriptor instead.
 func (*DatabaseVector) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{60}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *DatabaseVector) GetConsensus() string {
@@ -6028,7 +5730,7 @@ func (x *DatabaseVector) GetSize() int64 {
 type Storage struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -6060,7 +5762,7 @@ type Storage struct {
 
 func (x *Storage) Reset() {
 	*x = Storage{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[61]
+	mi := &file_tau_project_v1_project_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6072,7 +5774,7 @@ func (x *Storage) String() string {
 func (*Storage) ProtoMessage() {}
 
 func (x *Storage) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[61]
+	mi := &file_tau_project_v1_project_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6085,7 +5787,7 @@ func (x *Storage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Storage.ProtoReflect.Descriptor instead.
 func (*Storage) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{61}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *Storage) GetAgent() map[string]*AgentEntry {
@@ -6095,11 +5797,11 @@ func (x *Storage) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Storage) GetAuthorizer() *Authorizer {
+func (x *Storage) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Storage) GetBus() map[string]*BusEntry {
@@ -6287,7 +5989,7 @@ type StorageLifecycle struct {
 
 func (x *StorageLifecycle) Reset() {
 	*x = StorageLifecycle{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[62]
+	mi := &file_tau_project_v1_project_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6299,7 +6001,7 @@ func (x *StorageLifecycle) String() string {
 func (*StorageLifecycle) ProtoMessage() {}
 
 func (x *StorageLifecycle) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[62]
+	mi := &file_tau_project_v1_project_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6312,7 +6014,7 @@ func (x *StorageLifecycle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageLifecycle.ProtoReflect.Descriptor instead.
 func (*StorageLifecycle) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{62}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *StorageLifecycle) GetExpire() int64 {
@@ -6332,7 +6034,7 @@ type StorageObject struct {
 
 func (x *StorageObject) Reset() {
 	*x = StorageObject{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[63]
+	mi := &file_tau_project_v1_project_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6344,7 +6046,7 @@ func (x *StorageObject) String() string {
 func (*StorageObject) ProtoMessage() {}
 
 func (x *StorageObject) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[63]
+	mi := &file_tau_project_v1_project_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6357,7 +6059,7 @@ func (x *StorageObject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageObject.ProtoReflect.Descriptor instead.
 func (*StorageObject) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{63}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *StorageObject) GetVersioning() bool {
@@ -6377,7 +6079,7 @@ type StorageStreaming struct {
 
 func (x *StorageStreaming) Reset() {
 	*x = StorageStreaming{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[64]
+	mi := &file_tau_project_v1_project_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6389,7 +6091,7 @@ func (x *StorageStreaming) String() string {
 func (*StorageStreaming) ProtoMessage() {}
 
 func (x *StorageStreaming) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[64]
+	mi := &file_tau_project_v1_project_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6402,7 +6104,7 @@ func (x *StorageStreaming) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageStreaming.ProtoReflect.Descriptor instead.
 func (*StorageStreaming) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{64}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *StorageStreaming) GetTtl() int64 {
@@ -6416,7 +6118,7 @@ func (x *StorageStreaming) GetTtl() int64 {
 type Volume struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -6444,7 +6146,7 @@ type Volume struct {
 
 func (x *Volume) Reset() {
 	*x = Volume{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[65]
+	mi := &file_tau_project_v1_project_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6456,7 +6158,7 @@ func (x *Volume) String() string {
 func (*Volume) ProtoMessage() {}
 
 func (x *Volume) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[65]
+	mi := &file_tau_project_v1_project_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6469,7 +6171,7 @@ func (x *Volume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Volume.ProtoReflect.Descriptor instead.
 func (*Volume) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{65}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *Volume) GetAgent() map[string]*AgentEntry {
@@ -6479,11 +6181,11 @@ func (x *Volume) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Volume) GetAuthorizer() *Authorizer {
+func (x *Volume) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Volume) GetBus() map[string]*BusEntry {
@@ -6645,7 +6347,7 @@ type VolumeCheckpoint struct {
 
 func (x *VolumeCheckpoint) Reset() {
 	*x = VolumeCheckpoint{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[66]
+	mi := &file_tau_project_v1_project_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6657,7 +6359,7 @@ func (x *VolumeCheckpoint) String() string {
 func (*VolumeCheckpoint) ProtoMessage() {}
 
 func (x *VolumeCheckpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[66]
+	mi := &file_tau_project_v1_project_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6670,7 +6372,7 @@ func (x *VolumeCheckpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeCheckpoint.ProtoReflect.Descriptor instead.
 func (*VolumeCheckpoint) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{66}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *VolumeCheckpoint) GetInterval() int64 {
@@ -6698,7 +6400,7 @@ func (x *VolumeCheckpoint) GetRpoBudget() int64 {
 type Secret struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -6726,7 +6428,7 @@ type Secret struct {
 
 func (x *Secret) Reset() {
 	*x = Secret{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[67]
+	mi := &file_tau_project_v1_project_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6738,7 +6440,7 @@ func (x *Secret) String() string {
 func (*Secret) ProtoMessage() {}
 
 func (x *Secret) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[67]
+	mi := &file_tau_project_v1_project_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6751,7 +6453,7 @@ func (x *Secret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Secret.ProtoReflect.Descriptor instead.
 func (*Secret) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{67}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *Secret) GetAgent() map[string]*AgentEntry {
@@ -6761,11 +6463,11 @@ func (x *Secret) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Secret) GetAuthorizer() *Authorizer {
+func (x *Secret) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Secret) GetBus() map[string]*BusEntry {
@@ -6919,7 +6621,7 @@ func (x *Secret) GetWorkflow() map[string]*WorkflowEntry {
 type Sync struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -6948,7 +6650,7 @@ type Sync struct {
 
 func (x *Sync) Reset() {
 	*x = Sync{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[68]
+	mi := &file_tau_project_v1_project_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6960,7 +6662,7 @@ func (x *Sync) String() string {
 func (*Sync) ProtoMessage() {}
 
 func (x *Sync) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[68]
+	mi := &file_tau_project_v1_project_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6973,7 +6675,7 @@ func (x *Sync) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Sync.ProtoReflect.Descriptor instead.
 func (*Sync) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{68}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *Sync) GetAgent() map[string]*AgentEntry {
@@ -6983,11 +6685,11 @@ func (x *Sync) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Sync) GetAuthorizer() *Authorizer {
+func (x *Sync) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Sync) GetBus() map[string]*BusEntry {
@@ -7156,7 +6858,7 @@ type SyncLog struct {
 
 func (x *SyncLog) Reset() {
 	*x = SyncLog{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[69]
+	mi := &file_tau_project_v1_project_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7168,7 +6870,7 @@ func (x *SyncLog) String() string {
 func (*SyncLog) ProtoMessage() {}
 
 func (x *SyncLog) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[69]
+	mi := &file_tau_project_v1_project_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7181,7 +6883,7 @@ func (x *SyncLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncLog.ProtoReflect.Descriptor instead.
 func (*SyncLog) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{69}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *SyncLog) GetConsensus() string {
@@ -7207,25 +6909,24 @@ func (x *SyncLog) GetRetentionSize() int64 {
 
 // SyncQueue is the "queue" block of Sync.
 type SyncQueue struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	Consensus           string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	DeadLetterName      string                 `protobuf:"bytes,233712303,opt,name=dead_letter_name,json=deadLetterName,proto3" json:"dead_letter_name,omitempty"`
-	DeadLetterNamespace string                 `protobuf:"bytes,173896589,opt,name=dead_letter_namespace,json=deadLetterNamespace,proto3" json:"dead_letter_namespace,omitempty"`
-	Delay               *int64                 `protobuf:"varint,248642963,opt,name=delay,proto3,oneof" json:"delay,omitempty"`
-	MaxAttempts         *int64                 `protobuf:"varint,269806950,opt,name=max_attempts,json=maxAttempts,proto3,oneof" json:"max_attempts,omitempty"`
-	RetentionAge        *int64                 `protobuf:"varint,163638733,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
-	RetentionSize       *int64                 `protobuf:"varint,369752348,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
-	RetryCeiling        *int64                 `protobuf:"varint,418898007,opt,name=retry_ceiling,json=retryCeiling,proto3,oneof" json:"retry_ceiling,omitempty"`
-	RetryFactor         *float64               `protobuf:"fixed64,165962301,opt,name=retry_factor,json=retryFactor,proto3,oneof" json:"retry_factor,omitempty"`
-	RetryInterval       *int64                 `protobuf:"varint,366447108,opt,name=retry_interval,json=retryInterval,proto3,oneof" json:"retry_interval,omitempty"`
-	VisibilityTimeout   *int64                 `protobuf:"varint,299036020,opt,name=visibility_timeout,json=visibilityTimeout,proto3,oneof" json:"visibility_timeout,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Consensus         string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	DeadLetter        string                 `protobuf:"bytes,166037783,opt,name=dead_letter,json=deadLetter,proto3" json:"dead_letter,omitempty"`
+	Delay             *int64                 `protobuf:"varint,248642963,opt,name=delay,proto3,oneof" json:"delay,omitempty"`
+	MaxAttempts       *int64                 `protobuf:"varint,269806950,opt,name=max_attempts,json=maxAttempts,proto3,oneof" json:"max_attempts,omitempty"`
+	RetentionAge      *int64                 `protobuf:"varint,163638733,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
+	RetentionSize     *int64                 `protobuf:"varint,369752348,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
+	RetryCeiling      *int64                 `protobuf:"varint,418898007,opt,name=retry_ceiling,json=retryCeiling,proto3,oneof" json:"retry_ceiling,omitempty"`
+	RetryFactor       *float64               `protobuf:"fixed64,165962301,opt,name=retry_factor,json=retryFactor,proto3,oneof" json:"retry_factor,omitempty"`
+	RetryInterval     *int64                 `protobuf:"varint,366447108,opt,name=retry_interval,json=retryInterval,proto3,oneof" json:"retry_interval,omitempty"`
+	VisibilityTimeout *int64                 `protobuf:"varint,299036020,opt,name=visibility_timeout,json=visibilityTimeout,proto3,oneof" json:"visibility_timeout,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SyncQueue) Reset() {
 	*x = SyncQueue{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[70]
+	mi := &file_tau_project_v1_project_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7237,7 +6938,7 @@ func (x *SyncQueue) String() string {
 func (*SyncQueue) ProtoMessage() {}
 
 func (x *SyncQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[70]
+	mi := &file_tau_project_v1_project_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7250,7 +6951,7 @@ func (x *SyncQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncQueue.ProtoReflect.Descriptor instead.
 func (*SyncQueue) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{70}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SyncQueue) GetConsensus() string {
@@ -7260,16 +6961,9 @@ func (x *SyncQueue) GetConsensus() string {
 	return ""
 }
 
-func (x *SyncQueue) GetDeadLetterName() string {
+func (x *SyncQueue) GetDeadLetter() string {
 	if x != nil {
-		return x.DeadLetterName
-	}
-	return ""
-}
-
-func (x *SyncQueue) GetDeadLetterNamespace() string {
-	if x != nil {
-		return x.DeadLetterNamespace
+		return x.DeadLetter
 	}
 	return ""
 }
@@ -7348,7 +7042,7 @@ type Zone struct {
 	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	Records       []string                  `protobuf:"bytes,102481023,rep,name=records,proto3" json:"records,omitempty"`
-	Resolver      *ZoneResolver             `protobuf:"bytes,431308391,opt,name=resolver,proto3" json:"resolver,omitempty"`
+	Resolver      string                    `protobuf:"bytes,431308391,opt,name=resolver,proto3" json:"resolver,omitempty"`
 	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -7356,7 +7050,7 @@ type Zone struct {
 	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
 	Type          string                    `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
-	Updater       *ZoneUpdater              `protobuf:"bytes,377882971,opt,name=updater,proto3" json:"updater,omitempty"`
+	Updater       string                    `protobuf:"bytes,377882971,opt,name=updater,proto3" json:"updater,omitempty"`
 	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -7366,7 +7060,7 @@ type Zone struct {
 
 func (x *Zone) Reset() {
 	*x = Zone{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[71]
+	mi := &file_tau_project_v1_project_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7378,7 +7072,7 @@ func (x *Zone) String() string {
 func (*Zone) ProtoMessage() {}
 
 func (x *Zone) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[71]
+	mi := &file_tau_project_v1_project_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7391,7 +7085,7 @@ func (x *Zone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Zone.ProtoReflect.Descriptor instead.
 func (*Zone) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{71}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *Zone) GetAgent() map[string]*AgentEntry {
@@ -7499,11 +7193,11 @@ func (x *Zone) GetRecords() []string {
 	return nil
 }
 
-func (x *Zone) GetResolver() *ZoneResolver {
+func (x *Zone) GetResolver() string {
 	if x != nil {
 		return x.Resolver
 	}
-	return nil
+	return ""
 }
 
 func (x *Zone) GetSandbox() map[string]*SandboxEntry {
@@ -7555,11 +7249,11 @@ func (x *Zone) GetType() string {
 	return ""
 }
 
-func (x *Zone) GetUpdater() *ZoneUpdater {
+func (x *Zone) GetUpdater() string {
 	if x != nil {
 		return x.Updater
 	}
-	return nil
+	return ""
 }
 
 func (x *Zone) GetVolume() map[string]*VolumeEntry {
@@ -7595,7 +7289,7 @@ type ZoneInjectEntry struct {
 
 func (x *ZoneInjectEntry) Reset() {
 	*x = ZoneInjectEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[72]
+	mi := &file_tau_project_v1_project_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7607,7 +7301,7 @@ func (x *ZoneInjectEntry) String() string {
 func (*ZoneInjectEntry) ProtoMessage() {}
 
 func (x *ZoneInjectEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[72]
+	mi := &file_tau_project_v1_project_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7620,7 +7314,7 @@ func (x *ZoneInjectEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZoneInjectEntry.ProtoReflect.Descriptor instead.
 func (*ZoneInjectEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{72}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ZoneInjectEntry) GetName() string {
@@ -7649,7 +7343,6 @@ type ZoneInjectEntryTo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Gateway       string                 `protobuf:"bytes,130703681,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Proxy         string                 `protobuf:"bytes,497161727,opt,name=proxy,proto3" json:"proxy,omitempty"`
 	Website       string                 `protobuf:"bytes,485485586,opt,name=website,proto3" json:"website,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -7658,7 +7351,7 @@ type ZoneInjectEntryTo struct {
 
 func (x *ZoneInjectEntryTo) Reset() {
 	*x = ZoneInjectEntryTo{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[73]
+	mi := &file_tau_project_v1_project_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7670,7 +7363,7 @@ func (x *ZoneInjectEntryTo) String() string {
 func (*ZoneInjectEntryTo) ProtoMessage() {}
 
 func (x *ZoneInjectEntryTo) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[73]
+	mi := &file_tau_project_v1_project_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7683,7 +7376,7 @@ func (x *ZoneInjectEntryTo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZoneInjectEntryTo.ProtoReflect.Descriptor instead.
 func (*ZoneInjectEntryTo) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{73}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ZoneInjectEntryTo) GetGateway() string {
@@ -7700,13 +7393,6 @@ func (x *ZoneInjectEntryTo) GetKind() string {
 	return ""
 }
 
-func (x *ZoneInjectEntryTo) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *ZoneInjectEntryTo) GetProxy() string {
 	if x != nil {
 		return x.Proxy
@@ -7717,112 +7403,6 @@ func (x *ZoneInjectEntryTo) GetProxy() string {
 func (x *ZoneInjectEntryTo) GetWebsite() string {
 	if x != nil {
 		return x.Website
-	}
-	return ""
-}
-
-// ZoneResolver is the "resolver" block of Zone.
-type ZoneResolver struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ZoneResolver) Reset() {
-	*x = ZoneResolver{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[74]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ZoneResolver) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ZoneResolver) ProtoMessage() {}
-
-func (x *ZoneResolver) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[74]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ZoneResolver.ProtoReflect.Descriptor instead.
-func (*ZoneResolver) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{74}
-}
-
-func (x *ZoneResolver) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ZoneResolver) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
-// ZoneUpdater is the "updater" block of Zone.
-type ZoneUpdater struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ZoneUpdater) Reset() {
-	*x = ZoneUpdater{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[75]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ZoneUpdater) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ZoneUpdater) ProtoMessage() {}
-
-func (x *ZoneUpdater) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[75]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ZoneUpdater.ProtoReflect.Descriptor instead.
-func (*ZoneUpdater) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{75}
-}
-
-func (x *ZoneUpdater) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ZoneUpdater) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -7858,7 +7438,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[76]
+	mi := &file_tau_project_v1_project_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7870,7 +7450,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[76]
+	mi := &file_tau_project_v1_project_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7883,7 +7463,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{76}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *Certificate) GetAgent() map[string]*AgentEntry {
@@ -8044,7 +7624,7 @@ func (x *Certificate) GetWorkflow() map[string]*WorkflowEntry {
 type Gateway struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Caching       *GatewayCaching           `protobuf:"bytes,219661478,opt,name=caching,proto3" json:"caching,omitempty"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -8057,7 +7637,7 @@ type Gateway struct {
 	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	RateLimit     *GatewayRateLimit         `protobuf:"bytes,193968982,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
-	Router        *Router                   `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
+	Router        string                    `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
 	Routes        []*GatewayRoutesEntry     `protobuf:"bytes,219898962,rep,name=routes,proto3" json:"routes,omitempty"`
 	Routing       string                    `protobuf:"bytes,494327798,opt,name=routing,proto3" json:"routing,omitempty"`
 	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -8066,7 +7646,7 @@ type Gateway struct {
 	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
-	Transformer   *GatewayTransformer       `protobuf:"bytes,293034816,opt,name=transformer,proto3" json:"transformer,omitempty"`
+	Transformer   string                    `protobuf:"bytes,293034816,opt,name=transformer,proto3" json:"transformer,omitempty"`
 	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -8076,7 +7656,7 @@ type Gateway struct {
 
 func (x *Gateway) Reset() {
 	*x = Gateway{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[77]
+	mi := &file_tau_project_v1_project_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8088,7 +7668,7 @@ func (x *Gateway) String() string {
 func (*Gateway) ProtoMessage() {}
 
 func (x *Gateway) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[77]
+	mi := &file_tau_project_v1_project_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8101,7 +7681,7 @@ func (x *Gateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Gateway.ProtoReflect.Descriptor instead.
 func (*Gateway) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{77}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *Gateway) GetAgent() map[string]*AgentEntry {
@@ -8111,11 +7691,11 @@ func (x *Gateway) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Gateway) GetAuthorizer() *Authorizer {
+func (x *Gateway) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Gateway) GetBus() map[string]*BusEntry {
@@ -8202,11 +7782,11 @@ func (x *Gateway) GetRateLimit() *GatewayRateLimit {
 	return nil
 }
 
-func (x *Gateway) GetRouter() *Router {
+func (x *Gateway) GetRouter() string {
 	if x != nil {
 		return x.Router
 	}
-	return nil
+	return ""
 }
 
 func (x *Gateway) GetRoutes() []*GatewayRoutesEntry {
@@ -8265,11 +7845,11 @@ func (x *Gateway) GetTags() []string {
 	return nil
 }
 
-func (x *Gateway) GetTransformer() *GatewayTransformer {
+func (x *Gateway) GetTransformer() string {
 	if x != nil {
 		return x.Transformer
 	}
-	return nil
+	return ""
 }
 
 func (x *Gateway) GetVolume() map[string]*VolumeEntry {
@@ -8304,7 +7884,7 @@ type GatewayCaching struct {
 
 func (x *GatewayCaching) Reset() {
 	*x = GatewayCaching{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[78]
+	mi := &file_tau_project_v1_project_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8316,7 +7896,7 @@ func (x *GatewayCaching) String() string {
 func (*GatewayCaching) ProtoMessage() {}
 
 func (x *GatewayCaching) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[78]
+	mi := &file_tau_project_v1_project_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8329,7 +7909,7 @@ func (x *GatewayCaching) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayCaching.ProtoReflect.Descriptor instead.
 func (*GatewayCaching) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{78}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *GatewayCaching) GetTtl() int64 {
@@ -8358,7 +7938,7 @@ type GatewayCors struct {
 
 func (x *GatewayCors) Reset() {
 	*x = GatewayCors{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[79]
+	mi := &file_tau_project_v1_project_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8370,7 +7950,7 @@ func (x *GatewayCors) String() string {
 func (*GatewayCors) ProtoMessage() {}
 
 func (x *GatewayCors) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[79]
+	mi := &file_tau_project_v1_project_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8383,7 +7963,7 @@ func (x *GatewayCors) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayCors.ProtoReflect.Descriptor instead.
 func (*GatewayCors) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{79}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *GatewayCors) GetAllowSelf() bool {
@@ -8419,7 +7999,7 @@ type GatewayRateLimit struct {
 
 func (x *GatewayRateLimit) Reset() {
 	*x = GatewayRateLimit{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[80]
+	mi := &file_tau_project_v1_project_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8431,7 +8011,7 @@ func (x *GatewayRateLimit) String() string {
 func (*GatewayRateLimit) ProtoMessage() {}
 
 func (x *GatewayRateLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[80]
+	mi := &file_tau_project_v1_project_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8444,7 +8024,7 @@ func (x *GatewayRateLimit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayRateLimit.ProtoReflect.Descriptor instead.
 func (*GatewayRateLimit) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{80}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *GatewayRateLimit) GetBurst() int64 {
@@ -8468,59 +8048,6 @@ func (x *GatewayRateLimit) GetRpm() int64 {
 	return 0
 }
 
-// Router is the "router" block of Gateway, Proxy.
-type Router struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Router) Reset() {
-	*x = Router{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[81]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Router) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Router) ProtoMessage() {}
-
-func (x *Router) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[81]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Router.ProtoReflect.Descriptor instead.
-func (*Router) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{81}
-}
-
-func (x *Router) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *Router) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
 type GatewayRoutesEntry struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
@@ -8535,7 +8062,7 @@ type GatewayRoutesEntry struct {
 
 func (x *GatewayRoutesEntry) Reset() {
 	*x = GatewayRoutesEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[82]
+	mi := &file_tau_project_v1_project_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8547,7 +8074,7 @@ func (x *GatewayRoutesEntry) String() string {
 func (*GatewayRoutesEntry) ProtoMessage() {}
 
 func (x *GatewayRoutesEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[82]
+	mi := &file_tau_project_v1_project_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8560,7 +8087,7 @@ func (x *GatewayRoutesEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayRoutesEntry.ProtoReflect.Descriptor instead.
 func (*GatewayRoutesEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{82}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GatewayRoutesEntry) GetHandler() *GatewayRoutesEntryHandler {
@@ -8605,7 +8132,6 @@ type GatewayRoutesEntryHandler struct {
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	Mode          string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	NotFound      string                 `protobuf:"bytes,3047751,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
 	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8614,7 +8140,7 @@ type GatewayRoutesEntryHandler struct {
 
 func (x *GatewayRoutesEntryHandler) Reset() {
 	*x = GatewayRoutesEntryHandler{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[83]
+	mi := &file_tau_project_v1_project_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8626,7 +8152,7 @@ func (x *GatewayRoutesEntryHandler) String() string {
 func (*GatewayRoutesEntryHandler) ProtoMessage() {}
 
 func (x *GatewayRoutesEntryHandler) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[83]
+	mi := &file_tau_project_v1_project_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8639,7 +8165,7 @@ func (x *GatewayRoutesEntryHandler) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayRoutesEntryHandler.ProtoReflect.Descriptor instead.
 func (*GatewayRoutesEntryHandler) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{83}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GatewayRoutesEntryHandler) GetIndex() string {
@@ -8670,13 +8196,6 @@ func (x *GatewayRoutesEntryHandler) GetName() string {
 	return ""
 }
 
-func (x *GatewayRoutesEntryHandler) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *GatewayRoutesEntryHandler) GetNotFound() string {
 	if x != nil {
 		return x.NotFound
@@ -8691,64 +8210,11 @@ func (x *GatewayRoutesEntryHandler) GetPort() string {
 	return ""
 }
 
-// GatewayTransformer is the "transformer" block of Gateway.
-type GatewayTransformer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GatewayTransformer) Reset() {
-	*x = GatewayTransformer{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[84]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GatewayTransformer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GatewayTransformer) ProtoMessage() {}
-
-func (x *GatewayTransformer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[84]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GatewayTransformer.ProtoReflect.Descriptor instead.
-func (*GatewayTransformer) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{84}
-}
-
-func (x *GatewayTransformer) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *GatewayTransformer) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // Proxy is one proxy, by its identity.
 type Proxy struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -8761,7 +8227,7 @@ type Proxy struct {
 	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	RateLimit     *ProxyRateLimit           `protobuf:"bytes,193968982,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
-	Router        *Router                   `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
+	Router        string                    `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
 	Routing       string                    `protobuf:"bytes,494327798,opt,name=routing,proto3" json:"routing,omitempty"`
 	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -8780,7 +8246,7 @@ type Proxy struct {
 
 func (x *Proxy) Reset() {
 	*x = Proxy{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[85]
+	mi := &file_tau_project_v1_project_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8792,7 +8258,7 @@ func (x *Proxy) String() string {
 func (*Proxy) ProtoMessage() {}
 
 func (x *Proxy) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[85]
+	mi := &file_tau_project_v1_project_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8805,7 +8271,7 @@ func (x *Proxy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Proxy.ProtoReflect.Descriptor instead.
 func (*Proxy) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{85}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *Proxy) GetAgent() map[string]*AgentEntry {
@@ -8815,11 +8281,11 @@ func (x *Proxy) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Proxy) GetAuthorizer() *Authorizer {
+func (x *Proxy) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Proxy) GetBus() map[string]*BusEntry {
@@ -8906,11 +8372,11 @@ func (x *Proxy) GetRateLimit() *ProxyRateLimit {
 	return nil
 }
 
-func (x *Proxy) GetRouter() *Router {
+func (x *Proxy) GetRouter() string {
 	if x != nil {
 		return x.Router
 	}
-	return nil
+	return ""
 }
 
 func (x *Proxy) GetRouting() string {
@@ -9002,7 +8468,6 @@ type ProxyForward struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9010,7 +8475,7 @@ type ProxyForward struct {
 
 func (x *ProxyForward) Reset() {
 	*x = ProxyForward{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[86]
+	mi := &file_tau_project_v1_project_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9022,7 +8487,7 @@ func (x *ProxyForward) String() string {
 func (*ProxyForward) ProtoMessage() {}
 
 func (x *ProxyForward) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[86]
+	mi := &file_tau_project_v1_project_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9035,7 +8500,7 @@ func (x *ProxyForward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyForward.ProtoReflect.Descriptor instead.
 func (*ProxyForward) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{86}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ProxyForward) GetKind() string {
@@ -9048,13 +8513,6 @@ func (x *ProxyForward) GetKind() string {
 func (x *ProxyForward) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *ProxyForward) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -9079,7 +8537,7 @@ type ProxyRateLimit struct {
 
 func (x *ProxyRateLimit) Reset() {
 	*x = ProxyRateLimit{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[87]
+	mi := &file_tau_project_v1_project_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9091,7 +8549,7 @@ func (x *ProxyRateLimit) String() string {
 func (*ProxyRateLimit) ProtoMessage() {}
 
 func (x *ProxyRateLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[87]
+	mi := &file_tau_project_v1_project_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9104,7 +8562,7 @@ func (x *ProxyRateLimit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRateLimit.ProtoReflect.Descriptor instead.
 func (*ProxyRateLimit) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{87}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ProxyRateLimit) GetBurst() int64 {
@@ -9137,17 +8595,16 @@ func (x *ProxyRateLimit) GetKey() string {
 
 // ProxyTls is the "tls" block of Proxy.
 type ProxyTls struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	DefaultName      string                 `protobuf:"bytes,321171104,opt,name=default_name,json=defaultName,proto3" json:"default_name,omitempty"`
-	DefaultNamespace string                 `protobuf:"bytes,468615933,opt,name=default_namespace,json=defaultNamespace,proto3" json:"default_namespace,omitempty"`
-	Mode             string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Default       string                 `protobuf:"bytes,322662251,opt,name=default,proto3" json:"default,omitempty"`
+	Mode          string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProxyTls) Reset() {
 	*x = ProxyTls{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[88]
+	mi := &file_tau_project_v1_project_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9159,7 +8616,7 @@ func (x *ProxyTls) String() string {
 func (*ProxyTls) ProtoMessage() {}
 
 func (x *ProxyTls) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[88]
+	mi := &file_tau_project_v1_project_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9172,19 +8629,12 @@ func (x *ProxyTls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyTls.ProtoReflect.Descriptor instead.
 func (*ProxyTls) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{88}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{82}
 }
 
-func (x *ProxyTls) GetDefaultName() string {
+func (x *ProxyTls) GetDefault() string {
 	if x != nil {
-		return x.DefaultName
-	}
-	return ""
-}
-
-func (x *ProxyTls) GetDefaultNamespace() string {
-	if x != nil {
-		return x.DefaultNamespace
+		return x.Default
 	}
 	return ""
 }
@@ -9200,7 +8650,7 @@ func (x *ProxyTls) GetMode() string {
 type Smtp struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -9229,7 +8679,7 @@ type Smtp struct {
 
 func (x *Smtp) Reset() {
 	*x = Smtp{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[89]
+	mi := &file_tau_project_v1_project_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9241,7 +8691,7 @@ func (x *Smtp) String() string {
 func (*Smtp) ProtoMessage() {}
 
 func (x *Smtp) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[89]
+	mi := &file_tau_project_v1_project_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9254,7 +8704,7 @@ func (x *Smtp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Smtp.ProtoReflect.Descriptor instead.
 func (*Smtp) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{89}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *Smtp) GetAgent() map[string]*AgentEntry {
@@ -9264,11 +8714,11 @@ func (x *Smtp) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Smtp) GetAuthorizer() *Authorizer {
+func (x *Smtp) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Smtp) GetBus() map[string]*BusEntry {
@@ -9436,7 +8886,7 @@ type SmtpRoutesEntry struct {
 
 func (x *SmtpRoutesEntry) Reset() {
 	*x = SmtpRoutesEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[90]
+	mi := &file_tau_project_v1_project_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9448,7 +8898,7 @@ func (x *SmtpRoutesEntry) String() string {
 func (*SmtpRoutesEntry) ProtoMessage() {}
 
 func (x *SmtpRoutesEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[90]
+	mi := &file_tau_project_v1_project_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9461,7 +8911,7 @@ func (x *SmtpRoutesEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SmtpRoutesEntry.ProtoReflect.Descriptor instead.
 func (*SmtpRoutesEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{90}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *SmtpRoutesEntry) GetTarget() *Target {
@@ -9483,7 +8933,6 @@ type Target struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
 	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -9492,7 +8941,7 @@ type Target struct {
 
 func (x *Target) Reset() {
 	*x = Target{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[91]
+	mi := &file_tau_project_v1_project_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9504,7 +8953,7 @@ func (x *Target) String() string {
 func (*Target) ProtoMessage() {}
 
 func (x *Target) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[91]
+	mi := &file_tau_project_v1_project_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9517,7 +8966,7 @@ func (x *Target) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Target.ProtoReflect.Descriptor instead.
 func (*Target) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{91}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *Target) GetKind() string {
@@ -9530,13 +8979,6 @@ func (x *Target) GetKind() string {
 func (x *Target) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *Target) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -9559,7 +9001,7 @@ func (x *Target) GetPort() string {
 type Ssh struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -9586,7 +9028,7 @@ type Ssh struct {
 
 func (x *Ssh) Reset() {
 	*x = Ssh{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[92]
+	mi := &file_tau_project_v1_project_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9598,7 +9040,7 @@ func (x *Ssh) String() string {
 func (*Ssh) ProtoMessage() {}
 
 func (x *Ssh) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[92]
+	mi := &file_tau_project_v1_project_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9611,7 +9053,7 @@ func (x *Ssh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ssh.ProtoReflect.Descriptor instead.
 func (*Ssh) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{92}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *Ssh) GetAgent() map[string]*AgentEntry {
@@ -9621,11 +9063,11 @@ func (x *Ssh) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Ssh) GetAuthorizer() *Authorizer {
+func (x *Ssh) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Ssh) GetBus() map[string]*BusEntry {
@@ -9779,7 +9221,7 @@ type SshRoutesEntry struct {
 
 func (x *SshRoutesEntry) Reset() {
 	*x = SshRoutesEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[93]
+	mi := &file_tau_project_v1_project_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9791,7 +9233,7 @@ func (x *SshRoutesEntry) String() string {
 func (*SshRoutesEntry) ProtoMessage() {}
 
 func (x *SshRoutesEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[93]
+	mi := &file_tau_project_v1_project_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9804,7 +9246,7 @@ func (x *SshRoutesEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshRoutesEntry.ProtoReflect.Descriptor instead.
 func (*SshRoutesEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{93}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *SshRoutesEntry) GetTarget() *Target {
@@ -9852,7 +9294,7 @@ type Replication struct {
 
 func (x *Replication) Reset() {
 	*x = Replication{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[94]
+	mi := &file_tau_project_v1_project_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9864,7 +9306,7 @@ func (x *Replication) String() string {
 func (*Replication) ProtoMessage() {}
 
 func (x *Replication) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[94]
+	mi := &file_tau_project_v1_project_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9877,7 +9319,7 @@ func (x *Replication) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Replication.ProtoReflect.Descriptor instead.
 func (*Replication) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{94}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *Replication) GetAgent() map[string]*AgentEntry {
@@ -10039,14 +9481,13 @@ type ReplicationOf struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReplicationOf) Reset() {
 	*x = ReplicationOf{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[95]
+	mi := &file_tau_project_v1_project_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10058,7 +9499,7 @@ func (x *ReplicationOf) String() string {
 func (*ReplicationOf) ProtoMessage() {}
 
 func (x *ReplicationOf) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[95]
+	mi := &file_tau_project_v1_project_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10071,7 +9512,7 @@ func (x *ReplicationOf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplicationOf.ProtoReflect.Descriptor instead.
 func (*ReplicationOf) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{95}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ReplicationOf) GetKind() string {
@@ -10088,22 +9529,15 @@ func (x *ReplicationOf) GetName() string {
 	return ""
 }
 
-func (x *ReplicationOf) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // Stream is one stream, by its identity.
 type Stream struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Credentials   *StreamCredentials        `protobuf:"bytes,150846233,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	Credentials   string                    `protobuf:"bytes,150846233,opt,name=credentials,proto3" json:"credentials,omitempty"`
 	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
 	Engine        string                    `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
@@ -10130,7 +9564,7 @@ type Stream struct {
 
 func (x *Stream) Reset() {
 	*x = Stream{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[96]
+	mi := &file_tau_project_v1_project_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10142,7 +9576,7 @@ func (x *Stream) String() string {
 func (*Stream) ProtoMessage() {}
 
 func (x *Stream) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[96]
+	mi := &file_tau_project_v1_project_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10155,7 +9589,7 @@ func (x *Stream) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Stream.ProtoReflect.Descriptor instead.
 func (*Stream) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{96}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *Stream) GetAgent() map[string]*AgentEntry {
@@ -10165,11 +9599,11 @@ func (x *Stream) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Stream) GetAuthorizer() *Authorizer {
+func (x *Stream) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Stream) GetBus() map[string]*BusEntry {
@@ -10193,11 +9627,11 @@ func (x *Stream) GetChannel() map[string]*ChannelEntry {
 	return nil
 }
 
-func (x *Stream) GetCredentials() *StreamCredentials {
+func (x *Stream) GetCredentials() string {
 	if x != nil {
 		return x.Credentials
 	}
-	return nil
+	return ""
 }
 
 func (x *Stream) GetDatabase() map[string]*DatabaseEntry {
@@ -10340,64 +9774,11 @@ func (x *Stream) GetWorkflow() map[string]*WorkflowEntry {
 	return nil
 }
 
-// StreamCredentials is the "credentials" block of Stream.
-type StreamCredentials struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StreamCredentials) Reset() {
-	*x = StreamCredentials{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[97]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StreamCredentials) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StreamCredentials) ProtoMessage() {}
-
-func (x *StreamCredentials) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[97]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StreamCredentials.ProtoReflect.Descriptor instead.
-func (*StreamCredentials) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{97}
-}
-
-func (x *StreamCredentials) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *StreamCredentials) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 // Bus is one bus, by its identity.
 type Bus struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -10424,7 +9805,7 @@ type Bus struct {
 
 func (x *Bus) Reset() {
 	*x = Bus{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[98]
+	mi := &file_tau_project_v1_project_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10436,7 +9817,7 @@ func (x *Bus) String() string {
 func (*Bus) ProtoMessage() {}
 
 func (x *Bus) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[98]
+	mi := &file_tau_project_v1_project_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10449,7 +9830,7 @@ func (x *Bus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Bus.ProtoReflect.Descriptor instead.
 func (*Bus) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{98}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *Bus) GetAgent() map[string]*AgentEntry {
@@ -10459,11 +9840,11 @@ func (x *Bus) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Bus) GetAuthorizer() *Authorizer {
+func (x *Bus) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Bus) GetBus() map[string]*BusEntry {
@@ -10610,7 +9991,7 @@ func (x *Bus) GetWorkflow() map[string]*WorkflowEntry {
 type Mcp struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -10637,7 +10018,7 @@ type Mcp struct {
 
 func (x *Mcp) Reset() {
 	*x = Mcp{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[99]
+	mi := &file_tau_project_v1_project_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10649,7 +10030,7 @@ func (x *Mcp) String() string {
 func (*Mcp) ProtoMessage() {}
 
 func (x *Mcp) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[99]
+	mi := &file_tau_project_v1_project_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10662,7 +10043,7 @@ func (x *Mcp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Mcp.ProtoReflect.Descriptor instead.
 func (*Mcp) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{99}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *Mcp) GetAgent() map[string]*AgentEntry {
@@ -10672,11 +10053,11 @@ func (x *Mcp) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Mcp) GetAuthorizer() *Authorizer {
+func (x *Mcp) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Mcp) GetBus() map[string]*BusEntry {
@@ -10830,7 +10211,7 @@ type McpTools struct {
 
 func (x *McpTools) Reset() {
 	*x = McpTools{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[100]
+	mi := &file_tau_project_v1_project_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10842,7 +10223,7 @@ func (x *McpTools) String() string {
 func (*McpTools) ProtoMessage() {}
 
 func (x *McpTools) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[100]
+	mi := &file_tau_project_v1_project_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10855,7 +10236,7 @@ func (x *McpTools) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTools.ProtoReflect.Descriptor instead.
 func (*McpTools) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{100}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *McpTools) GetCacheScope() string {
@@ -10876,7 +10257,7 @@ func (x *McpTools) GetCacheTtl() int64 {
 type Channel struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -10904,7 +10285,7 @@ type Channel struct {
 
 func (x *Channel) Reset() {
 	*x = Channel{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[101]
+	mi := &file_tau_project_v1_project_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10916,7 +10297,7 @@ func (x *Channel) String() string {
 func (*Channel) ProtoMessage() {}
 
 func (x *Channel) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[101]
+	mi := &file_tau_project_v1_project_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10929,7 +10310,7 @@ func (x *Channel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Channel.ProtoReflect.Descriptor instead.
 func (*Channel) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{101}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *Channel) GetAgent() map[string]*AgentEntry {
@@ -10939,11 +10320,11 @@ func (x *Channel) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Channel) GetAuthorizer() *Authorizer {
+func (x *Channel) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Channel) GetBus() map[string]*BusEntry {
@@ -11098,7 +10479,6 @@ type ChannelServe struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -11106,7 +10486,7 @@ type ChannelServe struct {
 
 func (x *ChannelServe) Reset() {
 	*x = ChannelServe{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[102]
+	mi := &file_tau_project_v1_project_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11118,7 +10498,7 @@ func (x *ChannelServe) String() string {
 func (*ChannelServe) ProtoMessage() {}
 
 func (x *ChannelServe) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[102]
+	mi := &file_tau_project_v1_project_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11131,7 +10511,7 @@ func (x *ChannelServe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChannelServe.ProtoReflect.Descriptor instead.
 func (*ChannelServe) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{102}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ChannelServe) GetKind() string {
@@ -11148,13 +10528,6 @@ func (x *ChannelServe) GetName() string {
 	return ""
 }
 
-func (x *ChannelServe) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
-}
-
 func (x *ChannelServe) GetPort() string {
 	if x != nil {
 		return x.Port
@@ -11166,7 +10539,7 @@ func (x *ChannelServe) GetPort() string {
 type Model struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -11196,7 +10569,7 @@ type Model struct {
 
 func (x *Model) Reset() {
 	*x = Model{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[103]
+	mi := &file_tau_project_v1_project_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11208,7 +10581,7 @@ func (x *Model) String() string {
 func (*Model) ProtoMessage() {}
 
 func (x *Model) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[103]
+	mi := &file_tau_project_v1_project_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11221,7 +10594,7 @@ func (x *Model) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Model.ProtoReflect.Descriptor instead.
 func (*Model) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{103}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *Model) GetAgent() map[string]*AgentEntry {
@@ -11231,11 +10604,11 @@ func (x *Model) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Model) GetAuthorizer() *Authorizer {
+func (x *Model) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Model) GetBus() map[string]*BusEntry {
@@ -11401,21 +10774,19 @@ func (x *Model) GetWorkflow() map[string]*WorkflowEntry {
 
 // ModelInference is the "inference" block of Model.
 type ModelInference struct {
-	state                      protoimpl.MessageState `protogen:"open.v1"`
-	Kind                       string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
-	LocalName                  string                 `protobuf:"bytes,507510645,opt,name=local_name,json=localName,proto3" json:"local_name,omitempty"`
-	LocalNamespace             string                 `protobuf:"bytes,276636198,opt,name=local_namespace,json=localNamespace,proto3" json:"local_namespace,omitempty"`
-	LocalPort                  string                 `protobuf:"bytes,97942490,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
-	RemoteCredentialsName      string                 `protobuf:"bytes,38730342,opt,name=remote_credentials_name,json=remoteCredentialsName,proto3" json:"remote_credentials_name,omitempty"`
-	RemoteCredentialsNamespace string                 `protobuf:"bytes,248557189,opt,name=remote_credentials_namespace,json=remoteCredentialsNamespace,proto3" json:"remote_credentials_namespace,omitempty"`
-	RemoteEndpoint             string                 `protobuf:"bytes,317182750,opt,name=remote_endpoint,json=remoteEndpoint,proto3" json:"remote_endpoint,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Kind              string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	LocalName         string                 `protobuf:"bytes,507510645,opt,name=local_name,json=localName,proto3" json:"local_name,omitempty"`
+	LocalPort         string                 `protobuf:"bytes,97942490,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	RemoteCredentials string                 `protobuf:"bytes,263232859,opt,name=remote_credentials,json=remoteCredentials,proto3" json:"remote_credentials,omitempty"`
+	RemoteEndpoint    string                 `protobuf:"bytes,317182750,opt,name=remote_endpoint,json=remoteEndpoint,proto3" json:"remote_endpoint,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ModelInference) Reset() {
 	*x = ModelInference{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[104]
+	mi := &file_tau_project_v1_project_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11427,7 +10798,7 @@ func (x *ModelInference) String() string {
 func (*ModelInference) ProtoMessage() {}
 
 func (x *ModelInference) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[104]
+	mi := &file_tau_project_v1_project_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11440,7 +10811,7 @@ func (x *ModelInference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelInference.ProtoReflect.Descriptor instead.
 func (*ModelInference) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{104}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ModelInference) GetKind() string {
@@ -11457,13 +10828,6 @@ func (x *ModelInference) GetLocalName() string {
 	return ""
 }
 
-func (x *ModelInference) GetLocalNamespace() string {
-	if x != nil {
-		return x.LocalNamespace
-	}
-	return ""
-}
-
 func (x *ModelInference) GetLocalPort() string {
 	if x != nil {
 		return x.LocalPort
@@ -11471,16 +10835,9 @@ func (x *ModelInference) GetLocalPort() string {
 	return ""
 }
 
-func (x *ModelInference) GetRemoteCredentialsName() string {
+func (x *ModelInference) GetRemoteCredentials() string {
 	if x != nil {
-		return x.RemoteCredentialsName
-	}
-	return ""
-}
-
-func (x *ModelInference) GetRemoteCredentialsNamespace() string {
-	if x != nil {
-		return x.RemoteCredentialsNamespace
+		return x.RemoteCredentials
 	}
 	return ""
 }
@@ -11505,7 +10862,7 @@ type ModelParameters struct {
 
 func (x *ModelParameters) Reset() {
 	*x = ModelParameters{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[105]
+	mi := &file_tau_project_v1_project_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11517,7 +10874,7 @@ func (x *ModelParameters) String() string {
 func (*ModelParameters) ProtoMessage() {}
 
 func (x *ModelParameters) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[105]
+	mi := &file_tau_project_v1_project_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11530,7 +10887,7 @@ func (x *ModelParameters) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelParameters.ProtoReflect.Descriptor instead.
 func (*ModelParameters) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{105}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ModelParameters) GetMaxTokens() int64 {
@@ -11565,7 +10922,7 @@ func (x *ModelParameters) GetTopP() float64 {
 type Agent struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                     `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -11578,7 +10935,7 @@ type Agent struct {
 	Limits        *AgentLimits               `protobuf:"bytes,360978048,opt,name=limits,proto3" json:"limits,omitempty"`
 	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Memory        *AgentMemory               `protobuf:"bytes,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
-	Model         *AgentModel                `protobuf:"bytes,277577168,opt,name=model,proto3" json:"model,omitempty"`
+	Model         string                     `protobuf:"bytes,277577168,opt,name=model,proto3" json:"model,omitempty"`
 	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -11600,7 +10957,7 @@ type Agent struct {
 
 func (x *Agent) Reset() {
 	*x = Agent{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[106]
+	mi := &file_tau_project_v1_project_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11612,7 +10969,7 @@ func (x *Agent) String() string {
 func (*Agent) ProtoMessage() {}
 
 func (x *Agent) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[106]
+	mi := &file_tau_project_v1_project_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11625,7 +10982,7 @@ func (x *Agent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Agent.ProtoReflect.Descriptor instead.
 func (*Agent) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{106}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *Agent) GetAgent() map[string]*AgentEntry {
@@ -11635,11 +10992,11 @@ func (x *Agent) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Agent) GetAuthorizer() *Authorizer {
+func (x *Agent) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Agent) GetBus() map[string]*BusEntry {
@@ -11726,11 +11083,11 @@ func (x *Agent) GetMemory() *AgentMemory {
 	return nil
 }
 
-func (x *Agent) GetModel() *AgentModel {
+func (x *Agent) GetModel() string {
 	if x != nil {
 		return x.Model
 	}
-	return nil
+	return ""
 }
 
 func (x *Agent) GetName() string {
@@ -11851,7 +11208,7 @@ type AgentLimits struct {
 
 func (x *AgentLimits) Reset() {
 	*x = AgentLimits{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[107]
+	mi := &file_tau_project_v1_project_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11863,7 +11220,7 @@ func (x *AgentLimits) String() string {
 func (*AgentLimits) ProtoMessage() {}
 
 func (x *AgentLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[107]
+	mi := &file_tau_project_v1_project_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11876,7 +11233,7 @@ func (x *AgentLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentLimits.ProtoReflect.Descriptor instead.
 func (*AgentLimits) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{107}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *AgentLimits) GetConcurrent() int64 {
@@ -11909,18 +11266,17 @@ func (x *AgentLimits) GetTimeout() int64 {
 
 // AgentMemory is the "memory" block of Agent.
 type AgentMemory struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Dimensions        *int64                 `protobuf:"varint,116972559,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	EmbedderName      string                 `protobuf:"bytes,531918568,opt,name=embedder_name,json=embedderName,proto3" json:"embedder_name,omitempty"`
-	EmbedderNamespace string                 `protobuf:"bytes,87880546,opt,name=embedder_namespace,json=embedderNamespace,proto3" json:"embedder_namespace,omitempty"`
-	Size              *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Dimensions    *int64                 `protobuf:"varint,116972559,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
+	Embedder      string                 `protobuf:"bytes,200009398,opt,name=embedder,proto3" json:"embedder,omitempty"`
+	Size          *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentMemory) Reset() {
 	*x = AgentMemory{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[108]
+	mi := &file_tau_project_v1_project_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11932,7 +11288,7 @@ func (x *AgentMemory) String() string {
 func (*AgentMemory) ProtoMessage() {}
 
 func (x *AgentMemory) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[108]
+	mi := &file_tau_project_v1_project_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11945,7 +11301,7 @@ func (x *AgentMemory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentMemory.ProtoReflect.Descriptor instead.
 func (*AgentMemory) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{108}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *AgentMemory) GetDimensions() int64 {
@@ -11955,16 +11311,9 @@ func (x *AgentMemory) GetDimensions() int64 {
 	return 0
 }
 
-func (x *AgentMemory) GetEmbedderName() string {
+func (x *AgentMemory) GetEmbedder() string {
 	if x != nil {
-		return x.EmbedderName
-	}
-	return ""
-}
-
-func (x *AgentMemory) GetEmbedderNamespace() string {
-	if x != nil {
-		return x.EmbedderNamespace
+		return x.Embedder
 	}
 	return ""
 }
@@ -11974,59 +11323,6 @@ func (x *AgentMemory) GetSize() int64 {
 		return *x.Size
 	}
 	return 0
-}
-
-// AgentModel is the "model" block of Agent.
-type AgentModel struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentModel) Reset() {
-	*x = AgentModel{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[109]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentModel) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentModel) ProtoMessage() {}
-
-func (x *AgentModel) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[109]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentModel.ProtoReflect.Descriptor instead.
-func (*AgentModel) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{109}
-}
-
-func (x *AgentModel) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *AgentModel) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
-	}
-	return ""
 }
 
 // AgentSource is the "source" block of Agent.
@@ -12044,7 +11340,7 @@ type AgentSource struct {
 
 func (x *AgentSource) Reset() {
 	*x = AgentSource{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[110]
+	mi := &file_tau_project_v1_project_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12056,7 +11352,7 @@ func (x *AgentSource) String() string {
 func (*AgentSource) ProtoMessage() {}
 
 func (x *AgentSource) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[110]
+	mi := &file_tau_project_v1_project_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12069,7 +11365,7 @@ func (x *AgentSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSource.ProtoReflect.Descriptor instead.
 func (*AgentSource) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{110}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *AgentSource) GetBranch() string {
@@ -12118,7 +11414,7 @@ func (x *AgentSource) GetValue() string {
 type Workflow struct {
 	state         protoimpl.MessageState         `protogen:"open.v1"`
 	Agent         map[string]*AgentEntry         `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Authorizer    string                         `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
 	Bus           map[string]*BusEntry           `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*CacheEntry         `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Channel       map[string]*ChannelEntry       `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -12152,7 +11448,7 @@ type Workflow struct {
 
 func (x *Workflow) Reset() {
 	*x = Workflow{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[111]
+	mi := &file_tau_project_v1_project_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12164,7 +11460,7 @@ func (x *Workflow) String() string {
 func (*Workflow) ProtoMessage() {}
 
 func (x *Workflow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[111]
+	mi := &file_tau_project_v1_project_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12177,7 +11473,7 @@ func (x *Workflow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workflow.ProtoReflect.Descriptor instead.
 func (*Workflow) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{111}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *Workflow) GetAgent() map[string]*AgentEntry {
@@ -12187,11 +11483,11 @@ func (x *Workflow) GetAgent() map[string]*AgentEntry {
 	return nil
 }
 
-func (x *Workflow) GetAuthorizer() *Authorizer {
+func (x *Workflow) GetAuthorizer() string {
 	if x != nil {
 		return x.Authorizer
 	}
-	return nil
+	return ""
 }
 
 func (x *Workflow) GetBus() map[string]*BusEntry {
@@ -12395,7 +11691,7 @@ type WorkflowEntryEntry struct {
 
 func (x *WorkflowEntryEntry) Reset() {
 	*x = WorkflowEntryEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[112]
+	mi := &file_tau_project_v1_project_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12407,7 +11703,7 @@ func (x *WorkflowEntryEntry) String() string {
 func (*WorkflowEntryEntry) ProtoMessage() {}
 
 func (x *WorkflowEntryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[112]
+	mi := &file_tau_project_v1_project_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12420,7 +11716,7 @@ func (x *WorkflowEntryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowEntryEntry.ProtoReflect.Descriptor instead.
 func (*WorkflowEntryEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{112}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *WorkflowEntryEntry) GetAs() string {
@@ -12460,7 +11756,7 @@ type WorkflowStepsEntry struct {
 
 func (x *WorkflowStepsEntry) Reset() {
 	*x = WorkflowStepsEntry{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[113]
+	mi := &file_tau_project_v1_project_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12472,7 +11768,7 @@ func (x *WorkflowStepsEntry) String() string {
 func (*WorkflowStepsEntry) ProtoMessage() {}
 
 func (x *WorkflowStepsEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[113]
+	mi := &file_tau_project_v1_project_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12485,7 +11781,7 @@ func (x *WorkflowStepsEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowStepsEntry.ProtoReflect.Descriptor instead.
 func (*WorkflowStepsEntry) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{113}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *WorkflowStepsEntry) GetAttempts() int64 {
@@ -12549,7 +11845,7 @@ type WorkflowStepsEntryBackoff struct {
 
 func (x *WorkflowStepsEntryBackoff) Reset() {
 	*x = WorkflowStepsEntryBackoff{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[114]
+	mi := &file_tau_project_v1_project_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12561,7 +11857,7 @@ func (x *WorkflowStepsEntryBackoff) String() string {
 func (*WorkflowStepsEntryBackoff) ProtoMessage() {}
 
 func (x *WorkflowStepsEntryBackoff) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[114]
+	mi := &file_tau_project_v1_project_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12574,7 +11870,7 @@ func (x *WorkflowStepsEntryBackoff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowStepsEntryBackoff.ProtoReflect.Descriptor instead.
 func (*WorkflowStepsEntryBackoff) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{114}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *WorkflowStepsEntryBackoff) GetCeiling() string {
@@ -12603,7 +11899,6 @@ type WorkflowStepsEntryCall struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Function      string                 `protobuf:"bytes,517363158,opt,name=function,proto3" json:"function,omitempty"`
 	Input         string                 `protobuf:"bytes,433622723,opt,name=input,proto3" json:"input,omitempty"`
-	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Result        string                 `protobuf:"bytes,171407885,opt,name=result,proto3" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -12611,7 +11906,7 @@ type WorkflowStepsEntryCall struct {
 
 func (x *WorkflowStepsEntryCall) Reset() {
 	*x = WorkflowStepsEntryCall{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[115]
+	mi := &file_tau_project_v1_project_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12623,7 +11918,7 @@ func (x *WorkflowStepsEntryCall) String() string {
 func (*WorkflowStepsEntryCall) ProtoMessage() {}
 
 func (x *WorkflowStepsEntryCall) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[115]
+	mi := &file_tau_project_v1_project_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12636,7 +11931,7 @@ func (x *WorkflowStepsEntryCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowStepsEntryCall.ProtoReflect.Descriptor instead.
 func (*WorkflowStepsEntryCall) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{115}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *WorkflowStepsEntryCall) GetFunction() string {
@@ -12649,13 +11944,6 @@ func (x *WorkflowStepsEntryCall) GetFunction() string {
 func (x *WorkflowStepsEntryCall) GetInput() string {
 	if x != nil {
 		return x.Input
-	}
-	return ""
-}
-
-func (x *WorkflowStepsEntryCall) GetNamespace() string {
-	if x != nil {
-		return x.Namespace
 	}
 	return ""
 }
@@ -12709,7 +11997,7 @@ type Namespace struct {
 
 func (x *Namespace) Reset() {
 	*x = Namespace{}
-	mi := &file_tau_project_v1_project_proto_msgTypes[116]
+	mi := &file_tau_project_v1_project_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12721,7 +12009,7 @@ func (x *Namespace) String() string {
 func (*Namespace) ProtoMessage() {}
 
 func (x *Namespace) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_project_v1_project_proto_msgTypes[116]
+	mi := &file_tau_project_v1_project_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12734,7 +12022,7 @@ func (x *Namespace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Namespace.ProtoReflect.Descriptor instead.
 func (*Namespace) Descriptor() ([]byte, []int) {
-	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{116}
+	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *Namespace) GetDescription() string {
@@ -13156,7 +12444,7 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x02in\x18ٌ\xe2\t \x03(\tR\x02in\x12\x1a\n" +
 	"\x04mesh\x18\xb2\xac\x83\b \x01(\bH\x00R\x04mesh\x88\x01\x01\x12\x1d\n" +
 	"\btopology\x18\xfa\xc9\xc0= \x01(\tR\btopologyB\a\n" +
-	"\x05_mesh\"\xc2\x19\n" +
+	"\x05_mesh\"\xa4\x19\n" +
 	"\aService\x12;\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Service.AgentEntryR\x05agent\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Service.BusEntryR\x03bus\x12;\n" +
@@ -13172,8 +12460,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\bliveness\x18\x99\xb0\x99O \x01(\v2\x1f.tau.project.v1.ServiceLivenessR\bliveness\x125\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Service.McpEntryR\x03mcp\x12<\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Service.ModelEntryR\x05model\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
-	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12<\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\tR\apackage\x12<\n" +
 	"\x05ports\x18\xae\x81\xa7\xe8\x01 \x03(\v2\".tau.project.v1.Service.PortsEntryR\x05ports\x12B\n" +
 	"\treadiness\x18\xf5\xb8\xf4\x95\x01 \x01(\v2 .tau.project.v1.ServiceReadinessR\treadiness\x12B\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Service.SandboxEntryR\asandbox\x125\n" +
@@ -13244,44 +12532,39 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x89\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"h\n" +
 	"\n" +
 	"AgentEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xbd\x01\n" +
+	"\b_timeout\"\x9c\x01\n" +
 	"\bBusEntry\x124\n" +
 	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
 	"\b_timeout\"8\n" +
 	"\aDeliver\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x16\n" +
-	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\x89\x01\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"h\n" +
 	"\n" +
 	"CacheEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\x8b\x01\n" +
+	"\b_timeout\"j\n" +
 	"\fChannelEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\x8c\x01\n" +
+	"\b_timeout\"k\n" +
 	"\rDatabaseEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
@@ -13289,88 +12572,75 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x10ServiceExecution\x12\x19\n" +
 	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
 	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memoryB\x06\n" +
-	"\x04_cpu\"\x8c\x01\n" +
+	"\x04_cpu\"k\n" +
 	"\rFunctionEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
 	"\b_timeout\"I\n" +
 	"\rServiceLimits\x12(\n" +
 	"\vconcurrency\x18\xbc\xe7\xfbt \x01(\x03H\x00R\vconcurrency\x88\x01\x01B\x0e\n" +
-	"\f_concurrency\"\xf8\x01\n" +
+	"\f_concurrency\"\xbc\x01\n" +
 	"\x0fServiceLiveness\x12#\n" +
-	"\bfailures\x18ܐڿ\x01 \x01(\x03H\x00R\bfailures\x88\x01\x01\x12'\n" +
-	"\rfunction_name\x18ߣ\xbc\xe5\x01 \x01(\tR\ffunctionName\x121\n" +
-	"\x12function_namespace\x18\x94\xd5\xe3\xa1\x01 \x01(\tR\x11functionNamespace\x12\x1f\n" +
+	"\bfailures\x18ܐڿ\x01 \x01(\x03H\x00R\bfailures\x88\x01\x01\x12\x1e\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x01(\tR\bfunction\x12\x1f\n" +
 	"\thttp_path\x18\x9b\xb1\x9c\x9b\x01 \x01(\tR\bhttpPath\x12\x1e\n" +
 	"\thttp_port\x18\xfb\xe2\xbeO \x01(\tR\bhttpPort\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kindB\v\n" +
-	"\t_failures\"\xa0\x01\n" +
+	"\t_failures\"\x7f\n" +
 	"\bMcpEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01\x12\x17\n" +
 	"\x05tools\x18\xa4\x89\x99z \x03(\tR\x05toolsB\n" +
 	"\n" +
-	"\b_timeout\"\x89\x01\n" +
+	"\b_timeout\"h\n" +
 	"\n" +
 	"ModelEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"F\n" +
-	"\fPackageBlock\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"/\n" +
+	"\b_timeout\"/\n" +
 	"\x11ServicePortsEntry\x12\x1a\n" +
-	"\x06number\x18\x89\xe9\xd9\xde\x01 \x01(\x03R\x06number\"\xc7\x01\n" +
-	"\x10ServiceReadiness\x12'\n" +
-	"\rfunction_name\x18ߣ\xbc\xe5\x01 \x01(\tR\ffunctionName\x121\n" +
-	"\x12function_namespace\x18\x94\xd5\xe3\xa1\x01 \x01(\tR\x11functionNamespace\x12\x1f\n" +
+	"\x06number\x18\x89\xe9\xd9\xde\x01 \x01(\x03R\x06number\"\x8b\x01\n" +
+	"\x10ServiceReadiness\x12\x1e\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x01(\tR\bfunction\x12\x1f\n" +
 	"\thttp_path\x18\x9b\xb1\x9c\x9b\x01 \x01(\tR\bhttpPath\x12\x1e\n" +
 	"\thttp_port\x18\xfb\xe2\xbeO \x01(\tR\bhttpPort\x12\x16\n" +
-	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\"\x8b\x01\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\"j\n" +
 	"\fSandboxEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
 	"\b_timeout\"9\n" +
 	"\fServiceScale\x12\x14\n" +
 	"\x03max\x18\xf8\xfc\x8b\xbd\x01 \x01(\x03R\x03max\x12\x13\n" +
-	"\x03min\x18\xb6\xc1\xbdL \x01(\x03R\x03min\"\x8a\x01\n" +
+	"\x03min\x18\xb6\xc1\xbdL \x01(\x03R\x03min\"i\n" +
 	"\vSecretEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\x8b\x01\n" +
+	"\b_timeout\"j\n" +
 	"\fStorageEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xc0\x01\n" +
+	"\b_timeout\"\x9f\x01\n" +
 	"\vStreamEntry\x124\n" +
 	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xbe\x01\n" +
+	"\b_timeout\"\x9d\x01\n" +
 	"\tSyncEntry\x124\n" +
 	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
@@ -13378,33 +12648,30 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x0eVariablesEntry\x12\x12\n" +
 	"\x02as\x18\xc8ؔ\xf1\x01 \x01(\tR\x02as\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
-	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\xa1\x01\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\x80\x01\n" +
 	"\vVolumeEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\x8a\x01\n" +
+	"\b_timeout\"i\n" +
 	"\vWorkerEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\x8c\x01\n" +
+	"\b_timeout\"k\n" +
 	"\rWorkflowEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
 	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xa8\x17\n" +
+	"\b_timeout\"\xee\x16\n" +
 	"\bFunction\x12<\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Function.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Function.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x127\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Function.BusEntryR\x03bus\x12<\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Function.CacheEntryR\x05cache\x12B\n" +
@@ -13420,8 +12687,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"implements\x126\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2!.tau.project.v1.Function.McpEntryR\x03mcp\x12=\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2#.tau.project.v1.Function.ModelEntryR\x05model\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
-	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12C\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\tR\apackage\x12C\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2%.tau.project.v1.Function.SandboxEntryR\asandbox\x12?\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2$.tau.project.v1.Function.SecretEntryR\x06secret\x12B\n" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2%.tau.project.v1.Function.StorageEntryR\astorage\x12@\n" +
@@ -13485,21 +12752,17 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"D\n" +
-	"\n" +
-	"Authorizer\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\x87\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x87\x01\n" +
 	"\x11FunctionExecution\x12\x16\n" +
 	"\x04call\x18\x9f\xb8Ɵ\x01 \x01(\tR\x04call\x12\x19\n" +
 	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
 	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memory\x12\x1c\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03R\atimeoutB\x06\n" +
-	"\x04_cpu\"\x82\x17\n" +
+	"\x04_cpu\"\xc8\x16\n" +
 	"\x06Worker\x12:\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Worker.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Worker.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x125\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Worker.BusEntryR\x03bus\x12:\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Worker.CacheEntryR\x05cache\x12@\n" +
@@ -13515,8 +12778,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"implements\x124\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1f.tau.project.v1.Worker.McpEntryR\x03mcp\x12;\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2!.tau.project.v1.Worker.ModelEntryR\x05model\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
-	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12A\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\tR\apackage\x12A\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2#.tau.project.v1.Worker.SandboxEntryR\asandbox\x12=\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\".tau.project.v1.Worker.SecretEntryR\x06secret\x12@\n" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2#.tau.project.v1.Worker.StorageEntryR\astorage\x12>\n" +
@@ -13586,11 +12849,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
 	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memory\x12\x1c\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03R\atimeoutB\x06\n" +
-	"\x04_cpu\"\xb2\x17\n" +
+	"\x04_cpu\"\xf8\x16\n" +
 	"\aSandbox\x12;\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Sandbox.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Sandbox.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Sandbox.BusEntryR\x03bus\x12;\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Sandbox.CacheEntryR\x05cache\x12A\n" +
@@ -13604,8 +12867,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\blifetime\x18\xa9\xefʐ\x01 \x01(\v2\x1f.tau.project.v1.SandboxLifetimeR\blifetime\x125\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Sandbox.McpEntryR\x03mcp\x12<\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Sandbox.ModelEntryR\x05model\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
-	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12B\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\tR\apackage\x12B\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Sandbox.SandboxEntryR\asandbox\x12>\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Sandbox.SecretEntryR\x06secret\x12A\n" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Sandbox.StorageEntryR\astorage\x12?\n" +
@@ -13847,29 +13110,27 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05steps\x18\x86\xf2\xd6a \x03(\v2&.tau.project.v1.PackageBuildStepsEntryR\x05steps\x1ab\n" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12=\n" +
-	"\x05value\x18\x02 \x01(\v2'.tau.project.v1.PackageBuildInputsEntryR\x05value:\x028\x01\"Q\n" +
+	"\x05value\x18\x02 \x01(\v2'.tau.project.v1.PackageBuildInputsEntryR\x05value:\x028\x01\"0\n" +
 	"\x17PackageBuildInputsEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\x82\x01\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\x82\x01\n" +
 	"\x16PackageBuildStepsEntry\x12\x17\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\tR\x05cache\x12\x1e\n" +
 	"\bcommands\x18Ɋô\x01 \x03(\tR\bcommands\x12\x18\n" +
 	"\x05image\x18\xf0\x9aŚ\x01 \x01(\tR\x05image\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\xd7\x02\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\x8b\x02\n" +
 	"\rPackageSource\x12\x1a\n" +
 	"\x06branch\x18\xbb\xa1\x9d\xb4\x01 \x01(\tR\x06branch\x12\x1c\n" +
 	"\abuiltin\x18\xe9\x8cׄ\x01 \x01(\tR\abuiltin\x12\x19\n" +
 	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x14\n" +
 	"\x03git\x18\xa6\x90\xab\xa1\x01 \x01(\tR\x03git\x12\x18\n" +
-	"\x05image\x18\xf0\x9aŚ\x01 \x01(\tR\x05image\x127\n" +
-	"\x16image_pull_secret_name\x18\xb6ģ\x9a\x01 \x01(\tR\x13imagePullSecretName\x12@\n" +
-	"\x1bimage_pull_secret_namespace\x18ᴦ\x15 \x01(\tR\x18imagePullSecretNamespace\x12\x16\n" +
+	"\x05image\x18\xf0\x9aŚ\x01 \x01(\tR\x05image\x12-\n" +
+	"\x11image_pull_secret\x18ۦ\xdeM \x01(\tR\x0fimagePullSecret\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
 	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"F\n" +
 	"\vPackageWarp\x12\x17\n" +
 	"\x05entry\x18\xf2\xe5\x8fV \x01(\tR\x05entry\x12\x1e\n" +
-	"\blanguage\x18\xf1\x9f\xbd\xcf\x01 \x01(\tR\blanguage\"\x91\x16\n" +
+	"\blanguage\x18\xf1\x9f\xbd\xcf\x01 \x01(\tR\blanguage\"\xf3\x15\n" +
 	"\aWebsite\x12;\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Website.AgentEntryR\x05agent\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Website.BusEntryR\x03bus\x12;\n" +
@@ -13881,8 +13142,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x125\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Website.McpEntryR\x03mcp\x12<\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Website.ModelEntryR\x05model\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
-	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\tR\apackage\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12B\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Website.SandboxEntryR\asandbox\x12>\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Website.SecretEntryR\x06secret\x125\n" +
@@ -13952,11 +13213,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\fWebsiteServe\x12\x17\n" +
 	"\x05index\x18\x94۪H \x01(\tR\x05index\x12\x15\n" +
 	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\x12\x1e\n" +
-	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\"\xa1\x16\n" +
+	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\"\x85\x16\n" +
 	"\x05Cache\x129\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Cache.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Cache.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x124\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Cache.BusEntryR\x03bus\x129\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Cache.CacheEntryR\x05cache\x12?\n" +
@@ -14039,20 +13300,18 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\r\n" +
 	"\v_replicatedB\x06\n" +
-	"\x04_ttl\"W\n" +
-	"\x0fCacheEncryption\x12\x1c\n" +
-	"\bkey_name\x18\x98\x93\xb5\x1d \x01(\tR\akeyName\x12&\n" +
-	"\rkey_namespace\x18\xfe\x82\x9ex \x01(\tR\fkeyNamespace\"\xb4\x01\n" +
+	"\x04_ttl\"&\n" +
+	"\x0fCacheEncryption\x12\x13\n" +
+	"\x03key\x18\x90\xb0\xd7@ \x01(\tR\x03key\"x\n" +
 	"\tInstances\x12 \n" +
 	"\tadmission\x18\x93\xe4\xa0\xcd\x01 \x01(\tR\tadmission\x12\x1d\n" +
-	"\x05limit\x18\x86\xc2\xeb\x96\x01 \x01(\x03H\x00R\x05limit\x88\x01\x01\x12(\n" +
-	"\x0evalidator_name\x18\xac\x97\x90\x04 \x01(\tR\rvalidatorName\x122\n" +
-	"\x13validator_namespace\x18\x87\x8a\xe0q \x01(\tR\x12validatorNamespaceB\b\n" +
-	"\x06_limit\"\xf4\x16\n" +
+	"\x05limit\x18\x86\xc2\xeb\x96\x01 \x01(\x03H\x00R\x05limit\x88\x01\x01\x12 \n" +
+	"\tvalidator\x18\x9a\xa4\x8b\xd4\x01 \x01(\tR\tvalidatorB\b\n" +
+	"\x06_limit\"\xd8\x16\n" +
 	"\bDatabase\x12<\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Database.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Database.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x127\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Database.BusEntryR\x03bus\x12<\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Database.CacheEntryR\x05cache\x12B\n" +
@@ -14129,11 +13388,10 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xa7\x02\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xe5\x01\n" +
 	"\x10DatabaseDocument\x12 \n" +
-	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12,\n" +
-	"\x10credentials_name\x18\xb0\x93\xfa\x17 \x01(\tR\x0fcredentialsName\x127\n" +
-	"\x15credentials_namespace\x18\x95\ue42f\x01 \x01(\tR\x14credentialsNamespace\x12\x1d\n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12#\n" +
+	"\vcredentials\x18\x99\xf6\xf6G \x01(\tR\vcredentials\x12\x1d\n" +
 	"\bdatabase\x18\xae\xea\x97\v \x01(\tR\bdatabase\x12\x19\n" +
 	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x15\n" +
 	"\x04host\x18\xe5\xf9\xfa\x7f \x01(\tR\x04host\x12\x1a\n" +
@@ -14145,11 +13403,10 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12\x19\n" +
 	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x1a\n" +
 	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x00R\x04size\x88\x01\x01B\a\n" +
-	"\x05_size\"\xa2\x02\n" +
+	"\x05_size\"\xe0\x01\n" +
 	"\vDatabaseSql\x12 \n" +
-	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12,\n" +
-	"\x10credentials_name\x18\xb0\x93\xfa\x17 \x01(\tR\x0fcredentialsName\x127\n" +
-	"\x15credentials_namespace\x18\x95\ue42f\x01 \x01(\tR\x14credentialsNamespace\x12\x1d\n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12#\n" +
+	"\vcredentials\x18\x99\xf6\xf6G \x01(\tR\vcredentials\x12\x1d\n" +
 	"\bdatabase\x18\xae\xea\x97\v \x01(\tR\bdatabase\x12\x19\n" +
 	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x15\n" +
 	"\x04host\x18\xe5\xf9\xfa\x7f \x01(\tR\x04host\x12\x1a\n" +
@@ -14165,11 +13422,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x06metric\x18༽M \x01(\tR\x06metric\x12\x1a\n" +
 	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
 	"\v_dimensionsB\a\n" +
-	"\x05_size\"\xdc\x16\n" +
+	"\x05_size\"\xc0\x16\n" +
 	"\aStorage\x12;\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Storage.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Storage.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Storage.BusEntryR\x03bus\x12;\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Storage.CacheEntryR\x05cache\x12A\n" +
@@ -14257,11 +13514,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\v_versioning\"5\n" +
 	"\x10StorageStreaming\x12\x19\n" +
 	"\x03ttl\x18ѳ\xad\xe9\x01 \x01(\x03H\x00R\x03ttl\x88\x01\x01B\x06\n" +
-	"\x04_ttl\"\xfd\x14\n" +
+	"\x04_ttl\"\xe1\x14\n" +
 	"\x06Volume\x12:\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Volume.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Volume.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x125\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Volume.BusEntryR\x03bus\x12:\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Volume.CacheEntryR\x05cache\x12@\n" +
@@ -14343,11 +13600,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"rpo_budget\x18\xed\xf2\x83\xbe\x01 \x01(\x03H\x01R\trpoBudget\x88\x01\x01B\v\n" +
 	"\t_intervalB\r\n" +
-	"\v_rpo_budget\"\xeb\x14\n" +
+	"\v_rpo_budget\"\xcf\x14\n" +
 	"\x06Secret\x12:\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Secret.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Secret.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x125\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Secret.BusEntryR\x03bus\x12:\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Secret.CacheEntryR\x05cache\x12@\n" +
@@ -14421,11 +13678,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\v\n" +
-	"\t_rotation\"\xf8\x14\n" +
+	"\t_rotation\"\xdc\x14\n" +
 	"\x04Sync\x128\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Sync.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Sync.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x123\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Sync.BusEntryR\x03bus\x128\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Sync.CacheEntryR\x05cache\x12>\n" +
@@ -14505,11 +13762,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rretention_age\x18\xcdۃN \x01(\x03H\x00R\fretentionAge\x88\x01\x01\x12.\n" +
 	"\x0eretention_size\x18\x9c\xf2\xa7\xb0\x01 \x01(\x03H\x01R\rretentionSize\x88\x01\x01B\x10\n" +
 	"\x0e_retention_ageB\x11\n" +
-	"\x0f_retention_size\"\x86\x05\n" +
+	"\x0f_retention_size\"\xc6\x04\n" +
 	"\tSyncQueue\x12 \n" +
-	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12+\n" +
-	"\x10dead_letter_name\x18\xafոo \x01(\tR\x0edeadLetterName\x125\n" +
-	"\x15dead_letter_namespace\x18\x8d\xe7\xf5R \x01(\tR\x13deadLetterNamespace\x12\x1c\n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12\"\n" +
+	"\vdead_letter\x18\x97\x92\x96O \x01(\tR\n" +
+	"deadLetter\x12\x1c\n" +
 	"\x05delay\x18\x93\xfb\xc7v \x01(\x03H\x00R\x05delay\x88\x01\x01\x12*\n" +
 	"\fmax_attempts\x18\xe6\xdaӀ\x01 \x01(\x03H\x01R\vmaxAttempts\x88\x01\x01\x12+\n" +
 	"\rretention_age\x18\xcdۃN \x01(\x03H\x02R\fretentionAge\x88\x01\x01\x12.\n" +
@@ -14525,7 +13782,7 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x0e_retry_ceilingB\x0f\n" +
 	"\r_retry_factorB\x11\n" +
 	"\x0f_retry_intervalB\x15\n" +
-	"\x13_visibility_timeout\"\xd5\x15\n" +
+	"\x13_visibility_timeout\"\x9a\x15\n" +
 	"\x04Zone\x128\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Zone.AgentEntryR\x05agent\x123\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Zone.BusEntryR\x03bus\x128\n" +
@@ -14541,16 +13798,16 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Zone.McpEntryR\x03mcp\x129\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Zone.ModelEntryR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1b\n" +
-	"\arecords\x18\xff\xf8\xee0 \x03(\tR\arecords\x12<\n" +
-	"\bresolver\x18\xe7\xfc\xd4\xcd\x01 \x01(\v2\x1c.tau.project.v1.ZoneResolverR\bresolver\x12?\n" +
+	"\arecords\x18\xff\xf8\xee0 \x03(\tR\arecords\x12\x1e\n" +
+	"\bresolver\x18\xe7\xfc\xd4\xcd\x01 \x01(\tR\bresolver\x12?\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Zone.SandboxEntryR\asandbox\x12;\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Zone.SecretEntryR\x06secret\x12>\n" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Zone.StorageEntryR\astorage\x12<\n" +
 	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Zone.StreamEntryR\x06stream\x125\n" +
 	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Zone.SyncEntryR\x04sync\x12\x16\n" +
 	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
-	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x129\n" +
-	"\aupdater\x18ے\x98\xb4\x01 \x01(\v2\x1b.tau.project.v1.ZoneUpdaterR\aupdater\x12;\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x12\x1c\n" +
+	"\aupdater\x18ے\x98\xb4\x01 \x01(\tR\aupdater\x12;\n" +
 	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Zone.VolumeEntryR\x06volume\x12<\n" +
 	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Zone.WorkerEntryR\x06worker\x12B\n" +
 	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Zone.WorkflowEntryR\bworkflow\x1aT\n" +
@@ -14608,19 +13865,12 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x0fZoneInjectEntry\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x13\n" +
 	"\x03srv\x18\xb1\xd1\xf31 \x01(\tR\x03srv\x124\n" +
-	"\x02to\x18ߧ\x95\x12 \x01(\v2!.tau.project.v1.ZoneInjectEntryToR\x02to\"\xa1\x01\n" +
+	"\x02to\x18ߧ\x95\x12 \x01(\v2!.tau.project.v1.ZoneInjectEntryToR\x02to\"\x80\x01\n" +
 	"\x11ZoneInjectEntryTo\x12\x1b\n" +
 	"\agateway\x18\xc1©> \x01(\tR\agateway\x12\x16\n" +
-	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x18\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\x05proxy\x18\xff\xab\x88\xed\x01 \x01(\tR\x05proxy\x12\x1c\n" +
-	"\awebsite\x18\x92ؿ\xe7\x01 \x01(\tR\awebsite\"F\n" +
-	"\fZoneResolver\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"E\n" +
-	"\vZoneUpdater\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xe8\x14\n" +
+	"\awebsite\x18\x92ؿ\xe7\x01 \x01(\tR\awebsite\"\xe8\x14\n" +
 	"\vCertificate\x12?\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2&.tau.project.v1.Certificate.AgentEntryR\x05agent\x12:\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2$.tau.project.v1.Certificate.BusEntryR\x03bus\x12?\n" +
@@ -14694,11 +13944,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xab\x16\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xd3\x15\n" +
 	"\aGateway\x12;\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Gateway.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Gateway.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Gateway.BusEntryR\x03bus\x12;\n" +
 	"\acaching\x18\xa6\x89\xdfh \x01(\v2\x1e.tau.project.v1.GatewayCachingR\acaching\x12A\n" +
@@ -14712,8 +13962,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Gateway.ModelEntryR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12B\n" +
 	"\n" +
-	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2 .tau.project.v1.GatewayRateLimitR\trateLimit\x121\n" +
-	"\x06router\x18\xbf\xc5\xed` \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12=\n" +
+	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2 .tau.project.v1.GatewayRateLimitR\trateLimit\x12\x19\n" +
+	"\x06router\x18\xbf\xc5\xed` \x01(\tR\x06router\x12=\n" +
 	"\x06routes\x18\xd2\xc8\xedh \x03(\v2\".tau.project.v1.GatewayRoutesEntryR\x06routes\x12\x1c\n" +
 	"\arouting\x18\xf6\xaf\xdb\xeb\x01 \x01(\tR\arouting\x12B\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Gateway.SandboxEntryR\asandbox\x12>\n" +
@@ -14721,8 +13971,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Gateway.StorageEntryR\astorage\x12?\n" +
 	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Gateway.StreamEntryR\x06stream\x128\n" +
 	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Gateway.SyncEntryR\x04sync\x12\x16\n" +
-	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12H\n" +
-	"\vtransformer\x18\xc0\xb6\u074b\x01 \x01(\v2\".tau.project.v1.GatewayTransformerR\vtransformer\x12>\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12$\n" +
+	"\vtransformer\x18\xc0\xb6\u074b\x01 \x01(\tR\vtransformer\x12>\n" +
 	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Gateway.VolumeEntryR\x06volume\x12?\n" +
 	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Gateway.WorkerEntryR\x06worker\x12E\n" +
 	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Gateway.WorkflowEntryR\bworkflow\x1aT\n" +
@@ -14788,32 +14038,25 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03key\x18\x90\xb0\xd7@ \x01(\tR\x03key\x12\x18\n" +
 	"\x03rpm\x18\x91\x95\xe3n \x01(\x03H\x01R\x03rpm\x88\x01\x01B\b\n" +
 	"\x06_burstB\x06\n" +
-	"\x04_rpm\"@\n" +
-	"\x06Router\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xe8\x01\n" +
+	"\x04_rpm\"\xe8\x01\n" +
 	"\x12GatewayRoutesEntry\x12G\n" +
 	"\ahandler\x18\xd2Ӷ\xa1\x01 \x01(\v2).tau.project.v1.GatewayRoutesEntryHandlerR\ahandler\x12\x18\n" +
 	"\x05match\x18\xba\xfe\x80\xf1\x01 \x01(\tR\x05match\x12\x1b\n" +
 	"\amethods\x18\xc1\xbb\x91\x11 \x03(\tR\amethods\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12*\n" +
 	"\fstrip_prefix\x18\xd2\xd0݊\x01 \x01(\bH\x00R\vstripPrefix\x88\x01\x01B\x0f\n" +
-	"\r_strip_prefix\"\xd3\x01\n" +
+	"\r_strip_prefix\"\xb2\x01\n" +
 	"\x19GatewayRoutesEntryHandler\x12\x17\n" +
 	"\x05index\x18\x94۪H \x01(\tR\x05index\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
 	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x1e\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1e\n" +
 	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\x12\x16\n" +
-	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"L\n" +
-	"\x12GatewayTransformer\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xaa\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xf6\x15\n" +
 	"\x05Proxy\x129\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Proxy.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Proxy.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x124\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Proxy.BusEntryR\x03bus\x129\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Proxy.CacheEntryR\x05cache\x12?\n" +
@@ -14827,8 +14070,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2 .tau.project.v1.Proxy.ModelEntryR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12@\n" +
 	"\n" +
-	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2\x1e.tau.project.v1.ProxyRateLimitR\trateLimit\x121\n" +
-	"\x06router\x18\xbf\xc5\xed` \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12\x1c\n" +
+	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2\x1e.tau.project.v1.ProxyRateLimitR\trateLimit\x12\x19\n" +
+	"\x06router\x18\xbf\xc5\xed` \x01(\tR\x06router\x12\x1c\n" +
 	"\arouting\x18\xf6\xaf\xdb\xeb\x01 \x01(\tR\arouting\x12@\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Proxy.SandboxEntryR\asandbox\x12<\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Proxy.SecretEntryR\x06secret\x12\x1c\n" +
@@ -14891,11 +14134,10 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"v\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"U\n" +
 	"\fProxyForward\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x16\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x16\n" +
 	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xdf\x01\n" +
 	"\x0eProxyRateLimit\x12\x1d\n" +
 	"\x05burst\x18\xe9\xbf\xd8\xe9\x01 \x01(\x03H\x00R\x05burst\x88\x01\x01\x12'\n" +
@@ -14907,15 +14149,14 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03key\x18\x90\xb0\xd7@ \x01(\tR\x03keyB\b\n" +
 	"\x06_burstB\r\n" +
 	"\v_concurrentB\x19\n" +
-	"\x17_connections_per_minute\"y\n" +
-	"\bProxyTls\x12%\n" +
-	"\fdefault_name\x18\xa0ݒ\x99\x01 \x01(\tR\vdefaultName\x12/\n" +
-	"\x11default_namespace\x18\xfd\x85\xba\xdf\x01 \x01(\tR\x10defaultNamespace\x12\x15\n" +
-	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\"\x83\x15\n" +
+	"\x17_connections_per_minute\"?\n" +
+	"\bProxyTls\x12\x1c\n" +
+	"\adefault\x18\xeb\xde\xed\x99\x01 \x01(\tR\adefault\x12\x15\n" +
+	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\"\xe7\x14\n" +
 	"\x04Smtp\x128\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Smtp.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Smtp.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x123\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Smtp.BusEntryR\x03bus\x128\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Smtp.CacheEntryR\x05cache\x12>\n" +
@@ -14993,17 +14234,16 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\t_max_size\"X\n" +
 	"\x0fSmtpRoutesEntry\x122\n" +
 	"\x06target\x18\x9a\xa0\x82\x93\x01 \x01(\v2\x16.tau.project.v1.TargetR\x06target\x12\x11\n" +
-	"\x02to\x18ߧ\x95\x12 \x01(\tR\x02to\"\x87\x01\n" +
+	"\x02to\x18ߧ\x95\x12 \x01(\tR\x02to\"f\n" +
 	"\x06Target\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x16\n" +
-	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xa6\x14\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\x8a\x14\n" +
 	"\x03Ssh\x127\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Ssh.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Ssh.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x122\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Ssh.BusEntryR\x03bus\x127\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Ssh.CacheEntryR\x05cache\x12=\n" +
@@ -15152,20 +14392,19 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"_\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\">\n" +
 	"\rReplicationOf\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xc5\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\x86\x15\n" +
 	"\x06Stream\x12:\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Stream.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Stream.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x125\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Stream.BusEntryR\x03bus\x12:\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Stream.CacheEntryR\x05cache\x12@\n" +
-	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Stream.ChannelEntryR\achannel\x12F\n" +
-	"\vcredentials\x18\x99\xf6\xf6G \x01(\v2!.tau.project.v1.StreamCredentialsR\vcredentials\x12C\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Stream.ChannelEntryR\achannel\x12#\n" +
+	"\vcredentials\x18\x99\xf6\xf6G \x01(\tR\vcredentials\x12C\n" +
 	"\bdatabase\x18\xae\xea\x97\v \x03(\v2$.tau.project.v1.Stream.DatabaseEntryR\bdatabase\x12$\n" +
 	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x19\n" +
 	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12D\n" +
@@ -15236,14 +14475,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"K\n" +
-	"\x11StreamCredentials\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xa7\x14\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x8b\x14\n" +
 	"\x03Bus\x127\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Bus.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Bus.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x122\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Bus.BusEntryR\x03bus\x127\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Bus.CacheEntryR\x05cache\x12=\n" +
@@ -15315,11 +14551,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x9e\x14\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x82\x14\n" +
 	"\x03Mcp\x127\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Mcp.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Mcp.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x122\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Mcp.BusEntryR\x03bus\x127\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Mcp.CacheEntryR\x05cache\x12=\n" +
@@ -15397,11 +14633,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"cacheScope\x12#\n" +
 	"\tcache_ttl\x18\xce\xf2\xde\x01 \x01(\x03H\x00R\bcacheTtl\x88\x01\x01B\f\n" +
 	"\n" +
-	"_cache_ttl\"\x86\x15\n" +
+	"_cache_ttl\"\xea\x14\n" +
 	"\aChannel\x12;\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Channel.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Channel.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Channel.BusEntryR\x03bus\x12;\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Channel.CacheEntryR\x05cache\x12A\n" +
@@ -15474,16 +14710,15 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"v\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"U\n" +
 	"\fChannelServe\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x16\n" +
-	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xd2\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xb6\x15\n" +
 	"\x05Model\x129\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Model.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Model.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x124\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Model.BusEntryR\x03bus\x129\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Model.CacheEntryR\x05cache\x12?\n" +
@@ -15562,16 +14797,14 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xc7\x02\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xcc\x01\n" +
 	"\x0eModelInference\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12!\n" +
 	"\n" +
-	"local_name\x18\xf5\xfe\xff\xf1\x01 \x01(\tR\tlocalName\x12+\n" +
-	"\x0flocal_namespace\x18\xa6\xc4\xf4\x83\x01 \x01(\tR\x0elocalNamespace\x12 \n" +
+	"local_name\x18\xf5\xfe\xff\xf1\x01 \x01(\tR\tlocalName\x12 \n" +
 	"\n" +
-	"local_port\x18\xda\xf7\xd9. \x01(\tR\tlocalPort\x129\n" +
-	"\x17remote_credentials_name\x18\xe6\xf4\xbb\x12 \x01(\tR\x15remoteCredentialsName\x12C\n" +
-	"\x1cremote_credentials_namespace\x18\x85\xdd\xc2v \x01(\tR\x1aremoteCredentialsNamespace\x12+\n" +
+	"local_port\x18\xda\xf7\xd9. \x01(\tR\tlocalPort\x120\n" +
+	"\x12remote_credentials\x18ۺ\xc2} \x01(\tR\x11remoteCredentials\x12+\n" +
 	"\x0fremote_endpoint\x18\x9e\xa6\x9f\x97\x01 \x01(\tR\x0eremoteEndpoint\"\xc0\x01\n" +
 	"\x0fModelParameters\x12&\n" +
 	"\n" +
@@ -15581,11 +14814,11 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05top_p\x18\xea\xc4\xddM \x01(\x01H\x02R\x04topP\x88\x01\x01B\r\n" +
 	"\v_max_tokensB\x0e\n" +
 	"\f_temperatureB\b\n" +
-	"\x06_top_p\"\xb4\x1a\n" +
+	"\x06_top_p\"\xfc\x19\n" +
 	"\x05Agent\x129\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Agent.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Agent.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x124\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Agent.BusEntryR\x03bus\x129\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Agent.CacheEntryR\x05cache\x12?\n" +
@@ -15598,8 +14831,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\finstructions\x18\xff\xc5\xfa\xf2\x01 \x01(\tR\finstructions\x127\n" +
 	"\x06limits\x18\x80\xad\x90\xac\x01 \x01(\v2\x1b.tau.project.v1.AgentLimitsR\x06limits\x123\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Agent.McpEntryR\x03mcp\x126\n" +
-	"\x06memory\x18\xbb\x8a\xa8' \x01(\v2\x1b.tau.project.v1.AgentMemoryR\x06memory\x124\n" +
-	"\x05model\x18\xd0\xfb\xad\x84\x01 \x01(\v2\x1a.tau.project.v1.AgentModelR\x05model\x12\x15\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\v2\x1b.tau.project.v1.AgentMemoryR\x06memory\x12\x18\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x01(\tR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12@\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Agent.SandboxEntryR\asandbox\x12<\n" +
 	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Agent.SecretEntryR\x06secret\x127\n" +
@@ -15684,31 +14917,26 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\v_concurrentB\t\n" +
 	"\a_memoryB\n" +
 	"\n" +
-	"\b_timeout\"\xc4\x01\n" +
+	"\b_timeout\"\x88\x01\n" +
 	"\vAgentMemory\x12&\n" +
 	"\n" +
 	"dimensions\x18\x8f\xb8\xe37 \x01(\x03H\x00R\n" +
-	"dimensions\x88\x01\x01\x12'\n" +
-	"\rembedder_name\x18\xe8\xdd\xd1\xfd\x01 \x01(\tR\fembedderName\x120\n" +
-	"\x12embedder_namespace\x18\xe2\xe6\xf3) \x01(\tR\x11embedderNamespace\x12\x1a\n" +
+	"dimensions\x88\x01\x01\x12\x1d\n" +
+	"\bembedder\x18\xb6ͯ_ \x01(\tR\bembedder\x12\x1a\n" +
 	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
 	"\v_dimensionsB\a\n" +
-	"\x05_size\"D\n" +
-	"\n" +
-	"AgentModel\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xa2\x01\n" +
+	"\x05_size\"\xa2\x01\n" +
 	"\vAgentSource\x12\x1a\n" +
 	"\x06branch\x18\xbb\xa1\x9d\xb4\x01 \x01(\tR\x06branch\x12\x19\n" +
 	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x14\n" +
 	"\x03git\x18\xa6\x90\xab\xa1\x01 \x01(\tR\x03git\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
 	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
-	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\xff\x1a\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\xe3\x1a\n" +
 	"\bWorkflow\x12<\n" +
-	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Workflow.AgentEntryR\x05agent\x12>\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Workflow.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
-	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\tR\n" +
 	"authorizer\x127\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Workflow.BusEntryR\x03bus\x12<\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Workflow.CacheEntryR\x05cache\x12B\n" +
@@ -15821,11 +15049,10 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\aceiling\x18\xf6ߖ\xcf\x01 \x01(\tR\aceiling\x12\x1f\n" +
 	"\x06factor\x18\xe1\xfe\xbf\xe4\x01 \x01(\x01H\x00R\x06factor\x88\x01\x01\x12\x1d\n" +
 	"\binterval\x18\xd7\xc1\xf6v \x01(\tR\bintervalB\t\n" +
-	"\a_factor\"\x8e\x01\n" +
+	"\a_factor\"m\n" +
 	"\x16WorkflowStepsEntryCall\x12\x1e\n" +
 	"\bfunction\x18֫\xd9\xf6\x01 \x01(\tR\bfunction\x12\x18\n" +
-	"\x05input\x18Ý\xe2\xce\x01 \x01(\tR\x05input\x12\x1f\n" +
-	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x19\n" +
+	"\x05input\x18Ý\xe2\xce\x01 \x01(\tR\x05input\x12\x19\n" +
 	"\x06result\x18\x8d\xf4\xddQ \x01(\tR\x06result\"\x9e\"\n" +
 	"\tNamespace\x12$\n" +
 	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x12\n" +
@@ -15963,7 +15190,7 @@ func file_tau_project_v1_project_proto_rawDescGZIP() []byte {
 	return file_tau_project_v1_project_proto_rawDescData
 }
 
-var file_tau_project_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 624)
+var file_tau_project_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 616)
 var file_tau_project_v1_project_proto_goTypes = []any{
 	(*Compiled)(nil),              // 0: tau.project.v1.Compiled
 	(*Strings)(nil),               // 1: tau.project.v1.Strings
@@ -15988,1722 +15215,1682 @@ var file_tau_project_v1_project_proto_goTypes = []any{
 	(*ServiceLiveness)(nil),           // 20: tau.project.v1.ServiceLiveness
 	(*McpEntry)(nil),                  // 21: tau.project.v1.McpEntry
 	(*ModelEntry)(nil),                // 22: tau.project.v1.ModelEntry
-	(*PackageBlock)(nil),              // 23: tau.project.v1.PackageBlock
-	(*ServicePortsEntry)(nil),         // 24: tau.project.v1.ServicePortsEntry
-	(*ServiceReadiness)(nil),          // 25: tau.project.v1.ServiceReadiness
-	(*SandboxEntry)(nil),              // 26: tau.project.v1.SandboxEntry
-	(*ServiceScale)(nil),              // 27: tau.project.v1.ServiceScale
-	(*SecretEntry)(nil),               // 28: tau.project.v1.SecretEntry
-	(*StorageEntry)(nil),              // 29: tau.project.v1.StorageEntry
-	(*StreamEntry)(nil),               // 30: tau.project.v1.StreamEntry
-	(*SyncEntry)(nil),                 // 31: tau.project.v1.SyncEntry
-	(*VariablesEntry)(nil),            // 32: tau.project.v1.VariablesEntry
-	(*VolumeEntry)(nil),               // 33: tau.project.v1.VolumeEntry
-	(*WorkerEntry)(nil),               // 34: tau.project.v1.WorkerEntry
-	(*WorkflowEntry)(nil),             // 35: tau.project.v1.WorkflowEntry
-	(*Function)(nil),                  // 36: tau.project.v1.Function
-	(*Authorizer)(nil),                // 37: tau.project.v1.Authorizer
-	(*FunctionExecution)(nil),         // 38: tau.project.v1.FunctionExecution
-	(*Worker)(nil),                    // 39: tau.project.v1.Worker
-	(*WorkerExecution)(nil),           // 40: tau.project.v1.WorkerExecution
-	(*Sandbox)(nil),                   // 41: tau.project.v1.Sandbox
-	(*SandboxExecution)(nil),          // 42: tau.project.v1.SandboxExecution
-	(*SandboxLifetime)(nil),           // 43: tau.project.v1.SandboxLifetime
-	(*Cron)(nil),                      // 44: tau.project.v1.Cron
-	(*Package)(nil),                   // 45: tau.project.v1.Package
-	(*PackageBuild)(nil),              // 46: tau.project.v1.PackageBuild
-	(*PackageBuildInputsEntry)(nil),   // 47: tau.project.v1.PackageBuildInputsEntry
-	(*PackageBuildStepsEntry)(nil),    // 48: tau.project.v1.PackageBuildStepsEntry
-	(*PackageSource)(nil),             // 49: tau.project.v1.PackageSource
-	(*PackageWarp)(nil),               // 50: tau.project.v1.PackageWarp
-	(*Website)(nil),                   // 51: tau.project.v1.Website
-	(*WebsiteServe)(nil),              // 52: tau.project.v1.WebsiteServe
-	(*Cache)(nil),                     // 53: tau.project.v1.Cache
-	(*CacheEncryption)(nil),           // 54: tau.project.v1.CacheEncryption
-	(*Instances)(nil),                 // 55: tau.project.v1.Instances
-	(*Database)(nil),                  // 56: tau.project.v1.Database
-	(*DatabaseDocument)(nil),          // 57: tau.project.v1.DatabaseDocument
-	(*DatabaseKv)(nil),                // 58: tau.project.v1.DatabaseKv
-	(*DatabaseSql)(nil),               // 59: tau.project.v1.DatabaseSql
-	(*DatabaseVector)(nil),            // 60: tau.project.v1.DatabaseVector
-	(*Storage)(nil),                   // 61: tau.project.v1.Storage
-	(*StorageLifecycle)(nil),          // 62: tau.project.v1.StorageLifecycle
-	(*StorageObject)(nil),             // 63: tau.project.v1.StorageObject
-	(*StorageStreaming)(nil),          // 64: tau.project.v1.StorageStreaming
-	(*Volume)(nil),                    // 65: tau.project.v1.Volume
-	(*VolumeCheckpoint)(nil),          // 66: tau.project.v1.VolumeCheckpoint
-	(*Secret)(nil),                    // 67: tau.project.v1.Secret
-	(*Sync)(nil),                      // 68: tau.project.v1.Sync
-	(*SyncLog)(nil),                   // 69: tau.project.v1.SyncLog
-	(*SyncQueue)(nil),                 // 70: tau.project.v1.SyncQueue
-	(*Zone)(nil),                      // 71: tau.project.v1.Zone
-	(*ZoneInjectEntry)(nil),           // 72: tau.project.v1.ZoneInjectEntry
-	(*ZoneInjectEntryTo)(nil),         // 73: tau.project.v1.ZoneInjectEntryTo
-	(*ZoneResolver)(nil),              // 74: tau.project.v1.ZoneResolver
-	(*ZoneUpdater)(nil),               // 75: tau.project.v1.ZoneUpdater
-	(*Certificate)(nil),               // 76: tau.project.v1.Certificate
-	(*Gateway)(nil),                   // 77: tau.project.v1.Gateway
-	(*GatewayCaching)(nil),            // 78: tau.project.v1.GatewayCaching
-	(*GatewayCors)(nil),               // 79: tau.project.v1.GatewayCors
-	(*GatewayRateLimit)(nil),          // 80: tau.project.v1.GatewayRateLimit
-	(*Router)(nil),                    // 81: tau.project.v1.Router
-	(*GatewayRoutesEntry)(nil),        // 82: tau.project.v1.GatewayRoutesEntry
-	(*GatewayRoutesEntryHandler)(nil), // 83: tau.project.v1.GatewayRoutesEntryHandler
-	(*GatewayTransformer)(nil),        // 84: tau.project.v1.GatewayTransformer
-	(*Proxy)(nil),                     // 85: tau.project.v1.Proxy
-	(*ProxyForward)(nil),              // 86: tau.project.v1.ProxyForward
-	(*ProxyRateLimit)(nil),            // 87: tau.project.v1.ProxyRateLimit
-	(*ProxyTls)(nil),                  // 88: tau.project.v1.ProxyTls
-	(*Smtp)(nil),                      // 89: tau.project.v1.Smtp
-	(*SmtpRoutesEntry)(nil),           // 90: tau.project.v1.SmtpRoutesEntry
-	(*Target)(nil),                    // 91: tau.project.v1.Target
-	(*Ssh)(nil),                       // 92: tau.project.v1.Ssh
-	(*SshRoutesEntry)(nil),            // 93: tau.project.v1.SshRoutesEntry
-	(*Replication)(nil),               // 94: tau.project.v1.Replication
-	(*ReplicationOf)(nil),             // 95: tau.project.v1.ReplicationOf
-	(*Stream)(nil),                    // 96: tau.project.v1.Stream
-	(*StreamCredentials)(nil),         // 97: tau.project.v1.StreamCredentials
-	(*Bus)(nil),                       // 98: tau.project.v1.Bus
-	(*Mcp)(nil),                       // 99: tau.project.v1.Mcp
-	(*McpTools)(nil),                  // 100: tau.project.v1.McpTools
-	(*Channel)(nil),                   // 101: tau.project.v1.Channel
-	(*ChannelServe)(nil),              // 102: tau.project.v1.ChannelServe
-	(*Model)(nil),                     // 103: tau.project.v1.Model
-	(*ModelInference)(nil),            // 104: tau.project.v1.ModelInference
-	(*ModelParameters)(nil),           // 105: tau.project.v1.ModelParameters
-	(*Agent)(nil),                     // 106: tau.project.v1.Agent
-	(*AgentLimits)(nil),               // 107: tau.project.v1.AgentLimits
-	(*AgentMemory)(nil),               // 108: tau.project.v1.AgentMemory
-	(*AgentModel)(nil),                // 109: tau.project.v1.AgentModel
-	(*AgentSource)(nil),               // 110: tau.project.v1.AgentSource
-	(*Workflow)(nil),                  // 111: tau.project.v1.Workflow
-	(*WorkflowEntryEntry)(nil),        // 112: tau.project.v1.WorkflowEntryEntry
-	(*WorkflowStepsEntry)(nil),        // 113: tau.project.v1.WorkflowStepsEntry
-	(*WorkflowStepsEntryBackoff)(nil), // 114: tau.project.v1.WorkflowStepsEntryBackoff
-	(*WorkflowStepsEntryCall)(nil),    // 115: tau.project.v1.WorkflowStepsEntryCall
-	(*Namespace)(nil),                 // 116: tau.project.v1.Namespace
-	nil,                               // 117: tau.project.v1.Compiled.IndexesEntry
-	nil,                               // 118: tau.project.v1.Compiled.MountedEntry
-	nil,                               // 119: tau.project.v1.Lowered.ResourcesEntry
-	nil,                               // 120: tau.project.v1.Root.EnvironmentsEntry
-	nil,                               // 121: tau.project.v1.Root.AgentEntry
-	nil,                               // 122: tau.project.v1.Root.BusEntry
-	nil,                               // 123: tau.project.v1.Root.CacheEntry
-	nil,                               // 124: tau.project.v1.Root.CertificateEntry
-	nil,                               // 125: tau.project.v1.Root.ChannelEntry
-	nil,                               // 126: tau.project.v1.Root.CronEntry
-	nil,                               // 127: tau.project.v1.Root.DatabaseEntry
-	nil,                               // 128: tau.project.v1.Root.FunctionEntry
-	nil,                               // 129: tau.project.v1.Root.GatewayEntry
-	nil,                               // 130: tau.project.v1.Root.McpEntry
-	nil,                               // 131: tau.project.v1.Root.ModelEntry
-	nil,                               // 132: tau.project.v1.Root.NamespaceEntry
-	nil,                               // 133: tau.project.v1.Root.PackageEntry
-	nil,                               // 134: tau.project.v1.Root.ProxyEntry
-	nil,                               // 135: tau.project.v1.Root.ReplicationEntry
-	nil,                               // 136: tau.project.v1.Root.SandboxEntry
-	nil,                               // 137: tau.project.v1.Root.SecretEntry
-	nil,                               // 138: tau.project.v1.Root.ServiceEntry
-	nil,                               // 139: tau.project.v1.Root.SmtpEntry
-	nil,                               // 140: tau.project.v1.Root.SshEntry
-	nil,                               // 141: tau.project.v1.Root.StorageEntry
-	nil,                               // 142: tau.project.v1.Root.StreamEntry
-	nil,                               // 143: tau.project.v1.Root.SyncEntry
-	nil,                               // 144: tau.project.v1.Root.VolumeEntry
-	nil,                               // 145: tau.project.v1.Root.WebsiteEntry
-	nil,                               // 146: tau.project.v1.Root.WorkerEntry
-	nil,                               // 147: tau.project.v1.Root.WorkflowEntry
-	nil,                               // 148: tau.project.v1.Root.ZoneEntry
-	nil,                               // 149: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry
-	nil,                               // 150: tau.project.v1.Service.AgentEntry
-	nil,                               // 151: tau.project.v1.Service.BusEntry
-	nil,                               // 152: tau.project.v1.Service.CacheEntry
-	nil,                               // 153: tau.project.v1.Service.ChannelEntry
-	nil,                               // 154: tau.project.v1.Service.DatabaseEntry
-	nil,                               // 155: tau.project.v1.Service.FunctionEntry
-	nil,                               // 156: tau.project.v1.Service.McpEntry
-	nil,                               // 157: tau.project.v1.Service.ModelEntry
-	nil,                               // 158: tau.project.v1.Service.PortsEntry
-	nil,                               // 159: tau.project.v1.Service.SandboxEntry
-	nil,                               // 160: tau.project.v1.Service.SecretEntry
-	nil,                               // 161: tau.project.v1.Service.StorageEntry
-	nil,                               // 162: tau.project.v1.Service.StreamEntry
-	nil,                               // 163: tau.project.v1.Service.SyncEntry
-	nil,                               // 164: tau.project.v1.Service.VariablesEntry
-	nil,                               // 165: tau.project.v1.Service.VolumeEntry
-	nil,                               // 166: tau.project.v1.Service.WorkerEntry
-	nil,                               // 167: tau.project.v1.Service.WorkflowEntry
-	nil,                               // 168: tau.project.v1.Function.AgentEntry
-	nil,                               // 169: tau.project.v1.Function.BusEntry
-	nil,                               // 170: tau.project.v1.Function.CacheEntry
-	nil,                               // 171: tau.project.v1.Function.ChannelEntry
-	nil,                               // 172: tau.project.v1.Function.DatabaseEntry
-	nil,                               // 173: tau.project.v1.Function.FunctionEntry
-	nil,                               // 174: tau.project.v1.Function.McpEntry
-	nil,                               // 175: tau.project.v1.Function.ModelEntry
-	nil,                               // 176: tau.project.v1.Function.SandboxEntry
-	nil,                               // 177: tau.project.v1.Function.SecretEntry
-	nil,                               // 178: tau.project.v1.Function.StorageEntry
-	nil,                               // 179: tau.project.v1.Function.StreamEntry
-	nil,                               // 180: tau.project.v1.Function.SyncEntry
-	nil,                               // 181: tau.project.v1.Function.VariablesEntry
-	nil,                               // 182: tau.project.v1.Function.VolumeEntry
-	nil,                               // 183: tau.project.v1.Function.WorkerEntry
-	nil,                               // 184: tau.project.v1.Function.WorkflowEntry
-	nil,                               // 185: tau.project.v1.Worker.AgentEntry
-	nil,                               // 186: tau.project.v1.Worker.BusEntry
-	nil,                               // 187: tau.project.v1.Worker.CacheEntry
-	nil,                               // 188: tau.project.v1.Worker.ChannelEntry
-	nil,                               // 189: tau.project.v1.Worker.DatabaseEntry
-	nil,                               // 190: tau.project.v1.Worker.FunctionEntry
-	nil,                               // 191: tau.project.v1.Worker.McpEntry
-	nil,                               // 192: tau.project.v1.Worker.ModelEntry
-	nil,                               // 193: tau.project.v1.Worker.SandboxEntry
-	nil,                               // 194: tau.project.v1.Worker.SecretEntry
-	nil,                               // 195: tau.project.v1.Worker.StorageEntry
-	nil,                               // 196: tau.project.v1.Worker.StreamEntry
-	nil,                               // 197: tau.project.v1.Worker.SyncEntry
-	nil,                               // 198: tau.project.v1.Worker.VariablesEntry
-	nil,                               // 199: tau.project.v1.Worker.VolumeEntry
-	nil,                               // 200: tau.project.v1.Worker.WorkerEntry
-	nil,                               // 201: tau.project.v1.Worker.WorkflowEntry
-	nil,                               // 202: tau.project.v1.Sandbox.AgentEntry
-	nil,                               // 203: tau.project.v1.Sandbox.BusEntry
-	nil,                               // 204: tau.project.v1.Sandbox.CacheEntry
-	nil,                               // 205: tau.project.v1.Sandbox.ChannelEntry
-	nil,                               // 206: tau.project.v1.Sandbox.DatabaseEntry
-	nil,                               // 207: tau.project.v1.Sandbox.FunctionEntry
-	nil,                               // 208: tau.project.v1.Sandbox.McpEntry
-	nil,                               // 209: tau.project.v1.Sandbox.ModelEntry
-	nil,                               // 210: tau.project.v1.Sandbox.SandboxEntry
-	nil,                               // 211: tau.project.v1.Sandbox.SecretEntry
-	nil,                               // 212: tau.project.v1.Sandbox.StorageEntry
-	nil,                               // 213: tau.project.v1.Sandbox.StreamEntry
-	nil,                               // 214: tau.project.v1.Sandbox.SyncEntry
-	nil,                               // 215: tau.project.v1.Sandbox.VariablesEntry
-	nil,                               // 216: tau.project.v1.Sandbox.VolumeEntry
-	nil,                               // 217: tau.project.v1.Sandbox.WorkerEntry
-	nil,                               // 218: tau.project.v1.Sandbox.WorkflowEntry
-	nil,                               // 219: tau.project.v1.Cron.AgentEntry
-	nil,                               // 220: tau.project.v1.Cron.BusEntry
-	nil,                               // 221: tau.project.v1.Cron.CacheEntry
-	nil,                               // 222: tau.project.v1.Cron.ChannelEntry
-	nil,                               // 223: tau.project.v1.Cron.DatabaseEntry
-	nil,                               // 224: tau.project.v1.Cron.FunctionEntry
-	nil,                               // 225: tau.project.v1.Cron.McpEntry
-	nil,                               // 226: tau.project.v1.Cron.ModelEntry
-	nil,                               // 227: tau.project.v1.Cron.SandboxEntry
-	nil,                               // 228: tau.project.v1.Cron.SecretEntry
-	nil,                               // 229: tau.project.v1.Cron.StorageEntry
-	nil,                               // 230: tau.project.v1.Cron.StreamEntry
-	nil,                               // 231: tau.project.v1.Cron.SyncEntry
-	nil,                               // 232: tau.project.v1.Cron.VolumeEntry
-	nil,                               // 233: tau.project.v1.Cron.WorkerEntry
-	nil,                               // 234: tau.project.v1.Cron.WorkflowEntry
-	nil,                               // 235: tau.project.v1.Package.AgentEntry
-	nil,                               // 236: tau.project.v1.Package.BusEntry
-	nil,                               // 237: tau.project.v1.Package.CacheEntry
-	nil,                               // 238: tau.project.v1.Package.ChannelEntry
-	nil,                               // 239: tau.project.v1.Package.DatabaseEntry
-	nil,                               // 240: tau.project.v1.Package.FunctionEntry
-	nil,                               // 241: tau.project.v1.Package.McpEntry
-	nil,                               // 242: tau.project.v1.Package.ModelEntry
-	nil,                               // 243: tau.project.v1.Package.SandboxEntry
-	nil,                               // 244: tau.project.v1.Package.SecretEntry
-	nil,                               // 245: tau.project.v1.Package.StorageEntry
-	nil,                               // 246: tau.project.v1.Package.StreamEntry
-	nil,                               // 247: tau.project.v1.Package.SyncEntry
-	nil,                               // 248: tau.project.v1.Package.VariablesEntry
-	nil,                               // 249: tau.project.v1.Package.VolumeEntry
-	nil,                               // 250: tau.project.v1.Package.WorkerEntry
-	nil,                               // 251: tau.project.v1.Package.WorkflowEntry
-	nil,                               // 252: tau.project.v1.PackageBuild.InputsEntry
-	nil,                               // 253: tau.project.v1.Website.AgentEntry
-	nil,                               // 254: tau.project.v1.Website.BusEntry
-	nil,                               // 255: tau.project.v1.Website.CacheEntry
-	nil,                               // 256: tau.project.v1.Website.ChannelEntry
-	nil,                               // 257: tau.project.v1.Website.DatabaseEntry
-	nil,                               // 258: tau.project.v1.Website.FunctionEntry
-	nil,                               // 259: tau.project.v1.Website.McpEntry
-	nil,                               // 260: tau.project.v1.Website.ModelEntry
-	nil,                               // 261: tau.project.v1.Website.SandboxEntry
-	nil,                               // 262: tau.project.v1.Website.SecretEntry
-	nil,                               // 263: tau.project.v1.Website.StorageEntry
-	nil,                               // 264: tau.project.v1.Website.StreamEntry
-	nil,                               // 265: tau.project.v1.Website.SyncEntry
-	nil,                               // 266: tau.project.v1.Website.VolumeEntry
-	nil,                               // 267: tau.project.v1.Website.WorkerEntry
-	nil,                               // 268: tau.project.v1.Website.WorkflowEntry
-	nil,                               // 269: tau.project.v1.Website.GatewayEntry
-	nil,                               // 270: tau.project.v1.Cache.AgentEntry
-	nil,                               // 271: tau.project.v1.Cache.BusEntry
-	nil,                               // 272: tau.project.v1.Cache.CacheEntry
-	nil,                               // 273: tau.project.v1.Cache.ChannelEntry
-	nil,                               // 274: tau.project.v1.Cache.DatabaseEntry
-	nil,                               // 275: tau.project.v1.Cache.FunctionEntry
-	nil,                               // 276: tau.project.v1.Cache.McpEntry
-	nil,                               // 277: tau.project.v1.Cache.ModelEntry
-	nil,                               // 278: tau.project.v1.Cache.SandboxEntry
-	nil,                               // 279: tau.project.v1.Cache.SecretEntry
-	nil,                               // 280: tau.project.v1.Cache.StorageEntry
-	nil,                               // 281: tau.project.v1.Cache.StreamEntry
-	nil,                               // 282: tau.project.v1.Cache.SyncEntry
-	nil,                               // 283: tau.project.v1.Cache.VolumeEntry
-	nil,                               // 284: tau.project.v1.Cache.WorkerEntry
-	nil,                               // 285: tau.project.v1.Cache.WorkflowEntry
-	nil,                               // 286: tau.project.v1.Database.AgentEntry
-	nil,                               // 287: tau.project.v1.Database.BusEntry
-	nil,                               // 288: tau.project.v1.Database.CacheEntry
-	nil,                               // 289: tau.project.v1.Database.ChannelEntry
-	nil,                               // 290: tau.project.v1.Database.DatabaseEntry
-	nil,                               // 291: tau.project.v1.Database.FunctionEntry
-	nil,                               // 292: tau.project.v1.Database.McpEntry
-	nil,                               // 293: tau.project.v1.Database.ModelEntry
-	nil,                               // 294: tau.project.v1.Database.SandboxEntry
-	nil,                               // 295: tau.project.v1.Database.SecretEntry
-	nil,                               // 296: tau.project.v1.Database.StorageEntry
-	nil,                               // 297: tau.project.v1.Database.StreamEntry
-	nil,                               // 298: tau.project.v1.Database.SyncEntry
-	nil,                               // 299: tau.project.v1.Database.VolumeEntry
-	nil,                               // 300: tau.project.v1.Database.WorkerEntry
-	nil,                               // 301: tau.project.v1.Database.WorkflowEntry
-	nil,                               // 302: tau.project.v1.Storage.AgentEntry
-	nil,                               // 303: tau.project.v1.Storage.BusEntry
-	nil,                               // 304: tau.project.v1.Storage.CacheEntry
-	nil,                               // 305: tau.project.v1.Storage.ChannelEntry
-	nil,                               // 306: tau.project.v1.Storage.DatabaseEntry
-	nil,                               // 307: tau.project.v1.Storage.FunctionEntry
-	nil,                               // 308: tau.project.v1.Storage.McpEntry
-	nil,                               // 309: tau.project.v1.Storage.ModelEntry
-	nil,                               // 310: tau.project.v1.Storage.SandboxEntry
-	nil,                               // 311: tau.project.v1.Storage.SecretEntry
-	nil,                               // 312: tau.project.v1.Storage.StorageEntry
-	nil,                               // 313: tau.project.v1.Storage.StreamEntry
-	nil,                               // 314: tau.project.v1.Storage.SyncEntry
-	nil,                               // 315: tau.project.v1.Storage.VolumeEntry
-	nil,                               // 316: tau.project.v1.Storage.WorkerEntry
-	nil,                               // 317: tau.project.v1.Storage.WorkflowEntry
-	nil,                               // 318: tau.project.v1.Volume.AgentEntry
-	nil,                               // 319: tau.project.v1.Volume.BusEntry
-	nil,                               // 320: tau.project.v1.Volume.CacheEntry
-	nil,                               // 321: tau.project.v1.Volume.ChannelEntry
-	nil,                               // 322: tau.project.v1.Volume.DatabaseEntry
-	nil,                               // 323: tau.project.v1.Volume.FunctionEntry
-	nil,                               // 324: tau.project.v1.Volume.McpEntry
-	nil,                               // 325: tau.project.v1.Volume.ModelEntry
-	nil,                               // 326: tau.project.v1.Volume.SandboxEntry
-	nil,                               // 327: tau.project.v1.Volume.SecretEntry
-	nil,                               // 328: tau.project.v1.Volume.StorageEntry
-	nil,                               // 329: tau.project.v1.Volume.StreamEntry
-	nil,                               // 330: tau.project.v1.Volume.SyncEntry
-	nil,                               // 331: tau.project.v1.Volume.VolumeEntry
-	nil,                               // 332: tau.project.v1.Volume.WorkerEntry
-	nil,                               // 333: tau.project.v1.Volume.WorkflowEntry
-	nil,                               // 334: tau.project.v1.Secret.AgentEntry
-	nil,                               // 335: tau.project.v1.Secret.BusEntry
-	nil,                               // 336: tau.project.v1.Secret.CacheEntry
-	nil,                               // 337: tau.project.v1.Secret.ChannelEntry
-	nil,                               // 338: tau.project.v1.Secret.DatabaseEntry
-	nil,                               // 339: tau.project.v1.Secret.FunctionEntry
-	nil,                               // 340: tau.project.v1.Secret.McpEntry
-	nil,                               // 341: tau.project.v1.Secret.ModelEntry
-	nil,                               // 342: tau.project.v1.Secret.SandboxEntry
-	nil,                               // 343: tau.project.v1.Secret.SecretEntry
-	nil,                               // 344: tau.project.v1.Secret.StorageEntry
-	nil,                               // 345: tau.project.v1.Secret.StreamEntry
-	nil,                               // 346: tau.project.v1.Secret.SyncEntry
-	nil,                               // 347: tau.project.v1.Secret.VolumeEntry
-	nil,                               // 348: tau.project.v1.Secret.WorkerEntry
-	nil,                               // 349: tau.project.v1.Secret.WorkflowEntry
-	nil,                               // 350: tau.project.v1.Sync.AgentEntry
-	nil,                               // 351: tau.project.v1.Sync.BusEntry
-	nil,                               // 352: tau.project.v1.Sync.CacheEntry
-	nil,                               // 353: tau.project.v1.Sync.ChannelEntry
-	nil,                               // 354: tau.project.v1.Sync.DatabaseEntry
-	nil,                               // 355: tau.project.v1.Sync.FunctionEntry
-	nil,                               // 356: tau.project.v1.Sync.McpEntry
-	nil,                               // 357: tau.project.v1.Sync.ModelEntry
-	nil,                               // 358: tau.project.v1.Sync.SandboxEntry
-	nil,                               // 359: tau.project.v1.Sync.SecretEntry
-	nil,                               // 360: tau.project.v1.Sync.StorageEntry
-	nil,                               // 361: tau.project.v1.Sync.StreamEntry
-	nil,                               // 362: tau.project.v1.Sync.SyncEntry
-	nil,                               // 363: tau.project.v1.Sync.VolumeEntry
-	nil,                               // 364: tau.project.v1.Sync.WorkerEntry
-	nil,                               // 365: tau.project.v1.Sync.WorkflowEntry
-	nil,                               // 366: tau.project.v1.Zone.AgentEntry
-	nil,                               // 367: tau.project.v1.Zone.BusEntry
-	nil,                               // 368: tau.project.v1.Zone.CacheEntry
-	nil,                               // 369: tau.project.v1.Zone.ChannelEntry
-	nil,                               // 370: tau.project.v1.Zone.DatabaseEntry
-	nil,                               // 371: tau.project.v1.Zone.FunctionEntry
-	nil,                               // 372: tau.project.v1.Zone.McpEntry
-	nil,                               // 373: tau.project.v1.Zone.ModelEntry
-	nil,                               // 374: tau.project.v1.Zone.SandboxEntry
-	nil,                               // 375: tau.project.v1.Zone.SecretEntry
-	nil,                               // 376: tau.project.v1.Zone.StorageEntry
-	nil,                               // 377: tau.project.v1.Zone.StreamEntry
-	nil,                               // 378: tau.project.v1.Zone.SyncEntry
-	nil,                               // 379: tau.project.v1.Zone.VolumeEntry
-	nil,                               // 380: tau.project.v1.Zone.WorkerEntry
-	nil,                               // 381: tau.project.v1.Zone.WorkflowEntry
-	nil,                               // 382: tau.project.v1.Certificate.AgentEntry
-	nil,                               // 383: tau.project.v1.Certificate.BusEntry
-	nil,                               // 384: tau.project.v1.Certificate.CacheEntry
-	nil,                               // 385: tau.project.v1.Certificate.ChannelEntry
-	nil,                               // 386: tau.project.v1.Certificate.DatabaseEntry
-	nil,                               // 387: tau.project.v1.Certificate.FunctionEntry
-	nil,                               // 388: tau.project.v1.Certificate.McpEntry
-	nil,                               // 389: tau.project.v1.Certificate.ModelEntry
-	nil,                               // 390: tau.project.v1.Certificate.SandboxEntry
-	nil,                               // 391: tau.project.v1.Certificate.SecretEntry
-	nil,                               // 392: tau.project.v1.Certificate.StorageEntry
-	nil,                               // 393: tau.project.v1.Certificate.StreamEntry
-	nil,                               // 394: tau.project.v1.Certificate.SyncEntry
-	nil,                               // 395: tau.project.v1.Certificate.VolumeEntry
-	nil,                               // 396: tau.project.v1.Certificate.WorkerEntry
-	nil,                               // 397: tau.project.v1.Certificate.WorkflowEntry
-	nil,                               // 398: tau.project.v1.Gateway.AgentEntry
-	nil,                               // 399: tau.project.v1.Gateway.BusEntry
-	nil,                               // 400: tau.project.v1.Gateway.ChannelEntry
-	nil,                               // 401: tau.project.v1.Gateway.DatabaseEntry
-	nil,                               // 402: tau.project.v1.Gateway.FunctionEntry
-	nil,                               // 403: tau.project.v1.Gateway.McpEntry
-	nil,                               // 404: tau.project.v1.Gateway.ModelEntry
-	nil,                               // 405: tau.project.v1.Gateway.SandboxEntry
-	nil,                               // 406: tau.project.v1.Gateway.SecretEntry
-	nil,                               // 407: tau.project.v1.Gateway.StorageEntry
-	nil,                               // 408: tau.project.v1.Gateway.StreamEntry
-	nil,                               // 409: tau.project.v1.Gateway.SyncEntry
-	nil,                               // 410: tau.project.v1.Gateway.VolumeEntry
-	nil,                               // 411: tau.project.v1.Gateway.WorkerEntry
-	nil,                               // 412: tau.project.v1.Gateway.WorkflowEntry
-	nil,                               // 413: tau.project.v1.Proxy.AgentEntry
-	nil,                               // 414: tau.project.v1.Proxy.BusEntry
-	nil,                               // 415: tau.project.v1.Proxy.CacheEntry
-	nil,                               // 416: tau.project.v1.Proxy.ChannelEntry
-	nil,                               // 417: tau.project.v1.Proxy.DatabaseEntry
-	nil,                               // 418: tau.project.v1.Proxy.FunctionEntry
-	nil,                               // 419: tau.project.v1.Proxy.McpEntry
-	nil,                               // 420: tau.project.v1.Proxy.ModelEntry
-	nil,                               // 421: tau.project.v1.Proxy.SandboxEntry
-	nil,                               // 422: tau.project.v1.Proxy.SecretEntry
-	nil,                               // 423: tau.project.v1.Proxy.StorageEntry
-	nil,                               // 424: tau.project.v1.Proxy.StreamEntry
-	nil,                               // 425: tau.project.v1.Proxy.SyncEntry
-	nil,                               // 426: tau.project.v1.Proxy.VolumeEntry
-	nil,                               // 427: tau.project.v1.Proxy.WorkerEntry
-	nil,                               // 428: tau.project.v1.Proxy.WorkflowEntry
-	nil,                               // 429: tau.project.v1.Smtp.AgentEntry
-	nil,                               // 430: tau.project.v1.Smtp.BusEntry
-	nil,                               // 431: tau.project.v1.Smtp.CacheEntry
-	nil,                               // 432: tau.project.v1.Smtp.ChannelEntry
-	nil,                               // 433: tau.project.v1.Smtp.DatabaseEntry
-	nil,                               // 434: tau.project.v1.Smtp.FunctionEntry
-	nil,                               // 435: tau.project.v1.Smtp.McpEntry
-	nil,                               // 436: tau.project.v1.Smtp.ModelEntry
-	nil,                               // 437: tau.project.v1.Smtp.SandboxEntry
-	nil,                               // 438: tau.project.v1.Smtp.SecretEntry
-	nil,                               // 439: tau.project.v1.Smtp.StorageEntry
-	nil,                               // 440: tau.project.v1.Smtp.StreamEntry
-	nil,                               // 441: tau.project.v1.Smtp.SyncEntry
-	nil,                               // 442: tau.project.v1.Smtp.VolumeEntry
-	nil,                               // 443: tau.project.v1.Smtp.WorkerEntry
-	nil,                               // 444: tau.project.v1.Smtp.WorkflowEntry
-	nil,                               // 445: tau.project.v1.Ssh.AgentEntry
-	nil,                               // 446: tau.project.v1.Ssh.BusEntry
-	nil,                               // 447: tau.project.v1.Ssh.CacheEntry
-	nil,                               // 448: tau.project.v1.Ssh.ChannelEntry
-	nil,                               // 449: tau.project.v1.Ssh.DatabaseEntry
-	nil,                               // 450: tau.project.v1.Ssh.FunctionEntry
-	nil,                               // 451: tau.project.v1.Ssh.McpEntry
-	nil,                               // 452: tau.project.v1.Ssh.ModelEntry
-	nil,                               // 453: tau.project.v1.Ssh.SandboxEntry
-	nil,                               // 454: tau.project.v1.Ssh.SecretEntry
-	nil,                               // 455: tau.project.v1.Ssh.StorageEntry
-	nil,                               // 456: tau.project.v1.Ssh.StreamEntry
-	nil,                               // 457: tau.project.v1.Ssh.SyncEntry
-	nil,                               // 458: tau.project.v1.Ssh.VolumeEntry
-	nil,                               // 459: tau.project.v1.Ssh.WorkerEntry
-	nil,                               // 460: tau.project.v1.Ssh.WorkflowEntry
-	nil,                               // 461: tau.project.v1.Replication.AgentEntry
-	nil,                               // 462: tau.project.v1.Replication.BusEntry
-	nil,                               // 463: tau.project.v1.Replication.CacheEntry
-	nil,                               // 464: tau.project.v1.Replication.ChannelEntry
-	nil,                               // 465: tau.project.v1.Replication.DatabaseEntry
-	nil,                               // 466: tau.project.v1.Replication.FunctionEntry
-	nil,                               // 467: tau.project.v1.Replication.McpEntry
-	nil,                               // 468: tau.project.v1.Replication.ModelEntry
-	nil,                               // 469: tau.project.v1.Replication.SandboxEntry
-	nil,                               // 470: tau.project.v1.Replication.SecretEntry
-	nil,                               // 471: tau.project.v1.Replication.StorageEntry
-	nil,                               // 472: tau.project.v1.Replication.StreamEntry
-	nil,                               // 473: tau.project.v1.Replication.SyncEntry
-	nil,                               // 474: tau.project.v1.Replication.VolumeEntry
-	nil,                               // 475: tau.project.v1.Replication.WorkerEntry
-	nil,                               // 476: tau.project.v1.Replication.WorkflowEntry
-	nil,                               // 477: tau.project.v1.Stream.AgentEntry
-	nil,                               // 478: tau.project.v1.Stream.BusEntry
-	nil,                               // 479: tau.project.v1.Stream.CacheEntry
-	nil,                               // 480: tau.project.v1.Stream.ChannelEntry
-	nil,                               // 481: tau.project.v1.Stream.DatabaseEntry
-	nil,                               // 482: tau.project.v1.Stream.FunctionEntry
-	nil,                               // 483: tau.project.v1.Stream.McpEntry
-	nil,                               // 484: tau.project.v1.Stream.ModelEntry
-	nil,                               // 485: tau.project.v1.Stream.SandboxEntry
-	nil,                               // 486: tau.project.v1.Stream.SecretEntry
-	nil,                               // 487: tau.project.v1.Stream.StorageEntry
-	nil,                               // 488: tau.project.v1.Stream.StreamEntry
-	nil,                               // 489: tau.project.v1.Stream.SyncEntry
-	nil,                               // 490: tau.project.v1.Stream.VolumeEntry
-	nil,                               // 491: tau.project.v1.Stream.WorkerEntry
-	nil,                               // 492: tau.project.v1.Stream.WorkflowEntry
-	nil,                               // 493: tau.project.v1.Bus.AgentEntry
-	nil,                               // 494: tau.project.v1.Bus.BusEntry
-	nil,                               // 495: tau.project.v1.Bus.CacheEntry
-	nil,                               // 496: tau.project.v1.Bus.ChannelEntry
-	nil,                               // 497: tau.project.v1.Bus.DatabaseEntry
-	nil,                               // 498: tau.project.v1.Bus.FunctionEntry
-	nil,                               // 499: tau.project.v1.Bus.McpEntry
-	nil,                               // 500: tau.project.v1.Bus.ModelEntry
-	nil,                               // 501: tau.project.v1.Bus.SandboxEntry
-	nil,                               // 502: tau.project.v1.Bus.SecretEntry
-	nil,                               // 503: tau.project.v1.Bus.StorageEntry
-	nil,                               // 504: tau.project.v1.Bus.StreamEntry
-	nil,                               // 505: tau.project.v1.Bus.SyncEntry
-	nil,                               // 506: tau.project.v1.Bus.VolumeEntry
-	nil,                               // 507: tau.project.v1.Bus.WorkerEntry
-	nil,                               // 508: tau.project.v1.Bus.WorkflowEntry
-	nil,                               // 509: tau.project.v1.Mcp.AgentEntry
-	nil,                               // 510: tau.project.v1.Mcp.BusEntry
-	nil,                               // 511: tau.project.v1.Mcp.CacheEntry
-	nil,                               // 512: tau.project.v1.Mcp.ChannelEntry
-	nil,                               // 513: tau.project.v1.Mcp.DatabaseEntry
-	nil,                               // 514: tau.project.v1.Mcp.FunctionEntry
-	nil,                               // 515: tau.project.v1.Mcp.McpEntry
-	nil,                               // 516: tau.project.v1.Mcp.ModelEntry
-	nil,                               // 517: tau.project.v1.Mcp.SandboxEntry
-	nil,                               // 518: tau.project.v1.Mcp.SecretEntry
-	nil,                               // 519: tau.project.v1.Mcp.StorageEntry
-	nil,                               // 520: tau.project.v1.Mcp.StreamEntry
-	nil,                               // 521: tau.project.v1.Mcp.SyncEntry
-	nil,                               // 522: tau.project.v1.Mcp.VolumeEntry
-	nil,                               // 523: tau.project.v1.Mcp.WorkerEntry
-	nil,                               // 524: tau.project.v1.Mcp.WorkflowEntry
-	nil,                               // 525: tau.project.v1.Channel.AgentEntry
-	nil,                               // 526: tau.project.v1.Channel.BusEntry
-	nil,                               // 527: tau.project.v1.Channel.CacheEntry
-	nil,                               // 528: tau.project.v1.Channel.ChannelEntry
-	nil,                               // 529: tau.project.v1.Channel.DatabaseEntry
-	nil,                               // 530: tau.project.v1.Channel.FunctionEntry
-	nil,                               // 531: tau.project.v1.Channel.McpEntry
-	nil,                               // 532: tau.project.v1.Channel.ModelEntry
-	nil,                               // 533: tau.project.v1.Channel.SandboxEntry
-	nil,                               // 534: tau.project.v1.Channel.SecretEntry
-	nil,                               // 535: tau.project.v1.Channel.StorageEntry
-	nil,                               // 536: tau.project.v1.Channel.StreamEntry
-	nil,                               // 537: tau.project.v1.Channel.SyncEntry
-	nil,                               // 538: tau.project.v1.Channel.VolumeEntry
-	nil,                               // 539: tau.project.v1.Channel.WorkerEntry
-	nil,                               // 540: tau.project.v1.Channel.WorkflowEntry
-	nil,                               // 541: tau.project.v1.Model.AgentEntry
-	nil,                               // 542: tau.project.v1.Model.BusEntry
-	nil,                               // 543: tau.project.v1.Model.CacheEntry
-	nil,                               // 544: tau.project.v1.Model.ChannelEntry
-	nil,                               // 545: tau.project.v1.Model.DatabaseEntry
-	nil,                               // 546: tau.project.v1.Model.FunctionEntry
-	nil,                               // 547: tau.project.v1.Model.McpEntry
-	nil,                               // 548: tau.project.v1.Model.ModelEntry
-	nil,                               // 549: tau.project.v1.Model.SandboxEntry
-	nil,                               // 550: tau.project.v1.Model.SecretEntry
-	nil,                               // 551: tau.project.v1.Model.StorageEntry
-	nil,                               // 552: tau.project.v1.Model.StreamEntry
-	nil,                               // 553: tau.project.v1.Model.SyncEntry
-	nil,                               // 554: tau.project.v1.Model.VolumeEntry
-	nil,                               // 555: tau.project.v1.Model.WorkerEntry
-	nil,                               // 556: tau.project.v1.Model.WorkflowEntry
-	nil,                               // 557: tau.project.v1.Agent.AgentEntry
-	nil,                               // 558: tau.project.v1.Agent.BusEntry
-	nil,                               // 559: tau.project.v1.Agent.CacheEntry
-	nil,                               // 560: tau.project.v1.Agent.ChannelEntry
-	nil,                               // 561: tau.project.v1.Agent.DatabaseEntry
-	nil,                               // 562: tau.project.v1.Agent.FunctionEntry
-	nil,                               // 563: tau.project.v1.Agent.McpEntry
-	nil,                               // 564: tau.project.v1.Agent.SandboxEntry
-	nil,                               // 565: tau.project.v1.Agent.SecretEntry
-	nil,                               // 566: tau.project.v1.Agent.StorageEntry
-	nil,                               // 567: tau.project.v1.Agent.StreamEntry
-	nil,                               // 568: tau.project.v1.Agent.SyncEntry
-	nil,                               // 569: tau.project.v1.Agent.VariablesEntry
-	nil,                               // 570: tau.project.v1.Agent.VolumeEntry
-	nil,                               // 571: tau.project.v1.Agent.WorkerEntry
-	nil,                               // 572: tau.project.v1.Agent.WorkflowEntry
-	nil,                               // 573: tau.project.v1.Agent.DatabaseHeldEntry
-	nil,                               // 574: tau.project.v1.Agent.FunctionHeldEntry
-	nil,                               // 575: tau.project.v1.Agent.PackageEntry
-	nil,                               // 576: tau.project.v1.Workflow.AgentEntry
-	nil,                               // 577: tau.project.v1.Workflow.BusEntry
-	nil,                               // 578: tau.project.v1.Workflow.CacheEntry
-	nil,                               // 579: tau.project.v1.Workflow.ChannelEntry
-	nil,                               // 580: tau.project.v1.Workflow.DatabaseEntry
-	nil,                               // 581: tau.project.v1.Workflow.EntryEntry
-	nil,                               // 582: tau.project.v1.Workflow.FunctionEntry
-	nil,                               // 583: tau.project.v1.Workflow.McpEntry
-	nil,                               // 584: tau.project.v1.Workflow.ModelEntry
-	nil,                               // 585: tau.project.v1.Workflow.SandboxEntry
-	nil,                               // 586: tau.project.v1.Workflow.SecretEntry
-	nil,                               // 587: tau.project.v1.Workflow.StorageEntry
-	nil,                               // 588: tau.project.v1.Workflow.StreamEntry
-	nil,                               // 589: tau.project.v1.Workflow.SyncEntry
-	nil,                               // 590: tau.project.v1.Workflow.VolumeEntry
-	nil,                               // 591: tau.project.v1.Workflow.WorkerEntry
-	nil,                               // 592: tau.project.v1.Workflow.WorkflowEntry
-	nil,                               // 593: tau.project.v1.Workflow.FunctionHeldEntry
-	nil,                               // 594: tau.project.v1.Workflow.PackageEntry
-	nil,                               // 595: tau.project.v1.Workflow.SyncHeldEntry
-	nil,                               // 596: tau.project.v1.Namespace.AgentEntry
-	nil,                               // 597: tau.project.v1.Namespace.BusEntry
-	nil,                               // 598: tau.project.v1.Namespace.CacheEntry
-	nil,                               // 599: tau.project.v1.Namespace.CertificateEntry
-	nil,                               // 600: tau.project.v1.Namespace.ChannelEntry
-	nil,                               // 601: tau.project.v1.Namespace.CronEntry
-	nil,                               // 602: tau.project.v1.Namespace.DatabaseEntry
-	nil,                               // 603: tau.project.v1.Namespace.FunctionEntry
-	nil,                               // 604: tau.project.v1.Namespace.GatewayEntry
-	nil,                               // 605: tau.project.v1.Namespace.McpEntry
-	nil,                               // 606: tau.project.v1.Namespace.ModelEntry
-	nil,                               // 607: tau.project.v1.Namespace.NamespaceEntry
-	nil,                               // 608: tau.project.v1.Namespace.PackageEntry
-	nil,                               // 609: tau.project.v1.Namespace.ProxyEntry
-	nil,                               // 610: tau.project.v1.Namespace.ReplicationEntry
-	nil,                               // 611: tau.project.v1.Namespace.SandboxEntry
-	nil,                               // 612: tau.project.v1.Namespace.SecretEntry
-	nil,                               // 613: tau.project.v1.Namespace.ServiceEntry
-	nil,                               // 614: tau.project.v1.Namespace.SmtpEntry
-	nil,                               // 615: tau.project.v1.Namespace.SshEntry
-	nil,                               // 616: tau.project.v1.Namespace.StorageEntry
-	nil,                               // 617: tau.project.v1.Namespace.StreamEntry
-	nil,                               // 618: tau.project.v1.Namespace.SyncEntry
-	nil,                               // 619: tau.project.v1.Namespace.VolumeEntry
-	nil,                               // 620: tau.project.v1.Namespace.WebsiteEntry
-	nil,                               // 621: tau.project.v1.Namespace.WorkerEntry
-	nil,                               // 622: tau.project.v1.Namespace.WorkflowEntry
-	nil,                               // 623: tau.project.v1.Namespace.ZoneEntry
+	(*ServicePortsEntry)(nil),         // 23: tau.project.v1.ServicePortsEntry
+	(*ServiceReadiness)(nil),          // 24: tau.project.v1.ServiceReadiness
+	(*SandboxEntry)(nil),              // 25: tau.project.v1.SandboxEntry
+	(*ServiceScale)(nil),              // 26: tau.project.v1.ServiceScale
+	(*SecretEntry)(nil),               // 27: tau.project.v1.SecretEntry
+	(*StorageEntry)(nil),              // 28: tau.project.v1.StorageEntry
+	(*StreamEntry)(nil),               // 29: tau.project.v1.StreamEntry
+	(*SyncEntry)(nil),                 // 30: tau.project.v1.SyncEntry
+	(*VariablesEntry)(nil),            // 31: tau.project.v1.VariablesEntry
+	(*VolumeEntry)(nil),               // 32: tau.project.v1.VolumeEntry
+	(*WorkerEntry)(nil),               // 33: tau.project.v1.WorkerEntry
+	(*WorkflowEntry)(nil),             // 34: tau.project.v1.WorkflowEntry
+	(*Function)(nil),                  // 35: tau.project.v1.Function
+	(*FunctionExecution)(nil),         // 36: tau.project.v1.FunctionExecution
+	(*Worker)(nil),                    // 37: tau.project.v1.Worker
+	(*WorkerExecution)(nil),           // 38: tau.project.v1.WorkerExecution
+	(*Sandbox)(nil),                   // 39: tau.project.v1.Sandbox
+	(*SandboxExecution)(nil),          // 40: tau.project.v1.SandboxExecution
+	(*SandboxLifetime)(nil),           // 41: tau.project.v1.SandboxLifetime
+	(*Cron)(nil),                      // 42: tau.project.v1.Cron
+	(*Package)(nil),                   // 43: tau.project.v1.Package
+	(*PackageBuild)(nil),              // 44: tau.project.v1.PackageBuild
+	(*PackageBuildInputsEntry)(nil),   // 45: tau.project.v1.PackageBuildInputsEntry
+	(*PackageBuildStepsEntry)(nil),    // 46: tau.project.v1.PackageBuildStepsEntry
+	(*PackageSource)(nil),             // 47: tau.project.v1.PackageSource
+	(*PackageWarp)(nil),               // 48: tau.project.v1.PackageWarp
+	(*Website)(nil),                   // 49: tau.project.v1.Website
+	(*WebsiteServe)(nil),              // 50: tau.project.v1.WebsiteServe
+	(*Cache)(nil),                     // 51: tau.project.v1.Cache
+	(*CacheEncryption)(nil),           // 52: tau.project.v1.CacheEncryption
+	(*Instances)(nil),                 // 53: tau.project.v1.Instances
+	(*Database)(nil),                  // 54: tau.project.v1.Database
+	(*DatabaseDocument)(nil),          // 55: tau.project.v1.DatabaseDocument
+	(*DatabaseKv)(nil),                // 56: tau.project.v1.DatabaseKv
+	(*DatabaseSql)(nil),               // 57: tau.project.v1.DatabaseSql
+	(*DatabaseVector)(nil),            // 58: tau.project.v1.DatabaseVector
+	(*Storage)(nil),                   // 59: tau.project.v1.Storage
+	(*StorageLifecycle)(nil),          // 60: tau.project.v1.StorageLifecycle
+	(*StorageObject)(nil),             // 61: tau.project.v1.StorageObject
+	(*StorageStreaming)(nil),          // 62: tau.project.v1.StorageStreaming
+	(*Volume)(nil),                    // 63: tau.project.v1.Volume
+	(*VolumeCheckpoint)(nil),          // 64: tau.project.v1.VolumeCheckpoint
+	(*Secret)(nil),                    // 65: tau.project.v1.Secret
+	(*Sync)(nil),                      // 66: tau.project.v1.Sync
+	(*SyncLog)(nil),                   // 67: tau.project.v1.SyncLog
+	(*SyncQueue)(nil),                 // 68: tau.project.v1.SyncQueue
+	(*Zone)(nil),                      // 69: tau.project.v1.Zone
+	(*ZoneInjectEntry)(nil),           // 70: tau.project.v1.ZoneInjectEntry
+	(*ZoneInjectEntryTo)(nil),         // 71: tau.project.v1.ZoneInjectEntryTo
+	(*Certificate)(nil),               // 72: tau.project.v1.Certificate
+	(*Gateway)(nil),                   // 73: tau.project.v1.Gateway
+	(*GatewayCaching)(nil),            // 74: tau.project.v1.GatewayCaching
+	(*GatewayCors)(nil),               // 75: tau.project.v1.GatewayCors
+	(*GatewayRateLimit)(nil),          // 76: tau.project.v1.GatewayRateLimit
+	(*GatewayRoutesEntry)(nil),        // 77: tau.project.v1.GatewayRoutesEntry
+	(*GatewayRoutesEntryHandler)(nil), // 78: tau.project.v1.GatewayRoutesEntryHandler
+	(*Proxy)(nil),                     // 79: tau.project.v1.Proxy
+	(*ProxyForward)(nil),              // 80: tau.project.v1.ProxyForward
+	(*ProxyRateLimit)(nil),            // 81: tau.project.v1.ProxyRateLimit
+	(*ProxyTls)(nil),                  // 82: tau.project.v1.ProxyTls
+	(*Smtp)(nil),                      // 83: tau.project.v1.Smtp
+	(*SmtpRoutesEntry)(nil),           // 84: tau.project.v1.SmtpRoutesEntry
+	(*Target)(nil),                    // 85: tau.project.v1.Target
+	(*Ssh)(nil),                       // 86: tau.project.v1.Ssh
+	(*SshRoutesEntry)(nil),            // 87: tau.project.v1.SshRoutesEntry
+	(*Replication)(nil),               // 88: tau.project.v1.Replication
+	(*ReplicationOf)(nil),             // 89: tau.project.v1.ReplicationOf
+	(*Stream)(nil),                    // 90: tau.project.v1.Stream
+	(*Bus)(nil),                       // 91: tau.project.v1.Bus
+	(*Mcp)(nil),                       // 92: tau.project.v1.Mcp
+	(*McpTools)(nil),                  // 93: tau.project.v1.McpTools
+	(*Channel)(nil),                   // 94: tau.project.v1.Channel
+	(*ChannelServe)(nil),              // 95: tau.project.v1.ChannelServe
+	(*Model)(nil),                     // 96: tau.project.v1.Model
+	(*ModelInference)(nil),            // 97: tau.project.v1.ModelInference
+	(*ModelParameters)(nil),           // 98: tau.project.v1.ModelParameters
+	(*Agent)(nil),                     // 99: tau.project.v1.Agent
+	(*AgentLimits)(nil),               // 100: tau.project.v1.AgentLimits
+	(*AgentMemory)(nil),               // 101: tau.project.v1.AgentMemory
+	(*AgentSource)(nil),               // 102: tau.project.v1.AgentSource
+	(*Workflow)(nil),                  // 103: tau.project.v1.Workflow
+	(*WorkflowEntryEntry)(nil),        // 104: tau.project.v1.WorkflowEntryEntry
+	(*WorkflowStepsEntry)(nil),        // 105: tau.project.v1.WorkflowStepsEntry
+	(*WorkflowStepsEntryBackoff)(nil), // 106: tau.project.v1.WorkflowStepsEntryBackoff
+	(*WorkflowStepsEntryCall)(nil),    // 107: tau.project.v1.WorkflowStepsEntryCall
+	(*Namespace)(nil),                 // 108: tau.project.v1.Namespace
+	nil,                               // 109: tau.project.v1.Compiled.IndexesEntry
+	nil,                               // 110: tau.project.v1.Compiled.MountedEntry
+	nil,                               // 111: tau.project.v1.Lowered.ResourcesEntry
+	nil,                               // 112: tau.project.v1.Root.EnvironmentsEntry
+	nil,                               // 113: tau.project.v1.Root.AgentEntry
+	nil,                               // 114: tau.project.v1.Root.BusEntry
+	nil,                               // 115: tau.project.v1.Root.CacheEntry
+	nil,                               // 116: tau.project.v1.Root.CertificateEntry
+	nil,                               // 117: tau.project.v1.Root.ChannelEntry
+	nil,                               // 118: tau.project.v1.Root.CronEntry
+	nil,                               // 119: tau.project.v1.Root.DatabaseEntry
+	nil,                               // 120: tau.project.v1.Root.FunctionEntry
+	nil,                               // 121: tau.project.v1.Root.GatewayEntry
+	nil,                               // 122: tau.project.v1.Root.McpEntry
+	nil,                               // 123: tau.project.v1.Root.ModelEntry
+	nil,                               // 124: tau.project.v1.Root.NamespaceEntry
+	nil,                               // 125: tau.project.v1.Root.PackageEntry
+	nil,                               // 126: tau.project.v1.Root.ProxyEntry
+	nil,                               // 127: tau.project.v1.Root.ReplicationEntry
+	nil,                               // 128: tau.project.v1.Root.SandboxEntry
+	nil,                               // 129: tau.project.v1.Root.SecretEntry
+	nil,                               // 130: tau.project.v1.Root.ServiceEntry
+	nil,                               // 131: tau.project.v1.Root.SmtpEntry
+	nil,                               // 132: tau.project.v1.Root.SshEntry
+	nil,                               // 133: tau.project.v1.Root.StorageEntry
+	nil,                               // 134: tau.project.v1.Root.StreamEntry
+	nil,                               // 135: tau.project.v1.Root.SyncEntry
+	nil,                               // 136: tau.project.v1.Root.VolumeEntry
+	nil,                               // 137: tau.project.v1.Root.WebsiteEntry
+	nil,                               // 138: tau.project.v1.Root.WorkerEntry
+	nil,                               // 139: tau.project.v1.Root.WorkflowEntry
+	nil,                               // 140: tau.project.v1.Root.ZoneEntry
+	nil,                               // 141: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry
+	nil,                               // 142: tau.project.v1.Service.AgentEntry
+	nil,                               // 143: tau.project.v1.Service.BusEntry
+	nil,                               // 144: tau.project.v1.Service.CacheEntry
+	nil,                               // 145: tau.project.v1.Service.ChannelEntry
+	nil,                               // 146: tau.project.v1.Service.DatabaseEntry
+	nil,                               // 147: tau.project.v1.Service.FunctionEntry
+	nil,                               // 148: tau.project.v1.Service.McpEntry
+	nil,                               // 149: tau.project.v1.Service.ModelEntry
+	nil,                               // 150: tau.project.v1.Service.PortsEntry
+	nil,                               // 151: tau.project.v1.Service.SandboxEntry
+	nil,                               // 152: tau.project.v1.Service.SecretEntry
+	nil,                               // 153: tau.project.v1.Service.StorageEntry
+	nil,                               // 154: tau.project.v1.Service.StreamEntry
+	nil,                               // 155: tau.project.v1.Service.SyncEntry
+	nil,                               // 156: tau.project.v1.Service.VariablesEntry
+	nil,                               // 157: tau.project.v1.Service.VolumeEntry
+	nil,                               // 158: tau.project.v1.Service.WorkerEntry
+	nil,                               // 159: tau.project.v1.Service.WorkflowEntry
+	nil,                               // 160: tau.project.v1.Function.AgentEntry
+	nil,                               // 161: tau.project.v1.Function.BusEntry
+	nil,                               // 162: tau.project.v1.Function.CacheEntry
+	nil,                               // 163: tau.project.v1.Function.ChannelEntry
+	nil,                               // 164: tau.project.v1.Function.DatabaseEntry
+	nil,                               // 165: tau.project.v1.Function.FunctionEntry
+	nil,                               // 166: tau.project.v1.Function.McpEntry
+	nil,                               // 167: tau.project.v1.Function.ModelEntry
+	nil,                               // 168: tau.project.v1.Function.SandboxEntry
+	nil,                               // 169: tau.project.v1.Function.SecretEntry
+	nil,                               // 170: tau.project.v1.Function.StorageEntry
+	nil,                               // 171: tau.project.v1.Function.StreamEntry
+	nil,                               // 172: tau.project.v1.Function.SyncEntry
+	nil,                               // 173: tau.project.v1.Function.VariablesEntry
+	nil,                               // 174: tau.project.v1.Function.VolumeEntry
+	nil,                               // 175: tau.project.v1.Function.WorkerEntry
+	nil,                               // 176: tau.project.v1.Function.WorkflowEntry
+	nil,                               // 177: tau.project.v1.Worker.AgentEntry
+	nil,                               // 178: tau.project.v1.Worker.BusEntry
+	nil,                               // 179: tau.project.v1.Worker.CacheEntry
+	nil,                               // 180: tau.project.v1.Worker.ChannelEntry
+	nil,                               // 181: tau.project.v1.Worker.DatabaseEntry
+	nil,                               // 182: tau.project.v1.Worker.FunctionEntry
+	nil,                               // 183: tau.project.v1.Worker.McpEntry
+	nil,                               // 184: tau.project.v1.Worker.ModelEntry
+	nil,                               // 185: tau.project.v1.Worker.SandboxEntry
+	nil,                               // 186: tau.project.v1.Worker.SecretEntry
+	nil,                               // 187: tau.project.v1.Worker.StorageEntry
+	nil,                               // 188: tau.project.v1.Worker.StreamEntry
+	nil,                               // 189: tau.project.v1.Worker.SyncEntry
+	nil,                               // 190: tau.project.v1.Worker.VariablesEntry
+	nil,                               // 191: tau.project.v1.Worker.VolumeEntry
+	nil,                               // 192: tau.project.v1.Worker.WorkerEntry
+	nil,                               // 193: tau.project.v1.Worker.WorkflowEntry
+	nil,                               // 194: tau.project.v1.Sandbox.AgentEntry
+	nil,                               // 195: tau.project.v1.Sandbox.BusEntry
+	nil,                               // 196: tau.project.v1.Sandbox.CacheEntry
+	nil,                               // 197: tau.project.v1.Sandbox.ChannelEntry
+	nil,                               // 198: tau.project.v1.Sandbox.DatabaseEntry
+	nil,                               // 199: tau.project.v1.Sandbox.FunctionEntry
+	nil,                               // 200: tau.project.v1.Sandbox.McpEntry
+	nil,                               // 201: tau.project.v1.Sandbox.ModelEntry
+	nil,                               // 202: tau.project.v1.Sandbox.SandboxEntry
+	nil,                               // 203: tau.project.v1.Sandbox.SecretEntry
+	nil,                               // 204: tau.project.v1.Sandbox.StorageEntry
+	nil,                               // 205: tau.project.v1.Sandbox.StreamEntry
+	nil,                               // 206: tau.project.v1.Sandbox.SyncEntry
+	nil,                               // 207: tau.project.v1.Sandbox.VariablesEntry
+	nil,                               // 208: tau.project.v1.Sandbox.VolumeEntry
+	nil,                               // 209: tau.project.v1.Sandbox.WorkerEntry
+	nil,                               // 210: tau.project.v1.Sandbox.WorkflowEntry
+	nil,                               // 211: tau.project.v1.Cron.AgentEntry
+	nil,                               // 212: tau.project.v1.Cron.BusEntry
+	nil,                               // 213: tau.project.v1.Cron.CacheEntry
+	nil,                               // 214: tau.project.v1.Cron.ChannelEntry
+	nil,                               // 215: tau.project.v1.Cron.DatabaseEntry
+	nil,                               // 216: tau.project.v1.Cron.FunctionEntry
+	nil,                               // 217: tau.project.v1.Cron.McpEntry
+	nil,                               // 218: tau.project.v1.Cron.ModelEntry
+	nil,                               // 219: tau.project.v1.Cron.SandboxEntry
+	nil,                               // 220: tau.project.v1.Cron.SecretEntry
+	nil,                               // 221: tau.project.v1.Cron.StorageEntry
+	nil,                               // 222: tau.project.v1.Cron.StreamEntry
+	nil,                               // 223: tau.project.v1.Cron.SyncEntry
+	nil,                               // 224: tau.project.v1.Cron.VolumeEntry
+	nil,                               // 225: tau.project.v1.Cron.WorkerEntry
+	nil,                               // 226: tau.project.v1.Cron.WorkflowEntry
+	nil,                               // 227: tau.project.v1.Package.AgentEntry
+	nil,                               // 228: tau.project.v1.Package.BusEntry
+	nil,                               // 229: tau.project.v1.Package.CacheEntry
+	nil,                               // 230: tau.project.v1.Package.ChannelEntry
+	nil,                               // 231: tau.project.v1.Package.DatabaseEntry
+	nil,                               // 232: tau.project.v1.Package.FunctionEntry
+	nil,                               // 233: tau.project.v1.Package.McpEntry
+	nil,                               // 234: tau.project.v1.Package.ModelEntry
+	nil,                               // 235: tau.project.v1.Package.SandboxEntry
+	nil,                               // 236: tau.project.v1.Package.SecretEntry
+	nil,                               // 237: tau.project.v1.Package.StorageEntry
+	nil,                               // 238: tau.project.v1.Package.StreamEntry
+	nil,                               // 239: tau.project.v1.Package.SyncEntry
+	nil,                               // 240: tau.project.v1.Package.VariablesEntry
+	nil,                               // 241: tau.project.v1.Package.VolumeEntry
+	nil,                               // 242: tau.project.v1.Package.WorkerEntry
+	nil,                               // 243: tau.project.v1.Package.WorkflowEntry
+	nil,                               // 244: tau.project.v1.PackageBuild.InputsEntry
+	nil,                               // 245: tau.project.v1.Website.AgentEntry
+	nil,                               // 246: tau.project.v1.Website.BusEntry
+	nil,                               // 247: tau.project.v1.Website.CacheEntry
+	nil,                               // 248: tau.project.v1.Website.ChannelEntry
+	nil,                               // 249: tau.project.v1.Website.DatabaseEntry
+	nil,                               // 250: tau.project.v1.Website.FunctionEntry
+	nil,                               // 251: tau.project.v1.Website.McpEntry
+	nil,                               // 252: tau.project.v1.Website.ModelEntry
+	nil,                               // 253: tau.project.v1.Website.SandboxEntry
+	nil,                               // 254: tau.project.v1.Website.SecretEntry
+	nil,                               // 255: tau.project.v1.Website.StorageEntry
+	nil,                               // 256: tau.project.v1.Website.StreamEntry
+	nil,                               // 257: tau.project.v1.Website.SyncEntry
+	nil,                               // 258: tau.project.v1.Website.VolumeEntry
+	nil,                               // 259: tau.project.v1.Website.WorkerEntry
+	nil,                               // 260: tau.project.v1.Website.WorkflowEntry
+	nil,                               // 261: tau.project.v1.Website.GatewayEntry
+	nil,                               // 262: tau.project.v1.Cache.AgentEntry
+	nil,                               // 263: tau.project.v1.Cache.BusEntry
+	nil,                               // 264: tau.project.v1.Cache.CacheEntry
+	nil,                               // 265: tau.project.v1.Cache.ChannelEntry
+	nil,                               // 266: tau.project.v1.Cache.DatabaseEntry
+	nil,                               // 267: tau.project.v1.Cache.FunctionEntry
+	nil,                               // 268: tau.project.v1.Cache.McpEntry
+	nil,                               // 269: tau.project.v1.Cache.ModelEntry
+	nil,                               // 270: tau.project.v1.Cache.SandboxEntry
+	nil,                               // 271: tau.project.v1.Cache.SecretEntry
+	nil,                               // 272: tau.project.v1.Cache.StorageEntry
+	nil,                               // 273: tau.project.v1.Cache.StreamEntry
+	nil,                               // 274: tau.project.v1.Cache.SyncEntry
+	nil,                               // 275: tau.project.v1.Cache.VolumeEntry
+	nil,                               // 276: tau.project.v1.Cache.WorkerEntry
+	nil,                               // 277: tau.project.v1.Cache.WorkflowEntry
+	nil,                               // 278: tau.project.v1.Database.AgentEntry
+	nil,                               // 279: tau.project.v1.Database.BusEntry
+	nil,                               // 280: tau.project.v1.Database.CacheEntry
+	nil,                               // 281: tau.project.v1.Database.ChannelEntry
+	nil,                               // 282: tau.project.v1.Database.DatabaseEntry
+	nil,                               // 283: tau.project.v1.Database.FunctionEntry
+	nil,                               // 284: tau.project.v1.Database.McpEntry
+	nil,                               // 285: tau.project.v1.Database.ModelEntry
+	nil,                               // 286: tau.project.v1.Database.SandboxEntry
+	nil,                               // 287: tau.project.v1.Database.SecretEntry
+	nil,                               // 288: tau.project.v1.Database.StorageEntry
+	nil,                               // 289: tau.project.v1.Database.StreamEntry
+	nil,                               // 290: tau.project.v1.Database.SyncEntry
+	nil,                               // 291: tau.project.v1.Database.VolumeEntry
+	nil,                               // 292: tau.project.v1.Database.WorkerEntry
+	nil,                               // 293: tau.project.v1.Database.WorkflowEntry
+	nil,                               // 294: tau.project.v1.Storage.AgentEntry
+	nil,                               // 295: tau.project.v1.Storage.BusEntry
+	nil,                               // 296: tau.project.v1.Storage.CacheEntry
+	nil,                               // 297: tau.project.v1.Storage.ChannelEntry
+	nil,                               // 298: tau.project.v1.Storage.DatabaseEntry
+	nil,                               // 299: tau.project.v1.Storage.FunctionEntry
+	nil,                               // 300: tau.project.v1.Storage.McpEntry
+	nil,                               // 301: tau.project.v1.Storage.ModelEntry
+	nil,                               // 302: tau.project.v1.Storage.SandboxEntry
+	nil,                               // 303: tau.project.v1.Storage.SecretEntry
+	nil,                               // 304: tau.project.v1.Storage.StorageEntry
+	nil,                               // 305: tau.project.v1.Storage.StreamEntry
+	nil,                               // 306: tau.project.v1.Storage.SyncEntry
+	nil,                               // 307: tau.project.v1.Storage.VolumeEntry
+	nil,                               // 308: tau.project.v1.Storage.WorkerEntry
+	nil,                               // 309: tau.project.v1.Storage.WorkflowEntry
+	nil,                               // 310: tau.project.v1.Volume.AgentEntry
+	nil,                               // 311: tau.project.v1.Volume.BusEntry
+	nil,                               // 312: tau.project.v1.Volume.CacheEntry
+	nil,                               // 313: tau.project.v1.Volume.ChannelEntry
+	nil,                               // 314: tau.project.v1.Volume.DatabaseEntry
+	nil,                               // 315: tau.project.v1.Volume.FunctionEntry
+	nil,                               // 316: tau.project.v1.Volume.McpEntry
+	nil,                               // 317: tau.project.v1.Volume.ModelEntry
+	nil,                               // 318: tau.project.v1.Volume.SandboxEntry
+	nil,                               // 319: tau.project.v1.Volume.SecretEntry
+	nil,                               // 320: tau.project.v1.Volume.StorageEntry
+	nil,                               // 321: tau.project.v1.Volume.StreamEntry
+	nil,                               // 322: tau.project.v1.Volume.SyncEntry
+	nil,                               // 323: tau.project.v1.Volume.VolumeEntry
+	nil,                               // 324: tau.project.v1.Volume.WorkerEntry
+	nil,                               // 325: tau.project.v1.Volume.WorkflowEntry
+	nil,                               // 326: tau.project.v1.Secret.AgentEntry
+	nil,                               // 327: tau.project.v1.Secret.BusEntry
+	nil,                               // 328: tau.project.v1.Secret.CacheEntry
+	nil,                               // 329: tau.project.v1.Secret.ChannelEntry
+	nil,                               // 330: tau.project.v1.Secret.DatabaseEntry
+	nil,                               // 331: tau.project.v1.Secret.FunctionEntry
+	nil,                               // 332: tau.project.v1.Secret.McpEntry
+	nil,                               // 333: tau.project.v1.Secret.ModelEntry
+	nil,                               // 334: tau.project.v1.Secret.SandboxEntry
+	nil,                               // 335: tau.project.v1.Secret.SecretEntry
+	nil,                               // 336: tau.project.v1.Secret.StorageEntry
+	nil,                               // 337: tau.project.v1.Secret.StreamEntry
+	nil,                               // 338: tau.project.v1.Secret.SyncEntry
+	nil,                               // 339: tau.project.v1.Secret.VolumeEntry
+	nil,                               // 340: tau.project.v1.Secret.WorkerEntry
+	nil,                               // 341: tau.project.v1.Secret.WorkflowEntry
+	nil,                               // 342: tau.project.v1.Sync.AgentEntry
+	nil,                               // 343: tau.project.v1.Sync.BusEntry
+	nil,                               // 344: tau.project.v1.Sync.CacheEntry
+	nil,                               // 345: tau.project.v1.Sync.ChannelEntry
+	nil,                               // 346: tau.project.v1.Sync.DatabaseEntry
+	nil,                               // 347: tau.project.v1.Sync.FunctionEntry
+	nil,                               // 348: tau.project.v1.Sync.McpEntry
+	nil,                               // 349: tau.project.v1.Sync.ModelEntry
+	nil,                               // 350: tau.project.v1.Sync.SandboxEntry
+	nil,                               // 351: tau.project.v1.Sync.SecretEntry
+	nil,                               // 352: tau.project.v1.Sync.StorageEntry
+	nil,                               // 353: tau.project.v1.Sync.StreamEntry
+	nil,                               // 354: tau.project.v1.Sync.SyncEntry
+	nil,                               // 355: tau.project.v1.Sync.VolumeEntry
+	nil,                               // 356: tau.project.v1.Sync.WorkerEntry
+	nil,                               // 357: tau.project.v1.Sync.WorkflowEntry
+	nil,                               // 358: tau.project.v1.Zone.AgentEntry
+	nil,                               // 359: tau.project.v1.Zone.BusEntry
+	nil,                               // 360: tau.project.v1.Zone.CacheEntry
+	nil,                               // 361: tau.project.v1.Zone.ChannelEntry
+	nil,                               // 362: tau.project.v1.Zone.DatabaseEntry
+	nil,                               // 363: tau.project.v1.Zone.FunctionEntry
+	nil,                               // 364: tau.project.v1.Zone.McpEntry
+	nil,                               // 365: tau.project.v1.Zone.ModelEntry
+	nil,                               // 366: tau.project.v1.Zone.SandboxEntry
+	nil,                               // 367: tau.project.v1.Zone.SecretEntry
+	nil,                               // 368: tau.project.v1.Zone.StorageEntry
+	nil,                               // 369: tau.project.v1.Zone.StreamEntry
+	nil,                               // 370: tau.project.v1.Zone.SyncEntry
+	nil,                               // 371: tau.project.v1.Zone.VolumeEntry
+	nil,                               // 372: tau.project.v1.Zone.WorkerEntry
+	nil,                               // 373: tau.project.v1.Zone.WorkflowEntry
+	nil,                               // 374: tau.project.v1.Certificate.AgentEntry
+	nil,                               // 375: tau.project.v1.Certificate.BusEntry
+	nil,                               // 376: tau.project.v1.Certificate.CacheEntry
+	nil,                               // 377: tau.project.v1.Certificate.ChannelEntry
+	nil,                               // 378: tau.project.v1.Certificate.DatabaseEntry
+	nil,                               // 379: tau.project.v1.Certificate.FunctionEntry
+	nil,                               // 380: tau.project.v1.Certificate.McpEntry
+	nil,                               // 381: tau.project.v1.Certificate.ModelEntry
+	nil,                               // 382: tau.project.v1.Certificate.SandboxEntry
+	nil,                               // 383: tau.project.v1.Certificate.SecretEntry
+	nil,                               // 384: tau.project.v1.Certificate.StorageEntry
+	nil,                               // 385: tau.project.v1.Certificate.StreamEntry
+	nil,                               // 386: tau.project.v1.Certificate.SyncEntry
+	nil,                               // 387: tau.project.v1.Certificate.VolumeEntry
+	nil,                               // 388: tau.project.v1.Certificate.WorkerEntry
+	nil,                               // 389: tau.project.v1.Certificate.WorkflowEntry
+	nil,                               // 390: tau.project.v1.Gateway.AgentEntry
+	nil,                               // 391: tau.project.v1.Gateway.BusEntry
+	nil,                               // 392: tau.project.v1.Gateway.ChannelEntry
+	nil,                               // 393: tau.project.v1.Gateway.DatabaseEntry
+	nil,                               // 394: tau.project.v1.Gateway.FunctionEntry
+	nil,                               // 395: tau.project.v1.Gateway.McpEntry
+	nil,                               // 396: tau.project.v1.Gateway.ModelEntry
+	nil,                               // 397: tau.project.v1.Gateway.SandboxEntry
+	nil,                               // 398: tau.project.v1.Gateway.SecretEntry
+	nil,                               // 399: tau.project.v1.Gateway.StorageEntry
+	nil,                               // 400: tau.project.v1.Gateway.StreamEntry
+	nil,                               // 401: tau.project.v1.Gateway.SyncEntry
+	nil,                               // 402: tau.project.v1.Gateway.VolumeEntry
+	nil,                               // 403: tau.project.v1.Gateway.WorkerEntry
+	nil,                               // 404: tau.project.v1.Gateway.WorkflowEntry
+	nil,                               // 405: tau.project.v1.Proxy.AgentEntry
+	nil,                               // 406: tau.project.v1.Proxy.BusEntry
+	nil,                               // 407: tau.project.v1.Proxy.CacheEntry
+	nil,                               // 408: tau.project.v1.Proxy.ChannelEntry
+	nil,                               // 409: tau.project.v1.Proxy.DatabaseEntry
+	nil,                               // 410: tau.project.v1.Proxy.FunctionEntry
+	nil,                               // 411: tau.project.v1.Proxy.McpEntry
+	nil,                               // 412: tau.project.v1.Proxy.ModelEntry
+	nil,                               // 413: tau.project.v1.Proxy.SandboxEntry
+	nil,                               // 414: tau.project.v1.Proxy.SecretEntry
+	nil,                               // 415: tau.project.v1.Proxy.StorageEntry
+	nil,                               // 416: tau.project.v1.Proxy.StreamEntry
+	nil,                               // 417: tau.project.v1.Proxy.SyncEntry
+	nil,                               // 418: tau.project.v1.Proxy.VolumeEntry
+	nil,                               // 419: tau.project.v1.Proxy.WorkerEntry
+	nil,                               // 420: tau.project.v1.Proxy.WorkflowEntry
+	nil,                               // 421: tau.project.v1.Smtp.AgentEntry
+	nil,                               // 422: tau.project.v1.Smtp.BusEntry
+	nil,                               // 423: tau.project.v1.Smtp.CacheEntry
+	nil,                               // 424: tau.project.v1.Smtp.ChannelEntry
+	nil,                               // 425: tau.project.v1.Smtp.DatabaseEntry
+	nil,                               // 426: tau.project.v1.Smtp.FunctionEntry
+	nil,                               // 427: tau.project.v1.Smtp.McpEntry
+	nil,                               // 428: tau.project.v1.Smtp.ModelEntry
+	nil,                               // 429: tau.project.v1.Smtp.SandboxEntry
+	nil,                               // 430: tau.project.v1.Smtp.SecretEntry
+	nil,                               // 431: tau.project.v1.Smtp.StorageEntry
+	nil,                               // 432: tau.project.v1.Smtp.StreamEntry
+	nil,                               // 433: tau.project.v1.Smtp.SyncEntry
+	nil,                               // 434: tau.project.v1.Smtp.VolumeEntry
+	nil,                               // 435: tau.project.v1.Smtp.WorkerEntry
+	nil,                               // 436: tau.project.v1.Smtp.WorkflowEntry
+	nil,                               // 437: tau.project.v1.Ssh.AgentEntry
+	nil,                               // 438: tau.project.v1.Ssh.BusEntry
+	nil,                               // 439: tau.project.v1.Ssh.CacheEntry
+	nil,                               // 440: tau.project.v1.Ssh.ChannelEntry
+	nil,                               // 441: tau.project.v1.Ssh.DatabaseEntry
+	nil,                               // 442: tau.project.v1.Ssh.FunctionEntry
+	nil,                               // 443: tau.project.v1.Ssh.McpEntry
+	nil,                               // 444: tau.project.v1.Ssh.ModelEntry
+	nil,                               // 445: tau.project.v1.Ssh.SandboxEntry
+	nil,                               // 446: tau.project.v1.Ssh.SecretEntry
+	nil,                               // 447: tau.project.v1.Ssh.StorageEntry
+	nil,                               // 448: tau.project.v1.Ssh.StreamEntry
+	nil,                               // 449: tau.project.v1.Ssh.SyncEntry
+	nil,                               // 450: tau.project.v1.Ssh.VolumeEntry
+	nil,                               // 451: tau.project.v1.Ssh.WorkerEntry
+	nil,                               // 452: tau.project.v1.Ssh.WorkflowEntry
+	nil,                               // 453: tau.project.v1.Replication.AgentEntry
+	nil,                               // 454: tau.project.v1.Replication.BusEntry
+	nil,                               // 455: tau.project.v1.Replication.CacheEntry
+	nil,                               // 456: tau.project.v1.Replication.ChannelEntry
+	nil,                               // 457: tau.project.v1.Replication.DatabaseEntry
+	nil,                               // 458: tau.project.v1.Replication.FunctionEntry
+	nil,                               // 459: tau.project.v1.Replication.McpEntry
+	nil,                               // 460: tau.project.v1.Replication.ModelEntry
+	nil,                               // 461: tau.project.v1.Replication.SandboxEntry
+	nil,                               // 462: tau.project.v1.Replication.SecretEntry
+	nil,                               // 463: tau.project.v1.Replication.StorageEntry
+	nil,                               // 464: tau.project.v1.Replication.StreamEntry
+	nil,                               // 465: tau.project.v1.Replication.SyncEntry
+	nil,                               // 466: tau.project.v1.Replication.VolumeEntry
+	nil,                               // 467: tau.project.v1.Replication.WorkerEntry
+	nil,                               // 468: tau.project.v1.Replication.WorkflowEntry
+	nil,                               // 469: tau.project.v1.Stream.AgentEntry
+	nil,                               // 470: tau.project.v1.Stream.BusEntry
+	nil,                               // 471: tau.project.v1.Stream.CacheEntry
+	nil,                               // 472: tau.project.v1.Stream.ChannelEntry
+	nil,                               // 473: tau.project.v1.Stream.DatabaseEntry
+	nil,                               // 474: tau.project.v1.Stream.FunctionEntry
+	nil,                               // 475: tau.project.v1.Stream.McpEntry
+	nil,                               // 476: tau.project.v1.Stream.ModelEntry
+	nil,                               // 477: tau.project.v1.Stream.SandboxEntry
+	nil,                               // 478: tau.project.v1.Stream.SecretEntry
+	nil,                               // 479: tau.project.v1.Stream.StorageEntry
+	nil,                               // 480: tau.project.v1.Stream.StreamEntry
+	nil,                               // 481: tau.project.v1.Stream.SyncEntry
+	nil,                               // 482: tau.project.v1.Stream.VolumeEntry
+	nil,                               // 483: tau.project.v1.Stream.WorkerEntry
+	nil,                               // 484: tau.project.v1.Stream.WorkflowEntry
+	nil,                               // 485: tau.project.v1.Bus.AgentEntry
+	nil,                               // 486: tau.project.v1.Bus.BusEntry
+	nil,                               // 487: tau.project.v1.Bus.CacheEntry
+	nil,                               // 488: tau.project.v1.Bus.ChannelEntry
+	nil,                               // 489: tau.project.v1.Bus.DatabaseEntry
+	nil,                               // 490: tau.project.v1.Bus.FunctionEntry
+	nil,                               // 491: tau.project.v1.Bus.McpEntry
+	nil,                               // 492: tau.project.v1.Bus.ModelEntry
+	nil,                               // 493: tau.project.v1.Bus.SandboxEntry
+	nil,                               // 494: tau.project.v1.Bus.SecretEntry
+	nil,                               // 495: tau.project.v1.Bus.StorageEntry
+	nil,                               // 496: tau.project.v1.Bus.StreamEntry
+	nil,                               // 497: tau.project.v1.Bus.SyncEntry
+	nil,                               // 498: tau.project.v1.Bus.VolumeEntry
+	nil,                               // 499: tau.project.v1.Bus.WorkerEntry
+	nil,                               // 500: tau.project.v1.Bus.WorkflowEntry
+	nil,                               // 501: tau.project.v1.Mcp.AgentEntry
+	nil,                               // 502: tau.project.v1.Mcp.BusEntry
+	nil,                               // 503: tau.project.v1.Mcp.CacheEntry
+	nil,                               // 504: tau.project.v1.Mcp.ChannelEntry
+	nil,                               // 505: tau.project.v1.Mcp.DatabaseEntry
+	nil,                               // 506: tau.project.v1.Mcp.FunctionEntry
+	nil,                               // 507: tau.project.v1.Mcp.McpEntry
+	nil,                               // 508: tau.project.v1.Mcp.ModelEntry
+	nil,                               // 509: tau.project.v1.Mcp.SandboxEntry
+	nil,                               // 510: tau.project.v1.Mcp.SecretEntry
+	nil,                               // 511: tau.project.v1.Mcp.StorageEntry
+	nil,                               // 512: tau.project.v1.Mcp.StreamEntry
+	nil,                               // 513: tau.project.v1.Mcp.SyncEntry
+	nil,                               // 514: tau.project.v1.Mcp.VolumeEntry
+	nil,                               // 515: tau.project.v1.Mcp.WorkerEntry
+	nil,                               // 516: tau.project.v1.Mcp.WorkflowEntry
+	nil,                               // 517: tau.project.v1.Channel.AgentEntry
+	nil,                               // 518: tau.project.v1.Channel.BusEntry
+	nil,                               // 519: tau.project.v1.Channel.CacheEntry
+	nil,                               // 520: tau.project.v1.Channel.ChannelEntry
+	nil,                               // 521: tau.project.v1.Channel.DatabaseEntry
+	nil,                               // 522: tau.project.v1.Channel.FunctionEntry
+	nil,                               // 523: tau.project.v1.Channel.McpEntry
+	nil,                               // 524: tau.project.v1.Channel.ModelEntry
+	nil,                               // 525: tau.project.v1.Channel.SandboxEntry
+	nil,                               // 526: tau.project.v1.Channel.SecretEntry
+	nil,                               // 527: tau.project.v1.Channel.StorageEntry
+	nil,                               // 528: tau.project.v1.Channel.StreamEntry
+	nil,                               // 529: tau.project.v1.Channel.SyncEntry
+	nil,                               // 530: tau.project.v1.Channel.VolumeEntry
+	nil,                               // 531: tau.project.v1.Channel.WorkerEntry
+	nil,                               // 532: tau.project.v1.Channel.WorkflowEntry
+	nil,                               // 533: tau.project.v1.Model.AgentEntry
+	nil,                               // 534: tau.project.v1.Model.BusEntry
+	nil,                               // 535: tau.project.v1.Model.CacheEntry
+	nil,                               // 536: tau.project.v1.Model.ChannelEntry
+	nil,                               // 537: tau.project.v1.Model.DatabaseEntry
+	nil,                               // 538: tau.project.v1.Model.FunctionEntry
+	nil,                               // 539: tau.project.v1.Model.McpEntry
+	nil,                               // 540: tau.project.v1.Model.ModelEntry
+	nil,                               // 541: tau.project.v1.Model.SandboxEntry
+	nil,                               // 542: tau.project.v1.Model.SecretEntry
+	nil,                               // 543: tau.project.v1.Model.StorageEntry
+	nil,                               // 544: tau.project.v1.Model.StreamEntry
+	nil,                               // 545: tau.project.v1.Model.SyncEntry
+	nil,                               // 546: tau.project.v1.Model.VolumeEntry
+	nil,                               // 547: tau.project.v1.Model.WorkerEntry
+	nil,                               // 548: tau.project.v1.Model.WorkflowEntry
+	nil,                               // 549: tau.project.v1.Agent.AgentEntry
+	nil,                               // 550: tau.project.v1.Agent.BusEntry
+	nil,                               // 551: tau.project.v1.Agent.CacheEntry
+	nil,                               // 552: tau.project.v1.Agent.ChannelEntry
+	nil,                               // 553: tau.project.v1.Agent.DatabaseEntry
+	nil,                               // 554: tau.project.v1.Agent.FunctionEntry
+	nil,                               // 555: tau.project.v1.Agent.McpEntry
+	nil,                               // 556: tau.project.v1.Agent.SandboxEntry
+	nil,                               // 557: tau.project.v1.Agent.SecretEntry
+	nil,                               // 558: tau.project.v1.Agent.StorageEntry
+	nil,                               // 559: tau.project.v1.Agent.StreamEntry
+	nil,                               // 560: tau.project.v1.Agent.SyncEntry
+	nil,                               // 561: tau.project.v1.Agent.VariablesEntry
+	nil,                               // 562: tau.project.v1.Agent.VolumeEntry
+	nil,                               // 563: tau.project.v1.Agent.WorkerEntry
+	nil,                               // 564: tau.project.v1.Agent.WorkflowEntry
+	nil,                               // 565: tau.project.v1.Agent.DatabaseHeldEntry
+	nil,                               // 566: tau.project.v1.Agent.FunctionHeldEntry
+	nil,                               // 567: tau.project.v1.Agent.PackageEntry
+	nil,                               // 568: tau.project.v1.Workflow.AgentEntry
+	nil,                               // 569: tau.project.v1.Workflow.BusEntry
+	nil,                               // 570: tau.project.v1.Workflow.CacheEntry
+	nil,                               // 571: tau.project.v1.Workflow.ChannelEntry
+	nil,                               // 572: tau.project.v1.Workflow.DatabaseEntry
+	nil,                               // 573: tau.project.v1.Workflow.EntryEntry
+	nil,                               // 574: tau.project.v1.Workflow.FunctionEntry
+	nil,                               // 575: tau.project.v1.Workflow.McpEntry
+	nil,                               // 576: tau.project.v1.Workflow.ModelEntry
+	nil,                               // 577: tau.project.v1.Workflow.SandboxEntry
+	nil,                               // 578: tau.project.v1.Workflow.SecretEntry
+	nil,                               // 579: tau.project.v1.Workflow.StorageEntry
+	nil,                               // 580: tau.project.v1.Workflow.StreamEntry
+	nil,                               // 581: tau.project.v1.Workflow.SyncEntry
+	nil,                               // 582: tau.project.v1.Workflow.VolumeEntry
+	nil,                               // 583: tau.project.v1.Workflow.WorkerEntry
+	nil,                               // 584: tau.project.v1.Workflow.WorkflowEntry
+	nil,                               // 585: tau.project.v1.Workflow.FunctionHeldEntry
+	nil,                               // 586: tau.project.v1.Workflow.PackageEntry
+	nil,                               // 587: tau.project.v1.Workflow.SyncHeldEntry
+	nil,                               // 588: tau.project.v1.Namespace.AgentEntry
+	nil,                               // 589: tau.project.v1.Namespace.BusEntry
+	nil,                               // 590: tau.project.v1.Namespace.CacheEntry
+	nil,                               // 591: tau.project.v1.Namespace.CertificateEntry
+	nil,                               // 592: tau.project.v1.Namespace.ChannelEntry
+	nil,                               // 593: tau.project.v1.Namespace.CronEntry
+	nil,                               // 594: tau.project.v1.Namespace.DatabaseEntry
+	nil,                               // 595: tau.project.v1.Namespace.FunctionEntry
+	nil,                               // 596: tau.project.v1.Namespace.GatewayEntry
+	nil,                               // 597: tau.project.v1.Namespace.McpEntry
+	nil,                               // 598: tau.project.v1.Namespace.ModelEntry
+	nil,                               // 599: tau.project.v1.Namespace.NamespaceEntry
+	nil,                               // 600: tau.project.v1.Namespace.PackageEntry
+	nil,                               // 601: tau.project.v1.Namespace.ProxyEntry
+	nil,                               // 602: tau.project.v1.Namespace.ReplicationEntry
+	nil,                               // 603: tau.project.v1.Namespace.SandboxEntry
+	nil,                               // 604: tau.project.v1.Namespace.SecretEntry
+	nil,                               // 605: tau.project.v1.Namespace.ServiceEntry
+	nil,                               // 606: tau.project.v1.Namespace.SmtpEntry
+	nil,                               // 607: tau.project.v1.Namespace.SshEntry
+	nil,                               // 608: tau.project.v1.Namespace.StorageEntry
+	nil,                               // 609: tau.project.v1.Namespace.StreamEntry
+	nil,                               // 610: tau.project.v1.Namespace.SyncEntry
+	nil,                               // 611: tau.project.v1.Namespace.VolumeEntry
+	nil,                               // 612: tau.project.v1.Namespace.WebsiteEntry
+	nil,                               // 613: tau.project.v1.Namespace.WorkerEntry
+	nil,                               // 614: tau.project.v1.Namespace.WorkflowEntry
+	nil,                               // 615: tau.project.v1.Namespace.ZoneEntry
 }
 var file_tau_project_v1_project_proto_depIdxs = []int32{
 	6,    // 0: tau.project.v1.Compiled.object:type_name -> tau.project.v1.Root
-	117,  // 1: tau.project.v1.Compiled.indexes:type_name -> tau.project.v1.Compiled.IndexesEntry
+	109,  // 1: tau.project.v1.Compiled.indexes:type_name -> tau.project.v1.Compiled.IndexesEntry
 	2,    // 2: tau.project.v1.Compiled.lowered:type_name -> tau.project.v1.Lowered
-	118,  // 3: tau.project.v1.Compiled.mounted:type_name -> tau.project.v1.Compiled.MountedEntry
-	119,  // 4: tau.project.v1.Lowered.resources:type_name -> tau.project.v1.Lowered.ResourcesEntry
+	110,  // 3: tau.project.v1.Compiled.mounted:type_name -> tau.project.v1.Compiled.MountedEntry
+	111,  // 4: tau.project.v1.Lowered.resources:type_name -> tau.project.v1.Lowered.ResourcesEntry
 	4,    // 5: tau.project.v1.Lowered.entries:type_name -> tau.project.v1.Granted
-	120,  // 6: tau.project.v1.Root.environments:type_name -> tau.project.v1.Root.EnvironmentsEntry
+	112,  // 6: tau.project.v1.Root.environments:type_name -> tau.project.v1.Root.EnvironmentsEntry
 	9,    // 7: tau.project.v1.Root.regions:type_name -> tau.project.v1.Regions
-	121,  // 8: tau.project.v1.Root.agent:type_name -> tau.project.v1.Root.AgentEntry
-	122,  // 9: tau.project.v1.Root.bus:type_name -> tau.project.v1.Root.BusEntry
-	123,  // 10: tau.project.v1.Root.cache:type_name -> tau.project.v1.Root.CacheEntry
-	124,  // 11: tau.project.v1.Root.certificate:type_name -> tau.project.v1.Root.CertificateEntry
-	125,  // 12: tau.project.v1.Root.channel:type_name -> tau.project.v1.Root.ChannelEntry
-	126,  // 13: tau.project.v1.Root.cron:type_name -> tau.project.v1.Root.CronEntry
-	127,  // 14: tau.project.v1.Root.database:type_name -> tau.project.v1.Root.DatabaseEntry
-	128,  // 15: tau.project.v1.Root.function:type_name -> tau.project.v1.Root.FunctionEntry
-	129,  // 16: tau.project.v1.Root.gateway:type_name -> tau.project.v1.Root.GatewayEntry
-	130,  // 17: tau.project.v1.Root.mcp:type_name -> tau.project.v1.Root.McpEntry
-	131,  // 18: tau.project.v1.Root.model:type_name -> tau.project.v1.Root.ModelEntry
-	132,  // 19: tau.project.v1.Root.namespace:type_name -> tau.project.v1.Root.NamespaceEntry
-	133,  // 20: tau.project.v1.Root.package:type_name -> tau.project.v1.Root.PackageEntry
-	134,  // 21: tau.project.v1.Root.proxy:type_name -> tau.project.v1.Root.ProxyEntry
-	135,  // 22: tau.project.v1.Root.replication:type_name -> tau.project.v1.Root.ReplicationEntry
-	136,  // 23: tau.project.v1.Root.sandbox:type_name -> tau.project.v1.Root.SandboxEntry
-	137,  // 24: tau.project.v1.Root.secret:type_name -> tau.project.v1.Root.SecretEntry
-	138,  // 25: tau.project.v1.Root.service:type_name -> tau.project.v1.Root.ServiceEntry
-	139,  // 26: tau.project.v1.Root.smtp:type_name -> tau.project.v1.Root.SmtpEntry
-	140,  // 27: tau.project.v1.Root.ssh:type_name -> tau.project.v1.Root.SshEntry
-	141,  // 28: tau.project.v1.Root.storage:type_name -> tau.project.v1.Root.StorageEntry
-	142,  // 29: tau.project.v1.Root.stream:type_name -> tau.project.v1.Root.StreamEntry
-	143,  // 30: tau.project.v1.Root.sync:type_name -> tau.project.v1.Root.SyncEntry
-	144,  // 31: tau.project.v1.Root.volume:type_name -> tau.project.v1.Root.VolumeEntry
-	145,  // 32: tau.project.v1.Root.website:type_name -> tau.project.v1.Root.WebsiteEntry
-	146,  // 33: tau.project.v1.Root.worker:type_name -> tau.project.v1.Root.WorkerEntry
-	147,  // 34: tau.project.v1.Root.workflow:type_name -> tau.project.v1.Root.WorkflowEntry
-	148,  // 35: tau.project.v1.Root.zone:type_name -> tau.project.v1.Root.ZoneEntry
-	149,  // 36: tau.project.v1.RootEnvironmentsEntry.shadows:type_name -> tau.project.v1.RootEnvironmentsEntry.ShadowsEntry
-	150,  // 37: tau.project.v1.Service.agent:type_name -> tau.project.v1.Service.AgentEntry
-	151,  // 38: tau.project.v1.Service.bus:type_name -> tau.project.v1.Service.BusEntry
-	152,  // 39: tau.project.v1.Service.cache:type_name -> tau.project.v1.Service.CacheEntry
-	153,  // 40: tau.project.v1.Service.channel:type_name -> tau.project.v1.Service.ChannelEntry
-	154,  // 41: tau.project.v1.Service.database:type_name -> tau.project.v1.Service.DatabaseEntry
+	113,  // 8: tau.project.v1.Root.agent:type_name -> tau.project.v1.Root.AgentEntry
+	114,  // 9: tau.project.v1.Root.bus:type_name -> tau.project.v1.Root.BusEntry
+	115,  // 10: tau.project.v1.Root.cache:type_name -> tau.project.v1.Root.CacheEntry
+	116,  // 11: tau.project.v1.Root.certificate:type_name -> tau.project.v1.Root.CertificateEntry
+	117,  // 12: tau.project.v1.Root.channel:type_name -> tau.project.v1.Root.ChannelEntry
+	118,  // 13: tau.project.v1.Root.cron:type_name -> tau.project.v1.Root.CronEntry
+	119,  // 14: tau.project.v1.Root.database:type_name -> tau.project.v1.Root.DatabaseEntry
+	120,  // 15: tau.project.v1.Root.function:type_name -> tau.project.v1.Root.FunctionEntry
+	121,  // 16: tau.project.v1.Root.gateway:type_name -> tau.project.v1.Root.GatewayEntry
+	122,  // 17: tau.project.v1.Root.mcp:type_name -> tau.project.v1.Root.McpEntry
+	123,  // 18: tau.project.v1.Root.model:type_name -> tau.project.v1.Root.ModelEntry
+	124,  // 19: tau.project.v1.Root.namespace:type_name -> tau.project.v1.Root.NamespaceEntry
+	125,  // 20: tau.project.v1.Root.package:type_name -> tau.project.v1.Root.PackageEntry
+	126,  // 21: tau.project.v1.Root.proxy:type_name -> tau.project.v1.Root.ProxyEntry
+	127,  // 22: tau.project.v1.Root.replication:type_name -> tau.project.v1.Root.ReplicationEntry
+	128,  // 23: tau.project.v1.Root.sandbox:type_name -> tau.project.v1.Root.SandboxEntry
+	129,  // 24: tau.project.v1.Root.secret:type_name -> tau.project.v1.Root.SecretEntry
+	130,  // 25: tau.project.v1.Root.service:type_name -> tau.project.v1.Root.ServiceEntry
+	131,  // 26: tau.project.v1.Root.smtp:type_name -> tau.project.v1.Root.SmtpEntry
+	132,  // 27: tau.project.v1.Root.ssh:type_name -> tau.project.v1.Root.SshEntry
+	133,  // 28: tau.project.v1.Root.storage:type_name -> tau.project.v1.Root.StorageEntry
+	134,  // 29: tau.project.v1.Root.stream:type_name -> tau.project.v1.Root.StreamEntry
+	135,  // 30: tau.project.v1.Root.sync:type_name -> tau.project.v1.Root.SyncEntry
+	136,  // 31: tau.project.v1.Root.volume:type_name -> tau.project.v1.Root.VolumeEntry
+	137,  // 32: tau.project.v1.Root.website:type_name -> tau.project.v1.Root.WebsiteEntry
+	138,  // 33: tau.project.v1.Root.worker:type_name -> tau.project.v1.Root.WorkerEntry
+	139,  // 34: tau.project.v1.Root.workflow:type_name -> tau.project.v1.Root.WorkflowEntry
+	140,  // 35: tau.project.v1.Root.zone:type_name -> tau.project.v1.Root.ZoneEntry
+	141,  // 36: tau.project.v1.RootEnvironmentsEntry.shadows:type_name -> tau.project.v1.RootEnvironmentsEntry.ShadowsEntry
+	142,  // 37: tau.project.v1.Service.agent:type_name -> tau.project.v1.Service.AgentEntry
+	143,  // 38: tau.project.v1.Service.bus:type_name -> tau.project.v1.Service.BusEntry
+	144,  // 39: tau.project.v1.Service.cache:type_name -> tau.project.v1.Service.CacheEntry
+	145,  // 40: tau.project.v1.Service.channel:type_name -> tau.project.v1.Service.ChannelEntry
+	146,  // 41: tau.project.v1.Service.database:type_name -> tau.project.v1.Service.DatabaseEntry
 	17,   // 42: tau.project.v1.Service.execution:type_name -> tau.project.v1.ServiceExecution
-	155,  // 43: tau.project.v1.Service.function:type_name -> tau.project.v1.Service.FunctionEntry
+	147,  // 43: tau.project.v1.Service.function:type_name -> tau.project.v1.Service.FunctionEntry
 	19,   // 44: tau.project.v1.Service.limits:type_name -> tau.project.v1.ServiceLimits
 	20,   // 45: tau.project.v1.Service.liveness:type_name -> tau.project.v1.ServiceLiveness
-	156,  // 46: tau.project.v1.Service.mcp:type_name -> tau.project.v1.Service.McpEntry
-	157,  // 47: tau.project.v1.Service.model:type_name -> tau.project.v1.Service.ModelEntry
-	23,   // 48: tau.project.v1.Service.package:type_name -> tau.project.v1.PackageBlock
-	158,  // 49: tau.project.v1.Service.ports:type_name -> tau.project.v1.Service.PortsEntry
-	25,   // 50: tau.project.v1.Service.readiness:type_name -> tau.project.v1.ServiceReadiness
-	159,  // 51: tau.project.v1.Service.sandbox:type_name -> tau.project.v1.Service.SandboxEntry
-	27,   // 52: tau.project.v1.Service.scale:type_name -> tau.project.v1.ServiceScale
-	160,  // 53: tau.project.v1.Service.secret:type_name -> tau.project.v1.Service.SecretEntry
-	161,  // 54: tau.project.v1.Service.storage:type_name -> tau.project.v1.Service.StorageEntry
-	162,  // 55: tau.project.v1.Service.stream:type_name -> tau.project.v1.Service.StreamEntry
-	163,  // 56: tau.project.v1.Service.sync:type_name -> tau.project.v1.Service.SyncEntry
-	164,  // 57: tau.project.v1.Service.variables:type_name -> tau.project.v1.Service.VariablesEntry
-	165,  // 58: tau.project.v1.Service.volume:type_name -> tau.project.v1.Service.VolumeEntry
-	166,  // 59: tau.project.v1.Service.worker:type_name -> tau.project.v1.Service.WorkerEntry
-	167,  // 60: tau.project.v1.Service.workflow:type_name -> tau.project.v1.Service.WorkflowEntry
-	13,   // 61: tau.project.v1.BusEntry.deliver:type_name -> tau.project.v1.Deliver
-	13,   // 62: tau.project.v1.StreamEntry.deliver:type_name -> tau.project.v1.Deliver
-	13,   // 63: tau.project.v1.SyncEntry.deliver:type_name -> tau.project.v1.Deliver
-	168,  // 64: tau.project.v1.Function.agent:type_name -> tau.project.v1.Function.AgentEntry
-	37,   // 65: tau.project.v1.Function.authorizer:type_name -> tau.project.v1.Authorizer
-	169,  // 66: tau.project.v1.Function.bus:type_name -> tau.project.v1.Function.BusEntry
-	170,  // 67: tau.project.v1.Function.cache:type_name -> tau.project.v1.Function.CacheEntry
-	171,  // 68: tau.project.v1.Function.channel:type_name -> tau.project.v1.Function.ChannelEntry
-	172,  // 69: tau.project.v1.Function.database:type_name -> tau.project.v1.Function.DatabaseEntry
-	38,   // 70: tau.project.v1.Function.execution:type_name -> tau.project.v1.FunctionExecution
-	173,  // 71: tau.project.v1.Function.function:type_name -> tau.project.v1.Function.FunctionEntry
-	174,  // 72: tau.project.v1.Function.mcp:type_name -> tau.project.v1.Function.McpEntry
-	175,  // 73: tau.project.v1.Function.model:type_name -> tau.project.v1.Function.ModelEntry
-	23,   // 74: tau.project.v1.Function.package:type_name -> tau.project.v1.PackageBlock
-	176,  // 75: tau.project.v1.Function.sandbox:type_name -> tau.project.v1.Function.SandboxEntry
-	177,  // 76: tau.project.v1.Function.secret:type_name -> tau.project.v1.Function.SecretEntry
-	178,  // 77: tau.project.v1.Function.storage:type_name -> tau.project.v1.Function.StorageEntry
-	179,  // 78: tau.project.v1.Function.stream:type_name -> tau.project.v1.Function.StreamEntry
-	180,  // 79: tau.project.v1.Function.sync:type_name -> tau.project.v1.Function.SyncEntry
-	181,  // 80: tau.project.v1.Function.variables:type_name -> tau.project.v1.Function.VariablesEntry
-	182,  // 81: tau.project.v1.Function.volume:type_name -> tau.project.v1.Function.VolumeEntry
-	183,  // 82: tau.project.v1.Function.worker:type_name -> tau.project.v1.Function.WorkerEntry
-	184,  // 83: tau.project.v1.Function.workflow:type_name -> tau.project.v1.Function.WorkflowEntry
-	185,  // 84: tau.project.v1.Worker.agent:type_name -> tau.project.v1.Worker.AgentEntry
-	37,   // 85: tau.project.v1.Worker.authorizer:type_name -> tau.project.v1.Authorizer
-	186,  // 86: tau.project.v1.Worker.bus:type_name -> tau.project.v1.Worker.BusEntry
-	187,  // 87: tau.project.v1.Worker.cache:type_name -> tau.project.v1.Worker.CacheEntry
-	188,  // 88: tau.project.v1.Worker.channel:type_name -> tau.project.v1.Worker.ChannelEntry
-	189,  // 89: tau.project.v1.Worker.database:type_name -> tau.project.v1.Worker.DatabaseEntry
-	40,   // 90: tau.project.v1.Worker.execution:type_name -> tau.project.v1.WorkerExecution
-	190,  // 91: tau.project.v1.Worker.function:type_name -> tau.project.v1.Worker.FunctionEntry
-	191,  // 92: tau.project.v1.Worker.mcp:type_name -> tau.project.v1.Worker.McpEntry
-	192,  // 93: tau.project.v1.Worker.model:type_name -> tau.project.v1.Worker.ModelEntry
-	23,   // 94: tau.project.v1.Worker.package:type_name -> tau.project.v1.PackageBlock
-	193,  // 95: tau.project.v1.Worker.sandbox:type_name -> tau.project.v1.Worker.SandboxEntry
-	194,  // 96: tau.project.v1.Worker.secret:type_name -> tau.project.v1.Worker.SecretEntry
-	195,  // 97: tau.project.v1.Worker.storage:type_name -> tau.project.v1.Worker.StorageEntry
-	196,  // 98: tau.project.v1.Worker.stream:type_name -> tau.project.v1.Worker.StreamEntry
-	197,  // 99: tau.project.v1.Worker.sync:type_name -> tau.project.v1.Worker.SyncEntry
-	198,  // 100: tau.project.v1.Worker.variables:type_name -> tau.project.v1.Worker.VariablesEntry
-	199,  // 101: tau.project.v1.Worker.volume:type_name -> tau.project.v1.Worker.VolumeEntry
-	200,  // 102: tau.project.v1.Worker.worker:type_name -> tau.project.v1.Worker.WorkerEntry
-	201,  // 103: tau.project.v1.Worker.workflow:type_name -> tau.project.v1.Worker.WorkflowEntry
-	202,  // 104: tau.project.v1.Sandbox.agent:type_name -> tau.project.v1.Sandbox.AgentEntry
-	37,   // 105: tau.project.v1.Sandbox.authorizer:type_name -> tau.project.v1.Authorizer
-	203,  // 106: tau.project.v1.Sandbox.bus:type_name -> tau.project.v1.Sandbox.BusEntry
-	204,  // 107: tau.project.v1.Sandbox.cache:type_name -> tau.project.v1.Sandbox.CacheEntry
-	205,  // 108: tau.project.v1.Sandbox.channel:type_name -> tau.project.v1.Sandbox.ChannelEntry
-	206,  // 109: tau.project.v1.Sandbox.database:type_name -> tau.project.v1.Sandbox.DatabaseEntry
-	42,   // 110: tau.project.v1.Sandbox.execution:type_name -> tau.project.v1.SandboxExecution
-	207,  // 111: tau.project.v1.Sandbox.function:type_name -> tau.project.v1.Sandbox.FunctionEntry
-	43,   // 112: tau.project.v1.Sandbox.lifetime:type_name -> tau.project.v1.SandboxLifetime
-	208,  // 113: tau.project.v1.Sandbox.mcp:type_name -> tau.project.v1.Sandbox.McpEntry
-	209,  // 114: tau.project.v1.Sandbox.model:type_name -> tau.project.v1.Sandbox.ModelEntry
-	23,   // 115: tau.project.v1.Sandbox.package:type_name -> tau.project.v1.PackageBlock
-	210,  // 116: tau.project.v1.Sandbox.sandbox:type_name -> tau.project.v1.Sandbox.SandboxEntry
-	211,  // 117: tau.project.v1.Sandbox.secret:type_name -> tau.project.v1.Sandbox.SecretEntry
-	212,  // 118: tau.project.v1.Sandbox.storage:type_name -> tau.project.v1.Sandbox.StorageEntry
-	213,  // 119: tau.project.v1.Sandbox.stream:type_name -> tau.project.v1.Sandbox.StreamEntry
-	214,  // 120: tau.project.v1.Sandbox.sync:type_name -> tau.project.v1.Sandbox.SyncEntry
-	215,  // 121: tau.project.v1.Sandbox.variables:type_name -> tau.project.v1.Sandbox.VariablesEntry
-	216,  // 122: tau.project.v1.Sandbox.volume:type_name -> tau.project.v1.Sandbox.VolumeEntry
-	217,  // 123: tau.project.v1.Sandbox.worker:type_name -> tau.project.v1.Sandbox.WorkerEntry
-	218,  // 124: tau.project.v1.Sandbox.workflow:type_name -> tau.project.v1.Sandbox.WorkflowEntry
-	219,  // 125: tau.project.v1.Cron.agent:type_name -> tau.project.v1.Cron.AgentEntry
-	220,  // 126: tau.project.v1.Cron.bus:type_name -> tau.project.v1.Cron.BusEntry
-	221,  // 127: tau.project.v1.Cron.cache:type_name -> tau.project.v1.Cron.CacheEntry
-	222,  // 128: tau.project.v1.Cron.channel:type_name -> tau.project.v1.Cron.ChannelEntry
-	223,  // 129: tau.project.v1.Cron.database:type_name -> tau.project.v1.Cron.DatabaseEntry
-	224,  // 130: tau.project.v1.Cron.function:type_name -> tau.project.v1.Cron.FunctionEntry
-	225,  // 131: tau.project.v1.Cron.mcp:type_name -> tau.project.v1.Cron.McpEntry
-	226,  // 132: tau.project.v1.Cron.model:type_name -> tau.project.v1.Cron.ModelEntry
-	227,  // 133: tau.project.v1.Cron.sandbox:type_name -> tau.project.v1.Cron.SandboxEntry
-	228,  // 134: tau.project.v1.Cron.secret:type_name -> tau.project.v1.Cron.SecretEntry
-	229,  // 135: tau.project.v1.Cron.storage:type_name -> tau.project.v1.Cron.StorageEntry
-	230,  // 136: tau.project.v1.Cron.stream:type_name -> tau.project.v1.Cron.StreamEntry
-	231,  // 137: tau.project.v1.Cron.sync:type_name -> tau.project.v1.Cron.SyncEntry
-	232,  // 138: tau.project.v1.Cron.volume:type_name -> tau.project.v1.Cron.VolumeEntry
-	233,  // 139: tau.project.v1.Cron.worker:type_name -> tau.project.v1.Cron.WorkerEntry
-	234,  // 140: tau.project.v1.Cron.workflow:type_name -> tau.project.v1.Cron.WorkflowEntry
-	235,  // 141: tau.project.v1.Package.agent:type_name -> tau.project.v1.Package.AgentEntry
-	46,   // 142: tau.project.v1.Package.build:type_name -> tau.project.v1.PackageBuild
-	236,  // 143: tau.project.v1.Package.bus:type_name -> tau.project.v1.Package.BusEntry
-	237,  // 144: tau.project.v1.Package.cache:type_name -> tau.project.v1.Package.CacheEntry
-	238,  // 145: tau.project.v1.Package.channel:type_name -> tau.project.v1.Package.ChannelEntry
-	239,  // 146: tau.project.v1.Package.database:type_name -> tau.project.v1.Package.DatabaseEntry
-	240,  // 147: tau.project.v1.Package.function:type_name -> tau.project.v1.Package.FunctionEntry
-	241,  // 148: tau.project.v1.Package.mcp:type_name -> tau.project.v1.Package.McpEntry
-	242,  // 149: tau.project.v1.Package.model:type_name -> tau.project.v1.Package.ModelEntry
-	243,  // 150: tau.project.v1.Package.sandbox:type_name -> tau.project.v1.Package.SandboxEntry
-	244,  // 151: tau.project.v1.Package.secret:type_name -> tau.project.v1.Package.SecretEntry
-	49,   // 152: tau.project.v1.Package.source:type_name -> tau.project.v1.PackageSource
-	245,  // 153: tau.project.v1.Package.storage:type_name -> tau.project.v1.Package.StorageEntry
-	246,  // 154: tau.project.v1.Package.stream:type_name -> tau.project.v1.Package.StreamEntry
-	247,  // 155: tau.project.v1.Package.sync:type_name -> tau.project.v1.Package.SyncEntry
-	248,  // 156: tau.project.v1.Package.variables:type_name -> tau.project.v1.Package.VariablesEntry
-	249,  // 157: tau.project.v1.Package.volume:type_name -> tau.project.v1.Package.VolumeEntry
-	50,   // 158: tau.project.v1.Package.warp:type_name -> tau.project.v1.PackageWarp
-	250,  // 159: tau.project.v1.Package.worker:type_name -> tau.project.v1.Package.WorkerEntry
-	251,  // 160: tau.project.v1.Package.workflow:type_name -> tau.project.v1.Package.WorkflowEntry
-	252,  // 161: tau.project.v1.PackageBuild.inputs:type_name -> tau.project.v1.PackageBuild.InputsEntry
-	48,   // 162: tau.project.v1.PackageBuild.steps:type_name -> tau.project.v1.PackageBuildStepsEntry
-	253,  // 163: tau.project.v1.Website.agent:type_name -> tau.project.v1.Website.AgentEntry
-	254,  // 164: tau.project.v1.Website.bus:type_name -> tau.project.v1.Website.BusEntry
-	255,  // 165: tau.project.v1.Website.cache:type_name -> tau.project.v1.Website.CacheEntry
-	256,  // 166: tau.project.v1.Website.channel:type_name -> tau.project.v1.Website.ChannelEntry
-	257,  // 167: tau.project.v1.Website.database:type_name -> tau.project.v1.Website.DatabaseEntry
-	258,  // 168: tau.project.v1.Website.function:type_name -> tau.project.v1.Website.FunctionEntry
-	259,  // 169: tau.project.v1.Website.mcp:type_name -> tau.project.v1.Website.McpEntry
-	260,  // 170: tau.project.v1.Website.model:type_name -> tau.project.v1.Website.ModelEntry
-	23,   // 171: tau.project.v1.Website.package:type_name -> tau.project.v1.PackageBlock
-	261,  // 172: tau.project.v1.Website.sandbox:type_name -> tau.project.v1.Website.SandboxEntry
-	262,  // 173: tau.project.v1.Website.secret:type_name -> tau.project.v1.Website.SecretEntry
-	52,   // 174: tau.project.v1.Website.serve:type_name -> tau.project.v1.WebsiteServe
-	263,  // 175: tau.project.v1.Website.storage:type_name -> tau.project.v1.Website.StorageEntry
-	264,  // 176: tau.project.v1.Website.stream:type_name -> tau.project.v1.Website.StreamEntry
-	265,  // 177: tau.project.v1.Website.sync:type_name -> tau.project.v1.Website.SyncEntry
-	266,  // 178: tau.project.v1.Website.volume:type_name -> tau.project.v1.Website.VolumeEntry
-	267,  // 179: tau.project.v1.Website.worker:type_name -> tau.project.v1.Website.WorkerEntry
-	268,  // 180: tau.project.v1.Website.workflow:type_name -> tau.project.v1.Website.WorkflowEntry
-	269,  // 181: tau.project.v1.Website.gateway:type_name -> tau.project.v1.Website.GatewayEntry
-	270,  // 182: tau.project.v1.Cache.agent:type_name -> tau.project.v1.Cache.AgentEntry
-	37,   // 183: tau.project.v1.Cache.authorizer:type_name -> tau.project.v1.Authorizer
-	271,  // 184: tau.project.v1.Cache.bus:type_name -> tau.project.v1.Cache.BusEntry
-	272,  // 185: tau.project.v1.Cache.cache:type_name -> tau.project.v1.Cache.CacheEntry
-	273,  // 186: tau.project.v1.Cache.channel:type_name -> tau.project.v1.Cache.ChannelEntry
-	274,  // 187: tau.project.v1.Cache.database:type_name -> tau.project.v1.Cache.DatabaseEntry
-	54,   // 188: tau.project.v1.Cache.encryption:type_name -> tau.project.v1.CacheEncryption
-	275,  // 189: tau.project.v1.Cache.function:type_name -> tau.project.v1.Cache.FunctionEntry
-	55,   // 190: tau.project.v1.Cache.instances:type_name -> tau.project.v1.Instances
-	276,  // 191: tau.project.v1.Cache.mcp:type_name -> tau.project.v1.Cache.McpEntry
-	277,  // 192: tau.project.v1.Cache.model:type_name -> tau.project.v1.Cache.ModelEntry
-	278,  // 193: tau.project.v1.Cache.sandbox:type_name -> tau.project.v1.Cache.SandboxEntry
-	279,  // 194: tau.project.v1.Cache.secret:type_name -> tau.project.v1.Cache.SecretEntry
-	280,  // 195: tau.project.v1.Cache.storage:type_name -> tau.project.v1.Cache.StorageEntry
-	281,  // 196: tau.project.v1.Cache.stream:type_name -> tau.project.v1.Cache.StreamEntry
-	282,  // 197: tau.project.v1.Cache.sync:type_name -> tau.project.v1.Cache.SyncEntry
-	283,  // 198: tau.project.v1.Cache.volume:type_name -> tau.project.v1.Cache.VolumeEntry
-	284,  // 199: tau.project.v1.Cache.worker:type_name -> tau.project.v1.Cache.WorkerEntry
-	285,  // 200: tau.project.v1.Cache.workflow:type_name -> tau.project.v1.Cache.WorkflowEntry
-	286,  // 201: tau.project.v1.Database.agent:type_name -> tau.project.v1.Database.AgentEntry
-	37,   // 202: tau.project.v1.Database.authorizer:type_name -> tau.project.v1.Authorizer
-	287,  // 203: tau.project.v1.Database.bus:type_name -> tau.project.v1.Database.BusEntry
-	288,  // 204: tau.project.v1.Database.cache:type_name -> tau.project.v1.Database.CacheEntry
-	289,  // 205: tau.project.v1.Database.channel:type_name -> tau.project.v1.Database.ChannelEntry
-	290,  // 206: tau.project.v1.Database.database:type_name -> tau.project.v1.Database.DatabaseEntry
-	57,   // 207: tau.project.v1.Database.document:type_name -> tau.project.v1.DatabaseDocument
-	291,  // 208: tau.project.v1.Database.function:type_name -> tau.project.v1.Database.FunctionEntry
-	55,   // 209: tau.project.v1.Database.instances:type_name -> tau.project.v1.Instances
-	58,   // 210: tau.project.v1.Database.kv:type_name -> tau.project.v1.DatabaseKv
-	292,  // 211: tau.project.v1.Database.mcp:type_name -> tau.project.v1.Database.McpEntry
-	293,  // 212: tau.project.v1.Database.model:type_name -> tau.project.v1.Database.ModelEntry
-	294,  // 213: tau.project.v1.Database.sandbox:type_name -> tau.project.v1.Database.SandboxEntry
-	295,  // 214: tau.project.v1.Database.secret:type_name -> tau.project.v1.Database.SecretEntry
-	59,   // 215: tau.project.v1.Database.sql:type_name -> tau.project.v1.DatabaseSql
-	296,  // 216: tau.project.v1.Database.storage:type_name -> tau.project.v1.Database.StorageEntry
-	297,  // 217: tau.project.v1.Database.stream:type_name -> tau.project.v1.Database.StreamEntry
-	298,  // 218: tau.project.v1.Database.sync:type_name -> tau.project.v1.Database.SyncEntry
-	60,   // 219: tau.project.v1.Database.vector:type_name -> tau.project.v1.DatabaseVector
-	299,  // 220: tau.project.v1.Database.volume:type_name -> tau.project.v1.Database.VolumeEntry
-	300,  // 221: tau.project.v1.Database.worker:type_name -> tau.project.v1.Database.WorkerEntry
-	301,  // 222: tau.project.v1.Database.workflow:type_name -> tau.project.v1.Database.WorkflowEntry
-	302,  // 223: tau.project.v1.Storage.agent:type_name -> tau.project.v1.Storage.AgentEntry
-	37,   // 224: tau.project.v1.Storage.authorizer:type_name -> tau.project.v1.Authorizer
-	303,  // 225: tau.project.v1.Storage.bus:type_name -> tau.project.v1.Storage.BusEntry
-	304,  // 226: tau.project.v1.Storage.cache:type_name -> tau.project.v1.Storage.CacheEntry
-	305,  // 227: tau.project.v1.Storage.channel:type_name -> tau.project.v1.Storage.ChannelEntry
-	306,  // 228: tau.project.v1.Storage.database:type_name -> tau.project.v1.Storage.DatabaseEntry
-	307,  // 229: tau.project.v1.Storage.function:type_name -> tau.project.v1.Storage.FunctionEntry
-	55,   // 230: tau.project.v1.Storage.instances:type_name -> tau.project.v1.Instances
-	62,   // 231: tau.project.v1.Storage.lifecycle:type_name -> tau.project.v1.StorageLifecycle
-	308,  // 232: tau.project.v1.Storage.mcp:type_name -> tau.project.v1.Storage.McpEntry
-	309,  // 233: tau.project.v1.Storage.model:type_name -> tau.project.v1.Storage.ModelEntry
-	63,   // 234: tau.project.v1.Storage.object:type_name -> tau.project.v1.StorageObject
-	310,  // 235: tau.project.v1.Storage.sandbox:type_name -> tau.project.v1.Storage.SandboxEntry
-	311,  // 236: tau.project.v1.Storage.secret:type_name -> tau.project.v1.Storage.SecretEntry
-	312,  // 237: tau.project.v1.Storage.storage:type_name -> tau.project.v1.Storage.StorageEntry
-	313,  // 238: tau.project.v1.Storage.stream:type_name -> tau.project.v1.Storage.StreamEntry
-	64,   // 239: tau.project.v1.Storage.streaming:type_name -> tau.project.v1.StorageStreaming
-	314,  // 240: tau.project.v1.Storage.sync:type_name -> tau.project.v1.Storage.SyncEntry
-	315,  // 241: tau.project.v1.Storage.volume:type_name -> tau.project.v1.Storage.VolumeEntry
-	316,  // 242: tau.project.v1.Storage.worker:type_name -> tau.project.v1.Storage.WorkerEntry
-	317,  // 243: tau.project.v1.Storage.workflow:type_name -> tau.project.v1.Storage.WorkflowEntry
-	318,  // 244: tau.project.v1.Volume.agent:type_name -> tau.project.v1.Volume.AgentEntry
-	37,   // 245: tau.project.v1.Volume.authorizer:type_name -> tau.project.v1.Authorizer
-	319,  // 246: tau.project.v1.Volume.bus:type_name -> tau.project.v1.Volume.BusEntry
-	320,  // 247: tau.project.v1.Volume.cache:type_name -> tau.project.v1.Volume.CacheEntry
-	321,  // 248: tau.project.v1.Volume.channel:type_name -> tau.project.v1.Volume.ChannelEntry
-	66,   // 249: tau.project.v1.Volume.checkpoint:type_name -> tau.project.v1.VolumeCheckpoint
-	322,  // 250: tau.project.v1.Volume.database:type_name -> tau.project.v1.Volume.DatabaseEntry
-	323,  // 251: tau.project.v1.Volume.function:type_name -> tau.project.v1.Volume.FunctionEntry
-	324,  // 252: tau.project.v1.Volume.mcp:type_name -> tau.project.v1.Volume.McpEntry
-	325,  // 253: tau.project.v1.Volume.model:type_name -> tau.project.v1.Volume.ModelEntry
-	326,  // 254: tau.project.v1.Volume.sandbox:type_name -> tau.project.v1.Volume.SandboxEntry
-	327,  // 255: tau.project.v1.Volume.secret:type_name -> tau.project.v1.Volume.SecretEntry
-	328,  // 256: tau.project.v1.Volume.storage:type_name -> tau.project.v1.Volume.StorageEntry
-	329,  // 257: tau.project.v1.Volume.stream:type_name -> tau.project.v1.Volume.StreamEntry
-	330,  // 258: tau.project.v1.Volume.sync:type_name -> tau.project.v1.Volume.SyncEntry
-	331,  // 259: tau.project.v1.Volume.volume:type_name -> tau.project.v1.Volume.VolumeEntry
-	332,  // 260: tau.project.v1.Volume.worker:type_name -> tau.project.v1.Volume.WorkerEntry
-	333,  // 261: tau.project.v1.Volume.workflow:type_name -> tau.project.v1.Volume.WorkflowEntry
-	334,  // 262: tau.project.v1.Secret.agent:type_name -> tau.project.v1.Secret.AgentEntry
-	37,   // 263: tau.project.v1.Secret.authorizer:type_name -> tau.project.v1.Authorizer
-	335,  // 264: tau.project.v1.Secret.bus:type_name -> tau.project.v1.Secret.BusEntry
-	336,  // 265: tau.project.v1.Secret.cache:type_name -> tau.project.v1.Secret.CacheEntry
-	337,  // 266: tau.project.v1.Secret.channel:type_name -> tau.project.v1.Secret.ChannelEntry
-	338,  // 267: tau.project.v1.Secret.database:type_name -> tau.project.v1.Secret.DatabaseEntry
-	339,  // 268: tau.project.v1.Secret.function:type_name -> tau.project.v1.Secret.FunctionEntry
-	340,  // 269: tau.project.v1.Secret.mcp:type_name -> tau.project.v1.Secret.McpEntry
-	341,  // 270: tau.project.v1.Secret.model:type_name -> tau.project.v1.Secret.ModelEntry
-	342,  // 271: tau.project.v1.Secret.sandbox:type_name -> tau.project.v1.Secret.SandboxEntry
-	343,  // 272: tau.project.v1.Secret.secret:type_name -> tau.project.v1.Secret.SecretEntry
-	344,  // 273: tau.project.v1.Secret.storage:type_name -> tau.project.v1.Secret.StorageEntry
-	345,  // 274: tau.project.v1.Secret.stream:type_name -> tau.project.v1.Secret.StreamEntry
-	346,  // 275: tau.project.v1.Secret.sync:type_name -> tau.project.v1.Secret.SyncEntry
-	347,  // 276: tau.project.v1.Secret.volume:type_name -> tau.project.v1.Secret.VolumeEntry
-	348,  // 277: tau.project.v1.Secret.worker:type_name -> tau.project.v1.Secret.WorkerEntry
-	349,  // 278: tau.project.v1.Secret.workflow:type_name -> tau.project.v1.Secret.WorkflowEntry
-	350,  // 279: tau.project.v1.Sync.agent:type_name -> tau.project.v1.Sync.AgentEntry
-	37,   // 280: tau.project.v1.Sync.authorizer:type_name -> tau.project.v1.Authorizer
-	351,  // 281: tau.project.v1.Sync.bus:type_name -> tau.project.v1.Sync.BusEntry
-	352,  // 282: tau.project.v1.Sync.cache:type_name -> tau.project.v1.Sync.CacheEntry
-	353,  // 283: tau.project.v1.Sync.channel:type_name -> tau.project.v1.Sync.ChannelEntry
-	354,  // 284: tau.project.v1.Sync.database:type_name -> tau.project.v1.Sync.DatabaseEntry
-	355,  // 285: tau.project.v1.Sync.function:type_name -> tau.project.v1.Sync.FunctionEntry
-	69,   // 286: tau.project.v1.Sync.log:type_name -> tau.project.v1.SyncLog
-	356,  // 287: tau.project.v1.Sync.mcp:type_name -> tau.project.v1.Sync.McpEntry
-	357,  // 288: tau.project.v1.Sync.model:type_name -> tau.project.v1.Sync.ModelEntry
-	70,   // 289: tau.project.v1.Sync.queue:type_name -> tau.project.v1.SyncQueue
-	358,  // 290: tau.project.v1.Sync.sandbox:type_name -> tau.project.v1.Sync.SandboxEntry
-	359,  // 291: tau.project.v1.Sync.secret:type_name -> tau.project.v1.Sync.SecretEntry
-	360,  // 292: tau.project.v1.Sync.storage:type_name -> tau.project.v1.Sync.StorageEntry
-	361,  // 293: tau.project.v1.Sync.stream:type_name -> tau.project.v1.Sync.StreamEntry
-	362,  // 294: tau.project.v1.Sync.sync:type_name -> tau.project.v1.Sync.SyncEntry
-	363,  // 295: tau.project.v1.Sync.volume:type_name -> tau.project.v1.Sync.VolumeEntry
-	364,  // 296: tau.project.v1.Sync.worker:type_name -> tau.project.v1.Sync.WorkerEntry
-	365,  // 297: tau.project.v1.Sync.workflow:type_name -> tau.project.v1.Sync.WorkflowEntry
-	366,  // 298: tau.project.v1.Zone.agent:type_name -> tau.project.v1.Zone.AgentEntry
-	367,  // 299: tau.project.v1.Zone.bus:type_name -> tau.project.v1.Zone.BusEntry
-	368,  // 300: tau.project.v1.Zone.cache:type_name -> tau.project.v1.Zone.CacheEntry
-	369,  // 301: tau.project.v1.Zone.channel:type_name -> tau.project.v1.Zone.ChannelEntry
-	370,  // 302: tau.project.v1.Zone.database:type_name -> tau.project.v1.Zone.DatabaseEntry
-	371,  // 303: tau.project.v1.Zone.function:type_name -> tau.project.v1.Zone.FunctionEntry
-	72,   // 304: tau.project.v1.Zone.inject:type_name -> tau.project.v1.ZoneInjectEntry
-	372,  // 305: tau.project.v1.Zone.mcp:type_name -> tau.project.v1.Zone.McpEntry
-	373,  // 306: tau.project.v1.Zone.model:type_name -> tau.project.v1.Zone.ModelEntry
-	74,   // 307: tau.project.v1.Zone.resolver:type_name -> tau.project.v1.ZoneResolver
-	374,  // 308: tau.project.v1.Zone.sandbox:type_name -> tau.project.v1.Zone.SandboxEntry
-	375,  // 309: tau.project.v1.Zone.secret:type_name -> tau.project.v1.Zone.SecretEntry
-	376,  // 310: tau.project.v1.Zone.storage:type_name -> tau.project.v1.Zone.StorageEntry
-	377,  // 311: tau.project.v1.Zone.stream:type_name -> tau.project.v1.Zone.StreamEntry
-	378,  // 312: tau.project.v1.Zone.sync:type_name -> tau.project.v1.Zone.SyncEntry
-	75,   // 313: tau.project.v1.Zone.updater:type_name -> tau.project.v1.ZoneUpdater
-	379,  // 314: tau.project.v1.Zone.volume:type_name -> tau.project.v1.Zone.VolumeEntry
-	380,  // 315: tau.project.v1.Zone.worker:type_name -> tau.project.v1.Zone.WorkerEntry
-	381,  // 316: tau.project.v1.Zone.workflow:type_name -> tau.project.v1.Zone.WorkflowEntry
-	73,   // 317: tau.project.v1.ZoneInjectEntry.to:type_name -> tau.project.v1.ZoneInjectEntryTo
-	382,  // 318: tau.project.v1.Certificate.agent:type_name -> tau.project.v1.Certificate.AgentEntry
-	383,  // 319: tau.project.v1.Certificate.bus:type_name -> tau.project.v1.Certificate.BusEntry
-	384,  // 320: tau.project.v1.Certificate.cache:type_name -> tau.project.v1.Certificate.CacheEntry
-	385,  // 321: tau.project.v1.Certificate.channel:type_name -> tau.project.v1.Certificate.ChannelEntry
-	386,  // 322: tau.project.v1.Certificate.database:type_name -> tau.project.v1.Certificate.DatabaseEntry
-	387,  // 323: tau.project.v1.Certificate.function:type_name -> tau.project.v1.Certificate.FunctionEntry
-	388,  // 324: tau.project.v1.Certificate.mcp:type_name -> tau.project.v1.Certificate.McpEntry
-	389,  // 325: tau.project.v1.Certificate.model:type_name -> tau.project.v1.Certificate.ModelEntry
-	390,  // 326: tau.project.v1.Certificate.sandbox:type_name -> tau.project.v1.Certificate.SandboxEntry
-	391,  // 327: tau.project.v1.Certificate.secret:type_name -> tau.project.v1.Certificate.SecretEntry
-	392,  // 328: tau.project.v1.Certificate.storage:type_name -> tau.project.v1.Certificate.StorageEntry
-	393,  // 329: tau.project.v1.Certificate.stream:type_name -> tau.project.v1.Certificate.StreamEntry
-	394,  // 330: tau.project.v1.Certificate.sync:type_name -> tau.project.v1.Certificate.SyncEntry
-	395,  // 331: tau.project.v1.Certificate.volume:type_name -> tau.project.v1.Certificate.VolumeEntry
-	396,  // 332: tau.project.v1.Certificate.worker:type_name -> tau.project.v1.Certificate.WorkerEntry
-	397,  // 333: tau.project.v1.Certificate.workflow:type_name -> tau.project.v1.Certificate.WorkflowEntry
-	398,  // 334: tau.project.v1.Gateway.agent:type_name -> tau.project.v1.Gateway.AgentEntry
-	37,   // 335: tau.project.v1.Gateway.authorizer:type_name -> tau.project.v1.Authorizer
-	399,  // 336: tau.project.v1.Gateway.bus:type_name -> tau.project.v1.Gateway.BusEntry
-	78,   // 337: tau.project.v1.Gateway.caching:type_name -> tau.project.v1.GatewayCaching
-	400,  // 338: tau.project.v1.Gateway.channel:type_name -> tau.project.v1.Gateway.ChannelEntry
-	79,   // 339: tau.project.v1.Gateway.cors:type_name -> tau.project.v1.GatewayCors
-	401,  // 340: tau.project.v1.Gateway.database:type_name -> tau.project.v1.Gateway.DatabaseEntry
-	402,  // 341: tau.project.v1.Gateway.function:type_name -> tau.project.v1.Gateway.FunctionEntry
-	403,  // 342: tau.project.v1.Gateway.mcp:type_name -> tau.project.v1.Gateway.McpEntry
-	404,  // 343: tau.project.v1.Gateway.model:type_name -> tau.project.v1.Gateway.ModelEntry
-	80,   // 344: tau.project.v1.Gateway.rate_limit:type_name -> tau.project.v1.GatewayRateLimit
-	81,   // 345: tau.project.v1.Gateway.router:type_name -> tau.project.v1.Router
-	82,   // 346: tau.project.v1.Gateway.routes:type_name -> tau.project.v1.GatewayRoutesEntry
-	405,  // 347: tau.project.v1.Gateway.sandbox:type_name -> tau.project.v1.Gateway.SandboxEntry
-	406,  // 348: tau.project.v1.Gateway.secret:type_name -> tau.project.v1.Gateway.SecretEntry
-	407,  // 349: tau.project.v1.Gateway.storage:type_name -> tau.project.v1.Gateway.StorageEntry
-	408,  // 350: tau.project.v1.Gateway.stream:type_name -> tau.project.v1.Gateway.StreamEntry
-	409,  // 351: tau.project.v1.Gateway.sync:type_name -> tau.project.v1.Gateway.SyncEntry
-	84,   // 352: tau.project.v1.Gateway.transformer:type_name -> tau.project.v1.GatewayTransformer
-	410,  // 353: tau.project.v1.Gateway.volume:type_name -> tau.project.v1.Gateway.VolumeEntry
-	411,  // 354: tau.project.v1.Gateway.worker:type_name -> tau.project.v1.Gateway.WorkerEntry
-	412,  // 355: tau.project.v1.Gateway.workflow:type_name -> tau.project.v1.Gateway.WorkflowEntry
-	83,   // 356: tau.project.v1.GatewayRoutesEntry.handler:type_name -> tau.project.v1.GatewayRoutesEntryHandler
-	413,  // 357: tau.project.v1.Proxy.agent:type_name -> tau.project.v1.Proxy.AgentEntry
-	37,   // 358: tau.project.v1.Proxy.authorizer:type_name -> tau.project.v1.Authorizer
-	414,  // 359: tau.project.v1.Proxy.bus:type_name -> tau.project.v1.Proxy.BusEntry
-	415,  // 360: tau.project.v1.Proxy.cache:type_name -> tau.project.v1.Proxy.CacheEntry
-	416,  // 361: tau.project.v1.Proxy.channel:type_name -> tau.project.v1.Proxy.ChannelEntry
-	417,  // 362: tau.project.v1.Proxy.database:type_name -> tau.project.v1.Proxy.DatabaseEntry
-	86,   // 363: tau.project.v1.Proxy.forward:type_name -> tau.project.v1.ProxyForward
-	418,  // 364: tau.project.v1.Proxy.function:type_name -> tau.project.v1.Proxy.FunctionEntry
-	419,  // 365: tau.project.v1.Proxy.mcp:type_name -> tau.project.v1.Proxy.McpEntry
-	420,  // 366: tau.project.v1.Proxy.model:type_name -> tau.project.v1.Proxy.ModelEntry
-	87,   // 367: tau.project.v1.Proxy.rate_limit:type_name -> tau.project.v1.ProxyRateLimit
-	81,   // 368: tau.project.v1.Proxy.router:type_name -> tau.project.v1.Router
-	421,  // 369: tau.project.v1.Proxy.sandbox:type_name -> tau.project.v1.Proxy.SandboxEntry
-	422,  // 370: tau.project.v1.Proxy.secret:type_name -> tau.project.v1.Proxy.SecretEntry
-	423,  // 371: tau.project.v1.Proxy.storage:type_name -> tau.project.v1.Proxy.StorageEntry
-	424,  // 372: tau.project.v1.Proxy.stream:type_name -> tau.project.v1.Proxy.StreamEntry
-	425,  // 373: tau.project.v1.Proxy.sync:type_name -> tau.project.v1.Proxy.SyncEntry
-	88,   // 374: tau.project.v1.Proxy.tls:type_name -> tau.project.v1.ProxyTls
-	426,  // 375: tau.project.v1.Proxy.volume:type_name -> tau.project.v1.Proxy.VolumeEntry
-	427,  // 376: tau.project.v1.Proxy.worker:type_name -> tau.project.v1.Proxy.WorkerEntry
-	428,  // 377: tau.project.v1.Proxy.workflow:type_name -> tau.project.v1.Proxy.WorkflowEntry
-	429,  // 378: tau.project.v1.Smtp.agent:type_name -> tau.project.v1.Smtp.AgentEntry
-	37,   // 379: tau.project.v1.Smtp.authorizer:type_name -> tau.project.v1.Authorizer
-	430,  // 380: tau.project.v1.Smtp.bus:type_name -> tau.project.v1.Smtp.BusEntry
-	431,  // 381: tau.project.v1.Smtp.cache:type_name -> tau.project.v1.Smtp.CacheEntry
-	432,  // 382: tau.project.v1.Smtp.channel:type_name -> tau.project.v1.Smtp.ChannelEntry
-	433,  // 383: tau.project.v1.Smtp.database:type_name -> tau.project.v1.Smtp.DatabaseEntry
-	434,  // 384: tau.project.v1.Smtp.function:type_name -> tau.project.v1.Smtp.FunctionEntry
-	435,  // 385: tau.project.v1.Smtp.mcp:type_name -> tau.project.v1.Smtp.McpEntry
-	436,  // 386: tau.project.v1.Smtp.model:type_name -> tau.project.v1.Smtp.ModelEntry
-	90,   // 387: tau.project.v1.Smtp.routes:type_name -> tau.project.v1.SmtpRoutesEntry
-	437,  // 388: tau.project.v1.Smtp.sandbox:type_name -> tau.project.v1.Smtp.SandboxEntry
-	438,  // 389: tau.project.v1.Smtp.secret:type_name -> tau.project.v1.Smtp.SecretEntry
-	439,  // 390: tau.project.v1.Smtp.storage:type_name -> tau.project.v1.Smtp.StorageEntry
-	440,  // 391: tau.project.v1.Smtp.stream:type_name -> tau.project.v1.Smtp.StreamEntry
-	441,  // 392: tau.project.v1.Smtp.sync:type_name -> tau.project.v1.Smtp.SyncEntry
-	442,  // 393: tau.project.v1.Smtp.volume:type_name -> tau.project.v1.Smtp.VolumeEntry
-	443,  // 394: tau.project.v1.Smtp.worker:type_name -> tau.project.v1.Smtp.WorkerEntry
-	444,  // 395: tau.project.v1.Smtp.workflow:type_name -> tau.project.v1.Smtp.WorkflowEntry
-	91,   // 396: tau.project.v1.SmtpRoutesEntry.target:type_name -> tau.project.v1.Target
-	445,  // 397: tau.project.v1.Ssh.agent:type_name -> tau.project.v1.Ssh.AgentEntry
-	37,   // 398: tau.project.v1.Ssh.authorizer:type_name -> tau.project.v1.Authorizer
-	446,  // 399: tau.project.v1.Ssh.bus:type_name -> tau.project.v1.Ssh.BusEntry
-	447,  // 400: tau.project.v1.Ssh.cache:type_name -> tau.project.v1.Ssh.CacheEntry
-	448,  // 401: tau.project.v1.Ssh.channel:type_name -> tau.project.v1.Ssh.ChannelEntry
-	449,  // 402: tau.project.v1.Ssh.database:type_name -> tau.project.v1.Ssh.DatabaseEntry
-	450,  // 403: tau.project.v1.Ssh.function:type_name -> tau.project.v1.Ssh.FunctionEntry
-	451,  // 404: tau.project.v1.Ssh.mcp:type_name -> tau.project.v1.Ssh.McpEntry
-	452,  // 405: tau.project.v1.Ssh.model:type_name -> tau.project.v1.Ssh.ModelEntry
-	93,   // 406: tau.project.v1.Ssh.routes:type_name -> tau.project.v1.SshRoutesEntry
-	453,  // 407: tau.project.v1.Ssh.sandbox:type_name -> tau.project.v1.Ssh.SandboxEntry
-	454,  // 408: tau.project.v1.Ssh.secret:type_name -> tau.project.v1.Ssh.SecretEntry
-	455,  // 409: tau.project.v1.Ssh.storage:type_name -> tau.project.v1.Ssh.StorageEntry
-	456,  // 410: tau.project.v1.Ssh.stream:type_name -> tau.project.v1.Ssh.StreamEntry
-	457,  // 411: tau.project.v1.Ssh.sync:type_name -> tau.project.v1.Ssh.SyncEntry
-	458,  // 412: tau.project.v1.Ssh.volume:type_name -> tau.project.v1.Ssh.VolumeEntry
-	459,  // 413: tau.project.v1.Ssh.worker:type_name -> tau.project.v1.Ssh.WorkerEntry
-	460,  // 414: tau.project.v1.Ssh.workflow:type_name -> tau.project.v1.Ssh.WorkflowEntry
-	91,   // 415: tau.project.v1.SshRoutesEntry.target:type_name -> tau.project.v1.Target
-	461,  // 416: tau.project.v1.Replication.agent:type_name -> tau.project.v1.Replication.AgentEntry
-	462,  // 417: tau.project.v1.Replication.bus:type_name -> tau.project.v1.Replication.BusEntry
-	463,  // 418: tau.project.v1.Replication.cache:type_name -> tau.project.v1.Replication.CacheEntry
-	464,  // 419: tau.project.v1.Replication.channel:type_name -> tau.project.v1.Replication.ChannelEntry
-	465,  // 420: tau.project.v1.Replication.database:type_name -> tau.project.v1.Replication.DatabaseEntry
-	466,  // 421: tau.project.v1.Replication.function:type_name -> tau.project.v1.Replication.FunctionEntry
-	467,  // 422: tau.project.v1.Replication.mcp:type_name -> tau.project.v1.Replication.McpEntry
-	468,  // 423: tau.project.v1.Replication.model:type_name -> tau.project.v1.Replication.ModelEntry
-	95,   // 424: tau.project.v1.Replication.of:type_name -> tau.project.v1.ReplicationOf
-	469,  // 425: tau.project.v1.Replication.sandbox:type_name -> tau.project.v1.Replication.SandboxEntry
-	470,  // 426: tau.project.v1.Replication.secret:type_name -> tau.project.v1.Replication.SecretEntry
-	471,  // 427: tau.project.v1.Replication.storage:type_name -> tau.project.v1.Replication.StorageEntry
-	472,  // 428: tau.project.v1.Replication.stream:type_name -> tau.project.v1.Replication.StreamEntry
-	473,  // 429: tau.project.v1.Replication.sync:type_name -> tau.project.v1.Replication.SyncEntry
-	474,  // 430: tau.project.v1.Replication.volume:type_name -> tau.project.v1.Replication.VolumeEntry
-	475,  // 431: tau.project.v1.Replication.worker:type_name -> tau.project.v1.Replication.WorkerEntry
-	476,  // 432: tau.project.v1.Replication.workflow:type_name -> tau.project.v1.Replication.WorkflowEntry
-	477,  // 433: tau.project.v1.Stream.agent:type_name -> tau.project.v1.Stream.AgentEntry
-	37,   // 434: tau.project.v1.Stream.authorizer:type_name -> tau.project.v1.Authorizer
-	478,  // 435: tau.project.v1.Stream.bus:type_name -> tau.project.v1.Stream.BusEntry
-	479,  // 436: tau.project.v1.Stream.cache:type_name -> tau.project.v1.Stream.CacheEntry
-	480,  // 437: tau.project.v1.Stream.channel:type_name -> tau.project.v1.Stream.ChannelEntry
-	97,   // 438: tau.project.v1.Stream.credentials:type_name -> tau.project.v1.StreamCredentials
-	481,  // 439: tau.project.v1.Stream.database:type_name -> tau.project.v1.Stream.DatabaseEntry
-	482,  // 440: tau.project.v1.Stream.function:type_name -> tau.project.v1.Stream.FunctionEntry
-	483,  // 441: tau.project.v1.Stream.mcp:type_name -> tau.project.v1.Stream.McpEntry
-	484,  // 442: tau.project.v1.Stream.model:type_name -> tau.project.v1.Stream.ModelEntry
-	485,  // 443: tau.project.v1.Stream.sandbox:type_name -> tau.project.v1.Stream.SandboxEntry
-	486,  // 444: tau.project.v1.Stream.secret:type_name -> tau.project.v1.Stream.SecretEntry
-	487,  // 445: tau.project.v1.Stream.storage:type_name -> tau.project.v1.Stream.StorageEntry
-	488,  // 446: tau.project.v1.Stream.stream:type_name -> tau.project.v1.Stream.StreamEntry
-	489,  // 447: tau.project.v1.Stream.sync:type_name -> tau.project.v1.Stream.SyncEntry
-	490,  // 448: tau.project.v1.Stream.volume:type_name -> tau.project.v1.Stream.VolumeEntry
-	491,  // 449: tau.project.v1.Stream.worker:type_name -> tau.project.v1.Stream.WorkerEntry
-	492,  // 450: tau.project.v1.Stream.workflow:type_name -> tau.project.v1.Stream.WorkflowEntry
-	493,  // 451: tau.project.v1.Bus.agent:type_name -> tau.project.v1.Bus.AgentEntry
-	37,   // 452: tau.project.v1.Bus.authorizer:type_name -> tau.project.v1.Authorizer
-	494,  // 453: tau.project.v1.Bus.bus:type_name -> tau.project.v1.Bus.BusEntry
-	495,  // 454: tau.project.v1.Bus.cache:type_name -> tau.project.v1.Bus.CacheEntry
-	496,  // 455: tau.project.v1.Bus.channel:type_name -> tau.project.v1.Bus.ChannelEntry
-	497,  // 456: tau.project.v1.Bus.database:type_name -> tau.project.v1.Bus.DatabaseEntry
-	498,  // 457: tau.project.v1.Bus.function:type_name -> tau.project.v1.Bus.FunctionEntry
-	55,   // 458: tau.project.v1.Bus.instances:type_name -> tau.project.v1.Instances
-	499,  // 459: tau.project.v1.Bus.mcp:type_name -> tau.project.v1.Bus.McpEntry
-	500,  // 460: tau.project.v1.Bus.model:type_name -> tau.project.v1.Bus.ModelEntry
-	501,  // 461: tau.project.v1.Bus.sandbox:type_name -> tau.project.v1.Bus.SandboxEntry
-	502,  // 462: tau.project.v1.Bus.secret:type_name -> tau.project.v1.Bus.SecretEntry
-	503,  // 463: tau.project.v1.Bus.storage:type_name -> tau.project.v1.Bus.StorageEntry
-	504,  // 464: tau.project.v1.Bus.stream:type_name -> tau.project.v1.Bus.StreamEntry
-	505,  // 465: tau.project.v1.Bus.sync:type_name -> tau.project.v1.Bus.SyncEntry
-	506,  // 466: tau.project.v1.Bus.volume:type_name -> tau.project.v1.Bus.VolumeEntry
-	507,  // 467: tau.project.v1.Bus.worker:type_name -> tau.project.v1.Bus.WorkerEntry
-	508,  // 468: tau.project.v1.Bus.workflow:type_name -> tau.project.v1.Bus.WorkflowEntry
-	509,  // 469: tau.project.v1.Mcp.agent:type_name -> tau.project.v1.Mcp.AgentEntry
-	37,   // 470: tau.project.v1.Mcp.authorizer:type_name -> tau.project.v1.Authorizer
-	510,  // 471: tau.project.v1.Mcp.bus:type_name -> tau.project.v1.Mcp.BusEntry
-	511,  // 472: tau.project.v1.Mcp.cache:type_name -> tau.project.v1.Mcp.CacheEntry
-	512,  // 473: tau.project.v1.Mcp.channel:type_name -> tau.project.v1.Mcp.ChannelEntry
-	513,  // 474: tau.project.v1.Mcp.database:type_name -> tau.project.v1.Mcp.DatabaseEntry
-	514,  // 475: tau.project.v1.Mcp.function:type_name -> tau.project.v1.Mcp.FunctionEntry
-	515,  // 476: tau.project.v1.Mcp.mcp:type_name -> tau.project.v1.Mcp.McpEntry
-	516,  // 477: tau.project.v1.Mcp.model:type_name -> tau.project.v1.Mcp.ModelEntry
-	517,  // 478: tau.project.v1.Mcp.sandbox:type_name -> tau.project.v1.Mcp.SandboxEntry
-	518,  // 479: tau.project.v1.Mcp.secret:type_name -> tau.project.v1.Mcp.SecretEntry
-	519,  // 480: tau.project.v1.Mcp.storage:type_name -> tau.project.v1.Mcp.StorageEntry
-	520,  // 481: tau.project.v1.Mcp.stream:type_name -> tau.project.v1.Mcp.StreamEntry
-	521,  // 482: tau.project.v1.Mcp.sync:type_name -> tau.project.v1.Mcp.SyncEntry
-	100,  // 483: tau.project.v1.Mcp.tools:type_name -> tau.project.v1.McpTools
-	522,  // 484: tau.project.v1.Mcp.volume:type_name -> tau.project.v1.Mcp.VolumeEntry
-	523,  // 485: tau.project.v1.Mcp.worker:type_name -> tau.project.v1.Mcp.WorkerEntry
-	524,  // 486: tau.project.v1.Mcp.workflow:type_name -> tau.project.v1.Mcp.WorkflowEntry
-	525,  // 487: tau.project.v1.Channel.agent:type_name -> tau.project.v1.Channel.AgentEntry
-	37,   // 488: tau.project.v1.Channel.authorizer:type_name -> tau.project.v1.Authorizer
-	526,  // 489: tau.project.v1.Channel.bus:type_name -> tau.project.v1.Channel.BusEntry
-	527,  // 490: tau.project.v1.Channel.cache:type_name -> tau.project.v1.Channel.CacheEntry
-	528,  // 491: tau.project.v1.Channel.channel:type_name -> tau.project.v1.Channel.ChannelEntry
-	529,  // 492: tau.project.v1.Channel.database:type_name -> tau.project.v1.Channel.DatabaseEntry
-	530,  // 493: tau.project.v1.Channel.function:type_name -> tau.project.v1.Channel.FunctionEntry
-	531,  // 494: tau.project.v1.Channel.mcp:type_name -> tau.project.v1.Channel.McpEntry
-	532,  // 495: tau.project.v1.Channel.model:type_name -> tau.project.v1.Channel.ModelEntry
-	533,  // 496: tau.project.v1.Channel.sandbox:type_name -> tau.project.v1.Channel.SandboxEntry
-	534,  // 497: tau.project.v1.Channel.secret:type_name -> tau.project.v1.Channel.SecretEntry
-	102,  // 498: tau.project.v1.Channel.serve:type_name -> tau.project.v1.ChannelServe
-	535,  // 499: tau.project.v1.Channel.storage:type_name -> tau.project.v1.Channel.StorageEntry
-	536,  // 500: tau.project.v1.Channel.stream:type_name -> tau.project.v1.Channel.StreamEntry
-	537,  // 501: tau.project.v1.Channel.sync:type_name -> tau.project.v1.Channel.SyncEntry
-	538,  // 502: tau.project.v1.Channel.volume:type_name -> tau.project.v1.Channel.VolumeEntry
-	539,  // 503: tau.project.v1.Channel.worker:type_name -> tau.project.v1.Channel.WorkerEntry
-	540,  // 504: tau.project.v1.Channel.workflow:type_name -> tau.project.v1.Channel.WorkflowEntry
-	541,  // 505: tau.project.v1.Model.agent:type_name -> tau.project.v1.Model.AgentEntry
-	37,   // 506: tau.project.v1.Model.authorizer:type_name -> tau.project.v1.Authorizer
-	542,  // 507: tau.project.v1.Model.bus:type_name -> tau.project.v1.Model.BusEntry
-	543,  // 508: tau.project.v1.Model.cache:type_name -> tau.project.v1.Model.CacheEntry
-	544,  // 509: tau.project.v1.Model.channel:type_name -> tau.project.v1.Model.ChannelEntry
-	545,  // 510: tau.project.v1.Model.database:type_name -> tau.project.v1.Model.DatabaseEntry
-	546,  // 511: tau.project.v1.Model.function:type_name -> tau.project.v1.Model.FunctionEntry
-	104,  // 512: tau.project.v1.Model.inference:type_name -> tau.project.v1.ModelInference
-	547,  // 513: tau.project.v1.Model.mcp:type_name -> tau.project.v1.Model.McpEntry
-	548,  // 514: tau.project.v1.Model.model:type_name -> tau.project.v1.Model.ModelEntry
-	105,  // 515: tau.project.v1.Model.parameters:type_name -> tau.project.v1.ModelParameters
-	549,  // 516: tau.project.v1.Model.sandbox:type_name -> tau.project.v1.Model.SandboxEntry
-	550,  // 517: tau.project.v1.Model.secret:type_name -> tau.project.v1.Model.SecretEntry
-	551,  // 518: tau.project.v1.Model.storage:type_name -> tau.project.v1.Model.StorageEntry
-	552,  // 519: tau.project.v1.Model.stream:type_name -> tau.project.v1.Model.StreamEntry
-	553,  // 520: tau.project.v1.Model.sync:type_name -> tau.project.v1.Model.SyncEntry
-	554,  // 521: tau.project.v1.Model.volume:type_name -> tau.project.v1.Model.VolumeEntry
-	555,  // 522: tau.project.v1.Model.worker:type_name -> tau.project.v1.Model.WorkerEntry
-	556,  // 523: tau.project.v1.Model.workflow:type_name -> tau.project.v1.Model.WorkflowEntry
-	557,  // 524: tau.project.v1.Agent.agent:type_name -> tau.project.v1.Agent.AgentEntry
-	37,   // 525: tau.project.v1.Agent.authorizer:type_name -> tau.project.v1.Authorizer
-	558,  // 526: tau.project.v1.Agent.bus:type_name -> tau.project.v1.Agent.BusEntry
-	559,  // 527: tau.project.v1.Agent.cache:type_name -> tau.project.v1.Agent.CacheEntry
-	560,  // 528: tau.project.v1.Agent.channel:type_name -> tau.project.v1.Agent.ChannelEntry
-	561,  // 529: tau.project.v1.Agent.database:type_name -> tau.project.v1.Agent.DatabaseEntry
-	562,  // 530: tau.project.v1.Agent.function:type_name -> tau.project.v1.Agent.FunctionEntry
-	107,  // 531: tau.project.v1.Agent.limits:type_name -> tau.project.v1.AgentLimits
-	563,  // 532: tau.project.v1.Agent.mcp:type_name -> tau.project.v1.Agent.McpEntry
-	108,  // 533: tau.project.v1.Agent.memory:type_name -> tau.project.v1.AgentMemory
-	109,  // 534: tau.project.v1.Agent.model:type_name -> tau.project.v1.AgentModel
-	564,  // 535: tau.project.v1.Agent.sandbox:type_name -> tau.project.v1.Agent.SandboxEntry
-	565,  // 536: tau.project.v1.Agent.secret:type_name -> tau.project.v1.Agent.SecretEntry
-	110,  // 537: tau.project.v1.Agent.source:type_name -> tau.project.v1.AgentSource
-	566,  // 538: tau.project.v1.Agent.storage:type_name -> tau.project.v1.Agent.StorageEntry
-	567,  // 539: tau.project.v1.Agent.stream:type_name -> tau.project.v1.Agent.StreamEntry
-	568,  // 540: tau.project.v1.Agent.sync:type_name -> tau.project.v1.Agent.SyncEntry
-	569,  // 541: tau.project.v1.Agent.variables:type_name -> tau.project.v1.Agent.VariablesEntry
-	570,  // 542: tau.project.v1.Agent.volume:type_name -> tau.project.v1.Agent.VolumeEntry
-	571,  // 543: tau.project.v1.Agent.worker:type_name -> tau.project.v1.Agent.WorkerEntry
-	572,  // 544: tau.project.v1.Agent.workflow:type_name -> tau.project.v1.Agent.WorkflowEntry
-	573,  // 545: tau.project.v1.Agent.database_held:type_name -> tau.project.v1.Agent.DatabaseHeldEntry
-	574,  // 546: tau.project.v1.Agent.function_held:type_name -> tau.project.v1.Agent.FunctionHeldEntry
-	575,  // 547: tau.project.v1.Agent.package:type_name -> tau.project.v1.Agent.PackageEntry
-	576,  // 548: tau.project.v1.Workflow.agent:type_name -> tau.project.v1.Workflow.AgentEntry
-	37,   // 549: tau.project.v1.Workflow.authorizer:type_name -> tau.project.v1.Authorizer
-	577,  // 550: tau.project.v1.Workflow.bus:type_name -> tau.project.v1.Workflow.BusEntry
-	578,  // 551: tau.project.v1.Workflow.cache:type_name -> tau.project.v1.Workflow.CacheEntry
-	579,  // 552: tau.project.v1.Workflow.channel:type_name -> tau.project.v1.Workflow.ChannelEntry
-	580,  // 553: tau.project.v1.Workflow.database:type_name -> tau.project.v1.Workflow.DatabaseEntry
-	581,  // 554: tau.project.v1.Workflow.entry:type_name -> tau.project.v1.Workflow.EntryEntry
-	582,  // 555: tau.project.v1.Workflow.function:type_name -> tau.project.v1.Workflow.FunctionEntry
-	583,  // 556: tau.project.v1.Workflow.mcp:type_name -> tau.project.v1.Workflow.McpEntry
-	584,  // 557: tau.project.v1.Workflow.model:type_name -> tau.project.v1.Workflow.ModelEntry
-	585,  // 558: tau.project.v1.Workflow.sandbox:type_name -> tau.project.v1.Workflow.SandboxEntry
-	586,  // 559: tau.project.v1.Workflow.secret:type_name -> tau.project.v1.Workflow.SecretEntry
-	113,  // 560: tau.project.v1.Workflow.steps:type_name -> tau.project.v1.WorkflowStepsEntry
-	587,  // 561: tau.project.v1.Workflow.storage:type_name -> tau.project.v1.Workflow.StorageEntry
-	588,  // 562: tau.project.v1.Workflow.stream:type_name -> tau.project.v1.Workflow.StreamEntry
-	589,  // 563: tau.project.v1.Workflow.sync:type_name -> tau.project.v1.Workflow.SyncEntry
-	590,  // 564: tau.project.v1.Workflow.volume:type_name -> tau.project.v1.Workflow.VolumeEntry
-	591,  // 565: tau.project.v1.Workflow.worker:type_name -> tau.project.v1.Workflow.WorkerEntry
-	592,  // 566: tau.project.v1.Workflow.workflow:type_name -> tau.project.v1.Workflow.WorkflowEntry
-	593,  // 567: tau.project.v1.Workflow.function_held:type_name -> tau.project.v1.Workflow.FunctionHeldEntry
-	594,  // 568: tau.project.v1.Workflow.package:type_name -> tau.project.v1.Workflow.PackageEntry
-	595,  // 569: tau.project.v1.Workflow.sync_held:type_name -> tau.project.v1.Workflow.SyncHeldEntry
-	114,  // 570: tau.project.v1.WorkflowStepsEntry.backoff:type_name -> tau.project.v1.WorkflowStepsEntryBackoff
-	115,  // 571: tau.project.v1.WorkflowStepsEntry.call:type_name -> tau.project.v1.WorkflowStepsEntryCall
-	9,    // 572: tau.project.v1.Namespace.regions:type_name -> tau.project.v1.Regions
-	596,  // 573: tau.project.v1.Namespace.agent:type_name -> tau.project.v1.Namespace.AgentEntry
-	597,  // 574: tau.project.v1.Namespace.bus:type_name -> tau.project.v1.Namespace.BusEntry
-	598,  // 575: tau.project.v1.Namespace.cache:type_name -> tau.project.v1.Namespace.CacheEntry
-	599,  // 576: tau.project.v1.Namespace.certificate:type_name -> tau.project.v1.Namespace.CertificateEntry
-	600,  // 577: tau.project.v1.Namespace.channel:type_name -> tau.project.v1.Namespace.ChannelEntry
-	601,  // 578: tau.project.v1.Namespace.cron:type_name -> tau.project.v1.Namespace.CronEntry
-	602,  // 579: tau.project.v1.Namespace.database:type_name -> tau.project.v1.Namespace.DatabaseEntry
-	603,  // 580: tau.project.v1.Namespace.function:type_name -> tau.project.v1.Namespace.FunctionEntry
-	604,  // 581: tau.project.v1.Namespace.gateway:type_name -> tau.project.v1.Namespace.GatewayEntry
-	605,  // 582: tau.project.v1.Namespace.mcp:type_name -> tau.project.v1.Namespace.McpEntry
-	606,  // 583: tau.project.v1.Namespace.model:type_name -> tau.project.v1.Namespace.ModelEntry
-	607,  // 584: tau.project.v1.Namespace.namespace:type_name -> tau.project.v1.Namespace.NamespaceEntry
-	608,  // 585: tau.project.v1.Namespace.package:type_name -> tau.project.v1.Namespace.PackageEntry
-	609,  // 586: tau.project.v1.Namespace.proxy:type_name -> tau.project.v1.Namespace.ProxyEntry
-	610,  // 587: tau.project.v1.Namespace.replication:type_name -> tau.project.v1.Namespace.ReplicationEntry
-	611,  // 588: tau.project.v1.Namespace.sandbox:type_name -> tau.project.v1.Namespace.SandboxEntry
-	612,  // 589: tau.project.v1.Namespace.secret:type_name -> tau.project.v1.Namespace.SecretEntry
-	613,  // 590: tau.project.v1.Namespace.service:type_name -> tau.project.v1.Namespace.ServiceEntry
-	614,  // 591: tau.project.v1.Namespace.smtp:type_name -> tau.project.v1.Namespace.SmtpEntry
-	615,  // 592: tau.project.v1.Namespace.ssh:type_name -> tau.project.v1.Namespace.SshEntry
-	616,  // 593: tau.project.v1.Namespace.storage:type_name -> tau.project.v1.Namespace.StorageEntry
-	617,  // 594: tau.project.v1.Namespace.stream:type_name -> tau.project.v1.Namespace.StreamEntry
-	618,  // 595: tau.project.v1.Namespace.sync:type_name -> tau.project.v1.Namespace.SyncEntry
-	619,  // 596: tau.project.v1.Namespace.volume:type_name -> tau.project.v1.Namespace.VolumeEntry
-	620,  // 597: tau.project.v1.Namespace.website:type_name -> tau.project.v1.Namespace.WebsiteEntry
-	621,  // 598: tau.project.v1.Namespace.worker:type_name -> tau.project.v1.Namespace.WorkerEntry
-	622,  // 599: tau.project.v1.Namespace.workflow:type_name -> tau.project.v1.Namespace.WorkflowEntry
-	623,  // 600: tau.project.v1.Namespace.zone:type_name -> tau.project.v1.Namespace.ZoneEntry
-	1,    // 601: tau.project.v1.Compiled.IndexesEntry.value:type_name -> tau.project.v1.Strings
-	5,    // 602: tau.project.v1.Compiled.MountedEntry.value:type_name -> tau.project.v1.Fill
-	3,    // 603: tau.project.v1.Lowered.ResourcesEntry.value:type_name -> tau.project.v1.Provenance
-	7,    // 604: tau.project.v1.Root.EnvironmentsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntry
-	106,  // 605: tau.project.v1.Root.AgentEntry.value:type_name -> tau.project.v1.Agent
-	98,   // 606: tau.project.v1.Root.BusEntry.value:type_name -> tau.project.v1.Bus
-	53,   // 607: tau.project.v1.Root.CacheEntry.value:type_name -> tau.project.v1.Cache
-	76,   // 608: tau.project.v1.Root.CertificateEntry.value:type_name -> tau.project.v1.Certificate
-	101,  // 609: tau.project.v1.Root.ChannelEntry.value:type_name -> tau.project.v1.Channel
-	44,   // 610: tau.project.v1.Root.CronEntry.value:type_name -> tau.project.v1.Cron
-	56,   // 611: tau.project.v1.Root.DatabaseEntry.value:type_name -> tau.project.v1.Database
-	36,   // 612: tau.project.v1.Root.FunctionEntry.value:type_name -> tau.project.v1.Function
-	77,   // 613: tau.project.v1.Root.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	99,   // 614: tau.project.v1.Root.McpEntry.value:type_name -> tau.project.v1.Mcp
-	103,  // 615: tau.project.v1.Root.ModelEntry.value:type_name -> tau.project.v1.Model
-	116,  // 616: tau.project.v1.Root.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
-	45,   // 617: tau.project.v1.Root.PackageEntry.value:type_name -> tau.project.v1.Package
-	85,   // 618: tau.project.v1.Root.ProxyEntry.value:type_name -> tau.project.v1.Proxy
-	94,   // 619: tau.project.v1.Root.ReplicationEntry.value:type_name -> tau.project.v1.Replication
-	41,   // 620: tau.project.v1.Root.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
-	67,   // 621: tau.project.v1.Root.SecretEntry.value:type_name -> tau.project.v1.Secret
-	10,   // 622: tau.project.v1.Root.ServiceEntry.value:type_name -> tau.project.v1.Service
-	89,   // 623: tau.project.v1.Root.SmtpEntry.value:type_name -> tau.project.v1.Smtp
-	92,   // 624: tau.project.v1.Root.SshEntry.value:type_name -> tau.project.v1.Ssh
-	61,   // 625: tau.project.v1.Root.StorageEntry.value:type_name -> tau.project.v1.Storage
-	96,   // 626: tau.project.v1.Root.StreamEntry.value:type_name -> tau.project.v1.Stream
-	68,   // 627: tau.project.v1.Root.SyncEntry.value:type_name -> tau.project.v1.Sync
-	65,   // 628: tau.project.v1.Root.VolumeEntry.value:type_name -> tau.project.v1.Volume
-	51,   // 629: tau.project.v1.Root.WebsiteEntry.value:type_name -> tau.project.v1.Website
-	39,   // 630: tau.project.v1.Root.WorkerEntry.value:type_name -> tau.project.v1.Worker
-	111,  // 631: tau.project.v1.Root.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
-	71,   // 632: tau.project.v1.Root.ZoneEntry.value:type_name -> tau.project.v1.Zone
-	8,    // 633: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntryShadowsEntry
-	11,   // 634: tau.project.v1.Service.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 635: tau.project.v1.Service.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 636: tau.project.v1.Service.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 637: tau.project.v1.Service.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 638: tau.project.v1.Service.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 639: tau.project.v1.Service.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 640: tau.project.v1.Service.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 641: tau.project.v1.Service.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	24,   // 642: tau.project.v1.Service.PortsEntry.value:type_name -> tau.project.v1.ServicePortsEntry
-	26,   // 643: tau.project.v1.Service.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 644: tau.project.v1.Service.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 645: tau.project.v1.Service.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 646: tau.project.v1.Service.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 647: tau.project.v1.Service.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 648: tau.project.v1.Service.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 649: tau.project.v1.Service.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 650: tau.project.v1.Service.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 651: tau.project.v1.Service.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 652: tau.project.v1.Function.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 653: tau.project.v1.Function.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 654: tau.project.v1.Function.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 655: tau.project.v1.Function.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 656: tau.project.v1.Function.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 657: tau.project.v1.Function.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 658: tau.project.v1.Function.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 659: tau.project.v1.Function.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 660: tau.project.v1.Function.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 661: tau.project.v1.Function.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 662: tau.project.v1.Function.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 663: tau.project.v1.Function.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 664: tau.project.v1.Function.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 665: tau.project.v1.Function.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 666: tau.project.v1.Function.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 667: tau.project.v1.Function.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 668: tau.project.v1.Function.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 669: tau.project.v1.Worker.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 670: tau.project.v1.Worker.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 671: tau.project.v1.Worker.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 672: tau.project.v1.Worker.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 673: tau.project.v1.Worker.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 674: tau.project.v1.Worker.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 675: tau.project.v1.Worker.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 676: tau.project.v1.Worker.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 677: tau.project.v1.Worker.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 678: tau.project.v1.Worker.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 679: tau.project.v1.Worker.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 680: tau.project.v1.Worker.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 681: tau.project.v1.Worker.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 682: tau.project.v1.Worker.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 683: tau.project.v1.Worker.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 684: tau.project.v1.Worker.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 685: tau.project.v1.Worker.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 686: tau.project.v1.Sandbox.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 687: tau.project.v1.Sandbox.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 688: tau.project.v1.Sandbox.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 689: tau.project.v1.Sandbox.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 690: tau.project.v1.Sandbox.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 691: tau.project.v1.Sandbox.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 692: tau.project.v1.Sandbox.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 693: tau.project.v1.Sandbox.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 694: tau.project.v1.Sandbox.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 695: tau.project.v1.Sandbox.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 696: tau.project.v1.Sandbox.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 697: tau.project.v1.Sandbox.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 698: tau.project.v1.Sandbox.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 699: tau.project.v1.Sandbox.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 700: tau.project.v1.Sandbox.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 701: tau.project.v1.Sandbox.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 702: tau.project.v1.Sandbox.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 703: tau.project.v1.Cron.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 704: tau.project.v1.Cron.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 705: tau.project.v1.Cron.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 706: tau.project.v1.Cron.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 707: tau.project.v1.Cron.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 708: tau.project.v1.Cron.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 709: tau.project.v1.Cron.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 710: tau.project.v1.Cron.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 711: tau.project.v1.Cron.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 712: tau.project.v1.Cron.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 713: tau.project.v1.Cron.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 714: tau.project.v1.Cron.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 715: tau.project.v1.Cron.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 716: tau.project.v1.Cron.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 717: tau.project.v1.Cron.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 718: tau.project.v1.Cron.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 719: tau.project.v1.Package.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 720: tau.project.v1.Package.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 721: tau.project.v1.Package.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 722: tau.project.v1.Package.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 723: tau.project.v1.Package.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 724: tau.project.v1.Package.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 725: tau.project.v1.Package.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 726: tau.project.v1.Package.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 727: tau.project.v1.Package.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 728: tau.project.v1.Package.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 729: tau.project.v1.Package.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 730: tau.project.v1.Package.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 731: tau.project.v1.Package.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 732: tau.project.v1.Package.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 733: tau.project.v1.Package.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 734: tau.project.v1.Package.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 735: tau.project.v1.Package.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	47,   // 736: tau.project.v1.PackageBuild.InputsEntry.value:type_name -> tau.project.v1.PackageBuildInputsEntry
-	11,   // 737: tau.project.v1.Website.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 738: tau.project.v1.Website.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 739: tau.project.v1.Website.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 740: tau.project.v1.Website.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 741: tau.project.v1.Website.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 742: tau.project.v1.Website.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 743: tau.project.v1.Website.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 744: tau.project.v1.Website.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 745: tau.project.v1.Website.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 746: tau.project.v1.Website.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 747: tau.project.v1.Website.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 748: tau.project.v1.Website.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 749: tau.project.v1.Website.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 750: tau.project.v1.Website.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 751: tau.project.v1.Website.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 752: tau.project.v1.Website.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	77,   // 753: tau.project.v1.Website.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	11,   // 754: tau.project.v1.Cache.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 755: tau.project.v1.Cache.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 756: tau.project.v1.Cache.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 757: tau.project.v1.Cache.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 758: tau.project.v1.Cache.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 759: tau.project.v1.Cache.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 760: tau.project.v1.Cache.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 761: tau.project.v1.Cache.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 762: tau.project.v1.Cache.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 763: tau.project.v1.Cache.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 764: tau.project.v1.Cache.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 765: tau.project.v1.Cache.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 766: tau.project.v1.Cache.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 767: tau.project.v1.Cache.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 768: tau.project.v1.Cache.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 769: tau.project.v1.Cache.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 770: tau.project.v1.Database.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 771: tau.project.v1.Database.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 772: tau.project.v1.Database.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 773: tau.project.v1.Database.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 774: tau.project.v1.Database.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 775: tau.project.v1.Database.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 776: tau.project.v1.Database.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 777: tau.project.v1.Database.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 778: tau.project.v1.Database.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 779: tau.project.v1.Database.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 780: tau.project.v1.Database.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 781: tau.project.v1.Database.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 782: tau.project.v1.Database.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 783: tau.project.v1.Database.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 784: tau.project.v1.Database.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 785: tau.project.v1.Database.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 786: tau.project.v1.Storage.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 787: tau.project.v1.Storage.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 788: tau.project.v1.Storage.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 789: tau.project.v1.Storage.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 790: tau.project.v1.Storage.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 791: tau.project.v1.Storage.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 792: tau.project.v1.Storage.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 793: tau.project.v1.Storage.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 794: tau.project.v1.Storage.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 795: tau.project.v1.Storage.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 796: tau.project.v1.Storage.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 797: tau.project.v1.Storage.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 798: tau.project.v1.Storage.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 799: tau.project.v1.Storage.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 800: tau.project.v1.Storage.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 801: tau.project.v1.Storage.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 802: tau.project.v1.Volume.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 803: tau.project.v1.Volume.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 804: tau.project.v1.Volume.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 805: tau.project.v1.Volume.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 806: tau.project.v1.Volume.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 807: tau.project.v1.Volume.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 808: tau.project.v1.Volume.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 809: tau.project.v1.Volume.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 810: tau.project.v1.Volume.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 811: tau.project.v1.Volume.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 812: tau.project.v1.Volume.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 813: tau.project.v1.Volume.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 814: tau.project.v1.Volume.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 815: tau.project.v1.Volume.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 816: tau.project.v1.Volume.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 817: tau.project.v1.Volume.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 818: tau.project.v1.Secret.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 819: tau.project.v1.Secret.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 820: tau.project.v1.Secret.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 821: tau.project.v1.Secret.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 822: tau.project.v1.Secret.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 823: tau.project.v1.Secret.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 824: tau.project.v1.Secret.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 825: tau.project.v1.Secret.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 826: tau.project.v1.Secret.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 827: tau.project.v1.Secret.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 828: tau.project.v1.Secret.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 829: tau.project.v1.Secret.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 830: tau.project.v1.Secret.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 831: tau.project.v1.Secret.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 832: tau.project.v1.Secret.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 833: tau.project.v1.Secret.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 834: tau.project.v1.Sync.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 835: tau.project.v1.Sync.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 836: tau.project.v1.Sync.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 837: tau.project.v1.Sync.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 838: tau.project.v1.Sync.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 839: tau.project.v1.Sync.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 840: tau.project.v1.Sync.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 841: tau.project.v1.Sync.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 842: tau.project.v1.Sync.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 843: tau.project.v1.Sync.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 844: tau.project.v1.Sync.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 845: tau.project.v1.Sync.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 846: tau.project.v1.Sync.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 847: tau.project.v1.Sync.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 848: tau.project.v1.Sync.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 849: tau.project.v1.Sync.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 850: tau.project.v1.Zone.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 851: tau.project.v1.Zone.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 852: tau.project.v1.Zone.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 853: tau.project.v1.Zone.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 854: tau.project.v1.Zone.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 855: tau.project.v1.Zone.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 856: tau.project.v1.Zone.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 857: tau.project.v1.Zone.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 858: tau.project.v1.Zone.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 859: tau.project.v1.Zone.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 860: tau.project.v1.Zone.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 861: tau.project.v1.Zone.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 862: tau.project.v1.Zone.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 863: tau.project.v1.Zone.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 864: tau.project.v1.Zone.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 865: tau.project.v1.Zone.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 866: tau.project.v1.Certificate.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 867: tau.project.v1.Certificate.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 868: tau.project.v1.Certificate.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 869: tau.project.v1.Certificate.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 870: tau.project.v1.Certificate.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 871: tau.project.v1.Certificate.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 872: tau.project.v1.Certificate.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 873: tau.project.v1.Certificate.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 874: tau.project.v1.Certificate.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 875: tau.project.v1.Certificate.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 876: tau.project.v1.Certificate.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 877: tau.project.v1.Certificate.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 878: tau.project.v1.Certificate.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 879: tau.project.v1.Certificate.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 880: tau.project.v1.Certificate.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 881: tau.project.v1.Certificate.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 882: tau.project.v1.Gateway.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 883: tau.project.v1.Gateway.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	15,   // 884: tau.project.v1.Gateway.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 885: tau.project.v1.Gateway.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 886: tau.project.v1.Gateway.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 887: tau.project.v1.Gateway.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 888: tau.project.v1.Gateway.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 889: tau.project.v1.Gateway.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 890: tau.project.v1.Gateway.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 891: tau.project.v1.Gateway.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 892: tau.project.v1.Gateway.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 893: tau.project.v1.Gateway.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 894: tau.project.v1.Gateway.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 895: tau.project.v1.Gateway.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 896: tau.project.v1.Gateway.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 897: tau.project.v1.Proxy.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 898: tau.project.v1.Proxy.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 899: tau.project.v1.Proxy.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 900: tau.project.v1.Proxy.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 901: tau.project.v1.Proxy.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 902: tau.project.v1.Proxy.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 903: tau.project.v1.Proxy.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 904: tau.project.v1.Proxy.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 905: tau.project.v1.Proxy.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 906: tau.project.v1.Proxy.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 907: tau.project.v1.Proxy.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 908: tau.project.v1.Proxy.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 909: tau.project.v1.Proxy.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 910: tau.project.v1.Proxy.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 911: tau.project.v1.Proxy.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 912: tau.project.v1.Proxy.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 913: tau.project.v1.Smtp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 914: tau.project.v1.Smtp.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 915: tau.project.v1.Smtp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 916: tau.project.v1.Smtp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 917: tau.project.v1.Smtp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 918: tau.project.v1.Smtp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 919: tau.project.v1.Smtp.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 920: tau.project.v1.Smtp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 921: tau.project.v1.Smtp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 922: tau.project.v1.Smtp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 923: tau.project.v1.Smtp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 924: tau.project.v1.Smtp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 925: tau.project.v1.Smtp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 926: tau.project.v1.Smtp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 927: tau.project.v1.Smtp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 928: tau.project.v1.Smtp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 929: tau.project.v1.Ssh.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 930: tau.project.v1.Ssh.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 931: tau.project.v1.Ssh.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 932: tau.project.v1.Ssh.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 933: tau.project.v1.Ssh.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 934: tau.project.v1.Ssh.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 935: tau.project.v1.Ssh.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 936: tau.project.v1.Ssh.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 937: tau.project.v1.Ssh.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 938: tau.project.v1.Ssh.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 939: tau.project.v1.Ssh.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 940: tau.project.v1.Ssh.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 941: tau.project.v1.Ssh.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 942: tau.project.v1.Ssh.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 943: tau.project.v1.Ssh.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 944: tau.project.v1.Ssh.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 945: tau.project.v1.Replication.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 946: tau.project.v1.Replication.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 947: tau.project.v1.Replication.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 948: tau.project.v1.Replication.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 949: tau.project.v1.Replication.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 950: tau.project.v1.Replication.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 951: tau.project.v1.Replication.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 952: tau.project.v1.Replication.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 953: tau.project.v1.Replication.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 954: tau.project.v1.Replication.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 955: tau.project.v1.Replication.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 956: tau.project.v1.Replication.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 957: tau.project.v1.Replication.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 958: tau.project.v1.Replication.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 959: tau.project.v1.Replication.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 960: tau.project.v1.Replication.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 961: tau.project.v1.Stream.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 962: tau.project.v1.Stream.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 963: tau.project.v1.Stream.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 964: tau.project.v1.Stream.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 965: tau.project.v1.Stream.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 966: tau.project.v1.Stream.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 967: tau.project.v1.Stream.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 968: tau.project.v1.Stream.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 969: tau.project.v1.Stream.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 970: tau.project.v1.Stream.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 971: tau.project.v1.Stream.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 972: tau.project.v1.Stream.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 973: tau.project.v1.Stream.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 974: tau.project.v1.Stream.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 975: tau.project.v1.Stream.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 976: tau.project.v1.Stream.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 977: tau.project.v1.Bus.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 978: tau.project.v1.Bus.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 979: tau.project.v1.Bus.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 980: tau.project.v1.Bus.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 981: tau.project.v1.Bus.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 982: tau.project.v1.Bus.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 983: tau.project.v1.Bus.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 984: tau.project.v1.Bus.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 985: tau.project.v1.Bus.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 986: tau.project.v1.Bus.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 987: tau.project.v1.Bus.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 988: tau.project.v1.Bus.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 989: tau.project.v1.Bus.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 990: tau.project.v1.Bus.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 991: tau.project.v1.Bus.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 992: tau.project.v1.Bus.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 993: tau.project.v1.Mcp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 994: tau.project.v1.Mcp.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 995: tau.project.v1.Mcp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 996: tau.project.v1.Mcp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 997: tau.project.v1.Mcp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 998: tau.project.v1.Mcp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 999: tau.project.v1.Mcp.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 1000: tau.project.v1.Mcp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 1001: tau.project.v1.Mcp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 1002: tau.project.v1.Mcp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 1003: tau.project.v1.Mcp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 1004: tau.project.v1.Mcp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 1005: tau.project.v1.Mcp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 1006: tau.project.v1.Mcp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 1007: tau.project.v1.Mcp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 1008: tau.project.v1.Mcp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 1009: tau.project.v1.Channel.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 1010: tau.project.v1.Channel.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 1011: tau.project.v1.Channel.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 1012: tau.project.v1.Channel.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 1013: tau.project.v1.Channel.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 1014: tau.project.v1.Channel.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 1015: tau.project.v1.Channel.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 1016: tau.project.v1.Channel.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 1017: tau.project.v1.Channel.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 1018: tau.project.v1.Channel.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 1019: tau.project.v1.Channel.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 1020: tau.project.v1.Channel.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 1021: tau.project.v1.Channel.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 1022: tau.project.v1.Channel.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 1023: tau.project.v1.Channel.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 1024: tau.project.v1.Channel.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 1025: tau.project.v1.Model.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 1026: tau.project.v1.Model.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 1027: tau.project.v1.Model.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 1028: tau.project.v1.Model.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 1029: tau.project.v1.Model.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 1030: tau.project.v1.Model.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 1031: tau.project.v1.Model.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 1032: tau.project.v1.Model.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 1033: tau.project.v1.Model.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 1034: tau.project.v1.Model.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 1035: tau.project.v1.Model.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 1036: tau.project.v1.Model.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 1037: tau.project.v1.Model.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 1038: tau.project.v1.Model.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 1039: tau.project.v1.Model.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 1040: tau.project.v1.Model.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	11,   // 1041: tau.project.v1.Agent.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 1042: tau.project.v1.Agent.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 1043: tau.project.v1.Agent.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 1044: tau.project.v1.Agent.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 1045: tau.project.v1.Agent.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	18,   // 1046: tau.project.v1.Agent.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 1047: tau.project.v1.Agent.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	26,   // 1048: tau.project.v1.Agent.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 1049: tau.project.v1.Agent.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 1050: tau.project.v1.Agent.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 1051: tau.project.v1.Agent.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 1052: tau.project.v1.Agent.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	32,   // 1053: tau.project.v1.Agent.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	33,   // 1054: tau.project.v1.Agent.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 1055: tau.project.v1.Agent.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 1056: tau.project.v1.Agent.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	56,   // 1057: tau.project.v1.Agent.DatabaseHeldEntry.value:type_name -> tau.project.v1.Database
-	36,   // 1058: tau.project.v1.Agent.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
-	45,   // 1059: tau.project.v1.Agent.PackageEntry.value:type_name -> tau.project.v1.Package
-	11,   // 1060: tau.project.v1.Workflow.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	12,   // 1061: tau.project.v1.Workflow.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	14,   // 1062: tau.project.v1.Workflow.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	15,   // 1063: tau.project.v1.Workflow.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	16,   // 1064: tau.project.v1.Workflow.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	112,  // 1065: tau.project.v1.Workflow.EntryEntry.value:type_name -> tau.project.v1.WorkflowEntryEntry
-	18,   // 1066: tau.project.v1.Workflow.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	21,   // 1067: tau.project.v1.Workflow.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	22,   // 1068: tau.project.v1.Workflow.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	26,   // 1069: tau.project.v1.Workflow.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	28,   // 1070: tau.project.v1.Workflow.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	29,   // 1071: tau.project.v1.Workflow.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	30,   // 1072: tau.project.v1.Workflow.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	31,   // 1073: tau.project.v1.Workflow.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 1074: tau.project.v1.Workflow.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	34,   // 1075: tau.project.v1.Workflow.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	35,   // 1076: tau.project.v1.Workflow.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	36,   // 1077: tau.project.v1.Workflow.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
-	45,   // 1078: tau.project.v1.Workflow.PackageEntry.value:type_name -> tau.project.v1.Package
-	68,   // 1079: tau.project.v1.Workflow.SyncHeldEntry.value:type_name -> tau.project.v1.Sync
-	106,  // 1080: tau.project.v1.Namespace.AgentEntry.value:type_name -> tau.project.v1.Agent
-	98,   // 1081: tau.project.v1.Namespace.BusEntry.value:type_name -> tau.project.v1.Bus
-	53,   // 1082: tau.project.v1.Namespace.CacheEntry.value:type_name -> tau.project.v1.Cache
-	76,   // 1083: tau.project.v1.Namespace.CertificateEntry.value:type_name -> tau.project.v1.Certificate
-	101,  // 1084: tau.project.v1.Namespace.ChannelEntry.value:type_name -> tau.project.v1.Channel
-	44,   // 1085: tau.project.v1.Namespace.CronEntry.value:type_name -> tau.project.v1.Cron
-	56,   // 1086: tau.project.v1.Namespace.DatabaseEntry.value:type_name -> tau.project.v1.Database
-	36,   // 1087: tau.project.v1.Namespace.FunctionEntry.value:type_name -> tau.project.v1.Function
-	77,   // 1088: tau.project.v1.Namespace.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	99,   // 1089: tau.project.v1.Namespace.McpEntry.value:type_name -> tau.project.v1.Mcp
-	103,  // 1090: tau.project.v1.Namespace.ModelEntry.value:type_name -> tau.project.v1.Model
-	116,  // 1091: tau.project.v1.Namespace.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
-	45,   // 1092: tau.project.v1.Namespace.PackageEntry.value:type_name -> tau.project.v1.Package
-	85,   // 1093: tau.project.v1.Namespace.ProxyEntry.value:type_name -> tau.project.v1.Proxy
-	94,   // 1094: tau.project.v1.Namespace.ReplicationEntry.value:type_name -> tau.project.v1.Replication
-	41,   // 1095: tau.project.v1.Namespace.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
-	67,   // 1096: tau.project.v1.Namespace.SecretEntry.value:type_name -> tau.project.v1.Secret
-	10,   // 1097: tau.project.v1.Namespace.ServiceEntry.value:type_name -> tau.project.v1.Service
-	89,   // 1098: tau.project.v1.Namespace.SmtpEntry.value:type_name -> tau.project.v1.Smtp
-	92,   // 1099: tau.project.v1.Namespace.SshEntry.value:type_name -> tau.project.v1.Ssh
-	61,   // 1100: tau.project.v1.Namespace.StorageEntry.value:type_name -> tau.project.v1.Storage
-	96,   // 1101: tau.project.v1.Namespace.StreamEntry.value:type_name -> tau.project.v1.Stream
-	68,   // 1102: tau.project.v1.Namespace.SyncEntry.value:type_name -> tau.project.v1.Sync
-	65,   // 1103: tau.project.v1.Namespace.VolumeEntry.value:type_name -> tau.project.v1.Volume
-	51,   // 1104: tau.project.v1.Namespace.WebsiteEntry.value:type_name -> tau.project.v1.Website
-	39,   // 1105: tau.project.v1.Namespace.WorkerEntry.value:type_name -> tau.project.v1.Worker
-	111,  // 1106: tau.project.v1.Namespace.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
-	71,   // 1107: tau.project.v1.Namespace.ZoneEntry.value:type_name -> tau.project.v1.Zone
-	1108, // [1108:1108] is the sub-list for method output_type
-	1108, // [1108:1108] is the sub-list for method input_type
-	1108, // [1108:1108] is the sub-list for extension type_name
-	1108, // [1108:1108] is the sub-list for extension extendee
-	0,    // [0:1108] is the sub-list for field type_name
+	148,  // 46: tau.project.v1.Service.mcp:type_name -> tau.project.v1.Service.McpEntry
+	149,  // 47: tau.project.v1.Service.model:type_name -> tau.project.v1.Service.ModelEntry
+	150,  // 48: tau.project.v1.Service.ports:type_name -> tau.project.v1.Service.PortsEntry
+	24,   // 49: tau.project.v1.Service.readiness:type_name -> tau.project.v1.ServiceReadiness
+	151,  // 50: tau.project.v1.Service.sandbox:type_name -> tau.project.v1.Service.SandboxEntry
+	26,   // 51: tau.project.v1.Service.scale:type_name -> tau.project.v1.ServiceScale
+	152,  // 52: tau.project.v1.Service.secret:type_name -> tau.project.v1.Service.SecretEntry
+	153,  // 53: tau.project.v1.Service.storage:type_name -> tau.project.v1.Service.StorageEntry
+	154,  // 54: tau.project.v1.Service.stream:type_name -> tau.project.v1.Service.StreamEntry
+	155,  // 55: tau.project.v1.Service.sync:type_name -> tau.project.v1.Service.SyncEntry
+	156,  // 56: tau.project.v1.Service.variables:type_name -> tau.project.v1.Service.VariablesEntry
+	157,  // 57: tau.project.v1.Service.volume:type_name -> tau.project.v1.Service.VolumeEntry
+	158,  // 58: tau.project.v1.Service.worker:type_name -> tau.project.v1.Service.WorkerEntry
+	159,  // 59: tau.project.v1.Service.workflow:type_name -> tau.project.v1.Service.WorkflowEntry
+	13,   // 60: tau.project.v1.BusEntry.deliver:type_name -> tau.project.v1.Deliver
+	13,   // 61: tau.project.v1.StreamEntry.deliver:type_name -> tau.project.v1.Deliver
+	13,   // 62: tau.project.v1.SyncEntry.deliver:type_name -> tau.project.v1.Deliver
+	160,  // 63: tau.project.v1.Function.agent:type_name -> tau.project.v1.Function.AgentEntry
+	161,  // 64: tau.project.v1.Function.bus:type_name -> tau.project.v1.Function.BusEntry
+	162,  // 65: tau.project.v1.Function.cache:type_name -> tau.project.v1.Function.CacheEntry
+	163,  // 66: tau.project.v1.Function.channel:type_name -> tau.project.v1.Function.ChannelEntry
+	164,  // 67: tau.project.v1.Function.database:type_name -> tau.project.v1.Function.DatabaseEntry
+	36,   // 68: tau.project.v1.Function.execution:type_name -> tau.project.v1.FunctionExecution
+	165,  // 69: tau.project.v1.Function.function:type_name -> tau.project.v1.Function.FunctionEntry
+	166,  // 70: tau.project.v1.Function.mcp:type_name -> tau.project.v1.Function.McpEntry
+	167,  // 71: tau.project.v1.Function.model:type_name -> tau.project.v1.Function.ModelEntry
+	168,  // 72: tau.project.v1.Function.sandbox:type_name -> tau.project.v1.Function.SandboxEntry
+	169,  // 73: tau.project.v1.Function.secret:type_name -> tau.project.v1.Function.SecretEntry
+	170,  // 74: tau.project.v1.Function.storage:type_name -> tau.project.v1.Function.StorageEntry
+	171,  // 75: tau.project.v1.Function.stream:type_name -> tau.project.v1.Function.StreamEntry
+	172,  // 76: tau.project.v1.Function.sync:type_name -> tau.project.v1.Function.SyncEntry
+	173,  // 77: tau.project.v1.Function.variables:type_name -> tau.project.v1.Function.VariablesEntry
+	174,  // 78: tau.project.v1.Function.volume:type_name -> tau.project.v1.Function.VolumeEntry
+	175,  // 79: tau.project.v1.Function.worker:type_name -> tau.project.v1.Function.WorkerEntry
+	176,  // 80: tau.project.v1.Function.workflow:type_name -> tau.project.v1.Function.WorkflowEntry
+	177,  // 81: tau.project.v1.Worker.agent:type_name -> tau.project.v1.Worker.AgentEntry
+	178,  // 82: tau.project.v1.Worker.bus:type_name -> tau.project.v1.Worker.BusEntry
+	179,  // 83: tau.project.v1.Worker.cache:type_name -> tau.project.v1.Worker.CacheEntry
+	180,  // 84: tau.project.v1.Worker.channel:type_name -> tau.project.v1.Worker.ChannelEntry
+	181,  // 85: tau.project.v1.Worker.database:type_name -> tau.project.v1.Worker.DatabaseEntry
+	38,   // 86: tau.project.v1.Worker.execution:type_name -> tau.project.v1.WorkerExecution
+	182,  // 87: tau.project.v1.Worker.function:type_name -> tau.project.v1.Worker.FunctionEntry
+	183,  // 88: tau.project.v1.Worker.mcp:type_name -> tau.project.v1.Worker.McpEntry
+	184,  // 89: tau.project.v1.Worker.model:type_name -> tau.project.v1.Worker.ModelEntry
+	185,  // 90: tau.project.v1.Worker.sandbox:type_name -> tau.project.v1.Worker.SandboxEntry
+	186,  // 91: tau.project.v1.Worker.secret:type_name -> tau.project.v1.Worker.SecretEntry
+	187,  // 92: tau.project.v1.Worker.storage:type_name -> tau.project.v1.Worker.StorageEntry
+	188,  // 93: tau.project.v1.Worker.stream:type_name -> tau.project.v1.Worker.StreamEntry
+	189,  // 94: tau.project.v1.Worker.sync:type_name -> tau.project.v1.Worker.SyncEntry
+	190,  // 95: tau.project.v1.Worker.variables:type_name -> tau.project.v1.Worker.VariablesEntry
+	191,  // 96: tau.project.v1.Worker.volume:type_name -> tau.project.v1.Worker.VolumeEntry
+	192,  // 97: tau.project.v1.Worker.worker:type_name -> tau.project.v1.Worker.WorkerEntry
+	193,  // 98: tau.project.v1.Worker.workflow:type_name -> tau.project.v1.Worker.WorkflowEntry
+	194,  // 99: tau.project.v1.Sandbox.agent:type_name -> tau.project.v1.Sandbox.AgentEntry
+	195,  // 100: tau.project.v1.Sandbox.bus:type_name -> tau.project.v1.Sandbox.BusEntry
+	196,  // 101: tau.project.v1.Sandbox.cache:type_name -> tau.project.v1.Sandbox.CacheEntry
+	197,  // 102: tau.project.v1.Sandbox.channel:type_name -> tau.project.v1.Sandbox.ChannelEntry
+	198,  // 103: tau.project.v1.Sandbox.database:type_name -> tau.project.v1.Sandbox.DatabaseEntry
+	40,   // 104: tau.project.v1.Sandbox.execution:type_name -> tau.project.v1.SandboxExecution
+	199,  // 105: tau.project.v1.Sandbox.function:type_name -> tau.project.v1.Sandbox.FunctionEntry
+	41,   // 106: tau.project.v1.Sandbox.lifetime:type_name -> tau.project.v1.SandboxLifetime
+	200,  // 107: tau.project.v1.Sandbox.mcp:type_name -> tau.project.v1.Sandbox.McpEntry
+	201,  // 108: tau.project.v1.Sandbox.model:type_name -> tau.project.v1.Sandbox.ModelEntry
+	202,  // 109: tau.project.v1.Sandbox.sandbox:type_name -> tau.project.v1.Sandbox.SandboxEntry
+	203,  // 110: tau.project.v1.Sandbox.secret:type_name -> tau.project.v1.Sandbox.SecretEntry
+	204,  // 111: tau.project.v1.Sandbox.storage:type_name -> tau.project.v1.Sandbox.StorageEntry
+	205,  // 112: tau.project.v1.Sandbox.stream:type_name -> tau.project.v1.Sandbox.StreamEntry
+	206,  // 113: tau.project.v1.Sandbox.sync:type_name -> tau.project.v1.Sandbox.SyncEntry
+	207,  // 114: tau.project.v1.Sandbox.variables:type_name -> tau.project.v1.Sandbox.VariablesEntry
+	208,  // 115: tau.project.v1.Sandbox.volume:type_name -> tau.project.v1.Sandbox.VolumeEntry
+	209,  // 116: tau.project.v1.Sandbox.worker:type_name -> tau.project.v1.Sandbox.WorkerEntry
+	210,  // 117: tau.project.v1.Sandbox.workflow:type_name -> tau.project.v1.Sandbox.WorkflowEntry
+	211,  // 118: tau.project.v1.Cron.agent:type_name -> tau.project.v1.Cron.AgentEntry
+	212,  // 119: tau.project.v1.Cron.bus:type_name -> tau.project.v1.Cron.BusEntry
+	213,  // 120: tau.project.v1.Cron.cache:type_name -> tau.project.v1.Cron.CacheEntry
+	214,  // 121: tau.project.v1.Cron.channel:type_name -> tau.project.v1.Cron.ChannelEntry
+	215,  // 122: tau.project.v1.Cron.database:type_name -> tau.project.v1.Cron.DatabaseEntry
+	216,  // 123: tau.project.v1.Cron.function:type_name -> tau.project.v1.Cron.FunctionEntry
+	217,  // 124: tau.project.v1.Cron.mcp:type_name -> tau.project.v1.Cron.McpEntry
+	218,  // 125: tau.project.v1.Cron.model:type_name -> tau.project.v1.Cron.ModelEntry
+	219,  // 126: tau.project.v1.Cron.sandbox:type_name -> tau.project.v1.Cron.SandboxEntry
+	220,  // 127: tau.project.v1.Cron.secret:type_name -> tau.project.v1.Cron.SecretEntry
+	221,  // 128: tau.project.v1.Cron.storage:type_name -> tau.project.v1.Cron.StorageEntry
+	222,  // 129: tau.project.v1.Cron.stream:type_name -> tau.project.v1.Cron.StreamEntry
+	223,  // 130: tau.project.v1.Cron.sync:type_name -> tau.project.v1.Cron.SyncEntry
+	224,  // 131: tau.project.v1.Cron.volume:type_name -> tau.project.v1.Cron.VolumeEntry
+	225,  // 132: tau.project.v1.Cron.worker:type_name -> tau.project.v1.Cron.WorkerEntry
+	226,  // 133: tau.project.v1.Cron.workflow:type_name -> tau.project.v1.Cron.WorkflowEntry
+	227,  // 134: tau.project.v1.Package.agent:type_name -> tau.project.v1.Package.AgentEntry
+	44,   // 135: tau.project.v1.Package.build:type_name -> tau.project.v1.PackageBuild
+	228,  // 136: tau.project.v1.Package.bus:type_name -> tau.project.v1.Package.BusEntry
+	229,  // 137: tau.project.v1.Package.cache:type_name -> tau.project.v1.Package.CacheEntry
+	230,  // 138: tau.project.v1.Package.channel:type_name -> tau.project.v1.Package.ChannelEntry
+	231,  // 139: tau.project.v1.Package.database:type_name -> tau.project.v1.Package.DatabaseEntry
+	232,  // 140: tau.project.v1.Package.function:type_name -> tau.project.v1.Package.FunctionEntry
+	233,  // 141: tau.project.v1.Package.mcp:type_name -> tau.project.v1.Package.McpEntry
+	234,  // 142: tau.project.v1.Package.model:type_name -> tau.project.v1.Package.ModelEntry
+	235,  // 143: tau.project.v1.Package.sandbox:type_name -> tau.project.v1.Package.SandboxEntry
+	236,  // 144: tau.project.v1.Package.secret:type_name -> tau.project.v1.Package.SecretEntry
+	47,   // 145: tau.project.v1.Package.source:type_name -> tau.project.v1.PackageSource
+	237,  // 146: tau.project.v1.Package.storage:type_name -> tau.project.v1.Package.StorageEntry
+	238,  // 147: tau.project.v1.Package.stream:type_name -> tau.project.v1.Package.StreamEntry
+	239,  // 148: tau.project.v1.Package.sync:type_name -> tau.project.v1.Package.SyncEntry
+	240,  // 149: tau.project.v1.Package.variables:type_name -> tau.project.v1.Package.VariablesEntry
+	241,  // 150: tau.project.v1.Package.volume:type_name -> tau.project.v1.Package.VolumeEntry
+	48,   // 151: tau.project.v1.Package.warp:type_name -> tau.project.v1.PackageWarp
+	242,  // 152: tau.project.v1.Package.worker:type_name -> tau.project.v1.Package.WorkerEntry
+	243,  // 153: tau.project.v1.Package.workflow:type_name -> tau.project.v1.Package.WorkflowEntry
+	244,  // 154: tau.project.v1.PackageBuild.inputs:type_name -> tau.project.v1.PackageBuild.InputsEntry
+	46,   // 155: tau.project.v1.PackageBuild.steps:type_name -> tau.project.v1.PackageBuildStepsEntry
+	245,  // 156: tau.project.v1.Website.agent:type_name -> tau.project.v1.Website.AgentEntry
+	246,  // 157: tau.project.v1.Website.bus:type_name -> tau.project.v1.Website.BusEntry
+	247,  // 158: tau.project.v1.Website.cache:type_name -> tau.project.v1.Website.CacheEntry
+	248,  // 159: tau.project.v1.Website.channel:type_name -> tau.project.v1.Website.ChannelEntry
+	249,  // 160: tau.project.v1.Website.database:type_name -> tau.project.v1.Website.DatabaseEntry
+	250,  // 161: tau.project.v1.Website.function:type_name -> tau.project.v1.Website.FunctionEntry
+	251,  // 162: tau.project.v1.Website.mcp:type_name -> tau.project.v1.Website.McpEntry
+	252,  // 163: tau.project.v1.Website.model:type_name -> tau.project.v1.Website.ModelEntry
+	253,  // 164: tau.project.v1.Website.sandbox:type_name -> tau.project.v1.Website.SandboxEntry
+	254,  // 165: tau.project.v1.Website.secret:type_name -> tau.project.v1.Website.SecretEntry
+	50,   // 166: tau.project.v1.Website.serve:type_name -> tau.project.v1.WebsiteServe
+	255,  // 167: tau.project.v1.Website.storage:type_name -> tau.project.v1.Website.StorageEntry
+	256,  // 168: tau.project.v1.Website.stream:type_name -> tau.project.v1.Website.StreamEntry
+	257,  // 169: tau.project.v1.Website.sync:type_name -> tau.project.v1.Website.SyncEntry
+	258,  // 170: tau.project.v1.Website.volume:type_name -> tau.project.v1.Website.VolumeEntry
+	259,  // 171: tau.project.v1.Website.worker:type_name -> tau.project.v1.Website.WorkerEntry
+	260,  // 172: tau.project.v1.Website.workflow:type_name -> tau.project.v1.Website.WorkflowEntry
+	261,  // 173: tau.project.v1.Website.gateway:type_name -> tau.project.v1.Website.GatewayEntry
+	262,  // 174: tau.project.v1.Cache.agent:type_name -> tau.project.v1.Cache.AgentEntry
+	263,  // 175: tau.project.v1.Cache.bus:type_name -> tau.project.v1.Cache.BusEntry
+	264,  // 176: tau.project.v1.Cache.cache:type_name -> tau.project.v1.Cache.CacheEntry
+	265,  // 177: tau.project.v1.Cache.channel:type_name -> tau.project.v1.Cache.ChannelEntry
+	266,  // 178: tau.project.v1.Cache.database:type_name -> tau.project.v1.Cache.DatabaseEntry
+	52,   // 179: tau.project.v1.Cache.encryption:type_name -> tau.project.v1.CacheEncryption
+	267,  // 180: tau.project.v1.Cache.function:type_name -> tau.project.v1.Cache.FunctionEntry
+	53,   // 181: tau.project.v1.Cache.instances:type_name -> tau.project.v1.Instances
+	268,  // 182: tau.project.v1.Cache.mcp:type_name -> tau.project.v1.Cache.McpEntry
+	269,  // 183: tau.project.v1.Cache.model:type_name -> tau.project.v1.Cache.ModelEntry
+	270,  // 184: tau.project.v1.Cache.sandbox:type_name -> tau.project.v1.Cache.SandboxEntry
+	271,  // 185: tau.project.v1.Cache.secret:type_name -> tau.project.v1.Cache.SecretEntry
+	272,  // 186: tau.project.v1.Cache.storage:type_name -> tau.project.v1.Cache.StorageEntry
+	273,  // 187: tau.project.v1.Cache.stream:type_name -> tau.project.v1.Cache.StreamEntry
+	274,  // 188: tau.project.v1.Cache.sync:type_name -> tau.project.v1.Cache.SyncEntry
+	275,  // 189: tau.project.v1.Cache.volume:type_name -> tau.project.v1.Cache.VolumeEntry
+	276,  // 190: tau.project.v1.Cache.worker:type_name -> tau.project.v1.Cache.WorkerEntry
+	277,  // 191: tau.project.v1.Cache.workflow:type_name -> tau.project.v1.Cache.WorkflowEntry
+	278,  // 192: tau.project.v1.Database.agent:type_name -> tau.project.v1.Database.AgentEntry
+	279,  // 193: tau.project.v1.Database.bus:type_name -> tau.project.v1.Database.BusEntry
+	280,  // 194: tau.project.v1.Database.cache:type_name -> tau.project.v1.Database.CacheEntry
+	281,  // 195: tau.project.v1.Database.channel:type_name -> tau.project.v1.Database.ChannelEntry
+	282,  // 196: tau.project.v1.Database.database:type_name -> tau.project.v1.Database.DatabaseEntry
+	55,   // 197: tau.project.v1.Database.document:type_name -> tau.project.v1.DatabaseDocument
+	283,  // 198: tau.project.v1.Database.function:type_name -> tau.project.v1.Database.FunctionEntry
+	53,   // 199: tau.project.v1.Database.instances:type_name -> tau.project.v1.Instances
+	56,   // 200: tau.project.v1.Database.kv:type_name -> tau.project.v1.DatabaseKv
+	284,  // 201: tau.project.v1.Database.mcp:type_name -> tau.project.v1.Database.McpEntry
+	285,  // 202: tau.project.v1.Database.model:type_name -> tau.project.v1.Database.ModelEntry
+	286,  // 203: tau.project.v1.Database.sandbox:type_name -> tau.project.v1.Database.SandboxEntry
+	287,  // 204: tau.project.v1.Database.secret:type_name -> tau.project.v1.Database.SecretEntry
+	57,   // 205: tau.project.v1.Database.sql:type_name -> tau.project.v1.DatabaseSql
+	288,  // 206: tau.project.v1.Database.storage:type_name -> tau.project.v1.Database.StorageEntry
+	289,  // 207: tau.project.v1.Database.stream:type_name -> tau.project.v1.Database.StreamEntry
+	290,  // 208: tau.project.v1.Database.sync:type_name -> tau.project.v1.Database.SyncEntry
+	58,   // 209: tau.project.v1.Database.vector:type_name -> tau.project.v1.DatabaseVector
+	291,  // 210: tau.project.v1.Database.volume:type_name -> tau.project.v1.Database.VolumeEntry
+	292,  // 211: tau.project.v1.Database.worker:type_name -> tau.project.v1.Database.WorkerEntry
+	293,  // 212: tau.project.v1.Database.workflow:type_name -> tau.project.v1.Database.WorkflowEntry
+	294,  // 213: tau.project.v1.Storage.agent:type_name -> tau.project.v1.Storage.AgentEntry
+	295,  // 214: tau.project.v1.Storage.bus:type_name -> tau.project.v1.Storage.BusEntry
+	296,  // 215: tau.project.v1.Storage.cache:type_name -> tau.project.v1.Storage.CacheEntry
+	297,  // 216: tau.project.v1.Storage.channel:type_name -> tau.project.v1.Storage.ChannelEntry
+	298,  // 217: tau.project.v1.Storage.database:type_name -> tau.project.v1.Storage.DatabaseEntry
+	299,  // 218: tau.project.v1.Storage.function:type_name -> tau.project.v1.Storage.FunctionEntry
+	53,   // 219: tau.project.v1.Storage.instances:type_name -> tau.project.v1.Instances
+	60,   // 220: tau.project.v1.Storage.lifecycle:type_name -> tau.project.v1.StorageLifecycle
+	300,  // 221: tau.project.v1.Storage.mcp:type_name -> tau.project.v1.Storage.McpEntry
+	301,  // 222: tau.project.v1.Storage.model:type_name -> tau.project.v1.Storage.ModelEntry
+	61,   // 223: tau.project.v1.Storage.object:type_name -> tau.project.v1.StorageObject
+	302,  // 224: tau.project.v1.Storage.sandbox:type_name -> tau.project.v1.Storage.SandboxEntry
+	303,  // 225: tau.project.v1.Storage.secret:type_name -> tau.project.v1.Storage.SecretEntry
+	304,  // 226: tau.project.v1.Storage.storage:type_name -> tau.project.v1.Storage.StorageEntry
+	305,  // 227: tau.project.v1.Storage.stream:type_name -> tau.project.v1.Storage.StreamEntry
+	62,   // 228: tau.project.v1.Storage.streaming:type_name -> tau.project.v1.StorageStreaming
+	306,  // 229: tau.project.v1.Storage.sync:type_name -> tau.project.v1.Storage.SyncEntry
+	307,  // 230: tau.project.v1.Storage.volume:type_name -> tau.project.v1.Storage.VolumeEntry
+	308,  // 231: tau.project.v1.Storage.worker:type_name -> tau.project.v1.Storage.WorkerEntry
+	309,  // 232: tau.project.v1.Storage.workflow:type_name -> tau.project.v1.Storage.WorkflowEntry
+	310,  // 233: tau.project.v1.Volume.agent:type_name -> tau.project.v1.Volume.AgentEntry
+	311,  // 234: tau.project.v1.Volume.bus:type_name -> tau.project.v1.Volume.BusEntry
+	312,  // 235: tau.project.v1.Volume.cache:type_name -> tau.project.v1.Volume.CacheEntry
+	313,  // 236: tau.project.v1.Volume.channel:type_name -> tau.project.v1.Volume.ChannelEntry
+	64,   // 237: tau.project.v1.Volume.checkpoint:type_name -> tau.project.v1.VolumeCheckpoint
+	314,  // 238: tau.project.v1.Volume.database:type_name -> tau.project.v1.Volume.DatabaseEntry
+	315,  // 239: tau.project.v1.Volume.function:type_name -> tau.project.v1.Volume.FunctionEntry
+	316,  // 240: tau.project.v1.Volume.mcp:type_name -> tau.project.v1.Volume.McpEntry
+	317,  // 241: tau.project.v1.Volume.model:type_name -> tau.project.v1.Volume.ModelEntry
+	318,  // 242: tau.project.v1.Volume.sandbox:type_name -> tau.project.v1.Volume.SandboxEntry
+	319,  // 243: tau.project.v1.Volume.secret:type_name -> tau.project.v1.Volume.SecretEntry
+	320,  // 244: tau.project.v1.Volume.storage:type_name -> tau.project.v1.Volume.StorageEntry
+	321,  // 245: tau.project.v1.Volume.stream:type_name -> tau.project.v1.Volume.StreamEntry
+	322,  // 246: tau.project.v1.Volume.sync:type_name -> tau.project.v1.Volume.SyncEntry
+	323,  // 247: tau.project.v1.Volume.volume:type_name -> tau.project.v1.Volume.VolumeEntry
+	324,  // 248: tau.project.v1.Volume.worker:type_name -> tau.project.v1.Volume.WorkerEntry
+	325,  // 249: tau.project.v1.Volume.workflow:type_name -> tau.project.v1.Volume.WorkflowEntry
+	326,  // 250: tau.project.v1.Secret.agent:type_name -> tau.project.v1.Secret.AgentEntry
+	327,  // 251: tau.project.v1.Secret.bus:type_name -> tau.project.v1.Secret.BusEntry
+	328,  // 252: tau.project.v1.Secret.cache:type_name -> tau.project.v1.Secret.CacheEntry
+	329,  // 253: tau.project.v1.Secret.channel:type_name -> tau.project.v1.Secret.ChannelEntry
+	330,  // 254: tau.project.v1.Secret.database:type_name -> tau.project.v1.Secret.DatabaseEntry
+	331,  // 255: tau.project.v1.Secret.function:type_name -> tau.project.v1.Secret.FunctionEntry
+	332,  // 256: tau.project.v1.Secret.mcp:type_name -> tau.project.v1.Secret.McpEntry
+	333,  // 257: tau.project.v1.Secret.model:type_name -> tau.project.v1.Secret.ModelEntry
+	334,  // 258: tau.project.v1.Secret.sandbox:type_name -> tau.project.v1.Secret.SandboxEntry
+	335,  // 259: tau.project.v1.Secret.secret:type_name -> tau.project.v1.Secret.SecretEntry
+	336,  // 260: tau.project.v1.Secret.storage:type_name -> tau.project.v1.Secret.StorageEntry
+	337,  // 261: tau.project.v1.Secret.stream:type_name -> tau.project.v1.Secret.StreamEntry
+	338,  // 262: tau.project.v1.Secret.sync:type_name -> tau.project.v1.Secret.SyncEntry
+	339,  // 263: tau.project.v1.Secret.volume:type_name -> tau.project.v1.Secret.VolumeEntry
+	340,  // 264: tau.project.v1.Secret.worker:type_name -> tau.project.v1.Secret.WorkerEntry
+	341,  // 265: tau.project.v1.Secret.workflow:type_name -> tau.project.v1.Secret.WorkflowEntry
+	342,  // 266: tau.project.v1.Sync.agent:type_name -> tau.project.v1.Sync.AgentEntry
+	343,  // 267: tau.project.v1.Sync.bus:type_name -> tau.project.v1.Sync.BusEntry
+	344,  // 268: tau.project.v1.Sync.cache:type_name -> tau.project.v1.Sync.CacheEntry
+	345,  // 269: tau.project.v1.Sync.channel:type_name -> tau.project.v1.Sync.ChannelEntry
+	346,  // 270: tau.project.v1.Sync.database:type_name -> tau.project.v1.Sync.DatabaseEntry
+	347,  // 271: tau.project.v1.Sync.function:type_name -> tau.project.v1.Sync.FunctionEntry
+	67,   // 272: tau.project.v1.Sync.log:type_name -> tau.project.v1.SyncLog
+	348,  // 273: tau.project.v1.Sync.mcp:type_name -> tau.project.v1.Sync.McpEntry
+	349,  // 274: tau.project.v1.Sync.model:type_name -> tau.project.v1.Sync.ModelEntry
+	68,   // 275: tau.project.v1.Sync.queue:type_name -> tau.project.v1.SyncQueue
+	350,  // 276: tau.project.v1.Sync.sandbox:type_name -> tau.project.v1.Sync.SandboxEntry
+	351,  // 277: tau.project.v1.Sync.secret:type_name -> tau.project.v1.Sync.SecretEntry
+	352,  // 278: tau.project.v1.Sync.storage:type_name -> tau.project.v1.Sync.StorageEntry
+	353,  // 279: tau.project.v1.Sync.stream:type_name -> tau.project.v1.Sync.StreamEntry
+	354,  // 280: tau.project.v1.Sync.sync:type_name -> tau.project.v1.Sync.SyncEntry
+	355,  // 281: tau.project.v1.Sync.volume:type_name -> tau.project.v1.Sync.VolumeEntry
+	356,  // 282: tau.project.v1.Sync.worker:type_name -> tau.project.v1.Sync.WorkerEntry
+	357,  // 283: tau.project.v1.Sync.workflow:type_name -> tau.project.v1.Sync.WorkflowEntry
+	358,  // 284: tau.project.v1.Zone.agent:type_name -> tau.project.v1.Zone.AgentEntry
+	359,  // 285: tau.project.v1.Zone.bus:type_name -> tau.project.v1.Zone.BusEntry
+	360,  // 286: tau.project.v1.Zone.cache:type_name -> tau.project.v1.Zone.CacheEntry
+	361,  // 287: tau.project.v1.Zone.channel:type_name -> tau.project.v1.Zone.ChannelEntry
+	362,  // 288: tau.project.v1.Zone.database:type_name -> tau.project.v1.Zone.DatabaseEntry
+	363,  // 289: tau.project.v1.Zone.function:type_name -> tau.project.v1.Zone.FunctionEntry
+	70,   // 290: tau.project.v1.Zone.inject:type_name -> tau.project.v1.ZoneInjectEntry
+	364,  // 291: tau.project.v1.Zone.mcp:type_name -> tau.project.v1.Zone.McpEntry
+	365,  // 292: tau.project.v1.Zone.model:type_name -> tau.project.v1.Zone.ModelEntry
+	366,  // 293: tau.project.v1.Zone.sandbox:type_name -> tau.project.v1.Zone.SandboxEntry
+	367,  // 294: tau.project.v1.Zone.secret:type_name -> tau.project.v1.Zone.SecretEntry
+	368,  // 295: tau.project.v1.Zone.storage:type_name -> tau.project.v1.Zone.StorageEntry
+	369,  // 296: tau.project.v1.Zone.stream:type_name -> tau.project.v1.Zone.StreamEntry
+	370,  // 297: tau.project.v1.Zone.sync:type_name -> tau.project.v1.Zone.SyncEntry
+	371,  // 298: tau.project.v1.Zone.volume:type_name -> tau.project.v1.Zone.VolumeEntry
+	372,  // 299: tau.project.v1.Zone.worker:type_name -> tau.project.v1.Zone.WorkerEntry
+	373,  // 300: tau.project.v1.Zone.workflow:type_name -> tau.project.v1.Zone.WorkflowEntry
+	71,   // 301: tau.project.v1.ZoneInjectEntry.to:type_name -> tau.project.v1.ZoneInjectEntryTo
+	374,  // 302: tau.project.v1.Certificate.agent:type_name -> tau.project.v1.Certificate.AgentEntry
+	375,  // 303: tau.project.v1.Certificate.bus:type_name -> tau.project.v1.Certificate.BusEntry
+	376,  // 304: tau.project.v1.Certificate.cache:type_name -> tau.project.v1.Certificate.CacheEntry
+	377,  // 305: tau.project.v1.Certificate.channel:type_name -> tau.project.v1.Certificate.ChannelEntry
+	378,  // 306: tau.project.v1.Certificate.database:type_name -> tau.project.v1.Certificate.DatabaseEntry
+	379,  // 307: tau.project.v1.Certificate.function:type_name -> tau.project.v1.Certificate.FunctionEntry
+	380,  // 308: tau.project.v1.Certificate.mcp:type_name -> tau.project.v1.Certificate.McpEntry
+	381,  // 309: tau.project.v1.Certificate.model:type_name -> tau.project.v1.Certificate.ModelEntry
+	382,  // 310: tau.project.v1.Certificate.sandbox:type_name -> tau.project.v1.Certificate.SandboxEntry
+	383,  // 311: tau.project.v1.Certificate.secret:type_name -> tau.project.v1.Certificate.SecretEntry
+	384,  // 312: tau.project.v1.Certificate.storage:type_name -> tau.project.v1.Certificate.StorageEntry
+	385,  // 313: tau.project.v1.Certificate.stream:type_name -> tau.project.v1.Certificate.StreamEntry
+	386,  // 314: tau.project.v1.Certificate.sync:type_name -> tau.project.v1.Certificate.SyncEntry
+	387,  // 315: tau.project.v1.Certificate.volume:type_name -> tau.project.v1.Certificate.VolumeEntry
+	388,  // 316: tau.project.v1.Certificate.worker:type_name -> tau.project.v1.Certificate.WorkerEntry
+	389,  // 317: tau.project.v1.Certificate.workflow:type_name -> tau.project.v1.Certificate.WorkflowEntry
+	390,  // 318: tau.project.v1.Gateway.agent:type_name -> tau.project.v1.Gateway.AgentEntry
+	391,  // 319: tau.project.v1.Gateway.bus:type_name -> tau.project.v1.Gateway.BusEntry
+	74,   // 320: tau.project.v1.Gateway.caching:type_name -> tau.project.v1.GatewayCaching
+	392,  // 321: tau.project.v1.Gateway.channel:type_name -> tau.project.v1.Gateway.ChannelEntry
+	75,   // 322: tau.project.v1.Gateway.cors:type_name -> tau.project.v1.GatewayCors
+	393,  // 323: tau.project.v1.Gateway.database:type_name -> tau.project.v1.Gateway.DatabaseEntry
+	394,  // 324: tau.project.v1.Gateway.function:type_name -> tau.project.v1.Gateway.FunctionEntry
+	395,  // 325: tau.project.v1.Gateway.mcp:type_name -> tau.project.v1.Gateway.McpEntry
+	396,  // 326: tau.project.v1.Gateway.model:type_name -> tau.project.v1.Gateway.ModelEntry
+	76,   // 327: tau.project.v1.Gateway.rate_limit:type_name -> tau.project.v1.GatewayRateLimit
+	77,   // 328: tau.project.v1.Gateway.routes:type_name -> tau.project.v1.GatewayRoutesEntry
+	397,  // 329: tau.project.v1.Gateway.sandbox:type_name -> tau.project.v1.Gateway.SandboxEntry
+	398,  // 330: tau.project.v1.Gateway.secret:type_name -> tau.project.v1.Gateway.SecretEntry
+	399,  // 331: tau.project.v1.Gateway.storage:type_name -> tau.project.v1.Gateway.StorageEntry
+	400,  // 332: tau.project.v1.Gateway.stream:type_name -> tau.project.v1.Gateway.StreamEntry
+	401,  // 333: tau.project.v1.Gateway.sync:type_name -> tau.project.v1.Gateway.SyncEntry
+	402,  // 334: tau.project.v1.Gateway.volume:type_name -> tau.project.v1.Gateway.VolumeEntry
+	403,  // 335: tau.project.v1.Gateway.worker:type_name -> tau.project.v1.Gateway.WorkerEntry
+	404,  // 336: tau.project.v1.Gateway.workflow:type_name -> tau.project.v1.Gateway.WorkflowEntry
+	78,   // 337: tau.project.v1.GatewayRoutesEntry.handler:type_name -> tau.project.v1.GatewayRoutesEntryHandler
+	405,  // 338: tau.project.v1.Proxy.agent:type_name -> tau.project.v1.Proxy.AgentEntry
+	406,  // 339: tau.project.v1.Proxy.bus:type_name -> tau.project.v1.Proxy.BusEntry
+	407,  // 340: tau.project.v1.Proxy.cache:type_name -> tau.project.v1.Proxy.CacheEntry
+	408,  // 341: tau.project.v1.Proxy.channel:type_name -> tau.project.v1.Proxy.ChannelEntry
+	409,  // 342: tau.project.v1.Proxy.database:type_name -> tau.project.v1.Proxy.DatabaseEntry
+	80,   // 343: tau.project.v1.Proxy.forward:type_name -> tau.project.v1.ProxyForward
+	410,  // 344: tau.project.v1.Proxy.function:type_name -> tau.project.v1.Proxy.FunctionEntry
+	411,  // 345: tau.project.v1.Proxy.mcp:type_name -> tau.project.v1.Proxy.McpEntry
+	412,  // 346: tau.project.v1.Proxy.model:type_name -> tau.project.v1.Proxy.ModelEntry
+	81,   // 347: tau.project.v1.Proxy.rate_limit:type_name -> tau.project.v1.ProxyRateLimit
+	413,  // 348: tau.project.v1.Proxy.sandbox:type_name -> tau.project.v1.Proxy.SandboxEntry
+	414,  // 349: tau.project.v1.Proxy.secret:type_name -> tau.project.v1.Proxy.SecretEntry
+	415,  // 350: tau.project.v1.Proxy.storage:type_name -> tau.project.v1.Proxy.StorageEntry
+	416,  // 351: tau.project.v1.Proxy.stream:type_name -> tau.project.v1.Proxy.StreamEntry
+	417,  // 352: tau.project.v1.Proxy.sync:type_name -> tau.project.v1.Proxy.SyncEntry
+	82,   // 353: tau.project.v1.Proxy.tls:type_name -> tau.project.v1.ProxyTls
+	418,  // 354: tau.project.v1.Proxy.volume:type_name -> tau.project.v1.Proxy.VolumeEntry
+	419,  // 355: tau.project.v1.Proxy.worker:type_name -> tau.project.v1.Proxy.WorkerEntry
+	420,  // 356: tau.project.v1.Proxy.workflow:type_name -> tau.project.v1.Proxy.WorkflowEntry
+	421,  // 357: tau.project.v1.Smtp.agent:type_name -> tau.project.v1.Smtp.AgentEntry
+	422,  // 358: tau.project.v1.Smtp.bus:type_name -> tau.project.v1.Smtp.BusEntry
+	423,  // 359: tau.project.v1.Smtp.cache:type_name -> tau.project.v1.Smtp.CacheEntry
+	424,  // 360: tau.project.v1.Smtp.channel:type_name -> tau.project.v1.Smtp.ChannelEntry
+	425,  // 361: tau.project.v1.Smtp.database:type_name -> tau.project.v1.Smtp.DatabaseEntry
+	426,  // 362: tau.project.v1.Smtp.function:type_name -> tau.project.v1.Smtp.FunctionEntry
+	427,  // 363: tau.project.v1.Smtp.mcp:type_name -> tau.project.v1.Smtp.McpEntry
+	428,  // 364: tau.project.v1.Smtp.model:type_name -> tau.project.v1.Smtp.ModelEntry
+	84,   // 365: tau.project.v1.Smtp.routes:type_name -> tau.project.v1.SmtpRoutesEntry
+	429,  // 366: tau.project.v1.Smtp.sandbox:type_name -> tau.project.v1.Smtp.SandboxEntry
+	430,  // 367: tau.project.v1.Smtp.secret:type_name -> tau.project.v1.Smtp.SecretEntry
+	431,  // 368: tau.project.v1.Smtp.storage:type_name -> tau.project.v1.Smtp.StorageEntry
+	432,  // 369: tau.project.v1.Smtp.stream:type_name -> tau.project.v1.Smtp.StreamEntry
+	433,  // 370: tau.project.v1.Smtp.sync:type_name -> tau.project.v1.Smtp.SyncEntry
+	434,  // 371: tau.project.v1.Smtp.volume:type_name -> tau.project.v1.Smtp.VolumeEntry
+	435,  // 372: tau.project.v1.Smtp.worker:type_name -> tau.project.v1.Smtp.WorkerEntry
+	436,  // 373: tau.project.v1.Smtp.workflow:type_name -> tau.project.v1.Smtp.WorkflowEntry
+	85,   // 374: tau.project.v1.SmtpRoutesEntry.target:type_name -> tau.project.v1.Target
+	437,  // 375: tau.project.v1.Ssh.agent:type_name -> tau.project.v1.Ssh.AgentEntry
+	438,  // 376: tau.project.v1.Ssh.bus:type_name -> tau.project.v1.Ssh.BusEntry
+	439,  // 377: tau.project.v1.Ssh.cache:type_name -> tau.project.v1.Ssh.CacheEntry
+	440,  // 378: tau.project.v1.Ssh.channel:type_name -> tau.project.v1.Ssh.ChannelEntry
+	441,  // 379: tau.project.v1.Ssh.database:type_name -> tau.project.v1.Ssh.DatabaseEntry
+	442,  // 380: tau.project.v1.Ssh.function:type_name -> tau.project.v1.Ssh.FunctionEntry
+	443,  // 381: tau.project.v1.Ssh.mcp:type_name -> tau.project.v1.Ssh.McpEntry
+	444,  // 382: tau.project.v1.Ssh.model:type_name -> tau.project.v1.Ssh.ModelEntry
+	87,   // 383: tau.project.v1.Ssh.routes:type_name -> tau.project.v1.SshRoutesEntry
+	445,  // 384: tau.project.v1.Ssh.sandbox:type_name -> tau.project.v1.Ssh.SandboxEntry
+	446,  // 385: tau.project.v1.Ssh.secret:type_name -> tau.project.v1.Ssh.SecretEntry
+	447,  // 386: tau.project.v1.Ssh.storage:type_name -> tau.project.v1.Ssh.StorageEntry
+	448,  // 387: tau.project.v1.Ssh.stream:type_name -> tau.project.v1.Ssh.StreamEntry
+	449,  // 388: tau.project.v1.Ssh.sync:type_name -> tau.project.v1.Ssh.SyncEntry
+	450,  // 389: tau.project.v1.Ssh.volume:type_name -> tau.project.v1.Ssh.VolumeEntry
+	451,  // 390: tau.project.v1.Ssh.worker:type_name -> tau.project.v1.Ssh.WorkerEntry
+	452,  // 391: tau.project.v1.Ssh.workflow:type_name -> tau.project.v1.Ssh.WorkflowEntry
+	85,   // 392: tau.project.v1.SshRoutesEntry.target:type_name -> tau.project.v1.Target
+	453,  // 393: tau.project.v1.Replication.agent:type_name -> tau.project.v1.Replication.AgentEntry
+	454,  // 394: tau.project.v1.Replication.bus:type_name -> tau.project.v1.Replication.BusEntry
+	455,  // 395: tau.project.v1.Replication.cache:type_name -> tau.project.v1.Replication.CacheEntry
+	456,  // 396: tau.project.v1.Replication.channel:type_name -> tau.project.v1.Replication.ChannelEntry
+	457,  // 397: tau.project.v1.Replication.database:type_name -> tau.project.v1.Replication.DatabaseEntry
+	458,  // 398: tau.project.v1.Replication.function:type_name -> tau.project.v1.Replication.FunctionEntry
+	459,  // 399: tau.project.v1.Replication.mcp:type_name -> tau.project.v1.Replication.McpEntry
+	460,  // 400: tau.project.v1.Replication.model:type_name -> tau.project.v1.Replication.ModelEntry
+	89,   // 401: tau.project.v1.Replication.of:type_name -> tau.project.v1.ReplicationOf
+	461,  // 402: tau.project.v1.Replication.sandbox:type_name -> tau.project.v1.Replication.SandboxEntry
+	462,  // 403: tau.project.v1.Replication.secret:type_name -> tau.project.v1.Replication.SecretEntry
+	463,  // 404: tau.project.v1.Replication.storage:type_name -> tau.project.v1.Replication.StorageEntry
+	464,  // 405: tau.project.v1.Replication.stream:type_name -> tau.project.v1.Replication.StreamEntry
+	465,  // 406: tau.project.v1.Replication.sync:type_name -> tau.project.v1.Replication.SyncEntry
+	466,  // 407: tau.project.v1.Replication.volume:type_name -> tau.project.v1.Replication.VolumeEntry
+	467,  // 408: tau.project.v1.Replication.worker:type_name -> tau.project.v1.Replication.WorkerEntry
+	468,  // 409: tau.project.v1.Replication.workflow:type_name -> tau.project.v1.Replication.WorkflowEntry
+	469,  // 410: tau.project.v1.Stream.agent:type_name -> tau.project.v1.Stream.AgentEntry
+	470,  // 411: tau.project.v1.Stream.bus:type_name -> tau.project.v1.Stream.BusEntry
+	471,  // 412: tau.project.v1.Stream.cache:type_name -> tau.project.v1.Stream.CacheEntry
+	472,  // 413: tau.project.v1.Stream.channel:type_name -> tau.project.v1.Stream.ChannelEntry
+	473,  // 414: tau.project.v1.Stream.database:type_name -> tau.project.v1.Stream.DatabaseEntry
+	474,  // 415: tau.project.v1.Stream.function:type_name -> tau.project.v1.Stream.FunctionEntry
+	475,  // 416: tau.project.v1.Stream.mcp:type_name -> tau.project.v1.Stream.McpEntry
+	476,  // 417: tau.project.v1.Stream.model:type_name -> tau.project.v1.Stream.ModelEntry
+	477,  // 418: tau.project.v1.Stream.sandbox:type_name -> tau.project.v1.Stream.SandboxEntry
+	478,  // 419: tau.project.v1.Stream.secret:type_name -> tau.project.v1.Stream.SecretEntry
+	479,  // 420: tau.project.v1.Stream.storage:type_name -> tau.project.v1.Stream.StorageEntry
+	480,  // 421: tau.project.v1.Stream.stream:type_name -> tau.project.v1.Stream.StreamEntry
+	481,  // 422: tau.project.v1.Stream.sync:type_name -> tau.project.v1.Stream.SyncEntry
+	482,  // 423: tau.project.v1.Stream.volume:type_name -> tau.project.v1.Stream.VolumeEntry
+	483,  // 424: tau.project.v1.Stream.worker:type_name -> tau.project.v1.Stream.WorkerEntry
+	484,  // 425: tau.project.v1.Stream.workflow:type_name -> tau.project.v1.Stream.WorkflowEntry
+	485,  // 426: tau.project.v1.Bus.agent:type_name -> tau.project.v1.Bus.AgentEntry
+	486,  // 427: tau.project.v1.Bus.bus:type_name -> tau.project.v1.Bus.BusEntry
+	487,  // 428: tau.project.v1.Bus.cache:type_name -> tau.project.v1.Bus.CacheEntry
+	488,  // 429: tau.project.v1.Bus.channel:type_name -> tau.project.v1.Bus.ChannelEntry
+	489,  // 430: tau.project.v1.Bus.database:type_name -> tau.project.v1.Bus.DatabaseEntry
+	490,  // 431: tau.project.v1.Bus.function:type_name -> tau.project.v1.Bus.FunctionEntry
+	53,   // 432: tau.project.v1.Bus.instances:type_name -> tau.project.v1.Instances
+	491,  // 433: tau.project.v1.Bus.mcp:type_name -> tau.project.v1.Bus.McpEntry
+	492,  // 434: tau.project.v1.Bus.model:type_name -> tau.project.v1.Bus.ModelEntry
+	493,  // 435: tau.project.v1.Bus.sandbox:type_name -> tau.project.v1.Bus.SandboxEntry
+	494,  // 436: tau.project.v1.Bus.secret:type_name -> tau.project.v1.Bus.SecretEntry
+	495,  // 437: tau.project.v1.Bus.storage:type_name -> tau.project.v1.Bus.StorageEntry
+	496,  // 438: tau.project.v1.Bus.stream:type_name -> tau.project.v1.Bus.StreamEntry
+	497,  // 439: tau.project.v1.Bus.sync:type_name -> tau.project.v1.Bus.SyncEntry
+	498,  // 440: tau.project.v1.Bus.volume:type_name -> tau.project.v1.Bus.VolumeEntry
+	499,  // 441: tau.project.v1.Bus.worker:type_name -> tau.project.v1.Bus.WorkerEntry
+	500,  // 442: tau.project.v1.Bus.workflow:type_name -> tau.project.v1.Bus.WorkflowEntry
+	501,  // 443: tau.project.v1.Mcp.agent:type_name -> tau.project.v1.Mcp.AgentEntry
+	502,  // 444: tau.project.v1.Mcp.bus:type_name -> tau.project.v1.Mcp.BusEntry
+	503,  // 445: tau.project.v1.Mcp.cache:type_name -> tau.project.v1.Mcp.CacheEntry
+	504,  // 446: tau.project.v1.Mcp.channel:type_name -> tau.project.v1.Mcp.ChannelEntry
+	505,  // 447: tau.project.v1.Mcp.database:type_name -> tau.project.v1.Mcp.DatabaseEntry
+	506,  // 448: tau.project.v1.Mcp.function:type_name -> tau.project.v1.Mcp.FunctionEntry
+	507,  // 449: tau.project.v1.Mcp.mcp:type_name -> tau.project.v1.Mcp.McpEntry
+	508,  // 450: tau.project.v1.Mcp.model:type_name -> tau.project.v1.Mcp.ModelEntry
+	509,  // 451: tau.project.v1.Mcp.sandbox:type_name -> tau.project.v1.Mcp.SandboxEntry
+	510,  // 452: tau.project.v1.Mcp.secret:type_name -> tau.project.v1.Mcp.SecretEntry
+	511,  // 453: tau.project.v1.Mcp.storage:type_name -> tau.project.v1.Mcp.StorageEntry
+	512,  // 454: tau.project.v1.Mcp.stream:type_name -> tau.project.v1.Mcp.StreamEntry
+	513,  // 455: tau.project.v1.Mcp.sync:type_name -> tau.project.v1.Mcp.SyncEntry
+	93,   // 456: tau.project.v1.Mcp.tools:type_name -> tau.project.v1.McpTools
+	514,  // 457: tau.project.v1.Mcp.volume:type_name -> tau.project.v1.Mcp.VolumeEntry
+	515,  // 458: tau.project.v1.Mcp.worker:type_name -> tau.project.v1.Mcp.WorkerEntry
+	516,  // 459: tau.project.v1.Mcp.workflow:type_name -> tau.project.v1.Mcp.WorkflowEntry
+	517,  // 460: tau.project.v1.Channel.agent:type_name -> tau.project.v1.Channel.AgentEntry
+	518,  // 461: tau.project.v1.Channel.bus:type_name -> tau.project.v1.Channel.BusEntry
+	519,  // 462: tau.project.v1.Channel.cache:type_name -> tau.project.v1.Channel.CacheEntry
+	520,  // 463: tau.project.v1.Channel.channel:type_name -> tau.project.v1.Channel.ChannelEntry
+	521,  // 464: tau.project.v1.Channel.database:type_name -> tau.project.v1.Channel.DatabaseEntry
+	522,  // 465: tau.project.v1.Channel.function:type_name -> tau.project.v1.Channel.FunctionEntry
+	523,  // 466: tau.project.v1.Channel.mcp:type_name -> tau.project.v1.Channel.McpEntry
+	524,  // 467: tau.project.v1.Channel.model:type_name -> tau.project.v1.Channel.ModelEntry
+	525,  // 468: tau.project.v1.Channel.sandbox:type_name -> tau.project.v1.Channel.SandboxEntry
+	526,  // 469: tau.project.v1.Channel.secret:type_name -> tau.project.v1.Channel.SecretEntry
+	95,   // 470: tau.project.v1.Channel.serve:type_name -> tau.project.v1.ChannelServe
+	527,  // 471: tau.project.v1.Channel.storage:type_name -> tau.project.v1.Channel.StorageEntry
+	528,  // 472: tau.project.v1.Channel.stream:type_name -> tau.project.v1.Channel.StreamEntry
+	529,  // 473: tau.project.v1.Channel.sync:type_name -> tau.project.v1.Channel.SyncEntry
+	530,  // 474: tau.project.v1.Channel.volume:type_name -> tau.project.v1.Channel.VolumeEntry
+	531,  // 475: tau.project.v1.Channel.worker:type_name -> tau.project.v1.Channel.WorkerEntry
+	532,  // 476: tau.project.v1.Channel.workflow:type_name -> tau.project.v1.Channel.WorkflowEntry
+	533,  // 477: tau.project.v1.Model.agent:type_name -> tau.project.v1.Model.AgentEntry
+	534,  // 478: tau.project.v1.Model.bus:type_name -> tau.project.v1.Model.BusEntry
+	535,  // 479: tau.project.v1.Model.cache:type_name -> tau.project.v1.Model.CacheEntry
+	536,  // 480: tau.project.v1.Model.channel:type_name -> tau.project.v1.Model.ChannelEntry
+	537,  // 481: tau.project.v1.Model.database:type_name -> tau.project.v1.Model.DatabaseEntry
+	538,  // 482: tau.project.v1.Model.function:type_name -> tau.project.v1.Model.FunctionEntry
+	97,   // 483: tau.project.v1.Model.inference:type_name -> tau.project.v1.ModelInference
+	539,  // 484: tau.project.v1.Model.mcp:type_name -> tau.project.v1.Model.McpEntry
+	540,  // 485: tau.project.v1.Model.model:type_name -> tau.project.v1.Model.ModelEntry
+	98,   // 486: tau.project.v1.Model.parameters:type_name -> tau.project.v1.ModelParameters
+	541,  // 487: tau.project.v1.Model.sandbox:type_name -> tau.project.v1.Model.SandboxEntry
+	542,  // 488: tau.project.v1.Model.secret:type_name -> tau.project.v1.Model.SecretEntry
+	543,  // 489: tau.project.v1.Model.storage:type_name -> tau.project.v1.Model.StorageEntry
+	544,  // 490: tau.project.v1.Model.stream:type_name -> tau.project.v1.Model.StreamEntry
+	545,  // 491: tau.project.v1.Model.sync:type_name -> tau.project.v1.Model.SyncEntry
+	546,  // 492: tau.project.v1.Model.volume:type_name -> tau.project.v1.Model.VolumeEntry
+	547,  // 493: tau.project.v1.Model.worker:type_name -> tau.project.v1.Model.WorkerEntry
+	548,  // 494: tau.project.v1.Model.workflow:type_name -> tau.project.v1.Model.WorkflowEntry
+	549,  // 495: tau.project.v1.Agent.agent:type_name -> tau.project.v1.Agent.AgentEntry
+	550,  // 496: tau.project.v1.Agent.bus:type_name -> tau.project.v1.Agent.BusEntry
+	551,  // 497: tau.project.v1.Agent.cache:type_name -> tau.project.v1.Agent.CacheEntry
+	552,  // 498: tau.project.v1.Agent.channel:type_name -> tau.project.v1.Agent.ChannelEntry
+	553,  // 499: tau.project.v1.Agent.database:type_name -> tau.project.v1.Agent.DatabaseEntry
+	554,  // 500: tau.project.v1.Agent.function:type_name -> tau.project.v1.Agent.FunctionEntry
+	100,  // 501: tau.project.v1.Agent.limits:type_name -> tau.project.v1.AgentLimits
+	555,  // 502: tau.project.v1.Agent.mcp:type_name -> tau.project.v1.Agent.McpEntry
+	101,  // 503: tau.project.v1.Agent.memory:type_name -> tau.project.v1.AgentMemory
+	556,  // 504: tau.project.v1.Agent.sandbox:type_name -> tau.project.v1.Agent.SandboxEntry
+	557,  // 505: tau.project.v1.Agent.secret:type_name -> tau.project.v1.Agent.SecretEntry
+	102,  // 506: tau.project.v1.Agent.source:type_name -> tau.project.v1.AgentSource
+	558,  // 507: tau.project.v1.Agent.storage:type_name -> tau.project.v1.Agent.StorageEntry
+	559,  // 508: tau.project.v1.Agent.stream:type_name -> tau.project.v1.Agent.StreamEntry
+	560,  // 509: tau.project.v1.Agent.sync:type_name -> tau.project.v1.Agent.SyncEntry
+	561,  // 510: tau.project.v1.Agent.variables:type_name -> tau.project.v1.Agent.VariablesEntry
+	562,  // 511: tau.project.v1.Agent.volume:type_name -> tau.project.v1.Agent.VolumeEntry
+	563,  // 512: tau.project.v1.Agent.worker:type_name -> tau.project.v1.Agent.WorkerEntry
+	564,  // 513: tau.project.v1.Agent.workflow:type_name -> tau.project.v1.Agent.WorkflowEntry
+	565,  // 514: tau.project.v1.Agent.database_held:type_name -> tau.project.v1.Agent.DatabaseHeldEntry
+	566,  // 515: tau.project.v1.Agent.function_held:type_name -> tau.project.v1.Agent.FunctionHeldEntry
+	567,  // 516: tau.project.v1.Agent.package:type_name -> tau.project.v1.Agent.PackageEntry
+	568,  // 517: tau.project.v1.Workflow.agent:type_name -> tau.project.v1.Workflow.AgentEntry
+	569,  // 518: tau.project.v1.Workflow.bus:type_name -> tau.project.v1.Workflow.BusEntry
+	570,  // 519: tau.project.v1.Workflow.cache:type_name -> tau.project.v1.Workflow.CacheEntry
+	571,  // 520: tau.project.v1.Workflow.channel:type_name -> tau.project.v1.Workflow.ChannelEntry
+	572,  // 521: tau.project.v1.Workflow.database:type_name -> tau.project.v1.Workflow.DatabaseEntry
+	573,  // 522: tau.project.v1.Workflow.entry:type_name -> tau.project.v1.Workflow.EntryEntry
+	574,  // 523: tau.project.v1.Workflow.function:type_name -> tau.project.v1.Workflow.FunctionEntry
+	575,  // 524: tau.project.v1.Workflow.mcp:type_name -> tau.project.v1.Workflow.McpEntry
+	576,  // 525: tau.project.v1.Workflow.model:type_name -> tau.project.v1.Workflow.ModelEntry
+	577,  // 526: tau.project.v1.Workflow.sandbox:type_name -> tau.project.v1.Workflow.SandboxEntry
+	578,  // 527: tau.project.v1.Workflow.secret:type_name -> tau.project.v1.Workflow.SecretEntry
+	105,  // 528: tau.project.v1.Workflow.steps:type_name -> tau.project.v1.WorkflowStepsEntry
+	579,  // 529: tau.project.v1.Workflow.storage:type_name -> tau.project.v1.Workflow.StorageEntry
+	580,  // 530: tau.project.v1.Workflow.stream:type_name -> tau.project.v1.Workflow.StreamEntry
+	581,  // 531: tau.project.v1.Workflow.sync:type_name -> tau.project.v1.Workflow.SyncEntry
+	582,  // 532: tau.project.v1.Workflow.volume:type_name -> tau.project.v1.Workflow.VolumeEntry
+	583,  // 533: tau.project.v1.Workflow.worker:type_name -> tau.project.v1.Workflow.WorkerEntry
+	584,  // 534: tau.project.v1.Workflow.workflow:type_name -> tau.project.v1.Workflow.WorkflowEntry
+	585,  // 535: tau.project.v1.Workflow.function_held:type_name -> tau.project.v1.Workflow.FunctionHeldEntry
+	586,  // 536: tau.project.v1.Workflow.package:type_name -> tau.project.v1.Workflow.PackageEntry
+	587,  // 537: tau.project.v1.Workflow.sync_held:type_name -> tau.project.v1.Workflow.SyncHeldEntry
+	106,  // 538: tau.project.v1.WorkflowStepsEntry.backoff:type_name -> tau.project.v1.WorkflowStepsEntryBackoff
+	107,  // 539: tau.project.v1.WorkflowStepsEntry.call:type_name -> tau.project.v1.WorkflowStepsEntryCall
+	9,    // 540: tau.project.v1.Namespace.regions:type_name -> tau.project.v1.Regions
+	588,  // 541: tau.project.v1.Namespace.agent:type_name -> tau.project.v1.Namespace.AgentEntry
+	589,  // 542: tau.project.v1.Namespace.bus:type_name -> tau.project.v1.Namespace.BusEntry
+	590,  // 543: tau.project.v1.Namespace.cache:type_name -> tau.project.v1.Namespace.CacheEntry
+	591,  // 544: tau.project.v1.Namespace.certificate:type_name -> tau.project.v1.Namespace.CertificateEntry
+	592,  // 545: tau.project.v1.Namespace.channel:type_name -> tau.project.v1.Namespace.ChannelEntry
+	593,  // 546: tau.project.v1.Namespace.cron:type_name -> tau.project.v1.Namespace.CronEntry
+	594,  // 547: tau.project.v1.Namespace.database:type_name -> tau.project.v1.Namespace.DatabaseEntry
+	595,  // 548: tau.project.v1.Namespace.function:type_name -> tau.project.v1.Namespace.FunctionEntry
+	596,  // 549: tau.project.v1.Namespace.gateway:type_name -> tau.project.v1.Namespace.GatewayEntry
+	597,  // 550: tau.project.v1.Namespace.mcp:type_name -> tau.project.v1.Namespace.McpEntry
+	598,  // 551: tau.project.v1.Namespace.model:type_name -> tau.project.v1.Namespace.ModelEntry
+	599,  // 552: tau.project.v1.Namespace.namespace:type_name -> tau.project.v1.Namespace.NamespaceEntry
+	600,  // 553: tau.project.v1.Namespace.package:type_name -> tau.project.v1.Namespace.PackageEntry
+	601,  // 554: tau.project.v1.Namespace.proxy:type_name -> tau.project.v1.Namespace.ProxyEntry
+	602,  // 555: tau.project.v1.Namespace.replication:type_name -> tau.project.v1.Namespace.ReplicationEntry
+	603,  // 556: tau.project.v1.Namespace.sandbox:type_name -> tau.project.v1.Namespace.SandboxEntry
+	604,  // 557: tau.project.v1.Namespace.secret:type_name -> tau.project.v1.Namespace.SecretEntry
+	605,  // 558: tau.project.v1.Namespace.service:type_name -> tau.project.v1.Namespace.ServiceEntry
+	606,  // 559: tau.project.v1.Namespace.smtp:type_name -> tau.project.v1.Namespace.SmtpEntry
+	607,  // 560: tau.project.v1.Namespace.ssh:type_name -> tau.project.v1.Namespace.SshEntry
+	608,  // 561: tau.project.v1.Namespace.storage:type_name -> tau.project.v1.Namespace.StorageEntry
+	609,  // 562: tau.project.v1.Namespace.stream:type_name -> tau.project.v1.Namespace.StreamEntry
+	610,  // 563: tau.project.v1.Namespace.sync:type_name -> tau.project.v1.Namespace.SyncEntry
+	611,  // 564: tau.project.v1.Namespace.volume:type_name -> tau.project.v1.Namespace.VolumeEntry
+	612,  // 565: tau.project.v1.Namespace.website:type_name -> tau.project.v1.Namespace.WebsiteEntry
+	613,  // 566: tau.project.v1.Namespace.worker:type_name -> tau.project.v1.Namespace.WorkerEntry
+	614,  // 567: tau.project.v1.Namespace.workflow:type_name -> tau.project.v1.Namespace.WorkflowEntry
+	615,  // 568: tau.project.v1.Namespace.zone:type_name -> tau.project.v1.Namespace.ZoneEntry
+	1,    // 569: tau.project.v1.Compiled.IndexesEntry.value:type_name -> tau.project.v1.Strings
+	5,    // 570: tau.project.v1.Compiled.MountedEntry.value:type_name -> tau.project.v1.Fill
+	3,    // 571: tau.project.v1.Lowered.ResourcesEntry.value:type_name -> tau.project.v1.Provenance
+	7,    // 572: tau.project.v1.Root.EnvironmentsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntry
+	99,   // 573: tau.project.v1.Root.AgentEntry.value:type_name -> tau.project.v1.Agent
+	91,   // 574: tau.project.v1.Root.BusEntry.value:type_name -> tau.project.v1.Bus
+	51,   // 575: tau.project.v1.Root.CacheEntry.value:type_name -> tau.project.v1.Cache
+	72,   // 576: tau.project.v1.Root.CertificateEntry.value:type_name -> tau.project.v1.Certificate
+	94,   // 577: tau.project.v1.Root.ChannelEntry.value:type_name -> tau.project.v1.Channel
+	42,   // 578: tau.project.v1.Root.CronEntry.value:type_name -> tau.project.v1.Cron
+	54,   // 579: tau.project.v1.Root.DatabaseEntry.value:type_name -> tau.project.v1.Database
+	35,   // 580: tau.project.v1.Root.FunctionEntry.value:type_name -> tau.project.v1.Function
+	73,   // 581: tau.project.v1.Root.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	92,   // 582: tau.project.v1.Root.McpEntry.value:type_name -> tau.project.v1.Mcp
+	96,   // 583: tau.project.v1.Root.ModelEntry.value:type_name -> tau.project.v1.Model
+	108,  // 584: tau.project.v1.Root.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
+	43,   // 585: tau.project.v1.Root.PackageEntry.value:type_name -> tau.project.v1.Package
+	79,   // 586: tau.project.v1.Root.ProxyEntry.value:type_name -> tau.project.v1.Proxy
+	88,   // 587: tau.project.v1.Root.ReplicationEntry.value:type_name -> tau.project.v1.Replication
+	39,   // 588: tau.project.v1.Root.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
+	65,   // 589: tau.project.v1.Root.SecretEntry.value:type_name -> tau.project.v1.Secret
+	10,   // 590: tau.project.v1.Root.ServiceEntry.value:type_name -> tau.project.v1.Service
+	83,   // 591: tau.project.v1.Root.SmtpEntry.value:type_name -> tau.project.v1.Smtp
+	86,   // 592: tau.project.v1.Root.SshEntry.value:type_name -> tau.project.v1.Ssh
+	59,   // 593: tau.project.v1.Root.StorageEntry.value:type_name -> tau.project.v1.Storage
+	90,   // 594: tau.project.v1.Root.StreamEntry.value:type_name -> tau.project.v1.Stream
+	66,   // 595: tau.project.v1.Root.SyncEntry.value:type_name -> tau.project.v1.Sync
+	63,   // 596: tau.project.v1.Root.VolumeEntry.value:type_name -> tau.project.v1.Volume
+	49,   // 597: tau.project.v1.Root.WebsiteEntry.value:type_name -> tau.project.v1.Website
+	37,   // 598: tau.project.v1.Root.WorkerEntry.value:type_name -> tau.project.v1.Worker
+	103,  // 599: tau.project.v1.Root.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
+	69,   // 600: tau.project.v1.Root.ZoneEntry.value:type_name -> tau.project.v1.Zone
+	8,    // 601: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntryShadowsEntry
+	11,   // 602: tau.project.v1.Service.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 603: tau.project.v1.Service.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 604: tau.project.v1.Service.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 605: tau.project.v1.Service.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 606: tau.project.v1.Service.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 607: tau.project.v1.Service.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 608: tau.project.v1.Service.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 609: tau.project.v1.Service.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	23,   // 610: tau.project.v1.Service.PortsEntry.value:type_name -> tau.project.v1.ServicePortsEntry
+	25,   // 611: tau.project.v1.Service.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 612: tau.project.v1.Service.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 613: tau.project.v1.Service.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 614: tau.project.v1.Service.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 615: tau.project.v1.Service.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 616: tau.project.v1.Service.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 617: tau.project.v1.Service.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 618: tau.project.v1.Service.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 619: tau.project.v1.Service.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 620: tau.project.v1.Function.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 621: tau.project.v1.Function.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 622: tau.project.v1.Function.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 623: tau.project.v1.Function.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 624: tau.project.v1.Function.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 625: tau.project.v1.Function.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 626: tau.project.v1.Function.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 627: tau.project.v1.Function.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 628: tau.project.v1.Function.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 629: tau.project.v1.Function.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 630: tau.project.v1.Function.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 631: tau.project.v1.Function.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 632: tau.project.v1.Function.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 633: tau.project.v1.Function.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 634: tau.project.v1.Function.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 635: tau.project.v1.Function.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 636: tau.project.v1.Function.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 637: tau.project.v1.Worker.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 638: tau.project.v1.Worker.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 639: tau.project.v1.Worker.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 640: tau.project.v1.Worker.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 641: tau.project.v1.Worker.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 642: tau.project.v1.Worker.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 643: tau.project.v1.Worker.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 644: tau.project.v1.Worker.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 645: tau.project.v1.Worker.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 646: tau.project.v1.Worker.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 647: tau.project.v1.Worker.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 648: tau.project.v1.Worker.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 649: tau.project.v1.Worker.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 650: tau.project.v1.Worker.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 651: tau.project.v1.Worker.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 652: tau.project.v1.Worker.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 653: tau.project.v1.Worker.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 654: tau.project.v1.Sandbox.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 655: tau.project.v1.Sandbox.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 656: tau.project.v1.Sandbox.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 657: tau.project.v1.Sandbox.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 658: tau.project.v1.Sandbox.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 659: tau.project.v1.Sandbox.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 660: tau.project.v1.Sandbox.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 661: tau.project.v1.Sandbox.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 662: tau.project.v1.Sandbox.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 663: tau.project.v1.Sandbox.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 664: tau.project.v1.Sandbox.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 665: tau.project.v1.Sandbox.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 666: tau.project.v1.Sandbox.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 667: tau.project.v1.Sandbox.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 668: tau.project.v1.Sandbox.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 669: tau.project.v1.Sandbox.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 670: tau.project.v1.Sandbox.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 671: tau.project.v1.Cron.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 672: tau.project.v1.Cron.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 673: tau.project.v1.Cron.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 674: tau.project.v1.Cron.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 675: tau.project.v1.Cron.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 676: tau.project.v1.Cron.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 677: tau.project.v1.Cron.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 678: tau.project.v1.Cron.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 679: tau.project.v1.Cron.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 680: tau.project.v1.Cron.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 681: tau.project.v1.Cron.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 682: tau.project.v1.Cron.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 683: tau.project.v1.Cron.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 684: tau.project.v1.Cron.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 685: tau.project.v1.Cron.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 686: tau.project.v1.Cron.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 687: tau.project.v1.Package.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 688: tau.project.v1.Package.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 689: tau.project.v1.Package.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 690: tau.project.v1.Package.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 691: tau.project.v1.Package.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 692: tau.project.v1.Package.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 693: tau.project.v1.Package.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 694: tau.project.v1.Package.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 695: tau.project.v1.Package.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 696: tau.project.v1.Package.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 697: tau.project.v1.Package.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 698: tau.project.v1.Package.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 699: tau.project.v1.Package.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 700: tau.project.v1.Package.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 701: tau.project.v1.Package.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 702: tau.project.v1.Package.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 703: tau.project.v1.Package.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	45,   // 704: tau.project.v1.PackageBuild.InputsEntry.value:type_name -> tau.project.v1.PackageBuildInputsEntry
+	11,   // 705: tau.project.v1.Website.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 706: tau.project.v1.Website.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 707: tau.project.v1.Website.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 708: tau.project.v1.Website.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 709: tau.project.v1.Website.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 710: tau.project.v1.Website.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 711: tau.project.v1.Website.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 712: tau.project.v1.Website.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 713: tau.project.v1.Website.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 714: tau.project.v1.Website.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 715: tau.project.v1.Website.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 716: tau.project.v1.Website.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 717: tau.project.v1.Website.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 718: tau.project.v1.Website.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 719: tau.project.v1.Website.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 720: tau.project.v1.Website.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	73,   // 721: tau.project.v1.Website.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	11,   // 722: tau.project.v1.Cache.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 723: tau.project.v1.Cache.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 724: tau.project.v1.Cache.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 725: tau.project.v1.Cache.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 726: tau.project.v1.Cache.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 727: tau.project.v1.Cache.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 728: tau.project.v1.Cache.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 729: tau.project.v1.Cache.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 730: tau.project.v1.Cache.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 731: tau.project.v1.Cache.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 732: tau.project.v1.Cache.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 733: tau.project.v1.Cache.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 734: tau.project.v1.Cache.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 735: tau.project.v1.Cache.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 736: tau.project.v1.Cache.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 737: tau.project.v1.Cache.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 738: tau.project.v1.Database.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 739: tau.project.v1.Database.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 740: tau.project.v1.Database.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 741: tau.project.v1.Database.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 742: tau.project.v1.Database.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 743: tau.project.v1.Database.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 744: tau.project.v1.Database.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 745: tau.project.v1.Database.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 746: tau.project.v1.Database.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 747: tau.project.v1.Database.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 748: tau.project.v1.Database.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 749: tau.project.v1.Database.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 750: tau.project.v1.Database.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 751: tau.project.v1.Database.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 752: tau.project.v1.Database.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 753: tau.project.v1.Database.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 754: tau.project.v1.Storage.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 755: tau.project.v1.Storage.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 756: tau.project.v1.Storage.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 757: tau.project.v1.Storage.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 758: tau.project.v1.Storage.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 759: tau.project.v1.Storage.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 760: tau.project.v1.Storage.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 761: tau.project.v1.Storage.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 762: tau.project.v1.Storage.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 763: tau.project.v1.Storage.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 764: tau.project.v1.Storage.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 765: tau.project.v1.Storage.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 766: tau.project.v1.Storage.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 767: tau.project.v1.Storage.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 768: tau.project.v1.Storage.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 769: tau.project.v1.Storage.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 770: tau.project.v1.Volume.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 771: tau.project.v1.Volume.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 772: tau.project.v1.Volume.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 773: tau.project.v1.Volume.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 774: tau.project.v1.Volume.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 775: tau.project.v1.Volume.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 776: tau.project.v1.Volume.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 777: tau.project.v1.Volume.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 778: tau.project.v1.Volume.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 779: tau.project.v1.Volume.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 780: tau.project.v1.Volume.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 781: tau.project.v1.Volume.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 782: tau.project.v1.Volume.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 783: tau.project.v1.Volume.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 784: tau.project.v1.Volume.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 785: tau.project.v1.Volume.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 786: tau.project.v1.Secret.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 787: tau.project.v1.Secret.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 788: tau.project.v1.Secret.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 789: tau.project.v1.Secret.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 790: tau.project.v1.Secret.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 791: tau.project.v1.Secret.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 792: tau.project.v1.Secret.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 793: tau.project.v1.Secret.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 794: tau.project.v1.Secret.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 795: tau.project.v1.Secret.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 796: tau.project.v1.Secret.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 797: tau.project.v1.Secret.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 798: tau.project.v1.Secret.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 799: tau.project.v1.Secret.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 800: tau.project.v1.Secret.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 801: tau.project.v1.Secret.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 802: tau.project.v1.Sync.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 803: tau.project.v1.Sync.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 804: tau.project.v1.Sync.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 805: tau.project.v1.Sync.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 806: tau.project.v1.Sync.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 807: tau.project.v1.Sync.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 808: tau.project.v1.Sync.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 809: tau.project.v1.Sync.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 810: tau.project.v1.Sync.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 811: tau.project.v1.Sync.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 812: tau.project.v1.Sync.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 813: tau.project.v1.Sync.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 814: tau.project.v1.Sync.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 815: tau.project.v1.Sync.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 816: tau.project.v1.Sync.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 817: tau.project.v1.Sync.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 818: tau.project.v1.Zone.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 819: tau.project.v1.Zone.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 820: tau.project.v1.Zone.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 821: tau.project.v1.Zone.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 822: tau.project.v1.Zone.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 823: tau.project.v1.Zone.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 824: tau.project.v1.Zone.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 825: tau.project.v1.Zone.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 826: tau.project.v1.Zone.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 827: tau.project.v1.Zone.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 828: tau.project.v1.Zone.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 829: tau.project.v1.Zone.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 830: tau.project.v1.Zone.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 831: tau.project.v1.Zone.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 832: tau.project.v1.Zone.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 833: tau.project.v1.Zone.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 834: tau.project.v1.Certificate.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 835: tau.project.v1.Certificate.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 836: tau.project.v1.Certificate.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 837: tau.project.v1.Certificate.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 838: tau.project.v1.Certificate.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 839: tau.project.v1.Certificate.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 840: tau.project.v1.Certificate.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 841: tau.project.v1.Certificate.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 842: tau.project.v1.Certificate.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 843: tau.project.v1.Certificate.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 844: tau.project.v1.Certificate.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 845: tau.project.v1.Certificate.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 846: tau.project.v1.Certificate.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 847: tau.project.v1.Certificate.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 848: tau.project.v1.Certificate.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 849: tau.project.v1.Certificate.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 850: tau.project.v1.Gateway.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 851: tau.project.v1.Gateway.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	15,   // 852: tau.project.v1.Gateway.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 853: tau.project.v1.Gateway.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 854: tau.project.v1.Gateway.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 855: tau.project.v1.Gateway.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 856: tau.project.v1.Gateway.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 857: tau.project.v1.Gateway.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 858: tau.project.v1.Gateway.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 859: tau.project.v1.Gateway.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 860: tau.project.v1.Gateway.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 861: tau.project.v1.Gateway.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 862: tau.project.v1.Gateway.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 863: tau.project.v1.Gateway.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 864: tau.project.v1.Gateway.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 865: tau.project.v1.Proxy.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 866: tau.project.v1.Proxy.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 867: tau.project.v1.Proxy.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 868: tau.project.v1.Proxy.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 869: tau.project.v1.Proxy.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 870: tau.project.v1.Proxy.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 871: tau.project.v1.Proxy.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 872: tau.project.v1.Proxy.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 873: tau.project.v1.Proxy.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 874: tau.project.v1.Proxy.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 875: tau.project.v1.Proxy.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 876: tau.project.v1.Proxy.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 877: tau.project.v1.Proxy.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 878: tau.project.v1.Proxy.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 879: tau.project.v1.Proxy.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 880: tau.project.v1.Proxy.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 881: tau.project.v1.Smtp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 882: tau.project.v1.Smtp.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 883: tau.project.v1.Smtp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 884: tau.project.v1.Smtp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 885: tau.project.v1.Smtp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 886: tau.project.v1.Smtp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 887: tau.project.v1.Smtp.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 888: tau.project.v1.Smtp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 889: tau.project.v1.Smtp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 890: tau.project.v1.Smtp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 891: tau.project.v1.Smtp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 892: tau.project.v1.Smtp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 893: tau.project.v1.Smtp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 894: tau.project.v1.Smtp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 895: tau.project.v1.Smtp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 896: tau.project.v1.Smtp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 897: tau.project.v1.Ssh.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 898: tau.project.v1.Ssh.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 899: tau.project.v1.Ssh.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 900: tau.project.v1.Ssh.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 901: tau.project.v1.Ssh.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 902: tau.project.v1.Ssh.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 903: tau.project.v1.Ssh.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 904: tau.project.v1.Ssh.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 905: tau.project.v1.Ssh.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 906: tau.project.v1.Ssh.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 907: tau.project.v1.Ssh.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 908: tau.project.v1.Ssh.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 909: tau.project.v1.Ssh.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 910: tau.project.v1.Ssh.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 911: tau.project.v1.Ssh.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 912: tau.project.v1.Ssh.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 913: tau.project.v1.Replication.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 914: tau.project.v1.Replication.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 915: tau.project.v1.Replication.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 916: tau.project.v1.Replication.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 917: tau.project.v1.Replication.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 918: tau.project.v1.Replication.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 919: tau.project.v1.Replication.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 920: tau.project.v1.Replication.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 921: tau.project.v1.Replication.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 922: tau.project.v1.Replication.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 923: tau.project.v1.Replication.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 924: tau.project.v1.Replication.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 925: tau.project.v1.Replication.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 926: tau.project.v1.Replication.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 927: tau.project.v1.Replication.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 928: tau.project.v1.Replication.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 929: tau.project.v1.Stream.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 930: tau.project.v1.Stream.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 931: tau.project.v1.Stream.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 932: tau.project.v1.Stream.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 933: tau.project.v1.Stream.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 934: tau.project.v1.Stream.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 935: tau.project.v1.Stream.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 936: tau.project.v1.Stream.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 937: tau.project.v1.Stream.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 938: tau.project.v1.Stream.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 939: tau.project.v1.Stream.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 940: tau.project.v1.Stream.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 941: tau.project.v1.Stream.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 942: tau.project.v1.Stream.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 943: tau.project.v1.Stream.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 944: tau.project.v1.Stream.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 945: tau.project.v1.Bus.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 946: tau.project.v1.Bus.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 947: tau.project.v1.Bus.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 948: tau.project.v1.Bus.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 949: tau.project.v1.Bus.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 950: tau.project.v1.Bus.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 951: tau.project.v1.Bus.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 952: tau.project.v1.Bus.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 953: tau.project.v1.Bus.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 954: tau.project.v1.Bus.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 955: tau.project.v1.Bus.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 956: tau.project.v1.Bus.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 957: tau.project.v1.Bus.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 958: tau.project.v1.Bus.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 959: tau.project.v1.Bus.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 960: tau.project.v1.Bus.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 961: tau.project.v1.Mcp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 962: tau.project.v1.Mcp.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 963: tau.project.v1.Mcp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 964: tau.project.v1.Mcp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 965: tau.project.v1.Mcp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 966: tau.project.v1.Mcp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 967: tau.project.v1.Mcp.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 968: tau.project.v1.Mcp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 969: tau.project.v1.Mcp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 970: tau.project.v1.Mcp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 971: tau.project.v1.Mcp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 972: tau.project.v1.Mcp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 973: tau.project.v1.Mcp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 974: tau.project.v1.Mcp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 975: tau.project.v1.Mcp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 976: tau.project.v1.Mcp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 977: tau.project.v1.Channel.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 978: tau.project.v1.Channel.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 979: tau.project.v1.Channel.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 980: tau.project.v1.Channel.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 981: tau.project.v1.Channel.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 982: tau.project.v1.Channel.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 983: tau.project.v1.Channel.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 984: tau.project.v1.Channel.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 985: tau.project.v1.Channel.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 986: tau.project.v1.Channel.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 987: tau.project.v1.Channel.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 988: tau.project.v1.Channel.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 989: tau.project.v1.Channel.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 990: tau.project.v1.Channel.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 991: tau.project.v1.Channel.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 992: tau.project.v1.Channel.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 993: tau.project.v1.Model.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 994: tau.project.v1.Model.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 995: tau.project.v1.Model.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 996: tau.project.v1.Model.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 997: tau.project.v1.Model.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 998: tau.project.v1.Model.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 999: tau.project.v1.Model.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 1000: tau.project.v1.Model.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 1001: tau.project.v1.Model.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 1002: tau.project.v1.Model.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 1003: tau.project.v1.Model.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 1004: tau.project.v1.Model.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 1005: tau.project.v1.Model.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 1006: tau.project.v1.Model.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 1007: tau.project.v1.Model.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 1008: tau.project.v1.Model.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	11,   // 1009: tau.project.v1.Agent.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 1010: tau.project.v1.Agent.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 1011: tau.project.v1.Agent.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 1012: tau.project.v1.Agent.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 1013: tau.project.v1.Agent.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	18,   // 1014: tau.project.v1.Agent.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 1015: tau.project.v1.Agent.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	25,   // 1016: tau.project.v1.Agent.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 1017: tau.project.v1.Agent.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 1018: tau.project.v1.Agent.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 1019: tau.project.v1.Agent.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 1020: tau.project.v1.Agent.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	31,   // 1021: tau.project.v1.Agent.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	32,   // 1022: tau.project.v1.Agent.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 1023: tau.project.v1.Agent.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 1024: tau.project.v1.Agent.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	54,   // 1025: tau.project.v1.Agent.DatabaseHeldEntry.value:type_name -> tau.project.v1.Database
+	35,   // 1026: tau.project.v1.Agent.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
+	43,   // 1027: tau.project.v1.Agent.PackageEntry.value:type_name -> tau.project.v1.Package
+	11,   // 1028: tau.project.v1.Workflow.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	12,   // 1029: tau.project.v1.Workflow.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	14,   // 1030: tau.project.v1.Workflow.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	15,   // 1031: tau.project.v1.Workflow.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	16,   // 1032: tau.project.v1.Workflow.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	104,  // 1033: tau.project.v1.Workflow.EntryEntry.value:type_name -> tau.project.v1.WorkflowEntryEntry
+	18,   // 1034: tau.project.v1.Workflow.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	21,   // 1035: tau.project.v1.Workflow.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	22,   // 1036: tau.project.v1.Workflow.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 1037: tau.project.v1.Workflow.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	27,   // 1038: tau.project.v1.Workflow.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	28,   // 1039: tau.project.v1.Workflow.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	29,   // 1040: tau.project.v1.Workflow.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	30,   // 1041: tau.project.v1.Workflow.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	32,   // 1042: tau.project.v1.Workflow.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	33,   // 1043: tau.project.v1.Workflow.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	34,   // 1044: tau.project.v1.Workflow.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	35,   // 1045: tau.project.v1.Workflow.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
+	43,   // 1046: tau.project.v1.Workflow.PackageEntry.value:type_name -> tau.project.v1.Package
+	66,   // 1047: tau.project.v1.Workflow.SyncHeldEntry.value:type_name -> tau.project.v1.Sync
+	99,   // 1048: tau.project.v1.Namespace.AgentEntry.value:type_name -> tau.project.v1.Agent
+	91,   // 1049: tau.project.v1.Namespace.BusEntry.value:type_name -> tau.project.v1.Bus
+	51,   // 1050: tau.project.v1.Namespace.CacheEntry.value:type_name -> tau.project.v1.Cache
+	72,   // 1051: tau.project.v1.Namespace.CertificateEntry.value:type_name -> tau.project.v1.Certificate
+	94,   // 1052: tau.project.v1.Namespace.ChannelEntry.value:type_name -> tau.project.v1.Channel
+	42,   // 1053: tau.project.v1.Namespace.CronEntry.value:type_name -> tau.project.v1.Cron
+	54,   // 1054: tau.project.v1.Namespace.DatabaseEntry.value:type_name -> tau.project.v1.Database
+	35,   // 1055: tau.project.v1.Namespace.FunctionEntry.value:type_name -> tau.project.v1.Function
+	73,   // 1056: tau.project.v1.Namespace.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	92,   // 1057: tau.project.v1.Namespace.McpEntry.value:type_name -> tau.project.v1.Mcp
+	96,   // 1058: tau.project.v1.Namespace.ModelEntry.value:type_name -> tau.project.v1.Model
+	108,  // 1059: tau.project.v1.Namespace.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
+	43,   // 1060: tau.project.v1.Namespace.PackageEntry.value:type_name -> tau.project.v1.Package
+	79,   // 1061: tau.project.v1.Namespace.ProxyEntry.value:type_name -> tau.project.v1.Proxy
+	88,   // 1062: tau.project.v1.Namespace.ReplicationEntry.value:type_name -> tau.project.v1.Replication
+	39,   // 1063: tau.project.v1.Namespace.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
+	65,   // 1064: tau.project.v1.Namespace.SecretEntry.value:type_name -> tau.project.v1.Secret
+	10,   // 1065: tau.project.v1.Namespace.ServiceEntry.value:type_name -> tau.project.v1.Service
+	83,   // 1066: tau.project.v1.Namespace.SmtpEntry.value:type_name -> tau.project.v1.Smtp
+	86,   // 1067: tau.project.v1.Namespace.SshEntry.value:type_name -> tau.project.v1.Ssh
+	59,   // 1068: tau.project.v1.Namespace.StorageEntry.value:type_name -> tau.project.v1.Storage
+	90,   // 1069: tau.project.v1.Namespace.StreamEntry.value:type_name -> tau.project.v1.Stream
+	66,   // 1070: tau.project.v1.Namespace.SyncEntry.value:type_name -> tau.project.v1.Sync
+	63,   // 1071: tau.project.v1.Namespace.VolumeEntry.value:type_name -> tau.project.v1.Volume
+	49,   // 1072: tau.project.v1.Namespace.WebsiteEntry.value:type_name -> tau.project.v1.Website
+	37,   // 1073: tau.project.v1.Namespace.WorkerEntry.value:type_name -> tau.project.v1.Worker
+	103,  // 1074: tau.project.v1.Namespace.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
+	69,   // 1075: tau.project.v1.Namespace.ZoneEntry.value:type_name -> tau.project.v1.Zone
+	1076, // [1076:1076] is the sub-list for method output_type
+	1076, // [1076:1076] is the sub-list for method input_type
+	1076, // [1076:1076] is the sub-list for extension type_name
+	1076, // [1076:1076] is the sub-list for extension extendee
+	0,    // [0:1076] is the sub-list for field type_name
 }
 
 func init() { file_tau_project_v1_project_proto_init() }
@@ -17723,52 +16910,52 @@ func file_tau_project_v1_project_proto_init() {
 	file_tau_project_v1_project_proto_msgTypes[20].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[21].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[22].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[26].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[25].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[27].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[28].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[29].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[30].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[31].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[32].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[33].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[34].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[35].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[36].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[38].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[40].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[41].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[42].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[43].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[44].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[51].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[53].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[55].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[56].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[57].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[58].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[59].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[60].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[61].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[62].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[63].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[64].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[66].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[65].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[67].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[69].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[70].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[78].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[79].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[80].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[82].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[87].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[89].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[68].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[74].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[75].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[76].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[77].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[81].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[83].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[93].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[98].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[100].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[101].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[103].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[105].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[107].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[108].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[111].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[113].OneofWrappers = []any{}
-	file_tau_project_v1_project_proto_msgTypes[114].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[106].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_project_v1_project_proto_rawDesc), len(file_tau_project_v1_project_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   624,
+			NumMessages:   616,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -133,54 +133,41 @@ func (m match) stripped(path string) string {
 	return out
 }
 
-// address is where the request goes: the handler's kind and name, in the scope
-// the route named — the handler's own `namespace`, or the gateway's if it said
-// nothing.
+// address is where the request goes: the handler's kind, at the path the route
+// wrote, read from the gateway's own scope.
 func (m match) address(projectName, environment string) specs.Address {
-	scope := m.host.Scope
 	handler := m.handler()
-	if declared := handler.Namespace; declared != "" {
-		scope = splitScope(declared)
-	}
+	scope, name := m.at(handler.Name)
 	return specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
 		Kind:        handler.Kind,
-		Name:        handler.Name,
+		Name:        name,
 	}
 }
 
-// splitScope turns "/shop/local" into the chain a lookup takes. An empty or "/"
-// namespace is the project root, which is what the vocabulary says an omitted
-// one means.
-func splitScope(namespace string) []string {
-	namespace = strings.Trim(namespace, "/")
-	if namespace == "" {
-		return nil
-	}
-	return strings.Split(namespace, "/")
+// at is a path the gateway wrote, read from the gateway's own scope.
+func (m match) at(path string) (scope []string, name string) {
+	return specs.RefPath(m.host.Scope, path)
 }
 
-// guard is the gateway's authorizer, asked whichever route answers.
+// guard is the gateway's authorizer, asked whichever route answers; an empty name
+// when nothing guards it.
 func (m match) guard() (name string, scope []string) {
-	return m.gateway.Authorizer.Name, scopeOrNil(m.gateway.Authorizer.Namespace)
+	if m.gateway.Authorizer == "" {
+		return "", nil
+	}
+	scope, name = m.at(m.gateway.Authorizer)
+	return name, scope
 }
 
 // router is the function that decides where every request to this gateway goes, and
 // the scope to resolve it in; an empty name when the gateway has routes.
 func (m match) router() (name string, scope []string) {
-	if m.gateway.Routing == specs.GatewayRoutingRouter {
-		return m.gateway.Router.Name, scopeOrNil(m.gateway.Router.Namespace)
+	if m.gateway.Routing != specs.GatewayRoutingRouter || m.gateway.Router == "" {
+		return "", nil
 	}
-	return "", nil
-}
-
-// scopeOrNil is a declared namespace as a chain, or nil to mean "the asking
-// resource's own" — which is not the same as the project root.
-func scopeOrNil(namespace string) []string {
-	if namespace == "" {
-		return nil
-	}
-	return splitScope(namespace)
+	scope, name = m.at(m.gateway.Router)
+	return name, scope
 }

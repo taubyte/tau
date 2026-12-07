@@ -81,8 +81,8 @@ func compiledWith(t testing.TB, hot string) []byte {
 		"/cache/rumors.yaml":      "id: " + rumorsID + "\nconsensus: gossip\nsize: 1MB\n",
 		"/cache/hot.yaml":         "id: " + hotID + "\nconsensus: raft\nsize: " + hot + "\n",
 		"/cache/mirror.yaml":      "id: " + mirrorID + "\nconsensus: raft\nsize: 1MB\nreplicated: true\n",
-		"/cache/rooms.yaml":       "id: " + roomsID + "\nconsensus: raft\nsize: 1MB\ninstances:\n    limit: 3\n    validator:\n        name: may-open\n",
-		"/function/may-open.yaml": "id: " + mayOpenID + "\npackage:\n    name: admitter\nimplements: instance-validator\nexecution:\n    call: admit\n    timeout: 15s\n    memory: 8MiB\n",
+		"/cache/rooms.yaml":       "id: " + roomsID + "\nconsensus: raft\nsize: 1MB\ninstances:\n    limit: 3\n    validator: may-open\n",
+		"/function/may-open.yaml": "id: " + mayOpenID + "\npackage: admitter\nimplements: instance-validator\nexecution:\n    call: admit\n    timeout: 15s\n    memory: 8MiB\n",
 		"/package/admitter.yaml":  "id: " + admitID + "\nwasm: {}\nsource: admitter\noutput: admitter.wasm\n",
 		"/database/sessions.yaml": "id: " + sessionID + "\nkv:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
 	})

@@ -94,21 +94,27 @@ func InSet[T string | int | float64](elms ...T) Option {
 	}
 }
 
-var dnsLabelRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+// DNSLabelPattern is one DNS label, unanchored, for a pattern built out of labels.
+const DNSLabelPattern = `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`
+
+var dnsLabelRegex = regexp.MustCompile(`^` + DNSLabelPattern + `$`)
 
 // IsDNSLabel is one DNS label in its one spelling: lower case letters, digits and
 // '-', starting and ending with a letter or digit, at most 63. DNS ignores case,
 // so an upper case spelling would be a second spelling of one name.
 func IsDNSLabel() Option {
 	return func(a *Attribute) {
-		Validator(func(s string) error {
-			if dnsLabelRegex.MatchString(s) {
-				return nil
-			}
-			return fmt.Errorf("`%s` is not one DNS label: lower case letters, digits and '-', starting and ending with a letter or digit, at most 63", s)
-		})(a)
+		Validator(CheckDNSLabel)(a)
 		Annotate("pattern", dnsLabelRegex.String())(a)
 	}
+}
+
+// CheckDNSLabel is IsDNSLabel's check, for a value that is one part of another.
+func CheckDNSLabel(s string) error {
+	if dnsLabelRegex.MatchString(s) {
+		return nil
+	}
+	return fmt.Errorf("`%s` is not one DNS label: lower case letters, digits and '-', starting and ending with a letter or digit, at most 63", s)
 }
 
 // IsDNSLabelString is IsDNSLabel's check, for a value no attribute holds.

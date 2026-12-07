@@ -1,6 +1,5 @@
 id: ffaf88c2-c611-886b-87a9-884a29b6538f
 description: somewhere to run untrusted code that is not a workload - it holds nothing and is reached by nobody
-package:
-    name: scratch-code
+package: scratch-code
 execution:
     memory: 64MB

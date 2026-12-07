@@ -4,6 +4,4 @@ size: 32MB
 ttl: 24h
 replicated: true
 consensus: gossip
-authorizer:
-    name: tier-check
-    namespace: /shop
+authorizer: /shop/tier-check

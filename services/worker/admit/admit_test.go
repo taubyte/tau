@@ -158,12 +158,11 @@ func (r *resolving) asked() []engine.Target {
 const (
 	keyAdmission = "instances/admission"
 	keyLimit     = "instances/limit"
-	keyValidator = "instances/validator/name"
-	keyScope     = "instances/validator/namespace"
+	keyValidator = "instances/validator"
 )
 
 func TestTheSettingsItPublishesAreTheOnesItReads(t *testing.T) {
-	require.ElementsMatch(t, []string{keyAdmission, keyLimit, keyValidator, keyScope}, admit.Settings)
+	require.ElementsMatch(t, []string{keyAdmission, keyLimit, keyValidator}, admit.Settings)
 }
 
 // manyGrant is a store that holds many instances, as the composer writes one.
@@ -173,7 +172,7 @@ func manyGrant(limit string) invoke.Grant {
 		Ops: []string{"get", "put"},
 		Settings: map[string]string{
 			keyAdmission: "validator",
-			keyValidator: "may-open",
+			keyValidator: "/may-open",
 			keyLimit:     limit,
 		},
 	}
@@ -290,27 +289,26 @@ func TestAdmittingInvokesTheValidator(t *testing.T) {
 	}}, found.asked())
 }
 
-func TestTheValidatorIsLookedForInTheNamespaceTheBlockNames(t *testing.T) {
+func TestTheValidatorIsLookedForWhereItsPathSays(t *testing.T) {
 	type testCase struct {
-		namespace string
-		scope     []string
+		path  string
+		scope []string
 	}
 	for _, one := range []testCase{
-		{"", nil},
-		{"/", nil},
-		{"/billing", []string{"billing"}},
-		{"billing/local", []string{"billing", "local"}},
-		{"/billing/local/", []string{"billing", "local"}},
+		{"/may-open", nil},
+		{"/billing/may-open", []string{"billing"}},
+		{"/billing/local/may-open", []string{"billing", "local"}},
 	} {
-		t.Run(one.namespace, func(t *testing.T) {
+		t.Run(one.path, func(t *testing.T) {
 			a, found, _ := admitting(t, saysYes())
 
 			grant := manyGrant("0")
-			grant.Settings[keyScope] = one.namespace
+			grant.Settings[keyValidator] = one.path
 			require.NoError(t, a.Admit(t.Context(), invoke.Spec{}, grant, "room-42"))
 
 			require.Len(t, found.asked(), 1)
 			require.Equal(t, one.scope, found.asked()[0].Scope)
+			require.Equal(t, "may-open", found.asked()[0].Name)
 		})
 	}
 }

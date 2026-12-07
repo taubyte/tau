@@ -1,7 +1,6 @@
 id: 42d63380-8957-89be-b441-23c33b3c535e
 description: busybox running the script it is handed on stdin, granted the token and nothing else
-package:
-    name: exporter-code
+package: exporter-code
 execution:
     timeout: 20s
     memory: 32MB

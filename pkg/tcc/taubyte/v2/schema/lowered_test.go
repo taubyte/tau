@@ -40,9 +40,8 @@ func TestCompileHoldsWhatRuns(t *testing.T) {
 	// anyone else's — which is the whole claim: this is config, not a picture of it.
 	q := resource(t, flat, "sync", "checkout-reserve")
 	assert.Equal(t, nested(q, "queue", "max_attempts"), 4)
-	dead, _ := nested(q, "queue", "dead_letter").(map[string]any)
-	name, _ := dead["name"].(string)
-	assert.Assert(t, name != "" && name != "checkout-failed",
+	dead, _ := nested(q, "queue", "dead_letter").(string)
+	assert.Assert(t, dead != "" && dead != "checkout-failed",
 		"the reference resolved like any other: %v", dead)
 
 	// AND THE ACCESS IT IMPLIES IS ON THE RESOURCE THAT DECLARES IT — the entry an author
@@ -367,7 +366,7 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/function/relay-own.yaml", []byte(
 		"id: 2542c161-ae17-8ca3-884c-0d31dac07ec3\n"+
 			"description: says for itself that it receives from the queue its step will make\n"+
-			"package:\n    name: redact-code\n"+
+			"package: redact-code\n"+
 			"execution:\n"+
 			"    call: relay\n"+
 			"    timeout: 5s\n"+
@@ -500,30 +499,28 @@ func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
 	failed := idOf(t, flat, "sync", "checkout-failed")
 	for _, name := range []string{"checkout-reserve", "checkout-charge"} {
 		q := resource(t, flat, "sync", name)
-		dead, _ := nested(q, "queue", "dead_letter").(map[string]any)
-		assert.Equal(t, dead["name"], failed,
+		dead := nested(q, "queue", "dead_letter")
+		assert.Equal(t, dead, failed,
 			"%s's dead-letter reference did not resolve to the queue beside it: %v", name, dead)
 	}
 
-	// AND WHAT REACHES IN SAYS WHERE. The driver and its queue are both in the produced
-	// scope, so the entry names it — an author writing the same thing by hand would have
-	// had to write the namespace too.
+	// WHAT REACHES IN NEEDS NO PATH. The driver and its queue are both in the produced
+	// scope, so the label alone finds it.
 	drv := resource(t, flat, "function", "checkout-reserve")
 	queues, _ := drv["sync"].(map[string]any)
 	entry, _ := queues["checkout-reserve"].(map[string]any)
 	assert.Assert(t, entry != nil, "%v", queues)
-	assert.Equal(t, entry["namespace"], "/checkout")
+	_, named := entry["name"]
+	assert.Assert(t, !named, "a queue beside its driver needs no path: %v", entry)
 	assert.DeepEqual(t, entry["ops"], []string{"receive"})
 
-	// AND WHAT REACHES OUT DOES NOT. The function a step runs was written at the project
-	// root, so the driver's entry for it carries NO namespace and the bare name resolves
-	// outward — up out of the produced scope, the same walk every other bare name does.
-	// Writing the produced scope there would have named a function that is not in it.
+	// WHAT REACHES OUT SAYS WHERE. The function a step runs was written at the project
+	// root, where the workflow is: the driver lives a scope below, so its entry carries
+	// the path from the root.
 	fns, _ := drv["function"].(map[string]any)
 	out, _ := fns["reserve-stock"].(map[string]any)
 	assert.Assert(t, out != nil, "the driver does not say it invokes the step's function: %v", fns)
-	_, saidWhere := out["namespace"]
-	assert.Assert(t, !saidWhere, "the entry names a namespace the function is not in: %v", out)
+	assert.Equal(t, out["name"], "/reserve-stock")
 	assert.DeepEqual(t, out["ops"], []string{"invoke"})
 }
 
@@ -575,7 +572,7 @@ func TestAnAgentCanHandOffToAnotherAgent(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/agent/triage.yaml", []byte(
 		"id: cf1aa8d6-71c4-84f1-b453-548bc795a0a4\n"+
 			"description: hands the question to the agent that can answer it\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"instructions: route.md\n"+
 			"limits:\n    steps: 4\n"+
 			"agent:\n    support:\n        ops: [invoke]\n"), 0o644))
@@ -617,7 +614,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/agent/shopper.yaml", []byte(
 		"id: 0f00c07f-60ef-8a17-b8a3-1755ec3e0d3a\n"+
 			"description: an agent whose tools come from an MCP server\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"instructions: orders.md\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [list, call]\n"), 0o644))
@@ -639,7 +636,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	// narrows: a name nobody offers grants nothing, so it fails closed.
 	assert.NilError(t, afero.WriteFile(fs, "/agent/bounded.yaml", []byte(
 		"id: 0d306468-b5b9-8717-9e8f-f64a7fcc4013\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [list, call]\n        tools: [get_order, refund]\n"), 0o644))
 	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -655,7 +652,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	// widening the bound exists to stop, and it is a grammar in a string besides.
 	assert.NilError(t, afero.WriteFile(fs, "/agent/bounded.yaml", []byte(
 		"id: 0d306468-b5b9-8717-9e8f-f64a7fcc4013\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [call]\n        tools: [\"get_*\"]\n"), 0o644))
 	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -667,7 +664,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	// and a verb the kind does not declare is refused, which is what Ops() is for
 	assert.NilError(t, afero.WriteFile(fs, "/agent/shopper.yaml", []byte(
 		"id: 0f00c07f-60ef-8a17-b8a3-1755ec3e0d3a\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [subscribe]\n"), 0o644))
 	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -682,7 +679,7 @@ func TestAnAgentDeclaresNoConversationState(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/agent/chat.yaml", []byte(
 		"id: b72ce350-cbe5-8ebb-a425-6b96e610cf46\n"+
 			"description: an agent that would keep the conversation\n"+
-			"model:\n    name: opus\n"+
+			"model: opus\n"+
 			"instructions: help.md\n"+
 			"sessions:\n    size: 64MB\n"+
 			"limits:\n    steps: 6\n"), 0o644))

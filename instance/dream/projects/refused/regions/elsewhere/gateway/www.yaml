@@ -9,5 +9,4 @@ routes:
       methods: [GET]
       handler:
           function:
-              namespace: /origin
-              name: api
+              name: /origin/api

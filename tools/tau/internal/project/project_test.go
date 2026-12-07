@@ -122,7 +122,7 @@ func TestNewResourceFromTheSchema(t *testing.T) {
 
 	p, err := Open(dir)
 	require.NoError(t, err)
-	res, issues, err := p.New("function", "bye", "", map[string]string{"package.name": "hello-code"})
+	res, issues, err := p.New("function", "bye", "", map[string]string{"package": "hello-code"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"function", "bye"}, res)
 	require.NotEmpty(t, issues, "a function owes its execution fields")

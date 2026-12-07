@@ -1,5 +1,4 @@
 id: deceef8c-56bd-8a09-87de-1511d4c499e3
 description: the zone this project is authoritative for, answered entirely by its resolver - no records are written here, which is what makes the function the only thing that can answer
 fqdn: example.com
-resolver:
-    name: warren
+resolver: warren

@@ -35,7 +35,7 @@ func (s *Service) certificateFor(proj *specs.Project, hosts []string, r specs.Re
 	if err != nil {
 		return nil, err
 	}
-	fallback := specs.ReadProxy(r).Tls.DefaultName
+	fallback := specs.ReadProxy(r).Tls.Default
 	return &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {

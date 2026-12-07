@@ -132,9 +132,9 @@ func TestValueAtReadsEachLandingPlace(t *testing.T) {
 func TestSoleTargetNeedsOneName(t *testing.T) {
 	_, ok := soleTarget(nil)
 	assert.Assert(t, !ok)
-	got, ok := soleTarget([]write{{}, {onKind: "job", onName: Each("run")}, {onKind: "job", onName: Each("run")}})
+	got, ok := soleTarget([]write{{}, {onKind: "job", onPath: Each("run")}, {onKind: "job", onPath: Each("run")}})
 	assert.Assert(t, ok)
 	assert.Assert(t, got.Equal(Each("run")))
-	_, ok = soleTarget([]write{{onKind: "job", onName: Each("run")}, {onKind: "job", onName: Each("other")}})
+	_, ok = soleTarget([]write{{onKind: "job", onPath: Each("run")}, {onKind: "job", onPath: Each("other")}})
 	assert.Assert(t, !ok, "two different targets give no name back")
 }

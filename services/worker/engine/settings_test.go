@@ -21,8 +21,7 @@ import (
 // the drift this test exists to catch.
 var composed = map[string]string{
 	"entry/start/handle": "the start queue's HANDLE, which a tier opens by. The shell records `entry/start/name`, and a name is not openable without the project.",
-	"invoke/name":        "what an `invoke` grant RESOLVED to. The attribute is the author's label, which may name a function of another name in another scope.",
-	"invoke/namespace":   "where that target was found, as a resolved scope chain rather than the sentence that produced it.",
+	"invoke/path":        "what an `invoke` grant RESOLVED to, from the root. The attribute is the author's label, which may name a function of another name in another scope.",
 	"serve/runtime":      "the tier a channel's server RESOLVED to, through its package, which decides whether a dial connects or is dispatched.",
 }
 
@@ -128,14 +127,14 @@ func TestEveryEmittedSettingIsAnAttribute(t *testing.T) {
 // rename; pinning the constants catches that.
 var declared = map[string][]string{
 	// instances/* and deliver/* sit only on the kinds attachAccess puts them on.
-	"cache":    {settingTTL, settingSize, settingAdmission, settingLimit, settingValidator, settingValidated, settingDeliverPort, settingDeliverPath},
+	"cache":    {settingTTL, settingSize, settingAdmission, settingLimit, settingValidator, settingDeliverPort, settingDeliverPath},
 	"volume":   {settingQuota, settingCheckpointEvery, settingMountPath},
 	"storage":  {settingStorageType, settingStorageSize, settingVersioning, settingExpire},
-	"database": {settingType, specs.DatabaseSqlKeyCredentialsName, specs.DatabaseSqlKeyCredentialsNamespace},
-	"sync":     {settingSyncType, "queue/max_attempts", "queue/visibility_timeout", "queue/delay", "queue/dead_letter/name", "log/consensus", "log/retention/age", "log/retention/size"},
-	"channel":  {settingProtocol, settingServeKind, settingServeName, settingServeScope},
+	"database": {settingType, specs.DatabaseSqlKeyCredentials},
+	"sync":     {settingSyncType, "queue/max_attempts", "queue/visibility_timeout", "queue/delay", "queue/dead_letter", "log/consensus", "log/retention/age", "log/retention/size"},
+	"channel":  {settingProtocol, settingServeKind, settingServeName},
 	"mcp":      {settingMCPCacheScope, settingMCPCacheTTL},
-	"function": {settingDescription, settingAuthorizer, settingAuthorizerScope},
+	"function": {settingDescription, settingAuthorizer},
 }
 
 func TestEveryDeclaredSettingNamesAnAttribute(t *testing.T) {

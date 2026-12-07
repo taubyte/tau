@@ -141,6 +141,6 @@ func TestAUnionsDiscriminatorNamesEveryKindsValues(t *testing.T) {
 		require.Contains(t, out, "SourceBlockSourceKind"+value+" ")
 	}
 	require.Contains(t, out, `WorkloadBlockKeyVariables`)
-	require.Contains(t, out, `WorkloadBlockKeyPackageName`)
+	require.Contains(t, out, `WorkloadBlockKeyPackage`)
 	require.Contains(t, out, "which of git, image, builtin was written")
 }

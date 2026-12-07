@@ -57,14 +57,14 @@ func TestSubscribersOfAnUnknownDeploymentIsAnError(t *testing.T) {
 }
 
 func TestAKafkaStreamCarriesWhatAConsumerNeeds(t *testing.T) {
-	r := authored(t, streamKind, "kafka:\n    host: b:9092\n    tls: require\n    sasl: plain\n    credentials:\n        name: creds\n        namespace: /\n",
+	r := authored(t, streamKind, "kafka:\n    host: b:9092\n    tls: require\n    sasl: plain\n    credentials: /creds\n",
 		"/secret/creds.yaml", "rotation: 720h\n")
 	creds := specs.ReadStream(r).Credentials
-	require.NotEmpty(t, creds.Name)
+	require.NotEmpty(t, creds)
 	require.Equal(t, map[string]string{
 		specs.StreamKeyEngine: "kafka", specs.StreamKeyName: "it", specs.StreamKeyHost: "b:9092",
 		specs.StreamKeyTls: "require", specs.StreamKeySasl: "plain",
-		specs.StreamCredentialsKeyName: creds.Name, specs.StreamCredentialsKeyNamespace: creds.Namespace,
+		specs.StreamKeyCredentials: creds,
 	}, streamSettings(r))
 }
 
@@ -80,9 +80,4 @@ func TestAWorkloadsNameCarriesItsNamespaces(t *testing.T) {
 	root, err := h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"})
 	require.NoError(t, err)
 	require.Regexp(t, `^shop/prod/function/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`, root.Name)
-
-	// Where it lives, not who asked: the root's checkout reached from a namespace.
-	reached, err := h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Scope: []string{"shop"}, Kind: "function", Name: "checkout"})
-	require.NoError(t, err)
-	require.Equal(t, root.Name, reached.Name)
 }

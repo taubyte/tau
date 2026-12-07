@@ -5,5 +5,4 @@ routes:
       match: prefix
       handler:
           function:
-              namespace: /
-              name: answer
+              name: /answer

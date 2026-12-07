@@ -83,23 +83,20 @@ func TestADurationCarriesItsUnit(t *testing.T) {
 	require.Equal(t, 5*time.Minute, *d)
 }
 
-func TestANameResolvesOutward(t *testing.T) {
+func TestANameIsLookedForInOneScope(t *testing.T) {
 	p := load(t)
 
 	// `api` is declared at the project root and nowhere else.
-	_, rootID, err := p.Resource(nil, "service", "api")
+	_, _, err := p.Resource(nil, "service", "api")
 	require.NoError(t, err)
 
-	_, fromShop, err := p.Resource([]string{"shop"}, "service", "api")
-	require.NoError(t, err)
-	require.Equal(t, rootID, fromShop, "the same resource, reached from a child scope")
-
-	_, fromEU, err := p.Resource([]string{"shop", "local"}, "service", "api")
-	require.NoError(t, err)
-	require.Equal(t, rootID, fromEU, "and from a grandchild")
+	for _, scope := range [][]string{{"shop"}, {"shop", "local"}} {
+		_, _, err = p.Resource(scope, "service", "api")
+		require.ErrorIs(t, err, specs.ErrNotFound, "%v is not where it lives", scope)
+	}
 }
 
-func TestTheNearestDeclarationWins(t *testing.T) {
+func TestEachScopeAnswersForItself(t *testing.T) {
 	p := load(t)
 
 	_, shop, err := p.Resource([]string{"shop"}, "cache", "sessions")
@@ -111,7 +108,7 @@ func TestTheNearestDeclarationWins(t *testing.T) {
 	_, billing, err := p.Resource([]string{"billing"}, "cache", "sessions")
 	require.NoError(t, err)
 
-	require.NotEqual(t, shop, local, "local declares its own, so the parent's is not what it gets")
+	require.NotEqual(t, shop, local, "local declares its own")
 	require.NotEqual(t, shop, billing)
 
 	// And the root does not have one at all, so a lookup there is a miss

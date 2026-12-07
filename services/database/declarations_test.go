@@ -54,7 +54,7 @@ func TestPerModelDeclarationsTravelAsOptions(t *testing.T) {
 
 func TestAConnectorWritesNoConsensusAndGetsTheDefault(t *testing.T) {
 	d := declaring(t, "/database/sessions.yaml", "id: "+kvID+"\nsql:\n    postgres:\n        host: db.example.com:5432\n        database: sessions\n"+
-		"        credentials:\n            name: dbpass\n", "/secret/dbpass.yaml", "id: 5a8d6c43-3b0e-4a34-9d2f-0c6f1e7b9a21\nrotation: 720h\n")
+		"        credentials: dbpass\n", "/secret/dbpass.yaml", "id: 5a8d6c43-3b0e-4a34-9d2f-0c6f1e7b9a21\nrotation: 720h\n")
 
 	require.Equal(t, defaultConsensus, sessions(t, d).spec.Consensus)
 	require.Equal(t, defaultConsensus, sessions(t, d).wants())
@@ -75,7 +75,7 @@ func TestEveryModelsConnectionIsReadOffItsOwnBlock(t *testing.T) {
 	sql := blockOf(specs.Database{Type: specs.DatabaseTypeSql, Sql: specs.DatabaseSql{
 		Engine: specs.DatabaseSqlEnginePostgres, Host: "db:5432", Database: "shop",
 		Consensus: specs.DatabaseSqlConsensusRaft, Tls: specs.DatabaseSqlTlsDisable, Size: &size,
-		CredentialsName: "dbpass",
+		Credentials: "dbpass",
 	}})
 	require.Equal(t, typeBlock{specs.DatabaseSqlEnginePostgres, "db:5432", "shop", specs.DatabaseSqlConsensusRaft, "dbpass", &size, true}, sql)
 

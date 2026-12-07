@@ -3,6 +3,5 @@ description: the topic itself, in a kafka the test starts - only host is rewritt
 kafka:
     host: 127.0.0.1:9092
     sasl: scram-sha-256
-    credentials:
-        name: kafkacreds
+    credentials: kafkacreds
     tls: disable

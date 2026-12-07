@@ -46,27 +46,27 @@ func mappedWantRegions() *pb.Regions {
 }
 
 func mappedDocService() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Service.Description", "egress": []string{"Service.Egress.0", "Service.Egress.1"}, "execution": mappedDocServiceExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Service.Id", "limits": mappedDocServiceLimits(), "liveness": mappedDocServiceLiveness(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Service.Name", "package": mappedDocPackageBlock(), "ports": map[string]any{"k": mappedDocServicePortsEntry()}, "readiness": mappedDocServiceReadiness(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "scale": mappedDocServiceScale(), "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Service.Tags.0", "Service.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Service.Description", "egress": []string{"Service.Egress.0", "Service.Egress.1"}, "execution": mappedDocServiceExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Service.Id", "limits": mappedDocServiceLimits(), "liveness": mappedDocServiceLiveness(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Service.Name", "package": "Service.Package", "ports": map[string]any{"k": mappedDocServicePortsEntry()}, "readiness": mappedDocServiceReadiness(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "scale": mappedDocServiceScale(), "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Service.Tags.0", "Service.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantService() *pb.Service {
-	return &pb.Service{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Service.Description", Egress: []string{"Service.Egress.0", "Service.Egress.1"}, Execution: mappedWantServiceExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Service.Id", Limits: mappedWantServiceLimits(), Liveness: mappedWantServiceLiveness(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Service.Name", Package: mappedWantPackageBlock(), Ports: map[string]*pb.ServicePortsEntry{"k": mappedWantServicePortsEntry()}, Readiness: mappedWantServiceReadiness(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Scale: mappedWantServiceScale(), Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Service.Tags.0", "Service.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Service{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Service.Description", Egress: []string{"Service.Egress.0", "Service.Egress.1"}, Execution: mappedWantServiceExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Service.Id", Limits: mappedWantServiceLimits(), Liveness: mappedWantServiceLiveness(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Service.Name", Package: "Service.Package", Ports: map[string]*pb.ServicePortsEntry{"k": mappedWantServicePortsEntry()}, Readiness: mappedWantServiceReadiness(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Scale: mappedWantServiceScale(), Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Service.Tags.0", "Service.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocAgentEntry() map[string]any {
-	return map[string]any{"name": "AgentEntry.Name", "namespace": "AgentEntry.Namespace", "ops": []string{"AgentEntry.Ops.0", "AgentEntry.Ops.1"}, "timeout": int64(8644)}
+	return map[string]any{"name": "AgentEntry.Name", "ops": []string{"AgentEntry.Ops.0", "AgentEntry.Ops.1"}, "timeout": int64(8644)}
 }
 
 func mappedWantAgentEntry() *pb.AgentEntry {
-	return &pb.AgentEntry{Name: "AgentEntry.Name", Namespace: "AgentEntry.Namespace", Ops: []string{"AgentEntry.Ops.0", "AgentEntry.Ops.1"}, Timeout: ptr[int64](8644)}
+	return &pb.AgentEntry{Name: "AgentEntry.Name", Ops: []string{"AgentEntry.Ops.0", "AgentEntry.Ops.1"}, Timeout: ptr[int64](8644)}
 }
 
 func mappedDocBusEntry() map[string]any {
-	return map[string]any{"deliver": mappedDocDeliver(), "name": "BusEntry.Name", "namespace": "BusEntry.Namespace", "ops": []string{"BusEntry.Ops.0", "BusEntry.Ops.1"}, "timeout": int64(38055)}
+	return map[string]any{"deliver": mappedDocDeliver(), "name": "BusEntry.Name", "ops": []string{"BusEntry.Ops.0", "BusEntry.Ops.1"}, "timeout": int64(38055)}
 }
 
 func mappedWantBusEntry() *pb.BusEntry {
-	return &pb.BusEntry{Deliver: mappedWantDeliver(), Name: "BusEntry.Name", Namespace: "BusEntry.Namespace", Ops: []string{"BusEntry.Ops.0", "BusEntry.Ops.1"}, Timeout: ptr[int64](38055)}
+	return &pb.BusEntry{Deliver: mappedWantDeliver(), Name: "BusEntry.Name", Ops: []string{"BusEntry.Ops.0", "BusEntry.Ops.1"}, Timeout: ptr[int64](38055)}
 }
 
 func mappedDocDeliver() map[string]any {
@@ -78,27 +78,27 @@ func mappedWantDeliver() *pb.Deliver {
 }
 
 func mappedDocCacheEntry() map[string]any {
-	return map[string]any{"name": "CacheEntry.Name", "namespace": "CacheEntry.Namespace", "ops": []string{"CacheEntry.Ops.0", "CacheEntry.Ops.1"}, "timeout": int64(31963)}
+	return map[string]any{"name": "CacheEntry.Name", "ops": []string{"CacheEntry.Ops.0", "CacheEntry.Ops.1"}, "timeout": int64(31963)}
 }
 
 func mappedWantCacheEntry() *pb.CacheEntry {
-	return &pb.CacheEntry{Name: "CacheEntry.Name", Namespace: "CacheEntry.Namespace", Ops: []string{"CacheEntry.Ops.0", "CacheEntry.Ops.1"}, Timeout: ptr[int64](31963)}
+	return &pb.CacheEntry{Name: "CacheEntry.Name", Ops: []string{"CacheEntry.Ops.0", "CacheEntry.Ops.1"}, Timeout: ptr[int64](31963)}
 }
 
 func mappedDocChannelEntry() map[string]any {
-	return map[string]any{"name": "ChannelEntry.Name", "namespace": "ChannelEntry.Namespace", "ops": []string{"ChannelEntry.Ops.0", "ChannelEntry.Ops.1"}, "timeout": int64(89382)}
+	return map[string]any{"name": "ChannelEntry.Name", "ops": []string{"ChannelEntry.Ops.0", "ChannelEntry.Ops.1"}, "timeout": int64(89382)}
 }
 
 func mappedWantChannelEntry() *pb.ChannelEntry {
-	return &pb.ChannelEntry{Name: "ChannelEntry.Name", Namespace: "ChannelEntry.Namespace", Ops: []string{"ChannelEntry.Ops.0", "ChannelEntry.Ops.1"}, Timeout: ptr[int64](89382)}
+	return &pb.ChannelEntry{Name: "ChannelEntry.Name", Ops: []string{"ChannelEntry.Ops.0", "ChannelEntry.Ops.1"}, Timeout: ptr[int64](89382)}
 }
 
 func mappedDocDatabaseEntry() map[string]any {
-	return map[string]any{"name": "DatabaseEntry.Name", "namespace": "DatabaseEntry.Namespace", "ops": []string{"DatabaseEntry.Ops.0", "DatabaseEntry.Ops.1"}, "timeout": int64(73762)}
+	return map[string]any{"name": "DatabaseEntry.Name", "ops": []string{"DatabaseEntry.Ops.0", "DatabaseEntry.Ops.1"}, "timeout": int64(73762)}
 }
 
 func mappedWantDatabaseEntry() *pb.DatabaseEntry {
-	return &pb.DatabaseEntry{Name: "DatabaseEntry.Name", Namespace: "DatabaseEntry.Namespace", Ops: []string{"DatabaseEntry.Ops.0", "DatabaseEntry.Ops.1"}, Timeout: ptr[int64](73762)}
+	return &pb.DatabaseEntry{Name: "DatabaseEntry.Name", Ops: []string{"DatabaseEntry.Ops.0", "DatabaseEntry.Ops.1"}, Timeout: ptr[int64](73762)}
 }
 
 func mappedDocServiceExecution() map[string]any {
@@ -110,11 +110,11 @@ func mappedWantServiceExecution() *pb.ServiceExecution {
 }
 
 func mappedDocFunctionEntry() map[string]any {
-	return map[string]any{"name": "FunctionEntry.Name", "namespace": "FunctionEntry.Namespace", "ops": []string{"FunctionEntry.Ops.0", "FunctionEntry.Ops.1"}, "timeout": int64(21847)}
+	return map[string]any{"name": "FunctionEntry.Name", "ops": []string{"FunctionEntry.Ops.0", "FunctionEntry.Ops.1"}, "timeout": int64(21847)}
 }
 
 func mappedWantFunctionEntry() *pb.FunctionEntry {
-	return &pb.FunctionEntry{Name: "FunctionEntry.Name", Namespace: "FunctionEntry.Namespace", Ops: []string{"FunctionEntry.Ops.0", "FunctionEntry.Ops.1"}, Timeout: ptr[int64](21847)}
+	return &pb.FunctionEntry{Name: "FunctionEntry.Name", Ops: []string{"FunctionEntry.Ops.0", "FunctionEntry.Ops.1"}, Timeout: ptr[int64](21847)}
 }
 
 func mappedDocServiceLimits() map[string]any {
@@ -126,35 +126,27 @@ func mappedWantServiceLimits() *pb.ServiceLimits {
 }
 
 func mappedDocServiceLiveness() map[string]any {
-	return map[string]any{"failures": int64(2179), "function": map[string]any{"name": "ServiceLiveness.FunctionName", "namespace": "ServiceLiveness.FunctionNamespace"}, "http": map[string]any{"path": "ServiceLiveness.HttpPath", "port": "ServiceLiveness.HttpPort"}, "kind": "ServiceLiveness.Kind"}
+	return map[string]any{"failures": int64(2179), "function": "ServiceLiveness.Function", "http": map[string]any{"path": "ServiceLiveness.HttpPath", "port": "ServiceLiveness.HttpPort"}, "kind": "ServiceLiveness.Kind"}
 }
 
 func mappedWantServiceLiveness() *pb.ServiceLiveness {
-	return &pb.ServiceLiveness{Failures: ptr[int64](2179), FunctionName: "ServiceLiveness.FunctionName", FunctionNamespace: "ServiceLiveness.FunctionNamespace", HttpPath: "ServiceLiveness.HttpPath", HttpPort: "ServiceLiveness.HttpPort", Kind: "ServiceLiveness.Kind"}
+	return &pb.ServiceLiveness{Failures: ptr[int64](2179), Function: "ServiceLiveness.Function", HttpPath: "ServiceLiveness.HttpPath", HttpPort: "ServiceLiveness.HttpPort", Kind: "ServiceLiveness.Kind"}
 }
 
 func mappedDocMcpEntry() map[string]any {
-	return map[string]any{"name": "McpEntry.Name", "namespace": "McpEntry.Namespace", "ops": []string{"McpEntry.Ops.0", "McpEntry.Ops.1"}, "timeout": int64(71877), "tools": []string{"McpEntry.Tools.0", "McpEntry.Tools.1"}}
+	return map[string]any{"name": "McpEntry.Name", "ops": []string{"McpEntry.Ops.0", "McpEntry.Ops.1"}, "timeout": int64(71877), "tools": []string{"McpEntry.Tools.0", "McpEntry.Tools.1"}}
 }
 
 func mappedWantMcpEntry() *pb.McpEntry {
-	return &pb.McpEntry{Name: "McpEntry.Name", Namespace: "McpEntry.Namespace", Ops: []string{"McpEntry.Ops.0", "McpEntry.Ops.1"}, Timeout: ptr[int64](71877), Tools: []string{"McpEntry.Tools.0", "McpEntry.Tools.1"}}
+	return &pb.McpEntry{Name: "McpEntry.Name", Ops: []string{"McpEntry.Ops.0", "McpEntry.Ops.1"}, Timeout: ptr[int64](71877), Tools: []string{"McpEntry.Tools.0", "McpEntry.Tools.1"}}
 }
 
 func mappedDocModelEntry() map[string]any {
-	return map[string]any{"name": "ModelEntry.Name", "namespace": "ModelEntry.Namespace", "ops": []string{"ModelEntry.Ops.0", "ModelEntry.Ops.1"}, "timeout": int64(37552)}
+	return map[string]any{"name": "ModelEntry.Name", "ops": []string{"ModelEntry.Ops.0", "ModelEntry.Ops.1"}, "timeout": int64(37552)}
 }
 
 func mappedWantModelEntry() *pb.ModelEntry {
-	return &pb.ModelEntry{Name: "ModelEntry.Name", Namespace: "ModelEntry.Namespace", Ops: []string{"ModelEntry.Ops.0", "ModelEntry.Ops.1"}, Timeout: ptr[int64](37552)}
-}
-
-func mappedDocPackageBlock() map[string]any {
-	return map[string]any{"name": "PackageBlock.Name", "namespace": "PackageBlock.Namespace"}
-}
-
-func mappedWantPackageBlock() *pb.PackageBlock {
-	return &pb.PackageBlock{Name: "PackageBlock.Name", Namespace: "PackageBlock.Namespace"}
+	return &pb.ModelEntry{Name: "ModelEntry.Name", Ops: []string{"ModelEntry.Ops.0", "ModelEntry.Ops.1"}, Timeout: ptr[int64](37552)}
 }
 
 func mappedDocServicePortsEntry() map[string]any {
@@ -166,19 +158,19 @@ func mappedWantServicePortsEntry() *pb.ServicePortsEntry {
 }
 
 func mappedDocServiceReadiness() map[string]any {
-	return map[string]any{"function": map[string]any{"name": "ServiceReadiness.FunctionName", "namespace": "ServiceReadiness.FunctionNamespace"}, "http": map[string]any{"path": "ServiceReadiness.HttpPath", "port": "ServiceReadiness.HttpPort"}, "kind": "ServiceReadiness.Kind"}
+	return map[string]any{"function": "ServiceReadiness.Function", "http": map[string]any{"path": "ServiceReadiness.HttpPath", "port": "ServiceReadiness.HttpPort"}, "kind": "ServiceReadiness.Kind"}
 }
 
 func mappedWantServiceReadiness() *pb.ServiceReadiness {
-	return &pb.ServiceReadiness{FunctionName: "ServiceReadiness.FunctionName", FunctionNamespace: "ServiceReadiness.FunctionNamespace", HttpPath: "ServiceReadiness.HttpPath", HttpPort: "ServiceReadiness.HttpPort", Kind: "ServiceReadiness.Kind"}
+	return &pb.ServiceReadiness{Function: "ServiceReadiness.Function", HttpPath: "ServiceReadiness.HttpPath", HttpPort: "ServiceReadiness.HttpPort", Kind: "ServiceReadiness.Kind"}
 }
 
 func mappedDocSandboxEntry() map[string]any {
-	return map[string]any{"name": "SandboxEntry.Name", "namespace": "SandboxEntry.Namespace", "ops": []string{"SandboxEntry.Ops.0", "SandboxEntry.Ops.1"}, "timeout": int64(87142)}
+	return map[string]any{"name": "SandboxEntry.Name", "ops": []string{"SandboxEntry.Ops.0", "SandboxEntry.Ops.1"}, "timeout": int64(87142)}
 }
 
 func mappedWantSandboxEntry() *pb.SandboxEntry {
-	return &pb.SandboxEntry{Name: "SandboxEntry.Name", Namespace: "SandboxEntry.Namespace", Ops: []string{"SandboxEntry.Ops.0", "SandboxEntry.Ops.1"}, Timeout: ptr[int64](87142)}
+	return &pb.SandboxEntry{Name: "SandboxEntry.Name", Ops: []string{"SandboxEntry.Ops.0", "SandboxEntry.Ops.1"}, Timeout: ptr[int64](87142)}
 }
 
 func mappedDocServiceScale() map[string]any {
@@ -190,35 +182,35 @@ func mappedWantServiceScale() *pb.ServiceScale {
 }
 
 func mappedDocSecretEntry() map[string]any {
-	return map[string]any{"name": "SecretEntry.Name", "namespace": "SecretEntry.Namespace", "ops": []string{"SecretEntry.Ops.0", "SecretEntry.Ops.1"}, "timeout": int64(93039)}
+	return map[string]any{"name": "SecretEntry.Name", "ops": []string{"SecretEntry.Ops.0", "SecretEntry.Ops.1"}, "timeout": int64(93039)}
 }
 
 func mappedWantSecretEntry() *pb.SecretEntry {
-	return &pb.SecretEntry{Name: "SecretEntry.Name", Namespace: "SecretEntry.Namespace", Ops: []string{"SecretEntry.Ops.0", "SecretEntry.Ops.1"}, Timeout: ptr[int64](93039)}
+	return &pb.SecretEntry{Name: "SecretEntry.Name", Ops: []string{"SecretEntry.Ops.0", "SecretEntry.Ops.1"}, Timeout: ptr[int64](93039)}
 }
 
 func mappedDocStorageEntry() map[string]any {
-	return map[string]any{"name": "StorageEntry.Name", "namespace": "StorageEntry.Namespace", "ops": []string{"StorageEntry.Ops.0", "StorageEntry.Ops.1"}, "timeout": int64(35268)}
+	return map[string]any{"name": "StorageEntry.Name", "ops": []string{"StorageEntry.Ops.0", "StorageEntry.Ops.1"}, "timeout": int64(35268)}
 }
 
 func mappedWantStorageEntry() *pb.StorageEntry {
-	return &pb.StorageEntry{Name: "StorageEntry.Name", Namespace: "StorageEntry.Namespace", Ops: []string{"StorageEntry.Ops.0", "StorageEntry.Ops.1"}, Timeout: ptr[int64](35268)}
+	return &pb.StorageEntry{Name: "StorageEntry.Name", Ops: []string{"StorageEntry.Ops.0", "StorageEntry.Ops.1"}, Timeout: ptr[int64](35268)}
 }
 
 func mappedDocStreamEntry() map[string]any {
-	return map[string]any{"deliver": mappedDocDeliver(), "name": "StreamEntry.Name", "namespace": "StreamEntry.Namespace", "ops": []string{"StreamEntry.Ops.0", "StreamEntry.Ops.1"}, "timeout": int64(37019)}
+	return map[string]any{"deliver": mappedDocDeliver(), "name": "StreamEntry.Name", "ops": []string{"StreamEntry.Ops.0", "StreamEntry.Ops.1"}, "timeout": int64(37019)}
 }
 
 func mappedWantStreamEntry() *pb.StreamEntry {
-	return &pb.StreamEntry{Deliver: mappedWantDeliver(), Name: "StreamEntry.Name", Namespace: "StreamEntry.Namespace", Ops: []string{"StreamEntry.Ops.0", "StreamEntry.Ops.1"}, Timeout: ptr[int64](37019)}
+	return &pb.StreamEntry{Deliver: mappedWantDeliver(), Name: "StreamEntry.Name", Ops: []string{"StreamEntry.Ops.0", "StreamEntry.Ops.1"}, Timeout: ptr[int64](37019)}
 }
 
 func mappedDocSyncEntry() map[string]any {
-	return map[string]any{"deliver": mappedDocDeliver(), "name": "SyncEntry.Name", "namespace": "SyncEntry.Namespace", "ops": []string{"SyncEntry.Ops.0", "SyncEntry.Ops.1"}, "timeout": int64(17104)}
+	return map[string]any{"deliver": mappedDocDeliver(), "name": "SyncEntry.Name", "ops": []string{"SyncEntry.Ops.0", "SyncEntry.Ops.1"}, "timeout": int64(17104)}
 }
 
 func mappedWantSyncEntry() *pb.SyncEntry {
-	return &pb.SyncEntry{Deliver: mappedWantDeliver(), Name: "SyncEntry.Name", Namespace: "SyncEntry.Namespace", Ops: []string{"SyncEntry.Ops.0", "SyncEntry.Ops.1"}, Timeout: ptr[int64](17104)}
+	return &pb.SyncEntry{Deliver: mappedWantDeliver(), Name: "SyncEntry.Name", Ops: []string{"SyncEntry.Ops.0", "SyncEntry.Ops.1"}, Timeout: ptr[int64](17104)}
 }
 
 func mappedDocVariablesEntry() map[string]any {
@@ -230,43 +222,35 @@ func mappedWantVariablesEntry() *pb.VariablesEntry {
 }
 
 func mappedDocVolumeEntry() map[string]any {
-	return map[string]any{"name": "VolumeEntry.Name", "namespace": "VolumeEntry.Namespace", "ops": []string{"VolumeEntry.Ops.0", "VolumeEntry.Ops.1"}, "path": "VolumeEntry.Path", "timeout": int64(78233)}
+	return map[string]any{"name": "VolumeEntry.Name", "ops": []string{"VolumeEntry.Ops.0", "VolumeEntry.Ops.1"}, "path": "VolumeEntry.Path", "timeout": int64(78233)}
 }
 
 func mappedWantVolumeEntry() *pb.VolumeEntry {
-	return &pb.VolumeEntry{Name: "VolumeEntry.Name", Namespace: "VolumeEntry.Namespace", Ops: []string{"VolumeEntry.Ops.0", "VolumeEntry.Ops.1"}, Path: "VolumeEntry.Path", Timeout: ptr[int64](78233)}
+	return &pb.VolumeEntry{Name: "VolumeEntry.Name", Ops: []string{"VolumeEntry.Ops.0", "VolumeEntry.Ops.1"}, Path: "VolumeEntry.Path", Timeout: ptr[int64](78233)}
 }
 
 func mappedDocWorkerEntry() map[string]any {
-	return map[string]any{"name": "WorkerEntry.Name", "namespace": "WorkerEntry.Namespace", "ops": []string{"WorkerEntry.Ops.0", "WorkerEntry.Ops.1"}, "timeout": int64(72049)}
+	return map[string]any{"name": "WorkerEntry.Name", "ops": []string{"WorkerEntry.Ops.0", "WorkerEntry.Ops.1"}, "timeout": int64(72049)}
 }
 
 func mappedWantWorkerEntry() *pb.WorkerEntry {
-	return &pb.WorkerEntry{Name: "WorkerEntry.Name", Namespace: "WorkerEntry.Namespace", Ops: []string{"WorkerEntry.Ops.0", "WorkerEntry.Ops.1"}, Timeout: ptr[int64](72049)}
+	return &pb.WorkerEntry{Name: "WorkerEntry.Name", Ops: []string{"WorkerEntry.Ops.0", "WorkerEntry.Ops.1"}, Timeout: ptr[int64](72049)}
 }
 
 func mappedDocWorkflowEntry() map[string]any {
-	return map[string]any{"name": "WorkflowEntry.Name", "namespace": "WorkflowEntry.Namespace", "ops": []string{"WorkflowEntry.Ops.0", "WorkflowEntry.Ops.1"}, "timeout": int64(8818)}
+	return map[string]any{"name": "WorkflowEntry.Name", "ops": []string{"WorkflowEntry.Ops.0", "WorkflowEntry.Ops.1"}, "timeout": int64(8818)}
 }
 
 func mappedWantWorkflowEntry() *pb.WorkflowEntry {
-	return &pb.WorkflowEntry{Name: "WorkflowEntry.Name", Namespace: "WorkflowEntry.Namespace", Ops: []string{"WorkflowEntry.Ops.0", "WorkflowEntry.Ops.1"}, Timeout: ptr[int64](8818)}
+	return &pb.WorkflowEntry{Name: "WorkflowEntry.Name", Ops: []string{"WorkflowEntry.Ops.0", "WorkflowEntry.Ops.1"}, Timeout: ptr[int64](8818)}
 }
 
 func mappedDocFunction() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Function.Description", "egress": []string{"Function.Egress.0", "Function.Egress.1"}, "execution": mappedDocFunctionExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Function.Id", "implements": "Function.Implements", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Function.Name", "package": mappedDocPackageBlock(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Function.Tags.0", "Function.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Function.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Function.Description", "egress": []string{"Function.Egress.0", "Function.Egress.1"}, "execution": mappedDocFunctionExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Function.Id", "implements": "Function.Implements", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Function.Name", "package": "Function.Package", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Function.Tags.0", "Function.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantFunction() *pb.Function {
-	return &pb.Function{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Function.Description", Egress: []string{"Function.Egress.0", "Function.Egress.1"}, Execution: mappedWantFunctionExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Function.Id", Implements: "Function.Implements", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Function.Name", Package: mappedWantPackageBlock(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Function.Tags.0", "Function.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
-}
-
-func mappedDocAuthorizer() map[string]any {
-	return map[string]any{"name": "Authorizer.Name", "namespace": "Authorizer.Namespace"}
-}
-
-func mappedWantAuthorizer() *pb.Authorizer {
-	return &pb.Authorizer{Name: "Authorizer.Name", Namespace: "Authorizer.Namespace"}
+	return &pb.Function{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Function.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Function.Description", Egress: []string{"Function.Egress.0", "Function.Egress.1"}, Execution: mappedWantFunctionExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Function.Id", Implements: "Function.Implements", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Function.Name", Package: "Function.Package", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Function.Tags.0", "Function.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocFunctionExecution() map[string]any {
@@ -278,11 +262,11 @@ func mappedWantFunctionExecution() *pb.FunctionExecution {
 }
 
 func mappedDocWorker() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Worker.Description", "egress": []string{"Worker.Egress.0", "Worker.Egress.1"}, "execution": mappedDocWorkerExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Worker.Id", "implements": "Worker.Implements", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Worker.Name", "package": mappedDocPackageBlock(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Worker.Tags.0", "Worker.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Worker.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Worker.Description", "egress": []string{"Worker.Egress.0", "Worker.Egress.1"}, "execution": mappedDocWorkerExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Worker.Id", "implements": "Worker.Implements", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Worker.Name", "package": "Worker.Package", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Worker.Tags.0", "Worker.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantWorker() *pb.Worker {
-	return &pb.Worker{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Worker.Description", Egress: []string{"Worker.Egress.0", "Worker.Egress.1"}, Execution: mappedWantWorkerExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Worker.Id", Implements: "Worker.Implements", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Worker.Name", Package: mappedWantPackageBlock(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Worker.Tags.0", "Worker.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Worker{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Worker.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Worker.Description", Egress: []string{"Worker.Egress.0", "Worker.Egress.1"}, Execution: mappedWantWorkerExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Worker.Id", Implements: "Worker.Implements", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Worker.Name", Package: "Worker.Package", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Worker.Tags.0", "Worker.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocWorkerExecution() map[string]any {
@@ -294,11 +278,11 @@ func mappedWantWorkerExecution() *pb.WorkerExecution {
 }
 
 func mappedDocSandbox() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Sandbox.Description", "egress": []string{"Sandbox.Egress.0", "Sandbox.Egress.1"}, "execution": mappedDocSandboxExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Sandbox.Id", "lifetime": mappedDocSandboxLifetime(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Sandbox.Name", "package": mappedDocPackageBlock(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Sandbox.Tags.0", "Sandbox.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Sandbox.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Sandbox.Description", "egress": []string{"Sandbox.Egress.0", "Sandbox.Egress.1"}, "execution": mappedDocSandboxExecution(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Sandbox.Id", "lifetime": mappedDocSandboxLifetime(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Sandbox.Name", "package": "Sandbox.Package", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Sandbox.Tags.0", "Sandbox.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantSandbox() *pb.Sandbox {
-	return &pb.Sandbox{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Sandbox.Description", Egress: []string{"Sandbox.Egress.0", "Sandbox.Egress.1"}, Execution: mappedWantSandboxExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Sandbox.Id", Lifetime: mappedWantSandboxLifetime(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Sandbox.Name", Package: mappedWantPackageBlock(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Sandbox.Tags.0", "Sandbox.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Sandbox{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Sandbox.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Sandbox.Description", Egress: []string{"Sandbox.Egress.0", "Sandbox.Egress.1"}, Execution: mappedWantSandboxExecution(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Sandbox.Id", Lifetime: mappedWantSandboxLifetime(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Sandbox.Name", Package: "Sandbox.Package", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Sandbox.Tags.0", "Sandbox.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocSandboxExecution() map[string]any {
@@ -342,11 +326,11 @@ func mappedWantPackageBuild() *pb.PackageBuild {
 }
 
 func mappedDocPackageBuildInputsEntry() map[string]any {
-	return map[string]any{"name": "PackageBuildInputsEntry.Name", "namespace": "PackageBuildInputsEntry.Namespace"}
+	return map[string]any{"name": "PackageBuildInputsEntry.Name"}
 }
 
 func mappedWantPackageBuildInputsEntry() *pb.PackageBuildInputsEntry {
-	return &pb.PackageBuildInputsEntry{Name: "PackageBuildInputsEntry.Name", Namespace: "PackageBuildInputsEntry.Namespace"}
+	return &pb.PackageBuildInputsEntry{Name: "PackageBuildInputsEntry.Name"}
 }
 
 func mappedDocPackageBuildStepsEntry() map[string]any {
@@ -358,11 +342,11 @@ func mappedWantPackageBuildStepsEntry() *pb.PackageBuildStepsEntry {
 }
 
 func mappedDocPackageSource() map[string]any {
-	return map[string]any{"branch": "PackageSource.Branch", "builtin": "PackageSource.Builtin", "config": "PackageSource.Config", "git": "PackageSource.Git", "image": "PackageSource.Image", "image_pull_secret": map[string]any{"name": "PackageSource.ImagePullSecretName", "namespace": "PackageSource.ImagePullSecretNamespace"}, "kind": "PackageSource.Kind", "path": "PackageSource.Path"}
+	return map[string]any{"branch": "PackageSource.Branch", "builtin": "PackageSource.Builtin", "config": "PackageSource.Config", "git": "PackageSource.Git", "image": "PackageSource.Image", "image_pull_secret": "PackageSource.ImagePullSecret", "kind": "PackageSource.Kind", "path": "PackageSource.Path"}
 }
 
 func mappedWantPackageSource() *pb.PackageSource {
-	return &pb.PackageSource{Branch: "PackageSource.Branch", Builtin: "PackageSource.Builtin", Config: "PackageSource.Config", Git: "PackageSource.Git", Image: "PackageSource.Image", ImagePullSecretName: "PackageSource.ImagePullSecretName", ImagePullSecretNamespace: "PackageSource.ImagePullSecretNamespace", Kind: "PackageSource.Kind", Path: "PackageSource.Path"}
+	return &pb.PackageSource{Branch: "PackageSource.Branch", Builtin: "PackageSource.Builtin", Config: "PackageSource.Config", Git: "PackageSource.Git", Image: "PackageSource.Image", ImagePullSecret: "PackageSource.ImagePullSecret", Kind: "PackageSource.Kind", Path: "PackageSource.Path"}
 }
 
 func mappedValuePackageSource() (any, *pb.PackageSource) {
@@ -378,11 +362,11 @@ func mappedWantPackageWarp() *pb.PackageWarp {
 }
 
 func mappedDocWebsite() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Website.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "gateway": map[string]any{"k": map[string]any{}}, "id": "Website.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Website.Name", "package": mappedDocPackageBlock(), "path": "Website.Path", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "serve": mappedDocWebsiteServe(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Website.Tags.0", "Website.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Website.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "gateway": map[string]any{"k": map[string]any{}}, "id": "Website.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Website.Name", "package": "Website.Package", "path": "Website.Path", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "serve": mappedDocWebsiteServe(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Website.Tags.0", "Website.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantWebsite() *pb.Website {
-	return &pb.Website{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Website.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Gateway: map[string]*pb.Gateway{"k": {}}, Id: "Website.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Website.Name", Package: mappedWantPackageBlock(), Path: "Website.Path", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Serve: mappedWantWebsiteServe(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Website.Tags.0", "Website.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Website{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Website.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Gateway: map[string]*pb.Gateway{"k": {}}, Id: "Website.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Website.Name", Package: "Website.Package", Path: "Website.Path", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Serve: mappedWantWebsiteServe(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Website.Tags.0", "Website.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocWebsiteServe() map[string]any {
@@ -394,43 +378,43 @@ func mappedWantWebsiteServe() *pb.WebsiteServe {
 }
 
 func mappedDocCache() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "consensus": "Cache.Consensus", "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Cache.Description", "encryption": mappedDocCacheEncryption(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Cache.Id", "instances": mappedDocInstances(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Cache.Name", "replicated": true, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "size": int64(40801), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Cache.Tags.0", "Cache.Tags.1"}, "ttl": int64(34056), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Cache.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "consensus": "Cache.Consensus", "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Cache.Description", "encryption": mappedDocCacheEncryption(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Cache.Id", "instances": mappedDocInstances(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Cache.Name", "replicated": true, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "size": int64(40801), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Cache.Tags.0", "Cache.Tags.1"}, "ttl": int64(34056), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantCache() *pb.Cache {
-	return &pb.Cache{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Consensus: "Cache.Consensus", Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Cache.Description", Encryption: mappedWantCacheEncryption(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Cache.Id", Instances: mappedWantInstances(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Cache.Name", Replicated: ptr[bool](true), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Size: 40801, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Cache.Tags.0", "Cache.Tags.1"}, Ttl: ptr[int64](34056), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Cache{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Cache.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Consensus: "Cache.Consensus", Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Cache.Description", Encryption: mappedWantCacheEncryption(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Cache.Id", Instances: mappedWantInstances(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Cache.Name", Replicated: ptr[bool](true), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Size: 40801, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Cache.Tags.0", "Cache.Tags.1"}, Ttl: ptr[int64](34056), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocCacheEncryption() map[string]any {
-	return map[string]any{"key": map[string]any{"name": "CacheEncryption.KeyName", "namespace": "CacheEncryption.KeyNamespace"}}
+	return map[string]any{"key": "CacheEncryption.Key"}
 }
 
 func mappedWantCacheEncryption() *pb.CacheEncryption {
-	return &pb.CacheEncryption{KeyName: "CacheEncryption.KeyName", KeyNamespace: "CacheEncryption.KeyNamespace"}
+	return &pb.CacheEncryption{Key: "CacheEncryption.Key"}
 }
 
 func mappedDocInstances() map[string]any {
-	return map[string]any{"admission": "Instances.Admission", "limit": int64(9379), "validator": map[string]any{"name": "Instances.ValidatorName", "namespace": "Instances.ValidatorNamespace"}}
+	return map[string]any{"admission": "Instances.Admission", "limit": int64(9379), "validator": "Instances.Validator"}
 }
 
 func mappedWantInstances() *pb.Instances {
-	return &pb.Instances{Admission: "Instances.Admission", Limit: ptr[int64](9379), ValidatorName: "Instances.ValidatorName", ValidatorNamespace: "Instances.ValidatorNamespace"}
+	return &pb.Instances{Admission: "Instances.Admission", Limit: ptr[int64](9379), Validator: "Instances.Validator"}
 }
 
 func mappedDocDatabase() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Database.Description", "document": mappedDocDatabaseDocument(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Database.Id", "instances": mappedDocInstances(), "kv": mappedDocDatabaseKv(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Database.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "sql": mappedDocDatabaseSql(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Database.Tags.0", "Database.Tags.1"}, "type": "Database.Type", "vector": mappedDocDatabaseVector(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Database.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Database.Description", "document": mappedDocDatabaseDocument(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Database.Id", "instances": mappedDocInstances(), "kv": mappedDocDatabaseKv(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Database.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "sql": mappedDocDatabaseSql(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Database.Tags.0", "Database.Tags.1"}, "type": "Database.Type", "vector": mappedDocDatabaseVector(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantDatabase() *pb.Database {
-	return &pb.Database{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Database.Description", Document: mappedWantDatabaseDocument(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Database.Id", Instances: mappedWantInstances(), Kv: mappedWantDatabaseKv(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Database.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Sql: mappedWantDatabaseSql(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Database.Tags.0", "Database.Tags.1"}, Type: "Database.Type", Vector: mappedWantDatabaseVector(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Database{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Database.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Database.Description", Document: mappedWantDatabaseDocument(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Database.Id", Instances: mappedWantInstances(), Kv: mappedWantDatabaseKv(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Database.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Sql: mappedWantDatabaseSql(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Database.Tags.0", "Database.Tags.1"}, Type: "Database.Type", Vector: mappedWantDatabaseVector(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocDatabaseDocument() map[string]any {
-	return map[string]any{"consensus": "DatabaseDocument.Consensus", "credentials": map[string]any{"name": "DatabaseDocument.CredentialsName", "namespace": "DatabaseDocument.CredentialsNamespace"}, "database": "DatabaseDocument.Database", "engine": "DatabaseDocument.Engine", "host": "DatabaseDocument.Host", "size": int64(89893), "tls": "DatabaseDocument.Tls"}
+	return map[string]any{"consensus": "DatabaseDocument.Consensus", "credentials": "DatabaseDocument.Credentials", "database": "DatabaseDocument.Database", "engine": "DatabaseDocument.Engine", "host": "DatabaseDocument.Host", "size": int64(89893), "tls": "DatabaseDocument.Tls"}
 }
 
 func mappedWantDatabaseDocument() *pb.DatabaseDocument {
-	return &pb.DatabaseDocument{Consensus: "DatabaseDocument.Consensus", CredentialsName: "DatabaseDocument.CredentialsName", CredentialsNamespace: "DatabaseDocument.CredentialsNamespace", Database: "DatabaseDocument.Database", Engine: "DatabaseDocument.Engine", Host: "DatabaseDocument.Host", Size: ptr[int64](89893), Tls: "DatabaseDocument.Tls"}
+	return &pb.DatabaseDocument{Consensus: "DatabaseDocument.Consensus", Credentials: "DatabaseDocument.Credentials", Database: "DatabaseDocument.Database", Engine: "DatabaseDocument.Engine", Host: "DatabaseDocument.Host", Size: ptr[int64](89893), Tls: "DatabaseDocument.Tls"}
 }
 
 func mappedDocDatabaseKv() map[string]any {
@@ -442,11 +426,11 @@ func mappedWantDatabaseKv() *pb.DatabaseKv {
 }
 
 func mappedDocDatabaseSql() map[string]any {
-	return map[string]any{"consensus": "DatabaseSql.Consensus", "credentials": map[string]any{"name": "DatabaseSql.CredentialsName", "namespace": "DatabaseSql.CredentialsNamespace"}, "database": "DatabaseSql.Database", "engine": "DatabaseSql.Engine", "host": "DatabaseSql.Host", "size": int64(37408), "tls": "DatabaseSql.Tls"}
+	return map[string]any{"consensus": "DatabaseSql.Consensus", "credentials": "DatabaseSql.Credentials", "database": "DatabaseSql.Database", "engine": "DatabaseSql.Engine", "host": "DatabaseSql.Host", "size": int64(37408), "tls": "DatabaseSql.Tls"}
 }
 
 func mappedWantDatabaseSql() *pb.DatabaseSql {
-	return &pb.DatabaseSql{Consensus: "DatabaseSql.Consensus", CredentialsName: "DatabaseSql.CredentialsName", CredentialsNamespace: "DatabaseSql.CredentialsNamespace", Database: "DatabaseSql.Database", Engine: "DatabaseSql.Engine", Host: "DatabaseSql.Host", Size: ptr[int64](37408), Tls: "DatabaseSql.Tls"}
+	return &pb.DatabaseSql{Consensus: "DatabaseSql.Consensus", Credentials: "DatabaseSql.Credentials", Database: "DatabaseSql.Database", Engine: "DatabaseSql.Engine", Host: "DatabaseSql.Host", Size: ptr[int64](37408), Tls: "DatabaseSql.Tls"}
 }
 
 func mappedDocDatabaseVector() map[string]any {
@@ -458,11 +442,11 @@ func mappedWantDatabaseVector() *pb.DatabaseVector {
 }
 
 func mappedDocStorage() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Storage.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Storage.Id", "instances": mappedDocInstances(), "lifecycle": mappedDocStorageLifecycle(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Storage.Name", "object": mappedDocStorageObject(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "size": int64(99786), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "streaming": mappedDocStorageStreaming(), "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Storage.Tags.0", "Storage.Tags.1"}, "type": "Storage.Type", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Storage.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Storage.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Storage.Id", "instances": mappedDocInstances(), "lifecycle": mappedDocStorageLifecycle(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Storage.Name", "object": mappedDocStorageObject(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "size": int64(99786), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "streaming": mappedDocStorageStreaming(), "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Storage.Tags.0", "Storage.Tags.1"}, "type": "Storage.Type", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantStorage() *pb.Storage {
-	return &pb.Storage{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Storage.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Storage.Id", Instances: mappedWantInstances(), Lifecycle: mappedWantStorageLifecycle(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Storage.Name", Object: mappedWantStorageObject(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Size: 99786, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Streaming: mappedWantStorageStreaming(), Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Storage.Tags.0", "Storage.Tags.1"}, Type: "Storage.Type", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Storage{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Storage.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Storage.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Storage.Id", Instances: mappedWantInstances(), Lifecycle: mappedWantStorageLifecycle(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Storage.Name", Object: mappedWantStorageObject(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Size: 99786, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Streaming: mappedWantStorageStreaming(), Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Storage.Tags.0", "Storage.Tags.1"}, Type: "Storage.Type", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocStorageLifecycle() map[string]any {
@@ -490,11 +474,11 @@ func mappedWantStorageStreaming() *pb.StorageStreaming {
 }
 
 func mappedDocVolume() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "checkpoint": mappedDocVolumeCheckpoint(), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Volume.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Volume.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Volume.Name", "quota": int64(83786), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Volume.Tags.0", "Volume.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Volume.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "checkpoint": mappedDocVolumeCheckpoint(), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Volume.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Volume.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Volume.Name", "quota": int64(83786), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Volume.Tags.0", "Volume.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantVolume() *pb.Volume {
-	return &pb.Volume{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Checkpoint: mappedWantVolumeCheckpoint(), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Volume.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Volume.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Volume.Name", Quota: 83786, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Volume.Tags.0", "Volume.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Volume{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Volume.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Checkpoint: mappedWantVolumeCheckpoint(), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Volume.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Volume.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Volume.Name", Quota: 83786, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Volume.Tags.0", "Volume.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocVolumeCheckpoint() map[string]any {
@@ -506,19 +490,19 @@ func mappedWantVolumeCheckpoint() *pb.VolumeCheckpoint {
 }
 
 func mappedDocSecret() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Secret.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Secret.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Secret.Name", "rotation": int64(70472), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": "Secret.Source", "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Secret.Tags.0", "Secret.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Secret.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Secret.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Secret.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Secret.Name", "rotation": int64(70472), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": "Secret.Source", "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Secret.Tags.0", "Secret.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantSecret() *pb.Secret {
-	return &pb.Secret{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Secret.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Secret.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Secret.Name", Rotation: ptr[int64](70472), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: "Secret.Source", Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Secret.Tags.0", "Secret.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Secret{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Secret.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Secret.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Secret.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Secret.Name", Rotation: ptr[int64](70472), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: "Secret.Source", Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Secret.Tags.0", "Secret.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocSync() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Sync.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Sync.Id", "log": mappedDocSyncLog(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Sync.Name", "queue": mappedDocSyncQueue(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Sync.Tags.0", "Sync.Tags.1"}, "type": "Sync.Type", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Sync.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Sync.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Sync.Id", "log": mappedDocSyncLog(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Sync.Name", "queue": mappedDocSyncQueue(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Sync.Tags.0", "Sync.Tags.1"}, "type": "Sync.Type", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantSync() *pb.Sync {
-	return &pb.Sync{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Sync.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Sync.Id", Log: mappedWantSyncLog(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Sync.Name", Queue: mappedWantSyncQueue(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Sync.Tags.0", "Sync.Tags.1"}, Type: "Sync.Type", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Sync{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Sync.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Sync.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Sync.Id", Log: mappedWantSyncLog(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Sync.Name", Queue: mappedWantSyncQueue(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Sync.Tags.0", "Sync.Tags.1"}, Type: "Sync.Type", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocSyncLog() map[string]any {
@@ -530,19 +514,19 @@ func mappedWantSyncLog() *pb.SyncLog {
 }
 
 func mappedDocSyncQueue() map[string]any {
-	return map[string]any{"consensus": "SyncQueue.Consensus", "dead_letter": map[string]any{"name": "SyncQueue.DeadLetterName", "namespace": "SyncQueue.DeadLetterNamespace"}, "delay": int64(63933), "max_attempts": int64(7424), "retention": map[string]any{"age": int64(89037), "size": int64(84301)}, "retry": map[string]any{"ceiling": int64(38017), "factor": 38279.5, "interval": int64(48633)}, "visibility_timeout": int64(96221)}
+	return map[string]any{"consensus": "SyncQueue.Consensus", "dead_letter": "SyncQueue.DeadLetter", "delay": int64(63933), "max_attempts": int64(7424), "retention": map[string]any{"age": int64(89037), "size": int64(84301)}, "retry": map[string]any{"ceiling": int64(38017), "factor": 38279.5, "interval": int64(48633)}, "visibility_timeout": int64(96221)}
 }
 
 func mappedWantSyncQueue() *pb.SyncQueue {
-	return &pb.SyncQueue{Consensus: "SyncQueue.Consensus", DeadLetterName: "SyncQueue.DeadLetterName", DeadLetterNamespace: "SyncQueue.DeadLetterNamespace", Delay: ptr[int64](63933), MaxAttempts: ptr[int64](7424), RetentionAge: ptr[int64](89037), RetentionSize: ptr[int64](84301), RetryCeiling: ptr[int64](38017), RetryFactor: ptr[float64](38279.5), RetryInterval: ptr[int64](48633), VisibilityTimeout: ptr[int64](96221)}
+	return &pb.SyncQueue{Consensus: "SyncQueue.Consensus", DeadLetter: "SyncQueue.DeadLetter", Delay: ptr[int64](63933), MaxAttempts: ptr[int64](7424), RetentionAge: ptr[int64](89037), RetentionSize: ptr[int64](84301), RetryCeiling: ptr[int64](38017), RetryFactor: ptr[float64](38279.5), RetryInterval: ptr[int64](48633), VisibilityTimeout: ptr[int64](96221)}
 }
 
 func mappedDocZone() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Zone.Description", "file": "Zone.File", "fqdn": "Zone.Fqdn", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Zone.Id", "inject": []any{mappedDocZoneInjectEntry()}, "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Zone.Name", "records": []string{"Zone.Records.0", "Zone.Records.1"}, "resolver": mappedDocZoneResolver(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Zone.Tags.0", "Zone.Tags.1"}, "type": "Zone.Type", "updater": mappedDocZoneUpdater(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Zone.Description", "file": "Zone.File", "fqdn": "Zone.Fqdn", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Zone.Id", "inject": []any{mappedDocZoneInjectEntry()}, "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Zone.Name", "records": []string{"Zone.Records.0", "Zone.Records.1"}, "resolver": "Zone.Resolver", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Zone.Tags.0", "Zone.Tags.1"}, "type": "Zone.Type", "updater": "Zone.Updater", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantZone() *pb.Zone {
-	return &pb.Zone{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Zone.Description", File: "Zone.File", Fqdn: "Zone.Fqdn", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Zone.Id", Inject: []*pb.ZoneInjectEntry{mappedWantZoneInjectEntry()}, Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Zone.Name", Records: []string{"Zone.Records.0", "Zone.Records.1"}, Resolver: mappedWantZoneResolver(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Zone.Tags.0", "Zone.Tags.1"}, Type: "Zone.Type", Updater: mappedWantZoneUpdater(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Zone{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Zone.Description", File: "Zone.File", Fqdn: "Zone.Fqdn", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Zone.Id", Inject: []*pb.ZoneInjectEntry{mappedWantZoneInjectEntry()}, Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Zone.Name", Records: []string{"Zone.Records.0", "Zone.Records.1"}, Resolver: "Zone.Resolver", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Zone.Tags.0", "Zone.Tags.1"}, Type: "Zone.Type", Updater: "Zone.Updater", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocZoneInjectEntry() map[string]any {
@@ -554,27 +538,11 @@ func mappedWantZoneInjectEntry() *pb.ZoneInjectEntry {
 }
 
 func mappedDocZoneInjectEntryTo() map[string]any {
-	return map[string]any{"gateway": "ZoneInjectEntryTo.Gateway", "kind": "ZoneInjectEntryTo.Kind", "namespace": "ZoneInjectEntryTo.Namespace", "proxy": "ZoneInjectEntryTo.Proxy", "website": "ZoneInjectEntryTo.Website"}
+	return map[string]any{"gateway": "ZoneInjectEntryTo.Gateway", "kind": "ZoneInjectEntryTo.Kind", "proxy": "ZoneInjectEntryTo.Proxy", "website": "ZoneInjectEntryTo.Website"}
 }
 
 func mappedWantZoneInjectEntryTo() *pb.ZoneInjectEntryTo {
-	return &pb.ZoneInjectEntryTo{Gateway: "ZoneInjectEntryTo.Gateway", Kind: "ZoneInjectEntryTo.Kind", Namespace: "ZoneInjectEntryTo.Namespace", Proxy: "ZoneInjectEntryTo.Proxy", Website: "ZoneInjectEntryTo.Website"}
-}
-
-func mappedDocZoneResolver() map[string]any {
-	return map[string]any{"name": "ZoneResolver.Name", "namespace": "ZoneResolver.Namespace"}
-}
-
-func mappedWantZoneResolver() *pb.ZoneResolver {
-	return &pb.ZoneResolver{Name: "ZoneResolver.Name", Namespace: "ZoneResolver.Namespace"}
-}
-
-func mappedDocZoneUpdater() map[string]any {
-	return map[string]any{"name": "ZoneUpdater.Name", "namespace": "ZoneUpdater.Namespace"}
-}
-
-func mappedWantZoneUpdater() *pb.ZoneUpdater {
-	return &pb.ZoneUpdater{Name: "ZoneUpdater.Name", Namespace: "ZoneUpdater.Namespace"}
+	return &pb.ZoneInjectEntryTo{Gateway: "ZoneInjectEntryTo.Gateway", Kind: "ZoneInjectEntryTo.Kind", Proxy: "ZoneInjectEntryTo.Proxy", Website: "ZoneInjectEntryTo.Website"}
 }
 
 func mappedDocCertificate() map[string]any {
@@ -586,11 +554,11 @@ func mappedWantCertificate() *pb.Certificate {
 }
 
 func mappedDocGateway() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "caching": mappedDocGatewayCaching(), "channel": map[string]any{"k": mappedDocChannelEntry()}, "cors": mappedDocGatewayCors(), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Gateway.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Gateway.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Gateway.Name", "rate_limit": mappedDocGatewayRateLimit(), "router": mappedDocRouter(), "routes": []any{mappedDocGatewayRoutesEntry()}, "routing": "Gateway.Routing", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Gateway.Tags.0", "Gateway.Tags.1"}, "transformer": mappedDocGatewayTransformer(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Gateway.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "caching": mappedDocGatewayCaching(), "channel": map[string]any{"k": mappedDocChannelEntry()}, "cors": mappedDocGatewayCors(), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Gateway.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Gateway.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Gateway.Name", "rate_limit": mappedDocGatewayRateLimit(), "router": "Gateway.Router", "routes": []any{mappedDocGatewayRoutesEntry()}, "routing": "Gateway.Routing", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Gateway.Tags.0", "Gateway.Tags.1"}, "transformer": "Gateway.Transformer", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantGateway() *pb.Gateway {
-	return &pb.Gateway{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Caching: mappedWantGatewayCaching(), Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Cors: mappedWantGatewayCors(), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Gateway.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Gateway.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Gateway.Name", RateLimit: mappedWantGatewayRateLimit(), Router: mappedWantRouter(), Routes: []*pb.GatewayRoutesEntry{mappedWantGatewayRoutesEntry()}, Routing: "Gateway.Routing", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Gateway.Tags.0", "Gateway.Tags.1"}, Transformer: mappedWantGatewayTransformer(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Gateway{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Gateway.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Caching: mappedWantGatewayCaching(), Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Cors: mappedWantGatewayCors(), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Gateway.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Gateway.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Gateway.Name", RateLimit: mappedWantGatewayRateLimit(), Router: "Gateway.Router", Routes: []*pb.GatewayRoutesEntry{mappedWantGatewayRoutesEntry()}, Routing: "Gateway.Routing", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Gateway.Tags.0", "Gateway.Tags.1"}, Transformer: "Gateway.Transformer", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocGatewayCaching() map[string]any {
@@ -617,14 +585,6 @@ func mappedWantGatewayRateLimit() *pb.GatewayRateLimit {
 	return &pb.GatewayRateLimit{Burst: ptr[int64](95263), Key: "GatewayRateLimit.Key", Rpm: ptr[int64](57878)}
 }
 
-func mappedDocRouter() map[string]any {
-	return map[string]any{"name": "Router.Name", "namespace": "Router.Namespace"}
-}
-
-func mappedWantRouter() *pb.Router {
-	return &pb.Router{Name: "Router.Name", Namespace: "Router.Namespace"}
-}
-
 func mappedDocGatewayRoutesEntry() map[string]any {
 	return map[string]any{"handler": mappedDocGatewayRoutesEntryHandler(), "match": "GatewayRoutesEntry.Match", "methods": []string{"GatewayRoutesEntry.Methods.0", "GatewayRoutesEntry.Methods.1"}, "path": "GatewayRoutesEntry.Path", "strip_prefix": true}
 }
@@ -634,35 +594,27 @@ func mappedWantGatewayRoutesEntry() *pb.GatewayRoutesEntry {
 }
 
 func mappedDocGatewayRoutesEntryHandler() map[string]any {
-	return map[string]any{"index": "GatewayRoutesEntryHandler.Index", "kind": "GatewayRoutesEntryHandler.Kind", "mode": "GatewayRoutesEntryHandler.Mode", "name": "GatewayRoutesEntryHandler.Name", "namespace": "GatewayRoutesEntryHandler.Namespace", "not_found": "GatewayRoutesEntryHandler.NotFound", "port": "GatewayRoutesEntryHandler.Port"}
+	return map[string]any{"index": "GatewayRoutesEntryHandler.Index", "kind": "GatewayRoutesEntryHandler.Kind", "mode": "GatewayRoutesEntryHandler.Mode", "name": "GatewayRoutesEntryHandler.Name", "not_found": "GatewayRoutesEntryHandler.NotFound", "port": "GatewayRoutesEntryHandler.Port"}
 }
 
 func mappedWantGatewayRoutesEntryHandler() *pb.GatewayRoutesEntryHandler {
-	return &pb.GatewayRoutesEntryHandler{Index: "GatewayRoutesEntryHandler.Index", Kind: "GatewayRoutesEntryHandler.Kind", Mode: "GatewayRoutesEntryHandler.Mode", Name: "GatewayRoutesEntryHandler.Name", Namespace: "GatewayRoutesEntryHandler.Namespace", NotFound: "GatewayRoutesEntryHandler.NotFound", Port: "GatewayRoutesEntryHandler.Port"}
-}
-
-func mappedDocGatewayTransformer() map[string]any {
-	return map[string]any{"name": "GatewayTransformer.Name", "namespace": "GatewayTransformer.Namespace"}
-}
-
-func mappedWantGatewayTransformer() *pb.GatewayTransformer {
-	return &pb.GatewayTransformer{Name: "GatewayTransformer.Name", Namespace: "GatewayTransformer.Namespace"}
+	return &pb.GatewayRoutesEntryHandler{Index: "GatewayRoutesEntryHandler.Index", Kind: "GatewayRoutesEntryHandler.Kind", Mode: "GatewayRoutesEntryHandler.Mode", Name: "GatewayRoutesEntryHandler.Name", NotFound: "GatewayRoutesEntryHandler.NotFound", Port: "GatewayRoutesEntryHandler.Port"}
 }
 
 func mappedDocProxy() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Proxy.Description", "forward": mappedDocProxyForward(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Proxy.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Proxy.Name", "rate_limit": mappedDocProxyRateLimit(), "router": mappedDocRouter(), "routing": "Proxy.Routing", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "service": "Proxy.Service", "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Proxy.Tags.0", "Proxy.Tags.1"}, "tls": mappedDocProxyTls(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Proxy.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Proxy.Description", "forward": mappedDocProxyForward(), "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Proxy.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Proxy.Name", "rate_limit": mappedDocProxyRateLimit(), "router": "Proxy.Router", "routing": "Proxy.Routing", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "service": "Proxy.Service", "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Proxy.Tags.0", "Proxy.Tags.1"}, "tls": mappedDocProxyTls(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantProxy() *pb.Proxy {
-	return &pb.Proxy{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Proxy.Description", Forward: mappedWantProxyForward(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Proxy.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Proxy.Name", RateLimit: mappedWantProxyRateLimit(), Router: mappedWantRouter(), Routing: "Proxy.Routing", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Service: "Proxy.Service", Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Proxy.Tags.0", "Proxy.Tags.1"}, Tls: mappedWantProxyTls(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Proxy{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Proxy.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Proxy.Description", Forward: mappedWantProxyForward(), Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Proxy.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Proxy.Name", RateLimit: mappedWantProxyRateLimit(), Router: "Proxy.Router", Routing: "Proxy.Routing", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Service: "Proxy.Service", Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Proxy.Tags.0", "Proxy.Tags.1"}, Tls: mappedWantProxyTls(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocProxyForward() map[string]any {
-	return map[string]any{"kind": "ProxyForward.Kind", "name": "ProxyForward.Name", "namespace": "ProxyForward.Namespace", "port": "ProxyForward.Port"}
+	return map[string]any{"kind": "ProxyForward.Kind", "name": "ProxyForward.Name", "port": "ProxyForward.Port"}
 }
 
 func mappedWantProxyForward() *pb.ProxyForward {
-	return &pb.ProxyForward{Kind: "ProxyForward.Kind", Name: "ProxyForward.Name", Namespace: "ProxyForward.Namespace", Port: "ProxyForward.Port"}
+	return &pb.ProxyForward{Kind: "ProxyForward.Kind", Name: "ProxyForward.Name", Port: "ProxyForward.Port"}
 }
 
 func mappedDocProxyRateLimit() map[string]any {
@@ -674,19 +626,19 @@ func mappedWantProxyRateLimit() *pb.ProxyRateLimit {
 }
 
 func mappedDocProxyTls() map[string]any {
-	return map[string]any{"default": map[string]any{"name": "ProxyTls.DefaultName", "namespace": "ProxyTls.DefaultNamespace"}, "mode": "ProxyTls.Mode"}
+	return map[string]any{"default": "ProxyTls.Default", "mode": "ProxyTls.Mode"}
 }
 
 func mappedWantProxyTls() *pb.ProxyTls {
-	return &pb.ProxyTls{DefaultName: "ProxyTls.DefaultName", DefaultNamespace: "ProxyTls.DefaultNamespace", Mode: "ProxyTls.Mode"}
+	return &pb.ProxyTls{Default: "ProxyTls.Default", Mode: "ProxyTls.Mode"}
 }
 
 func mappedDocSmtp() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Smtp.Description", "domain": "Smtp.Domain", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Smtp.Id", "max_size": int64(34833), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Smtp.Name", "routes": []any{mappedDocSmtpRoutesEntry()}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Smtp.Tags.0", "Smtp.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Smtp.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Smtp.Description", "domain": "Smtp.Domain", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Smtp.Id", "max_size": int64(34833), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Smtp.Name", "routes": []any{mappedDocSmtpRoutesEntry()}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Smtp.Tags.0", "Smtp.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantSmtp() *pb.Smtp {
-	return &pb.Smtp{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Smtp.Description", Domain: "Smtp.Domain", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Smtp.Id", MaxSize: ptr[int64](34833), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Smtp.Name", Routes: []*pb.SmtpRoutesEntry{mappedWantSmtpRoutesEntry()}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Smtp.Tags.0", "Smtp.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Smtp{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Smtp.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Smtp.Description", Domain: "Smtp.Domain", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Smtp.Id", MaxSize: ptr[int64](34833), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Smtp.Name", Routes: []*pb.SmtpRoutesEntry{mappedWantSmtpRoutesEntry()}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Smtp.Tags.0", "Smtp.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocSmtpRoutesEntry() map[string]any {
@@ -698,19 +650,19 @@ func mappedWantSmtpRoutesEntry() *pb.SmtpRoutesEntry {
 }
 
 func mappedDocTarget() map[string]any {
-	return map[string]any{"kind": "Target.Kind", "name": "Target.Name", "namespace": "Target.Namespace", "path": "Target.Path", "port": "Target.Port"}
+	return map[string]any{"kind": "Target.Kind", "name": "Target.Name", "path": "Target.Path", "port": "Target.Port"}
 }
 
 func mappedWantTarget() *pb.Target {
-	return &pb.Target{Kind: "Target.Kind", Name: "Target.Name", Namespace: "Target.Namespace", Path: "Target.Path", Port: "Target.Port"}
+	return &pb.Target{Kind: "Target.Kind", Name: "Target.Name", Path: "Target.Path", Port: "Target.Port"}
 }
 
 func mappedDocSsh() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Ssh.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Ssh.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Ssh.Name", "routes": []any{mappedDocSshRoutesEntry()}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Ssh.Tags.0", "Ssh.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Ssh.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Ssh.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Ssh.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Ssh.Name", "routes": []any{mappedDocSshRoutesEntry()}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Ssh.Tags.0", "Ssh.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantSsh() *pb.Ssh {
-	return &pb.Ssh{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Ssh.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Ssh.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Ssh.Name", Routes: []*pb.SshRoutesEntry{mappedWantSshRoutesEntry()}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Ssh.Tags.0", "Ssh.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Ssh{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Ssh.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Ssh.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Ssh.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Ssh.Name", Routes: []*pb.SshRoutesEntry{mappedWantSshRoutesEntry()}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Ssh.Tags.0", "Ssh.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocSshRoutesEntry() map[string]any {
@@ -730,43 +682,35 @@ func mappedWantReplication() *pb.Replication {
 }
 
 func mappedDocReplicationOf() map[string]any {
-	return map[string]any{"kind": "ReplicationOf.Kind", "name": "ReplicationOf.Name", "namespace": "ReplicationOf.Namespace"}
+	return map[string]any{"kind": "ReplicationOf.Kind", "name": "ReplicationOf.Name"}
 }
 
 func mappedWantReplicationOf() *pb.ReplicationOf {
-	return &pb.ReplicationOf{Kind: "ReplicationOf.Kind", Name: "ReplicationOf.Name", Namespace: "ReplicationOf.Namespace"}
+	return &pb.ReplicationOf{Kind: "ReplicationOf.Kind", Name: "ReplicationOf.Name"}
 }
 
 func mappedDocStream() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "credentials": mappedDocStreamCredentials(), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Stream.Description", "engine": "Stream.Engine", "function": map[string]any{"k": mappedDocFunctionEntry()}, "host": "Stream.Host", "id": "Stream.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Stream.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "sasl": "Stream.Sasl", "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Stream.Tags.0", "Stream.Tags.1"}, "tls": "Stream.Tls", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Stream.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "credentials": "Stream.Credentials", "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Stream.Description", "engine": "Stream.Engine", "function": map[string]any{"k": mappedDocFunctionEntry()}, "host": "Stream.Host", "id": "Stream.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Stream.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "sasl": "Stream.Sasl", "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Stream.Tags.0", "Stream.Tags.1"}, "tls": "Stream.Tls", "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantStream() *pb.Stream {
-	return &pb.Stream{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Credentials: mappedWantStreamCredentials(), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Stream.Description", Engine: "Stream.Engine", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Host: "Stream.Host", Id: "Stream.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Stream.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Sasl: "Stream.Sasl", Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Stream.Tags.0", "Stream.Tags.1"}, Tls: "Stream.Tls", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
-}
-
-func mappedDocStreamCredentials() map[string]any {
-	return map[string]any{"name": "StreamCredentials.Name", "namespace": "StreamCredentials.Namespace"}
-}
-
-func mappedWantStreamCredentials() *pb.StreamCredentials {
-	return &pb.StreamCredentials{Name: "StreamCredentials.Name", Namespace: "StreamCredentials.Namespace"}
+	return &pb.Stream{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Stream.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Credentials: "Stream.Credentials", Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Stream.Description", Engine: "Stream.Engine", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Host: "Stream.Host", Id: "Stream.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Stream.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Sasl: "Stream.Sasl", Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Stream.Tags.0", "Stream.Tags.1"}, Tls: "Stream.Tls", Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocBus() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Bus.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Bus.Id", "instances": mappedDocInstances(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Bus.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Bus.Tags.0", "Bus.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Bus.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Bus.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Bus.Id", "instances": mappedDocInstances(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Bus.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Bus.Tags.0", "Bus.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantBus() *pb.Bus {
-	return &pb.Bus{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Bus.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Bus.Id", Instances: mappedWantInstances(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Bus.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Bus.Tags.0", "Bus.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Bus{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Bus.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Bus.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Bus.Id", Instances: mappedWantInstances(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Bus.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Bus.Tags.0", "Bus.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocMcp() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Mcp.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Mcp.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Mcp.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Mcp.Tags.0", "Mcp.Tags.1"}, "tools": mappedDocMcpTools(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Mcp.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Mcp.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Mcp.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Mcp.Name", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Mcp.Tags.0", "Mcp.Tags.1"}, "tools": mappedDocMcpTools(), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantMcp() *pb.Mcp {
-	return &pb.Mcp{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Mcp.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Mcp.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Mcp.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Mcp.Tags.0", "Mcp.Tags.1"}, Tools: mappedWantMcpTools(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Mcp{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Mcp.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Mcp.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Mcp.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Mcp.Name", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Mcp.Tags.0", "Mcp.Tags.1"}, Tools: mappedWantMcpTools(), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocMcpTools() map[string]any {
@@ -778,35 +722,35 @@ func mappedWantMcpTools() *pb.McpTools {
 }
 
 func mappedDocChannel() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Channel.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Channel.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Channel.Name", "protocol": "Channel.Protocol", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "serve": mappedDocChannelServe(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Channel.Tags.0", "Channel.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Channel.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Channel.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Channel.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Channel.Name", "protocol": "Channel.Protocol", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "serve": mappedDocChannelServe(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Channel.Tags.0", "Channel.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantChannel() *pb.Channel {
-	return &pb.Channel{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Channel.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Channel.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Channel.Name", Protocol: "Channel.Protocol", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Serve: mappedWantChannelServe(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Channel.Tags.0", "Channel.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Channel{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Channel.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Channel.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Channel.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Channel.Name", Protocol: "Channel.Protocol", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Serve: mappedWantChannelServe(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Channel.Tags.0", "Channel.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocChannelServe() map[string]any {
-	return map[string]any{"kind": "ChannelServe.Kind", "name": "ChannelServe.Name", "namespace": "ChannelServe.Namespace", "port": "ChannelServe.Port"}
+	return map[string]any{"kind": "ChannelServe.Kind", "name": "ChannelServe.Name", "port": "ChannelServe.Port"}
 }
 
 func mappedWantChannelServe() *pb.ChannelServe {
-	return &pb.ChannelServe{Kind: "ChannelServe.Kind", Name: "ChannelServe.Name", Namespace: "ChannelServe.Namespace", Port: "ChannelServe.Port"}
+	return &pb.ChannelServe{Kind: "ChannelServe.Kind", Name: "ChannelServe.Name", Port: "ChannelServe.Port"}
 }
 
 func mappedDocModel() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Model.Description", "format": "Model.Format", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Model.Id", "identifier": "Model.Identifier", "inference": mappedDocModelInference(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Model.Name", "parameters": mappedDocModelParameters(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Model.Tags.0", "Model.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Model.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Model.Description", "format": "Model.Format", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Model.Id", "identifier": "Model.Identifier", "inference": mappedDocModelInference(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Model.Name", "parameters": mappedDocModelParameters(), "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Model.Tags.0", "Model.Tags.1"}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantModel() *pb.Model {
-	return &pb.Model{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Model.Description", Format: "Model.Format", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Model.Id", Identifier: "Model.Identifier", Inference: mappedWantModelInference(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Model.Name", Parameters: mappedWantModelParameters(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Model.Tags.0", "Model.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Model{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Model.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Model.Description", Format: "Model.Format", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Model.Id", Identifier: "Model.Identifier", Inference: mappedWantModelInference(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Model.Name", Parameters: mappedWantModelParameters(), Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Model.Tags.0", "Model.Tags.1"}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocModelInference() map[string]any {
-	return map[string]any{"kind": "ModelInference.Kind", "local": map[string]any{"name": "ModelInference.LocalName", "namespace": "ModelInference.LocalNamespace", "port": "ModelInference.LocalPort"}, "remote": map[string]any{"credentials": map[string]any{"name": "ModelInference.RemoteCredentialsName", "namespace": "ModelInference.RemoteCredentialsNamespace"}, "endpoint": "ModelInference.RemoteEndpoint"}}
+	return map[string]any{"kind": "ModelInference.Kind", "local": map[string]any{"name": "ModelInference.LocalName", "port": "ModelInference.LocalPort"}, "remote": map[string]any{"credentials": "ModelInference.RemoteCredentials", "endpoint": "ModelInference.RemoteEndpoint"}}
 }
 
 func mappedWantModelInference() *pb.ModelInference {
-	return &pb.ModelInference{Kind: "ModelInference.Kind", LocalName: "ModelInference.LocalName", LocalNamespace: "ModelInference.LocalNamespace", LocalPort: "ModelInference.LocalPort", RemoteCredentialsName: "ModelInference.RemoteCredentialsName", RemoteCredentialsNamespace: "ModelInference.RemoteCredentialsNamespace", RemoteEndpoint: "ModelInference.RemoteEndpoint"}
+	return &pb.ModelInference{Kind: "ModelInference.Kind", LocalName: "ModelInference.LocalName", LocalPort: "ModelInference.LocalPort", RemoteCredentials: "ModelInference.RemoteCredentials", RemoteEndpoint: "ModelInference.RemoteEndpoint"}
 }
 
 func mappedDocModelParameters() map[string]any {
@@ -818,11 +762,11 @@ func mappedWantModelParameters() *pb.ModelParameters {
 }
 
 func mappedDocAgent() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"e": mappedDocDatabaseEntry(), "r": map[string]any{}}, "description": "Agent.Description", "egress": []string{"Agent.Egress.0", "Agent.Egress.1"}, "function": map[string]any{"e": mappedDocFunctionEntry(), "r": map[string]any{}}, "id": "Agent.Id", "instructions": "Agent.Instructions", "limits": mappedDocAgentLimits(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "memory": mappedDocAgentMemory(), "model": mappedDocAgentModel(), "name": "Agent.Name", "package": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": mappedDocAgentSource(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Agent.Tags.0", "Agent.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Agent.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"e": mappedDocDatabaseEntry(), "r": map[string]any{}}, "description": "Agent.Description", "egress": []string{"Agent.Egress.0", "Agent.Egress.1"}, "function": map[string]any{"e": mappedDocFunctionEntry(), "r": map[string]any{}}, "id": "Agent.Id", "instructions": "Agent.Instructions", "limits": mappedDocAgentLimits(), "mcp": map[string]any{"k": mappedDocMcpEntry()}, "memory": mappedDocAgentMemory(), "model": "Agent.Model", "name": "Agent.Name", "package": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": mappedDocAgentSource(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Agent.Tags.0", "Agent.Tags.1"}, "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantAgent() *pb.Agent {
-	return &pb.Agent{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"e": mappedWantDatabaseEntry()}, DatabaseHeld: map[string]*pb.Database{"r": {}}, Description: "Agent.Description", Egress: []string{"Agent.Egress.0", "Agent.Egress.1"}, Function: map[string]*pb.FunctionEntry{"e": mappedWantFunctionEntry()}, FunctionHeld: map[string]*pb.Function{"r": {}}, Id: "Agent.Id", Instructions: "Agent.Instructions", Limits: mappedWantAgentLimits(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Memory: mappedWantAgentMemory(), Model: mappedWantAgentModel(), Name: "Agent.Name", Package: map[string]*pb.Package{"k": {}}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: mappedWantAgentSource(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Agent.Tags.0", "Agent.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Agent{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Agent.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"e": mappedWantDatabaseEntry()}, DatabaseHeld: map[string]*pb.Database{"r": {}}, Description: "Agent.Description", Egress: []string{"Agent.Egress.0", "Agent.Egress.1"}, Function: map[string]*pb.FunctionEntry{"e": mappedWantFunctionEntry()}, FunctionHeld: map[string]*pb.Function{"r": {}}, Id: "Agent.Id", Instructions: "Agent.Instructions", Limits: mappedWantAgentLimits(), Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Memory: mappedWantAgentMemory(), Model: "Agent.Model", Name: "Agent.Name", Package: map[string]*pb.Package{"k": {}}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: mappedWantAgentSource(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Agent.Tags.0", "Agent.Tags.1"}, Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocAgentLimits() map[string]any {
@@ -834,19 +778,11 @@ func mappedWantAgentLimits() *pb.AgentLimits {
 }
 
 func mappedDocAgentMemory() map[string]any {
-	return map[string]any{"dimensions": int64(489), "embedder": map[string]any{"name": "AgentMemory.EmbedderName", "namespace": "AgentMemory.EmbedderNamespace"}, "size": int64(3221)}
+	return map[string]any{"dimensions": int64(489), "embedder": "AgentMemory.Embedder", "size": int64(3221)}
 }
 
 func mappedWantAgentMemory() *pb.AgentMemory {
-	return &pb.AgentMemory{Dimensions: ptr[int64](489), EmbedderName: "AgentMemory.EmbedderName", EmbedderNamespace: "AgentMemory.EmbedderNamespace", Size: ptr[int64](3221)}
-}
-
-func mappedDocAgentModel() map[string]any {
-	return map[string]any{"name": "AgentModel.Name", "namespace": "AgentModel.Namespace"}
-}
-
-func mappedWantAgentModel() *pb.AgentModel {
-	return &pb.AgentModel{Name: "AgentModel.Name", Namespace: "AgentModel.Namespace"}
+	return &pb.AgentMemory{Dimensions: ptr[int64](489), Embedder: "AgentMemory.Embedder", Size: ptr[int64](3221)}
 }
 
 func mappedDocAgentSource() map[string]any {
@@ -862,11 +798,11 @@ func mappedValueAgentSource() (any, *pb.AgentSource) {
 }
 
 func mappedDocWorkflow() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": mappedDocAuthorizer(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "concurrency": int64(89782), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Workflow.Description", "entry": map[string]any{"k": mappedDocWorkflowEntryEntry()}, "function": map[string]any{"e": mappedDocFunctionEntry(), "r": map[string]any{}}, "id": "Workflow.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Workflow.Name", "package": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "start": "Workflow.Start", "steps": []any{mappedDocWorkflowStepsEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"e": mappedDocSyncEntry(), "r": map[string]any{}}, "tags": []string{"Workflow.Tags.0", "Workflow.Tags.1"}, "timeout": int64(68742), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "authorizer": "Workflow.Authorizer", "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "concurrency": int64(89782), "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Workflow.Description", "entry": map[string]any{"k": mappedDocWorkflowEntryEntry()}, "function": map[string]any{"e": mappedDocFunctionEntry(), "r": map[string]any{}}, "id": "Workflow.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Workflow.Name", "package": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "start": "Workflow.Start", "steps": []any{mappedDocWorkflowStepsEntry()}, "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"e": mappedDocSyncEntry(), "r": map[string]any{}}, "tags": []string{"Workflow.Tags.0", "Workflow.Tags.1"}, "timeout": int64(68742), "volume": map[string]any{"k": mappedDocVolumeEntry()}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantWorkflow() *pb.Workflow {
-	return &pb.Workflow{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: mappedWantAuthorizer(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Concurrency: ptr[int64](89782), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Workflow.Description", Entry: map[string]*pb.WorkflowEntryEntry{"k": mappedWantWorkflowEntryEntry()}, Function: map[string]*pb.FunctionEntry{"e": mappedWantFunctionEntry()}, FunctionHeld: map[string]*pb.Function{"r": {}}, Id: "Workflow.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Workflow.Name", Package: map[string]*pb.Package{"k": {}}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Start: "Workflow.Start", Steps: []*pb.WorkflowStepsEntry{mappedWantWorkflowStepsEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"e": mappedWantSyncEntry()}, SyncHeld: map[string]*pb.Sync{"r": {}}, Tags: []string{"Workflow.Tags.0", "Workflow.Tags.1"}, Timeout: ptr[int64](68742), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Workflow{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Authorizer: "Workflow.Authorizer", Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Concurrency: ptr[int64](89782), Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Workflow.Description", Entry: map[string]*pb.WorkflowEntryEntry{"k": mappedWantWorkflowEntryEntry()}, Function: map[string]*pb.FunctionEntry{"e": mappedWantFunctionEntry()}, FunctionHeld: map[string]*pb.Function{"r": {}}, Id: "Workflow.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Workflow.Name", Package: map[string]*pb.Package{"k": {}}, Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Start: "Workflow.Start", Steps: []*pb.WorkflowStepsEntry{mappedWantWorkflowStepsEntry()}, Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"e": mappedWantSyncEntry()}, SyncHeld: map[string]*pb.Sync{"r": {}}, Tags: []string{"Workflow.Tags.0", "Workflow.Tags.1"}, Timeout: ptr[int64](68742), Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocWorkflowEntryEntry() map[string]any {
@@ -894,11 +830,11 @@ func mappedWantWorkflowStepsEntryBackoff() *pb.WorkflowStepsEntryBackoff {
 }
 
 func mappedDocWorkflowStepsEntryCall() map[string]any {
-	return map[string]any{"function": "WorkflowStepsEntryCall.Function", "input": "WorkflowStepsEntryCall.Input", "namespace": "WorkflowStepsEntryCall.Namespace", "result": "WorkflowStepsEntryCall.Result"}
+	return map[string]any{"function": "WorkflowStepsEntryCall.Function", "input": "WorkflowStepsEntryCall.Input", "result": "WorkflowStepsEntryCall.Result"}
 }
 
 func mappedWantWorkflowStepsEntryCall() *pb.WorkflowStepsEntryCall {
-	return &pb.WorkflowStepsEntryCall{Function: "WorkflowStepsEntryCall.Function", Input: "WorkflowStepsEntryCall.Input", Namespace: "WorkflowStepsEntryCall.Namespace", Result: "WorkflowStepsEntryCall.Result"}
+	return &pb.WorkflowStepsEntryCall{Function: "WorkflowStepsEntryCall.Function", Input: "WorkflowStepsEntryCall.Input", Result: "WorkflowStepsEntryCall.Result"}
 }
 
 func mappedDocNamespace() map[string]any {
@@ -990,10 +926,6 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapModelEntry(mapping.Plain(doc), "x")
 		return err
 	},
-	"PackageBlock": func(doc map[string]any) error {
-		_, err := mapPackageBlock(mapping.Plain(doc), "x")
-		return err
-	},
 	"ServicePortsEntry": func(doc map[string]any) error {
 		_, err := mapServicePortsEntry(mapping.Plain(doc), "x")
 		return err
@@ -1044,10 +976,6 @@ var mappedBy = map[string]func(map[string]any) error{
 	},
 	"Function": func(doc map[string]any) error {
 		_, err := mapFunction(mapping.Plain(doc), "x")
-		return err
-	},
-	"Authorizer": func(doc map[string]any) error {
-		_, err := mapAuthorizer(mapping.Plain(doc), "x")
 		return err
 	},
 	"FunctionExecution": func(doc map[string]any) error {
@@ -1194,14 +1122,6 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapZoneInjectEntryTo(mapping.Plain(doc), "x")
 		return err
 	},
-	"ZoneResolver": func(doc map[string]any) error {
-		_, err := mapZoneResolver(mapping.Plain(doc), "x")
-		return err
-	},
-	"ZoneUpdater": func(doc map[string]any) error {
-		_, err := mapZoneUpdater(mapping.Plain(doc), "x")
-		return err
-	},
 	"Certificate": func(doc map[string]any) error {
 		_, err := mapCertificate(mapping.Plain(doc), "x")
 		return err
@@ -1222,20 +1142,12 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapGatewayRateLimit(mapping.Plain(doc), "x")
 		return err
 	},
-	"Router": func(doc map[string]any) error {
-		_, err := mapRouter(mapping.Plain(doc), "x")
-		return err
-	},
 	"GatewayRoutesEntry": func(doc map[string]any) error {
 		_, err := mapGatewayRoutesEntry(mapping.Plain(doc), "x")
 		return err
 	},
 	"GatewayRoutesEntryHandler": func(doc map[string]any) error {
 		_, err := mapGatewayRoutesEntryHandler(mapping.Plain(doc), "x")
-		return err
-	},
-	"GatewayTransformer": func(doc map[string]any) error {
-		_, err := mapGatewayTransformer(mapping.Plain(doc), "x")
 		return err
 	},
 	"Proxy": func(doc map[string]any) error {
@@ -1286,10 +1198,6 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapStream(mapping.Plain(doc), "x")
 		return err
 	},
-	"StreamCredentials": func(doc map[string]any) error {
-		_, err := mapStreamCredentials(mapping.Plain(doc), "x")
-		return err
-	},
 	"Bus": func(doc map[string]any) error {
 		_, err := mapBus(mapping.Plain(doc), "x")
 		return err
@@ -1332,10 +1240,6 @@ var mappedBy = map[string]func(map[string]any) error{
 	},
 	"AgentMemory": func(doc map[string]any) error {
 		_, err := mapAgentMemory(mapping.Plain(doc), "x")
-		return err
-	},
-	"AgentModel": func(doc map[string]any) error {
-		_, err := mapAgentModel(mapping.Plain(doc), "x")
 		return err
 	},
 	"AgentSource": func(doc map[string]any) error {
@@ -1403,7 +1307,6 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		}, mappedWantServiceLiveness()},
 		{"McpEntry", func() (proto.Message, error) { return mapMcpEntry(mapping.Plain(mappedDocMcpEntry()), "x") }, mappedWantMcpEntry()},
 		{"ModelEntry", func() (proto.Message, error) { return mapModelEntry(mapping.Plain(mappedDocModelEntry()), "x") }, mappedWantModelEntry()},
-		{"PackageBlock", func() (proto.Message, error) { return mapPackageBlock(mapping.Plain(mappedDocPackageBlock()), "x") }, mappedWantPackageBlock()},
 		{"ServicePortsEntry", func() (proto.Message, error) {
 			return mapServicePortsEntry(mapping.Plain(mappedDocServicePortsEntry()), "x")
 		}, mappedWantServicePortsEntry()},
@@ -1421,7 +1324,6 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		{"WorkerEntry", func() (proto.Message, error) { return mapWorkerEntry(mapping.Plain(mappedDocWorkerEntry()), "x") }, mappedWantWorkerEntry()},
 		{"WorkflowEntry", func() (proto.Message, error) { return mapWorkflowEntry(mapping.Plain(mappedDocWorkflowEntry()), "x") }, mappedWantWorkflowEntry()},
 		{"Function", func() (proto.Message, error) { return mapFunction(mapping.Plain(mappedDocFunction()), "x") }, mappedWantFunction()},
-		{"Authorizer", func() (proto.Message, error) { return mapAuthorizer(mapping.Plain(mappedDocAuthorizer()), "x") }, mappedWantAuthorizer()},
 		{"FunctionExecution", func() (proto.Message, error) {
 			return mapFunctionExecution(mapping.Plain(mappedDocFunctionExecution()), "x")
 		}, mappedWantFunctionExecution()},
@@ -1484,8 +1386,6 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		{"ZoneInjectEntryTo", func() (proto.Message, error) {
 			return mapZoneInjectEntryTo(mapping.Plain(mappedDocZoneInjectEntryTo()), "x")
 		}, mappedWantZoneInjectEntryTo()},
-		{"ZoneResolver", func() (proto.Message, error) { return mapZoneResolver(mapping.Plain(mappedDocZoneResolver()), "x") }, mappedWantZoneResolver()},
-		{"ZoneUpdater", func() (proto.Message, error) { return mapZoneUpdater(mapping.Plain(mappedDocZoneUpdater()), "x") }, mappedWantZoneUpdater()},
 		{"Certificate", func() (proto.Message, error) { return mapCertificate(mapping.Plain(mappedDocCertificate()), "x") }, mappedWantCertificate()},
 		{"Gateway", func() (proto.Message, error) { return mapGateway(mapping.Plain(mappedDocGateway()), "x") }, mappedWantGateway()},
 		{"GatewayCaching", func() (proto.Message, error) { return mapGatewayCaching(mapping.Plain(mappedDocGatewayCaching()), "x") }, mappedWantGatewayCaching()},
@@ -1493,16 +1393,12 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		{"GatewayRateLimit", func() (proto.Message, error) {
 			return mapGatewayRateLimit(mapping.Plain(mappedDocGatewayRateLimit()), "x")
 		}, mappedWantGatewayRateLimit()},
-		{"Router", func() (proto.Message, error) { return mapRouter(mapping.Plain(mappedDocRouter()), "x") }, mappedWantRouter()},
 		{"GatewayRoutesEntry", func() (proto.Message, error) {
 			return mapGatewayRoutesEntry(mapping.Plain(mappedDocGatewayRoutesEntry()), "x")
 		}, mappedWantGatewayRoutesEntry()},
 		{"GatewayRoutesEntryHandler", func() (proto.Message, error) {
 			return mapGatewayRoutesEntryHandler(mapping.Plain(mappedDocGatewayRoutesEntryHandler()), "x")
 		}, mappedWantGatewayRoutesEntryHandler()},
-		{"GatewayTransformer", func() (proto.Message, error) {
-			return mapGatewayTransformer(mapping.Plain(mappedDocGatewayTransformer()), "x")
-		}, mappedWantGatewayTransformer()},
 		{"Proxy", func() (proto.Message, error) { return mapProxy(mapping.Plain(mappedDocProxy()), "x") }, mappedWantProxy()},
 		{"ProxyForward", func() (proto.Message, error) { return mapProxyForward(mapping.Plain(mappedDocProxyForward()), "x") }, mappedWantProxyForward()},
 		{"ProxyRateLimit", func() (proto.Message, error) { return mapProxyRateLimit(mapping.Plain(mappedDocProxyRateLimit()), "x") }, mappedWantProxyRateLimit()},
@@ -1517,9 +1413,6 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		{"Replication", func() (proto.Message, error) { return mapReplication(mapping.Plain(mappedDocReplication()), "x") }, mappedWantReplication()},
 		{"ReplicationOf", func() (proto.Message, error) { return mapReplicationOf(mapping.Plain(mappedDocReplicationOf()), "x") }, mappedWantReplicationOf()},
 		{"Stream", func() (proto.Message, error) { return mapStream(mapping.Plain(mappedDocStream()), "x") }, mappedWantStream()},
-		{"StreamCredentials", func() (proto.Message, error) {
-			return mapStreamCredentials(mapping.Plain(mappedDocStreamCredentials()), "x")
-		}, mappedWantStreamCredentials()},
 		{"Bus", func() (proto.Message, error) { return mapBus(mapping.Plain(mappedDocBus()), "x") }, mappedWantBus()},
 		{"Mcp", func() (proto.Message, error) { return mapMcp(mapping.Plain(mappedDocMcp()), "x") }, mappedWantMcp()},
 		{"McpTools", func() (proto.Message, error) { return mapMcpTools(mapping.Plain(mappedDocMcpTools()), "x") }, mappedWantMcpTools()},
@@ -1533,7 +1426,6 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 		{"Agent", func() (proto.Message, error) { return mapAgent(mapping.Plain(mappedDocAgent()), "x") }, mappedWantAgent()},
 		{"AgentLimits", func() (proto.Message, error) { return mapAgentLimits(mapping.Plain(mappedDocAgentLimits()), "x") }, mappedWantAgentLimits()},
 		{"AgentMemory", func() (proto.Message, error) { return mapAgentMemory(mapping.Plain(mappedDocAgentMemory()), "x") }, mappedWantAgentMemory()},
-		{"AgentModel", func() (proto.Message, error) { return mapAgentModel(mapping.Plain(mappedDocAgentModel()), "x") }, mappedWantAgentModel()},
 		{"AgentSource", func() (proto.Message, error) { return mapAgentSource(mapping.Plain(mappedDocAgentSource()), "x") }, mappedWantAgentSource()},
 		{"Workflow", func() (proto.Message, error) { return mapWorkflow(mapping.Plain(mappedDocWorkflow()), "x") }, mappedWantWorkflow()},
 		{"WorkflowEntryEntry", func() (proto.Message, error) {
@@ -1702,7 +1594,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Service", []string{"model"}, map[string]any{"v": "x"}},
 		{"Service", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Service", []string{"name"}, struct{}{}},
-		{"Service", []string{"package"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Service", []string{"package"}, struct{}{}},
 		{"Service", []string{"ports"}, map[string]any{"v": "x"}},
 		{"Service", []string{"ports"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Service", []string{"readiness"}, map[string]any{"zz_undeclared": map[string]any{}}},
@@ -1730,7 +1622,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"AgentEntry", []string{"zz_undeclared"}, "x"},
 		{"AgentEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"AgentEntry", []string{"name"}, struct{}{}},
-		{"AgentEntry", []string{"namespace"}, struct{}{}},
 		{"AgentEntry", []string{"ops"}, struct{}{}},
 		{"AgentEntry", []string{"ops"}, []any{1}},
 		{"AgentEntry", []string{"timeout"}, struct{}{}},
@@ -1738,7 +1629,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"BusEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"BusEntry", []string{"deliver"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"BusEntry", []string{"name"}, struct{}{}},
-		{"BusEntry", []string{"namespace"}, struct{}{}},
 		{"BusEntry", []string{"ops"}, struct{}{}},
 		{"BusEntry", []string{"ops"}, []any{1}},
 		{"BusEntry", []string{"timeout"}, struct{}{}},
@@ -1749,21 +1639,18 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"CacheEntry", []string{"zz_undeclared"}, "x"},
 		{"CacheEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"CacheEntry", []string{"name"}, struct{}{}},
-		{"CacheEntry", []string{"namespace"}, struct{}{}},
 		{"CacheEntry", []string{"ops"}, struct{}{}},
 		{"CacheEntry", []string{"ops"}, []any{1}},
 		{"CacheEntry", []string{"timeout"}, struct{}{}},
 		{"ChannelEntry", []string{"zz_undeclared"}, "x"},
 		{"ChannelEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"ChannelEntry", []string{"name"}, struct{}{}},
-		{"ChannelEntry", []string{"namespace"}, struct{}{}},
 		{"ChannelEntry", []string{"ops"}, struct{}{}},
 		{"ChannelEntry", []string{"ops"}, []any{1}},
 		{"ChannelEntry", []string{"timeout"}, struct{}{}},
 		{"DatabaseEntry", []string{"zz_undeclared"}, "x"},
 		{"DatabaseEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"DatabaseEntry", []string{"name"}, struct{}{}},
-		{"DatabaseEntry", []string{"namespace"}, struct{}{}},
 		{"DatabaseEntry", []string{"ops"}, struct{}{}},
 		{"DatabaseEntry", []string{"ops"}, []any{1}},
 		{"DatabaseEntry", []string{"timeout"}, struct{}{}},
@@ -1774,7 +1661,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"FunctionEntry", []string{"zz_undeclared"}, "x"},
 		{"FunctionEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"FunctionEntry", []string{"name"}, struct{}{}},
-		{"FunctionEntry", []string{"namespace"}, struct{}{}},
 		{"FunctionEntry", []string{"ops"}, struct{}{}},
 		{"FunctionEntry", []string{"ops"}, []any{1}},
 		{"FunctionEntry", []string{"timeout"}, struct{}{}},
@@ -1784,10 +1670,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ServiceLiveness", []string{"zz_undeclared"}, "x"},
 		{"ServiceLiveness", []string{"zz_undeclared"}, map[string]any{}},
 		{"ServiceLiveness", []string{"failures"}, struct{}{}},
-		{"ServiceLiveness", []string{"function", "zz_undeclared"}, "x"},
-		{"ServiceLiveness", []string{"function", "zz_undeclared"}, map[string]any{}},
-		{"ServiceLiveness", []string{"function", "name"}, struct{}{}},
-		{"ServiceLiveness", []string{"function", "namespace"}, struct{}{}},
+		{"ServiceLiveness", []string{"function"}, struct{}{}},
 		{"ServiceLiveness", []string{"http", "zz_undeclared"}, "x"},
 		{"ServiceLiveness", []string{"http", "zz_undeclared"}, map[string]any{}},
 		{"ServiceLiveness", []string{"http", "path"}, struct{}{}},
@@ -1796,7 +1679,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"McpEntry", []string{"zz_undeclared"}, "x"},
 		{"McpEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"McpEntry", []string{"name"}, struct{}{}},
-		{"McpEntry", []string{"namespace"}, struct{}{}},
 		{"McpEntry", []string{"ops"}, struct{}{}},
 		{"McpEntry", []string{"ops"}, []any{1}},
 		{"McpEntry", []string{"timeout"}, struct{}{}},
@@ -1805,23 +1687,15 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ModelEntry", []string{"zz_undeclared"}, "x"},
 		{"ModelEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"ModelEntry", []string{"name"}, struct{}{}},
-		{"ModelEntry", []string{"namespace"}, struct{}{}},
 		{"ModelEntry", []string{"ops"}, struct{}{}},
 		{"ModelEntry", []string{"ops"}, []any{1}},
 		{"ModelEntry", []string{"timeout"}, struct{}{}},
-		{"PackageBlock", []string{"zz_undeclared"}, "x"},
-		{"PackageBlock", []string{"zz_undeclared"}, map[string]any{}},
-		{"PackageBlock", []string{"name"}, struct{}{}},
-		{"PackageBlock", []string{"namespace"}, struct{}{}},
 		{"ServicePortsEntry", []string{"zz_undeclared"}, "x"},
 		{"ServicePortsEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"ServicePortsEntry", []string{"number"}, struct{}{}},
 		{"ServiceReadiness", []string{"zz_undeclared"}, "x"},
 		{"ServiceReadiness", []string{"zz_undeclared"}, map[string]any{}},
-		{"ServiceReadiness", []string{"function", "zz_undeclared"}, "x"},
-		{"ServiceReadiness", []string{"function", "zz_undeclared"}, map[string]any{}},
-		{"ServiceReadiness", []string{"function", "name"}, struct{}{}},
-		{"ServiceReadiness", []string{"function", "namespace"}, struct{}{}},
+		{"ServiceReadiness", []string{"function"}, struct{}{}},
 		{"ServiceReadiness", []string{"http", "zz_undeclared"}, "x"},
 		{"ServiceReadiness", []string{"http", "zz_undeclared"}, map[string]any{}},
 		{"ServiceReadiness", []string{"http", "path"}, struct{}{}},
@@ -1830,7 +1704,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"SandboxEntry", []string{"zz_undeclared"}, "x"},
 		{"SandboxEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"SandboxEntry", []string{"name"}, struct{}{}},
-		{"SandboxEntry", []string{"namespace"}, struct{}{}},
 		{"SandboxEntry", []string{"ops"}, struct{}{}},
 		{"SandboxEntry", []string{"ops"}, []any{1}},
 		{"SandboxEntry", []string{"timeout"}, struct{}{}},
@@ -1841,14 +1714,12 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"SecretEntry", []string{"zz_undeclared"}, "x"},
 		{"SecretEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"SecretEntry", []string{"name"}, struct{}{}},
-		{"SecretEntry", []string{"namespace"}, struct{}{}},
 		{"SecretEntry", []string{"ops"}, struct{}{}},
 		{"SecretEntry", []string{"ops"}, []any{1}},
 		{"SecretEntry", []string{"timeout"}, struct{}{}},
 		{"StorageEntry", []string{"zz_undeclared"}, "x"},
 		{"StorageEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"StorageEntry", []string{"name"}, struct{}{}},
-		{"StorageEntry", []string{"namespace"}, struct{}{}},
 		{"StorageEntry", []string{"ops"}, struct{}{}},
 		{"StorageEntry", []string{"ops"}, []any{1}},
 		{"StorageEntry", []string{"timeout"}, struct{}{}},
@@ -1856,7 +1727,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"StreamEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"StreamEntry", []string{"deliver"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"StreamEntry", []string{"name"}, struct{}{}},
-		{"StreamEntry", []string{"namespace"}, struct{}{}},
 		{"StreamEntry", []string{"ops"}, struct{}{}},
 		{"StreamEntry", []string{"ops"}, []any{1}},
 		{"StreamEntry", []string{"timeout"}, struct{}{}},
@@ -1864,7 +1734,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"SyncEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"SyncEntry", []string{"deliver"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"SyncEntry", []string{"name"}, struct{}{}},
-		{"SyncEntry", []string{"namespace"}, struct{}{}},
 		{"SyncEntry", []string{"ops"}, struct{}{}},
 		{"SyncEntry", []string{"ops"}, []any{1}},
 		{"SyncEntry", []string{"timeout"}, struct{}{}},
@@ -1876,7 +1745,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"VolumeEntry", []string{"zz_undeclared"}, "x"},
 		{"VolumeEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"VolumeEntry", []string{"name"}, struct{}{}},
-		{"VolumeEntry", []string{"namespace"}, struct{}{}},
 		{"VolumeEntry", []string{"ops"}, struct{}{}},
 		{"VolumeEntry", []string{"ops"}, []any{1}},
 		{"VolumeEntry", []string{"path"}, struct{}{}},
@@ -1884,14 +1752,12 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"WorkerEntry", []string{"zz_undeclared"}, "x"},
 		{"WorkerEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"WorkerEntry", []string{"name"}, struct{}{}},
-		{"WorkerEntry", []string{"namespace"}, struct{}{}},
 		{"WorkerEntry", []string{"ops"}, struct{}{}},
 		{"WorkerEntry", []string{"ops"}, []any{1}},
 		{"WorkerEntry", []string{"timeout"}, struct{}{}},
 		{"WorkflowEntry", []string{"zz_undeclared"}, "x"},
 		{"WorkflowEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"WorkflowEntry", []string{"name"}, struct{}{}},
-		{"WorkflowEntry", []string{"namespace"}, struct{}{}},
 		{"WorkflowEntry", []string{"ops"}, struct{}{}},
 		{"WorkflowEntry", []string{"ops"}, []any{1}},
 		{"WorkflowEntry", []string{"timeout"}, struct{}{}},
@@ -1899,7 +1765,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Function", []string{"zz_undeclared"}, map[string]any{}},
 		{"Function", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Function", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Function", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Function", []string{"authorizer"}, struct{}{}},
 		{"Function", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Function", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Function", []string{"cache"}, map[string]any{"v": "x"}},
@@ -1921,7 +1787,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Function", []string{"model"}, map[string]any{"v": "x"}},
 		{"Function", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Function", []string{"name"}, struct{}{}},
-		{"Function", []string{"package"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Function", []string{"package"}, struct{}{}},
 		{"Function", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Function", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Function", []string{"secret"}, map[string]any{"v": "x"}},
@@ -1942,10 +1808,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Function", []string{"worker"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Function", []string{"workflow"}, map[string]any{"v": "x"}},
 		{"Function", []string{"workflow"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Authorizer", []string{"zz_undeclared"}, "x"},
-		{"Authorizer", []string{"zz_undeclared"}, map[string]any{}},
-		{"Authorizer", []string{"name"}, struct{}{}},
-		{"Authorizer", []string{"namespace"}, struct{}{}},
 		{"FunctionExecution", []string{"zz_undeclared"}, "x"},
 		{"FunctionExecution", []string{"zz_undeclared"}, map[string]any{}},
 		{"FunctionExecution", []string{"call"}, struct{}{}},
@@ -1956,7 +1818,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Worker", []string{"zz_undeclared"}, map[string]any{}},
 		{"Worker", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Worker", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Worker", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Worker", []string{"authorizer"}, struct{}{}},
 		{"Worker", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Worker", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Worker", []string{"cache"}, map[string]any{"v": "x"}},
@@ -1978,7 +1840,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Worker", []string{"model"}, map[string]any{"v": "x"}},
 		{"Worker", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Worker", []string{"name"}, struct{}{}},
-		{"Worker", []string{"package"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Worker", []string{"package"}, struct{}{}},
 		{"Worker", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Worker", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Worker", []string{"secret"}, map[string]any{"v": "x"}},
@@ -2009,7 +1871,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Sandbox", []string{"zz_undeclared"}, map[string]any{}},
 		{"Sandbox", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Sandbox", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Sandbox", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Sandbox", []string{"authorizer"}, struct{}{}},
 		{"Sandbox", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Sandbox", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Sandbox", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2031,7 +1893,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Sandbox", []string{"model"}, map[string]any{"v": "x"}},
 		{"Sandbox", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Sandbox", []string{"name"}, struct{}{}},
-		{"Sandbox", []string{"package"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Sandbox", []string{"package"}, struct{}{}},
 		{"Sandbox", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Sandbox", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Sandbox", []string{"secret"}, map[string]any{"v": "x"}},
@@ -2167,7 +2029,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"PackageBuildInputsEntry", []string{"zz_undeclared"}, "x"},
 		{"PackageBuildInputsEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"PackageBuildInputsEntry", []string{"name"}, struct{}{}},
-		{"PackageBuildInputsEntry", []string{"namespace"}, struct{}{}},
 		{"PackageBuildStepsEntry", []string{"zz_undeclared"}, "x"},
 		{"PackageBuildStepsEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"PackageBuildStepsEntry", []string{"cache"}, struct{}{}},
@@ -2183,10 +2044,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"PackageSource", []string{"config"}, struct{}{}},
 		{"PackageSource", []string{"git"}, struct{}{}},
 		{"PackageSource", []string{"image"}, struct{}{}},
-		{"PackageSource", []string{"image_pull_secret", "zz_undeclared"}, "x"},
-		{"PackageSource", []string{"image_pull_secret", "zz_undeclared"}, map[string]any{}},
-		{"PackageSource", []string{"image_pull_secret", "name"}, struct{}{}},
-		{"PackageSource", []string{"image_pull_secret", "namespace"}, struct{}{}},
+		{"PackageSource", []string{"image_pull_secret"}, struct{}{}},
 		{"PackageSource", []string{"kind"}, struct{}{}},
 		{"PackageSource", []string{"path"}, struct{}{}},
 		{"PackageWarp", []string{"zz_undeclared"}, "x"},
@@ -2216,7 +2074,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Website", []string{"model"}, map[string]any{"v": "x"}},
 		{"Website", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Website", []string{"name"}, struct{}{}},
-		{"Website", []string{"package"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Website", []string{"package"}, struct{}{}},
 		{"Website", []string{"path"}, struct{}{}},
 		{"Website", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Website", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
@@ -2246,7 +2104,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Cache", []string{"zz_undeclared"}, map[string]any{}},
 		{"Cache", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Cache", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Cache", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Cache", []string{"authorizer"}, struct{}{}},
 		{"Cache", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Cache", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Cache", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2290,23 +2148,17 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Cache", []string{"workflow"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"CacheEncryption", []string{"zz_undeclared"}, "x"},
 		{"CacheEncryption", []string{"zz_undeclared"}, map[string]any{}},
-		{"CacheEncryption", []string{"key", "zz_undeclared"}, "x"},
-		{"CacheEncryption", []string{"key", "zz_undeclared"}, map[string]any{}},
-		{"CacheEncryption", []string{"key", "name"}, struct{}{}},
-		{"CacheEncryption", []string{"key", "namespace"}, struct{}{}},
+		{"CacheEncryption", []string{"key"}, struct{}{}},
 		{"Instances", []string{"zz_undeclared"}, "x"},
 		{"Instances", []string{"zz_undeclared"}, map[string]any{}},
 		{"Instances", []string{"admission"}, struct{}{}},
 		{"Instances", []string{"limit"}, struct{}{}},
-		{"Instances", []string{"validator", "zz_undeclared"}, "x"},
-		{"Instances", []string{"validator", "zz_undeclared"}, map[string]any{}},
-		{"Instances", []string{"validator", "name"}, struct{}{}},
-		{"Instances", []string{"validator", "namespace"}, struct{}{}},
+		{"Instances", []string{"validator"}, struct{}{}},
 		{"Database", []string{"zz_undeclared"}, "x"},
 		{"Database", []string{"zz_undeclared"}, map[string]any{}},
 		{"Database", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Database", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Database", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Database", []string{"authorizer"}, struct{}{}},
 		{"Database", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Database", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Database", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2351,10 +2203,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"DatabaseDocument", []string{"zz_undeclared"}, "x"},
 		{"DatabaseDocument", []string{"zz_undeclared"}, map[string]any{}},
 		{"DatabaseDocument", []string{"consensus"}, struct{}{}},
-		{"DatabaseDocument", []string{"credentials", "zz_undeclared"}, "x"},
-		{"DatabaseDocument", []string{"credentials", "zz_undeclared"}, map[string]any{}},
-		{"DatabaseDocument", []string{"credentials", "name"}, struct{}{}},
-		{"DatabaseDocument", []string{"credentials", "namespace"}, struct{}{}},
+		{"DatabaseDocument", []string{"credentials"}, struct{}{}},
 		{"DatabaseDocument", []string{"database"}, struct{}{}},
 		{"DatabaseDocument", []string{"engine"}, struct{}{}},
 		{"DatabaseDocument", []string{"host"}, struct{}{}},
@@ -2368,10 +2217,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"DatabaseSql", []string{"zz_undeclared"}, "x"},
 		{"DatabaseSql", []string{"zz_undeclared"}, map[string]any{}},
 		{"DatabaseSql", []string{"consensus"}, struct{}{}},
-		{"DatabaseSql", []string{"credentials", "zz_undeclared"}, "x"},
-		{"DatabaseSql", []string{"credentials", "zz_undeclared"}, map[string]any{}},
-		{"DatabaseSql", []string{"credentials", "name"}, struct{}{}},
-		{"DatabaseSql", []string{"credentials", "namespace"}, struct{}{}},
+		{"DatabaseSql", []string{"credentials"}, struct{}{}},
 		{"DatabaseSql", []string{"database"}, struct{}{}},
 		{"DatabaseSql", []string{"engine"}, struct{}{}},
 		{"DatabaseSql", []string{"host"}, struct{}{}},
@@ -2388,7 +2234,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Storage", []string{"zz_undeclared"}, map[string]any{}},
 		{"Storage", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Storage", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Storage", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Storage", []string{"authorizer"}, struct{}{}},
 		{"Storage", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Storage", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Storage", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2443,7 +2289,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Volume", []string{"zz_undeclared"}, map[string]any{}},
 		{"Volume", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Volume", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Volume", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Volume", []string{"authorizer"}, struct{}{}},
 		{"Volume", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Volume", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Volume", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2490,7 +2336,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Secret", []string{"zz_undeclared"}, map[string]any{}},
 		{"Secret", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Secret", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Secret", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Secret", []string{"authorizer"}, struct{}{}},
 		{"Secret", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Secret", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Secret", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2532,7 +2378,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Sync", []string{"zz_undeclared"}, map[string]any{}},
 		{"Sync", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Sync", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Sync", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Sync", []string{"authorizer"}, struct{}{}},
 		{"Sync", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Sync", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Sync", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2581,10 +2427,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"SyncQueue", []string{"zz_undeclared"}, "x"},
 		{"SyncQueue", []string{"zz_undeclared"}, map[string]any{}},
 		{"SyncQueue", []string{"consensus"}, struct{}{}},
-		{"SyncQueue", []string{"dead_letter", "zz_undeclared"}, "x"},
-		{"SyncQueue", []string{"dead_letter", "zz_undeclared"}, map[string]any{}},
-		{"SyncQueue", []string{"dead_letter", "name"}, struct{}{}},
-		{"SyncQueue", []string{"dead_letter", "namespace"}, struct{}{}},
+		{"SyncQueue", []string{"dead_letter"}, struct{}{}},
 		{"SyncQueue", []string{"delay"}, struct{}{}},
 		{"SyncQueue", []string{"max_attempts"}, struct{}{}},
 		{"SyncQueue", []string{"retention", "zz_undeclared"}, "x"},
@@ -2625,7 +2468,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Zone", []string{"name"}, struct{}{}},
 		{"Zone", []string{"records"}, struct{}{}},
 		{"Zone", []string{"records"}, []any{1}},
-		{"Zone", []string{"resolver"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Zone", []string{"resolver"}, struct{}{}},
 		{"Zone", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Zone", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Zone", []string{"secret"}, map[string]any{"v": "x"}},
@@ -2639,7 +2482,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Zone", []string{"tags"}, struct{}{}},
 		{"Zone", []string{"tags"}, []any{1}},
 		{"Zone", []string{"type"}, struct{}{}},
-		{"Zone", []string{"updater"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Zone", []string{"updater"}, struct{}{}},
 		{"Zone", []string{"volume"}, map[string]any{"v": "x"}},
 		{"Zone", []string{"volume"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Zone", []string{"worker"}, map[string]any{"v": "x"}},
@@ -2655,17 +2498,8 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ZoneInjectEntryTo", []string{"zz_undeclared"}, map[string]any{}},
 		{"ZoneInjectEntryTo", []string{"gateway"}, struct{}{}},
 		{"ZoneInjectEntryTo", []string{"kind"}, struct{}{}},
-		{"ZoneInjectEntryTo", []string{"namespace"}, struct{}{}},
 		{"ZoneInjectEntryTo", []string{"proxy"}, struct{}{}},
 		{"ZoneInjectEntryTo", []string{"website"}, struct{}{}},
-		{"ZoneResolver", []string{"zz_undeclared"}, "x"},
-		{"ZoneResolver", []string{"zz_undeclared"}, map[string]any{}},
-		{"ZoneResolver", []string{"name"}, struct{}{}},
-		{"ZoneResolver", []string{"namespace"}, struct{}{}},
-		{"ZoneUpdater", []string{"zz_undeclared"}, "x"},
-		{"ZoneUpdater", []string{"zz_undeclared"}, map[string]any{}},
-		{"ZoneUpdater", []string{"name"}, struct{}{}},
-		{"ZoneUpdater", []string{"namespace"}, struct{}{}},
 		{"Certificate", []string{"zz_undeclared"}, "x"},
 		{"Certificate", []string{"zz_undeclared"}, map[string]any{}},
 		{"Certificate", []string{"agent"}, map[string]any{"v": "x"}},
@@ -2712,7 +2546,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Gateway", []string{"zz_undeclared"}, map[string]any{}},
 		{"Gateway", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Gateway", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Gateway", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Gateway", []string{"authorizer"}, struct{}{}},
 		{"Gateway", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Gateway", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Gateway", []string{"caching"}, map[string]any{"zz_undeclared": map[string]any{}}},
@@ -2731,7 +2565,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Gateway", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Gateway", []string{"name"}, struct{}{}},
 		{"Gateway", []string{"rate_limit"}, map[string]any{"zz_undeclared": map[string]any{}}},
-		{"Gateway", []string{"router"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Gateway", []string{"router"}, struct{}{}},
 		{"Gateway", []string{"routes"}, struct{}{}},
 		{"Gateway", []string{"routes"}, []any{1}},
 		{"Gateway", []string{"routes"}, []any{map[string]any{"zz_undeclared": map[string]any{}}}},
@@ -2748,7 +2582,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Gateway", []string{"sync"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Gateway", []string{"tags"}, struct{}{}},
 		{"Gateway", []string{"tags"}, []any{1}},
-		{"Gateway", []string{"transformer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Gateway", []string{"transformer"}, struct{}{}},
 		{"Gateway", []string{"volume"}, map[string]any{"v": "x"}},
 		{"Gateway", []string{"volume"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Gateway", []string{"worker"}, map[string]any{"v": "x"}},
@@ -2772,10 +2606,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"GatewayRateLimit", []string{"burst"}, struct{}{}},
 		{"GatewayRateLimit", []string{"key"}, struct{}{}},
 		{"GatewayRateLimit", []string{"rpm"}, struct{}{}},
-		{"Router", []string{"zz_undeclared"}, "x"},
-		{"Router", []string{"zz_undeclared"}, map[string]any{}},
-		{"Router", []string{"name"}, struct{}{}},
-		{"Router", []string{"namespace"}, struct{}{}},
 		{"GatewayRoutesEntry", []string{"zz_undeclared"}, "x"},
 		{"GatewayRoutesEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"GatewayRoutesEntry", []string{"handler"}, map[string]any{"zz_undeclared": map[string]any{}}},
@@ -2790,18 +2620,13 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"GatewayRoutesEntryHandler", []string{"kind"}, struct{}{}},
 		{"GatewayRoutesEntryHandler", []string{"mode"}, struct{}{}},
 		{"GatewayRoutesEntryHandler", []string{"name"}, struct{}{}},
-		{"GatewayRoutesEntryHandler", []string{"namespace"}, struct{}{}},
 		{"GatewayRoutesEntryHandler", []string{"not_found"}, struct{}{}},
 		{"GatewayRoutesEntryHandler", []string{"port"}, struct{}{}},
-		{"GatewayTransformer", []string{"zz_undeclared"}, "x"},
-		{"GatewayTransformer", []string{"zz_undeclared"}, map[string]any{}},
-		{"GatewayTransformer", []string{"name"}, struct{}{}},
-		{"GatewayTransformer", []string{"namespace"}, struct{}{}},
 		{"Proxy", []string{"zz_undeclared"}, "x"},
 		{"Proxy", []string{"zz_undeclared"}, map[string]any{}},
 		{"Proxy", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Proxy", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Proxy", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Proxy", []string{"authorizer"}, struct{}{}},
 		{"Proxy", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Proxy", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Proxy", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2821,7 +2646,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Proxy", []string{"model"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Proxy", []string{"name"}, struct{}{}},
 		{"Proxy", []string{"rate_limit"}, map[string]any{"zz_undeclared": map[string]any{}}},
-		{"Proxy", []string{"router"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Proxy", []string{"router"}, struct{}{}},
 		{"Proxy", []string{"routing"}, struct{}{}},
 		{"Proxy", []string{"sandbox"}, map[string]any{"v": "x"}},
 		{"Proxy", []string{"sandbox"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
@@ -2847,7 +2672,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ProxyForward", []string{"zz_undeclared"}, map[string]any{}},
 		{"ProxyForward", []string{"kind"}, struct{}{}},
 		{"ProxyForward", []string{"name"}, struct{}{}},
-		{"ProxyForward", []string{"namespace"}, struct{}{}},
 		{"ProxyForward", []string{"port"}, struct{}{}},
 		{"ProxyRateLimit", []string{"zz_undeclared"}, "x"},
 		{"ProxyRateLimit", []string{"zz_undeclared"}, map[string]any{}},
@@ -2857,16 +2681,13 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ProxyRateLimit", []string{"key"}, struct{}{}},
 		{"ProxyTls", []string{"zz_undeclared"}, "x"},
 		{"ProxyTls", []string{"zz_undeclared"}, map[string]any{}},
-		{"ProxyTls", []string{"default", "zz_undeclared"}, "x"},
-		{"ProxyTls", []string{"default", "zz_undeclared"}, map[string]any{}},
-		{"ProxyTls", []string{"default", "name"}, struct{}{}},
-		{"ProxyTls", []string{"default", "namespace"}, struct{}{}},
+		{"ProxyTls", []string{"default"}, struct{}{}},
 		{"ProxyTls", []string{"mode"}, struct{}{}},
 		{"Smtp", []string{"zz_undeclared"}, "x"},
 		{"Smtp", []string{"zz_undeclared"}, map[string]any{}},
 		{"Smtp", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Smtp", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Smtp", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Smtp", []string{"authorizer"}, struct{}{}},
 		{"Smtp", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Smtp", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Smtp", []string{"cache"}, map[string]any{"v": "x"}},
@@ -2915,14 +2736,13 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Target", []string{"zz_undeclared"}, map[string]any{}},
 		{"Target", []string{"kind"}, struct{}{}},
 		{"Target", []string{"name"}, struct{}{}},
-		{"Target", []string{"namespace"}, struct{}{}},
 		{"Target", []string{"path"}, struct{}{}},
 		{"Target", []string{"port"}, struct{}{}},
 		{"Ssh", []string{"zz_undeclared"}, "x"},
 		{"Ssh", []string{"zz_undeclared"}, map[string]any{}},
 		{"Ssh", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Ssh", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Ssh", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Ssh", []string{"authorizer"}, struct{}{}},
 		{"Ssh", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Ssh", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Ssh", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3011,19 +2831,18 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ReplicationOf", []string{"zz_undeclared"}, map[string]any{}},
 		{"ReplicationOf", []string{"kind"}, struct{}{}},
 		{"ReplicationOf", []string{"name"}, struct{}{}},
-		{"ReplicationOf", []string{"namespace"}, struct{}{}},
 		{"Stream", []string{"zz_undeclared"}, "x"},
 		{"Stream", []string{"zz_undeclared"}, map[string]any{}},
 		{"Stream", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Stream", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Stream", []string{"authorizer"}, struct{}{}},
 		{"Stream", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Stream", []string{"cache"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"cache"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Stream", []string{"channel"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"channel"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Stream", []string{"credentials"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Stream", []string{"credentials"}, struct{}{}},
 		{"Stream", []string{"database"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"database"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Stream", []string{"description"}, struct{}{}},
@@ -3057,15 +2876,11 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Stream", []string{"worker"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Stream", []string{"workflow"}, map[string]any{"v": "x"}},
 		{"Stream", []string{"workflow"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"StreamCredentials", []string{"zz_undeclared"}, "x"},
-		{"StreamCredentials", []string{"zz_undeclared"}, map[string]any{}},
-		{"StreamCredentials", []string{"name"}, struct{}{}},
-		{"StreamCredentials", []string{"namespace"}, struct{}{}},
 		{"Bus", []string{"zz_undeclared"}, "x"},
 		{"Bus", []string{"zz_undeclared"}, map[string]any{}},
 		{"Bus", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Bus", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Bus", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Bus", []string{"authorizer"}, struct{}{}},
 		{"Bus", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Bus", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Bus", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3106,7 +2921,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Mcp", []string{"zz_undeclared"}, map[string]any{}},
 		{"Mcp", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Mcp", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Mcp", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Mcp", []string{"authorizer"}, struct{}{}},
 		{"Mcp", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Mcp", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Mcp", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3151,7 +2966,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Channel", []string{"zz_undeclared"}, map[string]any{}},
 		{"Channel", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Channel", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Channel", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Channel", []string{"authorizer"}, struct{}{}},
 		{"Channel", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Channel", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Channel", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3193,13 +3008,12 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ChannelServe", []string{"zz_undeclared"}, map[string]any{}},
 		{"ChannelServe", []string{"kind"}, struct{}{}},
 		{"ChannelServe", []string{"name"}, struct{}{}},
-		{"ChannelServe", []string{"namespace"}, struct{}{}},
 		{"ChannelServe", []string{"port"}, struct{}{}},
 		{"Model", []string{"zz_undeclared"}, "x"},
 		{"Model", []string{"zz_undeclared"}, map[string]any{}},
 		{"Model", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Model", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Model", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Model", []string{"authorizer"}, struct{}{}},
 		{"Model", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Model", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Model", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3245,14 +3059,10 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ModelInference", []string{"local", "zz_undeclared"}, "x"},
 		{"ModelInference", []string{"local", "zz_undeclared"}, map[string]any{}},
 		{"ModelInference", []string{"local", "name"}, struct{}{}},
-		{"ModelInference", []string{"local", "namespace"}, struct{}{}},
 		{"ModelInference", []string{"local", "port"}, struct{}{}},
 		{"ModelInference", []string{"remote", "zz_undeclared"}, "x"},
 		{"ModelInference", []string{"remote", "zz_undeclared"}, map[string]any{}},
-		{"ModelInference", []string{"remote", "credentials", "zz_undeclared"}, "x"},
-		{"ModelInference", []string{"remote", "credentials", "zz_undeclared"}, map[string]any{}},
-		{"ModelInference", []string{"remote", "credentials", "name"}, struct{}{}},
-		{"ModelInference", []string{"remote", "credentials", "namespace"}, struct{}{}},
+		{"ModelInference", []string{"remote", "credentials"}, struct{}{}},
 		{"ModelInference", []string{"remote", "endpoint"}, struct{}{}},
 		{"ModelParameters", []string{"zz_undeclared"}, "x"},
 		{"ModelParameters", []string{"zz_undeclared"}, map[string]any{}},
@@ -3265,7 +3075,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Agent", []string{"zz_undeclared"}, map[string]any{}},
 		{"Agent", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Agent", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Agent", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Agent", []string{"authorizer"}, struct{}{}},
 		{"Agent", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Agent", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Agent", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3287,7 +3097,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Agent", []string{"mcp"}, map[string]any{"v": "x"}},
 		{"Agent", []string{"mcp"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Agent", []string{"memory"}, map[string]any{"zz_undeclared": map[string]any{}}},
-		{"Agent", []string{"model"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Agent", []string{"model"}, struct{}{}},
 		{"Agent", []string{"name"}, struct{}{}},
 		{"Agent", []string{"package"}, map[string]any{"v": "x"}},
 		{"Agent", []string{"package"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
@@ -3322,15 +3132,8 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"AgentMemory", []string{"zz_undeclared"}, "x"},
 		{"AgentMemory", []string{"zz_undeclared"}, map[string]any{}},
 		{"AgentMemory", []string{"dimensions"}, struct{}{}},
-		{"AgentMemory", []string{"embedder", "zz_undeclared"}, "x"},
-		{"AgentMemory", []string{"embedder", "zz_undeclared"}, map[string]any{}},
-		{"AgentMemory", []string{"embedder", "name"}, struct{}{}},
-		{"AgentMemory", []string{"embedder", "namespace"}, struct{}{}},
+		{"AgentMemory", []string{"embedder"}, struct{}{}},
 		{"AgentMemory", []string{"size"}, struct{}{}},
-		{"AgentModel", []string{"zz_undeclared"}, "x"},
-		{"AgentModel", []string{"zz_undeclared"}, map[string]any{}},
-		{"AgentModel", []string{"name"}, struct{}{}},
-		{"AgentModel", []string{"namespace"}, struct{}{}},
 		{"AgentSource", []string{"zz_undeclared"}, "x"},
 		{"AgentSource", []string{"zz_undeclared"}, map[string]any{}},
 		{"AgentSource", []string{"branch"}, struct{}{}},
@@ -3342,7 +3145,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Workflow", []string{"zz_undeclared"}, map[string]any{}},
 		{"Workflow", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Workflow", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
-		{"Workflow", []string{"authorizer"}, map[string]any{"zz_undeclared": map[string]any{}}},
+		{"Workflow", []string{"authorizer"}, struct{}{}},
 		{"Workflow", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Workflow", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Workflow", []string{"cache"}, map[string]any{"v": "x"}},
@@ -3413,7 +3216,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"WorkflowStepsEntryCall", []string{"zz_undeclared"}, map[string]any{}},
 		{"WorkflowStepsEntryCall", []string{"function"}, struct{}{}},
 		{"WorkflowStepsEntryCall", []string{"input"}, struct{}{}},
-		{"WorkflowStepsEntryCall", []string{"namespace"}, struct{}{}},
 		{"WorkflowStepsEntryCall", []string{"result"}, struct{}{}},
 		{"Namespace", []string{"zz_undeclared"}, "x"},
 		{"Namespace", []string{"zz_undeclared"}, map[string]any{}},
@@ -3498,7 +3300,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"ServiceLiveness":                   mappedDocServiceLiveness,
 			"McpEntry":                          mappedDocMcpEntry,
 			"ModelEntry":                        mappedDocModelEntry,
-			"PackageBlock":                      mappedDocPackageBlock,
 			"ServicePortsEntry":                 mappedDocServicePortsEntry,
 			"ServiceReadiness":                  mappedDocServiceReadiness,
 			"SandboxEntry":                      mappedDocSandboxEntry,
@@ -3512,7 +3313,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"WorkerEntry":                       mappedDocWorkerEntry,
 			"WorkflowEntry":                     mappedDocWorkflowEntry,
 			"Function":                          mappedDocFunction,
-			"Authorizer":                        mappedDocAuthorizer,
 			"FunctionExecution":                 mappedDocFunctionExecution,
 			"Worker":                            mappedDocWorker,
 			"WorkerExecution":                   mappedDocWorkerExecution,
@@ -3549,17 +3349,13 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"Zone":                              mappedDocZone,
 			"ZoneInjectEntry":                   mappedDocZoneInjectEntry,
 			"ZoneInjectEntryTo":                 mappedDocZoneInjectEntryTo,
-			"ZoneResolver":                      mappedDocZoneResolver,
-			"ZoneUpdater":                       mappedDocZoneUpdater,
 			"Certificate":                       mappedDocCertificate,
 			"Gateway":                           mappedDocGateway,
 			"GatewayCaching":                    mappedDocGatewayCaching,
 			"GatewayCors":                       mappedDocGatewayCors,
 			"GatewayRateLimit":                  mappedDocGatewayRateLimit,
-			"Router":                            mappedDocRouter,
 			"GatewayRoutesEntry":                mappedDocGatewayRoutesEntry,
 			"GatewayRoutesEntryHandler":         mappedDocGatewayRoutesEntryHandler,
-			"GatewayTransformer":                mappedDocGatewayTransformer,
 			"Proxy":                             mappedDocProxy,
 			"ProxyForward":                      mappedDocProxyForward,
 			"ProxyRateLimit":                    mappedDocProxyRateLimit,
@@ -3572,7 +3368,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"Replication":                       mappedDocReplication,
 			"ReplicationOf":                     mappedDocReplicationOf,
 			"Stream":                            mappedDocStream,
-			"StreamCredentials":                 mappedDocStreamCredentials,
 			"Bus":                               mappedDocBus,
 			"Mcp":                               mappedDocMcp,
 			"McpTools":                          mappedDocMcpTools,
@@ -3584,7 +3379,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"Agent":                             mappedDocAgent,
 			"AgentLimits":                       mappedDocAgentLimits,
 			"AgentMemory":                       mappedDocAgentMemory,
-			"AgentModel":                        mappedDocAgentModel,
 			"AgentSource":                       mappedDocAgentSource,
 			"Workflow":                          mappedDocWorkflow,
 			"WorkflowEntryEntry":                mappedDocWorkflowEntryEntry,

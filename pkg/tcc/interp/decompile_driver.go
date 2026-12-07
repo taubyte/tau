@@ -2,6 +2,8 @@ package interp
 
 import (
 	"fmt"
+	"path"
+	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp/utils"
@@ -58,7 +60,7 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 		}
 	}
 	pipe := []transform.Transformer[object.Refrence]{
-		utils.Global(containers, &decompileRefs{groups: d.root.Children, idField: idField, nameField: nameField}),
+		utils.Global(containers, &decompileRefs{groups: d.root.Children, containers: containers, idField: idField, nameField: nameField}),
 		&decompileApps{containers: containers, resources: resourceContainers, idField: idField, nameField: nameField},
 	}
 	// Every nested walk runs before any instance is renamed: a held resource is told
@@ -79,10 +81,14 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 }
 
 // decompileRefs is the inverse of ResolveRefs: compiled ids back to authored
-// names, from an id->name map rebuilt off each target group (the store is empty
-// on decompile), scope first, then the project root.
+// names, from an id->name map rebuilt off each target group in every scope (the
+// store is empty on decompile). Ids are unique, and the scope written beside a
+// reference is never resolved, so the name is all there is to give back.
 type decompileRefs struct {
-	groups  []*engine.Node
+	groups     []*engine.Node
+	containers []string
+	// maps is each target group's id->path map, built once: they span the project.
+	maps    map[string]map[string]string
 	idField string
 	// nameField is what this vocabulary calls the name of a resource, from the schema:
 	// inverting a reference means finding the resource an id belongs to and writing what
@@ -114,14 +120,28 @@ func (r *decompileRefs) Process(ct transform.Context[object.Refrence], scope obj
 			return nil, fmt.Errorf("fetching %s failed with %w", groupKey, err)
 		}
 
-		// id->name maps are per ref-target group; build each at most once per scope.
-		maps := map[string]map[string]string{}
+		own, err := utils.ScopeName(ct, r.nameField)
+		if err != nil {
+			return nil, err
+		}
+		spelled := map[string]map[string]string{}
 		getMap := func(target string) map[string]string {
-			if m, ok := maps[target]; ok {
+			if m, ok := spelled[target]; ok {
 				return m
 			}
-			m := buildIdToNameMap(ct, scope, target, r.nameField)
-			maps[target] = m
+			if r.maps == nil {
+				r.maps = map[string]map[string]string{}
+			}
+			paths, ok := r.maps[target]
+			if !ok {
+				paths = buildIdToPathMap(ct, r.containers, target, r.nameField)
+				r.maps[target] = paths
+			}
+			m := make(map[string]string, len(paths))
+			for id, at := range paths {
+				m[id] = spell(own, at)
+			}
+			spelled[target] = m
 			return m
 		}
 
@@ -228,40 +248,61 @@ func invertNestedRefs(inst object.Object[object.Refrence], children, groups []*e
 	return nil
 }
 
-// buildIdToNameMap maps every compiled
-// resource id in `group` to its authored name, checking the current scope first
-// and — when in an application scope (ctx path depth > 1) — falling back to the
-// project-root group for globals the app references (local names take precedence).
-func buildIdToNameMap(ct transform.Context[object.Refrence], o object.Object[object.Refrence], group, nameField string) map[string]string {
-	idToName := map[string]string{}
-
-	if groupObj, err := o.Child(group).Object(); err == nil {
-		for _, id := range groupObj.Children() {
-			name, err := groupObj.Child(id).GetString(nameField)
+// buildIdToPathMap maps every compiled resource id in `group`, in every scope of
+// the project, to where it is: its scope's names and its own, slash-joined.
+func buildIdToPathMap(ct transform.Context[object.Refrence], containers []string, group, nameField string) map[string]string {
+	paths := map[string]string{}
+	ctp := ct.Path()
+	if len(ctp) == 0 {
+		return paths
+	}
+	root, ok := ctp[0].(object.Object[object.Refrence])
+	if !ok {
+		return paths
+	}
+	var walk func(o object.Object[object.Refrence], scope string)
+	walk = func(o object.Object[object.Refrence], scope string) {
+		if groupObj, err := o.Child(group).Object(); err == nil {
+			for _, id := range groupObj.Children() {
+				if name, err := groupObj.Child(id).GetString(nameField); err == nil {
+					paths[id] = path.Join(scope, name)
+				}
+			}
+		}
+		for _, c := range containers {
+			scopes, err := o.Child(c).Object()
 			if err != nil {
 				continue
 			}
-			idToName[id] = name
-		}
-	}
-
-	ctp := ct.Path()
-	if len(ctp) > 1 {
-		if root, ok := ctp[0].(object.Object[object.Refrence]); ok {
-			if rootGroupObj, err := root.Child(group).Object(); err == nil {
-				for _, id := range rootGroupObj.Children() {
-					if _, exists := idToName[id]; exists {
-						continue
-					}
-					if name, err := rootGroupObj.Child(id).GetString(nameField); err == nil {
-						idToName[id] = name
-					}
+			for _, id := range scopes.Children() {
+				inner, err := scopes.Child(id).Object()
+				if err != nil {
+					continue
+				}
+				if name, err := inner.GetString(nameField); err == nil {
+					walk(inner, path.Join(scope, name))
 				}
 			}
 		}
 	}
+	walk(root, "")
+	return paths
+}
 
-	return idToName
+// spell is how a reference written in scope own names what is at `at`: by its name
+// in the same scope, by the path below own, and from the root otherwise.
+func spell(own, at string) string {
+	scope, name := path.Split(at)
+	scope = strings.TrimSuffix(scope, "/")
+	switch {
+	case scope == own:
+		return name
+	case own == "":
+		return at
+	case strings.HasPrefix(scope, own+"/"):
+		return strings.TrimPrefix(at, own+"/")
+	}
+	return "/" + at
 }
 
 // invertRefAttr maps a single ref attribute's compiled id(s) back to name(s) — the
@@ -297,9 +338,8 @@ func invertRefAttr(sel object.Selector[object.Refrence], ra refAttr, getMap func
 		return nil
 	}
 
-	// A resolved reference is the id alone; authored it is the NAME, in a block that
-	// says which namespace beside it. The namespace is an attribute of its own and
-	// needs no inverting — only the name was rewritten on the way in.
+	// A resolved reference is the id alone; authored it is a path from where it is
+	// written, given back the shortest way.
 	id, isStr := val.(string)
 	if !isStr || id == "" {
 		return nil

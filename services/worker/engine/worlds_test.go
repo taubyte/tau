@@ -100,7 +100,7 @@ func (i *fakeInstance) Authorize(_ context.Context, conn *invoke.Connection) (*i
 func worldsHarness(t *testing.T) (*harness, *Client) {
 	t.Helper()
 	fn := func(id, world, call string) string {
-		return "id: " + id + "\npackage:\n    name: code\nimplements: " + world + "\nexecution:\n    call: " + call + "\n    timeout: 5s\n    memory: 16MB\n"
+		return "id: " + id + "\npackage: code\nimplements: " + world + "\nexecution:\n    call: " + call + "\n    timeout: 5s\n    memory: 16MB\n"
 	}
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{

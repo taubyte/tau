@@ -151,8 +151,7 @@ func TestAnInvokeGrantCarriesTheFunctionItResolvedTo(t *testing.T) {
 	}
 	require.NotNil(t, relay, "the fixture's /shop/notify reaches relay in local")
 
-	require.Equal(t, "relay", relay.Settings[settingInvokeName])
-	require.Equal(t, "/shop/local", relay.Settings[settingInvokeScope],
+	require.Equal(t, "/shop/local/relay", relay.Settings[settingInvoked],
 		"where it was FOUND, not the scope of whoever asked - a caller building a target out of the label alone looked in /shop and found nothing")
 }
 

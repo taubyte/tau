@@ -151,10 +151,10 @@ func blockOf(db specs.Database) typeBlock {
 	switch db.Type {
 	case specs.DatabaseTypeSql:
 		s := db.Sql
-		return typeBlock{s.Engine, s.Host, s.Database, s.Consensus, s.CredentialsName, s.Size, s.Tls == specs.DatabaseSqlTlsDisable}
+		return typeBlock{s.Engine, s.Host, s.Database, s.Consensus, s.Credentials, s.Size, s.Tls == specs.DatabaseSqlTlsDisable}
 	case specs.DatabaseTypeDocument:
 		d := db.Document
-		return typeBlock{d.Engine, d.Host, d.Database, d.Consensus, d.CredentialsName, d.Size, d.Tls == specs.DatabaseDocumentTlsDisable}
+		return typeBlock{d.Engine, d.Host, d.Database, d.Consensus, d.Credentials, d.Size, d.Tls == specs.DatabaseDocumentTlsDisable}
 	case specs.DatabaseTypeKv:
 		return typeBlock{engine: db.Kv.Engine, consensus: db.Kv.Consensus, size: db.Kv.Size}
 	case specs.DatabaseTypeVector:

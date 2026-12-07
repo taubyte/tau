@@ -53,7 +53,7 @@ func TestAGuardDecidesForARealGuest(t *testing.T) {
 	require.Len(t, spec.Reaches, 3)
 	for _, g := range spec.Reaches {
 		require.Empty(t, g.Refused, g.Label)
-		require.Equal(t, "keeper", g.Settings["authorizer/name"], g.Label)
+		require.Equal(t, "/keeper", g.Settings["authorizer"], g.Label)
 	}
 
 	// The compiled worlds: the guard's `authorizer`, the guest's defaulted `handler`.

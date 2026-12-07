@@ -1,12 +1,11 @@
 id: adc3d8bc-4626-8120-af12-a73dd9298923
 description: serves from region-1, reaching data
-package:
-    name: hello-code
+package: /hello-code
 execution:
     call: handle
     timeout: 15s
     memory: 32MB
 cache:
     sessions:
-        namespace: /data
+        name: /data/sessions
         ops: [get]

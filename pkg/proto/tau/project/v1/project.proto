@@ -130,7 +130,7 @@ message Service {
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
-  .tau.project.v1.PackageBlock package = 289095560;
+  string package = 289095560;
   map<string, .tau.project.v1.ServicePortsEntry> ports = 487178414;
   .tau.project.v1.ServiceReadiness readiness = 314383477;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
@@ -149,7 +149,6 @@ message Service {
 // AgentEntry is one entry of "agent" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message AgentEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -158,7 +157,6 @@ message AgentEntry {
 message BusEntry {
   .tau.project.v1.Deliver deliver = 45416557;
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -172,7 +170,6 @@ message Deliver {
 // CacheEntry is one entry of "cache" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message CacheEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -180,7 +177,6 @@ message CacheEntry {
 // ChannelEntry is one entry of "channel" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message ChannelEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -188,7 +184,6 @@ message ChannelEntry {
 // DatabaseEntry is one entry of "database" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message DatabaseEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -202,7 +197,6 @@ message ServiceExecution {
 // FunctionEntry is one entry of "function" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message FunctionEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -215,8 +209,7 @@ message ServiceLimits {
 // ServiceLiveness is the "liveness" block of Service.
 message ServiceLiveness {
   optional int64 failures = 402032732;
-  string function_name = 481235423;
-  string function_namespace = 339274388;
+  string function = 517363158;
   string http_path = 325523611;
   string http_port = 166703483;
   string kind = 420740514;
@@ -225,7 +218,6 @@ message ServiceLiveness {
 // McpEntry is one entry of "mcp" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message McpEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
   repeated string tools = 256263332;
@@ -234,15 +226,8 @@ message McpEntry {
 // ModelEntry is one entry of "model" in Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message ModelEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
-}
-
-// PackageBlock is the "package" block of Function, Sandbox, Service, Website, Worker.
-message PackageBlock {
-  string name = 221892979;
-  string namespace = 181310975;
 }
 
 // ServicePortsEntry is one entry of "ports" in Service, keyed by name.
@@ -252,8 +237,7 @@ message ServicePortsEntry {
 
 // ServiceReadiness is the "readiness" block of Service.
 message ServiceReadiness {
-  string function_name = 481235423;
-  string function_namespace = 339274388;
+  string function = 517363158;
   string http_path = 325523611;
   string http_port = 166703483;
   string kind = 420740514;
@@ -262,7 +246,6 @@ message ServiceReadiness {
 // SandboxEntry is one entry of "sandbox" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message SandboxEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -276,7 +259,6 @@ message ServiceScale {
 // SecretEntry is one entry of "secret" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message SecretEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -284,7 +266,6 @@ message SecretEntry {
 // StorageEntry is one entry of "storage" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message StorageEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -293,7 +274,6 @@ message StorageEntry {
 message StreamEntry {
   .tau.project.v1.Deliver deliver = 45416557;
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -302,7 +282,6 @@ message StreamEntry {
 message SyncEntry {
   .tau.project.v1.Deliver deliver = 45416557;
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -317,7 +296,6 @@ message VariablesEntry {
 // VolumeEntry is one entry of "volume" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message VolumeEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   string path = 75980995;
   optional int64 timeout = 402036501;
@@ -326,7 +304,6 @@ message VolumeEntry {
 // WorkerEntry is one entry of "worker" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message WorkerEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -334,7 +311,6 @@ message WorkerEntry {
 // WorkflowEntry is one entry of "workflow" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 message WorkflowEntry {
   string name = 221892979;
-  string namespace = 181310975;
   repeated string ops = 404926737;
   optional int64 timeout = 402036501;
 }
@@ -342,7 +318,7 @@ message WorkflowEntry {
 // Function is one function, by its identity.
 message Function {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -356,7 +332,7 @@ message Function {
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
-  .tau.project.v1.PackageBlock package = 289095560;
+  string package = 289095560;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
   map<string, .tau.project.v1.StorageEntry> storage = 30056015;
@@ -367,12 +343,6 @@ message Function {
   map<string, .tau.project.v1.VolumeEntry> volume = 249590113;
   map<string, .tau.project.v1.WorkerEntry> worker = 365841124;
   map<string, .tau.project.v1.WorkflowEntry> workflow = 292387824;
-}
-
-// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow.
-message Authorizer {
-  string name = 221892979;
-  string namespace = 181310975;
 }
 
 // FunctionExecution is the "execution" block of Function.
@@ -386,7 +356,7 @@ message FunctionExecution {
 // Worker is one worker, by its identity.
 message Worker {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -400,7 +370,7 @@ message Worker {
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
-  .tau.project.v1.PackageBlock package = 289095560;
+  string package = 289095560;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
   map<string, .tau.project.v1.StorageEntry> storage = 30056015;
@@ -424,7 +394,7 @@ message WorkerExecution {
 // Sandbox is one sandbox, by its identity.
 message Sandbox {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -438,7 +408,7 @@ message Sandbox {
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
-  .tau.project.v1.PackageBlock package = 289095560;
+  string package = 289095560;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
   map<string, .tau.project.v1.StorageEntry> storage = 30056015;
@@ -534,7 +504,6 @@ message PackageBuild {
 // PackageBuildInputsEntry is one entry of "inputs" in PackageBuild, keyed by name.
 message PackageBuildInputsEntry {
   string name = 221892979;
-  string namespace = 181310975;
 }
 
 // PackageBuildStepsEntry is one entry of "steps" in PackageBuild, in the order written.
@@ -552,8 +521,7 @@ message PackageSource {
   string config = 67071641;
   string git = 338348070;
   string image = 324095344;
-  string image_pull_secret_name = 323543606;
-  string image_pull_secret_namespace = 44669537;
+  string image_pull_secret = 163025755;
   string kind = 420740514;
   string path = 75980995;
   string value = 39772037;
@@ -578,7 +546,7 @@ message Website {
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
-  .tau.project.v1.PackageBlock package = 289095560;
+  string package = 289095560;
   string path = 75980995;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
@@ -603,7 +571,7 @@ message WebsiteServe {
 // Cache is one cache, by its identity.
 message Cache {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -633,22 +601,20 @@ message Cache {
 
 // CacheEncryption is the "encryption" block of Cache.
 message CacheEncryption {
-  string key_name = 61688216;
-  string key_namespace = 252150142;
+  string key = 135649296;
 }
 
 // Instances is the "instances" block of Bus, Cache, Database, Storage.
 message Instances {
   string admission = 430453267;
   optional int64 limit = 316334342;
-  string validator_name = 8653740;
-  string validator_namespace = 238552327;
+  string validator = 444781082;
 }
 
 // Database is one database, by its identity.
 message Database {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -679,8 +645,7 @@ message Database {
 // DatabaseDocument is the "document" block of Database.
 message DatabaseDocument {
   string consensus = 420175687;
-  string credentials_name = 50235824;
-  string credentials_namespace = 367277845;
+  string credentials = 150846233;
   string database = 23459118;
   string engine = 235272067;
   string host = 268352741;
@@ -698,8 +663,7 @@ message DatabaseKv {
 // DatabaseSql is the "sql" block of Database.
 message DatabaseSql {
   string consensus = 420175687;
-  string credentials_name = 50235824;
-  string credentials_namespace = 367277845;
+  string credentials = 150846233;
   string database = 23459118;
   string engine = 235272067;
   string host = 268352741;
@@ -719,7 +683,7 @@ message DatabaseVector {
 // Storage is one storage, by its identity.
 message Storage {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -765,7 +729,7 @@ message StorageStreaming {
 // Volume is one volume, by its identity.
 message Volume {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -799,7 +763,7 @@ message VolumeCheckpoint {
 // Secret is one secret, by its identity.
 message Secret {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -826,7 +790,7 @@ message Secret {
 // Sync is one sync, by its identity.
 message Sync {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -861,8 +825,7 @@ message SyncLog {
 // SyncQueue is the "queue" block of Sync.
 message SyncQueue {
   string consensus = 420175687;
-  string dead_letter_name = 233712303;
-  string dead_letter_namespace = 173896589;
+  string dead_letter = 166037783;
   optional int64 delay = 248642963;
   optional int64 max_attempts = 269806950;
   optional int64 retention_age = 163638733;
@@ -890,7 +853,7 @@ message Zone {
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
   repeated string records = 102481023;
-  .tau.project.v1.ZoneResolver resolver = 431308391;
+  string resolver = 431308391;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
   map<string, .tau.project.v1.StorageEntry> storage = 30056015;
@@ -898,7 +861,7 @@ message Zone {
   map<string, .tau.project.v1.SyncEntry> sync = 159044483;
   repeated string tags = 337054440;
   string type = 287833352;
-  .tau.project.v1.ZoneUpdater updater = 377882971;
+  string updater = 377882971;
   map<string, .tau.project.v1.VolumeEntry> volume = 249590113;
   map<string, .tau.project.v1.WorkerEntry> worker = 365841124;
   map<string, .tau.project.v1.WorkflowEntry> workflow = 292387824;
@@ -915,21 +878,8 @@ message ZoneInjectEntry {
 message ZoneInjectEntryTo {
   string gateway = 130703681;
   string kind = 420740514;
-  string namespace = 181310975;
   string proxy = 497161727;
   string website = 485485586;
-}
-
-// ZoneResolver is the "resolver" block of Zone.
-message ZoneResolver {
-  string name = 221892979;
-  string namespace = 181310975;
-}
-
-// ZoneUpdater is the "updater" block of Zone.
-message ZoneUpdater {
-  string name = 221892979;
-  string namespace = 181310975;
 }
 
 // Certificate is one certificate, by its identity.
@@ -961,7 +911,7 @@ message Certificate {
 // Gateway is one gateway, by its identity.
 message Gateway {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   .tau.project.v1.GatewayCaching caching = 219661478;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -974,7 +924,7 @@ message Gateway {
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
   .tau.project.v1.GatewayRateLimit rate_limit = 193968982;
-  .tau.project.v1.Router router = 203121343;
+  string router = 203121343;
   repeated .tau.project.v1.GatewayRoutesEntry routes = 219898962;
   string routing = 494327798;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
@@ -983,7 +933,7 @@ message Gateway {
   map<string, .tau.project.v1.StreamEntry> stream = 527399200;
   map<string, .tau.project.v1.SyncEntry> sync = 159044483;
   repeated string tags = 337054440;
-  .tau.project.v1.GatewayTransformer transformer = 293034816;
+  string transformer = 293034816;
   map<string, .tau.project.v1.VolumeEntry> volume = 249590113;
   map<string, .tau.project.v1.WorkerEntry> worker = 365841124;
   map<string, .tau.project.v1.WorkflowEntry> workflow = 292387824;
@@ -1009,12 +959,6 @@ message GatewayRateLimit {
   optional int64 rpm = 232311441;
 }
 
-// Router is the "router" block of Gateway, Proxy.
-message Router {
-  string name = 221892979;
-  string namespace = 181310975;
-}
-
 // GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
 message GatewayRoutesEntry {
   .tau.project.v1.GatewayRoutesEntryHandler handler = 338536914;
@@ -1030,21 +974,14 @@ message GatewayRoutesEntryHandler {
   string kind = 420740514;
   string mode = 208600922;
   string name = 221892979;
-  string namespace = 181310975;
   string not_found = 3047751;
   string port = 467935818;
-}
-
-// GatewayTransformer is the "transformer" block of Gateway.
-message GatewayTransformer {
-  string name = 221892979;
-  string namespace = 181310975;
 }
 
 // Proxy is one proxy, by its identity.
 message Proxy {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1057,7 +994,7 @@ message Proxy {
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
   .tau.project.v1.ProxyRateLimit rate_limit = 193968982;
-  .tau.project.v1.Router router = 203121343;
+  string router = 203121343;
   string routing = 494327798;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
@@ -1076,7 +1013,6 @@ message Proxy {
 message ProxyForward {
   string kind = 420740514;
   string name = 221892979;
-  string namespace = 181310975;
   string port = 467935818;
 }
 
@@ -1090,15 +1026,14 @@ message ProxyRateLimit {
 
 // ProxyTls is the "tls" block of Proxy.
 message ProxyTls {
-  string default_name = 321171104;
-  string default_namespace = 468615933;
+  string default = 322662251;
   string mode = 208600922;
 }
 
 // Smtp is one smtp, by its identity.
 message Smtp {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1133,7 +1068,6 @@ message SmtpRoutesEntry {
 message Target {
   string kind = 420740514;
   string name = 221892979;
-  string namespace = 181310975;
   string path = 75980995;
   string port = 467935818;
 }
@@ -1141,7 +1075,7 @@ message Target {
 // Ssh is one ssh, by its identity.
 message Ssh {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1200,17 +1134,16 @@ message Replication {
 message ReplicationOf {
   string kind = 420740514;
   string name = 221892979;
-  string namespace = 181310975;
 }
 
 // Stream is one stream, by its identity.
 message Stream {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
-  .tau.project.v1.StreamCredentials credentials = 150846233;
+  string credentials = 150846233;
   map<string, .tau.project.v1.DatabaseEntry> database = 23459118;
   string description = 342836027;
   string engine = 235272067;
@@ -1233,16 +1166,10 @@ message Stream {
   map<string, .tau.project.v1.WorkflowEntry> workflow = 292387824;
 }
 
-// StreamCredentials is the "credentials" block of Stream.
-message StreamCredentials {
-  string name = 221892979;
-  string namespace = 181310975;
-}
-
 // Bus is one bus, by its identity.
 message Bus {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1268,7 +1195,7 @@ message Bus {
 // Mcp is one mcp, by its identity.
 message Mcp {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1300,7 +1227,7 @@ message McpTools {
 // Channel is one channel, by its identity.
 message Channel {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1328,14 +1255,13 @@ message Channel {
 message ChannelServe {
   string kind = 420740514;
   string name = 221892979;
-  string namespace = 181310975;
   string port = 467935818;
 }
 
 // Model is one model, by its identity.
 message Model {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1365,10 +1291,8 @@ message Model {
 message ModelInference {
   string kind = 420740514;
   string local_name = 507510645;
-  string local_namespace = 276636198;
   string local_port = 97942490;
-  string remote_credentials_name = 38730342;
-  string remote_credentials_namespace = 248557189;
+  string remote_credentials = 263232859;
   string remote_endpoint = 317182750;
 }
 
@@ -1383,7 +1307,7 @@ message ModelParameters {
 // Agent is one agent, by its identity.
 message Agent {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1396,7 +1320,7 @@ message Agent {
   .tau.project.v1.AgentLimits limits = 360978048;
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   .tau.project.v1.AgentMemory memory = 82445627;
-  .tau.project.v1.AgentModel model = 277577168;
+  string model = 277577168;
   string name = 221892979;
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
@@ -1425,15 +1349,8 @@ message AgentLimits {
 // AgentMemory is the "memory" block of Agent.
 message AgentMemory {
   optional int64 dimensions = 116972559;
-  string embedder_name = 531918568;
-  string embedder_namespace = 87880546;
+  string embedder = 200009398;
   optional int64 size = 60875054;
-}
-
-// AgentModel is the "model" block of Agent.
-message AgentModel {
-  string name = 221892979;
-  string namespace = 181310975;
 }
 
 // AgentSource is the "source" block of Agent.
@@ -1449,7 +1366,7 @@ message AgentSource {
 // Workflow is one workflow, by its identity.
 message Workflow {
   map<string, .tau.project.v1.AgentEntry> agent = 266861921;
-  .tau.project.v1.Authorizer authorizer = 313470451;
+  string authorizer = 313470451;
   map<string, .tau.project.v1.BusEntry> bus = 534084020;
   map<string, .tau.project.v1.CacheEntry> cache = 106805175;
   map<string, .tau.project.v1.ChannelEntry> channel = 29514358;
@@ -1508,7 +1425,6 @@ message WorkflowStepsEntryBackoff {
 message WorkflowStepsEntryCall {
   string function = 517363158;
   string input = 433622723;
-  string namespace = 181310975;
   string result = 171407885;
 }
 

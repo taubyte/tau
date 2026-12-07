@@ -1,0 +1,5 @@
+name: nowhere
+description: a function naming a package by a path into a namespace the project does not have
+environments:
+    prod:
+        branches: ["*"]

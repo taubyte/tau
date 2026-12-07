@@ -38,7 +38,7 @@ services:
 	require.Equal(t, Source, r.Source)
 	doc, ok := r.Doc("service", "api")
 	require.True(t, ok)
-	require.Equal(t, map[string]any{"name": "api-image"}, doc["package"])
+	require.Equal(t, "api-image", doc["package"])
 	pkg, ok := r.Doc("package", "api-image")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{"image": "acme/api:1"}, pkg["source"])

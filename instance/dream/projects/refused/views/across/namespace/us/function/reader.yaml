@@ -1,12 +1,11 @@
 id: a35c0589-23a6-8445-ac3e-9e70bc3046c8
 description: runs in region-2, and reaches the eu namespace's cache in region-1
-package:
-    name: reader-code
+package: /reader-code
 execution:
     call: handle
     timeout: 15s
     memory: 32MB
 cache:
     sessions-r1:
-        namespace: /eu
+        name: /eu/sessions-r1
         ops: [get]

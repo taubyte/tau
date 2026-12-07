@@ -4,8 +4,5 @@ document:
     mongo:
         host: mongo.example.com:27017
         database: profiles
-        credentials:
-            name: stripe
-authorizer:
-    name: tier-check
-    namespace: /shop
+        credentials: stripe
+authorizer: /shop/tier-check

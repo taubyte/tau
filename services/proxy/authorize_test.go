@@ -40,7 +40,7 @@ func (b *bouncing) asked() ([]specs.Address, []*invoke.Connection) {
 // guardedProxy is a proxy the function bouncer in /edge guards.
 func guardedProxy() *declared {
 	res := servable()
-	res.authorizer = "authorizer:\n    name: bouncer\n    namespace: /edge\n"
+	res.authorizer = "authorizer: /edge/bouncer\n"
 	return res
 }
 

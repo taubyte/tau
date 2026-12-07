@@ -30,8 +30,8 @@ const (
 	doorZone    = "id: " + "a1d5c7e2-5b8e-4f1a-9c3d-2e7f6a8b9c01" + "\nfqdn: example.com\n"
 	doorMailer  = appBody + "ports:\n    smtp:\n        number: 25\n"
 	doorStorage = "id: 2a1f3e16-b741-874a-b24b-6e39c8755eee\nobject:\n    size: 1MB\n"
-	doorIntake  = "id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed\npackage:\n    name: wasm\nimplements: smtp-handler\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
-	doorGuard   = "id: 7c3e9a1b-2d4f-4e6a-8b0c-1f2e3d4c5b6a\npackage:\n    name: wasm\nimplements: smtp-authorizer\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	doorIntake  = "id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed\npackage: wasm\nimplements: smtp-handler\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	doorGuard   = "id: 7c3e9a1b-2d4f-4e6a-8b0c-1f2e3d4c5b6a\npackage: wasm\nimplements: smtp-authorizer\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
 )
 
 func mailDocs(smtp string) map[string]string {
@@ -47,7 +47,7 @@ func mailDocs(smtp string) map[string]string {
 
 func TestAMailDoorThatFitsIsClean(t *testing.T) {
 	found := auditDocs(t, nil, mailDocs(`domain: shop.example.com
-authorizer: {name: guard}
+authorizer: guard
 routes:
     - to: orders
       function: {name: intake}
@@ -110,7 +110,7 @@ func TestADomainIsReceivedForOnce(t *testing.T) {
 }
 
 func TestAMailDoorsFunctionsAreBuiltForMail(t *testing.T) {
-	docs := mailDocs("domain: shop.example.com\nauthorizer: {name: intake}\nroutes:\n    - to: a\n      function: {name: guard}\n")
+	docs := mailDocs("domain: shop.example.com\nauthorizer: intake\nroutes:\n    - to: a\n      function: {name: guard}\n")
 	found := auditDocs(t, nil, docs)
 	has(t, found, schema.Broken, `is used as a smtp-authorizer by smtp/shop authorizer, and implements smtp-handler`)
 	has(t, found, schema.Broken, `is used as a smtp-handler by smtp/shop to "a", and implements smtp-authorizer`)
@@ -120,14 +120,14 @@ func sshDocs(ssh string) map[string]string {
 	return map[string]string{
 		"/service/mailer.yaml":  doorMailer,
 		"/storage/mailbox.yaml": doorStorage,
-		"/function/shell.yaml":  "id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed\npackage:\n    name: wasm\nimplements: ssh-handler\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
-		"/function/keys.yaml":   "id: 7c3e9a1b-2d4f-4e6a-8b0c-1f2e3d4c5b6a\npackage:\n    name: wasm\nimplements: ssh-authorizer\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/shell.yaml":  "id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed\npackage: wasm\nimplements: ssh-handler\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/keys.yaml":   "id: 7c3e9a1b-2d4f-4e6a-8b0c-1f2e3d4c5b6a\npackage: wasm\nimplements: ssh-authorizer\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
 		"/ssh/ops.yaml":         "id: 3b8f2c4d-6e1a-4b7c-9d2e-5f6a7b8c9d0e\n" + ssh,
 	}
 }
 
 func TestAnSSHGatewayThatFitsIsClean(t *testing.T) {
-	found := auditDocs(t, nil, sshDocs(`authorizer: {name: keys}
+	found := auditDocs(t, nil, sshDocs(`authorizer: keys
 routes:
     - user: files
       storage: {name: mailbox, path: "home/{user}"}
@@ -154,7 +154,7 @@ func TestAnSSHGatewayIsRefused(t *testing.T) {
 		{"routes:\n    - user: a\n      storage: {name: mailbox}\n    - user: a\n      function: {name: shell}\n", `matches "a" twice, so the second is never reached`},
 		{"routes:\n    - user: a\n      storage: {name: nobody}\n", `sends "a" to storage nobody, which this project does not have`},
 		{"routes:\n    - user: a\n      service: {name: mailer, port: ssh}\n", `reaches port "ssh" on service mailer, which declares smtp`},
-		{"authorizer: {name: shell}\nroutes:\n    - user: a\n      function: {name: keys}\n", `is used as a ssh-authorizer by ssh/ops authorizer, and implements ssh-handler`},
+		{"authorizer: shell\nroutes:\n    - user: a\n      function: {name: keys}\n", `is used as a ssh-authorizer by ssh/ops authorizer, and implements ssh-handler`},
 		{"routes:\n    - user: a\n      function: {name: keys}\n", `is used as a ssh-handler by ssh/ops user "a", and implements ssh-authorizer`},
 	} {
 		t.Run(c.says, func(t *testing.T) {
@@ -188,5 +188,5 @@ func TestADoorRouteHasOneTarget(t *testing.T) {
 	assert.ErrorContains(t, err, "each match, and only one may be set")
 
 	// one authorizer, for the whole door
-	assert.ErrorContains(t, compileError(t, sshDocs("routes:\n    - user: a\n      storage: {name: mailbox}\n      authorizer: {name: keys}\n")), "authorizer")
+	assert.ErrorContains(t, compileError(t, sshDocs("routes:\n    - user: a\n      storage: {name: mailbox}\n      authorizer: keys\n")), "authorizer")
 }

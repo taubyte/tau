@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path"
 	"strconv"
 	"time"
 
@@ -252,14 +253,17 @@ type Routes interface {
 	Route(ctx context.Context, req *Request) (*Routing, error)
 }
 
-// Destination is where a router sent a request: kind, namespace and name; an empty
-// Namespace resolves outward from the asking resource. Running it stays the
-// gateway's.
+// Destination is where a router sent a request: kind, namespace and name. Running it
+// stays the gateway's.
 type Destination struct {
 	Kind      string
 	Namespace string
 	Name      string
 }
+
+// Path is the destination as a reference: read from the router's resource like one
+// an author wrote, so an empty namespace is that resource's own scope.
+func (d Destination) Path() string { return path.Join(d.Namespace, d.Name) }
 
 // Routing is what a router decided; exactly one field is set. None is a decision,
 // unlike a router that could not run.
@@ -304,6 +308,9 @@ type Endpoint struct {
 	Name      string
 	Port      string
 }
+
+// Path is the endpoint as a reference, read as Destination.Path is.
+func (e Endpoint) Path() string { return path.Join(e.Namespace, e.Name) }
 
 // Direction is what a proxy router decided; exactly one field is set. More asks for
 // that many bytes; Refused closes the connection, the reason going to the operator.

@@ -17,8 +17,8 @@ func gatewayWith(t *testing.T, body string) error {
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":  standingPackages["/package/wasm.yaml"],
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
-		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
-		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
+		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
+		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
 		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
@@ -31,7 +31,7 @@ func gatewayWith(t *testing.T, body string) error {
 
 func TestAGatewayRoutesOneWay(t *testing.T) {
 	// a function routes everything: no path, no match, no handler
-	assert.NilError(t, gatewayWith(t, "router:\n    name: edge\n"))
+	assert.NilError(t, gatewayWith(t, "router: edge\n"))
 
 	// or routes, tried in order, each ending at a handler
 	assert.NilError(t, gatewayWith(t, "routes:\n    - path: /api\n      handler:\n          function:\n              name: api\n    - path: /\n      handler:\n          function:\n              name: edge\n"))
@@ -39,14 +39,14 @@ func TestAGatewayRoutesOneWay(t *testing.T) {
 	// BOTH is two answers and no rule saying which wins; NEITHER is a name with nothing
 	// behind it. Routing is one choice, so neither compiles; routes listing none do,
 	// and the audit refuses them.
-	assert.ErrorContains(t, gatewayWith(t, "router:\n    name: edge\nroutes:\n    - path: /\n      handler:\n          function:\n              name: api\n"),
+	assert.ErrorContains(t, gatewayWith(t, "router: edge\nroutes:\n    - path: /\n      handler:\n          function:\n              name: api\n"),
 		"router and routes each match, and only one may be set")
 	assert.ErrorContains(t, gatewayWith(t, "description: nothing\n"), "attribute routing has an empty key")
-	assert.ErrorContains(t, gatewayWith(t, "router: {}\n"), "router/name")
+	assert.ErrorContains(t, gatewayWith(t, "router: {}\n"), "attribute 'router' takes a value, not a block")
 	assert.DeepEqual(t, brokenTitles(auditGateway(t, "routes: []\n")), []string{"serves nothing"})
 
 	// a route ends in a handler, never a router
-	err := gatewayWith(t, "routes:\n    - path: /\n      router:\n          name: edge\n")
+	err := gatewayWith(t, "routes:\n    - path: /\n      router: edge\n")
 	assert.ErrorContains(t, err, "unknown key 'router'")
 	assert.ErrorContains(t, gatewayWith(t, "routes:\n    - path: /\n"), "handler/kind")
 }
@@ -86,10 +86,10 @@ func brokenTitles(fs []schema.Finding) []string {
 }
 
 func TestARouterIsTypedByItsWorld(t *testing.T) {
-	assert.NilError(t, gatewayWith(t, "router:\n    name: edge\n"))
+	assert.NilError(t, gatewayWith(t, "router: edge\n"))
 
 	found := false
-	for _, f := range auditGateway(t, "router:\n    name: api\n") {
+	for _, f := range auditGateway(t, "router: api\n") {
 		if f.Severity == schema.Broken {
 			found = true
 		}
@@ -103,8 +103,8 @@ func auditGateway(t *testing.T, body string) []schema.Finding {
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":  standingPackages["/package/wasm.yaml"],
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
-		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
-		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
+		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
+		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
 		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
@@ -122,10 +122,10 @@ func TestARouterCanLiveInAnotherNamespace(t *testing.T) {
 		"/package/wasm.yaml": standingPackages["/package/wasm.yaml"],
 		"/project.yaml":      "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		// same NAME in two scopes: only the namespace tells them apart
-		"/function/edge.yaml":                "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution:\n    call: nope\n    timeout: 1s\n    memory: 16MB\n",
+		"/function/edge.yaml":                "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution:\n    call: nope\n    timeout: 1s\n    memory: 16MB\n",
 		"/namespace/shop/meta.yaml":          "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n",
-		"/namespace/shop/function/edge.yaml": "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
-		"/gateway/g.yaml":                    "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nrouter:\n    namespace: /shop\n    name: edge\n",
+		"/namespace/shop/function/edge.yaml": "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: /wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
+		"/gateway/g.yaml":                    "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nrouter: /shop/edge\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
@@ -152,14 +152,4 @@ func TestARouterCanLiveInAnotherNamespace(t *testing.T) {
 	for _, f := range schema.Audit(obj.Flat(), nil) {
 		assert.Assert(t, f.Severity != schema.Broken, "%v", f)
 	}
-}
-
-func TestEveryReferenceCanSayWhere(t *testing.T) {
-	var missing []string
-	for _, r := range schema.References() {
-		if r.Namespace == "" {
-			missing = append(missing, r.On+"."+r.Field)
-		}
-	}
-	assert.DeepEqual(t, missing, []string(nil))
 }

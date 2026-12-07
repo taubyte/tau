@@ -30,16 +30,14 @@ const (
 	headerDialer  = "X-Taubyte-Channel-Label"
 )
 
-// What the composer wrote onto a channel grant, spelled as the vocabulary
-// spells the attributes — except the scope, which travels RESOLVED: the
-// outward walk an omitted namespace means happens where the compiled project
-// is open, and what arrives here is the chain it produced.
+// What the composer wrote onto a channel grant, spelled as the vocabulary spells
+// the attributes — except the path to what serves it, which travels RESOLVED from
+// the channel's scope where the compiled project is open, as a path from the root.
 const (
-	settingProtocol   = specs.ChannelKeyProtocol
-	settingServeKind  = specs.ChannelServeKeyKind
-	settingServeName  = specs.ChannelServeKeyName
-	settingServeScope = specs.ChannelServeKeyNamespace
-	settingServePort  = specs.ChannelServeKeyPort
+	settingProtocol  = specs.ChannelKeyProtocol
+	settingServeKind = specs.ChannelServeKeyKind
+	settingServeName = specs.ChannelServeKeyName
+	settingServePort = specs.ChannelServeKeyPort
 )
 
 // channels dials the workload a channel grant names.
@@ -52,8 +50,8 @@ type channels struct{ node *Service }
 // being spent belongs to the workload that is waiting.
 func (c *channels) Dial(ctx context.Context, grant invoke.Grant, body []byte) ([]byte, error) {
 	kind := grant.Settings[settingServeKind]
-	name := grant.Settings[settingServeName]
-	if kind == "" || name == "" {
+	path := grant.Settings[settingServeName]
+	if kind == "" || path == "" {
 		return nil, fmt.Errorf("%w: %s names nothing that serves it", wasmtier.ErrNoAnswer, grant.Label)
 	}
 
@@ -62,10 +60,11 @@ func (c *channels) Dial(ctx context.Context, grant invoke.Grant, body []byte) ([
 		return nil, fmt.Errorf("worker: the handle %q does not name a deployment", grant.Handle)
 	}
 
+	scope, name := specs.RefPath(nil, path)
 	at := engine.Target{
 		Project:     proj,
 		Environment: environment,
-		Scope:       specs.ScopeOf(nil, grant.Settings[settingServeScope]),
+		Scope:       scope,
 		Kind:        kind,
 		Name:        name,
 	}

@@ -31,17 +31,10 @@ func TestAChannelGrantCarriesTheResolvedServer(t *testing.T) {
 	require.Equal(t, []string{"dial"}, serve.Ops)
 
 	require.Equal(t, "function", serve.Settings["serve/kind"])
-	require.Equal(t, "reserve-stock", serve.Settings["serve/name"])
+	require.Equal(t, "/reserve-stock", serve.Settings[settingServeName],
+		"the server's path from the root, stated rather than left for a reader to resolve")
 	require.Equal(t, "reserve", serve.Settings["protocol"],
 		"the author's own word for the conduit, so a server reached on two can tell them apart")
-}
-
-func TestAnOmittedNamespaceResolvesToTheChannelsScope(t *testing.T) {
-	h := newHarness(t)
-	grants := channelGrants(t, resolveIn(t, h, nil, "function", "checkout"))
-
-	require.Equal(t, "/", grants["reserve"].Settings["serve/namespace"],
-		"the project root, stated rather than left empty for a reader to guess")
 }
 
 func TestANamedContainerPortTravelsOnTheGrant(t *testing.T) {
@@ -67,10 +60,10 @@ func TestAChannelToAServiceOnWarpIsDispatchedAndNamesNoPort(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/relay-code.yaml": "id: 45f39ecb-ca0a-80fe-97cd-22a940f45bde\nwarp:\n    language: javascript\n    entry: worker.js\n",
-		"/service/relay.yaml":      "id: eb5aa7e8-b821-8f22-93a9-bcad6da57ddc\npackage:\n    name: relay-code\nexecution:\n    memory: 16MB\nscale:\n    min: 0\n    max: 1\n",
+		"/service/relay.yaml":      "id: eb5aa7e8-b821-8f22-93a9-bcad6da57ddc\npackage: relay-code\nexecution:\n    memory: 16MB\nscale:\n    min: 0\n    max: 1\n",
 		"/channel/pipe.yaml":       "id: 4a1d656f-d662-808e-a697-e2793c8c687b\nprotocol: pipe\nserve:\n    service:\n        name: relay\n",
 		"/channel/ported.yaml":     "id: c9f53bd5-c0e5-8b4c-95c1-86ecf576f2fa\nprotocol: ported\nserve:\n    service:\n        name: relay\n        port: http\n",
-		"/function/caller.yaml": "id: eb518522-e39d-815d-8e49-6190a6beb36d\npackage:\n    name: relay-code\n" +
+		"/function/caller.yaml": "id: eb518522-e39d-815d-8e49-6190a6beb36d\npackage: relay-code\n" +
 			"execution:\n    timeout: 5s\n    memory: 16MB\nchannel:\n    pipe:\n        ops: [dial]\n    ported:\n        ops: [dial]\n",
 	})
 
@@ -92,7 +85,7 @@ func TestAnAuthorizerIsHonouredOnEveryKindThatCanDeclareOne(t *testing.T) {
 
 	// A cache, which was the one kind the check could ever reach.
 	cache := cacheGrants(t, resolveIn(t, h, nil, "function", "checkout"))
-	require.Equal(t, "tier-check", cache["orders"].Settings["authorizer/name"])
+	require.Equal(t, "/shop/tier-check", cache["orders"].Settings[settingAuthorizer])
 
 	// And a database, which it could not.
 	var profiles invoke.Grant
@@ -102,7 +95,6 @@ func TestAnAuthorizerIsHonouredOnEveryKindThatCanDeclareOne(t *testing.T) {
 		}
 	}
 	require.Equal(t, "profiles", profiles.Label, "the fixture's guarded database")
-	require.Equal(t, "tier-check", profiles.Settings["authorizer/name"],
+	require.Equal(t, "/shop/tier-check", profiles.Settings[settingAuthorizer],
 		"a control enforced on one kind and dropped on ten is worse than one that is missing")
-	require.Equal(t, "/shop", profiles.Settings["authorizer/namespace"])
 }

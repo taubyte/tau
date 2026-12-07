@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -101,12 +102,94 @@ func Attributes(attrs ...*Attribute) []*Attribute {
 	return attrs
 }
 
+// Root is the project document and the groups beside it. A scope among them
+// (DefineScope) is given what it holds here: every resource kind the root declares,
+// then itself.
 func Root(attrs []*Attribute, children ...*Node) *Node {
+	var resources []*Node
+	for _, c := range children {
+		if len(c.Children) > 0 && c.Children[0].Meta["resource"] != nil {
+			resources = append(resources, c)
+		}
+	}
+	for _, c := range children {
+		if !IsScope(c) {
+			continue
+		}
+		if iter := c.Children[0]; !slices.Contains(iter.Children, c) {
+			iter.Children = append(append(iter.Children, resources...), c)
+		}
+	}
 	return &Node{
 		Group:      true,
 		Attributes: attrs,
 		Children:   children,
 	}
+}
+
+// DefineScope declares a group whose instances hold resources of their own: every
+// resource kind of the root, and the scope itself, so a scope nests as deep as the data
+// writes it. The node graph is then cyclic: a walk led by the data ends where the data
+// does, and a walk over the schema alone visits each node once.
+func DefineScope(match string, attrs []*Attribute, opts ...NodeOption) *Node {
+	return DefineGroup(match, DefineIterGroup(attrs).With(opts...)).With(GroupAnnotate(scopeKey, true))
+}
+
+const scopeKey = "scope"
+
+// EachNode calls fn with every node under root, root included, each once. A scope
+// holds itself, so a walk over the schema alone goes through here rather than
+// recursing by hand. fn returning false stops the walk.
+func EachNode(root *Node, fn func(*Node) bool) {
+	seen := map[*Node]bool{}
+	var walk func(*Node) bool
+	walk = func(n *Node) bool {
+		if n == nil || seen[n] {
+			return true
+		}
+		seen[n] = true
+		if !fn(n) {
+			return false
+		}
+		for _, c := range n.Children {
+			if !walk(c) {
+				return false
+			}
+		}
+		return true
+	}
+	walk(root)
+}
+
+// EachGroup calls fn with every group reachable from groups and its iterator, each
+// once, outer groups first. A scope holds itself, so a walk over the schema alone goes
+// through here rather than recursing by hand. fn returning false stops the walk.
+func EachGroup(groups []*Node, fn func(group, iter *Node) bool) {
+	seen := map[*Node]bool{}
+	var walk func([]*Node) bool
+	walk = func(groups []*Node) bool {
+		for _, g := range groups {
+			if !g.Group || len(g.Children) == 0 || seen[g] {
+				continue
+			}
+			seen[g] = true
+			iter := g.Children[0]
+			if !fn(g, iter) {
+				return false
+			}
+			if iter.Group && !walk(iter.Children) {
+				return false
+			}
+		}
+		return true
+	}
+	walk(groups)
+}
+
+// IsScope reports whether a group was declared with DefineScope.
+func IsScope(n *Node) bool {
+	is, _ := n.Meta[scopeKey].(bool)
+	return is
 }
 
 func Define(match StringMatch, attrs []*Attribute, children ...*Node) *Node {
@@ -196,13 +279,13 @@ func IsBlock(n *Node) bool {
 // sequence:
 //
 //	DefineList("steps", []*Attribute{
-//	    String("namespace"), String("name", Required()),
+//	    String("name", Required()), String("timeout"),
 //	})
 //
 //	steps:
 //	    - name: redact
-//	    - namespace: /shop
-//	      name: tier_header
+//	    - name: tier-header
+//	      timeout: 5s
 //
 // For a sequence, where order means something. A name-keyed group is the better
 // default: a name is a handle, an index is not.

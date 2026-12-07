@@ -1,7 +1,6 @@
 id: 141d9c62-f790-8633-b5e5-e2ba7dd5fde7
 description: answers in C#, through componentize-dotnet and NativeAOT-LLVM
-package:
-    name: csharp-code
+package: csharp-code
 execution:
     call: handle
     timeout: 15s

@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gopkg.in/yaml.v3"
@@ -84,10 +85,6 @@ type Completer interface {
 	// Field returns what a field may hold. found is false when the field is unknown
 	// (no such attribute path).
 	Field(group string, field []string) (values FieldValues, found bool)
-	// Scopes is where a name written in scope own is looked for, given what the
-	// reference's scope field says (empty when it says nothing): the scopes to try, in
-	// order, each a slash path, "" being the project.
-	Scopes(own, written string) []string
 }
 
 // FieldValues is what a field may hold: fixed candidates, and for a reference what it
@@ -102,9 +99,6 @@ type Reference struct {
 	// Group is the kind named; empty when KindFrom's value says it.
 	Group    string
 	KindFrom []string
-	// Scope is the field saying which scope the target is in; nil when the reference
-	// has none.
-	Scope []string
 }
 
 // Layout maps a resource address to its document. nil means every address is a
@@ -388,24 +382,22 @@ func (s *Session) ValidateField(res, field []string, value any) error {
 	return nil
 }
 
-// checkRef verifies that every name in value names a resource ref can reach from res.
-// A reference whose kind is not chosen yet, or names no kind of this DSL, has nothing
-// to be checked against.
+// checkRef verifies that every path in value names a resource from res, in the one
+// scope the path says (engine.RefPath). A reference whose kind is not chosen yet, or
+// names no kind of this DSL, has nothing to be checked against.
 func (s *Session) checkRef(res []string, ref Reference, value any) error {
 	k, ok := s.refKind(res, ref)
 	if !ok {
 		return nil
 	}
-	reachable := map[string]bool{}
-	for _, n := range s.refNames(res, k, ref) {
-		reachable[n] = true
-	}
-	for _, name := range asStrings(value) {
-		if name == "" {
+	own := s.ownScope(res)
+	for _, written := range asStrings(value) {
+		if written == "" {
 			continue
 		}
-		if !reachable[name] {
-			return fmt.Errorf("no %s named %q in scope", k.Name, name)
+		scope, name := engine.RefPath(own, written)
+		if !slices.Contains(s.namesIn(scope, k.Group), name) {
+			return fmt.Errorf("no %s named %q in scope", k.Name, written)
 		}
 	}
 	return nil
@@ -1155,7 +1147,7 @@ func (s *Session) Complete(res, field []string, partial string) ([]string, error
 	cands := append([]string{}, fv.Values...)
 	if fv.Ref != nil {
 		if k, ok := s.refKind(res, *fv.Ref); ok {
-			cands = append(cands, s.refNames(res, k, *fv.Ref)...)
+			cands = append(cands, s.refPaths(res, k, partial)...)
 		}
 	}
 	return filterPrefix(cands, partial), nil
@@ -1174,28 +1166,38 @@ func (s *Session) refKind(res []string, ref Reference) (Kind, bool) {
 	return k, err == nil
 }
 
-// refNames is every name of kind k that ref, written in res, can reach: the instances in
-// each scope it is looked for in, nearest first, each name once.
-func (s *Session) refNames(res []string, k Kind, ref Reference) []string {
-	seen := map[string]bool{}
+// refPaths is what a reference of kind k written in res may say next, given the path
+// typed so far: each name in the scope its directory names, and each scope below that
+// one with a "/" after it, both spelled with that directory in front.
+func (s *Session) refPaths(res []string, k Kind, partial string) []string {
+	dir := ""
+	if cut := strings.LastIndex(partial, "/"); cut >= 0 {
+		dir = partial[:cut+1]
+	}
+	scope, _ := engine.RefPath(s.ownScope(res), dir+"x")
 	var out []string
-	for _, scope := range s.bind.Completer.Scopes(s.ownScope(res), s.stringAt(res, ref.Scope)) {
-		at, err := s.scopePath(scope)
-		if err != nil {
-			continue
-		}
-		names, err := s.List(append(at, k.Group))
-		if err != nil {
-			continue
-		}
-		for _, n := range names {
-			if !seen[n] {
-				seen[n] = true
-				out = append(out, n)
-			}
+	for _, name := range s.namesIn(scope, k.Group) {
+		out = append(out, dir+name)
+	}
+	if c, ok := s.container(); ok {
+		for _, name := range s.namesIn(scope, c.Group) {
+			out = append(out, dir+name+"/")
 		}
 	}
 	return out
+}
+
+// namesIn is every instance of group in one scope, a slash path with "" the project.
+func (s *Session) namesIn(scope, group string) []string {
+	at, err := s.scopePath(scope)
+	if err != nil {
+		return nil
+	}
+	names, err := s.List(append(at, group))
+	if err != nil {
+		return nil
+	}
+	return names
 }
 
 // stringAt is the string res holds at field, "" when it holds none there.

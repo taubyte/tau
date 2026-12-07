@@ -2,6 +2,7 @@ package interp
 
 import (
 	"maps"
+	"path"
 	"slices"
 	"sort"
 	"strconv"
@@ -37,10 +38,10 @@ type Lowering struct {
 type write struct {
 	value Term
 	// which resource. The KIND is a plain name — a kind is one of the vocabulary's own
-	// and is checked against them at build time — while the name and the scope are terms.
-	// Empty kind means the one the lowering produced.
-	onKind          string
-	onName, onScope Term
+	// and is checked against them at build time — while its path is a term. Empty kind
+	// means the one the lowering produced.
+	onKind string
+	onPath Term
 	// where inside it: nested group keys, entry names, and finally the field. Every
 	// segment is a term.
 	path []Term
@@ -132,7 +133,7 @@ func fieldName[T string | engine.AKey](field T) string { return engine.FieldName
 
 // Writes puts a value into a resource, at the path an author would write it at:
 //
-//	Writes(Text("receive"), On("function", Each("run"), Each("namespace")),
+//	Writes(Text("receive"), On("function", Rooted(Each("run"))),
 //	    At(Text("queue"), Concat(Attr("name"), Text("-"), Each("name")), Text("ops")))
 //
 // What those segments mean is the vocabulary's affair. A list gets the value
@@ -146,16 +147,11 @@ func Writes(value Term, opts ...WriteOption) LoweringOption {
 	return func(l *Lowering) { l.writes = append(l.writes, w) }
 }
 
-// On is the resource written into; omitted means the one the lowering produced.
-// The optional scope says where the name resolves: absolute with a leading
-// slash, otherwise relative to where the lowered resource lives.
-func On(kind string, name Term, scope ...Term) WriteOption {
-	return func(w *write) {
-		w.onKind, w.onName = kind, name
-		if len(scope) > 0 {
-			w.onScope = scope[0]
-		}
-	}
+// On is the resource written into; omitted means the one the lowering produced. Its
+// path is read as every reference is (engine.RefPath), from the scope the lowering
+// produces into; one its author wrote, or the source itself, is reached with Rooted.
+func On(kind string, path Term) WriteOption {
+	return func(w *write) { w.onKind, w.onPath = kind, path }
 }
 
 // At is the path inside that resource, the field last; every segment is a term.
@@ -309,6 +305,10 @@ type nodeIn struct {
 // lowerings produce it. A subtree with no Lowerable node comes back as itself.
 func LoweredRoot(root *engine.Node) *engine.Node {
 	memo, open := map[nodeIn]*engine.Node{}, map[nodeIn]bool{}
+	// A node reached again while it is being rewritten is one that nests
+	// (engine.Nests): the descendant gets the node its ancestor becomes, filled in
+	// once that is known, so a nested level has the rewritten shape too.
+	pending := map[nodeIn]*engine.Node{}
 	var rewrite func(n, container *engine.Node, kind string) *engine.Node
 	rewrite = func(n, container *engine.Node, kind string) *engine.Node {
 		if n == nil {
@@ -319,7 +319,10 @@ func LoweredRoot(root *engine.Node) *engine.Node {
 			return done
 		}
 		if open[key] {
-			return n
+			if pending[key] == nil {
+				pending[key] = &engine.Node{}
+			}
+			return pending[key]
 		}
 		open[key] = true
 		defer delete(open, key)
@@ -339,6 +342,10 @@ func LoweredRoot(root *engine.Node) *engine.Node {
 			}
 		}
 		if untouched {
+			if p := pending[key]; p != nil {
+				*p = *n
+			}
+			memo[key] = n
 			return n
 		}
 
@@ -356,6 +363,11 @@ func LoweredRoot(root *engine.Node) *engine.Node {
 			}
 		}
 		out.Children = children
+		if p := pending[key]; p != nil {
+			*p = out
+			memo[key] = p
+			return p
+		}
 		memo[key] = &out
 		return &out
 	}
@@ -516,7 +528,7 @@ type Written struct {
 // End is one resource, named in a scope.
 type End struct {
 	Kind, Name string
-	// Scope is where the name resolves; "" means where the lowered resource lives.
+	// Scope is the scope it lives in, slash-joined names from the root.
 	Scope string
 }
 
@@ -762,20 +774,20 @@ func LoweringPlan(root *engine.Node, obj map[string]any) []Derived {
 		scope = inner
 	}
 
-	names := map[string]string{}
-	walkResources(root, scope, "", func(_ string, _ *engine.Node, id, name string, _ map[string]any, _ string) {
-		names[id] = name
+	paths := map[string]string{}
+	walkResources(root, scope, "", func(_ string, _ *engine.Node, id, name string, _ map[string]any, at string) {
+		paths[id] = path.Join(at, name)
 	})
 
 	var out []Derived
 	walkResources(root, scope, "", func(kind string, iter *engine.Node, id, name string, res map[string]any, at string) {
 		src := Source{Kind: kind, Name: name, ID: id, Scope: at}
-		out = append(out, from(root, iter, kind, name, id, res, at, src, nil, names)...)
+		out = append(out, from(root, iter, kind, name, id, res, at, src, nil, paths)...)
 	})
 
 	// A lowering may lower again: what a construct becomes can itself be a construct.
 	// Each round reads the fields the round above produced, which is why Set exists.
-	out = append(out, nest(root, out, names)...)
+	out = append(out, nest(root, out, paths)...)
 
 	// A total order: a pair two derived resources can share would leave the rest to
 	// map iteration.
@@ -806,7 +818,7 @@ func LoweringPlan(root *engine.Node, obj map[string]any) []Derived {
 // setFor fills in a lowering's fields and puts any scalar back into its authored
 // form: a compiled Duration is nanoseconds and `size: 2000000000` does not
 // compile. The inverse is the one decompile uses.
-func setFor(root *engine.Node, into string, fields map[string]Term, e env) map[string]any {
+func setFor(root *engine.Node, into string, fields map[string]Term, e env, scope string) map[string]any {
 	out := set(fields, e)
 	if len(out) == 0 {
 		return out
@@ -821,11 +833,12 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env) map[s
 			continue
 		}
 		// A reference read out of the compiled object is the id it resolved to; the
-		// produced document says it as an author would, by name, and compiles it again.
+		// produced document says it as an author would, by its path from the produced
+		// scope, and compiles it again.
 		if _, isRef := a.Meta["ref"].(engine.RefSpec); isRef {
 			if id, ok := out[name].(string); ok {
-				if named, known := e.names[id]; known && named != "" {
-					out[name] = named
+				if at, known := e.paths[id]; known {
+					out[name] = spell(scope, at)
 				}
 			}
 			continue
@@ -889,7 +902,7 @@ func authoredAttributes(iter *engine.Node) []named {
 // from is everything one resource lowers into, inside the source when it
 // declares Lowerable, beside it otherwise. The scope is produced only when
 // something goes into it.
-func from(root, iter *engine.Node, kind, name, id string, res map[string]any, at string, src Source, via []string, names map[string]string) []Derived {
+func from(root, iter *engine.Node, kind, name, id string, res map[string]any, at string, src Source, via []string, paths map[string]string) []Derived {
 	ls := LoweringsOf(iter)
 	if len(ls) == 0 {
 		return nil
@@ -897,17 +910,17 @@ func from(root, iter *engine.Node, kind, name, id string, res map[string]any, at
 
 	into := at
 	if loweredShapeOf(iter) != nil && name != "" {
-		into = within(at, name)
+		into = engine.ScopeOf(at, name)
 	}
 
 	var out []Derived
 	for _, l := range ls {
-		out = append(out, plan(root, l, kind, name, id, res, into, src, via, names)...)
+		out = append(out, plan(root, l, kind, name, id, res, at, into, src, via, paths)...)
 	}
 	return out
 }
 
-func plan(root *engine.Node, l Lowering, kind, name, srcID string, res map[string]any, scope string, src Source, via []string, names map[string]string) []Derived {
+func plan(root *engine.Node, l Lowering, kind, name, srcID string, res map[string]any, home, scope string, src Source, via []string, paths map[string]string) []Derived {
 	// What a thing is CALLED is the schema's word, and a list element uses it too.
 	_, nameField := engine.IdentityOf(root)
 	if !l.when.Empty() {
@@ -920,14 +933,14 @@ func plan(root *engine.Node, l Lowering, kind, name, srcID string, res map[strin
 	if l.perEach == "" {
 		// No scope here: a name reading its own scope would be circular, so it fills
 		// empty and the compile refuses it (see lower()).
-		e := env{res: res, names: names}
+		e := env{res: res, home: home, paths: paths}
 		named, _ := l.name.fill(e)
 		return []Derived{{
 			Kind: l.into, Name: named, Of: of, Scope: scope,
 			// Hung off the lowering's declared name, so renaming the source does not re-key
 			// what it produced.
 			ID:  derivedID(srcID, l.into, l.name.String()),
-			Why: describe(l.why, e), Fields: inherit(root, kind, l.into, res, setFor(root, l.into, l.set, e)),
+			Why: describe(l.why, e), Fields: inherit(root, kind, l.into, res, setFor(root, l.into, l.set, e, scope)),
 			Writes: writes(l.writes, l.into, named, scope, e), Source: src, Via: via, Acts: l.acts,
 		}}
 	}
@@ -952,12 +965,12 @@ func plan(root *engine.Node, l Lowering, kind, name, srcID string, res map[strin
 		if part == "" {
 			part = at.Path // no name of its own: its position is the only handle
 		}
-		e := env{res: res, each: el, next: next, names: names}
+		e := env{res: res, each: el, next: next, home: home, paths: paths}
 		named, _ := l.name.fill(e)
 		out = append(out, Derived{
 			Kind: l.into, Name: named, Of: of, Scope: scope,
 			ID:  derivedID(srcID, l.into, part),
-			Why: describe(l.why, e), Fields: inherit(root, kind, l.into, res, setFor(root, l.into, l.set, e)),
+			Why: describe(l.why, e), Fields: inherit(root, kind, l.into, res, setFor(root, l.into, l.set, e, scope)),
 			Writes: writes(l.writes, l.into, named, scope, e), Source: at, Via: via, Acts: l.acts,
 		})
 	}
@@ -981,7 +994,7 @@ func derivedID(srcID, kind, part string) string {
 // nest lowers again the derived resources that are themselves of a lowering kind, carrying
 // the trail down so the innermost one still names what the author wrote. New refuses a
 // cyclic vocabulary, so this ends.
-func nest(root *engine.Node, parents []Derived, names map[string]string) []Derived {
+func nest(root *engine.Node, parents []Derived, paths map[string]string) []Derived {
 	if len(parents) == 0 {
 		return nil
 	}
@@ -998,30 +1011,21 @@ func nest(root *engine.Node, parents []Derived, names map[string]string) []Deriv
 		}
 		res[nameField] = p.Name
 		via := append(append([]string{}, p.Via...), p.Kind+"/"+p.Name)
-		out = append(out, from(root, iter, p.Kind, p.Name, p.ID, res, p.Scope, p.Source, via, names)...)
+		out = append(out, from(root, iter, p.Kind, p.Name, p.ID, res, p.Scope, p.Source, via, paths)...)
 	}
-	return append(out, nest(root, out, names)...)
+	return append(out, nest(root, out, paths)...)
 }
 
 // iterOfKind finds a kind's iterator anywhere in the schema, including inside the scope
 // container, since a lowering may produce a kind that only nests.
 func iterOfKind(root *engine.Node, kind string) *engine.Node {
 	var found *engine.Node
-	var walk func(groups []*engine.Node)
-	walk = func(groups []*engine.Node) {
-		for _, g := range groups {
-			if len(g.Children) == 0 {
-				continue
-			}
-			if key, _ := g.Match.(string); key == kind && found == nil {
-				found = g.Children[0]
-			}
-			if it := g.Children[0]; it.Group && len(it.Children) > 0 {
-				walk(it.Children)
-			}
+	engine.EachGroup(root.Children, func(g, iter *engine.Node) bool {
+		if key, _ := g.Match.(string); key == kind {
+			found = iter
 		}
-	}
-	walk(root.Children)
+		return found == nil
+	})
 	return found
 }
 
@@ -1072,12 +1076,11 @@ func writes(ws []write, into, produced, scope string, e env) []Written {
 
 		on := End{}
 		if w.onKind != "" {
-			name, ok := w.onName.fill(e)
-			if !ok || name == "" {
+			written, ok := w.onPath.fill(e)
+			if !ok || written == "" {
 				continue
 			}
-			// an unfillable scope is the absent one: wherever it lives
-			at, _ := w.onScope.fill(e)
+			at, name := engine.RefPath(scope, written)
 			on = End{Kind: w.onKind, Name: name, Scope: at}
 		}
 
@@ -1253,8 +1256,7 @@ func unknownInputs(root, iter *engine.Node, l Lowering) []string {
 	}
 	for _, w := range l.writes {
 		check(w.value)
-		check(w.onName)
-		check(w.onScope)
+		check(w.onPath)
 		for _, seg := range w.path {
 			check(seg)
 		}

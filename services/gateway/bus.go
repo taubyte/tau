@@ -71,6 +71,9 @@ type attachable struct {
 	// id is the resolved resource id, which is half of the handle. The label
 	// is not enough: three namespaces can each hold a `chat`.
 	id string
+
+	// scope is where the bus lives, which the paths it writes are read from.
+	scope []string
 }
 
 // attachRouted is a bus reached through a route, which has already matched the path,
@@ -93,7 +96,7 @@ func (s *Service) attachRouted(w http.ResponseWriter, r *http.Request, billed *c
 		return
 	}
 
-	s.attach(w, r, billed, attachable{resource: resource, id: id}, m.stripped(r.URL.Path), projectName, environment)
+	s.attach(w, r, billed, attachable{resource: resource, id: id, scope: at.Scope}, m.stripped(r.URL.Path), projectName, environment)
 }
 
 // upgrading reports whether this request is asking for a websocket. A plain GET
@@ -116,18 +119,15 @@ func instanceOf(path string) (string, bool) {
 // THE ADMISSION SWITCH IS WHAT SAYS THE BLOCK IS THERE, which is the
 // vocabulary's own shape: it is a Captures() attribute, so its presence is the
 // declaration.
-func instanceSettings(resource specs.Resource) map[string]string {
-	instances := specs.ReadInstances(resource)
+func instanceSettings(bus attachable) map[string]string {
+	instances := specs.ReadInstances(bus.resource)
 	if instances.Admission == "" {
 		return nil
 	}
 
 	out := map[string]string{specs.InstancesKeyAdmission: instances.Admission}
-	if name := instances.ValidatorName; name != "" {
-		out[specs.InstancesKeyValidatorName] = name
-	}
-	if namespace := instances.ValidatorNamespace; namespace != "" {
-		out[specs.InstancesKeyValidatorNamespace] = namespace
+	if path := instances.Validator; path != "" {
+		out[specs.InstancesKeyValidator] = specs.PathOf(specs.RefPath(bus.scope, path))
 	}
 	if limit := instances.Limit; limit != nil {
 		out[specs.InstancesKeyLimit] = strconv.FormatInt(*limit, 10)
@@ -156,7 +156,7 @@ func (s *Service) attach(w http.ResponseWriter, r *http.Request, billed *crossin
 	}
 
 	handle := specs.Handle(projectName, environment, bus.id)
-	settings := instanceSettings(bus.resource)
+	settings := instanceSettings(bus)
 
 	switch {
 	case settings == nil && instance != "":

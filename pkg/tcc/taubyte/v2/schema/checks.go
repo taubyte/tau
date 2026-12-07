@@ -312,23 +312,38 @@ func listAt(fields map[string]any, key string) []string {
 	return nil
 }
 
+// refKey is where a reference of kind written in scope own points, as a key: kind, scope
+// and name.
+func refKey(kind, own, path string) string {
+	scope, name := RefPath(own, path)
+	return kind + "\x00" + scope + "\x00" + name
+}
+
 // handoff is one block where a resource hands traffic on, and what it names: the
-// kind its author picked, the name, the namespace and the port.
-type handoff struct{ kind, name, ns, port string }
+// kind its author picked, the path to it and the port.
+type handoff struct{ kind, name, port string }
 
 // handoffs is every block of r that hands traffic on, on the resource and on the
 // entries of its lists (a gateway's routes), in the order written.
 func (r compiled) handoffs() []handoff {
 	var out []handoff
-	for _, prefix := range inboundBlocks() {
-		out = append(out, handoff{r.at(prefix, "kind"), r.at(prefix, "name"), r.at(prefix, "namespace"), r.at(prefix, "port")})
+	for _, ref := range references() {
+		if !ref.Serves || ref.In != "" || ref.On != r.kind {
+			continue
+		}
+		kind := ref.Kind
+		if ref.KindFrom != "" {
+			kind = r.at(ref.KindFrom)
+		}
+		block := strings.TrimSuffix(ref.Field, "/name")
+		out = append(out, handoff{kind, r.at(ref.Field), r.at(block, "port")})
 	}
 	for _, b := range entryInboundBlocks() {
 		if b.on != r.kind {
 			continue
 		}
 		for _, el := range r.elements(b.in) {
-			out = append(out, handoff{entryAt(el, b.prefix, "kind"), entryAt(el, b.prefix, "name"), entryAt(el, b.prefix, "namespace"), entryAt(el, b.prefix, "port")})
+			out = append(out, handoff{entryAt(el, b.prefix, "kind"), entryAt(el, b.prefix, "name"), entryAt(el, b.prefix, "port")})
 		}
 	}
 	return out
@@ -370,7 +385,7 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 		// stale the next time a kind gains an inbound block.
 		for _, h := range res.handoffs() {
 			if h.kind != "" && h.name != "" {
-				fronted[h.kind+"/"+h.name] = true
+				fronted[refKey(h.kind, res.scope, h.name)] = true
 			}
 		}
 		// An entry hands traffic on too: a mail or an ssh route's target.
@@ -383,8 +398,8 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 				if r.KindFrom != "" {
 					kind, _ = fieldValue(el, r.KindFrom).(string)
 				}
-				if name, _ := fieldValue(el, r.Field).(string); name != "" && kind != "" {
-					fronted[kind+"/"+name] = true
+				if path, _ := fieldValue(el, r.Field).(string); path != "" && kind != "" {
+					fronted[refKey(kind, res.scope, path)] = true
 				}
 			}
 		}
@@ -397,7 +412,7 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 		if !ServedByRoute(res.kind) || res.kind == "gateway" || res.kind == "function" || res.kind == "package" {
 			continue
 		}
-		if fronted[res.kind+"/"+res.name] {
+		if fronted[res.kind+"\x00"+res.scope+"\x00"+res.name] {
 			continue
 		}
 		if consumes(res) {
@@ -484,7 +499,7 @@ func checkPortsAreFed(all []compiled) []Finding {
 		}
 		for _, other := range all {
 			for _, h := range other.handoffs() {
-				if h.name == res.name && h.port != "" {
+				if h.port != "" && refKey(h.kind, other.scope, h.name) == res.kind+"\x00"+res.scope+"\x00"+res.name {
 					used[h.port] = true
 				}
 			}
@@ -561,7 +576,7 @@ func packagesByID(byKind map[string][]compiled) map[string]compiled {
 // tierOf is the tier a workload runs on: its package's type's, or the kind's own
 // where it has one tier and names no package. "" when neither says.
 func tierOf(res compiled, pkgs map[string]compiled) string {
-	if p, ok := pkgs[res.at("package", "name")]; ok {
+	if p, ok := pkgs[res.at("package")]; ok {
 		return p.str("type")
 	}
 	if engines := EnginesOf(res.kind); len(engines) == 1 {
@@ -646,7 +661,7 @@ func checkPackages(all []compiled) []Finding {
 func checkWorkloadPackages(all []compiled, pkgs map[string]compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		p, ok := pkgs[res.at("package", "name")]
+		p, ok := pkgs[res.at("package")]
 		if !ok {
 			continue // nothing named, or unresolved: the reference's to refuse
 		}
@@ -904,7 +919,7 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 
 	var out []Finding
 	for _, z := range byKind["zone"] {
-		if z.str("type") == externalZone && (len(listAt(z.fields, "records")) > 0 || z.at("resolver", "name") != "") {
+		if z.str("type") == externalZone && (len(listAt(z.fields, "records")) > 0 || z.at("resolver") != "") {
 			out = append(out, Finding{Broken, z.kind, z.name, z.scope,
 				"is external and carries records or a resolver",
 				"Another provider answers for an external zone, so nothing here is served. Write them at that provider, or make the zone hosted.", z.id})
@@ -1015,7 +1030,7 @@ func checkServedPackages(all []compiled, pkgs map[string]compiled, lowered inter
 	var out []Finding
 	for _, res := range all {
 		if res.kind == "website" {
-			if p, ok := pkgs[res.at("package", "name")]; ok && p.str("type") != assetsPackage {
+			if p, ok := pkgs[res.at("package")]; ok && p.str("type") != assetsPackage {
 				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 					fmt.Sprintf("serves package %s, which is of type %s", p.name, p.str("type")),
 					"A website is the files of an assets package. Name one, or route to the workload that runs this package.", res.id})
@@ -1058,9 +1073,9 @@ func checkHostWorlds(all []compiled) []Finding {
 		world[res.scope+"\x00"+res.name] = hostWorld{w, res.id}
 	}
 
-	// A use names a function and expects one world of it.
-	// own is where the use was written; ns is what it said about where to look.
-	type use struct{ name, own, ns, wants, where string }
+	// A use names a function and expects one world of it: path is what was written,
+	// own where.
+	type use struct{ path, own, wants, where string }
 	var uses []use
 	for _, res := range all {
 		// AN AUTHORIZER'S WORLD DEPENDS ON WHAT IS ASKING. A kind with Ops()
@@ -1078,20 +1093,20 @@ func checkHostWorlds(all []compiled) []Finding {
 			for _, el := range res.elements(d.list) {
 				where := fmt.Sprintf("%s/%s %s %q", res.kind, res.name, d.match, field(el, d.match))
 				if entryAt(el, "target", "kind") == "function" {
-					uses = append(uses, use{entryAt(el, "target", "name"), res.scope, entryAt(el, "target", "namespace"), res.kind + "-handler", where})
+					uses = append(uses, use{entryAt(el, "target", "name"), res.scope, res.kind + "-handler", where})
 				}
 			}
 		}
-		if n := res.at("authorizer", "name"); n != "" {
-			uses = append(uses, use{n, res.scope, res.at("authorizer", "namespace"), authorizerWorld, res.kind + "/" + res.name + " authorizer"})
+		if n := res.at("authorizer"); n != "" {
+			uses = append(uses, use{n, res.scope, authorizerWorld, res.kind + "/" + res.name + " authorizer"})
 		}
-		if n := res.at("transformer", "name"); n != "" && res.kind == "gateway" {
-			uses = append(uses, use{n, res.scope, res.at("transformer", "namespace"), "gateway-transformer", res.kind + "/" + res.name + " transformer"})
+		if n := res.at("transformer"); n != "" && res.kind == "gateway" {
+			uses = append(uses, use{n, res.scope, "gateway-transformer", res.kind + "/" + res.name + " transformer"})
 		}
 		// A ROUTER ANSWERS WITH A DESTINATION, not a response, so it is built against
 		// its own world — and a gateway's is not a proxy's: one is handed a parsed
 		// request, the other bytes on a connection.
-		if n := res.at("router", "name"); n != "" {
+		if n := res.at("router"); n != "" {
 			w := ""
 			switch res.kind {
 			case "gateway":
@@ -1100,29 +1115,30 @@ func checkHostWorlds(all []compiled) []Finding {
 				w = "proxy-router"
 			}
 			if w != "" {
-				uses = append(uses, use{n, res.scope, res.at("router", "namespace"), w, res.kind + "/" + res.name + " router"})
+				uses = append(uses, use{n, res.scope, w, res.kind + "/" + res.name + " router"})
 			}
 		}
 		for i, route := range res.routes() {
 			where := fmt.Sprintf("%s/%s route #%d", res.kind, res.name, i+1)
 			if entryAt(route, "handler", "kind") == "function" {
-				uses = append(uses, use{entryAt(route, "handler", "name"), res.scope, entryAt(route, "handler", "namespace"), "handler", where})
+				uses = append(uses, use{entryAt(route, "handler", "name"), res.scope, "handler", where})
 			}
 		}
-		// An admission validator: instances/validator/name is its only use site, and its
-		// world is the same whatever holds the instances.
-		if n := res.at("instances", "validator", "name"); n != "" {
-			uses = append(uses, use{n, res.scope, res.at("instances", "validator", "namespace"), "instance-validator", res.kind + "/" + res.name + " instances validator"})
+		// An admission validator: instances/validator is its only use site, and its world
+		// is the same whatever holds the instances.
+		if n := res.at("instances", "validator"); n != "" {
+			uses = append(uses, use{n, res.scope, "instance-validator", res.kind + "/" + res.name + " instances validator"})
 		}
 	}
 
 	var out []Finding
 	for _, u := range uses {
-		found, known := lookupWorld(world, u.name, u.own, u.ns)
+		scope, name := RefPath(u.own, u.path)
+		found, known := world[scope+"\x00"+name]
 		if !known {
 			// A name resolving to nothing compiles clean as an empty field, so it is
 			// reported here: the transformer, router or authorizer would never run.
-			out = append(out, Finding{Broken, "function", u.name, u.ns,
+			out = append(out, Finding{Broken, "function", name, scope,
 				fmt.Sprintf("is named as a %s by %s, and does not exist", u.wants, u.where),
 				"The name is the key of the entry, and a key is not a reference the compiler resolves — so this one names nothing and the step never runs.", ""})
 			continue
@@ -1130,37 +1146,23 @@ func checkHostWorlds(all []compiled) []Finding {
 		if found.w == u.wants {
 			continue
 		}
-		out = append(out, Finding{Broken, "function", u.name, u.ns,
+		out = append(out, Finding{Broken, "function", name, scope,
 			fmt.Sprintf("is used as a %s by %s, and implements %s", u.wants, u.where, found.w),
 			"Those are different host interfaces. The function will be handed a world it was not built to read, which compiles clean and fails on live traffic.", found.id})
 	}
 	return out
 }
 
-// servedPackage is the package a route's handler names, resolved by name the way a route
-// is: in the namespace it says, else outward from the gateway's own scope.
+// servedPackage is the package a route's handler names, resolved the way every
+// reference is, from the gateway's scope.
 func servedPackage(named map[string]compiled, gateway compiled, route map[string]any) (compiled, bool) {
-	name := entryAt(route, "handler", "name")
-	for _, scope := range scopeChain(gateway.scope, entryAt(route, "handler", "namespace")) {
-		if p, ok := named[scope+"\x00"+name]; ok {
-			return p, true
-		}
-	}
-	return compiled{}, false
+	scope, name := RefPath(gateway.scope, entryAt(route, "handler", "name"))
+	p, ok := named[scope+"\x00"+name]
+	return p, ok
 }
 
 // hostWorld is a function's declared world and its own compiled id.
 type hostWorld struct{ w, id string }
-
-// lookupWorld resolves a named function the way every name is resolved.
-func lookupWorld(world map[string]hostWorld, name, own, ns string) (hostWorld, bool) {
-	for _, scope := range scopeChain(own, ns) {
-		if w, ok := world[scope+"\x00"+name]; ok {
-			return w, true
-		}
-	}
-	return hostWorld{}, false
-}
 
 // checkWorkflows: what only a workflow can get wrong. A step naming a function that
 // does not exist is NOT here — that one is a link in the lowering, and checkLoweredLinks
@@ -1237,8 +1239,7 @@ func checkWorkflows(all []compiled) []Finding {
 }
 
 // startedBy reports whether anything declares a start on this workflow, resolved the
-// way every access entry is: the entry's namespace, or the accessor's own scope and
-// then its parents.
+// way every access entry is: in the namespace it names, from the accessor's own.
 func startedBy(all []compiled, target compiled) bool {
 	for _, res := range all {
 		for label, e := range res.block(target.kind) {
@@ -1246,13 +1247,8 @@ func startedBy(all []compiled, target compiled) bool {
 			if !ok {
 				continue
 			}
-			if entryName(label, entry) != target.name {
-				continue
-			}
-			for _, scope := range scopeChain(res.scope, field(entry, "namespace")) {
-				if scope == target.scope {
-					return true
-				}
+			if scope, name := RefPath(res.scope, entryName(label, entry)); scope == target.scope && name == target.name {
+				return true
 			}
 		}
 	}
@@ -1480,8 +1476,6 @@ func checkLoweringCollisions(root map[string]any, produced interp.Lowered, all [
 // no consumer, so the finding names the workflow and step, with the lowering
 // trail.
 func checkLoweredLinks(root map[string]any, all []compiled) []Finding {
-	// Keyed SCOPE-first, because lookupName walks up the scope and appends the rest of
-	// the identity: the parts have to be in that order or every lookup misses.
 	exists := map[string]bool{}
 	for _, res := range all {
 		exists[res.scope+"\x00"+res.kind+"\x00"+res.name] = true
@@ -1501,11 +1495,7 @@ func checkLoweredLinks(root map[string]any, all []compiled) []Finding {
 			if w.On.Kind == "" || derived[w.On.Kind+"\x00"+w.On.Name] {
 				continue // the derived resource, or another part of the same lowering
 			}
-			scope := w.On.Scope
-			if scope == "" {
-				scope = d.Scope
-			}
-			if lookupName(exists, w.On.Kind+"\x00"+w.On.Name, scope) {
+			if exists[w.On.Scope+"\x00"+w.On.Kind+"\x00"+w.On.Name] {
 				continue
 			}
 			out = append(out, Finding{Broken, d.Source.Kind, d.Source.Name, d.Source.Scope,
@@ -1521,17 +1511,14 @@ func checkLoweredLinks(root map[string]any, all []compiled) []Finding {
 			if len(w.Path) != 3 || w.Path[2] != accessOps {
 				continue
 			}
-			kind, name := w.Path[0], w.Path[1]
-			if derived[kind+"\x00"+name] || !isResourceKind(kind) {
+			kind, label := w.Path[0], w.Path[1]
+			path := entryPathOf(d.Writes, kind, label)
+			if (path == label && derived[kind+"\x00"+label]) || !isResourceKind(kind) {
 				continue
 			}
-			// the entry says where to look, and a bare name resolves outward from the
-			// scope the accessor is in
-			scope := d.Scope
-			if ns := entryScopeOf(d.Writes, kind, name); ns != "" {
-				scope = ns
-			}
-			if lookupName(exists, kind+"\x00"+name, scope) {
+			// the entry says where to look, from the scope the accessor is in
+			scope, name := RefPath(accessorScope(d, w), path)
+			if exists[scope+"\x00"+kind+"\x00"+name] {
 				continue
 			}
 			out = append(out, Finding{Broken, d.Source.Kind, d.Source.Name, d.Source.Scope,
@@ -1543,36 +1530,24 @@ func checkLoweredLinks(root map[string]any, all []compiled) []Finding {
 	return out
 }
 
-// entryScopeOf is the namespace a lowering wrote on the same access entry, when it wrote
-// one: the pair of writes that make an entry are `<kind>/<label>/ops` and
-// `<kind>/<label>/namespace`, and only the second says where the name resolves.
-func entryScopeOf(writes []interp.Written, kind, name string) string {
+// entryPathOf is the path a lowering wrote on an access entry, else its label: the
+// writes that make an entry are `<kind>/<label>/ops` and, for a target written
+// somewhere else, `<kind>/<label>/name`.
+func entryPathOf(writes []interp.Written, kind, label string) string {
 	for _, w := range writes {
-		if len(w.Path) == 3 && w.Path[0] == kind && w.Path[1] == name && w.Path[2] == accessScope {
+		if len(w.Path) == 3 && w.Path[0] == kind && w.Path[1] == label && w.Path[2] == accessName {
 			return w.Value
 		}
 	}
-	return ""
+	return label
 }
 
-// lookupName is lookupWorld's question without the world: does this key exist in this
-// scope, or in one of its parents. The key carries whatever identity the caller needs
-// beyond the scope — a bare name, or a kind and a name.
-func lookupName(known map[string]bool, name, scope string) bool {
-	scope = strings.TrimPrefix(scope, "/")
-	for {
-		if known[scope+"\x00"+name] {
-			return true
-		}
-		if scope == "" {
-			return false
-		}
-		if cut := strings.LastIndex(scope, "/"); cut >= 0 {
-			scope = scope[:cut]
-		} else {
-			scope = ""
-		}
+// accessorScope is where the resource a write goes into lives.
+func accessorScope(d interp.Derived, w interp.Written) string {
+	if w.On.Kind == "" {
+		return d.Scope
 	}
+	return w.On.Scope
 }
 
 // checkAccessDuplicates: two labels in one access group resolving to the same
@@ -1583,15 +1558,6 @@ func checkAccessDuplicates(all []compiled) []Finding {
 	for _, res := range all {
 		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
 	}
-	find := func(kind, name, own, ns string) (compiled, bool) {
-		for _, scope := range scopeChain(own, ns) {
-			if r, ok := byName[kind+"\x00"+scope+"\x00"+name]; ok {
-				return r, true
-			}
-		}
-		return compiled{}, false
-	}
-
 	var out []Finding
 	for _, res := range all {
 		for _, kind := range Kinds() {
@@ -1601,8 +1567,7 @@ func checkAccessDuplicates(all []compiled) []Finding {
 				if !ok {
 					continue
 				}
-				name := entryName(label, entry)
-				to, found := find(kind, name, res.scope, field(entry, accessScope))
+				to, found := byName[refKey(kind, res.scope, entryName(label, entry))]
 				if !found {
 					continue // unresolvable is checkReachable's business, not this one's
 				}
@@ -1640,15 +1605,7 @@ func checkDatabaseOps(all []compiled) []Finding {
 			if !ok {
 				continue
 			}
-			name := entryName(label, entry)
-			var target compiled
-			found := false
-			for _, scope := range scopeChain(res.scope, field(entry, accessScope)) {
-				if r, ok := byName["database\x00"+scope+"\x00"+name]; ok {
-					target, found = r, true
-					break
-				}
-			}
+			target, found := byName[refKey("database", res.scope, entryName(label, entry))]
 			if !found {
 				continue
 			}
@@ -1664,7 +1621,7 @@ func checkDatabaseOps(all []compiled) []Finding {
 				}
 				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 					fmt.Sprintf("asks to %s database/%s, which is a %s database and has %s",
-						op, name, t.name, strings.Join(t.ops.Names(), ", ")),
+						op, target.name, t.name, strings.Join(t.ops.Names(), ", ")),
 					fmt.Sprintf("A database's verbs are its TYPE's: %s. Either the op is wrong, or this is the wrong database to be naming.", strings.Join(t.ops.Names(), ", ")),
 					res.id})
 			}
@@ -1717,16 +1674,13 @@ func checkPortNames(all []compiled) []Finding {
 			byID[res.id] = res
 		}
 	}
-	lookup := func(own, ns, name string) (compiled, bool) {
-		if svc, ok := byID[name]; ok {
+	lookup := func(own, path string) (compiled, bool) {
+		if svc, ok := byID[path]; ok {
 			return svc, true
 		}
-		for _, scope := range scopeChain(own, ns) {
-			if svc, ok := byScope[scope+"\x00"+name]; ok {
-				return svc, true
-			}
-		}
-		return compiled{}, false
+		scope, name := RefPath(own, path)
+		svc, ok := byScope[scope+"\x00"+name]
+		return svc, ok
 	}
 
 	var out []Finding
@@ -1768,11 +1722,11 @@ func checkPortNames(all []compiled) []Finding {
 			}
 		}
 
-		reach := func(name, ns, port string) {
-			if name == "" || port == "" {
+		reach := func(path, port string) {
+			if path == "" || port == "" {
 				return
 			}
-			if svc, ok := lookup(res.scope, ns, name); ok {
+			if svc, ok := lookup(res.scope, path); ok {
 				if _, declared := svc.block("ports")[port]; !declared {
 					refuse(res, port, fmt.Sprintf("reaches port %q on service %s", port, svc.name), svc)
 				}
@@ -1780,11 +1734,11 @@ func checkPortNames(all []compiled) []Finding {
 		}
 		for _, h := range res.handoffs() {
 			if h.kind == "service" {
-				reach(h.name, h.ns, h.port)
+				reach(h.name, h.port)
 			}
 		}
 		if res.at("inference", "kind") == "local" {
-			reach(res.at("inference", "local", "name"), res.at("inference", "local", "namespace"), res.at("inference", "local", "port"))
+			reach(res.at("inference", "local", "name"), res.at("inference", "local", "port"))
 		}
 	}
 	return out
@@ -1819,13 +1773,9 @@ func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
 	for _, res := range all {
 		known[res.kind+"\x00"+res.scope+"\x00"+res.name] = true
 	}
-	exists := func(kind, name, own, ns string) bool {
-		for _, scope := range scopeChain(own, ns) {
-			if known[kind+"\x00"+scope+"\x00"+name] {
-				return true
-			}
-		}
-		return false
+	exists := func(kind, own, path string) bool {
+		scope, name := RefPath(own, path)
+		return known[kind+"\x00"+scope+"\x00"+name]
 	}
 
 	var out []Finding
@@ -1880,8 +1830,8 @@ func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
 				seen[match] = true
 				wild = wild || match == d.wildcard
 
-				target, name, ns := entryAt(el, "target", "kind"), entryAt(el, "target", "name"), entryAt(el, "target", "namespace")
-				if !exists(target, name, res.scope, ns) {
+				target, name := entryAt(el, "target", "kind"), entryAt(el, "target", "name")
+				if !exists(target, res.scope, name) {
 					refuse(res, fmt.Sprintf("sends %q to %s %s, which this project does not have", match, target, name),
 						"Name a resource of the project, in the namespace it lives in.")
 				}
@@ -1927,7 +1877,7 @@ func checkDelegatedFills(obj map[string]any, all []compiled) []Finding {
 func checkBusIsGuarded(all []compiled, byKind map[string][]compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		if res.at("authorizer", "name") != "" {
+		if res.at("authorizer") != "" {
 			continue
 		}
 		for i, route := range res.routes() {
@@ -1956,7 +1906,7 @@ func checkExternal(all []compiled, r Resolver) []Finding {
 		if image := res.at("source", "image"); image != "" {
 			// The pull secret is a reference, `{secret: <id>}`; read as a string it would
 			// ask whether the image pulls anonymously.
-			if err := r.ImagePullable(image, res.at("source", "image_pull_secret", "name")); err != nil {
+			if err := r.ImagePullable(image, res.at("source", "image_pull_secret")); err != nil {
 				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 					fmt.Sprintf("image %q cannot be pulled", image),
 					err.Error(), res.id})
@@ -2085,7 +2035,7 @@ func checkReplications(root map[string]any, all []compiled) []Finding {
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope, title, detail, res.id})
 		}
 		name := res.at("of", "name")
-		target, ok := find(kind, name, res.scope, res.at("of", "namespace"))
+		target, ok := find(kind, name, res.scope)
 		if !ok {
 			broken(fmt.Sprintf("replicates %s/%s, which does not exist", kind, name),
 				"What a replication copies is named like any reference: by name, in its namespace.")

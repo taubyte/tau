@@ -2,7 +2,6 @@ id: 021e49d0-2b3c-8499-af0e-696701cc77ab
 description: the topic lives in somebody else's kafka - ordering and replay survive, which is the whole reason not to bridge it
 kafka:
     host: broker.example.com:9092
-    credentials:
-        name: stripe
+    credentials: stripe
     tls: verify-full
     sasl: scram-sha-256

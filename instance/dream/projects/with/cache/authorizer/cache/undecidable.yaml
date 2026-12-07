@@ -3,5 +3,4 @@ description: the arm the guard will not decide - a different sentence from a ref
 size: 1MB
 ttl: 1h
 consensus: crdt
-authorizer:
-    name: keeper
+authorizer: keeper

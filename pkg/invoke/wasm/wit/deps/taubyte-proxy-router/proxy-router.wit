@@ -67,8 +67,9 @@ world proxy-router {
     // Where a connection should go: the vocabulary's own kind, the namespace
     // holding it, its name, and which of its named ports to stream to.
     //
-    // AN EMPTY NAMESPACE MEANS THE PROXY'S OWN SCOPE, then its parents, which
-    // is what an omitted `namespace:` means everywhere else in this vocabulary.
+    // THE NAMESPACE AND NAME ARE READ AS ONE PATH, the way a reference an author
+    // writes is: empty is the proxy's own scope, a leading "/" the project root,
+    // anything else below the proxy's own scope. Nothing walks outward.
     // An empty port means the workload's only one.
     record destination {
         kind: string,

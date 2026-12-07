@@ -123,10 +123,7 @@ func (a *asked) Ops(_ context.Context, spec invoke.Spec, grant invoke.Grant, op 
 func guarded(label, handle string, ops ...string) []invoke.Grant {
 	return []invoke.Grant{{
 		Kind: "cache", Label: label, Handle: handle, Ops: ops,
-		Settings: map[string]string{
-			"authorizer/name":      "keeper",
-			"authorizer/namespace": "/shop",
-		},
+		Settings: map[string]string{"authorizer": "/shop/keeper"},
 	}}
 }
 

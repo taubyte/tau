@@ -1,7 +1,6 @@
 id: ea29d52d-b61a-48c4-8473-da62383bf44f
 description: answers the method and the body it was sent, from an ES module the build bundles; no `call`, so the module's default export is the handler
-package:
-    name: answer-code
+package: answer-code
 execution:
     timeout: 15s
     memory: 64MB

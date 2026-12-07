@@ -4,6 +4,5 @@ sql:
     mysql:
         host: 127.0.0.1:3306
         database: orders
-        credentials:
-            name: dbcreds
+        credentials: dbcreds
         tls: disable

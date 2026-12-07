@@ -64,7 +64,7 @@ type Service struct {
 	Limits      ServiceLimits
 	Liveness    ServiceLiveness
 	Name        string
-	Package     PackageBlock
+	Package     string
 	Ports       map[string]ServicePortsEntry
 	Readiness   ServiceReadiness
 	Scale       ServiceScale
@@ -101,7 +101,7 @@ func fromService(m *pb.Service) Service {
 	out.Limits = fromServiceLimits(m.GetLimits())
 	out.Liveness = fromServiceLiveness(m.GetLiveness())
 	out.Name = m.GetName()
-	out.Package = fromPackageBlock(m.GetPackage())
+	out.Package = m.GetPackage()
 	if es := m.GetPorts(); len(es) > 0 {
 		out.Ports = make(map[string]ServicePortsEntry, len(es))
 		for k, e := range es {
@@ -203,12 +203,11 @@ func ReadServiceLimits(r Resource) ServiceLimits {
 
 // ServiceLiveness is the "liveness" block of Service, read from a compiled object.
 type ServiceLiveness struct {
-	Failures          *int64 // defaulted
-	FunctionName      string
-	FunctionNamespace string
-	HttpPath          string
-	HttpPort          string
-	Kind              string // which of http, function was written
+	Failures *int64 // defaulted
+	Function string
+	HttpPath string
+	HttpPort string
+	Kind     string // which of http, function was written
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -217,14 +216,13 @@ type ServiceLiveness struct {
 
 // ServiceLiveness's keys, and the values its fields may hold.
 const (
-	ServiceLivenessKeyFailures          = "liveness/failures"
-	ServiceLivenessKeyFunctionName      = "liveness/function/name"
-	ServiceLivenessKeyFunctionNamespace = "liveness/function/namespace"
-	ServiceLivenessKeyHttpPath          = "liveness/http/path"
-	ServiceLivenessKeyHttpPort          = "liveness/http/port"
-	ServiceLivenessKeyKind              = "liveness/kind"
-	ServiceLivenessKindHttp             = "http"
-	ServiceLivenessKindFunction         = "function"
+	ServiceLivenessKeyFailures  = "liveness/failures"
+	ServiceLivenessKeyFunction  = "liveness/function"
+	ServiceLivenessKeyHttpPath  = "liveness/http/path"
+	ServiceLivenessKeyHttpPort  = "liveness/http/port"
+	ServiceLivenessKeyKind      = "liveness/kind"
+	ServiceLivenessKindHttp     = "http"
+	ServiceLivenessKindFunction = "function"
 )
 
 func fromServiceLiveness(m *pb.ServiceLiveness) ServiceLiveness {
@@ -236,13 +234,11 @@ func fromServiceLiveness(m *pb.ServiceLiveness) ServiceLiveness {
 		v := *m.Failures
 		out.Failures = &v
 	}
-	out.FunctionName = m.GetFunctionName()
-	out.FunctionNamespace = m.GetFunctionNamespace()
+	out.Function = m.GetFunction()
 	out.HttpPath = m.GetHttpPath()
 	out.HttpPort = m.GetHttpPort()
 	out.Kind = m.GetKind()
-	out.Declared = m.GetFunctionName() != "" ||
-		m.GetFunctionNamespace() != "" ||
+	out.Declared = m.GetFunction() != "" ||
 		m.GetHttpPath() != "" ||
 		m.GetHttpPort() != "" ||
 		m.GetKind() != ""
@@ -256,51 +252,6 @@ func ReadServiceLiveness(r Resource) ServiceLiveness {
 		return fromServiceLiveness(m.GetLiveness())
 	}
 	return ServiceLiveness{}
-}
-
-// PackageBlock is the "package" block of Function, Sandbox, Service, Website, Worker, read from a compiled object.
-type PackageBlock struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// PackageBlock's keys, and the values its fields may hold.
-const (
-	PackageBlockKeyName      = "package/name"
-	PackageBlockKeyNamespace = "package/namespace"
-)
-
-func fromPackageBlock(m *pb.PackageBlock) PackageBlock {
-	var out PackageBlock
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadPackageBlock decodes one from a resource.
-func ReadPackageBlock(r Resource) PackageBlock {
-	switch m := r.msg.(type) {
-	case *pb.Service:
-		return fromPackageBlock(m.GetPackage())
-	case *pb.Function:
-		return fromPackageBlock(m.GetPackage())
-	case *pb.Worker:
-		return fromPackageBlock(m.GetPackage())
-	case *pb.Sandbox:
-		return fromPackageBlock(m.GetPackage())
-	case *pb.Website:
-		return fromPackageBlock(m.GetPackage())
-	}
-	return PackageBlock{}
 }
 
 // ServicePortsEntry is one entry of "ports" in Service, keyed by name.
@@ -330,11 +281,10 @@ func ReadServicePortsEntry(r Resource) ServicePortsEntry {
 
 // ServiceReadiness is the "readiness" block of Service, read from a compiled object.
 type ServiceReadiness struct {
-	FunctionName      string
-	FunctionNamespace string
-	HttpPath          string
-	HttpPort          string
-	Kind              string // which of http, function was written
+	Function string
+	HttpPath string
+	HttpPort string
+	Kind     string // which of http, function was written
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -343,13 +293,12 @@ type ServiceReadiness struct {
 
 // ServiceReadiness's keys, and the values its fields may hold.
 const (
-	ServiceReadinessKeyFunctionName      = "readiness/function/name"
-	ServiceReadinessKeyFunctionNamespace = "readiness/function/namespace"
-	ServiceReadinessKeyHttpPath          = "readiness/http/path"
-	ServiceReadinessKeyHttpPort          = "readiness/http/port"
-	ServiceReadinessKeyKind              = "readiness/kind"
-	ServiceReadinessKindHttp             = "http"
-	ServiceReadinessKindFunction         = "function"
+	ServiceReadinessKeyFunction  = "readiness/function"
+	ServiceReadinessKeyHttpPath  = "readiness/http/path"
+	ServiceReadinessKeyHttpPort  = "readiness/http/port"
+	ServiceReadinessKeyKind      = "readiness/kind"
+	ServiceReadinessKindHttp     = "http"
+	ServiceReadinessKindFunction = "function"
 )
 
 func fromServiceReadiness(m *pb.ServiceReadiness) ServiceReadiness {
@@ -357,13 +306,11 @@ func fromServiceReadiness(m *pb.ServiceReadiness) ServiceReadiness {
 	if m == nil {
 		return out
 	}
-	out.FunctionName = m.GetFunctionName()
-	out.FunctionNamespace = m.GetFunctionNamespace()
+	out.Function = m.GetFunction()
 	out.HttpPath = m.GetHttpPath()
 	out.HttpPort = m.GetHttpPort()
 	out.Kind = m.GetKind()
-	out.Declared = m.GetFunctionName() != "" ||
-		m.GetFunctionNamespace() != "" ||
+	out.Declared = m.GetFunction() != "" ||
 		m.GetHttpPath() != "" ||
 		m.GetHttpPort() != "" ||
 		m.GetKind() != ""
@@ -450,14 +397,14 @@ func ReadVariablesEntry(r Resource) VariablesEntry {
 
 // Function is that kind, read from a compiled object.
 type Function struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Egress      []string
 	Execution   FunctionExecution
 	Id          string
 	Implements  string // defaulted
 	Name        string
-	Package     PackageBlock
+	Package     string
 	Tags        []string
 	Variables   map[string]VariablesEntry
 }
@@ -494,14 +441,14 @@ func fromFunction(m *pb.Function) Function {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Egress = slices.Clone(m.GetEgress())
 	out.Execution = fromFunctionExecution(m.GetExecution())
 	out.Id = m.GetId()
 	out.Implements = m.GetImplements()
 	out.Name = m.GetName()
-	out.Package = fromPackageBlock(m.GetPackage())
+	out.Package = m.GetPackage()
 	out.Tags = slices.Clone(m.GetTags())
 	if es := m.GetVariables(); len(es) > 0 {
 		out.Variables = make(map[string]VariablesEntry, len(es))
@@ -516,81 +463,6 @@ func fromFunction(m *pb.Function) Function {
 func ReadFunction(r Resource) Function {
 	m, _ := r.msg.(*pb.Function)
 	return fromFunction(m)
-}
-
-// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
-type Authorizer struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// Authorizer's keys, and the values its fields may hold.
-const (
-	AuthorizerKeyName      = "authorizer/name"
-	AuthorizerKeyNamespace = "authorizer/namespace"
-)
-
-func fromAuthorizer(m *pb.Authorizer) Authorizer {
-	var out Authorizer
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadAuthorizer decodes one from a resource.
-func ReadAuthorizer(r Resource) Authorizer {
-	switch m := r.msg.(type) {
-	case *pb.Function:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Worker:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Sandbox:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Cache:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Database:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Storage:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Volume:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Secret:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Sync:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Gateway:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Proxy:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Smtp:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Ssh:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Stream:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Bus:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Mcp:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Channel:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Model:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Agent:
-		return fromAuthorizer(m.GetAuthorizer())
-	case *pb.Workflow:
-		return fromAuthorizer(m.GetAuthorizer())
-	}
-	return Authorizer{}
 }
 
 // FunctionExecution is the "execution" block of Function, read from a compiled object.
@@ -640,14 +512,14 @@ func ReadFunctionExecution(r Resource) FunctionExecution {
 
 // Worker is that kind, read from a compiled object.
 type Worker struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Egress      []string
 	Execution   WorkerExecution
 	Id          string
 	Implements  string // defaulted
 	Name        string
-	Package     PackageBlock
+	Package     string
 	Tags        []string
 	Variables   map[string]VariablesEntry
 }
@@ -684,14 +556,14 @@ func fromWorker(m *pb.Worker) Worker {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Egress = slices.Clone(m.GetEgress())
 	out.Execution = fromWorkerExecution(m.GetExecution())
 	out.Id = m.GetId()
 	out.Implements = m.GetImplements()
 	out.Name = m.GetName()
-	out.Package = fromPackageBlock(m.GetPackage())
+	out.Package = m.GetPackage()
 	out.Tags = slices.Clone(m.GetTags())
 	if es := m.GetVariables(); len(es) > 0 {
 		out.Variables = make(map[string]VariablesEntry, len(es))
@@ -755,14 +627,14 @@ func ReadWorkerExecution(r Resource) WorkerExecution {
 
 // Sandbox is that kind, read from a compiled object.
 type Sandbox struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Egress      []string
 	Execution   SandboxExecution
 	Id          string
 	Lifetime    SandboxLifetime
 	Name        string
-	Package     PackageBlock
+	Package     string
 	Tags        []string
 	Variables   map[string]VariablesEntry
 }
@@ -786,14 +658,14 @@ func fromSandbox(m *pb.Sandbox) Sandbox {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Egress = slices.Clone(m.GetEgress())
 	out.Execution = fromSandboxExecution(m.GetExecution())
 	out.Id = m.GetId()
 	out.Lifetime = fromSandboxLifetime(m.GetLifetime())
 	out.Name = m.GetName()
-	out.Package = fromPackageBlock(m.GetPackage())
+	out.Package = m.GetPackage()
 	out.Tags = slices.Clone(m.GetTags())
 	if es := m.GetVariables(); len(es) > 0 {
 		out.Variables = make(map[string]VariablesEntry, len(es))
@@ -1067,14 +939,12 @@ func ReadPackageBuild(r Resource) PackageBuild {
 
 // PackageBuildInputsEntry is one entry of "inputs" in PackageBuild, keyed by name.
 type PackageBuildInputsEntry struct {
-	Name      string
-	Namespace string
+	Name string
 }
 
 // PackageBuildInputsEntry's keys, and the values its fields may hold.
 const (
-	PackageBuildInputsEntryKeyName      = "name"
-	PackageBuildInputsEntryKeyNamespace = "namespace"
+	PackageBuildInputsEntryKeyName = "name"
 )
 
 func fromPackageBuildInputsEntry(m *pb.PackageBuildInputsEntry) PackageBuildInputsEntry {
@@ -1083,7 +953,6 @@ func fromPackageBuildInputsEntry(m *pb.PackageBuildInputsEntry) PackageBuildInpu
 		return out
 	}
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	return out
 }
 
@@ -1129,16 +998,15 @@ func ReadPackageBuildStepsEntry(r Resource) PackageBuildStepsEntry {
 
 // PackageSource is the "source" block of Package, read from a compiled object.
 type PackageSource struct {
-	Branch                   string
-	Builtin                  string
-	Config                   string
-	Git                      string
-	Image                    string
-	ImagePullSecretName      string
-	ImagePullSecretNamespace string
-	Kind                     string // which of git, image, builtin was written
-	Path                     string
-	Value                    string
+	Branch          string
+	Builtin         string
+	Config          string
+	Git             string
+	Image           string
+	ImagePullSecret string
+	Kind            string // which of git, image, builtin was written
+	Path            string
+	Value           string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -1147,19 +1015,18 @@ type PackageSource struct {
 
 // PackageSource's keys, and the values its fields may hold.
 const (
-	PackageSourceKeyBranch                   = "source/branch"
-	PackageSourceKeyBuiltin                  = "source/builtin"
-	PackageSourceKeyConfig                   = "source/config"
-	PackageSourceKeyGit                      = "source/git"
-	PackageSourceKeyImage                    = "source/image"
-	PackageSourceKeyImagePullSecretName      = "source/image_pull_secret/name"
-	PackageSourceKeyImagePullSecretNamespace = "source/image_pull_secret/namespace"
-	PackageSourceKeyKind                     = "source/kind"
-	PackageSourceKeyPath                     = "source/path"
-	PackageSourceKeyValue                    = "source"
-	PackageSourceKindGit                     = "git"
-	PackageSourceKindImage                   = "image"
-	PackageSourceKindBuiltin                 = "builtin"
+	PackageSourceKeyBranch          = "source/branch"
+	PackageSourceKeyBuiltin         = "source/builtin"
+	PackageSourceKeyConfig          = "source/config"
+	PackageSourceKeyGit             = "source/git"
+	PackageSourceKeyImage           = "source/image"
+	PackageSourceKeyImagePullSecret = "source/image_pull_secret"
+	PackageSourceKeyKind            = "source/kind"
+	PackageSourceKeyPath            = "source/path"
+	PackageSourceKeyValue           = "source"
+	PackageSourceKindGit            = "git"
+	PackageSourceKindImage          = "image"
+	PackageSourceKindBuiltin        = "builtin"
 )
 
 func fromPackageSource(m *pb.PackageSource) PackageSource {
@@ -1172,8 +1039,7 @@ func fromPackageSource(m *pb.PackageSource) PackageSource {
 	out.Config = m.GetConfig()
 	out.Git = m.GetGit()
 	out.Image = m.GetImage()
-	out.ImagePullSecretName = m.GetImagePullSecretName()
-	out.ImagePullSecretNamespace = m.GetImagePullSecretNamespace()
+	out.ImagePullSecret = m.GetImagePullSecret()
 	out.Kind = m.GetKind()
 	out.Path = m.GetPath()
 	out.Value = m.GetValue()
@@ -1183,8 +1049,7 @@ func fromPackageSource(m *pb.PackageSource) PackageSource {
 		m.GetConfig() != "" ||
 		m.GetGit() != "" ||
 		m.GetImage() != "" ||
-		m.GetImagePullSecretName() != "" ||
-		m.GetImagePullSecretNamespace() != "" ||
+		m.GetImagePullSecret() != "" ||
 		m.GetKind() != "" ||
 		m.GetPath() != ""
 	return out
@@ -1243,7 +1108,7 @@ type Website struct {
 	Description string
 	Id          string
 	Name        string
-	Package     PackageBlock
+	Package     string
 	Path        string // defaulted
 	Serve       WebsiteServe
 	Tags        []string
@@ -1268,7 +1133,7 @@ func fromWebsite(m *pb.Website) Website {
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
-	out.Package = fromPackageBlock(m.GetPackage())
+	out.Package = m.GetPackage()
 	out.Path = m.GetPath()
 	out.Serve = fromWebsiteServe(m.GetServe())
 	out.Tags = slices.Clone(m.GetTags())
@@ -1324,7 +1189,7 @@ func ReadWebsiteServe(r Resource) WebsiteServe {
 
 // Cache is that kind, read from a compiled object.
 type Cache struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Consensus   string
 	Description string
 	Encryption  CacheEncryption
@@ -1360,7 +1225,7 @@ func fromCache(m *pb.Cache) Cache {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Consensus = m.GetConsensus()
 	out.Description = m.GetDescription()
 	out.Encryption = fromCacheEncryption(m.GetEncryption())
@@ -1388,8 +1253,7 @@ func ReadCache(r Resource) Cache {
 
 // CacheEncryption is the "encryption" block of Cache, read from a compiled object.
 type CacheEncryption struct {
-	KeyName      string
-	KeyNamespace string
+	Key string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -1398,8 +1262,7 @@ type CacheEncryption struct {
 
 // CacheEncryption's keys, and the values its fields may hold.
 const (
-	CacheEncryptionKeyKeyName      = "encryption/key/name"
-	CacheEncryptionKeyKeyNamespace = "encryption/key/namespace"
+	CacheEncryptionKeyKey = "encryption/key"
 )
 
 func fromCacheEncryption(m *pb.CacheEncryption) CacheEncryption {
@@ -1407,10 +1270,8 @@ func fromCacheEncryption(m *pb.CacheEncryption) CacheEncryption {
 	if m == nil {
 		return out
 	}
-	out.KeyName = m.GetKeyName()
-	out.KeyNamespace = m.GetKeyNamespace()
-	out.Declared = m.GetKeyName() != "" ||
-		m.GetKeyNamespace() != ""
+	out.Key = m.GetKey()
+	out.Declared = m.GetKey() != ""
 	return out
 }
 
@@ -1425,10 +1286,9 @@ func ReadCacheEncryption(r Resource) CacheEncryption {
 
 // Instances is the "instances" block of Bus, Cache, Database, Storage, read from a compiled object.
 type Instances struct {
-	Admission          string // which of validator was written
-	Limit              *int64
-	ValidatorName      string // authored at instances/{validator}/name
-	ValidatorNamespace string // authored at instances/{validator}/namespace
+	Admission string // which of validator was written
+	Limit     *int64
+	Validator string // authored at instances/{validator}
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -1437,11 +1297,10 @@ type Instances struct {
 
 // Instances's keys, and the values its fields may hold.
 const (
-	InstancesKeyAdmission          = "instances/admission"
-	InstancesKeyLimit              = "instances/limit"
-	InstancesKeyValidatorName      = "instances/validator/name"
-	InstancesKeyValidatorNamespace = "instances/validator/namespace"
-	InstancesAdmissionValidator    = "validator"
+	InstancesKeyAdmission       = "instances/admission"
+	InstancesKeyLimit           = "instances/limit"
+	InstancesKeyValidator       = "instances/validator"
+	InstancesAdmissionValidator = "validator"
 )
 
 func fromInstances(m *pb.Instances) Instances {
@@ -1454,12 +1313,10 @@ func fromInstances(m *pb.Instances) Instances {
 		v := *m.Limit
 		out.Limit = &v
 	}
-	out.ValidatorName = m.GetValidatorName()
-	out.ValidatorNamespace = m.GetValidatorNamespace()
+	out.Validator = m.GetValidator()
 	out.Declared = m.GetAdmission() != "" ||
 		m.Limit != nil ||
-		m.GetValidatorName() != "" ||
-		m.GetValidatorNamespace() != ""
+		m.GetValidator() != ""
 	return out
 }
 
@@ -1480,7 +1337,7 @@ func ReadInstances(r Resource) Instances {
 
 // Database is that kind, read from a compiled object.
 type Database struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Document    DatabaseDocument
 	Id          string
@@ -1517,7 +1374,7 @@ func fromDatabase(m *pb.Database) Database {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Document = fromDatabaseDocument(m.GetDocument())
 	out.Id = m.GetId()
@@ -1539,14 +1396,13 @@ func ReadDatabase(r Resource) Database {
 
 // DatabaseDocument is the "document" block of Database, read from a compiled object.
 type DatabaseDocument struct {
-	Consensus            string // authored at document/distributed/consensus
-	CredentialsName      string // authored at document/{mongo}/credentials/name
-	CredentialsNamespace string // authored at document/{mongo}/credentials/namespace
-	Database             string // authored at document/{mongo}/database
-	Engine               string // which of distributed, mongo was written
-	Host                 string // authored at document/{mongo}/host
-	Size                 *int64 // authored at document/distributed/size
-	Tls                  string // authored at document/{mongo}/tls
+	Consensus   string // authored at document/distributed/consensus
+	Credentials string // authored at document/{mongo}/credentials
+	Database    string // authored at document/{mongo}/database
+	Engine      string // which of distributed, mongo was written
+	Host        string // authored at document/{mongo}/host
+	Size        *int64 // authored at document/distributed/size
+	Tls         string // authored at document/{mongo}/tls
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -1555,21 +1411,20 @@ type DatabaseDocument struct {
 
 // DatabaseDocument's keys, and the values its fields may hold.
 const (
-	DatabaseDocumentKeyConsensus            = "document/consensus"
-	DatabaseDocumentKeyCredentialsName      = "document/credentials/name"
-	DatabaseDocumentKeyCredentialsNamespace = "document/credentials/namespace"
-	DatabaseDocumentKeyDatabase             = "document/database"
-	DatabaseDocumentKeyEngine               = "document/engine"
-	DatabaseDocumentKeyHost                 = "document/host"
-	DatabaseDocumentKeySize                 = "document/size"
-	DatabaseDocumentKeyTls                  = "document/tls"
-	DatabaseDocumentConsensusCrdt           = "crdt"
-	DatabaseDocumentConsensusRaft           = "raft"
-	DatabaseDocumentEngineDistributed       = "distributed"
-	DatabaseDocumentEngineMongo             = "mongo"
-	DatabaseDocumentTlsVerifyFull           = "verify-full"
-	DatabaseDocumentTlsRequire              = "require"
-	DatabaseDocumentTlsDisable              = "disable"
+	DatabaseDocumentKeyConsensus      = "document/consensus"
+	DatabaseDocumentKeyCredentials    = "document/credentials"
+	DatabaseDocumentKeyDatabase       = "document/database"
+	DatabaseDocumentKeyEngine         = "document/engine"
+	DatabaseDocumentKeyHost           = "document/host"
+	DatabaseDocumentKeySize           = "document/size"
+	DatabaseDocumentKeyTls            = "document/tls"
+	DatabaseDocumentConsensusCrdt     = "crdt"
+	DatabaseDocumentConsensusRaft     = "raft"
+	DatabaseDocumentEngineDistributed = "distributed"
+	DatabaseDocumentEngineMongo       = "mongo"
+	DatabaseDocumentTlsVerifyFull     = "verify-full"
+	DatabaseDocumentTlsRequire        = "require"
+	DatabaseDocumentTlsDisable        = "disable"
 )
 
 func fromDatabaseDocument(m *pb.DatabaseDocument) DatabaseDocument {
@@ -1578,8 +1433,7 @@ func fromDatabaseDocument(m *pb.DatabaseDocument) DatabaseDocument {
 		return out
 	}
 	out.Consensus = m.GetConsensus()
-	out.CredentialsName = m.GetCredentialsName()
-	out.CredentialsNamespace = m.GetCredentialsNamespace()
+	out.Credentials = m.GetCredentials()
 	out.Database = m.GetDatabase()
 	out.Engine = m.GetEngine()
 	out.Host = m.GetHost()
@@ -1589,8 +1443,7 @@ func fromDatabaseDocument(m *pb.DatabaseDocument) DatabaseDocument {
 	}
 	out.Tls = m.GetTls()
 	out.Declared = m.GetConsensus() != "" ||
-		m.GetCredentialsName() != "" ||
-		m.GetCredentialsNamespace() != "" ||
+		m.GetCredentials() != "" ||
 		m.GetDatabase() != "" ||
 		m.GetEngine() != "" ||
 		m.GetHost() != "" ||
@@ -1657,14 +1510,13 @@ func ReadDatabaseKv(r Resource) DatabaseKv {
 
 // DatabaseSql is the "sql" block of Database, read from a compiled object.
 type DatabaseSql struct {
-	Consensus            string // authored at sql/distributed/consensus
-	CredentialsName      string // authored at sql/{postgres|mysql}/credentials/name
-	CredentialsNamespace string // authored at sql/{postgres|mysql}/credentials/namespace
-	Database             string // authored at sql/{postgres|mysql}/database
-	Engine               string // which of distributed, postgres, mysql was written
-	Host                 string // authored at sql/{postgres|mysql}/host
-	Size                 *int64 // authored at sql/distributed/size
-	Tls                  string // authored at sql/{postgres|mysql}/tls
+	Consensus   string // authored at sql/distributed/consensus
+	Credentials string // authored at sql/{postgres|mysql}/credentials
+	Database    string // authored at sql/{postgres|mysql}/database
+	Engine      string // which of distributed, postgres, mysql was written
+	Host        string // authored at sql/{postgres|mysql}/host
+	Size        *int64 // authored at sql/distributed/size
+	Tls         string // authored at sql/{postgres|mysql}/tls
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -1673,22 +1525,21 @@ type DatabaseSql struct {
 
 // DatabaseSql's keys, and the values its fields may hold.
 const (
-	DatabaseSqlKeyConsensus            = "sql/consensus"
-	DatabaseSqlKeyCredentialsName      = "sql/credentials/name"
-	DatabaseSqlKeyCredentialsNamespace = "sql/credentials/namespace"
-	DatabaseSqlKeyDatabase             = "sql/database"
-	DatabaseSqlKeyEngine               = "sql/engine"
-	DatabaseSqlKeyHost                 = "sql/host"
-	DatabaseSqlKeySize                 = "sql/size"
-	DatabaseSqlKeyTls                  = "sql/tls"
-	DatabaseSqlConsensusCrdt           = "crdt"
-	DatabaseSqlConsensusRaft           = "raft"
-	DatabaseSqlEngineDistributed       = "distributed"
-	DatabaseSqlEnginePostgres          = "postgres"
-	DatabaseSqlEngineMysql             = "mysql"
-	DatabaseSqlTlsVerifyFull           = "verify-full"
-	DatabaseSqlTlsRequire              = "require"
-	DatabaseSqlTlsDisable              = "disable"
+	DatabaseSqlKeyConsensus      = "sql/consensus"
+	DatabaseSqlKeyCredentials    = "sql/credentials"
+	DatabaseSqlKeyDatabase       = "sql/database"
+	DatabaseSqlKeyEngine         = "sql/engine"
+	DatabaseSqlKeyHost           = "sql/host"
+	DatabaseSqlKeySize           = "sql/size"
+	DatabaseSqlKeyTls            = "sql/tls"
+	DatabaseSqlConsensusCrdt     = "crdt"
+	DatabaseSqlConsensusRaft     = "raft"
+	DatabaseSqlEngineDistributed = "distributed"
+	DatabaseSqlEnginePostgres    = "postgres"
+	DatabaseSqlEngineMysql       = "mysql"
+	DatabaseSqlTlsVerifyFull     = "verify-full"
+	DatabaseSqlTlsRequire        = "require"
+	DatabaseSqlTlsDisable        = "disable"
 )
 
 func fromDatabaseSql(m *pb.DatabaseSql) DatabaseSql {
@@ -1697,8 +1548,7 @@ func fromDatabaseSql(m *pb.DatabaseSql) DatabaseSql {
 		return out
 	}
 	out.Consensus = m.GetConsensus()
-	out.CredentialsName = m.GetCredentialsName()
-	out.CredentialsNamespace = m.GetCredentialsNamespace()
+	out.Credentials = m.GetCredentials()
 	out.Database = m.GetDatabase()
 	out.Engine = m.GetEngine()
 	out.Host = m.GetHost()
@@ -1708,8 +1558,7 @@ func fromDatabaseSql(m *pb.DatabaseSql) DatabaseSql {
 	}
 	out.Tls = m.GetTls()
 	out.Declared = m.GetConsensus() != "" ||
-		m.GetCredentialsName() != "" ||
-		m.GetCredentialsNamespace() != "" ||
+		m.GetCredentials() != "" ||
 		m.GetDatabase() != "" ||
 		m.GetEngine() != "" ||
 		m.GetHost() != "" ||
@@ -1790,7 +1639,7 @@ func ReadDatabaseVector(r Resource) DatabaseVector {
 
 // Storage is that kind, read from a compiled object.
 type Storage struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Instances   Instances
@@ -1825,7 +1674,7 @@ func fromStorage(m *pb.Storage) Storage {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Instances = fromInstances(m.GetInstances())
@@ -1955,7 +1804,7 @@ func ReadStorageStreaming(r Resource) StorageStreaming {
 
 // Volume is that kind, read from a compiled object.
 type Volume struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Checkpoint  VolumeCheckpoint
 	Description string
 	Id          string
@@ -1980,7 +1829,7 @@ func fromVolume(m *pb.Volume) Volume {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Checkpoint = fromVolumeCheckpoint(m.GetCheckpoint())
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
@@ -2045,7 +1894,7 @@ func ReadVolumeCheckpoint(r Resource) VolumeCheckpoint {
 
 // Secret is that kind, read from a compiled object.
 type Secret struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Name        string
@@ -2072,7 +1921,7 @@ func fromSecret(m *pb.Secret) Secret {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
@@ -2093,7 +1942,7 @@ func ReadSecret(r Resource) Secret {
 
 // Sync is that kind, read from a compiled object.
 type Sync struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Log         SyncLog
@@ -2122,7 +1971,7 @@ func fromSync(m *pb.Sync) Sync {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Log = fromSyncLog(m.GetLog())
@@ -2190,17 +2039,16 @@ func ReadSyncLog(r Resource) SyncLog {
 
 // SyncQueue is the "queue" block of Sync, read from a compiled object.
 type SyncQueue struct {
-	Consensus           string
-	DeadLetterName      string
-	DeadLetterNamespace string
-	Delay               *time.Duration
-	MaxAttempts         *int64         // defaulted
-	RetentionAge        *time.Duration // defaulted
-	RetentionSize       *int64         // defaulted
-	RetryCeiling        *time.Duration
-	RetryFactor         *float64
-	RetryInterval       *time.Duration
-	VisibilityTimeout   *time.Duration // defaulted
+	Consensus         string
+	DeadLetter        string
+	Delay             *time.Duration
+	MaxAttempts       *int64         // defaulted
+	RetentionAge      *time.Duration // defaulted
+	RetentionSize     *int64         // defaulted
+	RetryCeiling      *time.Duration
+	RetryFactor       *float64
+	RetryInterval     *time.Duration
+	VisibilityTimeout *time.Duration // defaulted
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -2209,19 +2057,18 @@ type SyncQueue struct {
 
 // SyncQueue's keys, and the values its fields may hold.
 const (
-	SyncQueueKeyConsensus           = "queue/consensus"
-	SyncQueueKeyDeadLetterName      = "queue/dead_letter/name"
-	SyncQueueKeyDeadLetterNamespace = "queue/dead_letter/namespace"
-	SyncQueueKeyDelay               = "queue/delay"
-	SyncQueueKeyMaxAttempts         = "queue/max_attempts"
-	SyncQueueKeyRetentionAge        = "queue/retention/age"
-	SyncQueueKeyRetentionSize       = "queue/retention/size"
-	SyncQueueKeyRetryCeiling        = "queue/retry/ceiling"
-	SyncQueueKeyRetryFactor         = "queue/retry/factor"
-	SyncQueueKeyRetryInterval       = "queue/retry/interval"
-	SyncQueueKeyVisibilityTimeout   = "queue/visibility_timeout"
-	SyncQueueConsensusCrdt          = "crdt"
-	SyncQueueConsensusRaft          = "raft"
+	SyncQueueKeyConsensus         = "queue/consensus"
+	SyncQueueKeyDeadLetter        = "queue/dead_letter"
+	SyncQueueKeyDelay             = "queue/delay"
+	SyncQueueKeyMaxAttempts       = "queue/max_attempts"
+	SyncQueueKeyRetentionAge      = "queue/retention/age"
+	SyncQueueKeyRetentionSize     = "queue/retention/size"
+	SyncQueueKeyRetryCeiling      = "queue/retry/ceiling"
+	SyncQueueKeyRetryFactor       = "queue/retry/factor"
+	SyncQueueKeyRetryInterval     = "queue/retry/interval"
+	SyncQueueKeyVisibilityTimeout = "queue/visibility_timeout"
+	SyncQueueConsensusCrdt        = "crdt"
+	SyncQueueConsensusRaft        = "raft"
 )
 
 func fromSyncQueue(m *pb.SyncQueue) SyncQueue {
@@ -2230,8 +2077,7 @@ func fromSyncQueue(m *pb.SyncQueue) SyncQueue {
 		return out
 	}
 	out.Consensus = m.GetConsensus()
-	out.DeadLetterName = m.GetDeadLetterName()
-	out.DeadLetterNamespace = m.GetDeadLetterNamespace()
+	out.DeadLetter = m.GetDeadLetter()
 	if m.Delay != nil {
 		v := time.Duration(*m.Delay)
 		out.Delay = &v
@@ -2265,8 +2111,7 @@ func fromSyncQueue(m *pb.SyncQueue) SyncQueue {
 		out.VisibilityTimeout = &v
 	}
 	out.Declared = m.GetConsensus() != "" ||
-		m.GetDeadLetterName() != "" ||
-		m.GetDeadLetterNamespace() != "" ||
+		m.GetDeadLetter() != "" ||
 		m.Delay != nil ||
 		m.RetryCeiling != nil ||
 		m.RetryFactor != nil ||
@@ -2292,10 +2137,10 @@ type Zone struct {
 	Inject      []ZoneInjectEntry
 	Name        string
 	Records     []string
-	Resolver    ZoneResolver
+	Resolver    string
 	Tags        []string
 	Type        string // defaulted
-	Updater     ZoneUpdater
+	Updater     string
 }
 
 // Zone's keys, and the values its fields may hold.
@@ -2329,10 +2174,10 @@ func fromZone(m *pb.Zone) Zone {
 	}
 	out.Name = m.GetName()
 	out.Records = slices.Clone(m.GetRecords())
-	out.Resolver = fromZoneResolver(m.GetResolver())
+	out.Resolver = m.GetResolver()
 	out.Tags = slices.Clone(m.GetTags())
 	out.Type = m.GetType()
-	out.Updater = fromZoneUpdater(m.GetUpdater())
+	out.Updater = m.GetUpdater()
 	return out
 }
 
@@ -2375,11 +2220,10 @@ func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
 
 // ZoneInjectEntryTo is the "to" block of ZoneInjectEntry, read from a compiled object.
 type ZoneInjectEntryTo struct {
-	Gateway   string
-	Kind      string // which of gateway, website, proxy was written
-	Namespace string
-	Proxy     string
-	Website   string
+	Gateway string
+	Kind    string // which of gateway, website, proxy was written
+	Proxy   string
+	Website string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -2388,14 +2232,13 @@ type ZoneInjectEntryTo struct {
 
 // ZoneInjectEntryTo's keys, and the values its fields may hold.
 const (
-	ZoneInjectEntryToKeyGateway   = "to/gateway"
-	ZoneInjectEntryToKeyKind      = "to/kind"
-	ZoneInjectEntryToKeyNamespace = "to/namespace"
-	ZoneInjectEntryToKeyProxy     = "to/proxy"
-	ZoneInjectEntryToKeyWebsite   = "to/website"
-	ZoneInjectEntryToKindGateway  = "gateway"
-	ZoneInjectEntryToKindWebsite  = "website"
-	ZoneInjectEntryToKindProxy    = "proxy"
+	ZoneInjectEntryToKeyGateway  = "to/gateway"
+	ZoneInjectEntryToKeyKind     = "to/kind"
+	ZoneInjectEntryToKeyProxy    = "to/proxy"
+	ZoneInjectEntryToKeyWebsite  = "to/website"
+	ZoneInjectEntryToKindGateway = "gateway"
+	ZoneInjectEntryToKindWebsite = "website"
+	ZoneInjectEntryToKindProxy   = "proxy"
 )
 
 func fromZoneInjectEntryTo(m *pb.ZoneInjectEntryTo) ZoneInjectEntryTo {
@@ -2405,12 +2248,10 @@ func fromZoneInjectEntryTo(m *pb.ZoneInjectEntryTo) ZoneInjectEntryTo {
 	}
 	out.Gateway = m.GetGateway()
 	out.Kind = m.GetKind()
-	out.Namespace = m.GetNamespace()
 	out.Proxy = m.GetProxy()
 	out.Website = m.GetWebsite()
 	out.Declared = m.GetGateway() != "" ||
 		m.GetKind() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetProxy() != "" ||
 		m.GetWebsite() != ""
 	return out
@@ -2423,80 +2264,6 @@ func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
 		return fromZoneInjectEntryTo(m.GetTo())
 	}
 	return ZoneInjectEntryTo{}
-}
-
-// ZoneResolver is the "resolver" block of Zone, read from a compiled object.
-type ZoneResolver struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ZoneResolver's keys, and the values its fields may hold.
-const (
-	ZoneResolverKeyName      = "resolver/name"
-	ZoneResolverKeyNamespace = "resolver/namespace"
-)
-
-func fromZoneResolver(m *pb.ZoneResolver) ZoneResolver {
-	var out ZoneResolver
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadZoneResolver decodes one from a resource.
-func ReadZoneResolver(r Resource) ZoneResolver {
-	switch m := r.msg.(type) {
-	case *pb.Zone:
-		return fromZoneResolver(m.GetResolver())
-	}
-	return ZoneResolver{}
-}
-
-// ZoneUpdater is the "updater" block of Zone, read from a compiled object.
-type ZoneUpdater struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ZoneUpdater's keys, and the values its fields may hold.
-const (
-	ZoneUpdaterKeyName      = "updater/name"
-	ZoneUpdaterKeyNamespace = "updater/namespace"
-)
-
-func fromZoneUpdater(m *pb.ZoneUpdater) ZoneUpdater {
-	var out ZoneUpdater
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadZoneUpdater decodes one from a resource.
-func ReadZoneUpdater(r Resource) ZoneUpdater {
-	switch m := r.msg.(type) {
-	case *pb.Zone:
-		return fromZoneUpdater(m.GetUpdater())
-	}
-	return ZoneUpdater{}
 }
 
 // Certificate is that kind, read from a compiled object.
@@ -2543,18 +2310,18 @@ func ReadCertificate(r Resource) Certificate {
 
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Caching     GatewayCaching
 	Cors        GatewayCors
 	Description string
 	Id          string
 	Name        string
 	RateLimit   GatewayRateLimit
-	Router      Router
+	Router      string
 	Routes      []GatewayRoutesEntry
 	Routing     string // which of routes, router was written
 	Tags        []string
-	Transformer GatewayTransformer
+	Transformer string
 }
 
 // Gateway's keys, and the values its fields may hold.
@@ -2580,20 +2347,20 @@ func fromGateway(m *pb.Gateway) Gateway {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Caching = fromGatewayCaching(m.GetCaching())
 	out.Cors = fromGatewayCors(m.GetCors())
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
 	out.RateLimit = fromGatewayRateLimit(m.GetRateLimit())
-	out.Router = fromRouter(m.GetRouter())
+	out.Router = m.GetRouter()
 	for _, e := range m.GetRoutes() {
 		out.Routes = append(out.Routes, fromGatewayRoutesEntry(e))
 	}
 	out.Routing = m.GetRouting()
 	out.Tags = slices.Clone(m.GetTags())
-	out.Transformer = fromGatewayTransformer(m.GetTransformer())
+	out.Transformer = m.GetTransformer()
 	return out
 }
 
@@ -2743,45 +2510,6 @@ func ReadGatewayRateLimit(r Resource) GatewayRateLimit {
 	return GatewayRateLimit{}
 }
 
-// Router is the "router" block of Gateway, Proxy, read from a compiled object.
-type Router struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// Router's keys, and the values its fields may hold.
-const (
-	RouterKeyName      = "router/name"
-	RouterKeyNamespace = "router/namespace"
-)
-
-func fromRouter(m *pb.Router) Router {
-	var out Router
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadRouter decodes one from a resource.
-func ReadRouter(r Resource) Router {
-	switch m := r.msg.(type) {
-	case *pb.Gateway:
-		return fromRouter(m.GetRouter())
-	case *pb.Proxy:
-		return fromRouter(m.GetRouter())
-	}
-	return Router{}
-}
-
 // GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
 type GatewayRoutesEntry struct {
 	Handler     GatewayRoutesEntryHandler
@@ -2836,13 +2564,12 @@ func ReadGatewayRoutesEntry(r Resource) GatewayRoutesEntry {
 
 // GatewayRoutesEntryHandler is the "handler" block of GatewayRoutesEntry, read from a compiled object.
 type GatewayRoutesEntryHandler struct {
-	Index     string // authored at handler/package/index
-	Kind      string // which of function, service, package, gateway, mcp, agent, bus was written
-	Mode      string // authored at handler/package/mode
-	Name      string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/name
-	Namespace string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/namespace
-	NotFound  string // authored at handler/package/not_found
-	Port      string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/port
+	Index    string // authored at handler/package/index
+	Kind     string // which of function, service, package, gateway, mcp, agent, bus was written
+	Mode     string // authored at handler/package/mode
+	Name     string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/name
+	NotFound string // authored at handler/package/not_found
+	Port     string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/port
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -2855,7 +2582,6 @@ const (
 	GatewayRoutesEntryHandlerKeyKind      = "handler/kind"
 	GatewayRoutesEntryHandlerKeyMode      = "handler/mode"
 	GatewayRoutesEntryHandlerKeyName      = "handler/name"
-	GatewayRoutesEntryHandlerKeyNamespace = "handler/namespace"
 	GatewayRoutesEntryHandlerKeyNotFound  = "handler/not_found"
 	GatewayRoutesEntryHandlerKeyPort      = "handler/port"
 	GatewayRoutesEntryHandlerKindFunction = "function"
@@ -2878,14 +2604,12 @@ func fromGatewayRoutesEntryHandler(m *pb.GatewayRoutesEntryHandler) GatewayRoute
 	out.Kind = m.GetKind()
 	out.Mode = m.GetMode()
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	out.NotFound = m.GetNotFound()
 	out.Port = m.GetPort()
 	out.Declared = m.GetIndex() != "" ||
 		m.GetKind() != "" ||
 		m.GetMode() != "" ||
 		m.GetName() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetNotFound() != "" ||
 		m.GetPort() != ""
 	return out
@@ -2900,52 +2624,15 @@ func ReadGatewayRoutesEntryHandler(r Resource) GatewayRoutesEntryHandler {
 	return GatewayRoutesEntryHandler{}
 }
 
-// GatewayTransformer is the "transformer" block of Gateway, read from a compiled object.
-type GatewayTransformer struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// GatewayTransformer's keys, and the values its fields may hold.
-const (
-	GatewayTransformerKeyName      = "transformer/name"
-	GatewayTransformerKeyNamespace = "transformer/namespace"
-)
-
-func fromGatewayTransformer(m *pb.GatewayTransformer) GatewayTransformer {
-	var out GatewayTransformer
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadGatewayTransformer decodes one from a resource.
-func ReadGatewayTransformer(r Resource) GatewayTransformer {
-	switch m := r.msg.(type) {
-	case *pb.Gateway:
-		return fromGatewayTransformer(m.GetTransformer())
-	}
-	return GatewayTransformer{}
-}
-
 // Proxy is that kind, read from a compiled object.
 type Proxy struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Forward     ProxyForward
 	Id          string
 	Name        string
 	RateLimit   ProxyRateLimit
-	Router      Router
+	Router      string
 	Routing     string // which of forward, router was written
 	Service     string
 	Tags        []string
@@ -2974,13 +2661,13 @@ func fromProxy(m *pb.Proxy) Proxy {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Forward = fromProxyForward(m.GetForward())
 	out.Id = m.GetId()
 	out.Name = m.GetName()
 	out.RateLimit = fromProxyRateLimit(m.GetRateLimit())
-	out.Router = fromRouter(m.GetRouter())
+	out.Router = m.GetRouter()
 	out.Routing = m.GetRouting()
 	out.Service = m.GetService()
 	out.Tags = slices.Clone(m.GetTags())
@@ -2996,10 +2683,9 @@ func ReadProxy(r Resource) Proxy {
 
 // ProxyForward is the "forward" block of Proxy, read from a compiled object.
 type ProxyForward struct {
-	Kind      string // which of service was written
-	Name      string // authored at forward/{service}/name
-	Namespace string // authored at forward/{service}/namespace
-	Port      string // authored at forward/{service}/port
+	Kind string // which of service was written
+	Name string // authored at forward/{service}/name
+	Port string // authored at forward/{service}/port
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3008,11 +2694,10 @@ type ProxyForward struct {
 
 // ProxyForward's keys, and the values its fields may hold.
 const (
-	ProxyForwardKeyKind      = "forward/kind"
-	ProxyForwardKeyName      = "forward/name"
-	ProxyForwardKeyNamespace = "forward/namespace"
-	ProxyForwardKeyPort      = "forward/port"
-	ProxyForwardKindService  = "service"
+	ProxyForwardKeyKind     = "forward/kind"
+	ProxyForwardKeyName     = "forward/name"
+	ProxyForwardKeyPort     = "forward/port"
+	ProxyForwardKindService = "service"
 )
 
 func fromProxyForward(m *pb.ProxyForward) ProxyForward {
@@ -3022,11 +2707,9 @@ func fromProxyForward(m *pb.ProxyForward) ProxyForward {
 	}
 	out.Kind = m.GetKind()
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	out.Port = m.GetPort()
 	out.Declared = m.GetKind() != "" ||
 		m.GetName() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetPort() != ""
 	return out
 }
@@ -3097,9 +2780,8 @@ func ReadProxyRateLimit(r Resource) ProxyRateLimit {
 
 // ProxyTls is the "tls" block of Proxy, read from a compiled object.
 type ProxyTls struct {
-	DefaultName      string
-	DefaultNamespace string
-	Mode             string // defaulted
+	Default string
+	Mode    string // defaulted
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3108,12 +2790,11 @@ type ProxyTls struct {
 
 // ProxyTls's keys, and the values its fields may hold.
 const (
-	ProxyTlsKeyDefaultName      = "tls/default/name"
-	ProxyTlsKeyDefaultNamespace = "tls/default/namespace"
-	ProxyTlsKeyMode             = "tls/mode"
-	ProxyTlsModeNone            = "none"
-	ProxyTlsModeTerminate       = "terminate"
-	ProxyTlsModeStarttls        = "starttls"
+	ProxyTlsKeyDefault    = "tls/default"
+	ProxyTlsKeyMode       = "tls/mode"
+	ProxyTlsModeNone      = "none"
+	ProxyTlsModeTerminate = "terminate"
+	ProxyTlsModeStarttls  = "starttls"
 )
 
 func fromProxyTls(m *pb.ProxyTls) ProxyTls {
@@ -3121,11 +2802,9 @@ func fromProxyTls(m *pb.ProxyTls) ProxyTls {
 	if m == nil {
 		return out
 	}
-	out.DefaultName = m.GetDefaultName()
-	out.DefaultNamespace = m.GetDefaultNamespace()
+	out.Default = m.GetDefault()
 	out.Mode = m.GetMode()
-	out.Declared = m.GetDefaultName() != "" ||
-		m.GetDefaultNamespace() != ""
+	out.Declared = m.GetDefault() != ""
 	return out
 }
 
@@ -3140,7 +2819,7 @@ func ReadProxyTls(r Resource) ProxyTls {
 
 // Smtp is that kind, read from a compiled object.
 type Smtp struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Domain      string
 	Id          string
@@ -3167,7 +2846,7 @@ func fromSmtp(m *pb.Smtp) Smtp {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Domain = m.GetDomain()
 	out.Id = m.GetId()
@@ -3219,11 +2898,10 @@ func ReadSmtpRoutesEntry(r Resource) SmtpRoutesEntry {
 
 // Target is the "target" block of SmtpRoutesEntry, SshRoutesEntry, read from a compiled object.
 type Target struct {
-	Kind      string // which of function, worker, service, storage was written
-	Name      string // authored at {function|worker|service|storage}/name
-	Namespace string // authored at {function|worker|service|storage}/namespace
-	Path      string // authored at storage/path
-	Port      string // authored at service/port
+	Kind string // which of function, worker, service, storage was written
+	Name string // authored at {function|worker|service|storage}/name
+	Path string // authored at storage/path
+	Port string // authored at service/port
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3234,7 +2912,6 @@ type Target struct {
 const (
 	TargetKeyKind      = "target/kind"
 	TargetKeyName      = "target/name"
-	TargetKeyNamespace = "target/namespace"
 	TargetKeyPath      = "target/path"
 	TargetKeyPort      = "target/port"
 	TargetKindFunction = "function"
@@ -3250,12 +2927,10 @@ func fromTarget(m *pb.Target) Target {
 	}
 	out.Kind = m.GetKind()
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	out.Path = m.GetPath()
 	out.Port = m.GetPort()
 	out.Declared = m.GetKind() != "" ||
 		m.GetName() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetPath() != "" ||
 		m.GetPort() != ""
 	return out
@@ -3274,7 +2949,7 @@ func ReadTarget(r Resource) Target {
 
 // Ssh is that kind, read from a compiled object.
 type Ssh struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Name        string
@@ -3297,7 +2972,7 @@ func fromSsh(m *pb.Ssh) Ssh {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
@@ -3384,9 +3059,8 @@ func ReadReplication(r Resource) Replication {
 
 // ReplicationOf is the "of" block of Replication, read from a compiled object.
 type ReplicationOf struct {
-	Kind      string // which of database, volume was written
-	Name      string // authored at of/{database|volume}/name
-	Namespace string // authored at of/{database|volume}/namespace
+	Kind string // which of database, volume was written
+	Name string // authored at of/{database|volume}/name
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3397,7 +3071,6 @@ type ReplicationOf struct {
 const (
 	ReplicationOfKeyKind      = "of/kind"
 	ReplicationOfKeyName      = "of/name"
-	ReplicationOfKeyNamespace = "of/namespace"
 	ReplicationOfKindDatabase = "database"
 	ReplicationOfKindVolume   = "volume"
 )
@@ -3409,10 +3082,8 @@ func fromReplicationOf(m *pb.ReplicationOf) ReplicationOf {
 	}
 	out.Kind = m.GetKind()
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	out.Declared = m.GetKind() != "" ||
-		m.GetName() != "" ||
-		m.GetNamespace() != ""
+		m.GetName() != ""
 	return out
 }
 
@@ -3427,8 +3098,8 @@ func ReadReplicationOf(r Resource) ReplicationOf {
 
 // Stream is that kind, read from a compiled object.
 type Stream struct {
-	Authorizer  Authorizer
-	Credentials StreamCredentials
+	Authorizer  string
+	Credentials string // authored at {kafka|nats}/credentials
 	Description string
 	Engine      string // which of distributed, kafka, nats was written
 	Host        string // authored at {kafka|nats}/host
@@ -3467,8 +3138,8 @@ func fromStream(m *pb.Stream) Stream {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
-	out.Credentials = fromStreamCredentials(m.GetCredentials())
+	out.Authorizer = m.GetAuthorizer()
+	out.Credentials = m.GetCredentials()
 	out.Description = m.GetDescription()
 	out.Engine = m.GetEngine()
 	out.Host = m.GetHost()
@@ -3486,46 +3157,9 @@ func ReadStream(r Resource) Stream {
 	return fromStream(m)
 }
 
-// StreamCredentials is the "credentials" block of Stream, read from a compiled object.
-type StreamCredentials struct {
-	Name      string // authored at {kafka|nats}/credentials/name
-	Namespace string // authored at {kafka|nats}/credentials/namespace
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// StreamCredentials's keys, and the values its fields may hold.
-const (
-	StreamCredentialsKeyName      = "credentials/name"
-	StreamCredentialsKeyNamespace = "credentials/namespace"
-)
-
-func fromStreamCredentials(m *pb.StreamCredentials) StreamCredentials {
-	var out StreamCredentials
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadStreamCredentials decodes one from a resource.
-func ReadStreamCredentials(r Resource) StreamCredentials {
-	switch m := r.msg.(type) {
-	case *pb.Stream:
-		return fromStreamCredentials(m.GetCredentials())
-	}
-	return StreamCredentials{}
-}
-
 // Bus is that kind, read from a compiled object.
 type Bus struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Instances   Instances
@@ -3548,7 +3182,7 @@ func fromBus(m *pb.Bus) Bus {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Instances = fromInstances(m.GetInstances())
@@ -3565,7 +3199,7 @@ func ReadBus(r Resource) Bus {
 
 // Mcp is that kind, read from a compiled object.
 type Mcp struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Name        string
@@ -3588,7 +3222,7 @@ func fromMcp(m *pb.Mcp) Mcp {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
@@ -3647,7 +3281,7 @@ func ReadMcpTools(r Resource) McpTools {
 
 // Channel is that kind, read from a compiled object.
 type Channel struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Id          string
 	Name        string
@@ -3672,7 +3306,7 @@ func fromChannel(m *pb.Channel) Channel {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Id = m.GetId()
 	out.Name = m.GetName()
@@ -3690,10 +3324,9 @@ func ReadChannel(r Resource) Channel {
 
 // ChannelServe is the "serve" block of Channel, read from a compiled object.
 type ChannelServe struct {
-	Kind      string // which of service, function was written
-	Name      string // authored at serve/{service|function}/name
-	Namespace string // authored at serve/{service|function}/namespace
-	Port      string // authored at serve/{service|function}/port
+	Kind string // which of service, function was written
+	Name string // authored at serve/{service|function}/name
+	Port string // authored at serve/{service|function}/port
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3704,7 +3337,6 @@ type ChannelServe struct {
 const (
 	ChannelServeKeyKind      = "serve/kind"
 	ChannelServeKeyName      = "serve/name"
-	ChannelServeKeyNamespace = "serve/namespace"
 	ChannelServeKeyPort      = "serve/port"
 	ChannelServeKindService  = "service"
 	ChannelServeKindFunction = "function"
@@ -3717,11 +3349,9 @@ func fromChannelServe(m *pb.ChannelServe) ChannelServe {
 	}
 	out.Kind = m.GetKind()
 	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
 	out.Port = m.GetPort()
 	out.Declared = m.GetKind() != "" ||
 		m.GetName() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetPort() != ""
 	return out
 }
@@ -3737,7 +3367,7 @@ func ReadChannelServe(r Resource) ChannelServe {
 
 // Model is that kind, read from a compiled object.
 type Model struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Description string
 	Format      string
 	Id          string
@@ -3769,7 +3399,7 @@ func fromModel(m *pb.Model) Model {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Format = m.GetFormat()
 	out.Id = m.GetId()
@@ -3789,13 +3419,11 @@ func ReadModel(r Resource) Model {
 
 // ModelInference is the "inference" block of Model, read from a compiled object.
 type ModelInference struct {
-	Kind                       string // which of remote, local was written
-	LocalName                  string
-	LocalNamespace             string
-	LocalPort                  string
-	RemoteCredentialsName      string
-	RemoteCredentialsNamespace string
-	RemoteEndpoint             string
+	Kind              string // which of remote, local was written
+	LocalName         string
+	LocalPort         string
+	RemoteCredentials string
+	RemoteEndpoint    string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -3804,15 +3432,13 @@ type ModelInference struct {
 
 // ModelInference's keys, and the values its fields may hold.
 const (
-	ModelInferenceKeyKind                       = "inference/kind"
-	ModelInferenceKeyLocalName                  = "inference/local/name"
-	ModelInferenceKeyLocalNamespace             = "inference/local/namespace"
-	ModelInferenceKeyLocalPort                  = "inference/local/port"
-	ModelInferenceKeyRemoteCredentialsName      = "inference/remote/credentials/name"
-	ModelInferenceKeyRemoteCredentialsNamespace = "inference/remote/credentials/namespace"
-	ModelInferenceKeyRemoteEndpoint             = "inference/remote/endpoint"
-	ModelInferenceKindRemote                    = "remote"
-	ModelInferenceKindLocal                     = "local"
+	ModelInferenceKeyKind              = "inference/kind"
+	ModelInferenceKeyLocalName         = "inference/local/name"
+	ModelInferenceKeyLocalPort         = "inference/local/port"
+	ModelInferenceKeyRemoteCredentials = "inference/remote/credentials"
+	ModelInferenceKeyRemoteEndpoint    = "inference/remote/endpoint"
+	ModelInferenceKindRemote           = "remote"
+	ModelInferenceKindLocal            = "local"
 )
 
 func fromModelInference(m *pb.ModelInference) ModelInference {
@@ -3822,17 +3448,13 @@ func fromModelInference(m *pb.ModelInference) ModelInference {
 	}
 	out.Kind = m.GetKind()
 	out.LocalName = m.GetLocalName()
-	out.LocalNamespace = m.GetLocalNamespace()
 	out.LocalPort = m.GetLocalPort()
-	out.RemoteCredentialsName = m.GetRemoteCredentialsName()
-	out.RemoteCredentialsNamespace = m.GetRemoteCredentialsNamespace()
+	out.RemoteCredentials = m.GetRemoteCredentials()
 	out.RemoteEndpoint = m.GetRemoteEndpoint()
 	out.Declared = m.GetKind() != "" ||
 		m.GetLocalName() != "" ||
-		m.GetLocalNamespace() != "" ||
 		m.GetLocalPort() != "" ||
-		m.GetRemoteCredentialsName() != "" ||
-		m.GetRemoteCredentialsNamespace() != "" ||
+		m.GetRemoteCredentials() != "" ||
 		m.GetRemoteEndpoint() != ""
 	return out
 }
@@ -3902,14 +3524,14 @@ func ReadModelParameters(r Resource) ModelParameters {
 
 // Agent is that kind, read from a compiled object.
 type Agent struct {
-	Authorizer   Authorizer
+	Authorizer   string
 	Description  string
 	Egress       []string
 	Id           string
 	Instructions string
 	Limits       AgentLimits
 	Memory       AgentMemory
-	Model        AgentModel
+	Model        string
 	Name         string
 	Source       AgentSource
 	Tags         []string
@@ -3937,14 +3559,14 @@ func fromAgent(m *pb.Agent) Agent {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	out.Description = m.GetDescription()
 	out.Egress = slices.Clone(m.GetEgress())
 	out.Id = m.GetId()
 	out.Instructions = m.GetInstructions()
 	out.Limits = fromAgentLimits(m.GetLimits())
 	out.Memory = fromAgentMemory(m.GetMemory())
-	out.Model = fromAgentModel(m.GetModel())
+	out.Model = m.GetModel()
 	out.Name = m.GetName()
 	out.Source = fromAgentSource(m.GetSource())
 	out.Tags = slices.Clone(m.GetTags())
@@ -4016,10 +3638,9 @@ func ReadAgentLimits(r Resource) AgentLimits {
 
 // AgentMemory is the "memory" block of Agent, read from a compiled object.
 type AgentMemory struct {
-	Dimensions        *int64
-	EmbedderName      string
-	EmbedderNamespace string
-	Size              *int64
+	Dimensions *int64
+	Embedder   string
+	Size       *int64
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -4028,10 +3649,9 @@ type AgentMemory struct {
 
 // AgentMemory's keys, and the values its fields may hold.
 const (
-	AgentMemoryKeyDimensions        = "memory/dimensions"
-	AgentMemoryKeyEmbedderName      = "memory/embedder/name"
-	AgentMemoryKeyEmbedderNamespace = "memory/embedder/namespace"
-	AgentMemoryKeySize              = "memory/size"
+	AgentMemoryKeyDimensions = "memory/dimensions"
+	AgentMemoryKeyEmbedder   = "memory/embedder"
+	AgentMemoryKeySize       = "memory/size"
 )
 
 func fromAgentMemory(m *pb.AgentMemory) AgentMemory {
@@ -4043,15 +3663,13 @@ func fromAgentMemory(m *pb.AgentMemory) AgentMemory {
 		v := *m.Dimensions
 		out.Dimensions = &v
 	}
-	out.EmbedderName = m.GetEmbedderName()
-	out.EmbedderNamespace = m.GetEmbedderNamespace()
+	out.Embedder = m.GetEmbedder()
 	if m.Size != nil {
 		v := *m.Size
 		out.Size = &v
 	}
 	out.Declared = m.Dimensions != nil ||
-		m.GetEmbedderName() != "" ||
-		m.GetEmbedderNamespace() != "" ||
+		m.GetEmbedder() != "" ||
 		m.Size != nil
 	return out
 }
@@ -4063,43 +3681,6 @@ func ReadAgentMemory(r Resource) AgentMemory {
 		return fromAgentMemory(m.GetMemory())
 	}
 	return AgentMemory{}
-}
-
-// AgentModel is the "model" block of Agent, read from a compiled object.
-type AgentModel struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// AgentModel's keys, and the values its fields may hold.
-const (
-	AgentModelKeyName      = "model/name"
-	AgentModelKeyNamespace = "model/namespace"
-)
-
-func fromAgentModel(m *pb.AgentModel) AgentModel {
-	var out AgentModel
-	if m == nil {
-		return out
-	}
-	out.Name = m.GetName()
-	out.Namespace = m.GetNamespace()
-	out.Declared = m.GetName() != "" ||
-		m.GetNamespace() != ""
-	return out
-}
-
-// ReadAgentModel decodes one from a resource.
-func ReadAgentModel(r Resource) AgentModel {
-	switch m := r.msg.(type) {
-	case *pb.Agent:
-		return fromAgentModel(m.GetModel())
-	}
-	return AgentModel{}
 }
 
 // AgentSource is the "source" block of Agent, read from a compiled object.
@@ -4158,7 +3739,7 @@ func ReadAgentSource(r Resource) AgentSource {
 
 // Workflow is that kind, read from a compiled object.
 type Workflow struct {
-	Authorizer  Authorizer
+	Authorizer  string
 	Concurrency *int64
 	Description string
 	Entry       map[string]WorkflowEntryEntry
@@ -4189,7 +3770,7 @@ func fromWorkflow(m *pb.Workflow) Workflow {
 	if m == nil {
 		return out
 	}
-	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Authorizer = m.GetAuthorizer()
 	if m.Concurrency != nil {
 		v := *m.Concurrency
 		out.Concurrency = &v
@@ -4346,10 +3927,9 @@ func ReadWorkflowStepsEntryBackoff(r Resource) WorkflowStepsEntryBackoff {
 
 // WorkflowStepsEntryCall is the "call" block of WorkflowStepsEntry, read from a compiled object.
 type WorkflowStepsEntryCall struct {
-	Function  string
-	Input     string
-	Namespace string
-	Result    string
+	Function string
+	Input    string
+	Result   string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -4358,10 +3938,9 @@ type WorkflowStepsEntryCall struct {
 
 // WorkflowStepsEntryCall's keys, and the values its fields may hold.
 const (
-	WorkflowStepsEntryCallKeyFunction  = "call/function"
-	WorkflowStepsEntryCallKeyInput     = "call/input"
-	WorkflowStepsEntryCallKeyNamespace = "call/namespace"
-	WorkflowStepsEntryCallKeyResult    = "call/result"
+	WorkflowStepsEntryCallKeyFunction = "call/function"
+	WorkflowStepsEntryCallKeyInput    = "call/input"
+	WorkflowStepsEntryCallKeyResult   = "call/result"
 )
 
 func fromWorkflowStepsEntryCall(m *pb.WorkflowStepsEntryCall) WorkflowStepsEntryCall {
@@ -4371,11 +3950,9 @@ func fromWorkflowStepsEntryCall(m *pb.WorkflowStepsEntryCall) WorkflowStepsEntry
 	}
 	out.Function = m.GetFunction()
 	out.Input = m.GetInput()
-	out.Namespace = m.GetNamespace()
 	out.Result = m.GetResult()
 	out.Declared = m.GetFunction() != "" ||
 		m.GetInput() != "" ||
-		m.GetNamespace() != "" ||
 		m.GetResult() != ""
 	return out
 }
@@ -4582,16 +4159,15 @@ var Readers = map[string]func(Resource) any{
 // SourceBlock is every field any kind declares under "source", read from a compiled
 // object. A kind that declares none of them reads as the zero value.
 type SourceBlock struct {
-	Source                         string
-	SourceBranch                   string
-	SourceBuiltin                  string
-	SourceConfig                   string
-	SourceGit                      string
-	SourceImage                    string
-	SourceImagePullSecretName      string
-	SourceImagePullSecretNamespace string
-	SourceKind                     string // which of git, image, builtin was written
-	SourcePath                     string
+	Source                string
+	SourceBranch          string
+	SourceBuiltin         string
+	SourceConfig          string
+	SourceGit             string
+	SourceImage           string
+	SourceImagePullSecret string
+	SourceKind            string // which of git, image, builtin was written
+	SourcePath            string
 
 	// Declared says the resource carries any of it, in any form.
 	Declared bool
@@ -4599,23 +4175,22 @@ type SourceBlock struct {
 
 // SourceBlock's keys, and the values its fields may hold.
 const (
-	SourceBlockKeySource                         = "source"
-	SourceBlockKeySourceBranch                   = "source/branch"
-	SourceBlockKeySourceBuiltin                  = "source/builtin"
-	SourceBlockKeySourceConfig                   = "source/config"
-	SourceBlockKeySourceGit                      = "source/git"
-	SourceBlockKeySourceImage                    = "source/image"
-	SourceBlockKeySourceImagePullSecretName      = "source/image_pull_secret/name"
-	SourceBlockKeySourceImagePullSecretNamespace = "source/image_pull_secret/namespace"
-	SourceBlockKeySourceKind                     = "source/kind"
-	SourceBlockKeySourcePath                     = "source/path"
-	SourceBlockSourceValue                       = "value"
-	SourceBlockSourceOidc                        = "oidc"
-	SourceBlockSourceAcme                        = "acme"
-	SourceBlockSourceProvided                    = "provided"
-	SourceBlockSourceKindGit                     = "git"
-	SourceBlockSourceKindImage                   = "image"
-	SourceBlockSourceKindBuiltin                 = "builtin"
+	SourceBlockKeySource                = "source"
+	SourceBlockKeySourceBranch          = "source/branch"
+	SourceBlockKeySourceBuiltin         = "source/builtin"
+	SourceBlockKeySourceConfig          = "source/config"
+	SourceBlockKeySourceGit             = "source/git"
+	SourceBlockKeySourceImage           = "source/image"
+	SourceBlockKeySourceImagePullSecret = "source/image_pull_secret"
+	SourceBlockKeySourceKind            = "source/kind"
+	SourceBlockKeySourcePath            = "source/path"
+	SourceBlockSourceValue              = "value"
+	SourceBlockSourceOidc               = "oidc"
+	SourceBlockSourceAcme               = "acme"
+	SourceBlockSourceProvided           = "provided"
+	SourceBlockSourceKindGit            = "git"
+	SourceBlockSourceKindImage          = "image"
+	SourceBlockSourceKindBuiltin        = "builtin"
 )
 
 // ReadSourceBlock decodes one from a resource.
@@ -4629,8 +4204,7 @@ func ReadSourceBlock(r Resource) SourceBlock {
 		out.SourceConfig = m.GetSource().GetConfig()
 		out.SourceGit = m.GetSource().GetGit()
 		out.SourceImage = m.GetSource().GetImage()
-		out.SourceImagePullSecretName = m.GetSource().GetImagePullSecretName()
-		out.SourceImagePullSecretNamespace = m.GetSource().GetImagePullSecretNamespace()
+		out.SourceImagePullSecret = m.GetSource().GetImagePullSecret()
 		out.SourceKind = m.GetSource().GetKind()
 		out.SourcePath = m.GetSource().GetPath()
 		out.Declared = m.GetSource() != nil
@@ -4652,6 +4226,65 @@ func ReadSourceBlock(r Resource) SourceBlock {
 	return out
 }
 
+// AuthorizerBlock is every field any kind declares under "authorizer", read from a compiled
+// object. A kind that declares none of them reads as the zero value.
+type AuthorizerBlock struct {
+	Authorizer string
+}
+
+// AuthorizerBlock's keys, and the values its fields may hold.
+const (
+	AuthorizerBlockKeyAuthorizer = "authorizer"
+)
+
+// ReadAuthorizerBlock decodes one from a resource.
+func ReadAuthorizerBlock(r Resource) AuthorizerBlock {
+	var out AuthorizerBlock
+	switch m := r.msg.(type) {
+	case *pb.Function:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Worker:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Sandbox:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Cache:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Database:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Storage:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Volume:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Secret:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Sync:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Gateway:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Proxy:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Smtp:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Ssh:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Stream:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Bus:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Mcp:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Channel:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Model:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Agent:
+		out.Authorizer = m.GetAuthorizer()
+	case *pb.Workflow:
+		out.Authorizer = m.GetAuthorizer()
+	}
+	return out
+}
+
 // WorkloadBlock is every field any kind declares under these keys, read from a
 // compiled object: "egress", "execution", "implements", "limits", "name", "package", "ports", "serve", "variables".
 // A kind that declares none of them reads as the zero value.
@@ -4668,14 +4301,12 @@ type WorkloadBlock struct {
 	LimitsSteps       int64
 	LimitsTimeout     *time.Duration
 	Name              string
-	PackageName       string
-	PackageNamespace  string
+	Package           string
 	Ports             map[string]ServicePortsEntry
 	ServeIndex        string
 	ServeKind         string // which of service, function was written
 	ServeMode         string
 	ServeName         string // authored at serve/{service|function}/name
-	ServeNamespace    string // authored at serve/{service|function}/namespace
 	ServeNotFound     string
 	ServePort         string // authored at serve/{service|function}/port
 	Variables         map[string]VariablesEntry
@@ -4695,14 +4326,12 @@ const (
 	WorkloadBlockKeyLimitsSteps               = "limits/steps"
 	WorkloadBlockKeyLimitsTimeout             = "limits/timeout"
 	WorkloadBlockKeyName                      = "name"
-	WorkloadBlockKeyPackageName               = "package/name"
-	WorkloadBlockKeyPackageNamespace          = "package/namespace"
+	WorkloadBlockKeyPackage                   = "package"
 	WorkloadBlockKeyPorts                     = "ports"
 	WorkloadBlockKeyServeIndex                = "serve/index"
 	WorkloadBlockKeyServeKind                 = "serve/kind"
 	WorkloadBlockKeyServeMode                 = "serve/mode"
 	WorkloadBlockKeyServeName                 = "serve/name"
-	WorkloadBlockKeyServeNamespace            = "serve/namespace"
 	WorkloadBlockKeyServeNotFound             = "serve/not_found"
 	WorkloadBlockKeyServePort                 = "serve/port"
 	WorkloadBlockKeyVariables                 = "variables"
@@ -4741,8 +4370,7 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 			out.LimitsConcurrency = &v
 		}
 		out.Name = m.GetName()
-		out.PackageName = m.GetPackage().GetName()
-		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.Package = m.GetPackage()
 		if es := m.GetPorts(); len(es) > 0 {
 			out.Ports = make(map[string]ServicePortsEntry, len(es))
 			for k, e := range es {
@@ -4766,8 +4394,7 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 		out.ExecutionTimeout = time.Duration(m.GetExecution().GetTimeout())
 		out.Implements = m.GetImplements()
 		out.Name = m.GetName()
-		out.PackageName = m.GetPackage().GetName()
-		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.Package = m.GetPackage()
 		if es := m.GetVariables(); len(es) > 0 {
 			out.Variables = make(map[string]VariablesEntry, len(es))
 			for k, e := range es {
@@ -4785,8 +4412,7 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 		out.ExecutionTimeout = time.Duration(m.GetExecution().GetTimeout())
 		out.Implements = m.GetImplements()
 		out.Name = m.GetName()
-		out.PackageName = m.GetPackage().GetName()
-		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.Package = m.GetPackage()
 		if es := m.GetVariables(); len(es) > 0 {
 			out.Variables = make(map[string]VariablesEntry, len(es))
 			for k, e := range es {
@@ -4801,8 +4427,7 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 		}
 		out.ExecutionMemory = m.GetExecution().GetMemory()
 		out.Name = m.GetName()
-		out.PackageName = m.GetPackage().GetName()
-		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.Package = m.GetPackage()
 		if es := m.GetVariables(); len(es) > 0 {
 			out.Variables = make(map[string]VariablesEntry, len(es))
 			for k, e := range es {
@@ -4821,8 +4446,7 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 		}
 	case *pb.Website:
 		out.Name = m.GetName()
-		out.PackageName = m.GetPackage().GetName()
-		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.Package = m.GetPackage()
 		out.ServeIndex = m.GetServe().GetIndex()
 		out.ServeMode = m.GetServe().GetMode()
 		out.ServeNotFound = m.GetServe().GetNotFound()
@@ -4862,7 +4486,6 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 		out.Name = m.GetName()
 		out.ServeKind = m.GetServe().GetKind()
 		out.ServeName = m.GetServe().GetName()
-		out.ServeNamespace = m.GetServe().GetNamespace()
 		out.ServePort = m.GetServe().GetPort()
 	case *pb.Model:
 		out.Name = m.GetName()
@@ -7860,7 +7483,6 @@ func reachOfAgentEntry(kind, label string, m *pb.AgentEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7874,7 +7496,6 @@ func reachOfBusEntry(kind, label string, m *pb.BusEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	r.DeliverPort = m.GetDeliver().GetPort()
 	r.DeliverPath = m.GetDeliver().GetPath()
@@ -7890,7 +7511,6 @@ func reachOfCacheEntry(kind, label string, m *pb.CacheEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7904,7 +7524,6 @@ func reachOfChannelEntry(kind, label string, m *pb.ChannelEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7918,7 +7537,6 @@ func reachOfDatabaseEntry(kind, label string, m *pb.DatabaseEntry) (Reach, bool)
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7932,7 +7550,6 @@ func reachOfFunctionEntry(kind, label string, m *pb.FunctionEntry) (Reach, bool)
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7946,7 +7563,6 @@ func reachOfMcpEntry(kind, label string, m *pb.McpEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	r.Tools = slices.Clone(m.GetTools())
 	slices.Sort(r.Ops)
@@ -7961,7 +7577,6 @@ func reachOfModelEntry(kind, label string, m *pb.ModelEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7975,7 +7590,6 @@ func reachOfSandboxEntry(kind, label string, m *pb.SandboxEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -7989,7 +7603,6 @@ func reachOfSecretEntry(kind, label string, m *pb.SecretEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -8003,7 +7616,6 @@ func reachOfStorageEntry(kind, label string, m *pb.StorageEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -8017,7 +7629,6 @@ func reachOfStreamEntry(kind, label string, m *pb.StreamEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	r.DeliverPort = m.GetDeliver().GetPort()
 	r.DeliverPath = m.GetDeliver().GetPath()
@@ -8033,7 +7644,6 @@ func reachOfSyncEntry(kind, label string, m *pb.SyncEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	r.DeliverPort = m.GetDeliver().GetPort()
 	r.DeliverPath = m.GetDeliver().GetPath()
@@ -8049,7 +7659,6 @@ func reachOfVolumeEntry(kind, label string, m *pb.VolumeEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	r.Path = m.GetPath()
 	slices.Sort(r.Ops)
@@ -8064,7 +7673,6 @@ func reachOfWorkerEntry(kind, label string, m *pb.WorkerEntry) (Reach, bool) {
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true
@@ -8078,7 +7686,6 @@ func reachOfWorkflowEntry(kind, label string, m *pb.WorkflowEntry) (Reach, bool)
 	r := Reach{Kind: kind, Label: label}
 	r.Ops = slices.Clone(m.GetOps())
 	r.Name = m.GetName()
-	r.Namespace = m.GetNamespace()
 	r.Timeout = time.Duration(m.GetTimeout())
 	slices.Sort(r.Ops)
 	return r, true

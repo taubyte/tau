@@ -24,32 +24,48 @@ func covFn(t *testing.T, flat map[string]any, path ...string) map[string]any {
 	return m
 }
 
-func TestRefsResolveInTheirScopeThenOutward(t *testing.T) {
-	flat, _, err := covCompile(t, covVocab{}, covWith(covProject, map[string]string{
-		"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [local]\n",
-	}))
+func TestRefsResolveExactlyWhereTheirPathSays(t *testing.T) {
+	near := map[string]string{"/space/shop/space/eu/db/near.yaml": "id: d3\n"}
+	flat, _, err := covCompile(t, covVocab{}, covWith(covProject, covWith(near, map[string]string{
+		"/space/shop/fn/b.yaml":          "id: f2\nstore: local\nreads: [local]\n",
+		"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [/orders]\n",
+		"/fn/a.yaml":                     "id: f1\nstore: shop/eu/near\n",
+		"/space/empty/fn/e.yaml":         "id: f4\nreads: [/shop/local, /orders]\n",
+		"/space/shop/fn/g.yaml":          "id: f5\nreads: [eu/near]\n",
+	})))
 	assert.NilError(t, err)
 
-	a := covFn(t, flat, "fn", "f1")
-	assert.Equal(t, a["store"], "d1")
-	assert.DeepEqual(t, a["reads"], []string{"d1"})
-
+	assert.Equal(t, covFn(t, flat, "fn", "f1")["store"], "d3", "relative from the root")
 	b := covFn(t, flat, "space", "s1", "fn", "f2")
-	assert.Equal(t, b["store"], "d2", "the scope's own db wins")
-	assert.DeepEqual(t, b["reads"], []string{"d1", "d2"})
+	assert.Equal(t, b["store"], "d2", "no scope written is its own")
+	assert.DeepEqual(t, b["reads"], []string{"d2"})
+	assert.DeepEqual(t, covFn(t, flat, "space", "s1", "space", "s2", "fn", "f3")["reads"], []string{"d1"})
+	assert.DeepEqual(t, covFn(t, flat, "space", "s3", "fn", "f4")["reads"], []string{"d2", "d1"})
+	assert.DeepEqual(t, covFn(t, flat, "space", "s1", "fn", "f5")["reads"], []string{"d3"})
 
-	c := covFn(t, flat, "space", "s1", "space", "s2", "fn", "f3")
-	assert.DeepEqual(t, c["reads"], []string{"d2"})
+	for file, doc := range map[string]string{
+		"/space/shop/fn/b.yaml":          "id: f2\nreads: [orders]\n",
+		"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [local]\n",
+		"/space/empty/fn/e.yaml":         "id: f4\nreads: [shop/local]\n",
+		"/fn/a.yaml":                     "id: f1\nstore: local\n",
+	} {
+		_, _, err := covCompile(t, covVocab{}, covWith(covProject, map[string]string{file: doc}))
+		assert.ErrorContains(t, err, "no db named", "%s is never found outside its scope", file)
+	}
 }
 
 func TestRefToANameThatDoesNotExist(t *testing.T) {
 	for doc, want := range map[string]string{
-		"id: f1\nstore: ghost\n":   "resolving db names to IDs failed",
-		"id: f1\nreads: [ghost]\n": "resolving db names to IDs failed",
+		"id: f1\nstore: ghost\n":   `resolving store: no db named "ghost" in the project root`,
+		"id: f1\nreads: [ghost]\n": `resolving reads: no db named "ghost" in the project root`,
 	} {
 		_, _, err := covCompile(t, covVocab{}, covWith(covProject, map[string]string{"/fn/a.yaml": doc}))
 		assert.ErrorContains(t, err, want, doc)
 	}
+	_, _, err := covCompile(t, covVocab{}, covWith(covProject, map[string]string{
+		"/space/shop/fn/b.yaml": "id: f2\nstore: /nowhere/local\n",
+	}))
+	assert.ErrorContains(t, err, `no db named "local" in /nowhere`)
 }
 
 func TestRefBlankAndByName(t *testing.T) {
@@ -91,7 +107,7 @@ func TestRefInsideANestedGroup(t *testing.T) {
 		engine.String("db", engine.Ref("db")),
 	})))}}
 	flat, _, err := covCompile(t, v, covWith(covProject, map[string]string{
-		"/space/shop/fn/b.yaml": "id: f2\nuses:\n    main:\n        db: local\n    fallback:\n        db: orders\n",
+		"/space/shop/fn/b.yaml": "id: f2\nuses:\n    main:\n        db: local\n    fallback:\n        db: /orders\n",
 	}))
 	assert.NilError(t, err)
 	uses := covFn(t, flat, "space", "s1", "fn", "f2", "uses")
@@ -101,7 +117,7 @@ func TestRefInsideANestedGroup(t *testing.T) {
 	_, _, err = covCompile(t, v, covWith(covProject, map[string]string{
 		"/fn/a.yaml": "id: f1\nuses:\n    main:\n        db: ghost\n",
 	}))
-	assert.ErrorContains(t, err, "resolving db names to IDs failed")
+	assert.ErrorContains(t, err, `no db named "ghost"`)
 }
 
 func TestCollectRefAttrs(t *testing.T) {
@@ -139,4 +155,18 @@ func covSel(t *testing.T, o object.Object[object.Refrence]) object.Selector[obje
 	parent := object.New[object.Refrence]()
 	assert.NilError(t, parent.Child("x").Add(o))
 	return parent.Child("x")
+}
+
+func TestAReferenceIsGivenBackTheShortestWay(t *testing.T) {
+	for _, c := range [][3]string{
+		{"", "orders", "orders"},
+		{"", "shop/orders", "shop/orders"},
+		{"shop", "shop/orders", "orders"},
+		{"shop", "shop/eu/near", "eu/near"},
+		{"shop", "orders", "/orders"},
+		{"shop/eu", "shop/local", "/shop/local"},
+		{"shop", "shopping/x", "/shopping/x"},
+	} {
+		assert.Equal(t, spell(c[0], c[1]), c[2], "from %q", c[0])
+	}
 }

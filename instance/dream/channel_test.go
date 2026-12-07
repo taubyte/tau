@@ -24,9 +24,9 @@ func TestAGuestDialsAChannelAndASecondGuestAnswers(t *testing.T) {
 	require.Empty(t, spec.Reaches[0].Refused, "a function answers it and no port is named")
 	require.Equal(t, r.project+"/prod/"+r.idOf(t, "channel", "reserve"), spec.Reaches[0].Handle)
 
-	// `serve/name` stays the author's label (ByName), so the far end is located in the
-	// running deployment.
-	require.Equal(t, "server", spec.Reaches[0].Settings["serve/name"])
+	// `serve/name` is the server's path from the root (ByName), so the far end is
+	// located in the running deployment.
+	require.Equal(t, "/server", spec.Reaches[0].Settings["serve/name"])
 
 	// The dial lands inside the other guest: only it could prefix the protocol name.
 	res, err := r.onCarrying(t.Context(), r.function("dialer"), http.MethodPost, "/dial/reserve", "hello")

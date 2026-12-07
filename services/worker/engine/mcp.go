@@ -134,14 +134,14 @@ func (m *mcpTools) Call(ctx context.Context, name string, arguments json.RawMess
 	}
 
 	// The label is what was published; the address is what is called, recorded by
-	// reachesOf while the project was open. The asker is nil because the recorded scope
-	// is where the function was found, not a path to walk.
+	// reachesOf while the project was open as a path from the root.
+	scope, tool := specs.RefPath(nil, granted.Settings[settingInvoked])
 	res, err := m.service.Invoke(ctx, Target{
 		Project:     m.target.Project,
 		Environment: m.target.Environment,
-		Scope:       specs.ScopeOf(nil, granted.Settings[settingInvokeScope]),
+		Scope:       scope,
 		Kind:        mcpToolKind,
-		Name:        granted.Settings[settingInvokeName],
+		Name:        tool,
 	}, &invoke.Request{
 		Method:  http.MethodPost,
 		Path:    "/",

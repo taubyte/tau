@@ -37,11 +37,6 @@ type granted struct {
 	value string
 	from  string // the authored resource whose lowering wrote it
 	scope string // where that resource lives, for finding its compiled id
-
-	// scopes is where the name might resolve, innermost first, collapsed to scope by
-	// onlyOnWhatExists. One lowering writes on both sides of the scope it made, so it
-	// walks outward as a reference does.
-	scopes []string
 }
 
 // scopeKinds is what kind of scope each scope path is: a scope is a directory
@@ -69,7 +64,7 @@ func scopeKinds(root *engine.Node, obj map[string]any, plan []Derived) map[strin
 				if name == "" {
 					continue
 				}
-				child := within(at, name)
+				child := engine.ScopeOf(at, name)
 				out[child] = key
 				walk(res, child)
 			}
@@ -115,14 +110,12 @@ func placements(root *engine.Node, obj map[string]any, layout Layout) ([]placeme
 			if w.On.Kind == "" {
 				continue // it is in the resource above, where an author would have written it
 			}
-			// A scope a lowering names is absolute with a leading slash and otherwise
-			// relative to the lowered resource.
 			adds = append(adds, granted{
-				on:     End{Kind: w.On.Kind, Name: w.On.Name},
-				path:   w.Path,
-				value:  w.Value,
-				from:   d.Source.ID,
-				scopes: outward(d.Scope, d.Source.Scope, w.On.Scope),
+				on:    w.On,
+				path:  w.Path,
+				value: w.Value,
+				from:  d.Source.ID,
+				scope: w.On.Scope,
 			})
 		}
 	}
@@ -160,43 +153,6 @@ func relocations(root *engine.Node, obj map[string]any, layout Layout, kinds map
 	return out
 }
 
-// outward is where a name a lowering wrote might resolve, innermost first, up to
-// the source's scope; an absolute name has one candidate.
-func outward(produced, source, named string) []string {
-	if strings.HasPrefix(named, "/") {
-		return []string{within(produced, named)}
-	}
-	var out []string
-	for at := produced; ; {
-		out = append(out, within(at, named))
-		if at == source || at == "" {
-			break
-		}
-		cut := strings.LastIndex(at, "/")
-		if cut < 0 {
-			at = ""
-			continue
-		}
-		at = at[:cut]
-	}
-	return out
-}
-
-// within reads a scope a lowering named: absolute from the root with a leading slash,
-// relative to where the lowered resource lives otherwise, and the same place when it
-// names none.
-func within(base, scope string) string {
-	switch {
-	case scope == "":
-		return base
-	case strings.HasPrefix(scope, "/"):
-		return strings.Trim(strings.TrimPrefix(scope, "/"), "/")
-	case base == "":
-		return scope
-	}
-	return base + "/" + scope
-}
-
 // address is the document address of a resource, by the vocabulary's own layout: the
 // scope directories, then the kind, then the name. The same segments an editor walks.
 func address(layout Layout, scope, kind, name string, kinds map[string]string) []string {
@@ -224,7 +180,7 @@ func scopeDirs(layout Layout, scope string, kinds map[string]string) []string {
 	var out []string
 	at := ""
 	for _, level := range strings.Split(scope, "/") {
-		at = within(at, level)
+		at = engine.ScopeOf(at, level)
 		out = append(out, strings.Split(fill(layout.Scope, kinds[at], level), "/")...)
 	}
 	return out
@@ -276,15 +232,11 @@ func onlyOnWhatExists(root *engine.Node, layout Layout, flat map[string]any, doc
 
 	out := adds[:0]
 	for _, g := range adds {
-		for _, scope := range g.scopes {
-			if !exists[scope+"\x00"+g.on.Kind+"\x00"+g.on.Name] {
-				continue
-			}
-			g.scope, g.on.Scope = scope, scope
-			g.at = loweredAddress(root, layout, scope, g.on.Kind, g.on.Name, kinds)
-			out = append(out, g)
-			break
+		if !exists[g.scope+"\x00"+g.on.Kind+"\x00"+g.on.Name] {
+			continue
 		}
+		g.at = loweredAddress(root, layout, g.scope, g.on.Kind, g.on.Name, kinds)
+		out = append(out, g)
 	}
 	// A TOTAL order, and it has to be taken here: the address an entry is sorted by is
 	// only known once its name has resolved, and the order values are written in decides

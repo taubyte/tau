@@ -18,7 +18,7 @@ import (
 // The peek loop is the interesting part: the proxy reads what the router asked for,
 // replays it to the workload, then splices.
 
-func routed(r *declared) { r.routing = "router:\n    name: usher\n" }
+func routed(r *declared) { r.routing = "router: usher\n" }
 
 // steering is a router fake that records every peek it was shown.
 type steering struct {

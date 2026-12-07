@@ -7,6 +7,4 @@ lifecycle:
     expire: 30d
 instances:
     limit: 0
-    validator:
-        namespace: /shop
-        name: may-open
+    validator: /shop/may-open

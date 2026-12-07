@@ -363,8 +363,9 @@ func TestLowerableProducesAScope(t *testing.T) {
 				interp.Named(interp.Concat(interp.Attr("name"), interp.Text("-run"))),
 				interp.Carries(interp.Text("the work")),
 				// a value into a resource OUTSIDE the produced scope, which therefore has
-				// to say where the produced one is
-				interp.Writes(interp.Scope(), interp.On("job", interp.Attr("runner")), interp.At(interp.Text("feeds"))),
+				// to say where the produced one is; the runner is the author's path,
+				// read from where they wrote it
+				interp.Writes(interp.Scope(), interp.On("job", interp.Rooted(interp.Attr("runner"))), interp.At(interp.Text("feeds"))),
 			))), after)),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
@@ -585,4 +586,67 @@ func TestAuthoredAndCompiledAnswersAsTwoReadsDo(t *testing.T) {
 	assert.Assert(t, err != nil)
 	_, _, _, err = compiler(files).AuthoredAndCompiled(context.Background())
 	assert.Assert(t, err != nil)
+}
+
+// A path a lowering carries is the one rule everywhere: Rooted makes it absolute and
+// Base keeps its name, whether the author wrote it or the compile turned a reference
+// into an id, and a reference set on what is produced is spelled from where that is.
+func TestALoweredPathIsReadFromWhereItWasWritten(t *testing.T) {
+	job := func() *engine.Node {
+		return engine.DefineIter([]*engine.Attribute{
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
+		}, engine.Resource("job", "Job", "Job", "job"))
+	}
+	root := engine.Root(
+		[]*engine.Attribute{engine.String("id")},
+		engine.DefineGroup("job", job()),
+		engine.DefineGroup("note", engine.DefineIter([]*engine.Attribute{
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
+			engine.String("of", engine.Ref("job")),
+			engine.String("path"), engine.String("base"), engine.String("written"), engine.String("named"),
+		}, engine.Resource("note", "Note", "Note", "note"))),
+		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
+			engine.String("id", engine.Required()),
+			engine.String("name"),
+			engine.String("uses", engine.Ref("job")),
+			engine.String("alias"),
+		},
+			engine.Resource("pipeline", "Pipeline", "Pipeline", "pipeline"),
+			interp.Lowers(interp.Into("note",
+				interp.Named(interp.Concat(interp.Attr("name"), interp.Text("-note"))),
+				interp.Carries(interp.Text("what the pipeline uses")),
+				interp.Sets("of", interp.Attr("uses")),
+				interp.Sets("path", interp.Rooted(interp.Attr("uses"))),
+				interp.Sets("base", interp.Base(interp.Attr("uses"))),
+				interp.Sets("written", interp.Rooted(interp.Attr("alias"))),
+				interp.Sets("named", interp.Base(interp.Attr("alias"))),
+			)))),
+		engine.DefineGroup("app", engine.DefineIterGroup([]*engine.Attribute{
+			engine.String("id", engine.Required()), engine.String("name"),
+		}, engine.DefineGroup("job", job())).With(engine.Leaf("meta"))),
+	).With(engine.Leaf("project"), engine.Identity("id", "name"))
+
+	fs := afero.NewMemMapFs()
+	for path, body := range map[string]string{
+		"/project.yaml":             "id: root\n",
+		"/app/zone/meta.yaml":       "id: A1\n",
+		"/app/zone/job/worker.yaml": "id: J1\n",
+		"/pipeline/build.yaml":      "id: P1\nuses: /zone/worker\nalias: zone/worker\n",
+	} {
+		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+	}
+	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
+		interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml", Scope: "{kind}/{name}"}))
+	assert.NilError(t, err)
+	authored, _, err := c.Authored(context.Background())
+	assert.NilError(t, err)
+
+	note := byName(t, interp.LoweringPlan(root, authored.Flat()), "build-note")
+	assert.DeepEqual(t, note.Fields, map[string]any{
+		"of":      "zone/worker",
+		"path":    "/zone/worker",
+		"base":    "worker",
+		"written": "/zone/worker",
+		"named":   "worker",
+	})
 }

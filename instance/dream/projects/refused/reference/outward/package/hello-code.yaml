@@ -1,0 +1,11 @@
+id: 83921275-375b-4784-9a8c-4aa8182e276f
+source: services/hello
+output: target/wasm32-wasip1/release/handler.wasm
+wasm: {}
+build:
+    steps:
+        - name: build
+          image: ghcr.io/samyfodil/wazy-build-rust:1.99.1-cc0.21.1
+          commands:
+              - cargo fetch --locked
+              - cargo component build --release --locked --target wasm32-wasip2

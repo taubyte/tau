@@ -11,27 +11,12 @@ import "github.com/taubyte/tau/pkg/tcc/engine"
 // resource groups. fn returning true stops the walk early (the predicates below
 // only need to know whether ANY iterator matches). Returns whether fn ever hit.
 func eachIter(root *engine.Node, fn func(*engine.Node) bool) bool {
-	return eachIterIn(root.Children, fn)
-}
-
-func eachIterIn(groups []*engine.Node, fn func(*engine.Node) bool) bool {
-	for _, g := range groups {
-		if len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
-		if fn(iter) {
-			return true
-		}
-		// A container iterator (its own children are nested resource groups) may
-		// carry ref/attach/index-annotated iterators too — recurse into it.
-		if iter.Group && len(iter.Children) > 0 {
-			if eachIterIn(iter.Children, fn) {
-				return true
-			}
-		}
-	}
-	return false
+	hit := false
+	engine.EachGroup(root.Children, func(_, iter *engine.Node) bool {
+		hit = fn(iter)
+		return !hit
+	})
+	return hit
 }
 
 // usesRefs reports whether any attribute in the schema carries a Ref(...)

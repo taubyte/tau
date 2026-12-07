@@ -491,7 +491,6 @@ func reachFields() []reachField {
 	return []reachField{
 		{"Ops", split(shape.Ops), "Strings"},
 		{"Name", split(shape.Name), "String"},
-		{"Namespace", split(shape.Namespace), "String"},
 		{"Timeout", split(shape.Timeout), "Duration"},
 		{"Path", split(shape.MountPath), "String"},
 		{"DeliverPort", split(shape.DeliverPort), "String"},

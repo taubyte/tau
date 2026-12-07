@@ -1,6 +1,5 @@
 id: b07d948d-e489-87ae-b790-2811e31e9c5c
 description: the storefront - a build that arrived from another platform's descriptor and needed no file written into the repository, at a generated name, so no zone record and no certificate
-package:
-    name: shop-site
+package: shop-site
 serve:
     mode: spa

@@ -288,7 +288,7 @@ func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml":        viewProject,
 		"package/whoami.yaml": "id: e9c3b134-c408-42d5-9948-860c2fa867b4\noci: {}\nsource:\n    image: traefik/whoami@sha256:43a68d10b9dfcfc3ffbfe4dd42100dc9aeaf29b3a5636c856337a5940f1b4f1c\n",
-		"service/whoami.yaml": "id: f33f78cd-2b7c-4551-97dc-8964105a2a19\npackage:\n    name: whoami\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n",
+		"service/whoami.yaml": "id: f33f78cd-2b7c-4551-97dc-8964105a2a19\npackage: whoami\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n",
 		"gateway/front.yaml":  "id: " + gatewayID + "\nroutes:\n    - path: /\n      match: prefix\n      handler:\n          service:\n              name: whoami\n              port: http\n",
 	})}
 	r := registry(t)

@@ -144,9 +144,9 @@ type holder interface {
 // root.
 func runnersIn(scope holder) []runner {
 	var out []runner
-	add := func(label string, pkg *pb.PackageBlock) {
-		if pkg.GetName() != "" {
-			out = append(out, runner{label, pkg.GetName()})
+	add := func(label, pkg string) {
+		if pkg != "" {
+			out = append(out, runner{label, pkg})
 		}
 	}
 	for _, w := range scope.GetFunction() {

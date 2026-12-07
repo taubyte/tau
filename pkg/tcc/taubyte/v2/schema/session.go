@@ -180,19 +180,6 @@ func (v2Completer) Field(group string, field []string) (session.FieldValues, boo
 	if element {
 		field = field[:len(field)-1]
 	}
-	// A reference kept by name is looked for where the sibling called `namespace` says,
-	// as collectReferences reads it. One resolved to an id is looked for outward from
-	// its own scope, which is all the compiler does with it.
-	if !spec.ByName {
-		fv.Ref = ref
-		return fv, true
-	}
-	for _, at := range [][]string{append(slices.Clone(field[:len(field)-1]), accessScope), {accessScope}} {
-		if b, _ := engine.FieldAt(root, group, at); b != nil && b != a {
-			ref.Scope = at
-			break
-		}
-	}
 	fv.Ref = ref
 	return fv, true
 }
@@ -210,8 +197,6 @@ func kindFrom(root []*engine.Node, group, name string, field []string) (string, 
 	}
 	return "", engine.AuthoredPath(k)
 }
-
-func (v2Completer) Scopes(own, written string) []string { return scopeChain(own, written) }
 
 // v2Generator mints the values nobody authors: a resource's id.
 type v2Generator struct{}

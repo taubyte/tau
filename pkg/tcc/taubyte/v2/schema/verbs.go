@@ -153,14 +153,14 @@ func EffectOf(kind, verb string) (string, bool) {
 }
 
 // accessGroups is what every resource declares about what it reaches: one group per
-// target kind, keyed by the target's name, with where it lives and its ops.
+// target kind, keyed by a label, with the path to the target and its ops.
 //
-//	caches:
+//	cache:
 //	    sessions:
 //	        ops: [get]
-//	databases:
+//	database:
 //	    ledger:
-//	        namespace: /billing     # omitted = this resource's scope, then its parents
+//	        name: /billing/ledger   # omitted = the label, in this resource's own scope
 //	        ops: [exec]
 //
 // Nested in the resource's own document, so it stays a resource. `ops` are
@@ -172,12 +172,10 @@ func accessGroups() []*Node {
 		verbs := opNames(kind)
 		out = append(out, DefineGroup(kind,
 			DefineIter(append([]*Attribute{
-				// Filed under a label, normally the target's name. `name` is only for reaching two
-				// same-named resources in different namespaces; a lowering never sets it.
-				String(accessName, IsDNSLabel(), InSection("access"),
-					Doc("Name", "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.")),
-				String(accessScope, IsNamespacePath(), InSection("access"),
-					Doc("Namespace", "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.")),
+				// Filed under a label, normally the target's name. `name` is for a target the
+				// label cannot spell: one in another namespace, or a second of the same name.
+				String(accessName, IsReference(), InSection("access"),
+					Doc("Name", "Where the target is, when the label above does not say it: \"/billing/ledger\" from the project root, \"eu/ledger\" below this resource's namespace. Omitted means the label above, in this resource's own namespace.")),
 				StringSlice(accessOps, Required(), AreVerbsOf(kind), InSection("access"),
 					Doc("Ops", fmt.Sprintf("What this resource asks to do to it: %s. The target decides what it actually gets — see that resource's authorizer.", strings.Join(verbs, ", ")))),
 				// Per-use modifiers live on the entry.
@@ -216,20 +214,26 @@ func article(kind string) string {
 // Reaches is a lowering writing an access entry, expanded into interp.Writes using
 // this vocabulary's entry shape, so interp never learns what a verb is.
 //
-//	Reaches("receive", From("function", Each("run"), Each("namespace")))
+//	Reaches("receive", From("function", Each("run")))
 //	Reaches("send", From("function", Each("run")),
 //	    To("queue", Concat(Attr("name"), Text("-"), Next("name"))))
 //
-// The op must be one the target's kind declares; CheckVerbs says so at build time.
+// Paths are read from the scope the lowering produces into, so a resource its author
+// wrote is named with Rooted. The entry is filed under the target's name, and says its
+// path when that was written somewhere else. The op must be one the target's kind
+// declares; CheckVerbs says so at build time.
 func Reaches(op string, opts ...ReachOption) interp.LoweringOption {
 	r := reach{op: op}
 	for _, o := range opts {
 		o(&r)
 	}
+	if r.toKind == "" && r.fromPath.Origin() == interp.OfRooted {
+		panic(fmt.Sprintf("Reaches(%q): what a lowering produces is reached from its own scope; a resource elsewhere has no path to it", op))
+	}
 	return func(l *interp.Lowering) {
 		var on []interp.WriteOption
 		if r.fromKind != "" {
-			on = append(on, interp.On(r.fromKind, r.fromName, r.fromScope))
+			on = append(on, interp.On(r.fromKind, r.fromPath))
 		}
 		// The target is the one To names, or else what the lowering produced, whose kind
 		// and name the interpreter prefixes since they do not exist until the plan runs.
@@ -237,18 +241,12 @@ func Reaches(op string, opts ...ReachOption) interp.LoweringOption {
 			if r.toKind == "" {
 				return interp.AtProduced(interp.Text(field))
 			}
-			return interp.At(interp.Text(r.toKind), r.toName, interp.Text(field))
+			return interp.At(interp.Text(r.toKind), interp.Base(r.toPath), interp.Text(field))
 		}
 		interp.Writes(interp.Text(op), append(on, at(accessOps))...)(l)
-
-		// The namespace is To's scope when given, else the produced scope; when neither
-		// fills, a bare name resolves outward to the author's resource. A namespace the
-		// author wrote is never replaced.
-		where := interp.Scope()
-		if r.toKind != "" && !r.toScope.Empty() {
-			where = r.toScope
+		if r.toPath.Origin() == interp.OfRooted {
+			interp.Writes(r.toPath, append(on, at(accessName))...)(l)
 		}
-		interp.Writes(where, append(on, at(accessScope))...)(l)
 	}
 }
 
@@ -257,38 +255,25 @@ type ReachOption func(*reach)
 
 type reach struct {
 	op string
-	// The KINDS are plain names — a kind is one of this vocabulary's own — while what is
-	// named and where it lives are terms, because both are read off the resource being
-	// lowered.
-	fromKind            string
-	fromName, fromScope interp.Term
-	toKind              string
-	toName, toScope     interp.Term
+	// The KINDS are plain names — a kind is one of this vocabulary's own — while the
+	// paths are terms, because they are read off the resource being lowered.
+	fromKind, toKind string
+	fromPath, toPath interp.Term
 }
 
 // From is the side that DECLARES — the accessor, which is where the entry lands. A queue
 // does not hand work to another queue: the function that consumed the first one is what
 // sends to the second, and that function is what declares both.
-func From(kind string, name interp.Term, scope ...interp.Term) ReachOption {
-	return func(r *reach) {
-		r.fromKind, r.fromName = kind, name
-		if len(scope) > 0 {
-			r.fromScope = scope[0]
-		}
-	}
+func From(kind string, path interp.Term) ReachOption {
+	return func(r *reach) { r.fromKind, r.fromPath = kind, path }
 }
 
 // To is the side being reached. Omitted means the resource the lowering produced, which
 // is the usual shape: something new, reached by something that already exists. That
 // absence is the whole statement — there is no term for "what I produced", because
 // neither its kind nor its name is a value this vocabulary could write down.
-func To(kind string, name interp.Term, scope ...interp.Term) ReachOption {
-	return func(r *reach) {
-		r.toKind, r.toName = kind, name
-		if len(scope) > 0 {
-			r.toScope = scope[0]
-		}
-	}
+func To(kind string, path interp.Term) ReachOption {
+	return func(r *reach) { r.toKind, r.toPath = kind, path }
 }
 
 // EachInSet is InSet for a StringSlice: engine.InSet's validator takes a scalar and
@@ -376,40 +361,34 @@ func IsURL() engine.Option {
 	}
 }
 
-// namespacePathPattern mirrors namespacePathChecker's own grammar exactly: empty,
-// the bare project root "/", or an optional leading "/" then "/"-joined segments,
-// each a name starting with a letter or underscore (never a digit) and never
-// trailing in "/".
-const namespacePathPattern = `^(|/|/?` + labelPattern + `(/` + labelPattern + `)*)$`
+// referencePattern mirrors referenceChecker's own grammar exactly: a name, after the
+// scope it lives in, "/"-joined, with a leading "/" for a path from the project root.
+const referencePattern = `^/?` + engine.DNSLabelPattern + `(/` + engine.DNSLabelPattern + `)*$`
 
-// labelPattern is one DNS label in lower case, a namespace's name.
-const labelPattern = `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`
-
-func IsNamespacePath() engine.Option {
+// IsReference is the rule a reference is written to: a path to the resource, read by
+// engine.RefPath.
+func IsReference() engine.Option {
 	return func(a *engine.Attribute) {
-		engine.Annotate("namespacePath", true)(a)
-		engine.Annotate("pattern", namespacePathPattern)(a)
-		namespacePathChecker()(a)
+		engine.Annotate("pattern", referencePattern)(a)
+		referenceChecker()(a)
 	}
 }
 
-func namespacePathChecker() engine.Option {
+func referenceChecker() engine.Option {
 	return Validator(func(p string) error {
-		if p == "" || p == "/" {
-			return nil // omitted, or the project root itself
-		}
-		if strings.HasSuffix(p, "/") {
-			return fmt.Errorf("namespace path %q must not end in /", p)
+		if p == "" {
+			return nil
 		}
 		for _, seg := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
-			if seg == "" {
-				return fmt.Errorf("namespace path %q has an empty segment", p)
-			}
-			if seg == ".." {
-				return fmt.Errorf("namespace path %q climbs with ..; name the namespace instead, or use a leading / for an absolute path", p)
-			}
-			if !IsDNSLabelString(seg) {
-				return fmt.Errorf("namespace path %q: %q is not a namespace name, which is one DNS label in lower case", p, seg)
+			switch {
+			case seg == "":
+				return fmt.Errorf("reference %q has an empty segment; it is a name, after the namespaces it is in", p)
+			case seg == "..":
+				return fmt.Errorf("reference %q climbs with ..; write the path from the project root, with a leading /", p)
+			default:
+				if err := engine.CheckDNSLabel(seg); err != nil {
+					return fmt.Errorf("reference %q: %w", p, err)
+				}
 			}
 		}
 		return nil
@@ -421,15 +400,11 @@ func namespacePathChecker() engine.Option {
 // returns the ops granted; the accessor's `ops` is a request. Without one, the
 // declared access alone decides.
 //
-//	authorizer:
-//	    name: tier-check
-//	    namespace: /shop
+//	authorizer: /shop/tier-check
 func authorizerAttributes() []*Attribute {
 	return []*Attribute{
-		String(Key("authorizer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("authorizer"),
+		String("authorizer", IsReference(), Ref("function", ByName()), InSection("authorizer"),
 			Doc("Authorizer", "A function that decides what a caller may do to this resource, and returns the ops it gets.")),
-		String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("authorizer"),
-			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
@@ -605,11 +580,9 @@ type Reference struct {
 	KindFrom string // the sibling holding the kind, when the author picks it
 	// Serves: traffic goes there. Declared, not inferred from KindFrom — a router is a
 	// handoff whose kind is fixed.
-	Serves bool
-	// Namespace is the sibling holding the target's namespace, when there is one.
-	Namespace string
-	ByName    bool // the value stays a name rather than resolving to an id
-	Inbound   bool // the relationship runs toward the declarer
+	Serves  bool
+	ByName  bool // the value stays a name rather than resolving to an id
+	Inbound bool // the relationship runs toward the declarer
 	// In is the nested group whose ENTRIES carry this, empty on the resource itself. A
 	// transformer entry's field is called `name`, and so is every resource's own — a
 	// consumer that applied one to the other drew every function pointing at itself.
@@ -634,23 +607,6 @@ func collectReferences(kind string, iter *engine.Node, in, at string, out *[]Ref
 			On: kind, Field: name, Kind: spec.Group, KindFrom: spec.KindFrom,
 			ByName: spec.ByName, Inbound: spec.Inbound,
 			Serves: spec.Serves, In: in,
-		}
-		// The namespace is the sibling called `namespace` under the same parent
-		// (`source/component` -> `source/namespace`); missing it, resolution walks
-		// outward and can find a different resource.
-		parent := ""
-		if cut := strings.LastIndex(a.Name, "/"); cut >= 0 {
-			parent = a.Name[:cut+1]
-		}
-		for _, cand := range []string{parent + "namespace", "namespace"} {
-			if r.Namespace != "" {
-				break
-			}
-			for _, b := range iter.Attributes {
-				if b.Name == cand && b.Name != a.Name {
-					r.Namespace = at + cand
-				}
-			}
 		}
 		*out = append(*out, r)
 	}
@@ -682,10 +638,9 @@ var inboundBlocks = sync.OnceValue(func() []string {
 		if !r.Serves || r.In != "" {
 			continue
 		}
-		// A field's identity is its key, joined — `route/handler/name` — so the block it
-		// sits in is everything before the last segment. It used to be a "-name" suffix,
-		// back when a key spelled its own path.
-		if prefix := strings.TrimSuffix(r.Field, "/name"); prefix != r.Field && !seen[prefix] {
+		// The block is the reference itself (`router`), or the one its `name` is in
+		// (`forward/name`) when it says more than the path, like a port.
+		if prefix := strings.TrimSuffix(r.Field, "/name"); !seen[prefix] {
 			seen[prefix] = true
 			out = append(out, prefix)
 		}
@@ -716,9 +671,8 @@ var entryInboundBlocks = sync.OnceValue(func() []entryBlock {
 // AccessShape is how an access entry is written, read off the schema so a
 // consumer recognises an access block without knowing the field names.
 type AccessShape struct {
-	Ops       string
-	Namespace string
-	Name      string
+	Ops  string
+	Name string
 
 	// Timeout bounds one operation on the target, and is on the ENTRY because
 	// it is per use.
@@ -740,10 +694,9 @@ func AccessEntryShape() AccessShape { return accessEntryShape() }
 
 var accessEntryShape = sync.OnceValue(func() AccessShape {
 	return AccessShape{
-		Ops:       accessOps,
-		Namespace: accessScope,
-		Name:      accessName,
-		Timeout:   accessTimeout,
+		Ops:     accessOps,
+		Name:    accessName,
+		Timeout: accessTimeout,
 
 		// THE NESTED ONES JOINED, because a compiled key is its Key(...) joined
 		// by "/" and a consumer reading a grant addresses it that way.
@@ -757,8 +710,7 @@ var accessEntryShape = sync.OnceValue(func() AccessShape {
 // The access entry's field names, stated once as constants: deriving them by
 // walking the schema would be a package-level cycle while it is built.
 const (
-	accessOps   = "ops"
-	accessScope = "namespace"
+	accessOps = "ops"
 
 	// The per-use fields; pkg/project reads a grant back through them.
 	accessTimeout   = "timeout"

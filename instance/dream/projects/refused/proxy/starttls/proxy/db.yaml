@@ -3,8 +3,7 @@ description: http has no STARTTLS opening
 service: http
 tls:
     mode: starttls
-    default:
-        name: example-com
+    default: example-com
 forward:
     service:
         name: whoami

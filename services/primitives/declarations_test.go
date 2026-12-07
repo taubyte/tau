@@ -23,7 +23,7 @@ func TestEveryDeclarationPathNamesAnAttribute(t *testing.T) {
 		{queueType, "retry", "interval"},
 		{queueType, "retry", "factor"},
 		{queueType, "retry", "ceiling"},
-		{queueType, "dead_letter", "name"},
+		{queueType, "dead_letter"},
 		{logType, "consensus"},
 		{logType, "retention", "age"},
 		{logType, "retention", "size"},
@@ -170,7 +170,7 @@ func TestAQueuesBudgetAndALogsRetentionAreReadOffTheirOwnBlocks(t *testing.T) {
 	cfg := deliveryOf(spec, specs.SyncQueue{
 		VisibilityTimeout: d(time.Minute), Delay: d(time.Second),
 		RetryInterval: d(2 * time.Second), RetryCeiling: d(time.Hour),
-		MaxAttempts: &attempts, RetryFactor: &factor, DeadLetterName: "dead",
+		MaxAttempts: &attempts, RetryFactor: &factor, DeadLetter: "dead",
 	})
 	require.Equal(t, time.Minute, cfg.VisibilityTimeout)
 	require.Equal(t, time.Second, cfg.Delay)

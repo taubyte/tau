@@ -3,5 +3,4 @@ description: the arm that is decided against - the guard grants nothing on it, w
 size: 1MB
 ttl: 1h
 consensus: crdt
-authorizer:
-    name: keeper
+authorizer: keeper

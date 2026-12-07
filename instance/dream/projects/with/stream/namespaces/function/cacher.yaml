@@ -1,7 +1,6 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: the publisher, at the root - it publishes to both streams and reads back what the subscribers wrote
-package:
-    name: cacher-code
+package: cacher-code
 execution:
     call: handle
     timeout: 15s

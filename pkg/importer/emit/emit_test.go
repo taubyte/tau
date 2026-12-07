@@ -299,18 +299,18 @@ func TestAReferenceReachesWhatALaterResultProduces(t *testing.T) {
 	fs := afero.NewMemMapFs()
 
 	first := importer.Result{Source: "hand"}
-	first.Set("service", "web", map[string]any{"package": map[string]any{"name": "web-code"}})
+	first.Set("service", "web", map[string]any{"package": "web-code"})
 	later := importer.Result{Source: "hand"}
 	later.Set("package", "web-code", map[string]any{"source": map[string]any{"image": "nginx:1"}})
 	stray := importer.Result{Source: "hand"}
-	stray.Set("service", "lost", map[string]any{"package": map[string]any{"name": "nowhere"}})
+	stray.Set("service", "lost", map[string]any{"package": "nowhere"})
 
 	report, err := emit.To(fs, "/project", "shop", first, later, stray)
 	require.NoError(t, err)
 
 	var refused []string
 	for _, m := range report.Missing {
-		if m.Field == "package/name" {
+		if m.Field == "package" {
 			refused = append(refused, m.Name)
 		}
 	}

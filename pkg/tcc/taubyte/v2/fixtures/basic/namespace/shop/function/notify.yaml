@@ -1,7 +1,6 @@
 id: d4e2740c-a91a-827f-a8f5-0e4e7b22b42b
 description: in shop; its own sessions cache, the project-wide orders by absolute path, and local's relay by a RELATIVE one
-package:
-    name: notify-code
+package: notify-code
 execution:
     call: notify
     timeout: 5s
@@ -10,17 +9,17 @@ cache:
     sessions:
         ops: [get]
     orders:
-        namespace: /
+        name: /orders
         ops: [get]
 function:
     relay:
-        namespace: local
+        name: local/relay
         ops: [invoke]
 stream:
     orders:
-        namespace: /
+        name: /orders
         ops: [subscribe]
 bus:
     chat:
-        namespace: /
+        name: /chat
         ops: [publish]

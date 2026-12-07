@@ -163,8 +163,14 @@ func delegableTop(root *engine.Node, kind string) map[string]bool {
 		}
 		// top is the key a leaf below the resource's own document root sits under: a
 		// delegable field inside a block or a group delegates that block or group.
+		// A scope holds itself (engine.DefineScope), so each node is walked once.
+		seen := map[*engine.Node]bool{}
 		var walk func(n *engine.Node, top string)
 		walk = func(n *engine.Node, top string) {
+			if seen[n] {
+				return
+			}
+			seen[n] = true
 			for _, a := range n.Attributes {
 				if !engine.IsDelegable(a) {
 					continue

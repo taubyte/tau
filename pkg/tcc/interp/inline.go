@@ -114,8 +114,14 @@ func inlinedIn(iter *engine.Node) []inlineMark {
 	}
 
 	var marks []inlineMark
+	// A scope holds itself (engine.DefineScope), so each node is walked once.
+	seen := map[*engine.Node]bool{}
 	var walk func(n *engine.Node)
 	walk = func(n *engine.Node) {
+		if seen[n] {
+			return
+		}
+		seen[n] = true
 		for _, a := range n.Attributes {
 			into := engine.InlinedInto(a)
 			if into == "" {

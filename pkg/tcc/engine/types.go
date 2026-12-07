@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/taubyte/tau/pkg/tcc/object"
@@ -22,6 +23,44 @@ func IdentityOf(root *Node) (id, name string) {
 	}
 	pair, _ := root.Meta["identity"].([2]string)
 	return pair[0], pair[1]
+}
+
+// ScopeOf is the one scope a path names, as slash-joined scope names with "" the root,
+// from the scope of whoever wrote it:
+//
+//	(nothing)  the writer's own scope
+//	/          the root
+//	/a/b       that scope
+//	a/b        a scope below the writer's own
+//
+// Nothing is ever looked for anywhere else: from inside a scope, the root is reached
+// only by writing "/".
+func ScopeOf(own, written string) string {
+	switch {
+	case written == "":
+		return own
+	case strings.HasPrefix(written, "/"):
+		return strings.Trim(written, "/")
+	case own == "":
+		return written
+	}
+	return own + "/" + written
+}
+
+// RefPath is the scope and the name a reference written in scope own points at. A
+// reference is a path: the name last, after the scope it lives in, read as ScopeOf
+// reads it, so `orders` is in the writer's own scope, `eu/orders` in one below it and
+// `/orders` at the root. A name is a key and never holds a "/", so the split is exact.
+func RefPath(own, written string) (scope, name string) {
+	cut := strings.LastIndex(written, "/")
+	if cut < 0 {
+		return own, written
+	}
+	dir := written[:cut]
+	if dir == "" {
+		dir = "/"
+	}
+	return ScopeOf(own, dir), written[cut+1:]
 }
 
 type instance struct {

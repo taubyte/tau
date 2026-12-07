@@ -7,6 +7,5 @@ function:
     checkout:
         ops: [invoke]
     books:
-        name: ledger
-        namespace: /billing
+        name: /billing/ledger
         ops: [invoke]

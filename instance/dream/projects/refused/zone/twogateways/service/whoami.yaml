@@ -1,7 +1,6 @@
 id: 92f51799-abe4-4f24-99c3-a5c3f2ec43c2
 description: echoes the request it was handed, so an answer proves the connection reached the container
-package:
-    name: whoami-code
+package: whoami-code
 # the port the image already listens on - an off-the-shelf image binds its own
 # number whatever it is told, so the tier maps this rather than handing it $PORT
 ports:

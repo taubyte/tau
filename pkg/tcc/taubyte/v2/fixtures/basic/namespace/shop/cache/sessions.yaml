@@ -4,5 +4,4 @@ size: 8MB
 consensus: raft
 instances:
     limit: 5000
-    validator:
-        name: may-open
+    validator: may-open

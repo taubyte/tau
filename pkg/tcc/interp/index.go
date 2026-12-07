@@ -53,9 +53,6 @@ type IndexCtx struct {
 	Kind, ID, Name string
 	// Obj is the compiled instance: wire keys, references already resolved.
 	Obj object.Object[object.Refrence]
-	// Lookup finds another compiled resource by (group, id), this scope first and then
-	// the project root — the same order a reference resolves in.
-	Lookup func(group, id string) (object.Object[object.Refrence], bool)
 	// Root is the whole compiled project, for an index that is a property of
 	// several resources at once rather than of this one.
 	Root object.Object[object.Refrence]
@@ -102,29 +99,6 @@ func indexAll(fns ...Indexer) Indexer {
 		}
 		return out, nil
 	}
-}
-
-// Each resolves a reference field to the values it points at: for every id in
-// refField, that resource's targetKey field. An absent field is no values.
-func (ic IndexCtx) Each(refField, targetGroup, targetKey string) ([]string, error) {
-	refs, ok := ic.Obj.Get(refField).([]string)
-	if !ok {
-		return nil, nil
-	}
-
-	out := make([]string, 0, len(refs))
-	for _, id := range refs {
-		target, found := ic.Lookup(targetGroup, id)
-		if !found {
-			return nil, fmt.Errorf("%s/%s, which %s references, is not in the compiled configuration", targetGroup, id, refField)
-		}
-		value, err := target.GetString(targetKey)
-		if err != nil {
-			return nil, fmt.Errorf("%s of %s/%s is not a string: %w", targetKey, targetGroup, id, err)
-		}
-		out = append(out, value)
-	}
-	return out, nil
 }
 
 // indexSpec is what a group declares with Indexes.
@@ -278,7 +252,6 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 	if !ok {
 		return config, nil
 	}
-	lookup := makeLookup(ct.Path())
 	locate := func(group, id string) (ScopeChain, bool) { return locateIn(configRoot, group, id, gi.containers) }
 
 	for _, id := range groupObj.Children() {
@@ -294,7 +267,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		entries, err := spec.index(IndexCtx{
 			Branch: gi.branch, Project: projectId, Scope: scope,
 			Kind: gi.groupKey, ID: id, Name: name,
-			Obj: instObj, Lookup: lookup, Root: configRoot, Locate: locate,
+			Obj: instObj, Root: configRoot, Locate: locate,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("indexing %s %s failed with %w", gi.groupKey, id, err)
@@ -379,28 +352,6 @@ func locateIn(from object.Object[object.Refrence], group, id string, containers 
 		}
 	}
 	return nil, false
-}
-
-// makeLookup builds the (group, id) resolver over the chain references resolve
-// along (utils.ResolveNameToId): the current scope, then each parent, then the
-// project root.
-func makeLookup(scopes []any) func(string, string) (object.Object[object.Refrence], bool) {
-	return func(group, id string) (object.Object[object.Refrence], bool) {
-		for _, at := range utils.Outward(scopes) {
-			scope, ok := at[len(at)-1].(object.Object[object.Refrence])
-			if !ok {
-				continue
-			}
-			g, err := scope.Child(group).Object()
-			if err != nil {
-				continue
-			}
-			if o, err := g.Child(id).Object(); err == nil {
-				return o, true
-			}
-		}
-		return nil, false
-	}
 }
 
 // attrValues is every value an attribute contributes to a deferred validation:

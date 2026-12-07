@@ -54,9 +54,9 @@ func compiledWith(t testing.TB, z declaredZone) []byte {
 		"/zone/own.yaml": zone,
 	}
 	if z.resolver != "" {
-		docs["/zone/own.yaml"] += "resolver:\n    name: " + z.resolver + "\n"
+		docs["/zone/own.yaml"] += "resolver: " + z.resolver + "\n"
 		docs["/package/resolver-code.yaml"] = "wasm: {}\n"
-		docs["/function/"+z.resolver+".yaml"] = "package:\n    name: resolver-code\nimplements: dns-resolver\nexecution:\n    call: resolve\n    timeout: 1s\n    memory: 8MB\n"
+		docs["/function/"+z.resolver+".yaml"] = "package: resolver-code\nimplements: dns-resolver\nexecution:\n    call: resolve\n    timeout: 1s\n    memory: 8MB\n"
 	}
 
 	fs := afero.NewMemMapFs()

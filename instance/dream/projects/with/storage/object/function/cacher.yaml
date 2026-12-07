@@ -1,7 +1,6 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: writes on the path it is asked on and reads on another - one component on both ends, so a read answered on a second node is the object and not a second copy of the component's own state
-package:
-    name: cacher-code
+package: cacher-code
 execution:
     call: handle
     timeout: 15s

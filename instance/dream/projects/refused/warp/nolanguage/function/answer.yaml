@@ -1,7 +1,6 @@
 id: a66bfb4f-083f-49a1-bcfc-9ac4cdd1a282
 description: answers the method and the body it was sent, from a Python module that imports another; no `call`, so on_fetch is the handler
-package:
-    name: answer-code
+package: answer-code
 execution:
     timeout: 15s
     memory: 64MB

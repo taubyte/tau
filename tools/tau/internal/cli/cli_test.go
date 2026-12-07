@@ -157,11 +157,11 @@ func TestNewWritesAResourceAndRefusesAnIncompleteOne(t *testing.T) {
 
 	r := x.run("new", "function", "bye", "--dir", x.dir)
 	require.Equal(t, 1, r.code)
-	require.Contains(t, r.stderr, "--set package.name=", "what it runs is the author's to say")
+	require.Contains(t, r.stderr, "--set package=", "what it runs is the author's to say")
 	require.NoFileExists(t, filepath.Join(x.dir, "function", "bye.yaml"))
 
 	out := x.ok("new", "function", "bye", "--dir", x.dir,
-		"--set", "package.name=hello-code", "--set", "execution.call=handle",
+		"--set", "package=hello-code", "--set", "execution.call=handle",
 		"--set", "execution.timeout=10s", "--set", "execution.memory=16MB")
 	require.Contains(t, out, "created function/bye")
 	require.FileExists(t, filepath.Join(x.dir, "function", "bye.yaml"))
@@ -185,7 +185,7 @@ func TestNewPromptsForWhatTheResourceOwes(t *testing.T) {
 	x.prompter.answers = []string{"function", "bye", "hello-code", "10s", "16MB"}
 	out := x.ok("new", "--dir", x.dir, "--set", "execution.call=handle")
 	require.Contains(t, out, "created function/bye")
-	require.Equal(t, []string{"Kind", "Name", "package.name", "execution.timeout", "execution.memory"}, x.prompter.asked)
+	require.Equal(t, []string{"Kind", "Name", "package", "execution.timeout", "execution.memory"}, x.prompter.asked)
 
 	x.prompter.answers = []string{"function", "bad", "hello-code", "10s", "lots"}
 	require.NotZero(t, x.run("new", "--dir", x.dir).code)

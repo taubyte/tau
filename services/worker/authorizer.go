@@ -22,13 +22,10 @@ import (
 // re-asks. A revocation in the guard's own data is not seen until the entry is
 // dropped, which nothing does yet.
 
-// What the composer wrote onto a guarded grant. The namespace arrives RESOLVED
-// — the outward walk from the TARGET happens where the compiled project is
-// open, which is what services/worker's guardedBy states at more length.
-const (
-	settingAuthorizer      = specs.AuthorizerKeyName
-	settingAuthorizerScope = specs.AuthorizerKeyNamespace
-)
+// What the composer wrote onto a guarded grant: the guard's path, RESOLVED from the
+// TARGET's scope where the compiled project is open, which is what
+// services/worker's guardedBy states at more length.
+const settingAuthorizer = specs.AuthorizerBlockKeyAuthorizer
 
 // authorizers asks a guard, once per caller and target.
 type authorizers struct {
@@ -40,8 +37,8 @@ type authorizers struct {
 
 // Ops is every op this caller gets on this grant's target.
 func (a *authorizers) Ops(ctx context.Context, spec invoke.Spec, grant invoke.Grant, op string) ([]string, error) {
-	name := grant.Settings[settingAuthorizer]
-	if name == "" {
+	path := grant.Settings[settingAuthorizer]
+	if path == "" {
 		// Nothing guards this. addressed does not call here in that case, so
 		// reaching it means a grant changed shape underneath us.
 		return grant.Ops, nil
@@ -54,7 +51,7 @@ func (a *authorizers) Ops(ctx context.Context, spec invoke.Spec, grant invoke.Gr
 
 	tier := a.node.wasmTier()
 	if tier == nil || a.node.worker == nil {
-		return nil, fmt.Errorf("worker: %s is guarded by %q and this node cannot run one", grant.Label, name)
+		return nil, fmt.Errorf("worker: %s is guarded by %q and this node cannot run one", grant.Label, path)
 	}
 
 	project, environment, _ := specs.SplitHandle(grant.Handle)
@@ -65,15 +62,16 @@ func (a *authorizers) Ops(ctx context.Context, spec invoke.Spec, grant invoke.Gr
 	// THE GUARD'S OWN SPEC, resolved like any other function: it has its own
 	// access block, its own limits and its own artifact, and nothing about being
 	// an authorizer changes how it is found.
+	scope, name := specs.RefPath(nil, path)
 	guard, err := a.node.worker.Resolve(ctx, engine.Target{
 		Project:     project,
 		Environment: environment,
-		Scope:       specs.ScopeOf(nil, grant.Settings[settingAuthorizerScope]),
+		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("worker: resolving the authorizer %q for %s: %w", name, grant.Label, err)
+		return nil, fmt.Errorf("worker: resolving the authorizer %q for %s: %w", path, grant.Label, err)
 	}
 
 	decision, err := tier.Authorize(ctx, guard, wasmtier.Question{

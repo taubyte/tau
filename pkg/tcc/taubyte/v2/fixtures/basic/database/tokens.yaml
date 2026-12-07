@@ -6,6 +6,4 @@ kv:
         consensus: crdt
 instances:
     limit: 5000
-    validator:
-        namespace: /shop
-        name: may-open
+    validator: /shop/may-open

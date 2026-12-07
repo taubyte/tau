@@ -1,7 +1,6 @@
 id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584
 description: decides whether the pool is ready to take work
-package:
-    name: pool-ready-code
+package: pool-ready-code
 execution:
     call: ready
     timeout: 2s

@@ -170,7 +170,7 @@ func steps(image string, commands ...string) string {
 func oneEnvironment(t *testing.T) string {
 	t.Helper()
 	return projectConfig(t, everyBranch, map[string]string{
-		"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage:\n    name: reserve-code\n" +
+		"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage: reserve-code\n" +
 			"execution:\n    call: reserve\n    timeout: 15s\n    memory: 32MB\n",
 		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: target/release/reserve.wasm\n" +
@@ -192,7 +192,7 @@ func perEnvironment(t *testing.T) string {
 			"    preview:\n        branches: [\"*\"]\n"+
 			"    staging:\n        branches: [\"release/*\"]\n",
 		map[string]string{
-			"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage:\n    name: reserve-code\n" +
+			"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage: reserve-code\n" +
 				"execution:\n    call: reserve\n    timeout: 15s\n    memory: 32MB\n",
 			"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 				"source: services/reserve\n" +
@@ -615,7 +615,7 @@ func TestAPackagesValuesAreItsBuildsEnvironment(t *testing.T) {
 			"variables:\n    GOPRIVATE:\n        value: github.com/acme/*\n" +
 			steps("rust:1.83", "cargo build"),
 		// a workload's values are its own, read when it starts, and never the build's
-		"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage:\n    name: reserve-code\n" +
+		"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage: reserve-code\n" +
 			"execution:\n    call: reserve\n    timeout: 15s\n    memory: 32MB\n" +
 			"variables:\n    API_BASE:\n        value: https://api.example.com\n",
 	})

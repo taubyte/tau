@@ -80,6 +80,6 @@ func TestTheUnionsReadAcrossKinds(t *testing.T) {
 	for _, at := range [][2]string{{"function", "reserve-stock"}, {"service", "api"}} {
 		r, _, err := p.Resource(nil, at[0], at[1])
 		require.NoError(t, err)
-		require.NotEmpty(t, specs.ReadWorkloadBlock(r).PackageName, "%s/%s", at[0], at[1])
+		require.NotEmpty(t, specs.ReadWorkloadBlock(r).Package, "%s/%s", at[0], at[1])
 	}
 }

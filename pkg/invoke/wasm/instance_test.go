@@ -41,9 +41,9 @@ func manyGrant(label, handle string, ops ...string) invoke.Grant {
 	return invoke.Grant{
 		Kind: "cache", Label: label, Handle: handle, Ops: ops,
 		Settings: map[string]string{
-			"instances/admission":      "validator",
-			"instances/validator/name": "may-open",
-			"instances/limit":          "5000",
+			"instances/admission": "validator",
+			"instances/validator": "/may-open",
+			"instances/limit":     "5000",
 		},
 	}
 }

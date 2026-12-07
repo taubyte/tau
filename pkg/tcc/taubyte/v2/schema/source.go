@@ -14,7 +14,7 @@ import (
 //
 //	(nothing)                     this repository, at the resource's own location
 //	source: agents/support        this repository, at that path
-//	source: {component: paylib}   another component of this project (+ `namespace`)
+//	source: {component: paylib}   another component of this project, by its path
 //	source: {builtin: agent}      a program the platform ships; a lowering sets it
 //	source: {git: <url>, branch: …, path: …}   another repository, by its clone URL
 //	source: {image: <ref>}        an artifact somebody else already built
@@ -34,10 +34,10 @@ func contentSource(section string, branches ...string) []*engine.Attribute {
 		switch b {
 		case "component":
 			attrs = append(attrs,
-				String(Key("source", "component"), Path("source", "component"), IsDNSLabel(), Ref("component"), InSection(section),
+				String(Key("source", "component"), Path("source", "component"), IsReference(), Ref("component"), InSection(section),
+					ShowWhen(Key("source", "kind"), "component"),
 					Doc("Component", "A component of this project to build from.")),
-				String(Key("source", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key("source", "kind"), "component"),
-					Doc("Component Namespace", "Where that component lives. Omitted means this resource's own scope, then its parents.")))
+			)
 		case "image":
 			attrs = append(attrs,
 				// PerEnv: a preview deployment running a different tag is the same
@@ -47,10 +47,7 @@ func contentSource(section string, branches ...string) []*engine.Attribute {
 					Doc("Image", "OCI image reference this runs. Somebody else built it, so there is nothing here to build.")),
 				// The pull credential is a named secret, inside the only branch it means anything
 				// in.
-				String(Key("source", "image_pull_secret", "namespace"), IsNamespacePath(), InSection(section),
-					ShowWhen(Key("source", "kind"), "image"),
-					Doc("Image Pull Secret Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("source", "image_pull_secret", "name"), IsDNSLabel(), Ref("secret", Inbound()), InSection(section),
+				String(Key("source", "image_pull_secret"), IsReference(), Ref("secret", Inbound()), InSection(section),
 					ShowWhen(Key("source", "kind"), "image"),
 					Doc("Image Pull Secret", "Secret holding the registry credential this image is pulled with. Omit for a public registry.")))
 		case "builtin":

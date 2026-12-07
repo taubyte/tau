@@ -125,7 +125,7 @@ func TestAPackageReferenceResolves(t *testing.T) {
 	// two workloads, one artifact
 	for _, name := range []string{"checkout", "edge-router"} {
 		fn := namedResource(t, resources(t, flat, "function"), name)
-		assert.DeepEqual(t, fn["package"], map[string]any{"name": paylib})
+		assert.Equal(t, fn["package"], paylib)
 	}
 }
 
@@ -141,9 +141,8 @@ func TestQueueDeadLetterResolves(t *testing.T) {
 	var dl string
 	for id, v := range queues {
 		q := v.(map[string]any)
-		if m, ok := q["dead_letter"].(map[string]any); ok {
-			s, _ := m["name"].(string)
-			assert.Assert(t, s != "", "dead-letter resolved to no id: %v", m)
+		if s, ok := q["dead_letter"].(string); ok {
+			assert.Assert(t, s != "", "dead-letter resolved to no id")
 			dl = s
 			assert.Assert(t, dl != id, "a queue must not dead-letter to itself")
 		}
@@ -158,8 +157,7 @@ func TestACredentialIsNeverAValue(t *testing.T) {
 
 	// A REFERENCE: the id, not the name, and never the value.
 	shipments := namedResource(t, resources(t, flat, "stream"), "shipments")
-	creds, _ := shipments["credentials"].(map[string]any)
-	id, _ := creds["name"].(string)
+	id, _ := shipments["credentials"].(string)
 	assert.Assert(t, uuid.Validate(id) == nil, "a kafka's credentials did not resolve to a secret id: %v", shipments["credentials"])
 	assert.Assert(t, resources(t, flat, "secret")[id] != nil, "%q is not a compiled secret", id)
 
@@ -225,16 +223,16 @@ func TestAWorkloadNamesWhatItRuns(t *testing.T) {
 
 	for _, kind := range []string{"function", "worker"} {
 		_, err := compile(kind, limits)
-		assert.ErrorContains(t, err, "required attribute 'package/name'", "%s: what runs has to be named", kind)
+		assert.ErrorContains(t, err, "required attribute 'package'", "%s: what runs has to be named", kind)
 
-		_, err = compile(kind, "runtime: wasm\npackage:\n    name: redact-code\n"+called)
+		_, err = compile(kind, "runtime: wasm\npackage: redact-code\n"+called)
 		assert.ErrorContains(t, err, "unknown key 'runtime'", "%s: the tier is the package's", kind)
 
-		res, err := compile(kind, "package:\n    name: redact-code\n"+called)
+		res, err := compile(kind, "package: redact-code\n"+called)
 		assert.NilError(t, err)
 		assert.Equal(t, nested(res, "execution", "call"), "handle")
 
-		res, err = compile(kind, "package:\n    name: redact-code\n"+limits)
+		res, err = compile(kind, "package: redact-code\n"+limits)
 		assert.NilError(t, err, "%s: an entrypoint is a check, not a load error", kind)
 		_, defaulted := nestedOK(res, "execution", "call")
 		assert.Assert(t, !defaulted, "%s: no tier's convention is written into the object", kind)
@@ -250,8 +248,8 @@ func TestDatabaseEngineCarriesItsOwnConnection(t *testing.T) {
 	assert.Equal(t, nested(orders, "sql", "engine"), "postgres")
 	assert.Equal(t, nested(orders, "sql", "host"), "db.example.com:5432")
 	sql, _ := orders["sql"].(map[string]any)
-	creds, _ := sql["credentials"].(map[string]any)
-	assert.Assert(t, creds != nil && creds["name"] != "",
+	creds, _ := sql["credentials"].(string)
+	assert.Assert(t, uuid.Validate(creds) == nil,
 		"credentials resolve to a secret id, never a value: %v", sql)
 	_, borrowed := nestedOK(orders, "sql", "size")
 	assert.Assert(t, !borrowed, "an external server's disk is not this project's to size")
@@ -567,7 +565,7 @@ func TestNamespaceScope(t *testing.T) {
 	app := namedResource(t, resources(t, flat, "service"), "api")
 	image := namedResource(t, resources(t, flat, "package"), "api-image")
 	assert.Equal(t, nested(image, "source", "image"), "ghcr.io/acme/api:1.4")
-	assert.Assert(t, nested(app, "package", "name") != nil, "services is a compute kind, not a scope")
+	assert.Assert(t, app["package"] != nil, "services is a compute kind, not a scope")
 	// what the platform assigns is never authored: the port is handed to the
 	// workload and tunnelled, and how many instances run is placement
 	for _, gone := range []string{"port", "replicas"} {
@@ -585,27 +583,25 @@ func TestAccessIsPerTarget(t *testing.T) {
 
 	orders := caches["orders"].(map[string]any)
 	assert.DeepEqual(t, orders["ops"], []string{"get", "put"})
-	_, scoped := orders["namespace"]
-	assert.Assert(t, !scoped, "a target in the same scope needs no namespace")
+	_, named := orders["name"]
+	assert.Assert(t, !named, "a target in the same scope needs no path")
 
-	// the whole point of the namespace field: naming a resource in another one
+	// the whole point of the path: naming a resource in another scope
 	sessions := caches["sessions"].(map[string]any)
-	assert.Equal(t, sessions["namespace"], "/shop")
+	assert.Equal(t, sessions["name"], "/shop/sessions")
 	assert.DeepEqual(t, sessions["ops"], []string{"get"})
 
 	// nesting did NOT cost the resource its own compile passes
 	assert.Equal(t, nested(fn, "execution", "timeout"), int64(20000000000), "scalars still parse")
-	pkg, _ := fn["package"].(map[string]any)
-	assert.Assert(t, pkg != nil && uuid.Validate(pkg["name"].(string)) == nil,
-		"refs still resolve: %v", fn["package"])
+	pkg, _ := fn["package"].(string)
+	assert.Assert(t, uuid.Validate(pkg) == nil, "refs still resolve: %v", fn["package"])
 
 	// and a verb the kind does not implement is refused at load
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(`
 id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb
-package:
-    name: redact-code
+package: redact-code
 execution: {call: checkout, timeout: 20s, memory: 32MB}
 cache:
     orders:
@@ -788,13 +784,13 @@ func TestAccessNamesItsScope(t *testing.T) {
 	shop := namespace(t, root(t, flat), "shop")
 	notify := namedResource(t, shop["function"].(map[string]any), "notify")
 	own := notify["cache"].(map[string]any)["sessions"].(map[string]any)
-	_, scoped := own["namespace"]
-	assert.Assert(t, !scoped, "a target in the resource's own scope needs no namespace")
+	_, named := own["name"]
+	assert.Assert(t, !named, "a target in the resource's own scope needs no path")
 
 	// and from the project root, reaching into a namespace
 	fn := namedResource(t, resources(t, flat, "function"), "checkout")
 	elsewhere := fn["cache"].(map[string]any)["sessions"].(map[string]any)
-	assert.Equal(t, elsewhere["namespace"], "/shop")
+	assert.Equal(t, elsewhere["name"], "/shop/sessions")
 
 	// the two `sessions` are different resources; the entries name them, and the
 	// compiler does not resolve either one to an id
@@ -810,12 +806,11 @@ func TestSiblingNamespaceIsNameableAndUnchecked(t *testing.T) {
 	// shop reaches into billing's books
 	assert.NilError(t, afero.WriteFile(fs, "/namespace/shop/function/notify.yaml", []byte(`
 id: d4e2740c-a91a-827f-a8f5-0e4e7b22b42b
-package:
-    name: redact-code
+package: /redact-code
 execution: {call: notify, timeout: 5s, memory: 16MB}
 database:
     ledger:
-        namespace: /billing
+        name: /billing/ledger
         ops: [exec]
 `), 0o644))
 
@@ -827,7 +822,7 @@ database:
 	shop := namespace(t, root(t, obj.Flat()), "shop")
 	notify := namedResource(t, shop["function"].(map[string]any), "notify")
 	ledger := notify["database"].(map[string]any)["ledger"].(map[string]any)
-	assert.Equal(t, ledger["namespace"], "/billing")
+	assert.Equal(t, ledger["name"], "/billing/ledger")
 	assert.DeepEqual(t, ledger["ops"], []string{"exec"})
 }
 
@@ -876,7 +871,7 @@ func TestZoneIsNotRouting(t *testing.T) {
 	assert.Assert(t, slices.Contains(injects, "shop→shop"), "%v", injects)
 }
 
-func TestNamespacePathForms(t *testing.T) {
+func TestReferencePathForms(t *testing.T) {
 	obj := root(t, compileBasic(t))
 
 	shop := namespace(t, obj, "shop")
@@ -884,30 +879,39 @@ func TestNamespacePathForms(t *testing.T) {
 	caches := notify["cache"].(map[string]any)
 
 	// omitted: shop's own sessions
-	_, scoped := caches["sessions"].(map[string]any)["namespace"]
-	assert.Assert(t, !scoped, "a target in the resource's own scope names no namespace")
+	_, named := caches["sessions"].(map[string]any)["name"]
+	assert.Assert(t, !named, "a target in the resource's own scope needs no path")
 
-	// "/": the project root, from inside a namespace
-	assert.Equal(t, caches["orders"].(map[string]any)["namespace"], "/")
+	// "/orders": the project root, from inside a namespace
+	assert.Equal(t, caches["orders"].(map[string]any)["name"], "/orders")
+
+	// relative, below the resource's own scope
+	assert.Equal(t, notify["function"].(map[string]any)["relay"].(map[string]any)["name"], "local/relay")
 
 	// absolute, from two levels down
 	local := only(t, shop["namespace"].(map[string]any))
 	relay := only(t, local["function"].(map[string]any))
-	assert.Equal(t, relay["database"].(map[string]any)["ledger"].(map[string]any)["namespace"], "/billing")
+	assert.Equal(t, relay["database"].(map[string]any)["ledger"].(map[string]any)["name"], "/billing/ledger")
 
 	// and the shape is checked at load
-	for _, bad := range []string{"shop/", "shop//local", "../billing", "Shop-Local"} {
+	type badCase struct{ path, why string }
+	for _, bad := range []badCase{
+		{"shop//orders", "empty segment"},
+		{"orders/", "empty segment"},
+		{"../billing/orders", "climbs with .."},
+		{"Shop-Local/orders", "`Shop-Local` is not one DNS label"},
+	} {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 		assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(
 			"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
-				"package:\n    name: redact-code\n"+
+				"package: redact-code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"+
-				"cache:\n    orders:\n        namespace: "+bad+"\n        ops: [get]\n"), 0o644))
+				"cache:\n    orders:\n        name: "+bad.path+"\n        ops: [get]\n"), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
-		assert.ErrorContains(t, err, "namespace path", "%q must be refused", bad)
+		assert.ErrorContains(t, err, bad.why, "%q must be refused", bad.path)
 	}
 }
 
@@ -929,8 +933,7 @@ func TestTargetOwnsThePolicy(t *testing.T) {
 
 	// the cache being reached carries the authorizer
 	orders := namedResource(t, resources(t, flat, "cache"), "orders")
-	assert.Equal(t, nested(orders, "authorizer", "name"), "tier-check")
-	assert.Equal(t, nested(orders, "authorizer", "namespace"), "/shop")
+	assert.Equal(t, orders["authorizer"], "/shop/tier-check")
 
 	// the caller states what it asks for, and names no authorizer
 	fn := namedResource(t, resources(t, flat, "function"), "checkout")
@@ -943,7 +946,7 @@ func TestTargetOwnsThePolicy(t *testing.T) {
 
 	// a kind nothing can reach has no authorizer to declare
 	zone := only(t, resources(t, flat, "zone"))
-	_, present := nestedOK(zone, "authorizer", "name")
+	_, present := zone["authorizer"]
 	assert.Assert(t, !present, "a kind with no ops is not reachable, so it authorises nothing")
 }
 
@@ -964,7 +967,7 @@ func TestPortsAreNamed(t *testing.T) {
 	// or a function decides, which is a different kind of answer and says so
 	pool := namedResource(t, resources(t, flat, "service"), "worker-pool")
 	assert.Equal(t, nested(pool, "readiness", "kind"), "function")
-	assert.Equal(t, nested(pool, "readiness", "function", "name"), "pool-ready")
+	assert.Equal(t, nested(pool, "readiness", "function"), "pool-ready")
 
 	// and a workload that declares no liveness simply has none — the case an
 	// Either()+Captures() switch could not express before
@@ -1039,8 +1042,7 @@ id: b16cf21e-9ede-8f18-83fd-0e7d33b752ce
 sql:
     postgres:
         host: db.example.com
-        credentials:
-            name: k
+        credentials: k
 `), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1119,7 +1121,7 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
-		"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
+		"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/sync/q.yaml",
 		[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nqueue:\n    consensus: raft\n"), 0o644))
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
@@ -1149,7 +1151,7 @@ func TestATerminatingProxyNamesItsDefault(t *testing.T) {
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
-			"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
+			"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", []byte("id: "+idFor("example-com")+"\nfqdn: example.com\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [example.com]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte("id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+proxy+"forward:\n    service:\n        name: a\n        port: p\n"), 0o644))
@@ -1173,7 +1175,7 @@ func TestATerminatingProxyNamesItsDefault(t *testing.T) {
 
 	for _, mode := range []string{"terminate", "starttls"} {
 		_, err := compile("service: postgres\ntls:\n    mode: " + mode + "\n")
-		assert.ErrorContains(t, err, "required attribute 'tls/default/name'", mode)
+		assert.ErrorContains(t, err, "required attribute 'tls/default'", mode)
 	}
 
 	flat, err := compile("service: postgres\n")
@@ -1181,17 +1183,17 @@ func TestATerminatingProxyNamesItsDefault(t *testing.T) {
 	assert.Assert(t, nested(only(t, resources(t, flat, "proxy")), "tls", "default", "name") == nil, "and none is defaulted onto it")
 
 	for _, service := range schema.StartTLSServices {
-		flat, err = compile("service: " + service + "\ntls:\n    mode: starttls\n    default:\n        name: c\n")
+		flat, err = compile("service: " + service + "\ntls:\n    mode: starttls\n    default: c\n")
 		assert.NilError(t, err, service)
 		assert.Assert(t, len(broken(flat)) == 0, "%s: %v", service, broken(flat))
 	}
 
-	flat, err = compile("service: http\ntls:\n    mode: starttls\n    default:\n        name: c\n")
+	flat, err = compile("service: http\ntls:\n    mode: starttls\n    default: c\n")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, broken(flat), []string{"proxy: upgrades http with STARTTLS, whose opening a proxy does not speak"})
 
 	// a proxy naming no service speaks its own name
-	flat, err = compile("tls:\n    mode: starttls\n    default:\n        name: c\n")
+	flat, err = compile("tls:\n    mode: starttls\n    default: c\n")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, broken(flat), []string{"proxy: upgrades p with STARTTLS, whose opening a proxy does not speak"})
 }
@@ -1280,7 +1282,7 @@ func TestWorkflowLowers(t *testing.T) {
 		if d.Kind != "sync" || d.Name != "checkout-reserve" {
 			continue
 		}
-		assert.Equal(t, d.Fields["queue/dead_letter/name"], "checkout-failed")
+		assert.Equal(t, d.Fields["queue/dead_letter"], "checkout-failed")
 		for _, w := range d.Writes {
 			assert.Assert(t, !strings.Contains(strings.Join(w.Path, "/"), "checkout-failed"),
 				"the dead-letter is a field, not an entry")
@@ -1305,17 +1307,16 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 		return schema.Reference{}
 	}
 
-	// resolves to an id — the kind is on the Ref, and the namespace is authored beside
-	// the name, so nothing is packed into the value
-	src := find("function", "package/name")
+	// resolves to an id — the kind is on the Ref, and the path it was written as is
+	// spent finding it
+	src := find("function", "package")
 	assert.Equal(t, src.Kind, "package")
 	assert.Assert(t, !src.ByName)
 
-	// keeps the authored name, and says where its namespace is
-	auth := find("cache", "authorizer/name")
+	// keeps the authored path
+	auth := find("cache", "authorizer")
 	assert.Equal(t, auth.Kind, "function")
 	assert.Assert(t, auth.ByName, "an authorizer is named, not resolved")
-	assert.Equal(t, auth.Namespace, "authorizer/namespace")
 
 	// the kind is the author's choice, read from the switch beside it
 	handler := find("gateway", "handler/name")
@@ -1333,7 +1334,6 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 	// distinction that stopped every resource pointing at a function of its own name
 	step := find("workflow", "call/function")
 	assert.Equal(t, step.In, "steps")
-	assert.Equal(t, step.Namespace, "call/namespace")
 
 	// The inbound blocks are derived from the references. `resolver` is reached like
 	// a router; an http-authorizer is a guard, not a destination, so it is absent.
@@ -1342,7 +1342,7 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 	// how an access entry is written, and where a document lives
 	access := schema.AccessEntryShape()
 	assert.Equal(t, access.Ops, "ops")
-	assert.Equal(t, access.Namespace, "namespace")
+	assert.Equal(t, access.Name, "name")
 
 	layout := schema.LayoutOf()
 	assert.Equal(t, layout.Resource, "{kind}/{name}.yaml")
@@ -1421,12 +1421,10 @@ func TestACrossNamespaceAccessIsNotAuthorised(t *testing.T) {
 	ledger, ok := nestedOK(relay, "database", "ledger")
 	assert.Assert(t, ok, "the cross-scope entry did not compile at all")
 	entry, _ := ledger.(map[string]any)
-	assert.Equal(t, entry["namespace"], "/billing", "the sibling scope is carried, not resolved away")
 
-	// It is a NAME rather than an id: nothing resolved it, so nothing could have
+	// It is the PATH rather than an id: nothing resolved it, so nothing could have
 	// checked it either. The day it resolves, something decided this was allowed.
-	_, resolved := entry["name"]
-	assert.Assert(t, !resolved, "the cross-scope target now resolves - what authorised it? record that, and delete this test")
+	assert.Equal(t, entry["name"], "/billing/ledger", "the sibling path is carried, not resolved away - what authorised it? record that, and delete this test")
 }
 
 // A name and a reference to it, by a route or by an access entry, are held to one
@@ -1438,7 +1436,7 @@ func TestANameAndAReferenceToItAreOneRule(t *testing.T) {
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 		assert.NilError(t, afero.WriteFile(fs, "/function/"+name+".yaml", []byte(
 			"id: 14311067-e518-85ae-ac26-1dc5744ae1ee\n"+
-				"package:\n    name: redact-code\n"+
+				"package: redact-code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
 			"id: 9c8b2666-6ffb-4678-be2d-26e4ad273506\n"+
@@ -1490,7 +1488,7 @@ func TestInstructionsCannotBeTheRepositoryRoot(t *testing.T) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/agent/support.yaml", []byte(
 		"id: 3011aa5b-db11-89f5-a04e-842c06d1683b\n"+
-			"model:\n    name: opus\ninstructions: \".\"\nlimits: {steps: 4}\n"), 0o644))
+			"model: opus\ninstructions: \".\"\nlimits: {steps: 4}\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -1537,7 +1535,7 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml",
-			[]byte("id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    pg:\n        number: 5432\n"), 0o644))
+			[]byte("id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    pg:\n        number: 5432\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(id+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1587,8 +1585,8 @@ func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
 
 	assert.NilError(t, compile("distributed: {}\n"))
 	assert.ErrorContains(t, compile("distributed:\n    local: true\n"), "unknown key 'local'", "a stream is one topic across the swarm, with no node-local scope to declare")
-	assert.NilError(t, compile("kafka:\n    host: b:9092\n    credentials:\n        name: k\n"))
-	assert.NilError(t, compile("nats:\n    host: n:4222\n    credentials:\n        name: k\n"))
+	assert.NilError(t, compile("kafka:\n    host: b:9092\n    credentials: k\n"))
+	assert.NilError(t, compile("nats:\n    host: n:4222\n    credentials: k\n"))
 
 	// A pubsub-shaped product tau has no client for is not a key that exists.
 	assert.ErrorContains(t, compile("rabbitmq:\n    host: r:5672\n"), "unknown key 'rabbitmq'")
@@ -1601,11 +1599,11 @@ func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
 	// Neither branch borrows the other's fields: a connection is an external engine's.
 	assert.ErrorContains(t, compile("distributed:\n    host: b:9092\n"), "unknown key 'host'")
 	// How credentials are presented is Kafka's question alone, and its answers a closed set.
-	assert.NilError(t, compile("kafka:\n    host: b:9092\n    sasl: plain\n    credentials:\n        name: k\n"))
-	assert.ErrorContains(t, compile("kafka:\n    host: b:9092\n    sasl: gssapi\n    credentials:\n        name: k\n"), "valid values here: scram-sha-512, scram-sha-256, plain")
-	assert.ErrorContains(t, compile("nats:\n    host: n:4222\n    sasl: plain\n    credentials:\n        name: k\n"), "unknown key 'sasl'")
-	assert.ErrorContains(t, compile("kafka:\n    credentials:\n        name: k\n"), "required attribute 'kafka/host'")
-	assert.ErrorContains(t, compile("kafka:\n    host: b:9092\n"), "required attribute 'kafka/credentials/name'")
+	assert.NilError(t, compile("kafka:\n    host: b:9092\n    sasl: plain\n    credentials: k\n"))
+	assert.ErrorContains(t, compile("kafka:\n    host: b:9092\n    sasl: gssapi\n    credentials: k\n"), "valid values here: scram-sha-512, scram-sha-256, plain")
+	assert.ErrorContains(t, compile("nats:\n    host: n:4222\n    sasl: plain\n    credentials: k\n"), "unknown key 'sasl'")
+	assert.ErrorContains(t, compile("kafka:\n    credentials: k\n"), "required attribute 'kafka/host'")
+	assert.ErrorContains(t, compile("kafka:\n    host: b:9092\n"), "required attribute 'kafka/credentials'")
 
 	// THE BRIDGES ARE DELETED, not merely undocumented.
 	assert.ErrorContains(t, compile("distributed: {}\nbridges:\n    websocket:\n        enable: true\n"),
@@ -1672,7 +1670,7 @@ func TestABusIsAStreamThatCannotBecomeALog(t *testing.T) {
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
-			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
+			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: 54b79db0-b036-8998-adad-d7f55cacaae8\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1695,14 +1693,14 @@ func TestABusIsAStreamThatCannotBecomeALog(t *testing.T) {
 	// THE BUS ADMITS INSTANCES AND THE STREAM IS ONE TOPIC. Neither takes the other's,
 	// and neither matches a pattern any more: v1's `match`/`regex` is gone from both,
 	// which is what makes "which topic is this?" a name in every kind here.
-	assert.NilError(t, compile("/bus/chat.yaml", "instances:\n    limit: 100\n    validator:\n        name: f\n"))
+	assert.NilError(t, compile("/bus/chat.yaml", "instances:\n    limit: 100\n    validator: f\n"))
 	for _, kind := range []string{"/bus/chat.yaml", "/stream/s.yaml"} {
 		for _, pattern := range []string{"match: chat\n", "regex: true\n"} {
 			assert.ErrorContains(t, compile(kind, pattern), "unknown key",
 				"%s still takes %q", kind, pattern)
 		}
 	}
-	assert.ErrorContains(t, compile("/stream/s.yaml", "distributed: {}\ninstances:\n    validator:\n        name: f\n"),
+	assert.ErrorContains(t, compile("/stream/s.yaml", "distributed: {}\ninstances:\n    validator: f\n"),
 		"unknown key 'instances'")
 
 	// A bus owns no name: it is reached by a route naming it as the handler.
@@ -1791,7 +1789,7 @@ func TestEveryEngineIsClosedAndNoKindIsOpen(t *testing.T) {
 
 	// What stays open: a workload names the host it reaches and the secret it uses.
 	assert.NilError(t, compile("/function/p.yaml",
-		"package:\n    name: wasm\nexecution:\n    call: p\n    timeout: 5s\n    memory: 8MB\negress:\n    - some-vendor-api.example.com\nsecret:\n    k:\n        ops: [get]\n"),
+		"package: wasm\nexecution:\n    call: p\n    timeout: 5s\n    memory: 8MB\negress:\n    - some-vendor-api.example.com\nsecret:\n    k:\n        ops: [get]\n"),
 		"a workload reaching an external system needs no kind for it")
 }
 
@@ -1931,7 +1929,7 @@ func TestInstancesTakeALimitAndAreNamedByAKey(t *testing.T) {
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
-			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
+			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/cache/c.yaml",
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1943,7 +1941,7 @@ func TestInstancesTakeALimitAndAreNamedByAKey(t *testing.T) {
 		return namedResource(t, resources(t, obj.Flat(), "cache"), "c"), nil
 	}
 
-	const validator = "    validator:\n        name: f\n"
+	const validator = "    validator: f\n"
 
 	res, err := compile("instances:\n    limit: 10\n" + validator)
 	assert.NilError(t, err)

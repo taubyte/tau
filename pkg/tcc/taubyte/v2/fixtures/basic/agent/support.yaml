@@ -1,11 +1,9 @@
 id: 3011aa5b-db11-89f5-a04e-842c06d1683b
 description: answers questions about an order - its tools ARE its access block, there is no second list, so what it can do is a graph query
-model:
-    name: opus
+model: opus
 instructions: instructions.md
 memory:
-    embedder:
-        name: embed
+    embedder: embed
     dimensions: 1536
     size: 2GB
 limits:

@@ -70,7 +70,7 @@ func viewNamespace(docs map[string]string, path, topology, in string) {
 }
 
 func viewFunction(name, block string) string {
-	return "id: " + idFor("function/"+name) + "\npackage:\n    name: " + name + "-code\n" +
+	return "id: " + idFor("function/"+name) + "\npackage: /" + name + "-code\n" +
 		"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\n" + block
 }
 
@@ -101,14 +101,14 @@ func viewGateway(handler, block string) string {
 	return viewGatewayIn(handler, "", block)
 }
 
-// viewGatewayIn routes to a handler in the named namespace, the project root when "".
+// viewGatewayIn routes to a handler in the named namespace, the gateway's own when "".
 func viewGatewayIn(handler, namespace, block string) string {
-	ns := ""
+	at := handler
 	if namespace != "" {
-		ns = "              namespace: " + namespace + "\n"
+		at = strings.TrimSuffix(namespace, "/") + "/" + handler
 	}
 	return "id: " + idFor("gateway/"+handler) + "\n" +
-		"routes:\n    - path: /\n      match: prefix\n      methods: [GET]\n      handler:\n          function:\n" + ns + "              name: " + handler + "\n" + block
+		"routes:\n    - path: /\n      match: prefix\n      methods: [GET]\n      handler:\n          function:\n              name: " + at + "\n" + block
 }
 
 var viewZone = "id: " + idFor("zone/example-com") + "\nfqdn: example.com\n"
@@ -212,7 +212,7 @@ func TestEachTopologyIsHeldInItsRole(t *testing.T) {
 func TestWhatASingleRegionWorkloadReadsStaysInIt(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                   regionsProject + everyBranch,
-		"/namespace/eu/function/api.yaml": viewFunction("api", "secret:\n    stripe:\n        namespace: /\n        ops: [get]\n"),
+		"/namespace/eu/function/api.yaml": viewFunction("api", "secret:\n    stripe:\n        name: /stripe\n        ops: [get]\n"),
 		"/package/api-code.yaml":          viewPackage("api"),
 		"/secret/stripe.yaml":             "id: " + idFor("secret/stripe") + "\nrotation: 720h\n",
 		"/secret/spare.yaml":              "id: " + idFor("secret/spare") + "\nrotation: 720h\n",
@@ -251,7 +251,7 @@ func TestARelocatedResourceIsPlaced(t *testing.T) {
 func TestAnEdgeAcrossRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
-		"/namespace/us/function/api.yaml":   viewFunction("api", "cache:\n    sessions:\n        namespace: /eu\n        ops: [get]\n"),
+		"/namespace/us/function/api.yaml":   viewFunction("api", "cache:\n    sessions:\n        name: /eu/sessions\n        ops: [get]\n"),
 		"/package/api-code.yaml":            viewPackage("api"),
 		"/namespace/eu/cache/sessions.yaml": viewCache("sessions", ""),
 	}
@@ -298,7 +298,7 @@ func TestWhatServesReachesWhatServes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			docs := map[string]string{
 				"/project.yaml":                       regionsProject + everyBranch,
-				"/namespace/app/function/api.yaml":    viewFunction("api", "cache:\n    sessions:\n        namespace: /data\n        ops: [get]\n"),
+				"/namespace/app/function/api.yaml":    viewFunction("api", "cache:\n    sessions:\n        name: /data/sessions\n        ops: [get]\n"),
 				"/package/api-code.yaml":              viewPackage("api"),
 				"/namespace/data/cache/sessions.yaml": viewCache("sessions", ""),
 			}
@@ -390,12 +390,12 @@ func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage: /db-code\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/db-code.yaml":             "id: " + idFor("package/db-code") + "\noci: {}\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-authorizer\n"),
 		"/package/audit-code.yaml":          viewPackage("audit"),
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
-			"authorizer:\n    name: audit\n    namespace: /us\nforward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
+			"authorizer: /us/audit\nforward:\n    service:\n        name: /eu/db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
 	viewNamespace(docs, "us", "", "[region-2]")
@@ -411,10 +411,10 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                 regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage: /db-code\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/db-code.yaml":         "id: " + idFor("package/db-code") + "\noci: {}\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
-			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
+			"forward:\n    service:\n        name: /eu/db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
 	views, findings, err := viewsOf(t, schema.WithRegion("region-2"), docs)

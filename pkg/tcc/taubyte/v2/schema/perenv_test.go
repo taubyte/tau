@@ -14,7 +14,7 @@ func TestWhatMayBeWrittenPerEnvironment(t *testing.T) {
 	want := []string{
 		"agent/egress", "agent/limits/concurrent", "agent/limits/memory",
 		"agent/limits/steps", "agent/limits/timeout", "agent/memory/size",
-		"agent/model/name", "agent/model/namespace", "agent/value",
+		"agent/model", "agent/value",
 		"service/egress", "service/execution/cpu", "service/execution/memory",
 		"service/limits/concurrency",
 		"service/scale/max", "service/scale/min", "service/value",

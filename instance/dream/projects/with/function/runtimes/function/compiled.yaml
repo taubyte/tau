@@ -1,7 +1,6 @@
 id: 83de49d8-dafa-8642-889a-b009378d8e36
 description: JavaScript too, but compiled to a component by componentize-js with the same image, so it runs on the wasm tier and says so
-package:
-    name: compiled-code
+package: compiled-code
 execution:
     call: handle
     timeout: 15s

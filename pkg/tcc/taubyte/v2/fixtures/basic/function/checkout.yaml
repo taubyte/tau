@@ -1,7 +1,6 @@
 id: b3c6aee6-e3c1-4dc9-9f9f-9eadb062307e
 description: takes an order and charges it
-package:
-    name: paylib
+package: paylib
 execution:
     call: checkout
     timeout: 20s
@@ -11,7 +10,7 @@ cache:
         ops: [get, put]
         timeout: 200ms
     sessions:
-        namespace: /shop
+        name: /shop/sessions
         ops: [get]
 storage:
     receipts:

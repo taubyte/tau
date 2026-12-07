@@ -81,30 +81,11 @@ func (fakeCompleter) Field(group string, field []string) (FieldValues, bool) {
 	case "job":
 		return FieldValues{Ref: &Reference{Group: "job"}}, true
 	case "target/name":
-		return FieldValues{Ref: &Reference{KindFrom: []string{"target", "kind"}, Scope: []string{"target", "in"}}}, true
-	case "note", "target/kind", "target/in":
+		return FieldValues{Ref: &Reference{KindFrom: []string{"target", "kind"}}}, true
+	case "note", "target/kind":
 		return FieldValues{}, true
 	}
 	return FieldValues{}, false
-}
-
-// Scopes is the scope written when it says one, from the project; else the reference's
-// own scope, then each scope around it.
-func (fakeCompleter) Scopes(own, written string) []string {
-	if written != "" {
-		return []string{written}
-	}
-	out := []string{own}
-	for own != "" {
-		cut := strings.LastIndex(own, "/")
-		if cut < 0 {
-			own = ""
-		} else {
-			own = own[:cut]
-		}
-		out = append(out, own)
-	}
-	return out
 }
 
 type fakeGenerator struct{ seeds []any }

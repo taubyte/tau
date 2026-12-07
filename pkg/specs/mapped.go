@@ -828,6 +828,12 @@ func fillService(s mapping.Source, at string, out *pb.Service) error {
 				return err
 			}
 			out.Name = x
+		case "package":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Package = x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -954,12 +960,6 @@ func fillService(s mapping.Source, at string, out *pb.Service) error {
 				}
 				out.Model[key] = x
 			}
-		case "package":
-			x, err := mapPackageBlock(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Package = x
 		case "ports":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -1116,12 +1116,6 @@ func fillAgentEntry(s mapping.Source, at string, out *pb.AgentEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1161,12 +1155,6 @@ func fillBusEntry(s mapping.Source, at string, out *pb.BusEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1248,12 +1236,6 @@ func fillCacheEntry(s mapping.Source, at string, out *pb.CacheEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1293,12 +1275,6 @@ func fillChannelEntry(s mapping.Source, at string, out *pb.ChannelEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1338,12 +1314,6 @@ func fillDatabaseEntry(s mapping.Source, at string, out *pb.DatabaseEntry) error
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1416,12 +1386,6 @@ func fillFunctionEntry(s mapping.Source, at string, out *pb.FunctionEntry) error
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1488,6 +1452,12 @@ func fillServiceLiveness(s mapping.Source, at string, out *pb.ServiceLiveness) e
 				return err
 			}
 			out.Failures = &x
+		case "function":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Function = x
 		case "kind":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -1500,10 +1470,6 @@ func fillServiceLiveness(s mapping.Source, at string, out *pb.ServiceLiveness) e
 	}
 	for k, c := range s.Objects() {
 		switch k {
-		case "function":
-			if err := fillServiceLivenessFunction(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
 		case "http":
 			if err := fillServiceLivenessHttp(c, mapping.Under(at, k), out); err != nil {
 				return err
@@ -1511,31 +1477,6 @@ func fillServiceLiveness(s mapping.Source, at string, out *pb.ServiceLiveness) e
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
-	}
-	return nil
-}
-
-func fillServiceLivenessFunction(s mapping.Source, at string, out *pb.ServiceLiveness) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.FunctionName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.FunctionNamespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
 	}
 	return nil
 }
@@ -1582,12 +1523,6 @@ func fillMcpEntry(s mapping.Source, at string, out *pb.McpEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1633,12 +1568,6 @@ func fillModelEntry(s mapping.Source, at string, out *pb.ModelEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1651,39 +1580,6 @@ func fillModelEntry(s mapping.Source, at string, out *pb.ModelEntry) error {
 				return err
 			}
 			out.Timeout = &x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
-func mapPackageBlock(s mapping.Source, at string) (*pb.PackageBlock, error) {
-	out := &pb.PackageBlock{}
-	if err := fillPackageBlock(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillPackageBlock(s mapping.Source, at string, out *pb.PackageBlock) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -1732,6 +1628,12 @@ func mapServiceReadiness(s mapping.Source, at string) (*pb.ServiceReadiness, err
 func fillServiceReadiness(s mapping.Source, at string, out *pb.ServiceReadiness) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "function":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Function = x
 		case "kind":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -1744,10 +1646,6 @@ func fillServiceReadiness(s mapping.Source, at string, out *pb.ServiceReadiness)
 	}
 	for k, c := range s.Objects() {
 		switch k {
-		case "function":
-			if err := fillServiceReadinessFunction(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
 		case "http":
 			if err := fillServiceReadinessHttp(c, mapping.Under(at, k), out); err != nil {
 				return err
@@ -1755,31 +1653,6 @@ func fillServiceReadiness(s mapping.Source, at string, out *pb.ServiceReadiness)
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
-	}
-	return nil
-}
-
-func fillServiceReadinessFunction(s mapping.Source, at string, out *pb.ServiceReadiness) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.FunctionName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.FunctionNamespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
 	}
 	return nil
 }
@@ -1826,12 +1699,6 @@ func fillSandboxEntry(s mapping.Source, at string, out *pb.SandboxEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1904,12 +1771,6 @@ func fillSecretEntry(s mapping.Source, at string, out *pb.SecretEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1949,12 +1810,6 @@ func fillStorageEntry(s mapping.Source, at string, out *pb.StorageEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -1994,12 +1849,6 @@ func fillStreamEntry(s mapping.Source, at string, out *pb.StreamEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2048,12 +1897,6 @@ func fillSyncEntry(s mapping.Source, at string, out *pb.SyncEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2141,12 +1984,6 @@ func fillVolumeEntry(s mapping.Source, at string, out *pb.VolumeEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2192,12 +2029,6 @@ func fillWorkerEntry(s mapping.Source, at string, out *pb.WorkerEntry) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2237,12 +2068,6 @@ func fillWorkflowEntry(s mapping.Source, at string, out *pb.WorkflowEntry) error
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "ops":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2276,6 +2101,12 @@ func mapFunction(s mapping.Source, at string) (*pb.Function, error) {
 func fillFunction(s mapping.Source, at string, out *pb.Function) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -2306,6 +2137,12 @@ func fillFunction(s mapping.Source, at string, out *pb.Function) error {
 				return err
 			}
 			out.Name = x
+		case "package":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Package = x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2330,12 +2167,6 @@ func fillFunction(s mapping.Source, at string, out *pb.Function) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -2426,12 +2257,6 @@ func fillFunction(s mapping.Source, at string, out *pb.Function) error {
 				}
 				out.Model[key] = x
 			}
-		case "package":
-			x, err := mapPackageBlock(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Package = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -2547,39 +2372,6 @@ func fillFunction(s mapping.Source, at string, out *pb.Function) error {
 	return nil
 }
 
-func mapAuthorizer(s mapping.Source, at string) (*pb.Authorizer, error) {
-	out := &pb.Authorizer{}
-	if err := fillAuthorizer(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillAuthorizer(s mapping.Source, at string, out *pb.Authorizer) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
 func mapFunctionExecution(s mapping.Source, at string) (*pb.FunctionExecution, error) {
 	out := &pb.FunctionExecution{}
 	if err := fillFunctionExecution(s, at, out); err != nil {
@@ -2636,6 +2428,12 @@ func mapWorker(s mapping.Source, at string) (*pb.Worker, error) {
 func fillWorker(s mapping.Source, at string, out *pb.Worker) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -2666,6 +2464,12 @@ func fillWorker(s mapping.Source, at string, out *pb.Worker) error {
 				return err
 			}
 			out.Name = x
+		case "package":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Package = x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -2690,12 +2494,6 @@ func fillWorker(s mapping.Source, at string, out *pb.Worker) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -2786,12 +2584,6 @@ func fillWorker(s mapping.Source, at string, out *pb.Worker) error {
 				}
 				out.Model[key] = x
 			}
-		case "package":
-			x, err := mapPackageBlock(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Package = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -2963,6 +2755,12 @@ func mapSandbox(s mapping.Source, at string) (*pb.Sandbox, error) {
 func fillSandbox(s mapping.Source, at string, out *pb.Sandbox) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -2987,6 +2785,12 @@ func fillSandbox(s mapping.Source, at string, out *pb.Sandbox) error {
 				return err
 			}
 			out.Name = x
+		case "package":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Package = x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -3011,12 +2815,6 @@ func fillSandbox(s mapping.Source, at string, out *pb.Sandbox) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -3113,12 +2911,6 @@ func fillSandbox(s mapping.Source, at string, out *pb.Sandbox) error {
 				}
 				out.Model[key] = x
 			}
-		case "package":
-			x, err := mapPackageBlock(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Package = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -3958,12 +3750,6 @@ func fillPackageBuildInputsEntry(s mapping.Source, at string, out *pb.PackageBui
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -4069,6 +3855,12 @@ func fillPackageSource(s mapping.Source, at string, out *pb.PackageSource) error
 				return err
 			}
 			out.Image = x
+		case "image_pull_secret":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.ImagePullSecret = x
 		case "kind":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -4081,38 +3873,6 @@ func fillPackageSource(s mapping.Source, at string, out *pb.PackageSource) error
 				return err
 			}
 			out.Path = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "image_pull_secret":
-			if err := fillPackageSourceImagePullSecret(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillPackageSourceImagePullSecret(s mapping.Source, at string, out *pb.PackageSource) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.ImagePullSecretName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.ImagePullSecretNamespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -4185,6 +3945,12 @@ func fillWebsite(s mapping.Source, at string, out *pb.Website) error {
 				return err
 			}
 			out.Name = x
+		case "package":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Package = x
 		case "path":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -4311,12 +4077,6 @@ func fillWebsite(s mapping.Source, at string, out *pb.Website) error {
 				}
 				out.Model[key] = x
 			}
-		case "package":
-			x, err := mapPackageBlock(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Package = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -4476,6 +4236,12 @@ func mapCache(s mapping.Source, at string) (*pb.Cache, error) {
 func fillCache(s mapping.Source, at string, out *pb.Cache) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "consensus":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -4542,12 +4308,6 @@ func fillCache(s mapping.Source, at string, out *pb.Cache) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -4756,37 +4516,14 @@ func mapCacheEncryption(s mapping.Source, at string) (*pb.CacheEncryption, error
 }
 
 func fillCacheEncryption(s mapping.Source, at string, out *pb.CacheEncryption) error {
-	if err := mapping.Branch(s, at); err != nil {
-		return err
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "key":
-			if err := fillCacheEncryptionKey(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillCacheEncryptionKey(s mapping.Source, at string, out *pb.CacheEncryption) error {
 	for k, v := range s.Values() {
 		switch k {
-		case "name":
+		case "key":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
-			out.KeyName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.KeyNamespace = x
+			out.Key = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -4820,38 +4557,12 @@ func fillInstances(s mapping.Source, at string, out *pb.Instances) error {
 				return err
 			}
 			out.Limit = &x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
 		case "validator":
-			if err := fillInstancesValidator(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillInstancesValidator(s mapping.Source, at string, out *pb.Instances) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
-			out.ValidatorName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.ValidatorNamespace = x
+			out.Validator = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -4873,6 +4584,12 @@ func mapDatabase(s mapping.Source, at string) (*pb.Database, error) {
 func fillDatabase(s mapping.Source, at string, out *pb.Database) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -4921,12 +4638,6 @@ func fillDatabase(s mapping.Source, at string, out *pb.Database) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -5161,6 +4872,12 @@ func fillDatabaseDocument(s mapping.Source, at string, out *pb.DatabaseDocument)
 				return err
 			}
 			out.Consensus = x
+		case "credentials":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Credentials = x
 		case "database":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -5191,38 +4908,6 @@ func fillDatabaseDocument(s mapping.Source, at string, out *pb.DatabaseDocument)
 				return err
 			}
 			out.Tls = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "credentials":
-			if err := fillDatabaseDocumentCredentials(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillDatabaseDocumentCredentials(s mapping.Source, at string, out *pb.DatabaseDocument) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.CredentialsName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.CredentialsNamespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -5289,6 +4974,12 @@ func fillDatabaseSql(s mapping.Source, at string, out *pb.DatabaseSql) error {
 				return err
 			}
 			out.Consensus = x
+		case "credentials":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Credentials = x
 		case "database":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -5319,38 +5010,6 @@ func fillDatabaseSql(s mapping.Source, at string, out *pb.DatabaseSql) error {
 				return err
 			}
 			out.Tls = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "credentials":
-			if err := fillDatabaseSqlCredentials(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillDatabaseSqlCredentials(s mapping.Source, at string, out *pb.DatabaseSql) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.CredentialsName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.CredentialsNamespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -5423,6 +5082,12 @@ func mapStorage(s mapping.Source, at string) (*pb.Storage, error) {
 func fillStorage(s mapping.Source, at string, out *pb.Storage) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -5477,12 +5142,6 @@ func fillStorage(s mapping.Source, at string, out *pb.Storage) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -5786,6 +5445,12 @@ func mapVolume(s mapping.Source, at string) (*pb.Volume, error) {
 func fillVolume(s mapping.Source, at string, out *pb.Volume) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -5834,12 +5499,6 @@ func fillVolume(s mapping.Source, at string, out *pb.Volume) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -6083,6 +5742,12 @@ func mapSecret(s mapping.Source, at string) (*pb.Secret, error) {
 func fillSecret(s mapping.Source, at string, out *pb.Secret) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -6137,12 +5802,6 @@ func fillSecret(s mapping.Source, at string, out *pb.Secret) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -6341,6 +6000,12 @@ func mapSync(s mapping.Source, at string) (*pb.Sync, error) {
 func fillSync(s mapping.Source, at string, out *pb.Sync) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -6389,12 +6054,6 @@ func fillSync(s mapping.Source, at string, out *pb.Sync) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -6670,6 +6329,12 @@ func fillSyncQueue(s mapping.Source, at string, out *pb.SyncQueue) error {
 				return err
 			}
 			out.Consensus = x
+		case "dead_letter":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.DeadLetter = x
 		case "delay":
 			x, err := mapping.Int(v, mapping.Under(at, k))
 			if err != nil {
@@ -6694,10 +6359,6 @@ func fillSyncQueue(s mapping.Source, at string, out *pb.SyncQueue) error {
 	}
 	for k, c := range s.Objects() {
 		switch k {
-		case "dead_letter":
-			if err := fillSyncQueueDeadLetter(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
 		case "retention":
 			if err := fillSyncQueueRetention(c, mapping.Under(at, k), out); err != nil {
 				return err
@@ -6709,31 +6370,6 @@ func fillSyncQueue(s mapping.Source, at string, out *pb.SyncQueue) error {
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
-	}
-	return nil
-}
-
-func fillSyncQueueDeadLetter(s mapping.Source, at string, out *pb.SyncQueue) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.DeadLetterName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.DeadLetterNamespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
 	}
 	return nil
 }
@@ -6853,6 +6489,12 @@ func fillZone(s mapping.Source, at string, out *pb.Zone) error {
 				return err
 			}
 			out.Records = x
+		case "resolver":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Resolver = x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
@@ -6865,6 +6507,12 @@ func fillZone(s mapping.Source, at string, out *pb.Zone) error {
 				return err
 			}
 			out.Type = x
+		case "updater":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Updater = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -6967,12 +6615,6 @@ func fillZone(s mapping.Source, at string, out *pb.Zone) error {
 				}
 				out.Model[key] = x
 			}
-		case "resolver":
-			x, err := mapZoneResolver(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Resolver = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -7033,12 +6675,6 @@ func fillZone(s mapping.Source, at string, out *pb.Zone) error {
 				}
 				out.Sync[key] = x
 			}
-		case "updater":
-			x, err := mapZoneUpdater(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Updater = x
 		case "volume":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -7147,12 +6783,6 @@ func fillZoneInjectEntryTo(s mapping.Source, at string, out *pb.ZoneInjectEntryT
 				return err
 			}
 			out.Kind = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "proxy":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -7165,72 +6795,6 @@ func fillZoneInjectEntryTo(s mapping.Source, at string, out *pb.ZoneInjectEntryT
 				return err
 			}
 			out.Website = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
-func mapZoneResolver(s mapping.Source, at string) (*pb.ZoneResolver, error) {
-	out := &pb.ZoneResolver{}
-	if err := fillZoneResolver(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillZoneResolver(s mapping.Source, at string, out *pb.ZoneResolver) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
-func mapZoneUpdater(s mapping.Source, at string) (*pb.ZoneUpdater, error) {
-	out := &pb.ZoneUpdater{}
-	if err := fillZoneUpdater(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillZoneUpdater(s mapping.Source, at string, out *pb.ZoneUpdater) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -7504,6 +7068,12 @@ func mapGateway(s mapping.Source, at string) (*pb.Gateway, error) {
 func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -7522,6 +7092,12 @@ func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 				return err
 			}
 			out.Name = x
+		case "router":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Router = x
 		case "routes":
 			items, err := mapping.Entries(v, mapping.Under(at, k))
 			if err != nil {
@@ -7546,6 +7122,12 @@ func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 				return err
 			}
 			out.Tags = x
+		case "transformer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Transformer = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -7564,12 +7146,6 @@ func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -7660,12 +7236,6 @@ func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 				return err
 			}
 			out.RateLimit = x
-		case "router":
-			x, err := mapRouter(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Router = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -7726,12 +7296,6 @@ func fillGateway(s mapping.Source, at string, out *pb.Gateway) error {
 				}
 				out.Sync[key] = x
 			}
-		case "transformer":
-			x, err := mapGatewayTransformer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Transformer = x
 		case "volume":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -7886,39 +7450,6 @@ func fillGatewayRateLimit(s mapping.Source, at string, out *pb.GatewayRateLimit)
 	return nil
 }
 
-func mapRouter(s mapping.Source, at string) (*pb.Router, error) {
-	out := &pb.Router{}
-	if err := fillRouter(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillRouter(s mapping.Source, at string, out *pb.Router) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
 func mapGatewayRoutesEntry(s mapping.Source, at string) (*pb.GatewayRoutesEntry, error) {
 	out := &pb.GatewayRoutesEntry{}
 	if err := fillGatewayRoutesEntry(s, at, out); err != nil {
@@ -8008,12 +7539,6 @@ func fillGatewayRoutesEntryHandler(s mapping.Source, at string, out *pb.GatewayR
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "not_found":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8036,39 +7561,6 @@ func fillGatewayRoutesEntryHandler(s mapping.Source, at string, out *pb.GatewayR
 	return nil
 }
 
-func mapGatewayTransformer(s mapping.Source, at string) (*pb.GatewayTransformer, error) {
-	out := &pb.GatewayTransformer{}
-	if err := fillGatewayTransformer(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillGatewayTransformer(s mapping.Source, at string, out *pb.GatewayTransformer) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
 func mapProxy(s mapping.Source, at string) (*pb.Proxy, error) {
 	out := &pb.Proxy{}
 	if err := fillProxy(s, at, out); err != nil {
@@ -8080,6 +7572,12 @@ func mapProxy(s mapping.Source, at string) (*pb.Proxy, error) {
 func fillProxy(s mapping.Source, at string, out *pb.Proxy) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8098,6 +7596,12 @@ func fillProxy(s mapping.Source, at string, out *pb.Proxy) error {
 				return err
 			}
 			out.Name = x
+		case "router":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Router = x
 		case "routing":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8134,12 +7638,6 @@ func fillProxy(s mapping.Source, at string, out *pb.Proxy) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -8236,12 +7734,6 @@ func fillProxy(s mapping.Source, at string, out *pb.Proxy) error {
 				return err
 			}
 			out.RateLimit = x
-		case "router":
-			x, err := mapRouter(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Router = x
 		case "sandbox":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -8374,12 +7866,6 @@ func fillProxyForward(s mapping.Source, at string, out *pb.ProxyForward) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "port":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8452,44 +7938,18 @@ func mapProxyTls(s mapping.Source, at string) (*pb.ProxyTls, error) {
 func fillProxyTls(s mapping.Source, at string, out *pb.ProxyTls) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "default":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Default = x
 		case "mode":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
 			out.Mode = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "default":
-			if err := fillProxyTlsDefault(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillProxyTlsDefault(s mapping.Source, at string, out *pb.ProxyTls) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.DefaultName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.DefaultNamespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -8511,6 +7971,12 @@ func mapSmtp(s mapping.Source, at string) (*pb.Smtp, error) {
 func fillSmtp(s mapping.Source, at string, out *pb.Smtp) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8577,12 +8043,6 @@ func fillSmtp(s mapping.Source, at string, out *pb.Smtp) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -8829,12 +8289,6 @@ func fillTarget(s mapping.Source, at string, out *pb.Target) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "path":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8868,6 +8322,12 @@ func mapSsh(s mapping.Source, at string) (*pb.Ssh, error) {
 func fillSsh(s mapping.Source, at string, out *pb.Ssh) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -8922,12 +8382,6 @@ func fillSsh(s mapping.Source, at string, out *pb.Ssh) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -9426,12 +8880,6 @@ func fillReplicationOf(s mapping.Source, at string, out *pb.ReplicationOf) error
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -9453,6 +8901,18 @@ func mapStream(s mapping.Source, at string) (*pb.Stream, error) {
 func fillStream(s mapping.Source, at string, out *pb.Stream) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
+		case "credentials":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Credentials = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -9519,12 +8979,6 @@ func fillStream(s mapping.Source, at string, out *pb.Stream) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -9561,12 +9015,6 @@ func fillStream(s mapping.Source, at string, out *pb.Stream) error {
 				}
 				out.Channel[key] = x
 			}
-		case "credentials":
-			x, err := mapStreamCredentials(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Credentials = x
 		case "database":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -9718,39 +9166,6 @@ func fillStream(s mapping.Source, at string, out *pb.Stream) error {
 	return nil
 }
 
-func mapStreamCredentials(s mapping.Source, at string) (*pb.StreamCredentials, error) {
-	out := &pb.StreamCredentials{}
-	if err := fillStreamCredentials(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillStreamCredentials(s mapping.Source, at string, out *pb.StreamCredentials) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
 func mapBus(s mapping.Source, at string) (*pb.Bus, error) {
 	out := &pb.Bus{}
 	if err := fillBus(s, at, out); err != nil {
@@ -9762,6 +9177,12 @@ func mapBus(s mapping.Source, at string) (*pb.Bus, error) {
 func fillBus(s mapping.Source, at string, out *pb.Bus) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -9804,12 +9225,6 @@ func fillBus(s mapping.Source, at string, out *pb.Bus) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -10014,6 +9429,12 @@ func mapMcp(s mapping.Source, at string) (*pb.Mcp, error) {
 func fillMcp(s mapping.Source, at string, out *pb.Mcp) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -10056,12 +9477,6 @@ func fillMcp(s mapping.Source, at string, out *pb.Mcp) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -10299,6 +9714,12 @@ func mapChannel(s mapping.Source, at string) (*pb.Channel, error) {
 func fillChannel(s mapping.Source, at string, out *pb.Channel) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -10347,12 +9768,6 @@ func fillChannel(s mapping.Source, at string, out *pb.Channel) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -10569,12 +9984,6 @@ func fillChannelServe(s mapping.Source, at string, out *pb.ChannelServe) error {
 				return err
 			}
 			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "port":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -10602,6 +10011,12 @@ func mapModel(s mapping.Source, at string) (*pb.Model, error) {
 func fillModel(s mapping.Source, at string, out *pb.Model) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -10656,12 +10071,6 @@ func fillModel(s mapping.Source, at string, out *pb.Model) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -10908,12 +10317,6 @@ func fillModelInferenceLocal(s mapping.Source, at string, out *pb.ModelInference
 				return err
 			}
 			out.LocalName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.LocalNamespace = x
 		case "port":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -10933,44 +10336,18 @@ func fillModelInferenceLocal(s mapping.Source, at string, out *pb.ModelInference
 func fillModelInferenceRemote(s mapping.Source, at string, out *pb.ModelInference) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "credentials":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.RemoteCredentials = x
 		case "endpoint":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
 			out.RemoteEndpoint = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "credentials":
-			if err := fillModelInferenceRemoteCredentials(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillModelInferenceRemoteCredentials(s mapping.Source, at string, out *pb.ModelInference) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.RemoteCredentialsName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.RemoteCredentialsNamespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -11037,6 +10414,12 @@ func mapAgent(s mapping.Source, at string) (*pb.Agent, error) {
 func fillAgent(s mapping.Source, at string, out *pb.Agent) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "description":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -11061,6 +10444,12 @@ func fillAgent(s mapping.Source, at string, out *pb.Agent) error {
 				return err
 			}
 			out.Instructions = x
+		case "model":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Model = x
 		case "name":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -11097,12 +10486,6 @@ func fillAgent(s mapping.Source, at string, out *pb.Agent) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -11205,12 +10588,6 @@ func fillAgent(s mapping.Source, at string, out *pb.Agent) error {
 				return err
 			}
 			out.Memory = x
-		case "model":
-			x, err := mapAgentModel(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Model = x
 		case "package":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -11406,77 +10783,18 @@ func fillAgentMemory(s mapping.Source, at string, out *pb.AgentMemory) error {
 				return err
 			}
 			out.Dimensions = &x
+		case "embedder":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Embedder = x
 		case "size":
 			x, err := mapping.Int(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
 			out.Size = &x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	for k, c := range s.Objects() {
-		switch k {
-		case "embedder":
-			if err := fillAgentMemoryEmbedder(c, mapping.Under(at, k), out); err != nil {
-				return err
-			}
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	return nil
-}
-
-func fillAgentMemoryEmbedder(s mapping.Source, at string, out *pb.AgentMemory) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.EmbedderName = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.EmbedderNamespace = x
-		default:
-			return mapping.Undeclared(mapping.Under(at, k))
-		}
-	}
-	if err := mapping.Leaf(s, at); err != nil {
-		return err
-	}
-	return nil
-}
-
-func mapAgentModel(s mapping.Source, at string) (*pb.AgentModel, error) {
-	out := &pb.AgentModel{}
-	if err := fillAgentModel(s, at, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func fillAgentModel(s mapping.Source, at string, out *pb.AgentModel) error {
-	for k, v := range s.Values() {
-		switch k {
-		case "name":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Name = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -11558,6 +10876,12 @@ func mapWorkflow(s mapping.Source, at string) (*pb.Workflow, error) {
 func fillWorkflow(s mapping.Source, at string, out *pb.Workflow) error {
 	for k, v := range s.Values() {
 		switch k {
+		case "authorizer":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Authorizer = x
 		case "concurrency":
 			x, err := mapping.Int(v, mapping.Under(at, k))
 			if err != nil {
@@ -11630,12 +10954,6 @@ func fillWorkflow(s mapping.Source, at string, out *pb.Workflow) error {
 				}
 				out.Agent[key] = x
 			}
-		case "authorizer":
-			x, err := mapAuthorizer(c, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Authorizer = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -12032,12 +11350,6 @@ func fillWorkflowStepsEntryCall(s mapping.Source, at string, out *pb.WorkflowSte
 				return err
 			}
 			out.Input = x
-		case "namespace":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Namespace = x
 		case "result":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {

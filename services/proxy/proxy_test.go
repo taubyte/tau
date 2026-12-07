@@ -98,12 +98,12 @@ func (withoutForward) apply(p *pb.Proxy) { p.Forward = nil }
 
 type withoutRouter struct{}
 
-func (withoutRouter) apply(p *pb.Proxy) { p.Router = nil }
+func (withoutRouter) apply(p *pb.Proxy) { p.Router = "" }
 
 // defaultOf is a TLS default naming a certificate the project does not hold.
 type defaultOf string
 
-func (d defaultOf) apply(p *pb.Proxy) { p.Tls.DefaultName = string(d) }
+func (d defaultOf) apply(p *pb.Proxy) { p.Tls.Default = string(d) }
 
 // compiledBytes is a project with one proxy forwarding to one service, compiled by
 // tcc as a build compiles it, as manifests holds it; with no proxy, the project
@@ -115,12 +115,12 @@ func compiledBytes(t *testing.T, d *declared) []byte {
 	docs := map[string]string{
 		"/project.yaml":                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/package/db-image.yaml":                    "oci: {}\nsource:\n    image: ghcr.io/acme/postgres:16\n",
-		"/service/db.yaml":                          "id: " + appID + "\npackage:\n    name: db-image\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/service/db.yaml":                          "id: " + appID + "\npackage: db-image\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/usher-code.yaml":                  "wasm: {}\n",
-		"/function/usher.yaml":                      "package:\n    name: usher-code\nimplements: proxy-router\nexecution:\n    call: route\n    timeout: 5s\n    memory: 8MB\n",
+		"/function/usher.yaml":                      "package: usher-code\nimplements: proxy-router\nexecution:\n    call: route\n    timeout: 5s\n    memory: 8MB\n",
 		"/namespace/edge/meta.yaml":                 "name: edge\n",
 		"/namespace/edge/package/bouncer-code.yaml": "wasm: {}\n",
-		"/namespace/edge/function/bouncer.yaml":     "package:\n    name: bouncer-code\nimplements: proxy-authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
+		"/namespace/edge/function/bouncer.yaml":     "package: bouncer-code\nimplements: proxy-authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
 		"/certificate/ordered.yaml":                 "id: " + acmeID + "\nnames: [db.shop.example.com]\n",
 		"/certificate/given.yaml":                   "id: " + givenID + "\nnames: [db.shop.example.com]\nsource: provided\n",
 	}

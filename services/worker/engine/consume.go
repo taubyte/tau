@@ -152,10 +152,10 @@ func invokedBy(resource specs.Resource, name, environment string, scope []string
 		if !contains(reach.Ops, opInvoke) {
 			continue
 		}
+		at, function := specs.RefPath(scope, reach.Target())
 		out = append(out, Target{
 			Project: name, Environment: environment,
-			Scope: specs.ScopeOf(scope, reach.Namespace),
-			Kind:  functionKind, Name: reach.Target(),
+			Scope: at, Kind: functionKind, Name: function,
 		})
 	}
 	return out

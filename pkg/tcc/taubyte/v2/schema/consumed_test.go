@@ -51,8 +51,6 @@ var (
 
 	advisoryRotation = excuse{inert, "how often a secret's value is expected to rotate. The vocabulary calls it advisory: it states an expectation and asks the cloud to do nothing."}
 
-	packageScopeConsumed = excuse{handled, "the namespace half of a `package: {name: …}` reference. The compile resolved the name to the package's ID, so the scope was consumed resolving it."}
-
 	dockerfileRefused = excuse{handled, "where a package's Dockerfile is and which stage is its image. The build service refuses a dockerfile build by name (ErrNotBuiltHere): storing the image it makes needs a registry this cloud lacks, so neither field is ever served weaker than written."}
 
 	inputsRefused = excuse{handled, "another package's artifact a build reads. The build service refuses a package with inputs by name (ErrNotBuiltHere) rather than building it without what it would embed."}
@@ -61,8 +59,6 @@ var (
 
 	watchEveryPush = excuse{notServed, "which paths' change rebuilds a package. This build rebuilds every package a pushed repository backs on every push, a superset of what watch would select: slower, never stale."}
 
-	certificateScopeConsumed = excuse{handled, "the namespace half of a certificate reference. The compile resolved the name beside it to the certificate's ID, so the scope was consumed resolving it."}
-
 	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, with the SRV label it gives the name, and pkg/specs walks that for every name it reports (Hosts, At; Host.Srv is what a proxy publishes its socket under). The schema package does not import pkg/specs, so this test cannot see the read."}
 
 	externalZoneRefused = excuse{handled, "an external zone's updater. plm refuses a project with an external zone by name (ErrNotServed): nothing calls the updater yet, so its provider would never be told the names the cloud serves in it."}
@@ -70,8 +66,6 @@ var (
 	smtpRefused = excuse{handled, "mail an smtp resource receives. plm refuses a project declaring one by name (ErrNotServed): postmaster takes no mail yet, so a domain would be published as receiving and nothing would."}
 
 	sshRefused = excuse{handled, "a session an ssh gateway routes. plm refuses a project declaring one by name (ErrNotServed): nothing runs an ssh gateway yet, so its name would answer and nothing would."}
-
-	deadLetterScopeConsumed = excuse{handled, "the namespace half of a dead-letter reference. The compile resolved the name to another queue's ID, so the scope was consumed resolving it."}
 
 	streamingStorageRefused = excuse{handled, "the lifetime of a streaming storage's entries. worker refuses any storage whose type is not `object` by name (unservableKind), so this branch's only field is never served weaker than written — it is never served."}
 
@@ -92,50 +86,40 @@ var preparatoryKinds = map[string]string{
 // unread is every declared attribute nothing reads, and why; `*` excuses it on
 // every kind. An entry no longer needed fails too.
 var unread = map[string]excuse{
-	"*/tags":              noTagReader,
-	"*/package/namespace": packageScopeConsumed,
+	"*/tags": noTagReader,
 
-	"package/build/dockerfile/path":    dockerfileRefused,
-	"package/build/dockerfile/target":  dockerfileRefused,
-	"package/build/inputs/*/name":      inputsRefused,
-	"package/build/inputs/*/namespace": inputsRefused,
-	"package/build/steps/*/cache":      cacheDisposable,
-	"package/watch":                    watchEveryPush,
+	"package/build/dockerfile/path":   dockerfileRefused,
+	"package/build/dockerfile/target": dockerfileRefused,
+	"package/build/inputs/*/name":     inputsRefused,
+	"package/build/steps/*/cache":     cacheDisposable,
+	"package/watch":                   watchEveryPush,
 
 	"secret/rotation": advisoryRotation,
 
-	"sync/queue/dead_letter/namespace": deadLetterScopeConsumed,
-	"proxy/tls/default/namespace":      certificateScopeConsumed,
-
-	"zone/to/kind":           injectWalked,
-	"zone/to/gateway":        injectWalked,
-	"zone/to/website":        injectWalked,
-	"zone/to/proxy":          injectWalked,
-	"zone/to/namespace":      injectWalked,
-	"zone/updater/name":      externalZoneRefused,
-	"zone/updater/namespace": externalZoneRefused,
-	"smtp/domain":            smtpRefused,
-	"smtp/max_size":          smtpRefused,
-	"smtp/target/kind":       smtpRefused,
-	"smtp/target/name":       smtpRefused,
-	"smtp/target/namespace":  smtpRefused,
-	"smtp/target/path":       smtpRefused,
-	"smtp/target/port":       smtpRefused,
-	"smtp/to":                smtpRefused,
-	"ssh/target/kind":        sshRefused,
-	"ssh/target/name":        sshRefused,
-	"ssh/target/namespace":   sshRefused,
-	"ssh/target/path":        sshRefused,
-	"ssh/target/port":        sshRefused,
-	"ssh/user":               sshRefused,
+	"zone/to/kind":     injectWalked,
+	"zone/to/gateway":  injectWalked,
+	"zone/to/website":  injectWalked,
+	"zone/to/proxy":    injectWalked,
+	"zone/updater":     externalZoneRefused,
+	"smtp/domain":      smtpRefused,
+	"smtp/max_size":    smtpRefused,
+	"smtp/target/kind": smtpRefused,
+	"smtp/target/name": smtpRefused,
+	"smtp/target/path": smtpRefused,
+	"smtp/target/port": smtpRefused,
+	"smtp/to":          smtpRefused,
+	"ssh/target/kind":  sshRefused,
+	"ssh/target/name":  sshRefused,
+	"ssh/target/path":  sshRefused,
+	"ssh/target/port":  sshRefused,
+	"ssh/user":         sshRefused,
 
 	"storage/streaming/ttl": streamingStorageRefused,
 
-	"agent/limits/timeout":            agentLowered,
-	"agent/limits/memory":             agentLowered,
-	"agent/memory/size":               agentLowered,
-	"agent/memory/embedder/name":      agentLowered,
-	"agent/memory/embedder/namespace": agentLowered,
+	"agent/limits/timeout":  agentLowered,
+	"agent/limits/memory":   agentLowered,
+	"agent/memory/size":     agentLowered,
+	"agent/memory/embedder": agentLowered,
 
 	"website/serve/index":     websiteLowered,
 	"website/serve/mode":      websiteLowered,
@@ -150,7 +134,6 @@ var unread = map[string]excuse{
 	"workflow/on_error":         workflowLowered,
 	"workflow/start":            workflowLowered,
 	"workflow/call/function":    workflowLowered,
-	"workflow/call/namespace":   workflowLowered,
 }
 
 // readers names every non-test file reading a compiled resource and the kinds it
@@ -257,7 +240,7 @@ func TestEveryDeclaredAttributeIsReadBySomething(t *testing.T) {
 	shape := schema.AccessEntryShape()
 	idField, nameField := engine.IdentityOf(schema.CompileRoot())
 	viaVocabulary := map[string]bool{
-		shape.Ops: true, shape.Name: true, shape.Namespace: true, shape.Timeout: true,
+		shape.Ops: true, shape.Name: true, shape.Timeout: true,
 		shape.MountPath: true, shape.DeliverPort: true, shape.DeliverPath: true, shape.Tools: true,
 		idField: true, nameField: true,
 	}

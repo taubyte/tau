@@ -98,27 +98,24 @@ func declaredRelations(all []compiled) []declared {
 	return out
 }
 
-// finder looks a name up the way the compiler does: own is where the reference was
-// written, ns what it said about where to look.
-func finder(all []compiled) func(kind, name, own, ns string) (compiled, bool) {
+// finder looks a reference up the way the compiler does: own is where it was written,
+// path what it says.
+func finder(all []compiled) func(kind, path, own string) (compiled, bool) {
 	byName := map[string]compiled{}
 	for _, res := range all {
 		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
 	}
-	return func(kind, name, own, ns string) (compiled, bool) {
-		for _, scope := range scopeChain(own, ns) {
-			if r, ok := byName[kind+"\x00"+scope+"\x00"+name]; ok {
-				return r, true
-			}
-		}
-		return compiled{}, false
+	return func(kind, path, own string) (compiled, bool) {
+		scope, name := RefPath(own, path)
+		r, ok := byName[kind+"\x00"+scope+"\x00"+name]
+		return r, ok
 	}
 }
 
 // accessRelations: what a resource asked to do to another, one per verb. An
 // inbound verb is turned around: `receive` and `subscribe` bring work to the
 // declarer, and a secret's `get` delivers its value to it.
-func accessRelations(res compiled, find func(kind, name, own, ns string) (compiled, bool)) []declared {
+func accessRelations(res compiled, find func(kind, path, own string) (compiled, bool)) []declared {
 	var out []declared
 	for kind, val := range res.fields {
 		entries, ok := val.(map[string]any)
@@ -130,8 +127,7 @@ func accessRelations(res compiled, find func(kind, name, own, ns string) (compil
 			if !ok {
 				continue
 			}
-			name := entryName(label, entry)
-			to, found := find(kind, name, res.scope, field(entry, AccessEntryShape().Namespace))
+			to, found := find(kind, entryName(label, entry), res.scope)
 			if !found {
 				continue // an unresolvable target is the audit's business, not this one's
 			}
@@ -163,7 +159,7 @@ func inbound(kind, op string) bool {
 
 // referenceRelations: every declared reference, resolved. A reference that resolves to
 // an id is looked up by id; one that keeps a name is looked up the way a name is.
-func referenceRelations(res compiled, byID map[string]compiled, find func(kind, name, own, ns string) (compiled, bool)) []declared {
+func referenceRelations(res compiled, byID map[string]compiled, find func(kind, path, own string) (compiled, bool)) []declared {
 	var out []declared
 	for _, ref := range references() {
 		if ref.On != res.kind {
@@ -189,7 +185,7 @@ func referenceRelations(res compiled, byID map[string]compiled, find func(kind, 
 	return out
 }
 
-func resolveReference(res compiled, from map[string]any, ref Reference, byID map[string]compiled, find func(kind, name, own, ns string) (compiled, bool)) (declared, bool) {
+func resolveReference(res compiled, from map[string]any, ref Reference, byID map[string]compiled, find func(kind, path, own string) (compiled, bool)) (declared, bool) {
 	// A reference is a name it KEEPS, or the id it resolved to. Either way, one value —
 	// at the field's own key, which for a block is more than one level down.
 	val, _ := fieldValue(from, ref.Field).(string)
@@ -226,13 +222,7 @@ func resolveReference(res compiled, from map[string]any, ref Reference, byID map
 		return r, true
 	}
 
-	ns := ""
-	if ref.Namespace != "" {
-		// the sibling holding the namespace is addressed by its key too —
-		// `authorizer/namespace` is two levels, not a flat entry
-		ns, _ = fieldValue(from, ref.Namespace).(string)
-	}
-	to, found := find(kind, val, res.scope, ns)
+	to, found := find(kind, val, res.scope)
 	if !found {
 		return declared{}, false
 	}

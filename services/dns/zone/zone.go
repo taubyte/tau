@@ -114,20 +114,21 @@ func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolut
 	if err != nil || at == nil {
 		return nil, err
 	}
-	if at.zone.Resolver.Name == "" {
+	if at.zone.Resolver == "" {
 		return nil, nil
 	}
 
-	// The asker is nobody: the zone's namespace arrives absolute (pkg/specs).
+	// The path arrives from the root (pkg/specs), so the asker is nobody.
+	scope, name := specs.RefPath(nil, at.zone.Resolver)
 	out, err := z.lookups.Lookup(ctx, engine.Target{
 		Project:     at.project,
 		Environment: at.environment,
-		Scope:       specs.ScopeOf(nil, at.zone.Resolver.Namespace),
+		Scope:       scope,
 		Kind:        specs.KindFunction,
-		Name:        at.zone.Resolver.Name,
+		Name:        name,
 	}, q)
 	if err != nil {
-		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", at.zone.Resolver.Name, at.zone.Fqdn, err)
+		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", at.zone.Resolver, at.zone.Fqdn, err)
 	}
 	return out, nil
 }

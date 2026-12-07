@@ -262,7 +262,7 @@ func TestAuditPackages(t *testing.T) {
 }
 
 func TestAWorkloadRunsWhatItsKindCanRun(t *testing.T) {
-	const fn = "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: p\nexecution:\n    timeout: 1s\n    memory: 1MB\n"
+	const fn = "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage: p\nexecution:\n    timeout: 1s\n    memory: 1MB\n"
 	const pkg = "id: 841677b2-280e-82c5-96be-f0acb94c116a\n"
 
 	found := auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "oci: {}\nsource:\n    image: img\n"})
@@ -281,7 +281,7 @@ func TestAContainerIsKnownByItsPackageNotByAnImage(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/sync/work.yaml": "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
 		"/package/w.yaml": "id: 841677b2-280e-82c5-96be-f0acb94c116a\noci: {}\nsource: services/w\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
-		"/worker/w.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: w\nexecution:\n    timeout: 1s\n    memory: 1MB\n" +
+		"/worker/w.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage: w\nexecution:\n    timeout: 1s\n    memory: 1MB\n" +
 			"sync:\n    work:\n        ops: [receive]\n",
 	})
 	has(t, found, schema.Broken, "declares no deliver port")
@@ -300,7 +300,7 @@ func TestAVariableIsALiteral(t *testing.T) {
 	// lifetime to choose: a package's values are its build's, a workload's its own
 	for path, body := range map[string]string{
 		"/package/probe.yaml":  probePkg + "variables:\n    X:\n        secret:\n            name: stripe\n",
-		"/function/probe.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: redact-code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
+		"/function/probe.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage: redact-code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
 	} {
 		_, err := buildDoc(t, path, body)
 		assert.ErrorContains(t, err, "unknown key", path)

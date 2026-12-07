@@ -74,7 +74,7 @@ app = "shop"
   memory = "512mb"
 `)
 	doc := docOf(t, r, "shop")
-	require.Equal(t, map[string]any{"name": "shop-code"}, doc["package"])
+	require.Equal(t, "shop-code", doc["package"])
 	pkg, ok := r.Doc("package", "shop-code")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{
@@ -148,7 +148,7 @@ app = "shop"
 	require.Equal(t, []string{"shop-web", "shop-worker"}, r.Names("service"))
 	// every process runs the one package
 	for _, process := range []string{"shop-web", "shop-worker"} {
-		require.Equal(t, map[string]any{"name": "shop-image"}, docOf(t, r, process)["package"], process)
+		require.Equal(t, "shop-image", docOf(t, r, process)["package"], process)
 	}
 	require.Equal(t, []string{"shop-image"}, r.Names("package"))
 	pkg, _ := r.Doc("package", "shop-image")

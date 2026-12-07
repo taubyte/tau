@@ -26,8 +26,8 @@ const (
 const (
 	projectYAML = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
 	codeYAML    = "id: " + codePackageID + "\nwasm: {}\n"
-	runsCode    = "package:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n"
-	servesCode  = "package:\n    name: code\nexecution:\n    memory: 32MB\nscale:\n    min: 1\n    max: 1\n"
+	runsCode    = "package: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n"
+	servesCode  = "package: code\nexecution:\n    memory: 32MB\nscale:\n    min: 1\n    max: 1\n"
 )
 
 // compiledFrom is a project's yaml, by path, as the bytes manifests holds.

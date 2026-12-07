@@ -1,7 +1,6 @@
 id: 3baaea85-677d-44b4-88b7-271995c757a3
 description: lists a route and hands everything to a router too
-router:
-    name: picker
+router: picker
 routes:
     - path: /
       handler:

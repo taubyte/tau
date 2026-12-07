@@ -2,6 +2,5 @@ id: 570b89ab-651b-8061-8a94-f0ee4b498641
 description: the topic itself, in a nats the test starts - only host is rewritten to point at it
 nats:
     host: 127.0.0.1:4222
-    credentials:
-        name: natscreds
+    credentials: natscreds
     tls: disable

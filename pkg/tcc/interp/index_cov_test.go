@@ -66,9 +66,9 @@ var covProject = map[string]string{
 	"/fn/a.yaml":                     "id: f1\nstore: orders\nreads: [orders]\nlabels: ['tag:hot', 'x']\nhost: a.com\n",
 	"/space/shop/meta.yaml":          "id: s1\n",
 	"/space/shop/db/local.yaml":      "id: d2\n",
-	"/space/shop/fn/b.yaml":          "id: f2\nstore: local\nreads: [orders, local]\nhost: b.com\n",
+	"/space/shop/fn/b.yaml":          "id: f2\nstore: local\nreads: [local]\nhost: b.com\n",
 	"/space/shop/space/eu/meta.yaml": "id: s2\n",
-	"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [orders, local]\n",
+	"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [/shop/local]\n",
 	"/space/empty/meta.yaml":         "id: s3\n",
 }
 
@@ -110,19 +110,11 @@ func scopeKey(ic IndexCtx) string {
 func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 	v := covVocab{
 		fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-			reads, err := ic.Each("reads", "db", "name")
-			if err != nil {
-				return nil, err
-			}
-			notList, err := ic.Each("store", "db", "name")
-			assert.NilError(t, err)
-			assert.Assert(t, notList == nil)
 			return []IndexEntry{
 				Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
 				Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
 				Link("all", ic.Kind+"/"+ic.ID),
 				Set("who/"+ic.ID, ic.Project+"|"+ic.Branch+"|"+scopeKey(ic)),
-				Set("reads/"+ic.ID, strings.Join(reads, ",")),
 			}, nil
 		},
 		dbIndex: func(ic IndexCtx) ([]IndexEntry, error) {
@@ -140,12 +132,6 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 	assert.Equal(t, idx["who/f1"], "root|main|")
 	assert.Equal(t, idx["who/f2"], "root|main|space:s1")
 	assert.Equal(t, idx["who/f3"], "root|main|space:s1,space:s2")
-
-	// a scope's own db shadows nothing it does not have: "orders" is found at the root
-	assert.Equal(t, idx["reads/f1"], "orders")
-	assert.Equal(t, idx["reads/f2"], "orders,local")
-	// s2 has no db group of its own: local is found in its parent, orders at the project
-	assert.Equal(t, idx["reads/f3"], "orders,local")
 
 	// fn at position 0 is indexed, in every scope, before db at position 1
 	all := idx["all"].([]string)
@@ -171,46 +157,6 @@ func TestIndexDriverReportsAnIndexerError(t *testing.T) {
 	}}
 	_, _, err := covCompile(t, v, covProject)
 	assert.ErrorContains(t, err, "indexing fn f2 failed with boom")
-}
-
-func TestIndexEachRefusesWhatItCannotRead(t *testing.T) {
-	missing := covVocab{fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-		_, err := ic.Each("labels", "db", "name")
-		return nil, err
-	}}
-	_, _, err := covCompile(t, missing, covProject)
-	assert.ErrorContains(t, err, "db/tag:hot, which labels references, is not in the compiled configuration")
-
-	notString := covVocab{fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-		_, err := ic.Each("reads", "db", "nothing")
-		return nil, err
-	}}
-	_, _, err = covCompile(t, notString, covProject)
-	assert.ErrorContains(t, err, "nothing of db/d1 is not a string")
-}
-
-func TestIndexLookupPrefersTheScope(t *testing.T) {
-	var got []string
-	v := covVocab{fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-		for _, id := range []string{"d1", "d2", "nope"} {
-			o, ok := ic.Lookup("db", id)
-			if !ok {
-				got = append(got, ic.ID+":"+id+"=missing")
-				continue
-			}
-			name, err := o.GetString("name")
-			assert.NilError(t, err)
-			got = append(got, ic.ID+":"+id+"="+name)
-		}
-		return nil, nil
-	}}
-	_, _, err := covCompile(t, v, covProject)
-	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{
-		"f1:d1=orders", "f1:d2=missing", "f1:nope=missing",
-		"f2:d1=orders", "f2:d2=local", "f2:nope=missing",
-		"f3:d1=orders", "f3:d2=local", "f3:nope=missing",
-	})
 }
 
 func TestScopeChainIDs(t *testing.T) {

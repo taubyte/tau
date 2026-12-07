@@ -33,7 +33,7 @@ func compiled(t testing.TB) []byte {
 	for path, doc := range map[string]string{
 		"/project.yaml":               "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/package/checkout-code.yaml": "id: " + checkoutPackageID + "\nwasm: {}\nsource: services/checkout\n",
-		"/function/checkout.yaml": "id: " + checkoutID + "\npackage:\n    name: checkout-code\n" +
+		"/function/checkout.yaml": "id: " + checkoutID + "\npackage: checkout-code\n" +
 			"execution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
 		"/gateway/shop.yaml": "id: 2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45\nroutes:\n    - path: /\n      match: prefix\n" +
 			"      handler:\n          function:\n              name: checkout\n",

@@ -32,7 +32,7 @@ func compileInEnv(t *testing.T, env, doc string) (map[string]any, error) {
 }
 
 const envDoc = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n" +
-	"package:\n    name: redact-code\n" +
+	"package: redact-code\n" +
 	"execution:\n" +
 	"    call: c\n" +
 	"    timeout: 20s\n" +
@@ -75,14 +75,14 @@ func TestAnEnvironmentReadsItsOwnValue(t *testing.T) {
 func TestAnUnmarkedKeyCannotBeEnved(t *testing.T) {
 	_, err := compileInEnv(t, "preview", "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
 		"id_preview: 3011aa5b-db11-89f5-a04e-842c06d1683b\n"+
-		"package:\n    name: redact-code\n"+
+		"package: redact-code\n"+
 		"execution: {call: c, timeout: 1s, memory: 1MB}\n")
 	assert.ErrorContains(t, err, "unknown key 'id_preview'")
 }
 
 func TestAnUndeclaredEnvironmentIsATypo(t *testing.T) {
 	_, err := compileInEnv(t, "preview", "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
-		"package:\n    name: redact-code\n"+
+		"package: redact-code\n"+
 		"execution:\n    call: c\n    timeout: 1s\n    timeout_prevew: 5s\n    memory: 1MB\n")
 	assert.ErrorContains(t, err, "unknown key 'timeout_prevew'")
 }

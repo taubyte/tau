@@ -30,7 +30,7 @@ import (
 // is filed under its own label.
 //
 // The kind is in the key, unlike v1's, so no consumer parses kinds out of values.
-// The scope is its ids, so resolving outward drops two segments. The value carries
+// The scope is its ids, built the way the key is. The value carries
 // no commit: `links` accumulates one entry per publish and the reader picks the
 // current one.
 

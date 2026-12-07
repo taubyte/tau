@@ -415,24 +415,14 @@ export class ServiceConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "namespace"])) as string | undefined;
+  async package(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["package"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "namespace"], v);
+  setPackage(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["package"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "namespace"]);
-  }
-
-  async packageName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "name"])) as string | undefined;
-  }
-  setPackageName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "name"], v);
-  }
-  unsetPackageName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
+  unsetPackage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["package"]);
   }
 
   /** Which service this is — the key its settings live under. */
@@ -463,24 +453,14 @@ export class ServiceConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["readiness", "http", "path"]);
   }
 
-  async readinessFunctionName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["readiness", "function", "name"])) as string | undefined;
+  async function(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["readiness", "function"])) as string | undefined;
   }
-  setReadinessFunctionName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["readiness", "function", "name"], v);
+  setFunction(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["readiness", "function"], v);
   }
-  unsetReadinessFunctionName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["readiness", "function", "name"]);
-  }
-
-  async readinessFunctionNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["readiness", "function", "namespace"])) as string | undefined;
-  }
-  setReadinessFunctionNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["readiness", "function", "namespace"], v);
-  }
-  unsetReadinessFunctionNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["readiness", "function", "namespace"]);
+  unsetFunction(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["readiness", "function"]);
   }
 
   /** Which service this is — the key its settings live under. */
@@ -511,24 +491,14 @@ export class ServiceConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["liveness", "http", "path"]);
   }
 
-  async livenessFunctionName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["liveness", "function", "name"])) as string | undefined;
+  async livenessFunction(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["liveness", "function"])) as string | undefined;
   }
-  setLivenessFunctionName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["liveness", "function", "name"], v);
+  setLivenessFunction(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["liveness", "function"], v);
   }
-  unsetLivenessFunctionName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["liveness", "function", "name"]);
-  }
-
-  async livenessFunctionNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["liveness", "function", "namespace"])) as string | undefined;
-  }
-  setLivenessFunctionNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["liveness", "function", "namespace"], v);
-  }
-  unsetLivenessFunctionNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["liveness", "function", "namespace"]);
+  unsetLivenessFunction(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["liveness", "function"]);
   }
 
   async failures(): Promise<number | undefined> {
@@ -658,24 +628,14 @@ export class FunctionConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["implements"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "namespace"])) as string | undefined;
+  async package(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["package"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "namespace"], v);
+  setPackage(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["package"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "namespace"]);
-  }
-
-  async packageName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "name"])) as string | undefined;
-  }
-  setPackageName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "name"], v);
-  }
-  unsetPackageName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
+  unsetPackage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["package"]);
   }
 
   async call(): Promise<string | undefined> {
@@ -728,24 +688,14 @@ export class FunctionConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["egress"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -805,24 +755,14 @@ export class WorkerConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["implements"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "namespace"])) as string | undefined;
+  async package(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["package"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "namespace"], v);
+  setPackage(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["package"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "namespace"]);
-  }
-
-  async packageName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "name"])) as string | undefined;
-  }
-  setPackageName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "name"], v);
-  }
-  unsetPackageName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
+  unsetPackage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["package"]);
   }
 
   async call(): Promise<string | undefined> {
@@ -875,24 +815,14 @@ export class WorkerConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["egress"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -942,24 +872,14 @@ export class SandboxConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "namespace"])) as string | undefined;
+  async package(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["package"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "namespace"], v);
+  setPackage(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["package"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "namespace"]);
-  }
-
-  async packageName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "name"])) as string | undefined;
-  }
-  setPackageName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "name"], v);
-  }
-  unsetPackageName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
+  unsetPackage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["package"]);
   }
 
   async idle(): Promise<string | undefined> {
@@ -1012,24 +932,14 @@ export class SandboxConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["execution", "cpu"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -1234,24 +1144,14 @@ export class PackageConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["source", "image"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["source", "image_pull_secret", "namespace"])) as string | undefined;
+  async image_pull_secret(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["source", "image_pull_secret"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["source", "image_pull_secret", "namespace"], v);
+  setImage_pull_secret(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["source", "image_pull_secret"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["source", "image_pull_secret", "namespace"]);
-  }
-
-  async sourceImagePullSecretName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["source", "image_pull_secret", "name"])) as string | undefined;
-  }
-  setSourceImagePullSecretName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["source", "image_pull_secret", "name"], v);
-  }
-  unsetSourceImagePullSecretName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["source", "image_pull_secret", "name"]);
+  unsetImage_pull_secret(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["source", "image_pull_secret"]);
   }
 
   async builtin(): Promise<string | undefined> {
@@ -1387,24 +1287,14 @@ export class WebsiteConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "namespace"])) as string | undefined;
+  async package(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["package"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "namespace"], v);
+  setPackage(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["package"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "namespace"]);
-  }
-
-  async packageName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["package", "name"])) as string | undefined;
-  }
-  setPackageName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["package", "name"], v);
-  }
-  unsetPackageName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
+  unsetPackage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["package"]);
   }
 
   async path(): Promise<string | undefined> {
@@ -1503,25 +1393,14 @@ export class CacheConfig extends ResourceConfig {
   }
 
   /** Lives under the cache's kind, so the branch is explicit. */
-  async instancesValidatorNamespace(instancesAdmission: CacheInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"])) as string | undefined;
+  async instancesValidator(instancesAdmission: CacheInstancesAdmission): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission])) as string | undefined;
   }
-  setInstancesValidatorNamespace(instancesAdmission: CacheInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"], v);
+  setInstancesValidator(instancesAdmission: CacheInstancesAdmission, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission], v);
   }
-  unsetInstancesValidatorNamespace(instancesAdmission: CacheInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"]);
-  }
-
-  /** Lives under the cache's kind, so the branch is explicit. */
-  async instancesValidatorName(instancesAdmission: CacheInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "name"])) as string | undefined;
-  }
-  setInstancesValidatorName(instancesAdmission: CacheInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "name"], v);
-  }
-  unsetInstancesValidatorName(instancesAdmission: CacheInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "name"]);
+  unsetInstancesValidator(instancesAdmission: CacheInstancesAdmission): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission]);
   }
 
   async limit(): Promise<number | undefined> {
@@ -1574,44 +1453,24 @@ export class CacheConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["consensus"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["encryption", "key", "namespace"])) as string | undefined;
+  async key(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["encryption", "key"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["encryption", "key", "namespace"], v);
+  setKey(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["encryption", "key"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["encryption", "key", "namespace"]);
-  }
-
-  async encryptionKeyName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["encryption", "key", "name"])) as string | undefined;
-  }
-  setEncryptionKeyName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["encryption", "key", "name"], v);
-  }
-  unsetEncryptionKeyName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["encryption", "key", "name"]);
+  unsetKey(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["encryption", "key"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -1737,25 +1596,14 @@ export class DatabaseConfig extends ResourceConfig {
   }
 
   /** Lives under the database's kind, so the branch is explicit. */
-  async documentCredentialsNamespace(documentEngine: DatabaseDocumentEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["document", documentEngine, "credentials", "namespace"])) as string | undefined;
+  async documentCredentials(documentEngine: DatabaseDocumentEngine): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["document", documentEngine, "credentials"])) as string | undefined;
   }
-  setDocumentCredentialsNamespace(documentEngine: DatabaseDocumentEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["document", documentEngine, "credentials", "namespace"], v);
+  setDocumentCredentials(documentEngine: DatabaseDocumentEngine, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["document", documentEngine, "credentials"], v);
   }
-  unsetDocumentCredentialsNamespace(documentEngine: DatabaseDocumentEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["document", documentEngine, "credentials", "namespace"]);
-  }
-
-  /** Lives under the database's kind, so the branch is explicit. */
-  async documentCredentialsName(documentEngine: DatabaseDocumentEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["document", documentEngine, "credentials", "name"])) as string | undefined;
-  }
-  setDocumentCredentialsName(documentEngine: DatabaseDocumentEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["document", documentEngine, "credentials", "name"], v);
-  }
-  unsetDocumentCredentialsName(documentEngine: DatabaseDocumentEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["document", documentEngine, "credentials", "name"]);
+  unsetDocumentCredentials(documentEngine: DatabaseDocumentEngine): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["document", documentEngine, "credentials"]);
   }
 
   /** Lives under the database's kind, so the branch is explicit. */
@@ -1820,25 +1668,14 @@ export class DatabaseConfig extends ResourceConfig {
   }
 
   /** Lives under the database's kind, so the branch is explicit. */
-  async sqlCredentialsNamespace(sqlEngine: DatabaseSqlEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "namespace"])) as string | undefined;
+  async sqlCredentials(sqlEngine: DatabaseSqlEngine): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["sql", sqlEngine, "credentials"])) as string | undefined;
   }
-  setSqlCredentialsNamespace(sqlEngine: DatabaseSqlEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "namespace"], v);
+  setSqlCredentials(sqlEngine: DatabaseSqlEngine, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["sql", sqlEngine, "credentials"], v);
   }
-  unsetSqlCredentialsNamespace(sqlEngine: DatabaseSqlEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "namespace"]);
-  }
-
-  /** Lives under the database's kind, so the branch is explicit. */
-  async sqlCredentialsName(sqlEngine: DatabaseSqlEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "name"])) as string | undefined;
-  }
-  setSqlCredentialsName(sqlEngine: DatabaseSqlEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "name"], v);
-  }
-  unsetSqlCredentialsName(sqlEngine: DatabaseSqlEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["sql", sqlEngine, "credentials", "name"]);
+  unsetSqlCredentials(sqlEngine: DatabaseSqlEngine): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["sql", sqlEngine, "credentials"]);
   }
 
   /** Lives under the database's kind, so the branch is explicit. */
@@ -1920,25 +1757,14 @@ export class DatabaseConfig extends ResourceConfig {
   }
 
   /** Lives under the database's kind, so the branch is explicit. */
-  async instancesValidatorNamespace(instancesAdmission: DatabaseInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"])) as string | undefined;
+  async instancesValidator(instancesAdmission: DatabaseInstancesAdmission): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission])) as string | undefined;
   }
-  setInstancesValidatorNamespace(instancesAdmission: DatabaseInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"], v);
+  setInstancesValidator(instancesAdmission: DatabaseInstancesAdmission, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission], v);
   }
-  unsetInstancesValidatorNamespace(instancesAdmission: DatabaseInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"]);
-  }
-
-  /** Lives under the database's kind, so the branch is explicit. */
-  async instancesValidatorName(instancesAdmission: DatabaseInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "name"])) as string | undefined;
-  }
-  setInstancesValidatorName(instancesAdmission: DatabaseInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "name"], v);
-  }
-  unsetInstancesValidatorName(instancesAdmission: DatabaseInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "name"]);
+  unsetInstancesValidator(instancesAdmission: DatabaseInstancesAdmission): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission]);
   }
 
   async limit(): Promise<number | undefined> {
@@ -1951,24 +1777,14 @@ export class DatabaseConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["instances", "limit"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2035,25 +1851,14 @@ export class StorageConfig extends ResourceConfig {
   }
 
   /** Lives under the storage's kind, so the branch is explicit. */
-  async instancesValidatorNamespace(instancesAdmission: StorageInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"])) as string | undefined;
+  async instancesValidator(instancesAdmission: StorageInstancesAdmission): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission])) as string | undefined;
   }
-  setInstancesValidatorNamespace(instancesAdmission: StorageInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"], v);
+  setInstancesValidator(instancesAdmission: StorageInstancesAdmission, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission], v);
   }
-  unsetInstancesValidatorNamespace(instancesAdmission: StorageInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"]);
-  }
-
-  /** Lives under the storage's kind, so the branch is explicit. */
-  async instancesValidatorName(instancesAdmission: StorageInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "name"])) as string | undefined;
-  }
-  setInstancesValidatorName(instancesAdmission: StorageInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "name"], v);
-  }
-  unsetInstancesValidatorName(instancesAdmission: StorageInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "name"]);
+  unsetInstancesValidator(instancesAdmission: StorageInstancesAdmission): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission]);
   }
 
   async limit(): Promise<number | undefined> {
@@ -2107,24 +1912,14 @@ export class StorageConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, [type, "size"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2214,24 +2009,14 @@ export class VolumeConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["checkpoint", "on_budget_exceeded"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2301,24 +2086,14 @@ export class SecretConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["rotation"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2436,24 +2211,14 @@ export class SyncConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["queue", "retry", "ceiling"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["queue", "dead_letter", "namespace"])) as string | undefined;
+  async dead_letter(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["queue", "dead_letter"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["queue", "dead_letter", "namespace"], v);
+  setDead_letter(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["queue", "dead_letter"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["queue", "dead_letter", "namespace"]);
-  }
-
-  async queueDeadLetterName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["queue", "dead_letter", "name"])) as string | undefined;
-  }
-  setQueueDeadLetterName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["queue", "dead_letter", "name"], v);
-  }
-  unsetQueueDeadLetterName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["queue", "dead_letter", "name"]);
+  unsetDead_letter(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["queue", "dead_letter"]);
   }
 
   async queueRetentionAge(): Promise<string | undefined> {
@@ -2506,24 +2271,14 @@ export class SyncConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["log", "retention", "size"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2593,24 +2348,14 @@ export class ZoneConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["type"]);
   }
 
-  async updaterName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["updater", "name"])) as string | undefined;
+  async updater(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["updater"])) as string | undefined;
   }
-  setUpdaterName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["updater", "name"], v);
+  setUpdater(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["updater"], v);
   }
-  unsetUpdaterName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["updater", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["updater", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["updater", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["updater", "namespace"]);
+  unsetUpdater(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["updater"]);
   }
 
   async records(): Promise<string[] | undefined> {
@@ -2633,24 +2378,14 @@ export class ZoneConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["file"]);
   }
 
-  async resolverName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["resolver", "name"])) as string | undefined;
+  async resolver(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["resolver"])) as string | undefined;
   }
-  setResolverName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["resolver", "name"], v);
+  setResolver(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["resolver"], v);
   }
-  unsetResolverName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["resolver", "name"]);
-  }
-
-  async resolverNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["resolver", "namespace"])) as string | undefined;
-  }
-  setResolverNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["resolver", "namespace"], v);
-  }
-  unsetResolverNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["resolver", "namespace"]);
+  unsetResolver(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["resolver"]);
   }
 }
 
@@ -2767,24 +2502,14 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["router", "namespace"])) as string | undefined;
+  async router(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["router"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["router", "namespace"], v);
+  setRouter(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["router"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["router", "namespace"]);
-  }
-
-  async routerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["router", "name"])) as string | undefined;
-  }
-  setRouterName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["router", "name"], v);
-  }
-  unsetRouterName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["router", "name"]);
+  unsetRouter(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["router"]);
   }
 
   /** Which gateway this is — the key its settings live under. */
@@ -2815,24 +2540,14 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["caching", "vary"]);
   }
 
-  async transformerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["transformer", "name"])) as string | undefined;
+  async transformer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["transformer"])) as string | undefined;
   }
-  setTransformerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["transformer", "name"], v);
+  setTransformer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["transformer"], v);
   }
-  unsetTransformerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["transformer", "name"]);
-  }
-
-  async transformerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["transformer", "namespace"])) as string | undefined;
-  }
-  setTransformerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["transformer", "namespace"], v);
-  }
-  unsetTransformerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["transformer", "namespace"]);
+  unsetTransformer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["transformer"]);
   }
 
   async allow_self(): Promise<boolean | undefined> {
@@ -2895,24 +2610,14 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["rate_limit", "key"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -2962,44 +2667,24 @@ export class ProxyConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["tls", "default", "namespace"])) as string | undefined;
+  async default(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["tls", "default"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["tls", "default", "namespace"], v);
+  setDefault(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["tls", "default"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["tls", "default", "namespace"]);
-  }
-
-  async tlsDefaultName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["tls", "default", "name"])) as string | undefined;
-  }
-  setTlsDefaultName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["tls", "default", "name"], v);
-  }
-  unsetTlsDefaultName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["tls", "default", "name"]);
+  unsetDefault(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["tls", "default"]);
   }
 
-  async routerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["router", "namespace"])) as string | undefined;
+  async router(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["router"])) as string | undefined;
   }
-  setRouterNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["router", "namespace"], v);
+  setRouter(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["router"], v);
   }
-  unsetRouterNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["router", "namespace"]);
-  }
-
-  async routerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["router", "name"])) as string | undefined;
-  }
-  setRouterName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["router", "name"], v);
-  }
-  unsetRouterName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["router", "name"]);
+  unsetRouter(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["router"]);
   }
 
   /** Which proxy this is — the key its settings live under. */
@@ -3036,17 +2721,6 @@ export class ProxyConfig extends ResourceConfig {
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["service"] as readonly string[]) if (k in block) return k as ProxyHandlerKind;
     return undefined;
-  }
-
-  /** Lives under the proxy's kind, so the branch is explicit. */
-  async forwardNamespace(handlerKind: ProxyHandlerKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["forward", handlerKind, "namespace"])) as string | undefined;
-  }
-  setForwardNamespace(handlerKind: ProxyHandlerKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["forward", handlerKind, "namespace"], v);
-  }
-  unsetForwardNamespace(handlerKind: ProxyHandlerKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["forward", handlerKind, "namespace"]);
   }
 
   /** Lives under the proxy's kind, so the branch is explicit. */
@@ -3111,24 +2785,14 @@ export class ProxyConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["rate_limit", "key"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3198,24 +2862,14 @@ export class SMTPConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["max_size"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3265,24 +2919,14 @@ export class SSHConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3338,17 +2982,6 @@ export class ReplicationConfig extends ResourceConfig {
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["database", "volume"] as readonly string[]) if (k in block) return k as ReplicationOfKind;
     return undefined;
-  }
-
-  /** Lives under the replication's kind, so the branch is explicit. */
-  async ofNamespace(ofKind: ReplicationOfKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["of", ofKind, "namespace"])) as string | undefined;
-  }
-  setOfNamespace(ofKind: ReplicationOfKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["of", ofKind, "namespace"], v);
-  }
-  unsetOfNamespace(ofKind: ReplicationOfKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["of", ofKind, "namespace"]);
   }
 
   /** Lives under the replication's kind, so the branch is explicit. */
@@ -3449,25 +3082,14 @@ export class StreamConfig extends ResourceConfig {
   }
 
   /** Lives under the stream's kind, so the branch is explicit. */
-  async credentialsNamespace(engine: StreamEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, [engine, "credentials", "namespace"])) as string | undefined;
+  async credentials(engine: StreamEngine): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, [engine, "credentials"])) as string | undefined;
   }
-  setCredentialsNamespace(engine: StreamEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, [engine, "credentials", "namespace"], v);
+  setCredentials(engine: StreamEngine, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, [engine, "credentials"], v);
   }
-  unsetCredentialsNamespace(engine: StreamEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, [engine, "credentials", "namespace"]);
-  }
-
-  /** Lives under the stream's kind, so the branch is explicit. */
-  async credentialsName(engine: StreamEngine): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, [engine, "credentials", "name"])) as string | undefined;
-  }
-  setCredentialsName(engine: StreamEngine, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, [engine, "credentials", "name"], v);
-  }
-  unsetCredentialsName(engine: StreamEngine): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, [engine, "credentials", "name"]);
+  unsetCredentials(engine: StreamEngine): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, [engine, "credentials"]);
   }
 
   /** Lives under the stream's kind, so the branch is explicit. */
@@ -3481,24 +3103,14 @@ export class StreamConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, [engine, "tls"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3557,25 +3169,14 @@ export class BusConfig extends ResourceConfig {
   }
 
   /** Lives under the bus's kind, so the branch is explicit. */
-  async instancesValidatorNamespace(instancesAdmission: BusInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"])) as string | undefined;
+  async instancesValidator(instancesAdmission: BusInstancesAdmission): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission])) as string | undefined;
   }
-  setInstancesValidatorNamespace(instancesAdmission: BusInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"], v);
+  setInstancesValidator(instancesAdmission: BusInstancesAdmission, v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission], v);
   }
-  unsetInstancesValidatorNamespace(instancesAdmission: BusInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "namespace"]);
-  }
-
-  /** Lives under the bus's kind, so the branch is explicit. */
-  async instancesValidatorName(instancesAdmission: BusInstancesAdmission): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["instances", instancesAdmission, "name"])) as string | undefined;
-  }
-  setInstancesValidatorName(instancesAdmission: BusInstancesAdmission, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["instances", instancesAdmission, "name"], v);
-  }
-  unsetInstancesValidatorName(instancesAdmission: BusInstancesAdmission): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission, "name"]);
+  unsetInstancesValidator(instancesAdmission: BusInstancesAdmission): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["instances", instancesAdmission]);
   }
 
   async limit(): Promise<number | undefined> {
@@ -3588,24 +3189,14 @@ export class BusConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["instances", "limit"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3675,24 +3266,14 @@ export class MCPConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tools", "cache_ttl"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3761,17 +3342,6 @@ export class ChannelConfig extends ResourceConfig {
   }
 
   /** Lives under the channel's kind, so the branch is explicit. */
-  async serveNamespace(serveKind: ChannelServeKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["serve", serveKind, "namespace"])) as string | undefined;
-  }
-  setServeNamespace(serveKind: ChannelServeKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["serve", serveKind, "namespace"], v);
-  }
-  unsetServeNamespace(serveKind: ChannelServeKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["serve", serveKind, "namespace"]);
-  }
-
-  /** Lives under the channel's kind, so the branch is explicit. */
   async serveName(serveKind: ChannelServeKind): Promise<string | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["serve", serveKind, "name"])) as string | undefined;
   }
@@ -3793,24 +3363,14 @@ export class ChannelConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["serve", serveKind, "port"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -3898,34 +3458,14 @@ export class ModelConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["inference", "remote", "endpoint"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["inference", "remote", "credentials", "namespace"])) as string | undefined;
+  async credentials(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["inference", "remote", "credentials"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["inference", "remote", "credentials", "namespace"], v);
+  setCredentials(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["inference", "remote", "credentials"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["inference", "remote", "credentials", "namespace"]);
-  }
-
-  async inferenceRemoteCredentialsName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["inference", "remote", "credentials", "name"])) as string | undefined;
-  }
-  setInferenceRemoteCredentialsName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["inference", "remote", "credentials", "name"], v);
-  }
-  unsetInferenceRemoteCredentialsName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["inference", "remote", "credentials", "name"]);
-  }
-
-  async inferenceLocalNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["inference", "local", "namespace"])) as string | undefined;
-  }
-  setInferenceLocalNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["inference", "local", "namespace"], v);
-  }
-  unsetInferenceLocalNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["inference", "local", "namespace"]);
+  unsetCredentials(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["inference", "remote", "credentials"]);
   }
 
   async inferenceLocalName(): Promise<string | undefined> {
@@ -3968,24 +3508,14 @@ export class ModelConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["parameters", "stop"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -4035,24 +3565,14 @@ export class AgentConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["model", "namespace"])) as string | undefined;
+  async model(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["model"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["model", "namespace"], v);
+  setModel(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["model"], v);
   }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["model", "namespace"]);
-  }
-
-  async modelName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["model", "name"])) as string | undefined;
-  }
-  setModelName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["model", "name"], v);
-  }
-  unsetModelName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["model", "name"]);
+  unsetModel(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["model"]);
   }
 
   async instructions(): Promise<string | undefined> {
@@ -4065,24 +3585,14 @@ export class AgentConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["instructions"]);
   }
 
-  async memoryEmbedderNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["memory", "embedder", "namespace"])) as string | undefined;
+  async embedder(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["memory", "embedder"])) as string | undefined;
   }
-  setMemoryEmbedderNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["memory", "embedder", "namespace"], v);
+  setEmbedder(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["memory", "embedder"], v);
   }
-  unsetMemoryEmbedderNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["memory", "embedder", "namespace"]);
-  }
-
-  async memoryEmbedderName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["memory", "embedder", "name"])) as string | undefined;
-  }
-  setMemoryEmbedderName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["memory", "embedder", "name"], v);
-  }
-  unsetMemoryEmbedderName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["memory", "embedder", "name"]);
+  unsetEmbedder(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["memory", "embedder"]);
   }
 
   async dimensions(): Promise<number | undefined> {
@@ -4213,24 +3723,14 @@ export class AgentConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["source", "config"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async authorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -4310,24 +3810,14 @@ export class WorkflowConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["start"]);
   }
 
-  async authorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  async authorizer(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
-  setAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  setAuthorizer(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer"], v);
   }
-  unsetAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
-  }
-
-  async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  unsetAuthorizer(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer"]);
   }
 }
 
@@ -4503,10 +3993,11 @@ export interface Service {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  package?: string;
   readinesskind?: string;
   port?: string;
   path?: string;
+  function?: string;
   livenesskind?: string;
   failures?: number;
   memory?: number;
@@ -4524,12 +4015,13 @@ export interface Function {
   description?: string;
   tags?: string[];
   implements?: FunctionImplements;
-  namespace?: string;
+  package?: string;
   call?: string;
   timeout?: number;
   memory?: number;
   cpu?: number;
   egress?: string[];
+  authorizer?: string;
 }
 
 /** Worker as decoded from the compiled config object. */
@@ -4539,12 +4031,13 @@ export interface Worker {
   description?: string;
   tags?: string[];
   implements?: WorkerImplements;
-  namespace?: string;
+  package?: string;
   call?: string;
   timeout?: number;
   memory?: number;
   cpu?: number;
   egress?: string[];
+  authorizer?: string;
 }
 
 /** Sandbox as decoded from the compiled config object. */
@@ -4553,12 +4046,13 @@ export interface Sandbox {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  package?: string;
   idle?: number;
   max?: number;
   egress?: string[];
   memory?: number;
   cpu?: number;
+  authorizer?: string;
 }
 
 /** Cron as decoded from the compiled config object. */
@@ -4586,7 +4080,7 @@ export interface Package {
   path?: string;
   config?: string;
   image?: string;
-  namespace?: string;
+  image_pull_secret?: string;
   builtin?: string;
   type?: string;
   language?: PackageLanguage;
@@ -4601,7 +4095,7 @@ export interface Website {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  package?: string;
   path?: string;
   index?: string;
   mode?: WebsiteMode;
@@ -4615,14 +4109,14 @@ export interface Cache {
   description?: string;
   tags?: string[];
   instancesadmission?: string;
-  instancesvalidatornamespace?: string;
-  instancesvalidatorname?: string;
+  instancesvalidator?: string;
   limit?: number;
   size?: number;
   ttl?: number;
   replicated?: boolean;
   consensus?: CacheConsensus;
-  namespace?: string;
+  key?: string;
+  authorizer?: string;
 }
 
 /** Database as decoded from the compiled config object. */
@@ -4639,16 +4133,14 @@ export interface Database {
   documentsize?: number;
   documentconsensus?: DatabaseDocumentConsensus;
   documenthost?: string;
-  documentcredentialsnamespace?: string;
-  documentcredentialsname?: string;
+  documentcredentials?: string;
   documenttls?: DatabaseDocumentTls;
   documentdatabase?: string;
   sqlengine?: string;
   sqlsize?: number;
   sqlconsensus?: DatabaseSqlConsensus;
   sqlhost?: string;
-  sqlcredentialsnamespace?: string;
-  sqlcredentialsname?: string;
+  sqlcredentials?: string;
   sqltls?: DatabaseSqlTls;
   sqldatabase?: string;
   vectorengine?: string;
@@ -4657,10 +4149,9 @@ export interface Database {
   dimensions?: number;
   metric?: DatabaseMetric;
   instancesadmission?: string;
-  instancesvalidatornamespace?: string;
-  instancesvalidatorname?: string;
+  instancesvalidator?: string;
   limit?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Storage as decoded from the compiled config object. */
@@ -4671,14 +4162,13 @@ export interface Storage {
   tags?: string[];
   type?: string;
   instancesadmission?: string;
-  instancesvalidatornamespace?: string;
-  instancesvalidatorname?: string;
+  instancesvalidator?: string;
   limit?: number;
   versioning?: boolean;
   expire?: number;
   ttl?: number;
   size?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Volume as decoded from the compiled config object. */
@@ -4691,7 +4181,7 @@ export interface Volume {
   interval?: number;
   rpo_budget?: number;
   on_budget_exceeded?: VolumeOn_budget_exceeded;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Secret as decoded from the compiled config object. */
@@ -4702,7 +4192,7 @@ export interface Secret {
   tags?: string[];
   source?: SecretSource;
   rotation?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Sync as decoded from the compiled config object. */
@@ -4718,12 +4208,13 @@ export interface Sync {
   max_attempts?: number;
   interval?: number;
   ceiling?: number;
-  namespace?: string;
+  dead_letter?: string;
   queueretentionage?: number;
   queueretentionsize?: number;
   logconsensus?: SyncLogConsensus;
   logretentionage?: number;
   logretentionsize?: number;
+  authorizer?: string;
 }
 
 /** Zone as decoded from the compiled config object. */
@@ -4734,9 +4225,10 @@ export interface Zone {
   tags?: string[];
   fqdn?: string;
   type?: ZoneType;
-  namespace?: string;
+  updater?: string;
   records?: string[];
   file?: string;
+  resolver?: string;
 }
 
 /** Certificate as decoded from the compiled config object. */
@@ -4755,16 +4247,18 @@ export interface Gateway {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  router?: string;
   routing?: string;
   ttl?: number;
   vary?: string[];
+  transformer?: string;
   allow_self?: boolean;
   origins?: string[];
   methods?: GatewayMethods;
   rpm?: number;
   burst?: number;
   key?: string;
+  authorizer?: string;
 }
 
 /** Proxy as decoded from the compiled config object. */
@@ -4773,18 +4267,19 @@ export interface Proxy {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  default?: string;
+  router?: string;
   routing?: string;
   service?: string;
   tlsmode?: ProxyTlsMode;
   handlerkind?: string;
-  forwardnamespace?: string;
   forwardname?: string;
   forwardport?: string;
   connections_per_minute?: number;
   burst?: number;
   concurrent?: number;
   key?: ProxyKey;
+  authorizer?: string;
 }
 
 /** SMTP as decoded from the compiled config object. */
@@ -4795,7 +4290,7 @@ export interface SMTP {
   tags?: string[];
   domain?: string;
   max_size?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** SSH as decoded from the compiled config object. */
@@ -4804,7 +4299,7 @@ export interface SSH {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Replication as decoded from the compiled config object. */
@@ -4814,7 +4309,6 @@ export interface Replication {
   description?: string;
   tags?: string[];
   ofkind?: string;
-  ofnamespace?: string;
   ofname?: string;
   between?: string[];
 }
@@ -4828,10 +4322,9 @@ export interface Stream {
   engine?: string;
   sasl?: StreamSasl;
   host?: string;
-  credentialsnamespace?: string;
-  credentialsname?: string;
+  credentials?: string;
   tls?: StreamTls;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Bus as decoded from the compiled config object. */
@@ -4841,10 +4334,9 @@ export interface Bus {
   description?: string;
   tags?: string[];
   instancesadmission?: string;
-  instancesvalidatornamespace?: string;
-  instancesvalidatorname?: string;
+  instancesvalidator?: string;
   limit?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** MCP as decoded from the compiled config object. */
@@ -4855,7 +4347,7 @@ export interface MCP {
   tags?: string[];
   cache_scope?: MCPCache_scope;
   cache_ttl?: number;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Channel as decoded from the compiled config object. */
@@ -4866,10 +4358,9 @@ export interface Channel {
   tags?: string[];
   protocol?: string;
   servekind?: string;
-  servenamespace?: string;
   servename?: string;
   serveport?: string;
-  namespace?: string;
+  authorizer?: string;
 }
 
 /** Model as decoded from the compiled config object. */
@@ -4882,10 +4373,11 @@ export interface Model {
   format?: ModelFormat;
   inferencekind?: string;
   endpoint?: string;
-  namespace?: string;
+  credentials?: string;
   port?: string;
   max_tokens?: number;
   stop?: string[];
+  authorizer?: string;
 }
 
 /** Agent as decoded from the compiled config object. */
@@ -4894,8 +4386,9 @@ export interface Agent {
   name?: string;
   description?: string;
   tags?: string[];
-  namespace?: string;
+  model?: string;
   instructions?: string;
+  embedder?: string;
   dimensions?: number;
   size?: number;
   steps?: number;
@@ -4909,6 +4402,7 @@ export interface Agent {
   branch?: string;
   path?: string;
   config?: string;
+  authorizer?: string;
 }
 
 /** Workflow as decoded from the compiled config object. */
@@ -4920,5 +4414,5 @@ export interface Workflow {
   timeout?: number;
   concurrency?: number;
   start?: string;
-  namespace?: string;
+  authorizer?: string;
 }

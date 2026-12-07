@@ -4,5 +4,4 @@ fqdn: example.com
 inject:
     - name: regional
       to:
-          gateway: regional
-          namespace: /eu
+          gateway: /eu/regional

@@ -1,6 +1,5 @@
 description: answers the route
-package:
-    name: hello-code
+package: hello-code
 execution:
     call: handle
     timeout: 15s

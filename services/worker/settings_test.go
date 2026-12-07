@@ -19,8 +19,8 @@ func TestEverySettingKeyNamesAnAttribute(t *testing.T) {
 		// One key left: every other queue and log setting is read by services/primitives from
 		// the declaration; this is the consumer's own decision (dispatch.go).
 		"sync":     {settingRetryEvery},
-		"channel":  {settingProtocol, settingServeKind, settingServeName, settingServeScope},
-		"function": {settingAuthorizer, settingAuthorizerScope},
+		"channel":  {settingProtocol, settingServeKind, settingServeName},
+		"function": {settingAuthorizer},
 	} {
 		for _, key := range keys {
 			require.True(t, schema.IsAttribute(kind, key),

@@ -277,6 +277,7 @@ var readerUnions = []struct {
 	declared bool
 }{
 	{"SourceBlock", []string{"source"}, true},
+	{"AuthorizerBlock", []string{"authorizer"}, false},
 	{"WorkloadBlock", []string{"egress", "execution", "implements", "limits", "name", "package", "ports", "serve", "variables"}, false},
 }
 

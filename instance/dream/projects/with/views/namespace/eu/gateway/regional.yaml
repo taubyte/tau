@@ -6,5 +6,4 @@ routes:
       methods: [GET, POST]
       handler:
           function:
-              namespace: /eu
-              name: hello
+              name: /eu/hello

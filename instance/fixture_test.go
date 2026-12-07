@@ -55,7 +55,7 @@ func compiledFrom(t testing.TB, docs map[string]string) []byte {
 
 // onAnImage is a service on the image package, its ports as written.
 func onAnImage(ports string) string {
-	return "package:\n    name: image\n" + ports + "execution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n"
+	return "package: image\n" + ports + "execution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n"
 }
 
 func imageOf(image string) string {
@@ -86,7 +86,7 @@ func builtByThePlatform(t testing.TB) []byte {
 	return compiledFrom(t, map[string]string{
 		"/project.yaml":        projectYAML,
 		"/package/code.yaml":   "id: " + codePackageID + "\nwasm: {}\n",
-		"/function/built.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
+		"/function/built.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
 	})
 }
 

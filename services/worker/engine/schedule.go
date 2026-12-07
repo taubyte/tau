@@ -120,7 +120,7 @@ func scheduleOf(proj *specs.Project, name, environment string, scope []string, c
 		ID:        id,
 		Name:      cron,
 		Scope:     scope,
-		Path:      specs.NamespaceOf(scope, cron),
+		Path:      specs.PathOf(scope, cron),
 		Spec:      spec,
 		Timezone:  declared.Timezone,
 		OnOverlap: declared.OnOverlap,
@@ -151,12 +151,13 @@ func scheduleOf(proj *specs.Project, name, environment string, scope []string, c
 				}
 				continue
 			}
+			at, fired := specs.RefPath(scope, reach.Target())
 			out.Fires = append(out.Fires, Target{
 				Project:     name,
 				Environment: environment,
-				Scope:       specs.ScopeOf(scope, reach.Namespace),
+				Scope:       at,
 				Kind:        kind,
-				Name:        reach.Target(),
+				Name:        fired,
 			})
 		}
 	}

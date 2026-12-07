@@ -1,0 +1,5 @@
+name: outward
+description: a function in a namespace naming a package that lives only at the root by its bare name - a path never walks outward, so it names nothing
+environments:
+    prod:
+        branches: ["*"]

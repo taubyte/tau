@@ -6,5 +6,4 @@ description: the arm the guard grants - get and put come back and delete never d
 size: 1MB
 ttl: 1h
 consensus: crdt
-authorizer:
-    name: keeper
+authorizer: keeper

@@ -1,6 +1,5 @@
 id: 2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45
 description: every path under one name, decided by a function - the shape a static route cannot take
-router:
-    name: edge-router
+router: edge-router
 cors:
     origins: ["https://api.example.com"]

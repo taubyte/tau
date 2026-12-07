@@ -109,7 +109,7 @@ func (r *Result) Runs(doc map[string]any, name string, pkg map[string]any) strin
 	}
 	pkgName, _ = Name(pkgName)
 	r.Set("package", pkgName, pkg)
-	doc["package"] = map[string]any{"name": pkgName}
+	doc["package"] = pkgName
 	return pkgName
 }
 

@@ -221,10 +221,8 @@ func probeAttributes(name, section, doc string) []*Attribute {
 			Doc(title(name)+" Port", "Which of this workload's ports the poll is made on, by name.")),
 		String(Key(name, "http", "path"), InSection(section), ShowWhen(Key(name, "kind"), "http"),
 			Doc(title(name)+" Path", "HTTP path polled.")),
-		String(Key(name, "function", "name"), IsDNSLabel(), Ref("function", ByName()), InSection(section), ShowWhen(Key(name, "kind"), "function"),
+		String(Key(name, "function"), IsReference(), Ref("function", ByName()), InSection(section), ShowWhen(Key(name, "kind"), "function"),
 			Doc(title(name)+" Function", "A function that answers for this workload, when \"working\" is not a status code — a queue drained, a migration finished, a lease still held.")),
-		String(Key(name, "function", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key(name, "kind"), "function"),
-			Doc(title(name)+" Function Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
@@ -234,9 +232,7 @@ func probeAttributes(name, section, doc string) []*Attribute {
 // request, hence its own world.
 func routerAttributes(section, world, instead string) []*Attribute {
 	return []*Attribute{
-		String(Key("router", "namespace"), IsNamespacePath(), InSection(section),
-			Doc("Router Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("router", "name"), RequiredWhen(Key("routing"), "router"), IsDNSLabel(), Ref("function", ByName(), Serves()), InSection(section),
+		String("router", RequiredWhen(Key("routing"), "router"), IsReference(), Ref("function", ByName(), Serves()), InSection(section),
 			Doc("Router", "A function that decides where each "+what(world)+" goes. Written instead of "+instead+", never beside it; it must be built against the "+world+" world.")),
 	}
 }
@@ -254,10 +250,8 @@ func what(world string) string {
 func httpAuthorizerAttributes() []*Attribute {
 	return []*Attribute{
 		// No Serves(): a guard is asked about traffic, not its destination.
-		String(Key("authorizer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("policy"),
+		String("authorizer", IsReference(), Ref("function", ByName()), InSection("policy"),
 			Doc("Authorizer", "A function that decides whether a request to this gateway may pass, whatever route answers it, and answers with the ops the caller gets. It must be built against the http-authorizer world.")),
-		String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
-			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
@@ -274,9 +268,7 @@ func cpuLimit() *Attribute {
 func certificateDefault(section string) []*Attribute {
 	shown := ShowWhen(Key("tls", "mode"), terminating...)
 	return []*Attribute{
-		String(Key("tls", "default", "namespace"), IsNamespacePath(), InSection(section), shown,
-			Doc("Default Certificate Namespace", "Where that certificate lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("tls", "default", "name"), IsDNSLabel(), Ref("certificate"), RequiredWhen(Key("tls", "mode"), terminating...), InSection(section), shown,
+		String(Key("tls", "default"), IsReference(), Ref("certificate"), RequiredWhen(Key("tls", "mode"), terminating...), InSection(section), shown,
 			Doc("Default Certificate", "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it.")),
 	}
 }
@@ -301,9 +293,7 @@ func instanceAttributes() []*Attribute {
 		// RequiredWhen.
 		String(Key("instances", "admission"), Path("instances", Either("validator")), Captures(), InSection("instances"),
 			Doc("Admission", "How a new instance is let in. validator: a function decides.")),
-		String(Key("instances", "validator", "namespace"), Path("instances", Either("validator"), "namespace"), IsNamespacePath(), InSection("instances"),
-			Doc("Validator Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("instances", "validator", "name"), Path("instances", Either("validator"), "name"), IsDNSLabel(), Ref("function", ByName()),
+		String(Key("instances", "validator"), Path("instances", Either("validator")), IsReference(), Ref("function", ByName()),
 			RequiredWhen(Key("instances", "admission"), "validator"), InSection("instances"),
 			Doc("Validator", "A function called before an instance is opened or created: it decides whether that instance may exist, and returns the parameters it gets.")),
 		// No default and no absent state: `0` means no ceiling, so unbounded is written
@@ -503,9 +493,7 @@ func externalEngineAttributes(at []StringMatch, named []string, engines []string
 	return []*Attribute{
 		String(key("host"), path("host"), RequiredWhen(switchKey, engines...), PerEnv(), InSection(section), shown,
 			Doc("Host", "Where the external server is reached, as host or host:port.")),
-		String(key("credentials", "namespace"), path("credentials", "namespace"), IsNamespacePath(), InSection(section), shown,
-			Doc("Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-		String(key("credentials", "name"), path("credentials", "name"), IsDNSLabel(), Ref("secret", Inbound()),
+		String(key("credentials"), path("credentials"), IsReference(), Ref("secret", Inbound()),
 			RequiredWhen(switchKey, engines...), InSection(section), shown,
 			Doc("Credentials", "Secret holding the credentials to connect with, as \"secret/<name>\".")),
 
@@ -649,11 +637,9 @@ func queueAttributes(t syncType) []*Attribute {
 		Duration(k("retry", "ceiling"), InSection("delivery"), shown,
 			Doc("Retry Ceiling", "The delay never grows past this. Absent means it is not capped.")),
 
-		// A reference is a block. The Ref names the kind, not the type, so
+		// A reference is a path. The Ref names the kind, not the type, so
 		// checkDeadLetterIsAQueue holds the target to type queue.
-		String(k("dead_letter", "namespace"), IsNamespacePath(), InSection("delivery"), shown,
-			Doc("Dead Letter Namespace", "Where that queue lives. Omitted means this queue's own scope, then its parents.")),
-		String(k("dead_letter", "name"), IsDNSLabel(), Ref("sync"), InSection("delivery"), shown,
+		String(k("dead_letter"), IsReference(), Ref("sync"), InSection("delivery"), shown,
 			Doc("Dead Letter Queue", "Queue that receives items which exhausted max-attempts.")),
 
 		// A queue never grows without bound. Unclaimed work is not forgotten, as a
@@ -996,8 +982,7 @@ var V2Resources = []*Node{
 					// A no-op at /, and what a site built for / needs anywhere else.
 					Sets(Key("routes", "strip_prefix"), Text("true")),
 					Sets(Key("routes", "handler", "kind"), Text("package")),
-					Sets(Key("routes", "handler", "namespace"), Attr(Key("package", "namespace"))),
-					Sets(Key("routes", "handler", "name"), Attr(Key("package", "name"))),
+					Sets(Key("routes", "handler", "name"), Rooted(Attr("package"))),
 					Sets(Key("routes", "handler", "index"), Attr(Key("serve", "index"))),
 					Sets(Key("routes", "handler", "mode"), Attr(Key("serve", "mode"))),
 					Sets(Key("routes", "handler", "not_found"), Attr(Key("serve", "not_found"))),
@@ -1035,9 +1020,7 @@ var V2Resources = []*Node{
 
 				// A REFERENCE, never the material. "key material or reference" let the
 				// same field be either, and the safe reading was the one nothing enforced.
-				String(Key("encryption", "key", "namespace"), IsNamespacePath(), InSection("encryption"),
-					Doc("Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("encryption", "key", "name"), IsDNSLabel(), Ref("secret", Inbound()), InSection("encryption"),
+				String(Key("encryption", "key"), IsReference(), Ref("secret", Inbound()), InSection("encryption"),
 					Doc("Encryption Key", "Secret holding the key entries are encrypted with, as \"secret/<name>\".")),
 			)...),
 			GroupDoc("A key-value cache served to the project's peers, with a lifetime on every entry. Not a system of record: losing an entry costs a recomputation, never a fact."), Icon("bolt"), Category("data"), Footprint(),
@@ -1147,10 +1130,8 @@ var V2Resources = []*Node{
 				String("fqdn", IsFqdn(), Required(), Field("Fqdn"), Accessor("FQDN"), EmitValidation("zone", "dns"), InSection("identity"), Doc("Zone", "The zone apex, e.g. \"example.com\". A hosted zone is delegated here with NS records at your registrar. The cloud's OWN zone is not declared here: every gateway, website and proxy already answers on a name generated in it.")),
 				String("type", InSet(hostedZone, externalZone), Default(hostedZone), InSection("identity"),
 					Doc("Type", "hosted: this cloud answers for the zone, from its records and the names it injects. external: another provider answers for it, and the updater writes the injected names there.")),
-				String(Key("updater", "name"), IsDNSLabel(), Ref("function", ByName(), Serves()), RequiredWhen(Key("type"), externalZone), ShowWhen(Key("type"), externalZone), InSection("inject"),
+				String("updater", IsReference(), Ref("function", ByName(), Serves()), RequiredWhen(Key("type"), externalZone), ShowWhen(Key("type"), externalZone), InSection("inject"),
 					Doc("Updater", "A function the cloud calls on each deploy with every name this zone injects, to make the provider that answers for it match.")),
-				String(Key("updater", "namespace"), IsNamespacePath(), ShowWhen(Key("type"), externalZone), InSection("inject"),
-					Doc("Updater Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 				// A file, a resolver, or both, not a switch: the file is what is known at deploy
 				// (including NS delegations), the resolver answers the rest. Neither is required.
 				// The lines here are what the node serves until a file can reach the compiled
@@ -1162,10 +1143,8 @@ var V2Resources = []*Node{
 					Doc("Zone File", "Path to a zone file in this repository, e.g. \"dns/example.com.zone\". Served with this zone's fqdn as $ORIGIN. Use NS records in it to delegate a subtree elsewhere.")),
 
 				// Asked only for what the file does not answer: the more specific statement wins.
-				String(Key("resolver", "name"), IsDNSLabel(), Ref("function", ByName(), Serves()), InSection("records"), ShowWhen(Key("type"), hostedZone),
+				String("resolver", IsReference(), Ref("function", ByName(), Serves()), InSection("records"), ShowWhen(Key("type"), hostedZone),
 					Doc("Resolver", "A function asked for names this zone's file does not answer. Built against the dns-resolver world. Without a file it answers the whole zone.")),
-				String(Key("resolver", "namespace"), IsNamespacePath(), InSection("records"), ShowWhen(Key("type"), hostedZone),
-					Doc("Resolver Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 			),
 			Nested(injectGroup()),
 			GroupDoc("A DNS zone of yours: the names it points at your gateways, websites and proxies, and, when this cloud answers for it, a zone file and a function asked for the names it does not carry."), Category("internet"), Icon("dns"),
@@ -1204,13 +1183,12 @@ var V2Resources = []*Node{
 	// handler. Or, instead of routes, one router: a function that says where every
 	// request goes.
 	//
-	//	authorizer: {name: guard}
+	//	authorizer: guard
 	//	routes:
 	//	    - path: /checkout
 	//	      handler:
 	//	          function:             # or service / package / gateway / mcp / agent / bus
-	//	              namespace: /shop/eu
-	//	              name: checkout
+	//	              name: /shop/eu/checkout
 	DefineGroup("gateway",
 		resource(
 			// Every gateway answers on its generated name; a zone injects further names.
@@ -1226,10 +1204,8 @@ var V2Resources = []*Node{
 				StringSlice(Key("caching", "vary"), InSection("caching"),
 					Doc("Vary On", "Request headers that make two answers different, besides the method, path and query.")),
 
-				String(Key("transformer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("transformer"),
+				String("transformer", IsReference(), Ref("function", ByName()), InSection("transformer"),
 					Doc("Transformer", "A function every request passes through before it is routed. It must be built against the gateway-transformer world. When it fails, the request fails.")),
-				String(Key("transformer", "namespace"), IsNamespacePath(), InSection("transformer"),
-					Doc("Transformer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 
 				// The gateway's own name, unknowable when a generated host is written, so cors
 				// can allow it.
@@ -1282,10 +1258,8 @@ var V2Resources = []*Node{
 				// `forward`, not `handler`: a proxy handles nothing, it forwards bytes.
 				String(Key("forward", "kind"), Path("forward", Either(proxyHandlerKinds...)), Captures(), Field("HandlerKind"), InSection("forward"),
 					Doc("Forward To", "Which kind the connection is forwarded to (the key selects the block).")),
-				String(Key("forward", "namespace"), Path("forward", Either(proxyHandlerKinds...), "namespace"), IsNamespacePath(), InSection("forward"),
-					Doc("Namespace", "Path to the namespace holding the workload, e.g. \"/shop/eu\". Omitted means the project root.")),
 				// Required once the proxy forwards; a router-only proxy has no forward block.
-				String(Key("forward", "name"), Path("forward", Either(proxyHandlerKinds...), "name"), RequiredWhen(Key("routing"), "forward"), IsDNSLabel(), Ref("", KindFrom(Key("forward", "kind")), ByName(), Serves()), InSection("forward"),
+				String(Key("forward", "name"), Path("forward", Either(proxyHandlerKinds...), "name"), RequiredWhen(Key("routing"), "forward"), IsReference(), Ref("", KindFrom(Key("forward", "kind")), ByName(), Serves()), InSection("forward"),
 					Doc("Name", "The workload's name within that namespace.")),
 
 				// The workload's own port, by name, the one it binds; the port clients dial is
@@ -1309,10 +1283,8 @@ var V2Resources = []*Node{
 					Doc("Counted Per", "ip: each address separately. subnet: per /24 and /64, which is what stops one host with an address range from being many clients.")),
 
 				// Asked before a connection is forwarded or routed, so it guards both.
-				String(Key("authorizer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("policy"),
+				String("authorizer", IsReference(), Ref("function", ByName()), InSection("policy"),
 					Doc("Authorizer", "A function that decides whether a connection may be opened, before it is forwarded or routed. It must be built against the proxy-authorizer world.")),
-				String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
-					Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 			),
 			GroupDoc("An allocated address that accepts a raw connection and streams it to a workload over p2p — to a fixed one, or to whichever a function picks. For everything a gateway cannot parse."), Category("internet"), Icon("plug"),
 			Answers(),
@@ -1387,9 +1359,7 @@ var V2Resources = []*Node{
 			commonAttributes(
 				String(Key("of", "kind"), Path("of", Either(replicatedKinds...)), Captures(), Required(), InSection("replication"),
 					Doc("Of", "Which kind is replicated (the key selects the block).")),
-				String(Key("of", "namespace"), Path("of", Either(replicatedKinds...), "namespace"), IsNamespacePath(), InSection("replication"),
-					Doc("Namespace", "Path to the namespace holding it, e.g. \"/billing\". Omitted means this resource's own scope, then its parents.")),
-				String(Key("of", "name"), Path("of", Either(replicatedKinds...), "name"), Required(), IsDNSLabel(), Ref("", KindFrom(Key("of", "kind")), ByName()), InSection("replication"),
+				String(Key("of", "name"), Path("of", Either(replicatedKinds...), "name"), Required(), IsReference(), Ref("", KindFrom(Key("of", "kind")), ByName()), InSection("replication"),
 					Doc("Name", "The name of what is replicated, within that namespace.")),
 				StringSlice("between", Required(), EmitValidation("region", "region"), InSection("replication"),
 					Doc("Between", "The regions that keep a copy: two or more of those its namespace runs in.")),
@@ -1486,12 +1456,10 @@ var V2Resources = []*Node{
 					Doc("Protocol", "The name this channel is addressed by within the project, e.g. \"sync\". What goes on the wire has the project's identity prepended, so two projects using the same name never meet.")),
 
 				// Same shape as a proxy's `forward` and a gateway route's handler: the
-				// resource that answers, by kind, namespace and name.
+				// resource that answers, by kind and path.
 				String(Key("serve", "kind"), Path("serve", Either(channelServerKinds...)), Captures(), InSection("channel"),
 					Doc("Served By", "Which kind answers this channel (the key selects the block).")),
-				String(Key("serve", "namespace"), Path("serve", Either(channelServerKinds...), "namespace"), IsNamespacePath(), InSection("channel"),
-					Doc("Namespace", "Path to the namespace holding it, e.g. \"/shop/eu\". Omitted means this scope, then its parents.")),
-				String(Key("serve", "name"), Path("serve", Either(channelServerKinds...), "name"), Required(), IsDNSLabel(), Ref("", KindFrom(Key("serve", "kind")), ByName(), Serves()), InSection("channel"),
+				String(Key("serve", "name"), Path("serve", Either(channelServerKinds...), "name"), Required(), IsReference(), Ref("", KindFrom(Key("serve", "kind")), ByName(), Serves()), InSection("channel"),
 					Doc("Name", "Its name within that namespace.")),
 				String(Key("serve", "port"), Path("serve", Either(channelServerKinds...), "port"), IsVariableName(), InSection("channel"),
 					Doc("Port", "Which of the workload's own named ports the channel is delivered to. Containers only; a function is dispatched, not connected.")),
@@ -1521,13 +1489,9 @@ var V2Resources = []*Node{
 					Doc("Inference", "remote: a provider reached over the network. local: a workload in this project serving it (the key selects the block).")),
 				String(Key("inference", "remote", "endpoint"), IsURL(), RequiredWhen(Key("inference", "kind"), "remote"), PerEnv(), InSection("model"),
 					Doc("Endpoint", "Base URL of the provider, e.g. \"https://api.anthropic.com\".")),
-				String(Key("inference", "remote", "credentials", "namespace"), IsNamespacePath(), InSection("model"),
-					Doc("Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("inference", "remote", "credentials", "name"), IsDNSLabel(), Ref("secret", Inbound()), RequiredWhen(Key("inference", "kind"), "remote"), InSection("model"),
+				String(Key("inference", "remote", "credentials"), IsReference(), Ref("secret", Inbound()), RequiredWhen(Key("inference", "kind"), "remote"), InSection("model"),
 					Doc("Credentials", "Secret holding the provider credential, as \"secret/<name>\". It lives here rather than on each caller, so rotating it is one edit.")),
-				String(Key("inference", "local", "namespace"), IsNamespacePath(), InSection("model"),
-					Doc("Namespace", "Where that service lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("inference", "local", "name"), IsDNSLabel(), Ref("service"), RequiredWhen(Key("inference", "kind"), "local"), InSection("model"),
+				String(Key("inference", "local", "name"), IsReference(), Ref("service"), RequiredWhen(Key("inference", "kind"), "local"), InSection("model"),
 					Doc("Workload", "The service in this project that serves this model.")),
 				String(Key("inference", "local", "port"), IsVariableName(), InSection("model"),
 					Doc("Port", "Which of that workload's named ports inference is reached on.")),
@@ -1559,12 +1523,10 @@ var V2Resources = []*Node{
 				// One model, by reference. `model` is both a kind and this attribute's name;
 				// they coexist because a key an attribute declares is not an entry of the
 				// same-named group (engine/node.go, claimedUnder).
-				String(Key("model", "namespace"), IsNamespacePath(), PerEnv(), InSection("model"),
-					Doc("Model Namespace", "Where that model lives. Omitted means this agent's own scope, then its parents.")),
 				// The one PerEnv reference: a cheaper model in preview. Every other reference is
 				// environment-invariant: what a resource is set to may vary, what it reaches may
 				// not.
-				String(Key("model", "name"), IsDNSLabel(), Ref("model"), Required(), PerEnv(), InSection("model"),
+				String("model", IsReference(), Ref("model"), Required(), PerEnv(), InSection("model"),
 					Doc("Model", "The model this agent answers with.")),
 
 				// A filename, not the prose, relative to the agent's `source`; with no source the
@@ -1574,15 +1536,13 @@ var V2Resources = []*Node{
 
 				// Memory is a lowered vector index sized by the embedding model, which is a
 				// different model from the one that answers, hence its own reference.
-				String(Key("memory", "embedder", "namespace"), IsNamespacePath(), InSection("memory"),
-					Doc("Namespace", "Where that model lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("memory", "embedder", "name"), IsDNSLabel(), Ref("model"), InSection("memory"),
+				String(Key("memory", "embedder"), IsReference(), Ref("model"), InSection("memory"),
 					Doc("Embedding Model", "The model that turns what this agent sees into vectors, as \"model/<name>\". Naming it is what turns memory on.")),
-				Int(Key("memory", "dimensions"), MinInt(1), RequiredWhen(Key("memory", "embedder", "name")), InSection("memory"),
+				Int(Key("memory", "dimensions"), MinInt(1), RequiredWhen(Key("memory", "embedder")), InSection("memory"),
 					Doc("Dimensions", "The width the embedding model produces — 1536 for text-embedding-3-small. Fixed once there is anything in memory.")),
 				// No default, required only with an embedder: a default would claim memory an
 				// agent without one does not have.
-				Bytes(Key("memory", "size"), RequiredWhen(Key("memory", "embedder", "name")), PerEnv(), InSection("memory"),
+				Bytes(Key("memory", "size"), RequiredWhen(Key("memory", "embedder")), PerEnv(), InSection("memory"),
 					Doc("Memory Size", "How much the agent may remember, as a human string.")),
 
 				// Bounds decisions, not spend: every turn re-sends the conversation, so cost is
@@ -1628,7 +1588,7 @@ var V2Resources = []*Node{
 					Acts(),
 					Named(Concat(Attr("name"), Text("-infer"))),
 					Carries(Text("the loop: call the model, run a tool, decide again")),
-					Sets(Key("package", "name"), Concat(Attr("name"), Text("-loop"))),
+					Sets("package", Concat(Attr("name"), Text("-loop"))),
 					Sets(Key("execution", "call"), Text("infer")),
 					Sets(Key("execution", "timeout"), Attr(Key("limits", "timeout"))),
 					Sets(Key("execution", "memory"), Attr(Key("limits", "memory"))),
@@ -1639,7 +1599,7 @@ var V2Resources = []*Node{
 				// fields have literal paths because authoredPath cannot locate a path with a
 				// matcher.
 				Into("database",
-					When(Key("memory", "embedder", "name")),
+					When(Key("memory", "embedder")),
 					Named(Concat(Attr("name"), Text("-memory"))),
 					Carries(Concat(Text("what "), Attr("name"), Text(" remembers"))),
 					// One term, one field: the value is CARRIED, so the index's size is
@@ -1707,7 +1667,7 @@ var V2Resources = []*Node{
 
 					// Exhaustion is routed by the queue's dead-lettering, the one moment no step code
 					// runs: to the named step's queue, else the terminal one.
-					Sets(Key("queue", "dead_letter", "name"), Concat(Attr("name"), Text("-"), Each("on_error"))),
+					Sets(Key("queue", "dead_letter"), Concat(Attr("name"), Text("-"), Each("on_error"))),
 
 					// CONSUMED BY THE STEP'S DRIVER, never by the author's function. The
 					// function is invoked BY the driver and knows nothing about queues:
@@ -1731,19 +1691,17 @@ var V2Resources = []*Node{
 					PerEach("steps"),
 					Named(Concat(Attr("name"), Text("-"), Each("name"))),
 					Carries(Concat(Text("step "), Each("name"), Text(": receive, run, hand on"))),
-					Sets(Key("package", "name"), Concat(Attr("name"), Text("-driver"))),
+					Sets("package", Concat(Attr("name"), Text("-driver"))),
 					Sets(Key("execution", "call"), Text("step")),
 					// Bounds one delivery, not the run; the invoke's own limit is the callee's.
 					Sets(Key("execution", "timeout"), Text("1h")),
 					Sets(Key("execution", "memory"), Text("64MB")),
 
-					// THE STEP'S OWN FUNCTION, request-and-answer. `To` carries the step's
-					// namespace: written, it is where the author said to look; absent, the
-					// bare name resolves outward from the produced scope, which walks up to
-					// the project root and finds what they wrote.
+					// THE STEP'S OWN FUNCTION, request-and-answer, at the step's path read
+					// from the workflow's own scope.
 					Reaches("invoke",
 						From("function", Concat(Attr("name"), Text("-"), Each("name"))),
-						To("function", Each(Key("call", "function")), Each(Key("call", "namespace")))),
+						To("function", Rooted(Each(Key("call", "function"))))),
 
 					// FORWARD PROGRESS: the driver's ONE send. The last step has no next,
 					// so the term cannot fill and the write is dropped — which is exactly
@@ -1760,9 +1718,9 @@ var V2Resources = []*Node{
 					Named(Concat(Attr("name"), Text("-failed"))),
 					Carries(Text("runs that gave up, kept for a person to look at - nothing consumes this")),
 					Sets(Key("queue", "consensus"), Text("raft")),
-					Writes(Text("sync"), On("workflow", Attr("name")), At(Text("entry"), Text("start"), Text("kind"))),
-					Writes(Concat(Attr("name"), Text("-"), Attr("start")), On("workflow", Attr("name")), At(Text("entry"), Text("start"), Text("name"))),
-					Writes(Text("send"), On("workflow", Attr("name")), At(Text("entry"), Text("start"), Text("as"))),
+					Writes(Text("sync"), On("workflow", Rooted(Attr("name"))), At(Text("entry"), Text("start"), Text("kind"))),
+					Writes(Concat(Attr("name"), Text("-"), Attr("start")), On("workflow", Rooted(Attr("name"))), At(Text("entry"), Text("start"), Text("name"))),
+					Writes(Text("send"), On("workflow", Rooted(Attr("name"))), At(Text("entry"), Text("start"), Text("as"))),
 				),
 
 				// No events stream and no state store: the run's state is the message, and which
@@ -1789,41 +1747,31 @@ func rootAttributes() []*Attribute {
 	}, scopeRegionAttributes("project")...)
 }
 
-// MaxNamespaceDepth is how deep namespaces nest. A self-referential node would
-// make the schema graph cyclic, and the interpreter's walk (interp/shape.go
-// eachIterIn) has no visited set, so each level is a copy built down to this
-// depth.
-const MaxNamespaceDepth = 8
-
 // scopeContainer is the group whose instances hold resources of their own: the
 // top-level key and the directory a scope is. namespacesGroup is built from it.
 const scopeContainer = "namespace"
 
-func namespacesGroup(depth int) *Node {
-	children := append([]*Node{}, V2Resources...)
-	if depth > 1 {
-		children = append(children, namespacesGroup(depth-1))
-	}
-	return DefineGroup(scopeContainer,
-		// The allowance is on the scope, not in identityAttributes(), which every
-		// resource shares: a resource is placed, it does not bound placement.
-		DefineIterGroup(append(identityAttributes(), scopeRegionAttributes("namespace", InSection("identity"))...),
-			children...).
-			With(Singular("Namespace"), named(),
-				// namespace/shop/meta.yaml holds the scope's own fields. Not `namespace`: nested
-				// namespaces live in a child group of that name, and a leaf named after a child
-				// group is never walked as the group.
-				Leaf("meta"),
-				GroupDoc("A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent."),
-				secIdentity,
-				Icon("apps"),
-				// A namespace is looked up by name like everything else: `/shop/eu`
-				// is written as names and the object is keyed by ids, so something
-				// has to turn one into the other. Last position, after every kind.
-				interp.Indexes(len(V2Resources), byName)))
+// namespacesGroup is the namespace: a scope, holding every resource kind and
+// namespaces of its own.
+func namespacesGroup() *Node {
+	// The allowance is on the scope, not in identityAttributes(), which every
+	// resource shares: a resource is placed, it does not bound placement.
+	return DefineScope(scopeContainer, append(identityAttributes(), scopeRegionAttributes("namespace", InSection("identity"))...),
+		Singular("Namespace"), named(),
+		// namespace/shop/meta.yaml holds the scope's own fields. Not `namespace`: nested
+		// namespaces live in a child group of that name, and a leaf named after a child
+		// group is never walked as the group.
+		Leaf("meta"),
+		GroupDoc("A named scope holding resources, and namespaces, of its own. A path names what is in it: `orders` from inside, `/shop/orders` from the root."),
+		secIdentity,
+		Icon("apps"),
+		// A namespace is looked up by name like everything else: `/shop/eu`
+		// is written as names and the object is keyed by ids, so something
+		// has to turn one into the other. Last position, after every kind.
+		interp.Indexes(len(V2Resources), byName))
 }
 
-var scopeShape = namespacesGroup(MaxNamespaceDepth)
+var scopeShape = namespacesGroup()
 
 var _ = func() any {
 	attachAccess()
@@ -1951,10 +1899,8 @@ func stepsGroup() *Node {
 
 		String(Key("does"), Path(Either("call", "wait")), Captures(), Required(), InSection("steps"),
 			Doc("Does", "call: run a function. wait: pause, then carry on.")),
-		String(Key("call", "function"), Path("call", "function"), IsDNSLabel(), Ref("function", ByName()), InSection("steps"),
+		String(Key("call", "function"), Path("call", "function"), IsReference(), Ref("function", ByName()), InSection("steps"),
 			Doc("Function", "The function this step runs.")),
-		String(Key("call", "namespace"), Path("call", "namespace"), IsNamespacePath(), InSection("steps"),
-			Doc("Namespace", "Path to the namespace holding the function, e.g. \"/shop/eu\". Omitted means this scope, then its parents.")),
 
 		// What the step is handed and where its answer goes, so wiring stays out of the
 		// functions. `input` is an expression; `result` is a name in the run's state.
@@ -2008,7 +1954,7 @@ const (
 //	    - name: shop          # shop.example.com
 //	      to: {gateway: shop}
 //	    - name: "@"           # the apex
-//	      to: {proxy: edge, namespace: /eu}
+//	      to: {proxy: /eu/edge}
 //	      srv: postgres       # _postgres._tcp.example.com, at the proxy's port
 func injectGroup() *Node {
 	return DefineList("inject", []*Attribute{
@@ -2016,14 +1962,12 @@ func injectGroup() *Node {
 			Doc("Name", "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.")),
 		String(Key("to", "kind"), Path("to", Either(injectKinds...)), Captures(), Required(), InSection("inject"),
 			Doc("To", "Which kind answers on this name (the key selects it): a gateway, a website or a proxy.")),
-		String(Key("to", "gateway"), Path("to", "gateway"), IsDNSLabel(), Ref("gateway", ByName(), Serves()), InSection("inject"),
+		String(Key("to", "gateway"), Path("to", "gateway"), IsReference(), Ref("gateway", ByName(), Serves()), InSection("inject"),
 			Doc("Gateway", "The gateway answering on this name.")),
-		String(Key("to", "website"), Path("to", "website"), IsDNSLabel(), Ref("website", ByName(), Serves()), InSection("inject"),
+		String(Key("to", "website"), Path("to", "website"), IsReference(), Ref("website", ByName(), Serves()), InSection("inject"),
 			Doc("Website", "The website answering on this name.")),
-		String(Key("to", "proxy"), Path("to", "proxy"), IsDNSLabel(), Ref("proxy", ByName(), Serves()), InSection("inject"),
+		String(Key("to", "proxy"), Path("to", "proxy"), IsReference(), Ref("proxy", ByName(), Serves()), InSection("inject"),
 			Doc("Proxy", "The proxy answering on this name. A proxy owns its address, so no other entry may name it too.")),
-		String(Key("to", "namespace"), Path("to", "namespace"), IsNamespacePath(), InSection("inject"),
-			Doc("Namespace", "Where that resource lives. Omitted means this zone's own scope, then its parents.")),
 		String("srv", IsServiceName(), InSection("inject"),
 			Doc("Service", "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.")),
 	}, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
@@ -2033,10 +1977,8 @@ func injectGroup() *Node {
 // whole resource.
 func guardAttributes(world, what string) []*Attribute {
 	return []*Attribute{
-		String(Key("authorizer", "name"), Path("authorizer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("policy"),
+		String("authorizer", Path("authorizer"), IsReference(), Ref("function", ByName()), InSection("policy"),
 			Doc("Authorizer", "A function deciding whether "+what+". It must be built against the "+world+" world.")),
-		String(Key("authorizer", "namespace"), Path("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
-			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
@@ -2046,10 +1988,8 @@ func doorTargets(section string, kinds ...string) []*Attribute {
 	return []*Attribute{
 		String(Key("target", "kind"), Path(Either(kinds...)), Captures(), Required(), InSection(section),
 			Doc("Target", "Which kind it goes to (the key selects the block).")),
-		String(Key("target", "name"), Path(Either(kinds...), "name"), Required(), IsDNSLabel(), Ref("", KindFrom(Key("target", "kind")), ByName(), Serves()), InSection(section),
+		String(Key("target", "name"), Path(Either(kinds...), "name"), Required(), IsReference(), Ref("", KindFrom(Key("target", "kind")), ByName(), Serves()), InSection(section),
 			Doc("Name", "The resource it goes to.")),
-		String(Key("target", "namespace"), Path(Either(kinds...), "namespace"), IsNamespacePath(), InSection(section),
-			Doc("Namespace", "Where that resource lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
@@ -2108,9 +2048,7 @@ func routesGroup() *Node {
 		// One handler and no weight: traffic splitting is not expressible here.
 		String(Key("handler", "kind"), Path("handler", Either(handlerKinds...)), Captures(), Required(), Field("HandlerKind"), InSection("routes"),
 			Doc("Handler", "Which kind serves this path (the key selects the handler block).")),
-		String(Key("handler", "namespace"), Path("handler", Either(handlerKinds...), "namespace"), IsNamespacePath(), InSection("routes"),
-			Doc("Namespace", "Path to the namespace holding the handler, e.g. \"/shop/eu\". Omitted means the project root.")),
-		String(Key("handler", "name"), Path("handler", Either(handlerKinds...), "name"), Required(), IsDNSLabel(), Ref("", KindFrom(Key("handler", "kind")), ByName(), Serves()), InSection("routes"),
+		String(Key("handler", "name"), Path("handler", Either(handlerKinds...), "name"), Required(), IsReference(), Ref("", KindFrom(Key("handler", "kind")), ByName(), Serves()), InSection("routes"),
 			Doc("Name", "The handler resource's name within that namespace. Where it runs in fewer regions than this gateway, a tunnel has to let it through.")),
 		String(Key("handler", "port"), Path("handler", Either(handlerKinds...), "port"), IsVariableName(), InSection("routes"),
 			Doc("Port", "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.")),

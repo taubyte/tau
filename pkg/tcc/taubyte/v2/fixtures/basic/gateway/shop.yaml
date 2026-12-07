@@ -8,8 +8,7 @@ routes:
           service:
               name: api
               port: http
-transformer:
-    name: redact
+transformer: redact
 cors:
     origins: ["https://shop.example.com"]
 rate_limit:

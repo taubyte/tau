@@ -98,7 +98,7 @@ func speaks(t *testing.T, sock Socket, pool *x509.CertPool, serverName string) (
 	return string(body), nil
 }
 
-const terminate = "tls:\n    mode: terminate\n    default:\n        name: given\n"
+const terminate = "tls:\n    mode: terminate\n    default: given\n"
 
 func terminated(res *declared) { res.tls = terminate }
 
@@ -204,7 +204,7 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 
 func TestAStartTLSProxyIsRefusedAndBindsNothing(t *testing.T) {
 	res := servable()
-	res.tls = "tls:\n    mode: starttls\n    default:\n        name: ordered\n"
+	res.tls = "tls:\n    mode: starttls\n    default: ordered\n"
 
 	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
 

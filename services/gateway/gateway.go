@@ -405,9 +405,6 @@ func (s *Service) admitted(ctx context.Context, m match, projectName, environmen
 	if name == "" {
 		return 0, ""
 	}
-	if scope == nil {
-		scope = m.host.Scope
-	}
 
 	admission, err := s.admits.AdmitRequest(ctx, specs.Address{
 		Project:     projectName,
@@ -442,9 +439,6 @@ func (s *Service) destination(ctx context.Context, m match, projectName, environ
 		return m.address(projectName, environment), nil, 0, ""
 	}
 
-	if scope == nil {
-		scope = m.host.Scope
-	}
 	out, err := s.workers.Route(ctx, specs.Address{
 		Project:     projectName,
 		Environment: environment,
@@ -468,16 +462,13 @@ func (s *Service) destination(ctx context.Context, m match, projectName, environ
 		return specs.Address{}, nil, http.StatusNotFound, "nothing here handles that"
 
 	case out.To != nil:
-		to := m.host.Scope
-		if out.To.Namespace != "" {
-			to = splitScope(out.To.Namespace)
-		}
+		at, name := m.at(out.To.Path())
 		return specs.Address{
 			Project:     projectName,
 			Environment: environment,
-			Scope:       to,
+			Scope:       at,
 			Kind:        out.To.Kind,
-			Name:        out.To.Name,
+			Name:        name,
 		}, nil, 0, ""
 	}
 
@@ -491,23 +482,20 @@ func (s *Service) destination(ctx context.Context, m match, projectName, environ
 // on, and (nil, code, why) to refuse.
 func (s *Service) shaped(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
 	t := m.gateway.Transformer
-	if t.Name == "" {
+	if t == "" {
 		return nil, 0, ""
 	}
-	scope := m.host.Scope
-	if declared := t.Namespace; declared != "" {
-		scope = splitScope(declared)
-	}
+	scope, name := m.at(t)
 
 	out, err := s.workers.Transform(ctx, specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
-		Name:        t.Name,
+		Name:        name,
 	}, req)
 	if err != nil {
-		s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, t.Name, err)
+		s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, t, err)
 		return nil, http.StatusServiceUnavailable, "the function every request to this name passes through could not be run"
 	}
 

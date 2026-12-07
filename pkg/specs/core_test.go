@@ -10,21 +10,32 @@ import (
 )
 
 // core_test covers the addressing the generated readers sit on: turning a name
-// into a resource, an id back into an address, and a declared namespace into
-// the chain a lookup walks.
+// into a resource, an id back into an address, and a written path into the scope
+// a lookup takes.
 
-// TestANAMESPACEISRESOLVEDINONEDIRECTION. An absolute one ignores the asker
-// entirely — the leading "/" is in the grammar for exactly that — and a
-// relative one hangs off whoever asked.
-func TestAScopeResolvesFromWhoAsked(t *testing.T) {
-	require.Equal(t, []string{"shop"}, specs.ScopeOf([]string{"shop"}, ""),
-		"an omitted namespace is the asker's own scope")
-	require.Equal(t, []string{"shop", "local"}, specs.ScopeOf([]string{"shop"}, "local"),
-		"a relative one hangs off the asker")
-	require.Equal(t, []string{"billing", "ledger"}, specs.ScopeOf([]string{"shop"}, "/billing/ledger"),
-		"an absolute one ignores the asker, which is what the leading slash is for")
-	require.Empty(t, specs.ScopeOf(nil, "/"),
-		"the root is a chain of nothing, not a chain of one empty name")
+// A PATH IS RESOLVED IN ONE DIRECTION. An absolute one ignores the asker entirely
+// — the leading "/" is in the grammar for exactly that — and a relative one hangs
+// off whoever asked.
+func TestAPathResolvesFromWhoAsked(t *testing.T) {
+	type testCase struct {
+		asker []string
+		path  string
+		scope []string
+		name  string
+	}
+	for _, c := range []testCase{
+		{[]string{"shop"}, "orders", []string{"shop"}, "orders"},
+		{[]string{"shop"}, "local/relay", []string{"shop", "local"}, "relay"},
+		{[]string{"shop"}, "/billing/ledger", []string{"billing"}, "ledger"},
+		{[]string{"shop"}, "/orders", nil, "orders"},
+		{nil, "orders", nil, "orders"},
+	} {
+		scope, name := specs.RefPath(c.asker, c.path)
+		require.Equal(t, c.scope, scope, "%v %q", c.asker, c.path)
+		require.Equal(t, c.name, name, "%v %q", c.asker, c.path)
+	}
+	require.Equal(t, "/shop/local/relay", specs.PathOf([]string{"shop", "local"}, "relay"))
+	require.Equal(t, "/orders", specs.PathOf(nil, "orders"), "the root is a chain of nothing")
 }
 
 // TestANIDGOESBACKTOANADDRESS. A reference resolves to an id and a reachable
@@ -78,12 +89,12 @@ func TestAReachTargetsItsLabelOrItsName(t *testing.T) {
 	notify, _, err := p.Resource([]string{"shop"}, "function", "notify")
 	require.NoError(t, err)
 
-	reaches := notify.Reaches("function")
-	require.NotEmpty(t, reaches)
-	for _, reach := range reaches {
-		require.Equal(t, reach.Label, reach.Target(),
-			"the fixture writes no name override, so the label is the target")
+	targets := map[string]string{}
+	for _, reach := range notify.Reaches("cache") {
+		targets[reach.Label] = reach.Target()
 	}
+	require.Equal(t, map[string]string{"sessions": "sessions", "orders": "/orders"}, targets,
+		"a reach without a path is its label; one with a path is the path")
 }
 
 // TestAHOSTISFOUNDBYTHENAMEACALLERTYPED, however they typed it.
@@ -110,9 +121,9 @@ func TestAHostIsMatchedCaseInsensitively(t *testing.T) {
 	require.Empty(t, p.At("nothing.example.invalid"))
 }
 
-// TestANamespaceIsScopeOfReadBackwards: what a consumer renders is what an
-// author would have typed, and what ScopeOf resolves it back to.
-func TestANamespaceIsScopeOfReadBackwards(t *testing.T) {
+// A path from the root is RefPath read backwards: what a consumer renders, any asker
+// resolves back to the same place.
+func TestAPathFromTheRootIsRefPathReadBackwards(t *testing.T) {
 	type testCase struct {
 		scope []string
 		name  string
@@ -123,13 +134,14 @@ func TestANamespaceIsScopeOfReadBackwards(t *testing.T) {
 		{[]string{"billing"}, "nightly", "/billing/nightly"},
 		{[]string{"shop", "billing"}, "nightly", "/shop/billing/nightly"},
 	} {
-		path := specs.NamespaceOf(one.scope, one.name)
+		path := specs.PathOf(one.scope, one.name)
 		require.Equal(t, one.want, path)
 
 		// The leading slash is the whole claim: an asker anywhere resolves it
 		// to the same place.
-		require.Equal(t, append(append([]string{}, one.scope...), one.name),
-			specs.ScopeOf([]string{"somewhere", "else"}, path))
+		scope, name := specs.RefPath([]string{"somewhere", "else"}, path)
+		require.Equal(t, one.scope, scope)
+		require.Equal(t, one.name, name)
 	}
 }
 

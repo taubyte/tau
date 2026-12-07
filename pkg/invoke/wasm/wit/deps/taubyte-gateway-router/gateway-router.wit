@@ -62,8 +62,9 @@ world gateway-router {
     // Where a request should go: the vocabulary's own kind — "function",
     // "website" — the namespace holding it, and its name.
     //
-    // AN EMPTY NAMESPACE MEANS THE GATEWAY'S OWN SCOPE, then its parents, which
-    // is what an omitted `namespace:` means everywhere else in this vocabulary.
+    // THE NAMESPACE AND NAME ARE READ AS ONE PATH, the way a reference an author
+    // writes is: empty is the gateway's own scope, a leading "/" the project root,
+    // anything else below the gateway's own scope. Nothing walks outward.
     // A router is not given a way to name another PROJECT, and that is the point
     // rather than an omission.
     record destination {

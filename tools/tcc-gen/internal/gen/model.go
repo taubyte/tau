@@ -92,7 +92,11 @@ func buildModel(root []*engine.Node, kinds []string, reserved map[string]bool) *
 	for name := range reserved {
 		m.taken[name] = true
 	}
-	for _, name := range []string{"SourceBlock", "ReadSourceBlock", "WorkloadBlock", "ReadWorkloadBlock", "Readers", "present"} {
+	for _, u := range readerUnions {
+		m.taken[u.name] = true
+		m.taken["Read"+u.name] = true
+	}
+	for _, name := range []string{"Readers", "present"} {
 		m.taken[name] = true
 	}
 

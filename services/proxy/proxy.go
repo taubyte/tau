@@ -365,7 +365,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	}
 
 	// Where the proxy itself is, not the bind: an omitted namespace means the proxy's
-	// own scope and then its parents.
+	// own scope.
 	_, scope, _, ok := proj.Locate(id)
 	if !ok {
 		s.warn("proxy: %s could not be located in this project", b.Name)
@@ -460,15 +460,16 @@ func (s *Service) heldSocket(key string) (Socket, bool) {
 // forwardedTo is the workload a `routing: forward` proxy streams to.
 func (s *Service) forwardedTo(r specs.Resource, b Bind, scope []string) (specs.Address, string, error) {
 	forward := specs.ReadProxy(r).Forward
-	kind, name := forward.Kind, forward.Name
-	if kind == "" || name == "" {
+	kind, path := forward.Kind, forward.Name
+	if kind == "" || path == "" {
 		return specs.Address{}, "", fmt.Errorf("%w: it forwards to nothing", ErrUnservable)
 	}
 
+	at, name := specs.RefPath(scope, path)
 	return specs.Address{
 		Project:     b.Project,
 		Environment: b.Environment,
-		Scope:       specs.ScopeOf(scope, forward.Namespace),
+		Scope:       at,
 		Kind:        kind,
 		Name:        name,
 	}, forward.Port, nil

@@ -135,7 +135,7 @@ const maxProviderBody = 8 << 20
 // like a bad key: OpenAI takes a bearer token, Anthropic its own header plus a
 // version, and ollama takes nothing at all.
 func (i *Inferences) authorize(ctx context.Context, post *http.Request, format string, grant invoke.Grant) error {
-	name := grant.Settings[specs.ModelInferenceKeyRemoteCredentialsName]
+	name := grant.Settings[specs.ModelInferenceKeyRemoteCredentials]
 	if name == "" {
 		// A local model, or a provider that needs none. Both are legitimate:
 		// ollama on the same machine wants no credential.
@@ -222,8 +222,8 @@ func (i *Inferences) reach(grant invoke.Grant) (string, *http.Client, error) {
 
 // localWorkload is which workload serves this model, and on which of its ports.
 func localWorkload(grant invoke.Grant) (specs.Address, string, error) {
-	name := grant.Settings[specs.ModelInferenceKeyLocalName]
-	if name == "" {
+	path := grant.Settings[specs.ModelInferenceKeyLocalName]
+	if path == "" {
 		return specs.Address{}, "", fmt.Errorf("%w: it is served locally and names no workload", ErrNoEndpoint)
 	}
 
@@ -232,10 +232,7 @@ func localWorkload(grant invoke.Grant) (specs.Address, string, error) {
 		return specs.Address{}, "", fmt.Errorf("model: %q does not name a deployment", grant.Handle)
 	}
 
-	var scope []string
-	if joined := grant.Settings[settingLocalScope]; joined != "" {
-		scope = strings.Split(joined, "/")
-	}
+	scope, name := specs.RefPath(nil, path)
 
 	return specs.Address{
 		Project:     projectName,
@@ -245,11 +242,6 @@ func localWorkload(grant invoke.Grant) (specs.Address, string, error) {
 		Name:        name,
 	}, grant.Settings[specs.ModelInferenceKeyLocalPort], nil
 }
-
-// settingLocalScope is where the resolved namespace chain travels. The composer
-// writes it — see services/worker's localModelScope — because only the compiled
-// project can answer where a workload lives.
-const settingLocalScope = "inference/local/scope"
 
 // pathFor is where each format's completions live under the base URL.
 func pathFor(format string) string {

@@ -1,23 +1,22 @@
 id: af16ebb5-935e-4bbd-bf26-137c4d97399f
 description: a subscriber in shipping, named as the one in the other namespace is - it writes each message under a key of its own
-package:
-    name: cacher-code
+package: /cacher-code
 execution:
     call: handle
     timeout: 15s
     memory: 32MiB
 cache:
     sessions:
-        namespace: /
+        name: /sessions
         ops: [put]
 stream:
     orders:
-        namespace: /
+        name: /orders
         ops: [subscribe]
         deliver:
             path: /put/sessions/shipping-orders
     refunds:
-        namespace: /
+        name: /refunds
         ops: [subscribe]
         deliver:
             path: /put/sessions/shipping-refunds

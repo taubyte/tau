@@ -5,5 +5,4 @@ ttl: 1h
 consensus: crdt
 instances:
     limit: 3
-    validator:
-        name: may-open
+    validator: may-open

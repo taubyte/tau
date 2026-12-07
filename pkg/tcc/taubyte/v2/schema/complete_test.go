@@ -18,12 +18,12 @@ func scoped(t *testing.T) *schema.Session {
 		"/package/paylib.yaml":                            "id: 7c2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
 		"/namespace/shop/meta.yaml":                       "id: 6b2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
 		"/namespace/shop/package/shoplib.yaml":            "id: 5a2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
-		"/namespace/shop/function/tier-check.yaml":        "package:\n  name: shoplib\n",
+		"/namespace/shop/function/tier-check.yaml":        "package: shoplib\n",
 		"/namespace/shop/namespace/eu/meta.yaml":          "id: 4a2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
-		"/namespace/shop/namespace/eu/function/vat.yaml":  "package:\n  name: shoplib\n",
-		"/function/checkout.yaml":                         "package:\n  name: paylib\nauthorizer:\n  name: tier-check\n  namespace: /shop\n",
-		"/namespace/shop/namespace/eu/service/rates.yaml": "package:\n  name: shoplib\n",
-		"/proxy/edge.yaml":                                "forward:\n  service:\n    name: rates\n    namespace: /shop/eu\n",
+		"/namespace/shop/namespace/eu/function/vat.yaml":  "package: /shop/shoplib\n",
+		"/function/checkout.yaml":                         "package: paylib\nauthorizer: /shop/tier-check\n",
+		"/namespace/shop/namespace/eu/service/rates.yaml": "package: /shop/shoplib\n",
+		"/proxy/edge.yaml":                                "forward:\n  service:\n    name: /shop/eu/rates\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, p, []byte(c), 0o644))
 	}
@@ -37,21 +37,22 @@ func TestCompleteNamesWhatAReferenceReaches(t *testing.T) {
 	fn := []string{"function", "checkout"}
 	vat := []string{"namespace", "shop", "namespace", "eu", "function", "vat"}
 
-	got, err := s.Complete(fn, []string{"package", "name"}, "")
+	got, err := s.Complete(fn, []string{"package"}, "")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"paylib"})
+	assert.DeepEqual(t, got, []string{"paylib", "shop/"})
 
-	got, err = s.Complete(vat, []string{"package", "name"}, "")
+	got, err = s.Complete(vat, []string{"package"}, "/shop/")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"shoplib", "paylib"})
+	assert.DeepEqual(t, got, []string{"/shop/shoplib", "/shop/eu/"})
+	assert.ErrorContains(t, s.ValidateField(vat, []string{"package"}, "paylib"), `no package named "paylib"`)
 
-	got, err = s.Complete(fn, []string{"authorizer", "name"}, "t")
+	got, err = s.Complete(fn, []string{"authorizer"}, "shop/t")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"tier-check"})
+	assert.DeepEqual(t, got, []string{"shop/tier-check"})
 
-	got, err = s.Complete([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "")
+	got, err = s.Complete([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "/shop/eu/")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []string{"rates"})
+	assert.DeepEqual(t, got, []string{"/shop/eu/rates"})
 	_, err = s.Complete([]string{"proxy", "edge"}, []string{"forward", "function", "name"}, "")
 	assert.ErrorContains(t, err, "unknown field", "a branch the switch does not have")
 
@@ -74,12 +75,13 @@ func TestValidateFieldChecksAReferenceWhereItLooks(t *testing.T) {
 	s := scoped(t)
 	fn := []string{"function", "checkout"}
 
-	assert.NilError(t, s.ValidateField(fn, []string{"authorizer", "name"}, "tier-check"),
-		"a scoped reference is refused")
-	assert.ErrorContains(t, s.ValidateField(fn, []string{"authorizer", "name"}, "vat"), `no function named "vat" in scope`)
-	assert.ErrorContains(t, s.ValidateField(fn, []string{"package", "name"}, "shoplib"), `no package named "shoplib"`)
-	assert.NilError(t, s.ValidateField([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "rates"))
-	assert.ErrorContains(t, s.ValidateField([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "vat"), `no service named "vat"`)
+	assert.NilError(t, s.ValidateField(fn, []string{"authorizer"}, "shop/tier-check"))
+	assert.ErrorContains(t, s.ValidateField(fn, []string{"authorizer"}, "tier-check"), `no function named "tier-check" in scope`,
+		"a name is looked for in its own scope only")
+	assert.ErrorContains(t, s.ValidateField(fn, []string{"authorizer"}, "vat"), `no function named "vat" in scope`)
+	assert.ErrorContains(t, s.ValidateField(fn, []string{"package"}, "shoplib"), `no package named "shoplib"`)
+	assert.NilError(t, s.ValidateField([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "/shop/eu/rates"))
+	assert.ErrorContains(t, s.ValidateField([]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "rates"), `no service named "rates"`)
 
 	for _, res := range [][]string{fn, {"proxy", "edge"}, {"namespace", "shop", "namespace", "eu", "function", "vat"}} {
 		for _, issue := range s.ValidateResource(res) {

@@ -58,9 +58,9 @@ func hasFinding(r importer.Result, service, key string) bool {
 // pkgOf is the package a service runs.
 func pkgOf(t *testing.T, r importer.Result, service string) map[string]any {
 	t.Helper()
-	ref, ok := docOf(t, r, service)["package"].(map[string]any)
+	ref, ok := docOf(t, r, service)["package"].(string)
 	require.True(t, ok, "%s names no package", service)
-	pkg, ok := r.Doc("package", ref["name"].(string))
+	pkg, ok := r.Doc("package", ref)
 	require.True(t, ok, "%s names %v, which was not imported", service, ref)
 	return pkg
 }
@@ -86,7 +86,7 @@ services:
 	api := docOf(t, r, "api")
 
 	// What runs is a package, and an image is one of its sources.
-	require.Equal(t, map[string]any{"name": "api-image"}, api["package"])
+	require.Equal(t, "api-image", api["package"])
 	require.Equal(t, map[string]any{"oci": map[string]any{}, "source": map[string]any{"image": "acme/api:1.2.3"}}, pkgOf(t, r, "api"))
 
 	// A VARIABLE IS A BLOCK, not a bare value: `at` says build or run and `as`

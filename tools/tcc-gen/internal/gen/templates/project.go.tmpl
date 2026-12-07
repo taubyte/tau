@@ -13,6 +13,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"google.golang.org/protobuf/proto"
 )
+
 // Package project reads a compiled project — the bytes manifests holds — and
 // answers the one question the runtime asks of it: what is the resource called
 // this, and what does it say about itself.
@@ -53,13 +54,11 @@ import (
 // built that table at compile time, so a lookup here is a map descent and not a
 // search.
 //
-// # Scope resolves outward, and that is the vocabulary's rule
+// # A name is looked for in one scope, and that is the vocabulary's rule
 //
-// A bare name is looked for in the scope that asked, then in each parent up to
-// the project. That is how a namespace inherits its parent's resources without
-// restating them, and it is the reason a lookup takes the ASKER's scope rather
-// than a fully qualified path.
-
+// A name is looked for exactly where its namespace says, from the scope that
+// asked: omitted, that scope; "/" the project; "/a/b" that one; "a/b" below the
+// asker's. Never elsewhere, so a namespace that names nothing finds nothing.
 
 var (
 	ErrNoObject  = errors.New("project: the compiled bytes carry no object")
@@ -221,44 +220,20 @@ func (p *Project) Name() string { return p.name }
 // cannot give back.
 func (p *Project) Root() Resource { return Resource{msg: p.root} }
 
-// Resource resolves a name the way the vocabulary does: in the scope that
-// asked, then in each parent.
+// Resource is the resource of that kind and name in exactly this scope.
 //
 // scope is a chain of namespace NAMES from the project root — the `/shop/eu` an
 // author writes, split — and nil is the project itself. The returned id is the
 // resource's own, which is what an edge that already resolved carries.
 func (p *Project) Resource(scope []string, kind, name string) (Resource, string, error) {
-	r, id, _, err := p.Found(scope, kind, name)
-	return r, id, err
-}
-
-// Found is Resource, and the scope the resource was found in: the one that asked
-// or one of its parents, a prefix of scope. An id is derived from the bare name,
-// so the id alone does not tell two resources of one name in two namespaces
-// apart; the scope does.
-func (p *Project) Found(scope []string, kind, name string) (Resource, string, []string, error) {
 	if kind == "" || name == "" {
-		return Resource{}, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
+		return Resource{}, "", fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
 	}
-
 	cursor, err := p.scopeCursor(scope)
 	if err != nil {
-		return Resource{}, "", nil, err
+		return Resource{}, "", err
 	}
-
-	// Outward: this scope, then each parent, by dropping the `namespace/<id>`
-	// pair the level added. The project's own pair is the first two.
-	for {
-		if r, id, err := p.at(cursor, kind, name); err == nil {
-			return r, id, scope[:max(len(cursor)-2, 0)/2], nil
-		} else if !errors.Is(err, ErrNotFound) {
-			return Resource{}, "", nil, err
-		}
-		if len(cursor) < 2 {
-			return Resource{}, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
-		}
-		cursor = cursor[:len(cursor)-2]
-	}
+	return p.at(cursor, kind, name)
 }
 
 // Namespaces lists the namespace names directly under a scope.
@@ -267,8 +242,8 @@ func (p *Project) Namespaces(scope []string) ([]string, error) {
 }
 
 // Kinds lists the kinds that have at least one resource in a scope, and Names
-// lists the resources of one kind there. Neither resolves outward: they answer
-// "what is declared HERE", which is what a walk of the project wants.
+// lists the resources of one kind there: "what is declared HERE", which is what
+// a walk of the project wants.
 func (p *Project) Kinds(scope []string) ([]string, error) {
 	cursor, err := p.scopeCursor(scope)
 	if err != nil {
@@ -410,7 +385,7 @@ func (p *Project) Scopes(scope []string) ([]string, error) {
 	return out, nil
 }
 
-// at reads one resource at exactly this scope, with no outward walk.
+// at reads one resource at exactly this scope.
 func (p *Project) at(cursor []string, kind, name string) (Resource, string, error) {
 	var buf [256]byte
 	links := p.index[string(appendKey(buf[:0], cursor, kind, name))]
@@ -525,14 +500,10 @@ type Reach struct {
 	// says otherwise, and it is what a guest passes at run time.
 	Label string
 
-	// Name is the target's real name when it differs from the label — needed
-	// only to reach two resources that share a name in different namespaces.
+	// Name is the path to the target when the label does not say it: one in
+	// another namespace, "/billing/ledger" from the root or "eu/ledger" below the
+	// asker's, or a second of the same name.
 	Name string
-
-	// Namespace is where it lives: "/billing" from the project root, "eu"
-	// relative to the asker, or empty for the asker's own scope and then its
-	// parents.
-	Namespace string
 
 	// Ops are the verbs asked for, sorted.
 	Ops []string
@@ -562,12 +533,11 @@ type Reach struct {
 	Tools []string
 }
 
-// Target is the target's own name, which is the label unless the entry said
-// otherwise — the only way to reach two resources that share a name in
-// different namespaces.
+// Target is the path to the target, which is the label unless the entry said
+// otherwise.
 func (r Reach) Target() string { return r.target() }
 
-// target is the name to look the reach up under.
+// target is the path to look the reach up under.
 func (r Reach) target() string {
 	if r.Name != "" {
 		return r.Name
@@ -593,53 +563,39 @@ func (r Resource) Reaches(kind string) []Reach {
 
 // Reached resolves one entry to the resource it names.
 //
-// asker is the scope of the resource that declared it, which is what makes an
-// omitted namespace mean "mine, then my parents" — Resource already walks
-// outward, so an empty namespace is simply the asker's own scope handed
-// through.
+// asker is the scope of the resource that declared it, which the entry's path is
+// read from.
 func (p *Project) Reached(asker []string, reach Reach) (Resource, string, error) {
-	resource, id, err := p.Resource(scopeOf(asker, reach.Namespace), reach.Kind, reach.target())
+	scope, name := RefPath(asker, reach.target())
+	resource, id, err := p.Resource(scope, reach.Kind, name)
 	if err != nil {
 		return Resource{}, "", fmt.Errorf("%s %q: %w", reach.Kind, reach.Label, err)
 	}
 	return resource, id, nil
 }
 
-// ScopeOf turns a declared namespace into the chain Resource wants, from the
-// scope of whoever declared it.
-//
-// EXPORTED BECAUSE THE ACCESS BLOCK IS NOT THE ONLY PLACE A NAMESPACE IS
-// WRITTEN. A gateway route's handler names one, and a cron's target names one,
-// and each of them was resolving it with a copy of half this rule — an absolute
-// path handled and a relative one silently read as absolute. Direction is the
-// whole claim, so it is stated once.
-func ScopeOf(asker []string, namespace string) []string { return scopeOf(asker, namespace) }
-
-// NamespaceOf is a resolved scope and a name written back as the absolute
-// namespace the grammar reads — "/billing/ledger", leading slash and all.
-//
-// IT IS ScopeOf READ BACKWARDS, and it is here for the same reason: a consumer
-// holding a scope chain and wanting the path an author would have typed was
-// joining it by hand, and a hand-joined path that forgets the leading slash is
-// a RELATIVE one — the exact confusion ScopeOf exists to state once.
-func NamespaceOf(scope []string, name string) string {
-	return "/" + strings.Join(append(append([]string{}, scope...), name), "/")
+// RefPath is the scope chain and the name a reference written by asker points at:
+// `orders` in the asker's own scope, `eu/orders` below it, `/billing/orders` from the
+// project root. It is the vocabulary's one rule, stated once so no consumer carries a
+// copy of half of it.
+func RefPath(asker []string, path string) ([]string, string) {
+	scope, name := schema.RefPath(strings.Join(asker, "/"), path)
+	return segments(scope), name
 }
 
-// scopeOf turns a declared namespace into the chain Resource wants.
-//
-// AN ABSOLUTE NAMESPACE IGNORES THE ASKER ENTIRELY, which is the whole reason
-// the leading "/" is in the grammar: a resource in /shop naming
-// "/billing/ledger" means that one and not "/shop/billing/ledger".
-func scopeOf(asker []string, namespace string) []string {
-	if namespace == "" {
-		return asker
-	}
+// PathOf is a resolved scope and a name written back as the absolute path the
+// grammar reads, "/billing/ledger", leading slash and all: a hand-joined path that
+// forgets it is a relative one.
+func PathOf(scope []string, name string) string {
+	return "/" + strings.Join(append(slices.Clone(scope), name), "/")
+}
 
-	if strings.HasPrefix(namespace, "/") {
-		return segments(strings.TrimPrefix(namespace, "/"))
+// rootedAt is a path written in scope, from the root; empty stays empty.
+func rootedAt(scope []string, path string) string {
+	if path == "" {
+		return ""
 	}
-	return append(append([]string{}, asker...), segments(namespace)...)
+	return PathOf(RefPath(scope, path))
 }
 
 func segments(path string) []string {
@@ -651,8 +607,6 @@ func segments(path string) []string {
 	}
 	return out
 }
-
-
 
 // environments.go answers "which deployments does this branch feed" from what
 // manifests published, with no trip back to git.
@@ -691,8 +645,6 @@ func (p *Project) Environments() []schema.Environment {
 func (p *Project) Deployments(branch string) []string {
 	return schema.DeploymentNames(p.Environments(), branch)
 }
-
-
 
 // hosts.go answers "what names does this project answer on", which is the
 // question a gateway asks before it can route anything.
@@ -1072,6 +1024,10 @@ func (p *Project) walkZones() (hosted, external []Zone) {
 		// A TRAILING DOT AND A CASE ARE THE SAME APEX, normalised here rather
 		// than at every caller.
 		zone.Fqdn = strings.ToLower(strings.TrimSuffix(zone.Fqdn, "."))
+
+		// A FUNCTION A ZONE NAMES IS READ FROM THE ZONE'S SCOPE, and a consumer holding
+		// only the Zone has lost it, so the path leaves here from the root.
+		zone.Resolver = rootedAt(where.scope, zone.Resolver)
 		switch {
 		case zone.Fqdn == "":
 			// A ZONE WITH NO APEX IS AUTHORITATIVE FOR NOTHING. The vocabulary
@@ -1116,8 +1072,6 @@ func (p *Project) CertificateFor(name string) (Certificate, string, bool) {
 }
 
 const certificateKind = "{{.CertificateKind}}"
-
-
 
 // source.go answers the two questions a build asks of a compiled project:
 // where does this resource's content come from, and how is it made.

@@ -41,7 +41,7 @@ func TestEntriesAreReadPerEntry(t *testing.T) {
 	require.Equal(t, specs.GatewayRoutesEntryHandlerKindService, route.Handler.Kind)
 	require.Equal(t, "api", route.Handler.Name)
 	require.Equal(t, "http", route.Handler.Port)
-	require.Equal(t, "redact", shop.Transformer.Name, "one transformer, on the gateway")
+	require.Equal(t, "redact", shop.Transformer, "one transformer, on the gateway")
 
 	wf := specs.ReadWorkflow(resource(t, nil, specs.KindWorkflow, "checkout"))
 	require.Equal(t, "reserve", wf.Start)
@@ -124,7 +124,7 @@ func TestADefaultedBlockIsNotADeclaredOne(t *testing.T) {
 	site := specs.ReadGateway(resource(t, nil, specs.KindGateway, "api"))
 	require.Equal(t, specs.GatewayRoutingRouter, site.Routing)
 	require.Empty(t, site.Routes, "a router gateway carries no routes")
-	require.Equal(t, "edge-router", site.Router.Name)
+	require.Equal(t, "edge-router", site.Router)
 
 	vol := specs.ReadVolume(resource(t, nil, specs.KindVolume, "pgdata"))
 	require.Equal(t, 15*time.Minute, *vol.Checkpoint.Interval)
@@ -139,7 +139,7 @@ func TestATypedKindReadsItsOwnBranch(t *testing.T) {
 	require.Equal(t, "postgres", orders.Sql.Engine)
 	require.Equal(t, "db.example.com:5432", orders.Sql.Host)
 	require.Equal(t, specs.DatabaseSqlTlsVerifyFull, orders.Sql.Tls)
-	require.NotEmpty(t, orders.Sql.CredentialsName)
+	require.NotEmpty(t, orders.Sql.Credentials)
 
 	knowledge := specs.ReadDatabase(resource(t, nil, specs.KindDatabase, "knowledge"))
 	require.Equal(t, specs.DatabaseTypeVector, knowledge.Type)
@@ -151,7 +151,7 @@ func TestATypedKindReadsItsOwnBranch(t *testing.T) {
 	require.Equal(t, specs.SyncQueueConsensusRaft, queue.Queue.Consensus)
 	require.Equal(t, int64(3), *queue.Queue.MaxAttempts)
 	require.Equal(t, 45*time.Second, *queue.Queue.VisibilityTimeout)
-	require.NotEmpty(t, queue.Queue.DeadLetterName)
+	require.NotEmpty(t, queue.Queue.DeadLetter)
 	require.Nil(t, queue.Queue.RetryFactor)
 	require.False(t, queue.Log.Declared)
 
@@ -169,10 +169,11 @@ func TestATypedKindReadsItsOwnBranch(t *testing.T) {
 func TestSharedBlocksReadTheSameFromAnyKind(t *testing.T) {
 	cache := specs.ReadCache(resource(t, nil, specs.KindCache, "orders"))
 	db := specs.ReadDatabase(resource(t, nil, specs.KindDatabase, "profiles"))
-	for _, a := range []specs.Authorizer{cache.Authorizer, db.Authorizer} {
-		require.Equal(t, "tier-check", a.Name)
-		require.Equal(t, "/shop", a.Namespace)
+	for _, a := range []string{cache.Authorizer, db.Authorizer} {
+		require.Equal(t, "/shop/tier-check", a)
 	}
+	require.Equal(t, "/shop/tier-check", specs.ReadAuthorizerBlock(resource(t, nil, specs.KindCache, "orders")).Authorizer, "read off any kind")
+	require.Empty(t, specs.ReadAuthorizerBlock(resource(t, nil, specs.KindPackage, "reserve-stock-code")).Authorizer, "a kind with no guard names none")
 	r := resource(t, nil, specs.KindDatabase, "tokens")
 	require.Equal(t, specs.ReadInstances(r), specs.ReadDatabase(r).Instances)
 	require.Equal(t, specs.InstancesAdmissionValidator, specs.ReadInstances(r).Admission)

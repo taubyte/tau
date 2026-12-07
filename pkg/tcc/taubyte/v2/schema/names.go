@@ -96,29 +96,24 @@ const (
 // injectKinds are what a zone's entry may point a name at.
 var injectKinds = []string{"gateway", "website", "proxy"}
 
-// injectTarget is the kind and name an entry points at.
-func injectTarget(el map[string]any) (kind, name string) {
+// injectTarget is the kind an entry points at, and the path to it.
+func injectTarget(el map[string]any) (kind, path string) {
 	kind = entryAt(el, "to", "kind")
 	return kind, entryAt(el, "to", kind)
 }
 
 // injected resolves an entry to the resource answering on its name, the way every
-// name is resolved: in the namespace written, else outward from the zone's own.
-// A website answers through the gateway it compiles into, which sits inside it
-// under the website's name.
+// reference is resolved, from the zone's scope. A website answers through the gateway
+// it compiles into, which sits inside it under the website's name.
 func injected(el map[string]any, scope string, at map[string]compiled) (compiled, bool) {
-	kind, name := injectTarget(el)
-	ns, _ := valueAt(el, "to", "namespace").(string)
-	for _, s := range scopeChain(scope, ns) {
-		key := kind + "\x00" + s + "\x00" + name
-		if kind == "website" {
-			key = "gateway\x00" + strings.TrimPrefix(s+"/"+name, "/") + "\x00" + name
-		}
-		if res, ok := at[key]; ok {
-			return res, true
-		}
+	kind, path := injectTarget(el)
+	s, name := RefPath(scope, path)
+	key := kind + "\x00" + s + "\x00" + name
+	if kind == "website" {
+		key = "gateway\x00" + strings.TrimPrefix(s+"/"+name, "/") + "\x00" + name
 	}
-	return compiled{}, false
+	res, ok := at[key]
+	return res, ok
 }
 
 // Injects says a zone at apex injecting the name written as name answers for

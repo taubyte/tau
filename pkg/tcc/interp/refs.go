@@ -172,7 +172,8 @@ func collectRefAttrs(attrs []*engine.Attribute) []refAttr {
 }
 
 // resolveRefAttr resolves a single ref attribute on one resource instance: a list
-// of names to a list of ids, or one name to one id. A missing/nil value is a no-op.
+// of paths to a list of ids, or one path to one id, each in exactly the scope it
+// names (engine.RefPath). A missing/nil value is a no-op.
 func resolveRefAttr(ct transform.Context[object.Refrence], sel object.Selector[object.Refrence], ra refAttr, nameField string) error {
 	holder, key, err := refHolder(sel, ra.segments)
 	if err != nil {
@@ -183,38 +184,46 @@ func resolveRefAttr(ct transform.Context[object.Refrence], sel object.Selector[o
 		return nil
 	}
 
+	var names []string
 	if ra.list {
-		names, ok := val.([]string)
+		list, ok := val.([]string)
 		if !ok {
 			return fmt.Errorf("%s is not a []string", ra.name())
 		}
-		ids, err := utils.ResolveNamesToId(ct, ra.spec.Group, names, nameField)
-		if err != nil {
-			return fmt.Errorf("resolving %s names to IDs failed with %w", ra.spec.Group, err)
+		names = list
+	} else {
+		name, ok := val.(string)
+		if !ok {
+			return fmt.Errorf("%s is not a string", ra.name())
 		}
+		if name == "" {
+			return nil
+		}
+		names = []string{name}
+	}
+
+	own, err := utils.ScopeName(ct, nameField)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(names))
+	for _, written := range names {
+		scope, name := engine.RefPath(own, written)
+		id, err := utils.ResolveName(ct.Store(), scope, ra.spec.Group, name)
+		if err != nil {
+			return fmt.Errorf("resolving %s: %w", ra.name(), err)
+		}
+		ids = append(ids, id)
+	}
+
+	if ra.list {
 		holder.Set(key, ids)
 		return nil
 	}
-
-	name, ok := val.(string)
-	if !ok {
-		return fmt.Errorf("%s is not a string", ra.name())
-	}
-	if name == "" {
-		return nil
-	}
-	ids, err := utils.ResolveNamesToId(ct, ra.spec.Group, []string{name}, nameField)
-	if err != nil {
-		return fmt.Errorf("resolving %s names to IDs failed with %w", ra.spec.Group, err)
-	}
-	if len(ids) == 0 {
-		return fmt.Errorf("resolving %s names to IDs failed", ra.spec.Group)
-	}
-
 	// A RESOLVED REFERENCE IS AN ID, and nothing else. Ids are unique, so which KIND one
 	// belongs to adds no information — it is already on the Ref — and a kind written
-	// into the value is that same fact free to disagree with it. Which NAMESPACE the
-	// name was looked up in is authored beside the name, not packed into it.
+	// into the value is that same fact free to disagree with it, and so would the scope
+	// the path named.
 	holder.Set(key, object.Refrence(ids[0]))
 	return nil
 }

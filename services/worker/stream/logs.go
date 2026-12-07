@@ -199,13 +199,13 @@ func connKey(grant invoke.Grant) string {
 	project, environment, _ := specs.SplitHandle(grant.Handle)
 	s := grant.Settings
 	return strings.Join([]string{project, environment, s[specs.StreamKeyEngine], s[specs.StreamKeyHost],
-		s[specs.StreamKeyTls], s[specs.StreamKeySasl], s[specs.StreamCredentialsKeyName]}, "\x00")
+		s[specs.StreamKeyTls], s[specs.StreamKeySasl], s[specs.StreamKeyCredentials]}, "\x00")
 }
 
 // credential is the secret a grant's credentials name, read now; empty when it names
 // none.
 func credential(ctx context.Context, secrets Secrets, grant invoke.Grant) (string, error) {
-	reference := grant.Settings[specs.StreamCredentialsKeyName]
+	reference := grant.Settings[specs.StreamKeyCredentials]
 	if reference == "" {
 		return "", nil
 	}

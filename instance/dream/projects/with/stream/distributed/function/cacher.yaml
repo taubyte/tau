@@ -1,7 +1,6 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: publishes on the path it is asked on, and declares the subscription on the same topic - so one component is both ends of the stream, the way the queue project is both ends of a queue
-package:
-    name: cacher-code
+package: cacher-code
 execution:
     call: handle
     timeout: 15s

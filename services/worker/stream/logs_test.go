@@ -55,7 +55,7 @@ func contextFor(t *testing.T, d time.Duration) (context.Context, context.CancelF
 func onLog(engine, host string, extra ...string) map[string]string {
 	settings := map[string]string{
 		specs.StreamKeyEngine: engine, specs.StreamKeyName: "orders", specs.StreamKeyHost: host,
-		specs.StreamKeyTls: specs.StreamTlsDisable, specs.StreamCredentialsKeyName: "QmCreds",
+		specs.StreamKeyTls: specs.StreamTlsDisable, specs.StreamKeyCredentials: "QmCreds",
 	}
 	for i := 0; i+1 < len(extra); i += 2 {
 		settings[extra[i]] = extra[i+1]

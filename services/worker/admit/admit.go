@@ -77,14 +77,13 @@ var (
 const (
 	settingAdmission = specs.InstancesKeyAdmission
 	settingLimit     = specs.InstancesKeyLimit
-	settingValidator = specs.InstancesKeyValidatorName
-	settingScope     = specs.InstancesKeyValidatorNamespace
+	settingValidator = specs.InstancesKeyValidator
 )
 
 // Settings is every attribute path this adapter reads off a grant, exported so
 // instance/settings_test.go can hold it to the vocabulary: a renamed attribute would
 // silently become no ceiling.
-var Settings = []string{settingAdmission, settingLimit, settingValidator, settingScope}
+var Settings = []string{settingAdmission, settingLimit, settingValidator}
 
 // Admissions answers every admission this node makes. Construct it with New.
 type Admissions struct {
@@ -271,10 +270,11 @@ func (a *Admissions) room(ctx context.Context, rows Rows, grant invoke.Grant) er
 // ask runs the validator as the vocabulary's validator world, whose verdict tells
 // refused from undecided, which an HTTP status could not.
 func (a *Admissions) ask(ctx context.Context, who wasmtier.Caller, grant invoke.Grant, instance string) error {
-	name := grant.Settings[settingValidator]
-	if name == "" {
+	path := grant.Settings[settingValidator]
+	if path == "" {
 		return fmt.Errorf("%w: %s", ErrNoValidator, grant.Label)
 	}
+	scope, name := specs.RefPath(nil, path)
 
 	tier, functions, can := a.controls()
 	if !can {
@@ -289,12 +289,12 @@ func (a *Admissions) ask(ctx context.Context, who wasmtier.Caller, grant invoke.
 	validator, err := functions.Resolve(ctx, engine.Target{
 		Project:     project,
 		Environment: environment,
-		Scope:       specs.ScopeOf(nil, grant.Settings[settingScope]),
+		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
 	})
 	if err != nil {
-		return fmt.Errorf("admit: the validator %q for %s could not be resolved: %w", name, grant.Label, err)
+		return fmt.Errorf("admit: the validator %q for %s could not be resolved: %w", path, grant.Label, err)
 	}
 
 	verdict, err := tier.Admit(ctx, validator, wasmtier.Opening{

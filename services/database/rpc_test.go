@@ -40,7 +40,7 @@ func compiled(t testing.TB) []byte {
 		"/secret/dbpass.yaml":     "id: 5a8d6c43-3b0e-4a34-9d2f-0c6f1e7b9a21\nrotation: 720h\n",
 		"/database/sessions.yaml": "id: " + kvID + "\nkv:\n    distributed:\n        size: 64MB\n        consensus: crdt\n",
 		"/database/orders.yaml": "id: " + sqlID + "\nsql:\n    postgres:\n        host: db.example.com:5432\n        database: orders\n" +
-			"        credentials:\n            name: dbpass\n",
+			"        credentials: dbpass\n",
 		"/database/ledger.yaml":    "id: " + raftID + "\nkv:\n    distributed:\n        size: 1MB\n        consensus: raft\n",
 		"/database/profiles.yaml":  "id: " + documentID + "\ndocument:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
 		"/database/knowledge.yaml": "id: " + vectorID + "\nvector:\n    dimensions: 1536\n    metric: cosine\n    distributed:\n        consensus: crdt\n        size: 64MB\n",

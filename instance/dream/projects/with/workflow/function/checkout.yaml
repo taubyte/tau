@@ -1,7 +1,6 @@
 id: e3f7fce1-57df-87f7-a3eb-3cfa86568c75
 description: starts a run - the one function here a request reaches
-package:
-    name: cacher-code
+package: cacher-code
 execution:
     call: handle
     timeout: 20s

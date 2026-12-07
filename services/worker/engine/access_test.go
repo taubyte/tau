@@ -88,8 +88,7 @@ func TestAGuardedCacheCarriesItsGuard(t *testing.T) {
 	guarded := grants["orders"]
 	require.Empty(t, guarded.Refused, "a guard is served now, not refused")
 	require.Equal(t, []string{"get", "put"}, guarded.Ops, "what was asked for is still the ceiling")
-	require.Equal(t, "tier-check", guarded.Settings["authorizer/name"])
-	require.Equal(t, "/shop", guarded.Settings["authorizer/namespace"],
+	require.Equal(t, "/shop/tier-check", guarded.Settings[settingAuthorizer],
 		"resolved where the project is open, not left for the tier to walk")
 }
 
@@ -105,7 +104,7 @@ func TestTheCanonicalFixtureServesOneCacheAndRefusesTheOther(t *testing.T) {
 // guard is an authorizer called tier-check, for authored to put beside a resource.
 var guard = []string{
 	"/package/guard-code.yaml", "wasm: {}\n",
-	"/function/tier-check.yaml", "package:\n    name: guard-code\nimplements: authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
+	"/function/tier-check.yaml", "package: guard-code\nimplements: authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
 }
 
 func TestASingleWriterCacheIsRefusedByName(t *testing.T) {
@@ -122,7 +121,7 @@ func TestAGossipCacheIsServed(t *testing.T) {
 }
 
 func TestAnUnservableTargetIsStillRefusedWhenItIsGuarded(t *testing.T) {
-	both := authored(t, cacheKind, "size: 1MB\nconsensus: raft\nauthorizer:\n    name: tier-check\n", guard...)
+	both := authored(t, cacheKind, "size: 1MB\nconsensus: raft\nauthorizer: tier-check\n", guard...)
 	require.Contains(t, unservable(reachFor("x"), both), "raft")
 }
 
@@ -240,8 +239,7 @@ func TestAStoreThatHoldsManyInstancesCarriesItsAdmission(t *testing.T) {
 		require.Empty(t, g.Refused, "%s/%s is servable now", want.kind, want.label)
 
 		require.Equal(t, "validator", g.Settings[settingAdmission])
-		require.Equal(t, "may-open", g.Settings[settingValidator], "which function decides")
-		require.Equal(t, "/shop", g.Settings[settingValidated], "and where it lives")
+		require.Equal(t, "/shop/may-open", g.Settings[settingValidator], "which function decides, from the root")
 		require.NotEmpty(t, g.Settings[settingLimit], "the ceiling the author wrote")
 	}
 
@@ -305,7 +303,7 @@ func TestAStreamAccessEntryBecomesAGrant(t *testing.T) {
 
 func TestAStreamOnALogIsServed(t *testing.T) {
 	for _, engine := range []string{"kafka", "nats"} {
-		require.Empty(t, unservable(specs.Reach{Kind: streamKind, Label: "orders"}, authored(t, streamKind, engine+":\n    host: broker.example.com:9092\n    credentials:\n        name: creds\n",
+		require.Empty(t, unservable(specs.Reach{Kind: streamKind, Label: "orders"}, authored(t, streamKind, engine+":\n    host: broker.example.com:9092\n    credentials: creds\n",
 			"/secret/creds.yaml", "rotation: 720h\n")),
 			"this cloud drives %s", engine)
 	}
