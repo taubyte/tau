@@ -341,8 +341,8 @@ func (t Term) value(e env) (any, bool) {
 }
 
 // fill is the term as a string, and whether every part of it could be filled in. A part
-// that resolves to nothing is a part that could not be filled: a step with no `on_error`
-// has no failure queue to name, which is the common case rather than a mistake.
+// that resolves to nothing is a part that could not be filled: an element leaving an
+// optional field unset has nothing to name, which is the common case rather than a mistake.
 func (t Term) fill(e env) (string, bool) {
 	if t.origin == OfJoin {
 		var b strings.Builder

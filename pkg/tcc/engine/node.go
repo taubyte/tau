@@ -552,7 +552,7 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		}
 
 		if (attr.Required || requiredHere(n, attr, query)) && isBlank(val) {
-			// Present but empty: an empty domains list routes nothing.
+			// Present but empty: an empty list says nothing.
 			filePath, line, column := aq.Location()
 			return located(filePath, line, column, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, resolved)))
 		}

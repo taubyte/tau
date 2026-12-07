@@ -56,7 +56,7 @@ const (
 	// place a value lands just as much as a field is.
 	targetName = ">"
 	// producedName addresses the name of the resource the lowering PRODUCED. A step's own
-	// name is only ever written there — it is what the queue is called — so that is where
+	// name is only ever written there — it is what the produced resource is called — so that is where
 	// it has to come back from.
 	producedName = "@"
 )
@@ -115,7 +115,7 @@ func Carriages(root *engine.Node, kind string) []Carriage {
 			carry(t, field)
 		}
 		// WHAT THE PRODUCED RESOURCE IS CALLED is a place a value lands. A step's name is
-		// written down exactly once, as part of the name of the queue it becomes.
+		// written down exactly once, as part of the name of the resource it becomes.
 		carry(l.name, producedName)
 		// The name of the resource a lowering writes into is another place a value lands
 		// (a step's `run`), readable only when every write names the same one.

@@ -80,7 +80,7 @@ func (d *Decompiler) Decompile(obj Object) error {
 
 // writeInlined puts back the files the compile read INTO the object. The document keeps
 // only the path (the driver drops the key the content was read into), so without this a
-// decompiled zone names a file that is not there and the next compile reads nothing.
+// decompiled resource names a file that is not there and the next compile reads nothing.
 func (d *Decompiler) writeInlined(files map[string][]string) error {
 	if d.files == nil {
 		return nil

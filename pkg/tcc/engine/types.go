@@ -173,7 +173,7 @@ type Option func(*Attribute)
 
 type Node struct {
 	// Leaf is the document this group's instances keep their own fields in
-	// (`namespace` gives namespaces/shop/namespace.yaml). Per group, so the name is
+	// (`meta` gives <group>/<name>/meta.yaml). Per group, so the name is
 	// reserved only where a group has one.
 	Leaf  string
 	Group bool

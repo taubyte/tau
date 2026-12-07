@@ -32,7 +32,7 @@ func (c *Compiler) inlineFiles(obj Object) error {
 		}
 
 		// The file wins, and the content key is recomputed every compile: it is derived.
-		// A decompiled zone carries both, and a compile cannot tell that from a person
+		// A decompiled resource carries both, and a compile cannot tell that from a person
 		// writing both.
 		lines, err := readLines(c.inlineFS(), path)
 		if err != nil {
@@ -143,8 +143,8 @@ func inlinedIn(iter *engine.Node) []inlineMark {
 	return marks
 }
 
-// readLines is the file as lines, since every consumer reads lines (a zone file
-// is parsed a record at a time). Nothing is stripped: the consumer's parser
+// readLines is the file as lines, since every consumer reads lines (a line-oriented
+// format is parsed a record at a time). Nothing is stripped: the consumer's parser
 // knows what to ignore.
 func readLines(fs afero.Fs, path string) ([]any, error) {
 	body, err := afero.ReadFile(fs, path)

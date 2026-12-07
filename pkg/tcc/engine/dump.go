@@ -453,9 +453,9 @@ func branchKeyValue(n *Node, obj object.Object[object.Refrence], path []StringMa
 		if _, isEither := a.Path[depth].(FiniteMatcher); !isEither {
 			continue
 		}
-		// The SAME switch, not merely one at the same depth: a proxy has two — `host`
-		// and `forward` — and matching on depth alone read the host's branch into the
-		// forward's path.
+		// The SAME switch, not merely one at the same depth: a node may have two, `a`
+		// and `b`, and matching on depth alone read a's branch into
+		// b's path.
 		if !samePrefix(a.Path, path, depth) {
 			continue
 		}

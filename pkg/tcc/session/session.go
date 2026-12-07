@@ -27,12 +27,12 @@ import (
 )
 
 // CompilerFor builds a compiler over an afero filesystem for the given compile
-// parameters. The schema package supplies the Taubyte binding; the session never
+// parameters. The schema package supplies the binding; the session never
 // imports schema, keeping the dependency one-way.
 type CompilerFor func(fs afero.Fs, opts CompileOptions) (*interp.Compiler, error)
 
 // FieldValidator runs a DSL's declared single-value field validators (enum, string
-// shape, cid, fqdn, ...) for partial validation — no compile. Injected by the
+// shape, cid, ...) for partial validation — no compile. Injected by the
 // binding, since the session core is DSL-agnostic.
 type FieldValidator interface {
 	// ValidateField runs one field's validator; nil if the field has none.
@@ -317,7 +317,7 @@ func (s *Session) Delete(res, field []string) error {
 	return q.Delete().Commit()
 }
 
-// List returns the names under a folder path (resource names, app names, ...).
+// List returns the names under a folder path (resource names, scope names, ...).
 func (s *Session) List(p []string) ([]string, error) {
 	q := s.seer.Get(p[0])
 	for _, seg := range p[1:] {
@@ -422,7 +422,7 @@ func asStrings(v any) []string {
 }
 
 // FieldIssue is one failed check, attributed to the field that failed it. Field
-// is the authored path ("trigger/domains" as ["trigger","domains"]); empty means
+// is the authored path ("block/items" as ["block","items"]); empty means
 // the issue is about the resource as a whole.
 type FieldIssue struct {
 	Field   []string `json:"field"`
@@ -525,7 +525,7 @@ func (s *Session) hasValue(res []string, f FieldRef) bool {
 		if len(p) == 0 {
 			continue
 		}
-		// Present but empty is not present: an empty domains list routes
+		// Present but empty is not present: an empty list says
 		// nothing. Matches what the compiler rejects at load.
 		if v, err := s.Get(res, p); err == nil && !isBlank(v) {
 			return true
@@ -545,8 +545,8 @@ func (f FieldRef) locations() [][]string {
 
 // authoredAt is where to report a missing field, and whether the author opened a
 // branch of it. With one location that is the path; with several it is the branch
-// the author actually opened — a storage that says `streaming:` is missing
-// streaming/size, not object/size — so an editor marks a field the document
+// the author actually opened — a resource that says `b:` under an Either("a","b") is missing
+// b/size, not a/size — so an editor marks a field the document
 // actually has a place for.
 func (s *Session) authoredAt(res []string, f FieldRef) ([]string, bool) {
 	if len(f.AnyOf) == 0 {
@@ -943,7 +943,7 @@ func (s *Session) kind(name string) (Kind, error) {
 }
 
 // container is the kind whose instances hold resources of their own — the scope
-// an application-scoped address is nested under.
+// a scoped address is nested under.
 func (s *Session) container() (Kind, bool) {
 	for _, k := range s.Kinds() {
 		if k.Container {
@@ -963,10 +963,10 @@ func (s *Session) Root() []string {
 	return []string{s.bind.Layout.RootDoc()}
 }
 
-// Address is the canonical address of one resource by kind, inside the scope app
-// names. A container kind is addressed like any other, a scope inside a scope included.
-// An empty app means project scope.
-func (s *Session) Address(kind, name, app string) ([]string, error) {
+// Address is the canonical address of one resource by kind, inside the scope the path
+// in names. A container kind is addressed like any other, a scope inside a scope included.
+// An empty path means project scope.
+func (s *Session) Address(kind, name, in string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
 		return nil, err
@@ -974,44 +974,44 @@ func (s *Session) Address(kind, name, app string) ([]string, error) {
 	if name == "" {
 		return nil, fmt.Errorf("session: a %s needs a name", k.Group)
 	}
-	scope, err := s.scopePath(app)
+	scope, err := s.scopePath(in)
 	if err != nil {
 		return nil, err
 	}
 	return append(scope, k.Group, name), nil
 }
 
-// scopePath is the address of the scope app names. Scopes nest, so app is a path:
+// scopePath is the address of the scope the path in names. Scopes nest, so in is a path:
 // "shop/local" is two of them, and taking it as one named a scope literally called
-// "shop/local" that exists nowhere. An empty app is the project, and a leading "/" says
+// "shop/local" that exists nowhere. An empty path is the project, and a leading "/" says
 // the same path from it.
-func (s *Session) scopePath(app string) ([]string, error) {
-	app = strings.TrimPrefix(app, "/")
-	if app == "" {
+func (s *Session) scopePath(in string) ([]string, error) {
+	in = strings.TrimPrefix(in, "/")
+	if in == "" {
 		return []string{}, nil
 	}
 	c, ok := s.container()
 	if !ok {
-		return nil, fmt.Errorf("session: this DSL has no container kind to scope %q under", app)
+		return nil, fmt.Errorf("session: this DSL has no container kind to scope %q under", in)
 	}
 	out := []string{}
-	for _, level := range strings.Split(app, "/") {
+	for _, level := range strings.Split(in, "/") {
 		if level == "" {
-			return nil, fmt.Errorf("session: %q is not a scope path", app)
+			return nil, fmt.Errorf("session: %q is not a scope path", in)
 		}
 		out = append(out, c.Group, level)
 	}
 	return out, nil
 }
 
-// Names lists a kind's instances in the scope app names, as Address reads it: the
-// project when app is empty. A scope holding none of the kind lists none.
-func (s *Session) Names(kind, app string) ([]string, error) {
+// Names lists a kind's instances in the scope the path in names, as Address reads it:
+// the project when in is empty. A scope holding none of the kind lists none.
+func (s *Session) Names(kind, in string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
 		return nil, err
 	}
-	scope, err := s.scopePath(app)
+	scope, err := s.scopePath(in)
 	if err != nil {
 		return nil, err
 	}
@@ -1044,10 +1044,10 @@ func (s *Session) Exists(res []string) bool {
 // ResourceAt maps a repo-relative YAML path to its canonical resource address;
 // ok is false for anything not a resource document under the layout:
 //
-//	config.yaml                     -> [rootDoc]
-//	functions/x.yaml                -> [functions, x]
-//	applications/a/config.yaml      -> [applications, a]
-//	applications/a/functions/x.yaml -> itself
+//	<root>.yaml                     -> [rootDoc]
+//	<kind>/x.yaml                   -> [<kind>, x]
+//	<scope>/a/<leaf>.yaml           -> [<scope>, a]
+//	<scope>/a/<kind>/x.yaml         -> itself
 func (s *Session) ResourceAt(filePath string) ([]string, bool) {
 	l := s.bind.Layout
 	if l == nil {
@@ -1069,7 +1069,7 @@ func (s *Session) ResourceAt(filePath string) ([]string, bool) {
 	if !s.hasGroup(segs[0]) {
 		return nil, false
 	}
-	// Peel the scopes off the front, however many there are: a file two namespaces deep
+	// Peel the scopes off the front, however many there are: a file two scopes deep
 	// is still a resource, and reading only four segments called it nothing.
 	rest := segs
 	for len(rest) >= 2 && l.ContainerDoc(rest[0]) != "" {
@@ -1118,9 +1118,9 @@ func (s *Session) Generate(res, field []string, seed ...any) (string, error) {
 
 // resGroup is the resource-kind name in a resource address: res[len-2] — the
 // folder above the instance name, whether or not the address is
-// application-scoped. A container instance's explicit config-suffixed address, at any depth,
-// names the CONTAINER, not the instance ([applications, x, config] ->
-// "applications"), so partial validation of an application works either way.
+// scoped. A container instance's explicit leaf-suffixed address, at any depth,
+// names the CONTAINER, not the instance ([<scope>, x, <leaf>] ->
+// "<scope>"), so partial validation of a container instance works either way.
 func (s *Session) resGroup(res []string) string {
 	if l := s.bind.Layout; l != nil && len(res) >= 3 && res[len(res)-1] == l.ContainerDoc(res[len(res)-3]) {
 		return res[len(res)-3]

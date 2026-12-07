@@ -231,7 +231,7 @@ func DefineIter(attrs []*Attribute, extra ...any) *Node {
 }
 
 // Nested attaches child groups authored inside a resource's own document — an
-// `edges:`/`caches:` map in functions/checkout.yaml, not a sibling directory.
+// map under a key of the resource's file, not a sibling directory.
 // Passed to DefineIter alongside its attributes.
 func Nested(children ...*Node) NodeOption {
 	return func(n *Node) {

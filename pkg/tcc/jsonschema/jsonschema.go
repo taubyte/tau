@@ -15,7 +15,7 @@ import (
 )
 
 // resourceSpec is the structureSpec type name a resource iterator declares via
-// Resource(...) (e.g. "Function"); ok is false for non-resource groups.
+// Resource(...); ok is false for non-resource groups.
 func resourceSpec(iter *engine.Node) (string, bool) {
 	r, ok := engine.ResourceOf(iter)
 	if !ok {
@@ -206,7 +206,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 			props.set(name, resourceMap(spec, name, iter))
 			continue
 		}
-		// Container group (applications): a bare common block plus a nested map of
+		// Container group: a bare common block plus a nested map of
 		// every resource kind. Keyed by its Singular() Go name.
 		if iter.Group && len(iter.Children) > 0 {
 			spec, ok := containerSpec(iter)
@@ -340,7 +340,7 @@ func (g jsonSchemaGen) objectSchema(iter *engine.Node, nested []*engine.Node, ti
 		if spec, ok := resourceSpec(node.Children[0]); ok {
 			props.set(name, resourceMap(spec, name, node.Children[0]))
 		} else if spec, ok := containerSpec(node.Children[0]); ok {
-			// A container inside a container (a namespace's namespaces) is the one $def
+			// A container inside a container (a scope's own scopes) is the one $def
 			// the root declared, so a scope that holds itself is a reference, not a copy.
 			props.set(name, resourceMap(spec, name, node.Children[0]))
 		}
@@ -447,7 +447,7 @@ func (g jsonSchemaGen) objectSchema(iter *engine.Node, nested []*engine.Node, ti
 	case 1:
 		out["oneOf"] = cs[0]
 	default:
-		// One oneOf per switch: a proxy's host and forward are independent choices, and
+		// One oneOf per switch: two switches on one node are independent choices, and
 		// one flattened oneOf would match two branches.
 		all := make([]any, 0, len(cs))
 		for _, branches := range cs {
@@ -674,7 +674,7 @@ func capturedOptions(iter *engine.Node, path []engine.StringMatch, depth int) []
 }
 
 // samePrefix reports whether two paths agree on every segment before the switch. A
-// proxy has two switches at the same DEPTH — host and forward — so depth alone finds
+// node may have two switches at the same DEPTH, so depth alone finds
 // whichever was declared first and hands one switch the other's alternatives.
 func samePrefix(a, b []engine.StringMatch, depth int) bool {
 	if len(a) < depth || len(b) < depth {
@@ -849,8 +849,8 @@ func refSchema(r engine.RefSpec) map[string]any {
 	return ref
 }
 
-// keyRef marks a group whose keys name resources (`database: {orders: …}` reaches the
-// database called orders) with <ext>ref on its propertyNames, and the entry attribute
+// keyRef marks a group whose keys name resources (`<kind>: {orders: …}` reaches the
+// <kind> called orders) with <ext>ref on its propertyNames, and the entry attribute
 // that names the target instead, when the group has one, with a plain <ext>ref.
 func (g jsonSchemaGen) keyRef(m map[string]any, iter *engine.Node) {
 	if iter.Key == nil {

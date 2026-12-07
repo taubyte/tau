@@ -13,8 +13,8 @@ import (
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
 
-// The lowered view: the project after lowering, in memory. What runs is queues
-// and functions, so what a workflow becomes must be in the compiled object.
+// The lowered view: the project after lowering, in memory. What runs is the
+// primitives, so what a lowered kind becomes must be in the compiled object.
 // Nothing is written to disk: produced trees go to yaseer over an in-memory
 // layer dropped when the compile ends, and the compiler over that layer treats
 // them as config.

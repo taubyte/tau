@@ -11,7 +11,7 @@ func findAttr(root []*Node, group string, field []string) *Attribute {
 
 // matchField locates the attribute addressed by field. It matches an attribute's
 // canonical Path, and also a single element of a list field addressed by a trailing numeric index —
-// e.g. ["trigger","domains","0"] resolves to the "trigger/domains" StringSlice, so
+// e.g. ["block","items","0"] resolves to the "block/items" StringSlice, so
 // per-element validation/completion of a list works the same as the whole field.
 // element reports that latter case (the value is one scalar item, not the list).
 // Returns (nil, false) for an unknown path.
@@ -34,7 +34,7 @@ func matchAttr(root []*Node, group string, field []string) *Attribute {
 			return a
 		}
 	}
-	// A field under a switch (`forward: {function: {name: …}}`) is addressed by the key
+	// A field under a switch (`to: {<branch>: {name: …}}`) is addressed by the key
 	// the document wrote. The switch's own attribute is that key rather than a value under
 	// it, so it is not a field there.
 	for _, a := range attrs {

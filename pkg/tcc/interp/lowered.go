@@ -33,7 +33,7 @@ type Provenance struct {
 	// Kind and Name are its own, so a reader has them without walking the object.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// Scope is the namespace it was placed in.
+	// Scope is the scope it was placed in.
 	Scope string `json:"scope,omitempty"`
 }
 

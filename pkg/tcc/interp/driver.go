@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/transform"
 )
 
-// CompileDriver walks the project root and each application scope alongside the
+// CompileDriver walks the project root and each scope alongside the
 // DSL groups, reading the behavior off attribute/node annotations.
 type CompileDriver struct {
 	root *engine.Node
@@ -42,8 +42,8 @@ func (d *CompileDriver) Process(ct transform.Context[object.Refrence], o object.
 		return nil, err
 	}
 
-	// Groups: resources (project scope) and the applications container (id-promote
-	// each app, then recurse into its scope).
+	// Groups: resources (project scope) and the scope containers (id-promote
+	// each instance, then recurse into its scope).
 	if err := d.processGroups(ctRoot, o, d.root.Children, false, ""); err != nil {
 		return nil, err
 	}

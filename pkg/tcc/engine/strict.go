@@ -45,7 +45,7 @@ func (c *claim) insert(path []StringMatch) {
 	case string:
 		c.child(m).insert(path[1:])
 	case FiniteMatcher:
-		// Either("http","function") — every branch is a legal key
+		// Either("a","b") — every branch is a legal key
 		for _, v := range m.Values() {
 			c.child(v).insert(path[1:])
 		}

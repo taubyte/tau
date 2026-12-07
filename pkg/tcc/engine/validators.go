@@ -14,7 +14,7 @@ import (
 // The compiler emits these during compilation, and it's up to the caller to
 // implement and process these validations.
 type NextValidation struct {
-	Key       string         `json:"key"`       // identifier for the validation (e.g., "domain", "fqdn")
+	Key       string         `json:"key"`       // identifier for the validation (e.g., "host")
 	Value     any            `json:"value"`     // value to validate
 	Validator string         `json:"validator"` // validator name (e.g., "dns")
 	Context   map[string]any `json:"context"`   // extra context for validation

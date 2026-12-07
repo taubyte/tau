@@ -60,7 +60,7 @@ func idOf(flat map[string]any, kind, name, scope, nameField string) (string, boo
 }
 
 // resourceAt reads a resource address as kind, name and scope. Scopes nest:
-// [namespace, shop, namespace, local, function, notify] is `notify` in
+// [<scope>, shop, <scope>, local, <kind>, notify] is `notify` in
 // `shop/local`.
 func (s *Session) resourceAt(res []string) (kind, name, scope string, err error) {
 	bad := func(why string) error {

@@ -13,7 +13,7 @@ import (
 )
 
 // Lowering: a kind rewritten rather than run, expressed in the same vocabulary's
-// lower-level primitives (a workflow becomes queues and an entity). A vocabulary
+// lower-level primitives (one construct becomes several simpler resources). A vocabulary
 // declares its lowering as data, what is produced and what it is called, and
 // this file carries it out. No arithmetic, conditionals or second documents: a
 // reader can see what a construct becomes without running it.
@@ -94,8 +94,8 @@ func Acts() LoweringOption {
 }
 
 // PerEach produces one of these per element of a list attribute, instead of one per
-// resource. A workflow's steps are the case this exists for: the retry budget belongs
-// to the step, so the queue does too.
+// resource. A pipeline of steps is the case this exists for: what belongs to a step
+// belongs to what the step becomes.
 func PerEach(list string) LoweringOption {
 	return func(l *Lowering) { l.perEach = list }
 }
@@ -450,8 +450,8 @@ func UsesLoweringScopes(root *engine.Node) bool {
 }
 
 // Derived is one resource a lowered resource becomes: a plan, not an emission.
-// It carries Source because tcc decompiles: a compiled project holding queues
-// nobody wrote must come back as the workflow. A lowering adds and never
+// It carries Source because tcc decompiles: a compiled project holding resources
+// nobody wrote must come back as what was written. A lowering adds and never
 // replaces, so the authored shell stays and is what everything points at.
 type Derived struct {
 	Kind string // the kind produced
@@ -461,13 +461,13 @@ type Derived struct {
 	// part, so builds do not re-key what they produced and two clouds agree.
 	ID     string
 	Of     string         // "<kind>/<name>" of the resource it was lowered from
-	Scope  string         // the namespace that resource lives in
+	Scope  string         // the scope that resource lives in
 	Why    string         // one line: what this one carries
 	Fields map[string]any // its own values, from Set
 	Writes []Written      // the values it puts into resources, templates filled in
 
 	// Source is the authored config responsible, so an error is reported against
-	// what the author can find ("workflow/checkout, step 0").
+	// what the author can find ("<kind>/<name>, step 0").
 	Source Source
 
 	// Via is the chain of lowerings above this one, outermost first, so a nested
@@ -486,7 +486,7 @@ type Source struct {
 	// ID is its compiled id. A nested lowering still points here, at what the reader
 	// wrote.
 	ID    string
-	Scope string // its namespace
+	Scope string // its scope
 	Path  string // where inside its document, e.g. "steps/0". Empty for the whole resource.
 
 	// Part is the element itself, so a consumer can show the construct as written.
@@ -1363,7 +1363,7 @@ func CheckLowerings(root *engine.Node) []string {
 		problems = append(problems, "lowerings cycle: "+cycle)
 	}
 
-	// The same kind appears once per namespace depth, so a single mistake would be
+	// The same kind appears once per scope depth, so a single mistake would be
 	// reported eight times. One problem, said once.
 	sort.Strings(problems)
 	return slices.Compact(problems)

@@ -8,7 +8,7 @@ import (
 
 // Partial validation runs a resource's single-value validators against one
 // field or resource without a compile: the cheap path for live editing.
-// Cross-element constraints (Ref existence, cross-app scope) need the whole
+// Cross-element constraints (Ref existence, cross-scope references) need the whole
 // config (Compiler.Validate).
 
 // ValidatedField pairs a resource field's authored path with the single-value
@@ -259,7 +259,7 @@ func ValidateField(root []*Node, group string, field []string, value any) error 
 }
 
 // checkType enforces an attribute's declared type. element is true when addressing
-// one item of a list field (e.g. domains/0), whose value must be a scalar string,
+// one item of a list field (e.g. items/0), whose value must be a scalar string,
 // not the list. A nil value (an absent/cleared field) is not type-checked here.
 func checkType(a *Attribute, element bool, value any) error {
 	if value == nil {

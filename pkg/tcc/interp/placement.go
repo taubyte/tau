@@ -19,7 +19,7 @@ type placement struct {
 	id, kind, name, scope string
 	from                  string // the authored resource's id
 	part                  string // where inside it — "steps/0"
-	// src is that resource as a person looks for it, "workflow/checkout (steps/0)":
+	// src is that resource as a person looks for it, "<kind>/checkout (steps/0)":
 	// two parts of one lowering share an id.
 	src string
 }
@@ -40,8 +40,8 @@ type granted struct {
 }
 
 // scopeKinds is what kind of scope each scope path is: a scope is a directory
-// named after its container, so `shop/checkout` is
-// `namespace/shop/workflow/checkout` on disk. It covers existing scopes and the
+// named after its container, so `a/b` is
+// `<container>/a/<container>/b` on disk. It covers existing scopes and the
 // ones this compile will produce.
 func scopeKinds(root *engine.Node, obj map[string]any, plan []Derived) map[string]string {
 	containers := ContainerKeys(root)
