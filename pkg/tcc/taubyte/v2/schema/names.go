@@ -3,10 +3,13 @@ package schema
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
+	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
 // What each resource is reached at, assembled once here: the name the cloud
@@ -42,18 +45,13 @@ type Reachable struct {
 // ReachableNames is every name a resource of the project answers at, ordered by
 // fqdn and then by id.
 func ReachableNames(obj map[string]any) []Reachable {
-	root := obj
-	if inner, ok := obj["object"].(map[string]any); ok {
-		root = inner
-	}
-	all := collect(root, "")
-	at := map[string]compiled{}
+	all := collect(projectOf(obj), "")
+	at := locatedOf(all)
 	var out []Reachable
 	for _, res := range all {
 		if !answers(res.kind) {
 			continue
 		}
-		at[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
 		label := GeneratedLabel(res.id)
 		out = append(out, Reachable{ID: res.id, Kind: res.kind, Name: label, Fqdn: label, Generated: true})
 	}
@@ -93,9 +91,6 @@ const (
 	injectKey = "inject"
 )
 
-// injectKinds are what a zone's entry may point a name at.
-var injectKinds = []string{"gateway", "website", "proxy"}
-
 // injectTarget is the kind an entry points at, and the path to it.
 func injectTarget(el map[string]any) (kind, path string) {
 	kind = entryAt(el, "to", "kind")
@@ -103,17 +98,47 @@ func injectTarget(el map[string]any) (kind, path string) {
 }
 
 // injected resolves an entry to the resource answering on its name, the way every
-// reference is resolved, from the zone's scope. A website answers through the gateway
-// it compiles into, which sits inside it under the website's name.
-func injected(el map[string]any, scope string, at map[string]compiled) (compiled, bool) {
+// reference is resolved, from the zone's scope.
+func injected(el map[string]any, scope string, at located) (compiled, bool) {
 	kind, path := injectTarget(el)
 	s, name := RefPath(scope, path)
-	key := kind + "\x00" + s + "\x00" + name
-	if kind == "website" {
-		key = "gateway\x00" + strings.TrimPrefix(s+"/"+name, "/") + "\x00" + name
+	return at.answering(kind, s, name)
+}
+
+// located is the project's resources where a reference finds them, by kind, scope and
+// name, and by id.
+type located struct{ at, byID map[string]compiled }
+
+func locatedOf(all []compiled) located {
+	p := located{at: map[string]compiled{}, byID: map[string]compiled{}}
+	for _, res := range all {
+		p.at[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
+		p.byID[res.id] = res
 	}
-	res, ok := at[key]
-	return res, ok
+	return p
+}
+
+// answering is what answers for the resource of kind called name at scope: the
+// resource itself when its kind answers, and otherwise what it lowers into that does,
+// which the compile holds inside it.
+func (p located) answering(kind, scope, name string) (compiled, bool) {
+	res, ok := p.at[kind+"\x00"+scope+"\x00"+name]
+	if !ok {
+		return compiled{}, false
+	}
+	if answers(kind) {
+		return res, true
+	}
+	inside := strings.TrimPrefix(res.scope+"/"+res.name, "/")
+	for _, into := range interp.Produces(engine.KindOf(CompileRoot().Children, kind)) {
+		held, _ := res.fields[into].(map[string]any)
+		for _, id := range slices.Sorted(maps.Keys(held)) {
+			if made, ok := p.byID[id]; ok && made.kind == into && made.scope == inside && answers(into) {
+				return made, true
+			}
+		}
+	}
+	return compiled{}, false
 }
 
 // Injects says a zone at apex injecting the name written as name answers for

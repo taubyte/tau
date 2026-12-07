@@ -897,16 +897,8 @@ func checkGeneratedLabels(all []compiled) []Finding {
 // is answered by another provider, so it carries no answers of this cloud's; and
 // no two resources answer on one injected name.
 func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
-	answering := map[string]compiled{}
-	for _, res := range all {
-		if answers(res.kind) {
-			answering[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
-		}
-	}
-	byID := map[string]compiled{}
-	for _, res := range all {
-		byID[res.id] = res
-	}
+	found := locatedOf(all)
+	byID := found.byID
 
 	var out []Finding
 	for _, z := range byKind["zone"] {
@@ -922,7 +914,7 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 					fmt.Sprintf("publishes _%s._tcp.%s for %s %s", srv, field(el, "name"), kind, name),
 					"An SRV record says which port a protocol is on, and only a proxy has a port of its own. Drop srv, or point the entry at a proxy.", z.id})
 			}
-			if _, ok := injected(el, z.scope, answering); !ok {
+			if _, ok := injected(el, z.scope, found); !ok {
 				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
 					fmt.Sprintf("injects %s onto %s %s, which this project does not have", field(el, "name"), kind, name),
 					"Name a resource of the project, in the namespace it lives in.", z.id})

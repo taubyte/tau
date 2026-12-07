@@ -1945,21 +1945,33 @@ const (
 //	      to: {proxy: /eu/edge}
 //	      srv: postgres       # _postgres._tcp.example.com, at the proxy's port
 func injectGroup() *Node {
-	return DefineList("inject", []*Attribute{
+	targets := []injectable{
+		{"gateway", "Gateway", "The gateway answering on this name."},
+		{"website", "Website", "The website answering on this name."},
+		{"proxy", "Proxy", "The proxy answering on this name. A proxy owns its address, so no other entry may name it too."},
+	}
+	kinds := make([]string, 0, len(targets))
+	refs := make([]*Attribute, 0, len(targets))
+	for _, t := range targets {
+		kinds = append(kinds, t.kind)
+		refs = append(refs, String(Key("to", t.kind), Path("to", t.kind), IsReference(), Ref(t.kind, ByName(), Serves()), InSection("inject"),
+			Doc(t.title, t.doc)))
+	}
+	attrs := []*Attribute{
 		String("name", Required(), IsZoneName(), InSection("inject"),
 			Doc("Name", "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.")),
-		String(Key("to", "kind"), Path("to", Either(injectKinds...)), Captures(), Required(), InSection("inject"),
+		String(Key("to", "kind"), Path("to", Either(kinds...)), Captures(), Required(), InSection("inject"),
 			Doc("To", "Which kind answers on this name (the key selects it): a gateway, a website or a proxy.")),
-		String(Key("to", "gateway"), Path("to", "gateway"), IsReference(), Ref("gateway", ByName(), Serves()), InSection("inject"),
-			Doc("Gateway", "The gateway answering on this name.")),
-		String(Key("to", "website"), Path("to", "website"), IsReference(), Ref("website", ByName(), Serves()), InSection("inject"),
-			Doc("Website", "The website answering on this name.")),
-		String(Key("to", "proxy"), Path("to", "proxy"), IsReference(), Ref("proxy", ByName(), Serves()), InSection("inject"),
-			Doc("Proxy", "The proxy answering on this name. A proxy owns its address, so no other entry may name it too.")),
+	}
+	attrs = append(append(attrs, refs...),
 		String("srv", IsServiceName(), InSection("inject"),
-			Doc("Service", "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.")),
-	}, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
+			Doc("Service", "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.")))
+	return DefineList("inject", attrs, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
 }
+
+// injectable is one kind a zone's entry may point a name at: its block under `to`
+// is a reference to it, and which block is written is the entry's kind.
+type injectable struct{ kind, title, doc string }
 
 // guardAttributes are the one authorizer a mail or session door asks, for the
 // whole resource.
