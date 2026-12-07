@@ -10,7 +10,7 @@ import (
 // the field written there.
 func TestAnIssueIsPlacedWhereItsFieldIsWritten(t *testing.T) {
 	s := newSession(t, fullBindings(), map[string]string{
-		"/pipeline/p.yaml": "id: p\nmode: turbo\n",
+		"/pipeline/p.yaml": "id: p\nmode: turbo\ninline: {}\n",
 		"/pipeline/b.yaml": "id: b\nmode: [fast\n",
 	})
 	p := []string{"pipeline", "p"}
