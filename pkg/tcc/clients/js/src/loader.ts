@@ -84,6 +84,86 @@ export interface CompileResult {
   views?: ViewsResult;
 }
 
+/** One audit finding over what runs. A `broken` one refuses the publish. */
+export interface Finding {
+  severity: "broken" | "check" | "note";
+  kind: string;
+  name: string;
+  /** Namespace path, "" at the project root. */
+  scope: string;
+  title: string;
+  detail: string;
+  /** The compiled resource it is about, "" when there is none to point at. */
+  id: string;
+}
+
+/** A resource or a scope, as compiled. */
+export interface Instance {
+  id: string;
+  kind: string;
+  name: string;
+  scope: string;
+  fields: Record<string, unknown>;
+}
+
+/** One relationship, already resolved and pointing the way the action goes. */
+export interface Relation {
+  from: string;
+  to: string;
+  /** The target's kind. */
+  kind: string;
+  verb: string;
+  class: "use" | "handoff" | "policy" | "reference";
+}
+
+/** Where a resource is reached. */
+export interface ResourceName {
+  name: string;
+  zone: string;
+  fqdn: string;
+  generated: boolean;
+}
+
+/** A resource a lowering made, and the authored one it came from. */
+export interface Produced {
+  from: string;
+  at: string;
+  kind: string;
+  name: string;
+  scope: string;
+}
+
+/** A value a lowering wrote into a resource somebody did write. */
+export interface Granted {
+  on: string;
+  path: string[];
+  value: string;
+  from: string;
+}
+
+/** What nobody wrote and where it came from. */
+export interface Lowered {
+  produced: Record<string, Produced>;
+  granted: Granted[];
+  resources: Instance[];
+  relations: Relation[];
+}
+
+/** What compile() answers for a project. */
+export interface ProjectCompileResult extends Omit<CompileResult, "validations" | "views"> {
+  validations: Omit<Validation, "context">[];
+  views: ViewsResult;
+  findings: Finding[];
+  /** The documents the lowering wrote, by path. */
+  loweredFiles: Record<string, string>;
+  lowered: Lowered;
+  /** The one name a drawing shows for each resource, by id. */
+  names: Record<string, ResourceName>;
+  resources: Instance[];
+  scopes: Instance[];
+  relations: Relation[];
+}
+
 /** One failed check on a resource, attributed to the field that failed it.
  *  `field` is the authored path (`["trigger","domains"]`); empty means the issue
  *  is about the resource as a whole. */
@@ -124,7 +204,7 @@ export class TccError extends Error {
 }
 
 export interface TccGlobal {
-  compile(fs: SyncFs, opts?: ViewsOptions): CompileResult | { error: string };
+  compile(fs: SyncFs, opts?: ViewsOptions): ProjectCompileResult | { error: string; file?: string; line?: number; column?: number };
   decompile(obj: unknown, fs: SyncFs): null | { error: string };
   /** The config JSON Schema (Draft 2020-12), generated from this wasm's own DSL. */
   schema(): Record<string, unknown> | { error: string };

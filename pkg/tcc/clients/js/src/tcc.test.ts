@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, statSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { compile, open, decompile, kinds, type AsyncFs } from "./index.js";
+import { compile, open, decompile, kinds, TccError, type AsyncFs } from "./index.js";
 
 // The golden fixture the Go compile/decompile tests use. TCC_FIXTURE lets the
 // e2e harness point at it from a tmp package; otherwise resolve it in-tree.
@@ -85,6 +85,26 @@ test("compile produces the golden object and DNS validation", async () => {
   assert.ok("function" in result.object, "object has resources");
   const dns = result.validations.find((v) => v.validator === "dns");
   assert.equal(dns?.value, "example.com", "expected DNS validation present");
+});
+
+test("compile answers what runs: resources, relations, and findings naming what is wrong", async () => {
+  const result = await compile(fixtureFs(), "/", { branch: "main" });
+  assert.ok(result.resources.some((r) => r.kind === "function" && r.name === FN_NAME));
+  assert.ok(result.relations.length > 0);
+  assert.deepEqual(result.findings.filter((f) => f.title.includes("which does not exist")), []);
+});
+
+test("a compile that fails where a file says so throws a TccError naming it", async () => {
+  const files = fixtureFiles();
+  const path = `/function/${FN_NAME}.yaml`;
+  const body = new TextDecoder().decode(files.get(path)!);
+  write(files, path, body.replace(/timeout: \S+/, "timeout: banana"));
+  await assert.rejects(compile(memFs(files), "/", { branch: "main" }), (e: unknown) => {
+    assert.ok(e instanceof TccError, String(e));
+    assert.equal(e.file, path);
+    assert.ok((e.line ?? 0) > 0);
+    return true;
+  });
 });
 
 test("session: edit typed fields, compile reflects the edit, save writes YAML", async () => {

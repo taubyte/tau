@@ -150,7 +150,7 @@ func compileFn(_ js.Value, args []js.Value) any {
 	}
 	out, err := result.Compile(fs, branch, project, regionsFrom(opts))
 	if err != nil {
-		return errResult(err.Error())
+		return errFrom(err)
 	}
 	return toJS(out)
 }

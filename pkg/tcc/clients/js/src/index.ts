@@ -8,7 +8,8 @@ import {
   loadWasm,
   makeBinding,
   type CompileOptions,
-  type CompileResult,
+  type ProjectCompileResult,
+  TccError,
   type ViewsOptions,
   type WasmAssets,
   type Kind,
@@ -28,10 +29,10 @@ export async function compile(
   dir: string,
   opts: ViewsOptions = {},
   assets?: WasmAssets,
-): Promise<CompileResult> {
+): Promise<ProjectCompileResult> {
   const tcc = await loadWasm(assets);
   const res = tcc.compile(makeSyncFs(await hydrate(fs, dir)), opts);
-  if ("error" in res) throw new Error(res.error);
+  if ("error" in res) throw new TccError(res.error, res.file, res.line, res.column);
   return res;
 }
 
