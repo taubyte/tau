@@ -20,7 +20,7 @@ func NewContext[T object.DataTypes](c context.Context, root ...any) Context[T] {
 		}
 	}
 	return &ctx[T]{
-		Context: context.WithValue(c, path, append(p, root...)),
+		Context: context.WithValue(c, path, extended(p, root...)),
 		kv:      newStore[T](),
 	}
 }
@@ -33,9 +33,16 @@ var path struct{}
 
 func (c *ctx[T]) Fork(this object.Object[T]) Context[T] {
 	return &ctx[T]{
-		Context: context.WithValue(c, path, append(c.Path(), this)),
+		Context: context.WithValue(c, path, extended(c.Path(), this)),
 		kv:      c.kv,
 	}
+}
+
+// extended is p with more on the end in an array of its own: every context forked
+// from one parent shares its path, so appending in place would let a sibling's fork
+// overwrite this one's last element.
+func extended(p []any, more ...any) []any {
+	return append(p[:len(p):len(p)], more...)
 }
 
 func (c *ctx[T]) Path() []any {

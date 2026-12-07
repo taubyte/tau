@@ -91,3 +91,18 @@ func TestContext_StoreSharedAcrossForks(t *testing.T) {
 	assert.Assert(t, ctxForked.Store().String("shared").Exist())
 	assert.Equal(t, ctxForked.Store().String("shared").Get(), "value")
 }
+
+// Siblings forked from one context each keep their own path, however much room the
+// parent's path has left.
+func TestContext_SiblingForksKeepTheirOwnPath(t *testing.T) {
+	root, app, resource := object.New[object.Refrence](), object.New[object.Refrence](), object.New[object.Refrence]()
+	first, second := object.New[object.Refrence](), object.New[object.Refrence]()
+
+	parent := NewContext[object.Refrence](context.Background(), root).Fork(app).Fork(resource)
+	a := parent.Fork(first)
+	b := parent.Fork(second)
+
+	assert.Assert(t, a.Path()[3] == first)
+	assert.Assert(t, b.Path()[3] == second)
+	assert.Equal(t, len(parent.Path()), 3)
+}
