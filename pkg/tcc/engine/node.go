@@ -115,17 +115,17 @@ func variantPath(path []StringMatch, value string) []StringMatch {
 	return out
 }
 
-func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, []string, error) {
-	resolved := make([]string, 0, len(path))
+func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, string, error) {
+	last := ""
 	for _, itm := range path {
 		switch pitm := itm.(type) {
 		case string:
 			query = query.Get(pitm)
-			resolved = append(resolved, pitm)
+			last = pitm
 		case StringMatcher:
 			list, err := query.List()
 			if err != nil {
-				return nil, nil, &unresolved{query: query, listErr: err}
+				return nil, "", &unresolved{query: query, listErr: err}
 			}
 
 			// Exactly one key may match: mapKeys returns keys in unspecified order, so
@@ -142,17 +142,32 @@ func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, []s
 			}
 			switch matches {
 			case 0:
-				return nil, nil, &unresolved{query: query}
+				return nil, "", &unresolved{query: query}
 			case 1:
 			default:
-				return nil, nil, &unresolved{query: query, matched: matching(list, pitm)}
+				return nil, "", &unresolved{query: query, matched: matching(list, pitm)}
 			}
 			query = query.Get(match)
-			resolved = append(resolved, match)
+			last = match
 		}
 	}
 
-	return query, resolved, nil
+	return query, last, nil
+}
+
+// resolvedPath is the segments path resolves to under query: the declared ones, each
+// switch replaced by the key the document wrote, as far as it resolves. It walks the
+// path again, so it is for messages, never for a read.
+func resolvedPath(path []StringMatch, query *yaseer.Query) []string {
+	out := make([]string, 0, len(path))
+	for i := range path {
+		_, last, err := inferPathQuery(path[:i+1], query)
+		if err != nil {
+			break
+		}
+		out = append(out, last)
+	}
+	return out
 }
 
 // unresolved is a path that did not resolve. Most readers only ask whether it did,
@@ -334,11 +349,11 @@ func conditionHolds(n *Node, c ConditionSpec, query *yaseer.Query) bool {
 		// A Captures() sibling has no value of its own: the document holds the branch
 		// at its path, so the condition means which branch matched.
 		if sib.Captures {
-			_, resolved, err := inferPathQuery(path, query)
-			if err != nil || len(resolved) == 0 {
+			_, last, err := inferPathQuery(path, query)
+			if err != nil || last == "" {
 				return false
 			}
-			return slices.Contains(c.In, resolved[len(resolved)-1])
+			return slices.Contains(c.In, last)
 		}
 
 		sq, _, err := inferPathQuery(path, query)
@@ -433,12 +448,14 @@ func isBlank(val any) bool {
 // using the segments the document actually resolved to when the declared path
 // contains a matcher — "streaming/size", not the bare attribute name. Both
 // enforcement paths must name the same thing or the agreement test cannot hold.
-func requiredName(attr *Attribute, resolved []string) string {
+func requiredName(attr *Attribute, path []StringMatch, resolves bool, query *yaseer.Query) string {
 	if p := fieldPath(attr); p != nil {
 		return strings.Join(p, "/")
 	}
-	if len(resolved) > 0 {
-		return strings.Join(resolved, "/")
+	if resolves {
+		if resolved := resolvedPath(path, query); len(resolved) > 0 {
+			return strings.Join(resolved, "/")
+		}
 	}
 	return attr.Name
 }
@@ -469,7 +486,7 @@ func variantOf(attr *Attribute, query *yaseer.Query, w walk) ([]StringMatch, err
 	}
 
 	var found []StringMatch
-	var foundVia, foundAt string
+	var foundVia string
 	for _, name := range w.vars {
 		if !slices.Contains(by, name.Name) {
 			continue
@@ -482,15 +499,15 @@ func variantOf(attr *Attribute, query *yaseer.Query, w walk) ([]StringMatch, err
 		if path == nil {
 			continue
 		}
-		vq, resolved, err := inferPathQuery(path, query)
+		vq, _, err := inferPathQuery(path, query)
 		if err != nil || !hasScalar(vq) {
 			continue
 		}
-		at := strings.Join(resolved, "/")
 		if found != nil {
+			foundAt, at := strings.Join(resolvedPath(found, query), "/"), strings.Join(resolvedPath(path, query), "/")
 			return nil, wrapErrorWithLocation(query, fmt.Errorf("attribute '%s' is written for both %s (%s) and %s (%s) — two answers, and nothing says which", attr.Name, foundVia, foundAt, name.Name, at), "conflicting variants")
 		}
-		found, foundVia, foundAt = path, name.Name, at
+		found, foundVia = path, name.Name
 	}
 	return found, nil
 }
@@ -515,20 +532,21 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		} else if found != nil {
 			path = found
 		}
-		aq, resolved, err := inferPathQuery(path, query)
+		aq, last, err := inferPathQuery(path, query)
+		resolves := err == nil
 		if err != nil {
 			// An ambiguous path is never a missing one: two branches open is a conflict.
 			if u, ok := err.(*unresolved); ok && len(u.matched) > 1 {
 				return u.located()
 			}
-			aq, resolved = query, nil
+			aq, last = query, ""
 		}
 
 		if attr.Captures {
-			if len(resolved) > 0 {
+			if last != "" {
 				switch o := obj.(type) {
 				case object.Object[object.Refrence]:
-					place(o, attr, object.Refrence(resolved[len(resolved)-1]))
+					place(o, attr, object.Refrence(last))
 				}
 				continue
 			}
@@ -559,13 +577,13 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		if err != nil && present && hasScalar(origAq) {
 			filePath, line, column := origAq.Location()
 			return located(filePath, line, column,
-				fmt.Errorf("attribute '%s' has a value of the wrong type", requiredName(attr, resolved)))
+				fmt.Errorf("attribute '%s' has a value of the wrong type", requiredName(attr, path, resolves, query)))
 		}
 
 		if err != nil {
 			if attr.Required || requiredHere(n, attr, query) {
 				filePath, line, column := aq.Location()
-				return located(filePath, line, column, fmt.Errorf("required attribute '%s'", requiredName(attr, resolved)))
+				return located(filePath, line, column, fmt.Errorf("required attribute '%s'", requiredName(attr, path, resolves, query)))
 			}
 			if attr.Default != nil && defaultHere(n, attr, query) {
 				switch o := obj.(type) {
@@ -579,7 +597,7 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		if (attr.Required || requiredHere(n, attr, query)) && isBlank(val) {
 			// Present but empty: an empty list says nothing.
 			filePath, line, column := aq.Location()
-			return located(filePath, line, column, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, resolved)))
+			return located(filePath, line, column, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, path, resolves, query)))
 		}
 
 		if attr.Validator != nil {

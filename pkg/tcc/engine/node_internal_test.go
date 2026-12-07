@@ -46,8 +46,9 @@ func TestInferPathQuery_StringPath(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Assert(t, resultQuery != nil)
-	// resolved is the DECLARED path's segments, relative to the query passed in
-	assert.DeepEqual(t, lastMatch, []string{"path2"})
+	// the last segment, and the DECLARED path's segments relative to the query passed in
+	assert.Equal(t, lastMatch, "path2")
+	assert.DeepEqual(t, resolvedPath(path, query), []string{"path2"})
 }
 
 func TestInferPathQuery_StringMatcher(t *testing.T) {
@@ -57,11 +58,13 @@ func TestInferPathQuery_StringMatcher(t *testing.T) {
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
 
-	resultQuery, resolved, err := inferPathQuery([]StringMatch{Either("match1", "match2")}, sr.Query())
+	resultQuery, last, err := inferPathQuery([]StringMatch{Either("match1", "match2")}, sr.Query())
 	assert.NilError(t, err)
 	assert.Assert(t, resultQuery != nil)
 	// the RESOLVED segments, so a caller can report where it actually looked
-	assert.DeepEqual(t, resolved, []string{"match2"})
+	assert.Equal(t, last, "match2")
+	assert.DeepEqual(t, resolvedPath([]StringMatch{"absent", Either("match1", "match2")}, sr.Query()), []string{"absent"})
+	assert.DeepEqual(t, resolvedPath([]StringMatch{Either("match1", "match2")}, sr.Query()), []string{"match2"})
 }
 
 func TestInferPathQuery_AmbiguousMatchIsRejected(t *testing.T) {
