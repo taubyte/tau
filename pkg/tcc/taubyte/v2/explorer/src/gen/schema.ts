@@ -315,7 +315,7 @@ export class ResourceConfig {
   }
   /** The whole document, as an editor holds it. */
   async doc(): Promise<Record<string, unknown>> {
-    const v = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const v = await this.s.binding.get(this.s.handle, this.res, []);
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   }
   /** Make the document equal doc, as the minimal diff — comments on untouched
@@ -427,7 +427,7 @@ export class ServiceConfig extends ResourceConfig {
 
   /** Which service this is — the key its settings live under. */
   async readinessKind(): Promise<ServiceReadinessKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["readiness"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["readiness"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["http", "function"] as readonly string[]) if (k in block) return k as ServiceReadinessKind;
     return undefined;
@@ -465,7 +465,7 @@ export class ServiceConfig extends ResourceConfig {
 
   /** Which service this is — the key its settings live under. */
   async livenessKind(): Promise<ServiceLivenessKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["liveness"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["liveness"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["http", "function"] as readonly string[]) if (k in block) return k as ServiceLivenessKind;
     return undefined;
@@ -1088,7 +1088,7 @@ export class PackageConfig extends ResourceConfig {
 
   /** Which package this is — the key its settings live under. */
   async kind(): Promise<PackageKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["source"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["source"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["git", "image", "builtin"] as readonly string[]) if (k in block) return k as PackageKind;
     return undefined;
@@ -1166,7 +1166,7 @@ export class PackageConfig extends ResourceConfig {
 
   /** Which package this is — the key its settings live under. */
   async type(): Promise<PackageType | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["wasm", "warp", "oci", "assets"] as readonly string[]) if (k in block) return k as PackageType;
     return undefined;
@@ -1214,7 +1214,7 @@ export class PackageConfig extends ResourceConfig {
 
   /** Which package this is — the key its settings live under. */
   async buildKind(): Promise<PackageBuildKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["build"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["build"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["steps", "dockerfile"] as readonly string[]) if (k in block) return k as PackageBuildKind;
     return undefined;
@@ -1386,7 +1386,7 @@ export class CacheConfig extends ResourceConfig {
 
   /** Which cache this is — the key its settings live under. */
   async instancesAdmission(): Promise<CacheInstancesAdmission | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["validator"] as readonly string[]) if (k in block) return k as CacheInstancesAdmission;
     return undefined;
@@ -1522,7 +1522,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async type(): Promise<DatabaseType | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["kv", "document", "sql", "vector"] as readonly string[]) if (k in block) return k as DatabaseType;
     return undefined;
@@ -1530,7 +1530,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async kvEngine(): Promise<DatabaseKvEngine | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["kv"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["kv"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["distributed"] as readonly string[]) if (k in block) return k as DatabaseKvEngine;
     return undefined;
@@ -1558,7 +1558,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async documentEngine(): Promise<DatabaseDocumentEngine | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["document"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["document"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["distributed", "mongo"] as readonly string[]) if (k in block) return k as DatabaseDocumentEngine;
     return undefined;
@@ -1630,7 +1630,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async sqlEngine(): Promise<DatabaseSqlEngine | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["sql"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["sql"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["distributed", "postgres", "mysql"] as readonly string[]) if (k in block) return k as DatabaseSqlEngine;
     return undefined;
@@ -1702,7 +1702,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async vectorEngine(): Promise<DatabaseVectorEngine | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["vector"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["vector"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["distributed"] as readonly string[]) if (k in block) return k as DatabaseVectorEngine;
     return undefined;
@@ -1750,7 +1750,7 @@ export class DatabaseConfig extends ResourceConfig {
 
   /** Which database this is — the key its settings live under. */
   async instancesAdmission(): Promise<DatabaseInstancesAdmission | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["validator"] as readonly string[]) if (k in block) return k as DatabaseInstancesAdmission;
     return undefined;
@@ -1836,7 +1836,7 @@ export class StorageConfig extends ResourceConfig {
 
   /** Which storage this is — the key its settings live under. */
   async type(): Promise<StorageType | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["object", "streaming"] as readonly string[]) if (k in block) return k as StorageType;
     return undefined;
@@ -1844,7 +1844,7 @@ export class StorageConfig extends ResourceConfig {
 
   /** Which storage this is — the key its settings live under. */
   async instancesAdmission(): Promise<StorageInstancesAdmission | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["validator"] as readonly string[]) if (k in block) return k as StorageInstancesAdmission;
     return undefined;
@@ -2145,7 +2145,7 @@ export class SyncConfig extends ResourceConfig {
 
   /** Which sync this is — the key its settings live under. */
   async type(): Promise<SyncType | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["queue", "log"] as readonly string[]) if (k in block) return k as SyncType;
     return undefined;
@@ -2514,7 +2514,7 @@ export class GatewayConfig extends ResourceConfig {
 
   /** Which gateway this is — the key its settings live under. */
   async routing(): Promise<GatewayRouting | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["routes", "router"] as readonly string[]) if (k in block) return k as GatewayRouting;
     return undefined;
@@ -2689,7 +2689,7 @@ export class ProxyConfig extends ResourceConfig {
 
   /** Which proxy this is — the key its settings live under. */
   async routing(): Promise<ProxyRouting | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["forward", "router"] as readonly string[]) if (k in block) return k as ProxyRouting;
     return undefined;
@@ -2717,7 +2717,7 @@ export class ProxyConfig extends ResourceConfig {
 
   /** Which proxy this is — the key its settings live under. */
   async handlerKind(): Promise<ProxyHandlerKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["forward"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["forward"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["service"] as readonly string[]) if (k in block) return k as ProxyHandlerKind;
     return undefined;
@@ -2978,7 +2978,7 @@ export class ReplicationConfig extends ResourceConfig {
 
   /** Which replication this is — the key its settings live under. */
   async ofKind(): Promise<ReplicationOfKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["of"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["of"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["database", "volume"] as readonly string[]) if (k in block) return k as ReplicationOfKind;
     return undefined;
@@ -3054,7 +3054,7 @@ export class StreamConfig extends ResourceConfig {
 
   /** Which stream this is — the key its settings live under. */
   async engine(): Promise<StreamEngine | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, []);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["distributed", "kafka", "nats"] as readonly string[]) if (k in block) return k as StreamEngine;
     return undefined;
@@ -3162,7 +3162,7 @@ export class BusConfig extends ResourceConfig {
 
   /** Which bus this is — the key its settings live under. */
   async instancesAdmission(): Promise<BusInstancesAdmission | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["instances"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["validator"] as readonly string[]) if (k in block) return k as BusInstancesAdmission;
     return undefined;
@@ -3335,7 +3335,7 @@ export class ChannelConfig extends ResourceConfig {
 
   /** Which channel this is — the key its settings live under. */
   async serveKind(): Promise<ChannelServeKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["serve"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["serve"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["service", "function"] as readonly string[]) if (k in block) return k as ChannelServeKind;
     return undefined;
@@ -3442,7 +3442,7 @@ export class ModelConfig extends ResourceConfig {
 
   /** Which model this is — the key its settings live under. */
   async inferenceKind(): Promise<ModelInferenceKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["inference"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["inference"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["remote", "local"] as readonly string[]) if (k in block) return k as ModelInferenceKind;
     return undefined;
@@ -3677,7 +3677,7 @@ export class AgentConfig extends ResourceConfig {
 
   /** Which agent this is — the key its settings live under. */
   async kind(): Promise<AgentKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["source"]).catch(() => null);
+    const at = await this.s.binding.get(this.s.handle, this.res, ["source"]);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["git"] as readonly string[]) if (k in block) return k as AgentKind;
     return undefined;

@@ -331,7 +331,7 @@ export class ResourceConfig {
   }
   /** The whole document, as an editor holds it. */
   async doc(): Promise<Record<string, unknown>> {
-    const v = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const v = await this.s.binding.get(this.s.handle, this.res, []);
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   }
   /** Make the document equal doc, as the minimal diff — comments on untouched
@@ -397,7 +397,7 @@ func writeTSClass(b *strings.Builder, r tsResource, ctor string) {
 			fmt.Fprintf(b, "  async %s(): Promise<%s | undefined> {\n", f.name, f.typ)
 			// look inside the block that HOLDS the alternatives, which is the
 			// whole document only when the choice is at the top level
-			fmt.Fprintf(b, "    const at = await this.s.binding.get(this.s.handle, this.res, %s).catch(() => null);\n", tsArr(f.prefix))
+			fmt.Fprintf(b, "    const at = await this.s.binding.get(this.s.handle, this.res, %s);\n", tsArr(f.prefix))
 			fmt.Fprintf(b, "    const block = at && typeof at === \"object\" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};\n")
 			fmt.Fprintf(b, "    for (const k of %s as readonly string[]) if (k in block) return k as %s;\n", tsArr(f.alts), f.typ)
 			fmt.Fprintf(b, "    return undefined;\n  }\n")

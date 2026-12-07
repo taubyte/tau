@@ -531,6 +531,12 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 	if len(n.Attributes) == 0 {
 		return nil
 	}
+	// A document that does not parse has no attributes to miss: its first required one
+	// would be reported absent, and the syntax error nowhere.
+	var bad *yaseer.YAMLError
+	if errors.As(query.Unreadable(), &bad) {
+		return located(bad.FilePath, bad.Line, bad.Column, bad.Err)
+	}
 
 	for _, attr := range n.Attributes {
 		// defAttr resolves this from the key; an Attribute built as a struct literal

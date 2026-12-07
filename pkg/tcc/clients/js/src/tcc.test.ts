@@ -151,6 +151,20 @@ test("complete reaches the pickers inside entries: a new key, a name, a handler"
   await assert.rejects(fn.complete(["database", "orders", "typo"]), /unknown field/);
 });
 
+test("a file that does not parse says where, rather than opening empty", async () => {
+  const files = fixtureFiles();
+  const path = `/function/${FN_NAME}.yaml`;
+  write(files, path, "package: [redact-code\n");
+  const session = await open(memFs(files), "/");
+  const fn = session.function(FN_NAME);
+  assert.ok(await fn.exists());
+  await assert.rejects(fn.doc(), (e: unknown) => e instanceof TccError && e.file === path && (e.line ?? 0) > 0);
+  const issues = await fn.validate();
+  assert.equal(issues.length, 1, JSON.stringify(issues));
+  assert.equal(issues[0].file, path);
+  await assert.rejects(session.compile({ branch: "main" }), (e: unknown) => e instanceof TccError && e.file === path);
+});
+
 test("session: list, namespace-scoped access, and delete", async () => {
   const session = await open(fixtureFs(), "/");
 

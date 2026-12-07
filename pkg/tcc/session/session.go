@@ -435,6 +435,10 @@ func asStrings(v any) []string {
 type FieldIssue struct {
 	Field   []string `json:"field"`
 	Message string   `json:"message"`
+	// Where a document that does not parse breaks: no field can be read from it.
+	File   string `json:"file,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Column int    `json:"column,omitempty"`
 }
 
 // ValidateResource checks every constrained field of one resource, compile-free,
@@ -443,6 +447,12 @@ type FieldIssue struct {
 func (s *Session) ValidateResource(res []string) []FieldIssue {
 	if s.bind.FieldValidator == nil {
 		return nil
+	}
+	if q, err := s.query(res, nil); err == nil {
+		var bad *yaseer.YAMLError
+		if errors.As(q.Unreadable(), &bad) {
+			return []FieldIssue{{Message: bad.Err.Error(), File: bad.FilePath, Line: bad.Line, Column: bad.Column}}
+		}
 	}
 	group := s.resGroup(res)
 	var issues []FieldIssue

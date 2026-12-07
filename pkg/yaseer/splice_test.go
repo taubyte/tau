@@ -1,6 +1,7 @@
 package seer
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/taubyte/tau/pkg/fsys"
@@ -215,4 +216,23 @@ func TestANewListTakesTheStyleTheDocumentWritesListsIn(t *testing.T) {
 	const block = "steps:\n    - a\n    - b\nname: x\n"
 	got = edited(t, block, func(doc *Query) { assert.NilError(t, doc.Get("tags").Set([]string{"t"}).Commit()) })
 	assert.Equal(t, got, block+"tags:\n    - t\n")
+}
+
+func TestAQueryNamesTheDocumentThatDoesNotParse(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/bad.yaml", []byte("id: x\npackage: [api-code\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/good.yaml", []byte("id: x\n"), 0o644))
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+
+	bad := s.Get("bad").Document().Get("id")
+	var parse *YAMLError
+	assert.Assert(t, errors.As(bad.Unreadable(), &parse))
+	assert.Equal(t, parse.FilePath, "/bad.yaml")
+	assert.Assert(t, parse.Line > 0)
+	var v any
+	assert.Assert(t, errors.As(bad.Value(&v), &parse), "a read says why it failed")
+
+	assert.NilError(t, s.Get("good").Document().Get("id").Unreadable())
+	assert.NilError(t, s.Get("good").Document().Get("nope").Unreadable(), "absent is no parse error")
 }

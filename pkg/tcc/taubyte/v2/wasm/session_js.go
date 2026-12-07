@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	tccConvert "github.com/taubyte/tau/utils/tcc/convert"
 )
 
@@ -53,16 +54,24 @@ func errFrom(err error) any {
 	o := js.Global().Get("Object").New()
 	o.Set("error", err.Error())
 	var le *engine.LocatedError
-	if errors.As(err, &le) && le.File != "" {
-		o.Set("file", le.File)
-		if le.Line > 0 {
-			o.Set("line", le.Line)
-		}
-		if le.Column > 0 {
-			o.Set("column", le.Column)
-		}
+	var bad *yaseer.YAMLError
+	switch {
+	case errors.As(err, &le) && le.File != "":
+		located(o, le.File, le.Line, le.Column)
+	case errors.As(err, &bad):
+		located(o, bad.FilePath, bad.Line, bad.Column)
 	}
 	return o
+}
+
+func located(o js.Value, file string, line, column int) {
+	o.Set("file", file)
+	if line > 0 {
+		o.Set("line", line)
+	}
+	if column > 0 {
+		o.Set("column", column)
+	}
 }
 
 // openSession(fsPrimitives) -> handle : stage a project's YAML into a private
@@ -115,6 +124,10 @@ func (b *bridge) sessionGetFn(_ js.Value, args []js.Value) any {
 		return errResult("get: empty resource path")
 	}
 	v, err := s.Get(res, jsToPath(args[2]))
+	var bad *yaseer.YAMLError
+	if errors.As(err, &bad) {
+		return errFrom(err)
+	}
 	if err != nil {
 		// ABSENT IS NOT AN ERROR to whoever asked: an editor reading a field
 		// nobody has filled in yet is the normal case, not a fault.

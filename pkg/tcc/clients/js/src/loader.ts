@@ -180,6 +180,10 @@ export interface ProjectCompileResult extends Omit<CompileResult, "validations" 
 export interface FieldIssue {
   field: string[];
   message: string;
+  /** Where a document that does not parse breaks; no field of it can be read. */
+  file?: string;
+  line?: number;
+  column?: number;
 }
 
 /** One resource kind the DSL defines. `group` is the canonical key (the config

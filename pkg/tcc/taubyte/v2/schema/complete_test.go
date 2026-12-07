@@ -1,16 +1,27 @@
 package schema_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/taubyte/tau/pkg/fsys"
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func scoped(t *testing.T) *schema.Session {
+	t.Helper()
+	s, err := schema.NewSession(scopedFS(t), "/")
+	assert.NilError(t, err)
+	return s
+}
+
+func scopedFS(t *testing.T) fsys.FS {
 	t.Helper()
 	fs := fsys.NewMem()
 	for p, c := range map[string]string{
@@ -30,9 +41,7 @@ func scoped(t *testing.T) *schema.Session {
 	} {
 		assert.NilError(t, fs.WriteFile(p, []byte(c), 0o644))
 	}
-	s, err := schema.NewSession(fs, "/")
-	assert.NilError(t, err)
-	return s
+	return fs
 }
 
 func TestCompleteNamesWhatAReferenceReaches(t *testing.T) {
@@ -108,6 +117,34 @@ func TestCompleteReachesIntoEntries(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"/shop/eu/rates"})
 	_, err = s.Complete(gw, []string{"routes", "first", "handler", "function", "name"}, "")
 	assert.ErrorContains(t, err, "unknown field", "a list is addressed by position")
+}
+
+// A document that does not parse says so where it breaks, rather than reading as an
+// empty one that misses every required field, which a form would then save over it.
+func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
+	fs := scopedFS(t)
+	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte("package: [paylib\nauthorizer: /shop/tier-check\n"), 0o644))
+	s, err := schema.NewSession(fs, "/")
+	assert.NilError(t, err)
+	fn := []string{"function", "checkout"}
+
+	assert.Assert(t, s.Exists(fn))
+	_, err = s.Get(fn, nil)
+	var bad *yaseer.YAMLError
+	assert.Assert(t, errors.As(err, &bad), "%v", err)
+	assert.Equal(t, bad.FilePath, "/function/checkout.yaml")
+
+	issues := s.ValidateResource(fn)
+	assert.Equal(t, len(issues), 1, "%v", issues)
+	assert.Equal(t, issues[0].File, "/function/checkout.yaml")
+	assert.Assert(t, issues[0].Line > 0)
+	assert.Assert(t, !strings.Contains(issues[0].Message, "required"), issues[0].Message)
+
+	_, err = s.Validate(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+	var at *engine.LocatedError
+	assert.Assert(t, errors.As(err, &at), "%v", err)
+	assert.Equal(t, at.File, "/function/checkout.yaml")
+	assert.Assert(t, !strings.Contains(err.Error(), "required attribute"), err.Error())
 }
 
 func TestValidateFieldChecksAReferenceWhereItLooks(t *testing.T) {

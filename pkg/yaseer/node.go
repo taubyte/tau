@@ -219,6 +219,21 @@ type failed struct {
 
 func (f failed) Error() string { return f.prefix + f.err.Error() }
 
+func (f failed) Unwrap() error { return f.err }
+
+// Unreadable is the parse error of a document the query passes through, nil when every
+// document on its way parses or it reaches none.
+func (n *Query) Unreadable() error {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	_, _, err := n.resolve(false)
+	var bad *YAMLError
+	if errors.As(err, &bad) {
+		return bad
+	}
+	return nil
+}
+
 func (n *Query) Value(dst interface{}) error {
 	n.seer.lock.Lock()
 	defer n.seer.lock.Unlock()

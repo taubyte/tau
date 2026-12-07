@@ -75,15 +75,15 @@ func TestGenerateTSAccessors(t *testing.T) {
 		`this.s.binding.get(this.s.handle, this.res, ["build", "dockerfile", "path"])`, // nested field path
 		`setMemory(v: string): Promise<void> {`,                                        // setter
 		"async memory(): Promise<string | undefined> {",                                // Bytes -> string (source form)
-		`.catch(() => null)`, // a block read that tolerates absence
-		`service(name: string, app?: string): ServiceConfig {`,                   // a kind is addressed like any resource
-		`super(s, ["project"]);`,                                                 // the project root's own document
-		`resourceAt(path: string): Promise<string[] | null> {`,                   // path -> address
-		`serialize(): Promise<SerializedResource> {`,                             // one resource's file + YAML
-		`setDoc(doc: Record<string, unknown>): Promise<void> {`,                  // whole-document diff
-		`generate(field: string[]): Promise<string> {`,                           // DSL-minted values
-		`address(kind: string, name: string, app?: string): Promise<string[]> {`, // kind -> address
-		`names(kind: string, app?: string): Promise<string[]> {`,                 // kind -> instances
+		`const v = await this.s.binding.get(this.s.handle, this.res, []);`,             // absent reads as null, a broken file throws
+		`service(name: string, app?: string): ServiceConfig {`,                         // a kind is addressed like any resource
+		`super(s, ["project"]);`,                                                       // the project root's own document
+		`resourceAt(path: string): Promise<string[] | null> {`,                         // path -> address
+		`serialize(): Promise<SerializedResource> {`,                                   // one resource's file + YAML
+		`setDoc(doc: Record<string, unknown>): Promise<void> {`,                        // whole-document diff
+		`generate(field: string[]): Promise<string> {`,                                 // DSL-minted values
+		`address(kind: string, name: string, app?: string): Promise<string[]> {`,       // kind -> address
+		`names(kind: string, app?: string): Promise<string[]> {`,                       // kind -> instances
 		`async resource(kind: string, name: string, app?: string): Promise<ResourceConfig> {`,
 	} {
 		if !strings.Contains(ts, want) {
