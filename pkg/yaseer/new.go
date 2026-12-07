@@ -16,6 +16,7 @@ func New(options ...Option) (*Seer, error) {
 	s := &Seer{
 		documents: make(map[string]*yaml.Node),
 		dirty:     make(map[string]struct{}),
+		source:    make(map[string][]byte),
 	}
 
 	for _, opt := range options {

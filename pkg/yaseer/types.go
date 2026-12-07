@@ -24,6 +24,9 @@ type Seer struct {
 	// documents untouched (both a perf win and so Sync never reformats a
 	// file the caller only read).
 	dirty map[string]struct{}
+	// source is each document's bytes as last read or written, which Sync splices
+	// its edits into.
+	source map[string][]byte
 	// gen is bumped on every write (and on loading a new document) to invalidate
 	// stale read-resolution memos held by Query nodes.
 	gen uint64

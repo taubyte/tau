@@ -49,17 +49,14 @@ func (s *Seer) syncLocked() error {
 			// Deleted after being marked dirty — nothing to write.
 			continue
 		}
-		var buf bytes.Buffer
-		enc := yaml.NewEncoder(&buf)
-		if err := enc.Encode(doc); err != nil {
+		out, err := splice(s.source[path], doc)
+		if err != nil {
 			return fmt.Errorf("encoding %s failed with %w", path, err)
 		}
-		if err := enc.Close(); err != nil {
-			return fmt.Errorf("closing encoder for %s failed with %w", path, err)
-		}
-		if err := s.fs.WriteFile(path, buf.Bytes(), 0o640); err != nil {
+		if err := s.fs.WriteFile(path, out, 0o640); err != nil {
 			return fmt.Errorf("writing %s failed with %w", path, err)
 		}
+		s.source[path] = out
 	}
 	// Everything staged is now on disk; reset the dirty set and drop the
 	// now-redundant per-commit WAL frames for the next batch of commits — unless
@@ -159,7 +156,7 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 	}
 	if s.parsed != nil {
 		if doc := s.parsed.of(body); doc != nil {
-			return s.loaded(path, doc), nil
+			return s.loaded(path, body, doc), nil
 		}
 	}
 
@@ -178,11 +175,12 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 	if s.parsed != nil {
 		s.parsed.keep(body, root_node)
 	}
-	return s.loaded(path, root_node), nil
+	return s.loaded(path, body, root_node), nil
 }
 
-func (s *Seer) loaded(path string, root_node *yaml.Node) *yaml.Node {
+func (s *Seer) loaded(path string, body []byte, root_node *yaml.Node) *yaml.Node {
 	s.documents[path] = root_node
+	s.source[path] = body
 	// A read that loads a previously-absent document changes what later
 	// resolutions see, so invalidate read memos taken before this load.
 	s.gen++

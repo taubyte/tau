@@ -74,6 +74,7 @@ func _opDeleteInFileSystem(this op, query *Query, write bool, path string, value
 		for k := range query.seer.documents {
 			if strings.HasPrefix(k, path) {
 				delete(query.seer.documents, k)
+				delete(query.seer.source, k)
 			}
 		}
 		err := query.seer.fs.RemoveAll(path)
@@ -84,6 +85,7 @@ func _opDeleteInFileSystem(this op, query *Query, write bool, path string, value
 	if exists {
 		// we know it is a file
 		delete(query.seer.documents, path)
+		delete(query.seer.source, path)
 	}
 	err = query.seer.fs.Remove(path)
 	return path, nil, err
