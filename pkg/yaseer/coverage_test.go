@@ -110,7 +110,7 @@ func TestWithWALEmptyPathRejected(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestAnUnknownOpKindIsRefused(t *testing.T) {
-	if _, _, err := (op{kind: 0xFE}).apply(nil, false, nil, nil); err == nil {
+	if _, _, err := (op{kind: 0xFE}).apply(nil, false, "", nil); err == nil {
 		t.Error("expected error for an unknown op kind")
 	}
 }

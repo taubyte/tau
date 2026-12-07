@@ -16,7 +16,7 @@ func getNodeLocation(node *yaml.Node) (line, column int) {
 	return node.Line, node.Column
 }
 
-func opDelete(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func opDelete(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 	if !write {
 		return path, nil, errors.New("failed to call Delete() during a read query")
 	}
@@ -29,7 +29,7 @@ func opDelete(this op, query *Query, write bool, path []string, value *yamlNode)
 	}
 }
 
-func _opDeleteInYaml(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func _opDeleteInYaml(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 
 	if !write {
 		return path, nil, errors.New("failed to call Delete() during a read query")
@@ -58,15 +58,14 @@ func _opDeleteInYaml(this op, query *Query, write bool, path []string, value *ya
 	return path, query.result(yamlNode{parent: value.parent, prev: nil, this: nil, filePath: value.filePath}), nil
 }
 
-func _opDeleteInFileSystem(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {
-	_path = append(_path, this.name)
-	path := "/" + joinPath(_path)
+func _opDeleteInFileSystem(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
+	path = under(path, this.name)
 
 	st, err := query.seer.fs.Stat(path)
 	if err != nil {
 
 		// now we know it's a file, it sure is not a yaml file by our standards
-		return _path, nil, fmt.Errorf("unsupported file `%s`. Is this a Document?", path)
+		return path, nil, fmt.Errorf("unsupported file `%s`. Is this a Document?", path)
 
 	}
 
@@ -78,7 +77,7 @@ func _opDeleteInFileSystem(this op, query *Query, write bool, _path []string, va
 			}
 		}
 		err := query.seer.fs.RemoveAll(path)
-		return _path, nil, err
+		return path, nil, err
 	}
 	// let's cleanup
 	_, exists := query.seer.documents[path]
@@ -87,11 +86,11 @@ func _opDeleteInFileSystem(this op, query *Query, write bool, _path []string, va
 		delete(query.seer.documents, path)
 	}
 	err = query.seer.fs.Remove(path)
-	return _path, nil, err
+	return path, nil, err
 
 }
 
-func opSetInYaml(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func opSetInYaml(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 
 	if !write {
 		return path, nil, errors.New("failed to call Set() during a read query")
@@ -121,7 +120,7 @@ func opSetInYaml(this op, query *Query, write bool, path []string, value *yamlNo
 	return path, query.result(yamlNode{parent: parentNode, prev: value.prev, this: curNode, filePath: value.filePath}), err
 }
 
-func opGetOrCreate(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func opGetOrCreate(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 	if value == nil {
 		if write {
 			return _opGetOrCreateInFileSystem(this, query, write, path, nil)
@@ -134,19 +133,19 @@ func opGetOrCreate(this op, query *Query, write bool, path []string, value *yaml
 	}
 }
 
-func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func _opGetInYaml(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 
 	if value == nil || value.this == nil {
-		return path, nil, fmt.Errorf("can not find %s in the empty document %s", this.name, joinPath(path))
+		return path, nil, fmt.Errorf("can not find %s in the empty document %s", this.name, strings.TrimPrefix(path, "/"))
 	}
 
-	path = append(path, this.name)
+	path = under(path, this.name)
 	parentNode := value.parent
 	curNode := value.this
 	filePath := value.filePath
 	if curNode.Kind == yaml.DocumentNode {
 		if len(curNode.Content) != 1 {
-			return path, nil, fmt.Errorf("failed to process empty document at %s", joinPath(path))
+			return path, nil, fmt.Errorf("failed to process empty document at %s", strings.TrimPrefix(path, "/"))
 		}
 		parentNode = curNode
 		curNode = curNode.Content[0]
@@ -222,105 +221,94 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 	return path, nil, missing(path)
 }
 
-func _opGetOrCreateInFileSystem(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {
-	_path = append(_path, this.name)
-	path := "/" + joinPath(_path)
-	doc, exists := query.seer.documents[path+".yaml"]
-	if exists {
-		_path[len(_path)-1] += ".yaml"
-		filePath := path + ".yaml"
+func _opGetOrCreateInFileSystem(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
+	path = under(path, this.name)
+	filePath := path + ".yaml"
+	if doc, exists := query.seer.documents[filePath]; exists {
 		line, column := getNodeLocation(doc)
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
+		return filePath, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 	}
 	st, err := query.seer.fs.Stat(path)
 	if err != nil {
 		// let's check if we're not looking for a yaml file first
-		st, err = query.seer.fs.Stat(path + ".yaml")
+		st, err = query.seer.fs.Stat(filePath)
 		if err != nil {
 			// we assume that the folder does not exit and we create
 			err = query.seer.fs.Mkdir(path, 0750)
 			if err != nil {
-				return _path, nil, fmt.Errorf("creating directory %s failed with %w", path, err)
+				return path, nil, fmt.Errorf("creating directory %s failed with %w", path, err)
 			}
-			return _path, nil, nil
+			return path, nil, nil
 		} else if st.IsDir() {
-			return _path, nil, fmt.Errorf("not allowed directory `%s.yaml`", path)
+			return path, nil, fmt.Errorf("not allowed directory `%s.yaml`", path)
 		}
 
 		// it's a yaml file
-		filePath := path + ".yaml"
 		doc, err := query.seer.loadYamlDocument(filePath)
 		if err != nil {
-			return _path, nil, err
+			return path, nil, err
 		}
-		_path[len(_path)-1] += ".yaml"
 		line, column := getNodeLocation(doc)
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
+		return filePath, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 
 	}
 	if st.IsDir() {
 		// it's a dir => nothing to be done
-		return _path, nil, nil
+		return path, nil, nil
 	}
 	// now we know it's a file, it sure is not a yaml file by our standards
-	return _path, nil, fmt.Errorf("unsupported file `%s`", path)
+	return path, nil, fmt.Errorf("unsupported file `%s`", path)
 }
 
-func _opGetInFileSystem(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {
-	_path = append(_path, this.name)
-	path := "/" + joinPath(_path)
-	doc, exists := query.seer.documents[path+".yaml"]
-	if exists {
-		_path[len(_path)-1] += ".yaml"
-		filePath := path + ".yaml"
+func _opGetInFileSystem(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
+	path = under(path, this.name)
+	filePath := path + ".yaml"
+	if doc, exists := query.seer.documents[filePath]; exists {
 		line, column := getNodeLocation(doc)
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
+		return filePath, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 	}
 	st, err := query.seer.fs.Stat(path)
 	if err != nil {
 		// let's check if we're not looking for a yaml file first
-		st, err = query.seer.fs.Stat(path + ".yaml")
+		st, err = query.seer.fs.Stat(filePath)
 		if err != nil {
 			// the folder does not exit
-			return _path, nil, fmt.Errorf("fetching %s failed with %w", path, err)
+			return path, nil, fmt.Errorf("fetching %s failed with %w", path, err)
 		} else if st.IsDir() {
-			return _path, nil, fmt.Errorf("not allowed directory `%s.yaml`", path)
+			return path, nil, fmt.Errorf("not allowed directory `%s.yaml`", path)
 		}
 
 		// it's a yaml file
-		filePath := path + ".yaml"
 		doc, err := query.seer.loadYamlDocument(filePath)
 		if err != nil {
-			return _path, nil, err
+			return path, nil, err
 		}
-		_path[len(_path)-1] += ".yaml"
 		line, column := getNodeLocation(doc)
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
+		return filePath, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 
 	}
 	if st.IsDir() {
 		// it's a dir => nothing to be done
-		return _path, nil, nil
+		return path, nil, nil
 	}
 	// now we know it's a file, it sure is not a yaml file by our standards
-	return _path, nil, fmt.Errorf("unsupported file `%s`", path)
+	return path, nil, fmt.Errorf("unsupported file `%s`", path)
 }
 
-func opCreateDocument(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {
-	_path = append(_path, this.name+".yaml")
-	path := "/" + joinPath(_path)
+func opCreateDocument(this op, query *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
+	path += "/" + this.name + ".yaml"
 	// Check for it first
 
 	doc, exists := query.seer.documents[path]
@@ -329,32 +317,32 @@ func opCreateDocument(this op, query *Query, write bool, _path []string, value *
 		query.filePath = path
 		query.line = line
 		query.column = column
-		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
+		return path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
 	}
 
 	st, err := query.seer.fs.Stat(path)
 	if err == nil {
 		if st.IsDir() {
-			return _path, nil, fmt.Errorf("can't create document: `%s` is a directory", path)
+			return path, nil, fmt.Errorf("can't create document: `%s` is a directory", path)
 		}
 	} else { // we need to create
 		if write {
 			if err := query.seer.fs.WriteFile(path, nil, 0o640); err != nil {
-				return _path, nil, fmt.Errorf("creating yaml file %s failed with %w", path, err)
+				return path, nil, fmt.Errorf("creating yaml file %s failed with %w", path, err)
 			}
 		} else {
-			return _path, nil, fmt.Errorf("Document: `%s` does not exist", path)
+			return path, nil, fmt.Errorf("Document: `%s` does not exist", path)
 		}
 
 	}
 
 	doc, err = query.seer.loadYamlDocument(path)
 	if err != nil {
-		return _path, nil, err
+		return path, nil, err
 	}
 	line, column := getNodeLocation(doc)
 	query.filePath = path
 	query.line = line
 	query.column = column
-	return _path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
+	return path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
 }

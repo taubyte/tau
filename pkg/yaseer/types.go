@@ -71,7 +71,7 @@ type yamlNode struct {
 // apply runs the op against what its parent resolved to. write is threaded explicitly
 // (not read off the Query) because a Query is immutable and shared across branches —
 // the terminal Value/Commit decides it.
-func (o op) apply(q *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+func (o op) apply(q *Query, write bool, path string, value *yamlNode) (string, *yamlNode, error) {
 	switch o.kind {
 	case kindGet, kindGetOrCreate:
 		return opGetOrCreate(o, q, write, path, value)
@@ -82,7 +82,7 @@ func (o op) apply(q *Query, write bool, path []string, value *yamlNode) ([]strin
 	case kindDelete:
 		return opDelete(o, q, write, path, value)
 	}
-	return nil, nil, fmt.Errorf("unknown op kind %d", o.kind)
+	return "", nil, fmt.Errorf("unknown op kind %d", o.kind)
 }
 
 // Query is an immutable node in a resolution chain: it holds the op that derives
@@ -98,7 +98,7 @@ type Query struct {
 	// memoized READ resolution, invalidated when memoGen != seer.gen.
 	// Writes never read or set this. Guarded by seer.lock (via resolve).
 	memoNode  *yamlNode
-	memoPath  []string
+	memoPath  string
 	memoGen   uint64
 	memoValid bool
 

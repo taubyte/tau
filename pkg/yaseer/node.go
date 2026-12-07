@@ -121,24 +121,20 @@ func (n *Query) opChain() []op {
 // resolve walks the chain root->n, applying each op to the previous result. Read
 // resolutions (write == false) are memoized per node and invalidated by the Seer
 // generation counter. Caller must hold seer.lock.
-func (n *Query) resolve(write bool) (path []string, node *yamlNode, err error) {
+func (n *Query) resolve(write bool) (path string, node *yamlNode, err error) {
 	if n.parent == nil {
-		return nil, nil, nil
+		return "", nil, nil
 	}
 	if !write && n.memoValid && n.memoGen == n.seer.gen {
 		return n.memoPath, n.memoNode, nil
 	}
 	ppath, pnode, err := n.parent.resolve(write)
 	if err != nil {
-		return nil, nil, err
+		return "", nil, err
 	}
-	// Handlers append to the path slice; capping the parent's at its length makes that
-	// append copy, so sibling branches resolving off the same (memoized) parent path
-	// never write into each other's.
-	ppath = ppath[:len(ppath):len(ppath)]
 	path, node, err = n.op.apply(n, write, ppath, pnode)
 	if err != nil {
-		return nil, nil, err
+		return "", nil, err
 	}
 	if !write {
 		n.memoNode, n.memoPath, n.memoGen, n.memoValid = node, path, n.seer.gen, true
@@ -212,9 +208,9 @@ func (n *Query) Identity() (Identity, bool) {
 
 // Reads miss all the time and most callers only ask whether one did, so these errors
 // spell their message when it is asked for rather than when they happen.
-type missing []string
+type missing string
 
-func (m missing) Error() string { return "can not find " + joinPath(m) }
+func (m missing) Error() string { return "can not find " + strings.TrimPrefix(string(m), "/") }
 
 type failed struct {
 	prefix string
@@ -237,7 +233,7 @@ func (n *Query) Value(dst interface{}) error {
 
 	if doc == nil {
 		//let's see if we're looking at a folder
-		_path := "/" + joinPath(path)
+		_path := rooted(path)
 		if st, exist := n.seer.fs.Stat(_path); exist == nil && st.IsDir() {
 			// it's a folder
 			dirFiles, err := n.seer.fs.ReadDir(_path)
@@ -404,7 +400,7 @@ func (n *Query) reached() (*yaml.Node, Kind) {
 		return nil, Missing
 	}
 	if doc == nil || doc.this == nil {
-		if st, err := n.seer.fs.Stat("/" + joinPath(path)); err == nil && st.IsDir() {
+		if st, err := n.seer.fs.Stat(rooted(path)); err == nil && st.IsDir() {
 			return nil, Folder
 		}
 		return nil, Missing

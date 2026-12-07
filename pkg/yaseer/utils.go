@@ -9,6 +9,22 @@ import (
 	pathpkg "path"
 )
 
+// under names name inside path; an empty name names path itself, as path.Join has it.
+func under(path, name string) string {
+	if name == "" {
+		return path
+	}
+	return path + "/" + name
+}
+
+// rooted is a resolved path as the filesystem names it: the root resolves to "".
+func rooted(path string) string {
+	if path == "" {
+		return "/"
+	}
+	return path
+}
+
 // joinPath joins a string slice with the standard `/` separator.
 // Wraps stdlib `path.Join` so call sites don't have to reach for the
 // slices-as-args invocation.
