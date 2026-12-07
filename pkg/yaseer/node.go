@@ -334,27 +334,86 @@ func (n *Query) List() ([]string, error) {
 	}
 }
 
-// IsMapping reports whether the query reaches a mapping, through an alias or a
-// document holding one: what Value decodes to a map.
-func (n *Query) IsMapping() bool {
+// Kind is what a query reaches, told without decoding it.
+type Kind int
+
+const (
+	// Missing is nothing: the query does not resolve.
+	Missing Kind = iota
+	// Folder is a directory, which Value reads as its entries.
+	Folder
+	// Null is an empty document or a null value.
+	Null
+	Scalar
+	Sequence
+	Mapping
+)
+
+// Kind is what the query reaches, through an alias or the document holding it.
+func (n *Query) Kind() Kind {
 	n.seer.lock.Lock()
 	defer n.seer.lock.Unlock()
-	if len(n.errors) > 0 {
-		return false
+	node, kind := n.reached()
+	if node == nil {
+		return kind
 	}
-	_, doc, err := n.resolve(false)
-	if err != nil || doc == nil || doc.this == nil {
-		return false
+	switch node.Kind {
+	case yaml.MappingNode:
+		return Mapping
+	case yaml.SequenceNode:
+		return Sequence
+	case yaml.ScalarNode:
+		if node.ShortTag() == "!!null" {
+			return Null
+		}
+		return Scalar
+	}
+	return Missing
+}
+
+// IsMapping reports whether the query reaches a mapping: what Value decodes to a map.
+func (n *Query) IsMapping() bool { return n.Kind() == Mapping }
+
+// Text is the query's value when it is a string scalar, which is what Value decodes
+// into a string, and false for anything Value would have to convert.
+func (n *Query) Text() (string, bool) {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	node, _ := n.reached()
+	if node == nil || node.Kind != yaml.ScalarNode || node.ShortTag() != "!!str" {
+		return "", false
+	}
+	return node.Value, true
+}
+
+// reached is the node the query resolves to, past aliases and the document wrapping
+// it, or the kind of what it reaches when that is no node. Caller holds seer.lock.
+func (n *Query) reached() (*yaml.Node, Kind) {
+	if len(n.errors) > 0 {
+		return nil, Missing
+	}
+	path, doc, err := n.resolve(false)
+	if err != nil {
+		return nil, Missing
+	}
+	if doc == nil || doc.this == nil {
+		if st, err := n.seer.fs.Stat("/" + joinPath(path)); err == nil && st.IsDir() {
+			return nil, Folder
+		}
+		return nil, Missing
 	}
 	node := doc.this
 	for {
 		switch {
 		case node.Kind == yaml.DocumentNode && len(node.Content) == 1:
 			node = node.Content[0]
+		case node.Kind == yaml.DocumentNode || node.Kind == 0:
+			// a document holding nothing, or an empty file, which parses to no node
+			return nil, Null
 		case node.Kind == yaml.AliasNode && node.Alias != nil:
 			node = node.Alias
 		default:
-			return node.Kind == yaml.MappingNode
+			return node, Missing
 		}
 	}
 }

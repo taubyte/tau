@@ -169,15 +169,7 @@ func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, []s
 // documentPresent reports that a group's own document exists. An absent one is let
 // off when nothing in it is required; one that is there is checked like any other.
 func documentPresent(q *yaseer.Query) bool {
-	var raw any
-	if q.Value(&raw) != nil {
-		return false
-	}
-	switch raw.(type) {
-	case map[string]any, map[any]any:
-		return true
-	}
-	return false
+	return q.IsMapping()
 }
 
 func (n *Node) hasRequiredAttributes() bool {
@@ -193,12 +185,8 @@ func (n *Node) hasRequiredAttributes() bool {
 // field that is absent (fine, unless required) from one that is present with a
 // value the declared type cannot take (always an error).
 func hasScalar(aq *yaseer.Query) bool {
-	var raw any
-	if aq.Value(&raw) != nil {
-		return false
-	}
-	switch raw.(type) {
-	case nil, map[string]any, map[any]any:
+	switch aq.Kind() {
+	case yaseer.Missing, yaseer.Null, yaseer.Mapping:
 		return false // a missing leaf, or a sub-tree rather than a value
 	}
 	return true
@@ -247,6 +235,9 @@ func getValue(aq *yaseer.Query, attr *Attribute) (val any, err error) {
 		}
 		val = v
 	case TypeString:
+		if text, ok := aq.Text(); ok {
+			return text, nil
+		}
 		var v string
 		err = aq.Value(&v)
 		if err != nil {

@@ -66,6 +66,33 @@ func TestListAnswersAsDecodingWould(t *testing.T) {
 		}
 	}
 
+	kinds := readOnlySeer(t, NewParsed(), map[string]string{
+		"/d.yaml":     "m: {a: 1}\nseq: [1]\ns: text\nn: ~\nq: '1'\ni: 1\nname: &v hi\nto: *v\nblock: |\n  two\n  lines\n",
+		"/empty.yaml": "",
+		"/dir/e.yaml": "a: 1\n",
+	})
+	k := kinds.Get("d")
+	for q, want := range map[*Query]Kind{
+		k: Mapping, k.Get("m"): Mapping, k.Get("seq"): Sequence, k.Get("s"): Scalar, k.Get("n"): Null,
+		k.Get("absent"): Missing, kinds.Get("dir"): Folder, kinds.Get("empty"): Null, k.Get("to"): Scalar,
+	} {
+		if got := q.Kind(); got != want {
+			t.Errorf("%v is kind %d, want %d", q.logicalPath(), got, want)
+		}
+	}
+	for key, want := range map[string]string{"s": "text", "q": "1", "to": "hi", "block": "two\nlines\n"} {
+		got, ok := k.Get(key).Text()
+		var decoded string
+		if err := k.Get(key).Value(&decoded); !ok || got != want || decoded != got {
+			t.Errorf("%s reads %q, %v; Value decodes %q, %v", key, got, ok, decoded, err)
+		}
+	}
+	for _, key := range []string{"i", "m", "n", "absent"} {
+		if got, ok := k.Get(key).Text(); ok {
+			t.Errorf("%s reads as the text %q", key, got)
+		}
+	}
+
 	whole := readOnlySeer(t, NewParsed(), map[string]string{"/d.yaml": "a: 1\nb: 2\n", "/e.yaml": ""})
 	got, err := whole.Get("d").List()
 	slices.Sort(got)
