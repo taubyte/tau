@@ -26,42 +26,33 @@ type Listed []string
 
 func (l Listed) Regions(map[string]any) schema.Regions { return schema.Preview(l...) }
 
-// Views is { destinations, named, views: { <region>: { object, roles, empty } },
-// notes, refused? }.
-func Views(flat map[string]any, environment string, r schema.Regions) map[string]any {
+// Views is the views cut by region, refused or one per region.
+func Views(flat map[string]any, environment string, r schema.Regions) ViewsResult {
 	opts := []schema.AuditOption{schema.WithRegions(r)}
 	if environment != "" {
 		opts = append(opts, schema.AuditIn(environment))
 	}
-	views, findings, err := schema.Views(flat, opts...)
-	return viewsResult(flat, r, views, findings, err)
+	views, notes, err := schema.Views(flat, opts...)
+	return viewsResult(flat, r, views, notes, err)
 }
 
-func viewsResult(flat map[string]any, r schema.Regions, views map[string]schema.View, findings []schema.Finding, err error) map[string]any {
-	notes := make([]map[string]any, 0, len(findings))
-	for _, f := range findings {
-		notes = append(notes, map[string]any{
-			"severity": string(f.Severity), "kind": f.Kind, "name": f.Name,
-			"scope": f.Scope, "title": f.Title, "detail": f.Detail, "id": f.ID,
-		})
-	}
-	out := map[string]any{
-		"destinations": r.Serves(),
-		"named":        schema.RegionsNamed(flat),
-		"notes":        notes,
+func viewsResult(flat map[string]any, r schema.Regions, views map[string]schema.View, notes []schema.Finding, err error) ViewsResult {
+	out := ViewsResult{
+		Destinations: r.Serves(),
+		Named:        schema.RegionsNamed(flat),
+		Notes:        findings(notes),
 	}
 	if err != nil {
-		out["refused"] = err.Error()
+		out.Refused = err.Error()
 		return out
 	}
-	byRegion := map[string]any{}
+	out.Views = make(map[string]View, len(views))
 	for region, v := range views {
-		roles := map[string]any{}
-		for id, role := range v.Roles {
-			roles[id] = string(role)
+		roles := v.Roles
+		if roles == nil {
+			roles = map[string]schema.Role{}
 		}
-		byRegion[region] = map[string]any{"object": v.Object, "roles": roles, "empty": v.Empty()}
+		out.Views[region] = View{Object: v.Object, Roles: roles, Empty: v.Empty()}
 	}
-	out["views"] = byRegion
 	return out
 }

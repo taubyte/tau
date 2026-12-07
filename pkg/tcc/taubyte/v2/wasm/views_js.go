@@ -50,7 +50,14 @@ func (b *bridge) sessionViewsFn(_ js.Value, args []js.Value) any {
 	if len(args) > 1 {
 		raw = args[1]
 	}
-	out := result.Views(flat, opts.Environment, regionsFrom(raw).Regions(flat))
-	out["canonical"] = flat
-	return toJS(out)
+	return toJS(canonicalViews{
+		ViewsResult: result.Views(flat, opts.Environment, regionsFrom(raw).Regions(flat)),
+		Canonical:   flat,
+	})
+}
+
+// canonicalViews is the views beside the compiled object they were cut from.
+type canonicalViews struct {
+	result.ViewsResult
+	Canonical map[string]any `json:"canonical"`
 }

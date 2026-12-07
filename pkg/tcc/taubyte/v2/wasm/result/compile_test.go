@@ -2,6 +2,7 @@ package result_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func compile(t *testing.T, cut result.Cut) map[string]any {
+func compile(t *testing.T, cut result.Cut) *result.CompileResult {
 	out, err := result.Compile(memFs(t, files(t)), "main", schema.UnissuedProject, cut)
 	assert.NilError(t, err)
 	return out
@@ -23,43 +24,44 @@ func compile(t *testing.T, cut result.Cut) map[string]any {
 
 func TestCompileAnswersEveryKey(t *testing.T) {
 	out := compile(t, result.NoRegions{})
+	body, err := json.Marshal(out)
+	assert.NilError(t, err)
+	var keyed map[string]any
+	assert.NilError(t, json.Unmarshal(body, &keyed))
 	for _, key := range []string{"object", "indexes", "findings", "loweredFiles", "lowered",
 		"names", "resources", "scopes", "relations", "views", "validations"} {
-		_, ok := out[key]
+		_, ok := keyed[key]
 		assert.Assert(t, ok, "no %s", key)
 	}
-	assert.Assert(t, len(out["resources"].([]map[string]any)) > 0)
-	assert.Assert(t, len(out["relations"].([]map[string]any)) > 0)
-	assert.Assert(t, len(out["loweredFiles"].(map[string]any)) > 0)
-	lowered := out["lowered"].(map[string]any)
-	assert.Assert(t, len(lowered["produced"].(map[string]any)) > 0)
-	assert.Assert(t, len(lowered["resources"].([]map[string]any)) > 0)
+	assert.Assert(t, len(out.Resources) > 0)
+	assert.Assert(t, len(out.Relations) > 0)
+	assert.Assert(t, len(out.LoweredFiles) > 0)
+	assert.Assert(t, len(out.Lowered.Produced) > 0)
+	assert.Assert(t, len(out.Lowered.Resources) > 0)
 }
 
 func TestCompileCutsViews(t *testing.T) {
 	// The fixture names two regions, so the build with none refuses to cut it.
-	views := compile(t, result.NoRegions{})["views"].(map[string]any)
-	assert.DeepEqual(t, views["destinations"], []string{schema.DefaultRegion})
-	assert.DeepEqual(t, views["named"], []string{"region-1", "region-2"})
-	_, refused := views["refused"]
-	assert.Assert(t, refused)
+	views := compile(t, result.NoRegions{}).Views
+	assert.DeepEqual(t, views.Destinations, []string{schema.DefaultRegion})
+	assert.DeepEqual(t, views.Named, []string{"region-1", "region-2"})
+	assert.Assert(t, views.Refused != "")
+	assert.Assert(t, views.Views == nil)
 
-	views = compile(t, result.Named{})["views"].(map[string]any)
-	assert.DeepEqual(t, views["destinations"], []string{"region-1", "region-2"})
-	byRegion := views["views"].(map[string]any)
-	assert.Equal(t, len(byRegion), 2)
-	one := byRegion["region-1"].(map[string]any)
-	assert.Assert(t, len(one["roles"].(map[string]any)) > 0)
+	views = compile(t, result.Named{}).Views
+	assert.DeepEqual(t, views.Destinations, []string{"region-1", "region-2"})
+	assert.Equal(t, len(views.Views), 2)
+	assert.Assert(t, len(views.Views["region-1"].Roles) > 0)
 
-	views = compile(t, result.Listed{"region-2"})["views"].(map[string]any)
-	assert.DeepEqual(t, views["destinations"], []string{"region-2"})
+	views = compile(t, result.Listed{"region-2"}).Views
+	assert.DeepEqual(t, views.Destinations, []string{"region-2"})
 }
 
 func TestViewsInAnEnvironment(t *testing.T) {
 	out := compile(t, result.NoRegions{})
-	flat := map[string]any{"object": out["object"], "indexes": out["indexes"]}
+	flat := map[string]any{"object": out.Object, "indexes": out.Indexes}
 	views := result.Views(flat, "prod", schema.Preview("region-1"))
-	assert.DeepEqual(t, views["destinations"], []string{"region-1"})
+	assert.DeepEqual(t, views.Destinations, []string{"region-1"})
 }
 
 // projects is every project the repository keeps: the fixtures and the dream corpus,
@@ -142,21 +144,19 @@ func TestTheViewsShareTheCompilesAudit(t *testing.T) {
 	lowered, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
 	want := result.Views(lowered.Flat(), "", schema.WithNoRegions())
-	got := compile(t, result.NoRegions{})["views"].(map[string]any)
+	got := compile(t, result.NoRegions{}).Views
 
-	for _, key := range []string{"destinations", "named", "views"} {
-		assert.DeepEqual(t, got[key], want[key])
-	}
-	assert.DeepEqual(t, unordered(got["notes"]), unordered(want["notes"]))
-	_, refused := got["refused"]
-	_, wantRefused := want["refused"]
-	assert.Equal(t, refused, wantRefused)
+	assert.DeepEqual(t, got.Destinations, want.Destinations)
+	assert.DeepEqual(t, got.Named, want.Named)
+	assert.DeepEqual(t, got.Views, want.Views)
+	assert.DeepEqual(t, unordered(got.Notes), unordered(want.Notes))
+	assert.Equal(t, got.Refused != "", want.Refused != "")
 }
 
 // unordered is notes in an order of their own: an audit lists them in map order.
-func unordered(notes any) []string {
+func unordered(notes []result.Finding) []string {
 	var out []string
-	for _, n := range notes.([]map[string]any) {
+	for _, n := range notes {
 		out = append(out, fmt.Sprint(n))
 	}
 	sort.Strings(out)
