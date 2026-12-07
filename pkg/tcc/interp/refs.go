@@ -31,6 +31,21 @@ type resolveRefs struct {
 	// name->id index, and that index is keyed by it
 	nameField string
 	log       *edgeLog
+	// refs is each node's references, read off its attributes the first time the walk
+	// meets it: the walk meets one node once per instance.
+	refs map[*engine.Node][]refAttr
+}
+
+func (r *resolveRefs) refsOf(n *engine.Node) []refAttr {
+	refs, ok := r.refs[n]
+	if !ok {
+		refs = refAttrsOf(n.Attributes)
+		if r.refs == nil {
+			r.refs = map[*engine.Node][]refAttr{}
+		}
+		r.refs[n] = refs
+	}
+	return refs
 }
 
 // refAttr is a ref-carrying attribute paired with the compiled key it lives under.
@@ -195,7 +210,7 @@ func (r *resolveRefs) resolveGroups(ct transform.Context[object.Refrence], scope
 			r.followList(ct, scope, groupKey, iter, h)
 			continue
 		}
-		refs := refAttrsOf(iter.Attributes)
+		refs := r.refsOf(iter)
 		keyRef, keyed := keyRefOf(iter)
 		if len(refs) == 0 && !keyed && !iter.Nested {
 			continue
@@ -262,7 +277,7 @@ func (r *resolveRefs) resolveBlock(ct transform.Context[object.Refrence], scope 
 	if err != nil {
 		return fmt.Errorf("fetching %s failed with %w", key, err)
 	}
-	for _, ra := range refAttrsOf(b.Attributes) {
+	for _, ra := range r.refsOf(b) {
 		if err := r.resolveRefAttr(ct, sel, ra, h); err != nil {
 			return err
 		}
@@ -290,7 +305,7 @@ func (r *resolveRefs) followList(ct transform.Context[object.Refrence], scope ob
 
 // followIn follows the references of one element and of the blocks in it.
 func (r *resolveRefs) followIn(ct transform.Context[object.Refrence], v mapValues, n *engine.Node, h holder) {
-	for _, ra := range refAttrsOf(n.Attributes) {
+	for _, ra := range r.refsOf(n) {
 		if names, err := ra.names(v.at(ra.segments)); err == nil {
 			r.follow(ct, names, ra.kind(v), h, h.field(ra.segments), ra.spec)
 		}

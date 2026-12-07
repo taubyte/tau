@@ -120,17 +120,21 @@ func (r *recordResolved) Process(ct transform.Context[object.Refrence], o object
 
 func edgeMap(e Edge) map[string]any {
 	m := map[string]any{"from": e.From, "to": e.To, "kind": e.Kind}
-	for key, val := range map[string]string{"in": e.In, "entry": e.Entry, "field": e.Field} {
-		if val != "" {
-			m[key] = val
-		}
-	}
-	for key, val := range map[string]bool{"ordered": e.Ordered, "inbound": e.Inbound, "serves": e.Serves, "by_name": e.ByName} {
-		if val {
-			m[key] = true
-		}
-	}
+	setIf(m, "in", e.In, e.In != "")
+	setIf(m, "entry", e.Entry, e.Entry != "")
+	setIf(m, "field", e.Field, e.Field != "")
+	setIf(m, "ordered", true, e.Ordered)
+	setIf(m, "inbound", true, e.Inbound)
+	setIf(m, "serves", true, e.Serves)
+	setIf(m, "by_name", true, e.ByName)
 	return m
+}
+
+// setIf keeps val under key only when it says something.
+func setIf[V any](m map[string]any, key string, val V, says bool) {
+	if says {
+		m[key] = val
+	}
 }
 
 // resolved keeps the edges both of whose ends are held.
