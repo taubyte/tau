@@ -783,8 +783,8 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 	if sc, ok := engine.ScalarOf(a); ok && sc.ID != "" {
 		s[g.ext+"scalar"] = sc.ID // e.g. "duration" ("20s"), "bytes" ("32GB")
 	}
-	gn, generated := a.Meta["generated"].(string)
-	if generated && gn != "" {
+	gn := engine.GeneratorOf(a)
+	if gn != "" {
 		// Minted, not authored: render read-only and fill via Session.generate.
 		s[g.ext+"generated"] = gn
 	}
@@ -801,7 +801,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		// Given to the compile, never authored: a document that sets it is refused.
 		s[g.ext+"given"] = given
 	}
-	if (generated && gn != "") || (derived && dv != "") || given != "" {
+	if gn != "" || (derived && dv != "") || given != "" {
 		// Standard keyword, so generic tooling greys the field out without
 		// needing to understand either vendor marker above.
 		s["readOnly"] = true

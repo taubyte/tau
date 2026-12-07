@@ -1187,7 +1187,7 @@ func unset(iter *engine.Node, prefix string, set map[string]Term) []string {
 		if !a.Required || a.Default != nil {
 			continue
 		}
-		if _, gen := a.Meta["generated"]; gen {
+		if engine.GeneratorOf(a) != "" {
 			continue
 		}
 		if _, der := a.Meta["derived"]; der {

@@ -89,6 +89,21 @@ func GroupAttribute(root []*Node, group, name string) *Attribute {
 	return attrByName(groupAttributes(root, group), name)
 }
 
+// ReferredKind is where a reference whose RefSpec says KindFrom learns the kind it names,
+// for the value at field: the key the document wrote, when the kind is a switch's
+// (`forward: {function: …}`), or else the authored path to read it at. Both are empty
+// when group declares no such attribute.
+func ReferredKind(root []*Node, group string, spec RefSpec, field []string) (kind string, at []string) {
+	k := GroupAttribute(root, group, spec.KindFrom)
+	if k == nil {
+		return "", nil
+	}
+	if n := len(k.Path); k.Captures && n > 0 && n <= len(field) {
+		return field[n-1], nil
+	}
+	return "", AuthoredPath(k)
+}
+
 func isIndex(s string) bool {
 	if s == "" {
 		return false

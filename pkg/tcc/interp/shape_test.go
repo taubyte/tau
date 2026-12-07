@@ -50,7 +50,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 	// A Ref annotation alone adds exactly ResolveRefs.
 	refRoot := mkRoot(mkResGroup("widgets", []*engine.Attribute{
 		{Name: "id"},
-		{Name: "target", Meta: map[string]any{"ref": engine.RefSpec{Group: "widgets"}}},
+		engine.String("target", engine.Ref("widgets")),
 	}, nil))
 	assert.Assert(t, usesRefs(refRoot))
 	assert.Assert(t, !UsesIndexing(refRoot))
@@ -67,7 +67,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 	full := mkRoot(
 		mkResGroup("widgets", []*engine.Attribute{
 			{Name: "id"},
-			{Name: "target", Meta: map[string]any{"ref": engine.RefSpec{Group: "widgets"}}},
+			engine.String("target", engine.Ref("widgets")),
 		}, map[string]any{"indexes": indexSpec{index: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}}),
 	)
 	assert.Assert(t, usesRefs(full))
@@ -97,7 +97,7 @@ func TestContainerKey_DerivesNestedContainer(t *testing.T) {
 		Meta:  map[string]any{},
 		Children: []*engine.Node{
 			mkResGroup("widgets", []*engine.Attribute{
-				{Name: "target", Meta: map[string]any{"ref": engine.RefSpec{Group: "widgets"}}},
+				engine.String("target", engine.Ref("widgets")),
 			}, map[string]any{"indexes": indexSpec{index: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}}),
 		},
 	}

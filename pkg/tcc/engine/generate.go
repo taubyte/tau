@@ -46,17 +46,20 @@ func GivenAs(a *Attribute) string {
 	return key
 }
 
-// GeneratedBy reports the generator declared for a field of a resource group,
-// or "" when authored. The project root's own attributes are not reachable
-// through it; read Root().Attributes.
+// GeneratorOf is the generator a declares, "" for an authored attribute.
+func GeneratorOf(a *Attribute) string {
+	kind, _ := Annotation[string](a, "generated")
+	return kind
+}
 
+// GeneratedBy reports the generator declared for a field of a group, or "" when
+// authored. The root's own fields are asked for through RootDocument.
 func GeneratedBy(root []*Node, group string, field []string) string {
 	a := findAttr(root, group, field)
 	if a == nil {
 		return ""
 	}
-	kind, _ := a.Meta["generated"].(string)
-	return kind
+	return GeneratorOf(a)
 }
 
 // Generate mints a value for a generated field. seed is the caller's context

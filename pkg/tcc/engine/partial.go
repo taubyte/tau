@@ -243,8 +243,14 @@ func attrByName(attrs []*Attribute, name string) *Attribute {
 // ValidateField runs one field's single-value validator against value: an
 // unknown field (no attribute at that plain path, including a dynamic one) is an
 // error; a known field with no validator is nil. The value is first checked
-// against the field's declared type.
+// against the field's declared type, then handed to the validator as the compile
+// would: a decoded yaml sequence as []string, a scalar in its declared type. A
+// mapping at a key the group declares fields beneath is that block, validated at
+// its own leaves.
 func ValidateField(root []*Node, group string, field []string, value any) error {
+	if _, isBlock := value.(map[string]any); isBlock && heads(root, group, field) {
+		return nil
+	}
 	a, element := matchField(root, group, field)
 	if a == nil {
 		return fmt.Errorf("unknown field %q on %q", strings.Join(field, "/"), group)
@@ -255,7 +261,46 @@ func ValidateField(root []*Node, group string, field []string, value any) error 
 	if a.Validator == nil {
 		return nil
 	}
-	return a.Validator(value)
+	return a.Validator(asDeclared(a.Type, element, value))
+}
+
+// RootDocument is root's own document as the field functions take a group: one group,
+// named "", holding root's attributes, which no group of root's holds.
+func RootDocument(root *Node) []*Node {
+	return []*Node{{Match: "", Children: []*Node{{Attributes: root.Attributes}}}}
+}
+
+// heads reports whether group declares fields beneath field.
+func heads(root []*Node, group string, field []string) bool {
+	for _, f := range CheckFields(root, group) {
+		if len(f) > len(field) && slices.Equal(f[:len(field)], field) {
+			return true
+		}
+	}
+	return false
+}
+
+// asDeclared is a value checkType accepted, in the Go type the compile reads its
+// field as. One element of a list is the list holding it.
+func asDeclared(t Type, element bool, value any) any {
+	if value == nil {
+		return nil
+	}
+	if element {
+		s, _ := asDeclared(TypeString, false, value).(string)
+		return []string{s}
+	}
+	if raw, ok := value.([]any); ok && t == TypeStringSlice {
+		out := make([]string, len(raw))
+		for i, e := range raw {
+			out[i] = e.(string)
+		}
+		return out
+	}
+	if c, ok := coerceScalar(value, t); ok {
+		return c
+	}
+	return value
 }
 
 // checkType enforces an attribute's declared type. element is true when addressing
