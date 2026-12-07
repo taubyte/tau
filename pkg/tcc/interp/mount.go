@@ -157,44 +157,28 @@ func WithMounted(m Mount, fs afero.Fs, commit string) Option {
 // the schema marks leaves, a fill writes blocks.
 func delegableTop(root *engine.Node, kind string) map[string]bool {
 	out := map[string]bool{}
-	for _, g := range root.Children {
-		if key, _ := g.Match.(string); key != kind || len(g.Children) == 0 {
-			continue
+	for f := range engine.FieldsOf(engine.KindOf(root.Children, kind), nil) {
+		if engine.IsDelegable(f.Attribute) {
+			out[topKey(f)] = true
 		}
-		// top is the key a leaf below the resource's own document root sits under: a
-		// delegable field inside a block or a group delegates that block or group.
-		// A scope holds itself (engine.DefineScope), so each node is walked once.
-		seen := map[*engine.Node]bool{}
-		var walk func(n *engine.Node, top string)
-		walk = func(n *engine.Node, top string) {
-			if seen[n] {
-				return
-			}
-			seen[n] = true
-			for _, a := range n.Attributes {
-				if !engine.IsDelegable(a) {
-					continue
-				}
-				name := top
-				if name == "" {
-					name = a.Name
-					if cut := strings.Index(name, "/"); cut > 0 {
-						name = name[:cut]
-					}
-				}
-				out[name] = true
-			}
-			for _, c := range n.Children {
-				under := top
-				if key, _ := c.Match.(string); under == "" && key != "" {
-					under = key
-				}
-				walk(c, under)
-			}
-		}
-		walk(g.Children[0], "")
 	}
 	return out
+}
+
+// topKey is the key below the resource's own document root a field sits under: a
+// delegable field inside a block or a group delegates that block or group.
+func topKey(f engine.DocField) string {
+	at, name := f.At, f.Attribute.Name
+	for e := f.In; e != nil; e = e.In {
+		at, name = e.At, e.Name()
+	}
+	if len(at) > 0 {
+		return at[0]
+	}
+	if cut := strings.Index(name, "/"); cut > 0 {
+		return name[:cut]
+	}
+	return name
 }
 
 // ErrFill is a fill saying something it may not, always a refusal: a partly

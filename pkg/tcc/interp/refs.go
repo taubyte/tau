@@ -155,7 +155,7 @@ func resolveBlock(ct transform.Context[object.Refrence], scope object.Object[obj
 func collectRefAttrs(attrs []*engine.Attribute) []refAttr {
 	var out []refAttr
 	for _, a := range attrs {
-		spec, ok := a.Meta["ref"].(engine.RefSpec)
+		spec, ok := engine.RefOf(a)
 		if !ok {
 			continue
 		}

@@ -186,7 +186,7 @@ func tsFieldsOf(n *engine.Node, group, spec string, enums map[string]tsEnum, enu
 	var out []tsField
 	var collisions []error
 	seen := map[string]string{}
-	attrs := withBlocks(n, nil)
+	attrs := withBlocks(n)
 	// A node may hold SEVERAL switches — a database's type and each type's
 	// engine, a service's readiness and its liveness — so the discriminator
 	// is looked up per switch, keyed by WHERE the choice sits. One alias per node
@@ -242,7 +242,7 @@ func tsFieldsOf(n *engine.Node, group, spec string, enums map[string]tsEnum, enu
 		seen[fname] = a.Name
 
 		typ := tsType(gt)
-		if vals, ok := a.Meta["enum"].([]string); ok {
+		if vals, ok := engine.EnumOf(a); ok {
 			alias := spec + upperFirst(fname)
 			if _, exists := enums[alias]; !exists {
 				enums[alias] = tsEnum{name: alias, values: vals, quoted: quotedEnum(a)}
@@ -278,15 +278,16 @@ func tsFieldsOf(n *engine.Node, group, spec string, enums map[string]tsEnum, enu
 // withBlocks is a node's own fields and its blocks', a block's addressed through its
 // key the way the compiled object files it: a package's `build: {dockerfile: {path}}`
 // is the package's build/dockerfile/path.
-func withBlocks(n *engine.Node, at []string) []*engine.Attribute {
+func withBlocks(n *engine.Node) []*engine.Attribute {
 	out := make([]*engine.Attribute, 0, len(n.Attributes))
-	for _, a := range n.Attributes {
-		if len(at) == 0 {
+	for f := range engine.FieldsOf(n, blocksOnly{}) {
+		a := f.Attribute
+		if len(f.At) == 0 {
 			out = append(out, a)
 			continue
 		}
 		c := *a
-		c.Name = strings.Join(at, "/") + "/" + a.Name
+		c.Name = f.Path()
 		path := a.Path
 		if len(path) == 0 {
 			for _, seg := range strings.Split(a.Name, "/") {
@@ -294,21 +295,20 @@ func withBlocks(n *engine.Node, at []string) []*engine.Attribute {
 			}
 		}
 		c.Path = nil
-		for _, seg := range at {
+		for _, seg := range f.At {
 			c.Path = append(c.Path, seg)
 		}
 		c.Path = append(c.Path, path...)
-		c.Segments = append(append([]string{}, at...), engine.CompiledSegments(a)...)
+		c.Segments = append(append([]string{}, f.At...), engine.CompiledSegments(a)...)
 		out = append(out, &c)
-	}
-	for _, child := range n.Children {
-		if engine.IsBlock(child) {
-			key, _ := child.Match.(string)
-			out = append(out, withBlocks(child, append(append([]string{}, at...), key))...)
-		}
 	}
 	return out
 }
+
+// blocksOnly holds every child of a node but its blocks.
+type blocksOnly struct{}
+
+func (blocksOnly) Holds(c *engine.Node) bool { return !engine.IsBlock(c) }
 
 // resourceBase is the surface EVERY resource shares, whatever its kind: its
 // address, its whole document, its file, its local validation. Emitted once as a
@@ -440,16 +440,12 @@ func GenerateTS(rootNode *engine.Node) ([]byte, error) {
 	enums := map[string]tsEnum{}
 	var enumOrder []string
 
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if len(g.Children) == 0 {
-			continue
-		}
-		d, ok := descriptorFor(g.Children[0])
+	for name, iter := range engine.Kinds(root) {
+		d, ok := descriptorFor(iter)
 		if !ok {
 			continue
 		}
-		fields, err := tsFieldsOf(g.Children[0], name, d.Spec, enums, &enumOrder)
+		fields, err := tsFieldsOf(iter, name, d.Spec, enums, &enumOrder)
 		if err != nil {
 			// EVERY RESOURCE'S, not the first's, so one run names the whole population.
 			failed = append(failed, err)
@@ -469,16 +465,12 @@ func GenerateTS(rootNode *engine.Node) ([]byte, error) {
 		return nil, err
 	}
 	var cFields []tsField
-	if cSpec != "" {
-		for _, g := range root {
-			if name, _ := g.Match.(string); name == container && len(g.Children) > 0 {
-				if cFields, err = tsFieldsOf(g.Children[0], container, cSpec, enums, &enumOrder); err != nil {
-					return nil, err
-				}
-			}
+	if iter := engine.KindOf(root, container); cSpec != "" && iter != nil {
+		if cFields, err = tsFieldsOf(iter, container, cSpec, enums, &enumOrder); err != nil {
+			return nil, err
 		}
 	}
-	projectSpec, _ := rootNode.Meta["singular"].(string)
+	projectSpec := engine.SingularOf(rootNode)
 	if projectSpec == "" {
 		return nil, fmt.Errorf("the schema root has no Singular() declaration")
 	}

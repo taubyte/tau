@@ -53,3 +53,26 @@ func TestABlockIsReadAtItsKey(t *testing.T) {
 	require.Contains(t, out, `out.Build = fromPkgBuild(m.GetBuild())`)
 	require.Contains(t, out, `len(m.GetSteps()) > 0`, "a block of groups alone is still declared when written")
 }
+
+// A field declared twice at one place is one field.
+func TestAFieldDeclaredTwiceIsLocatedOnce(t *testing.T) {
+	kind := engine.DefineIter([]*engine.Attribute{engine.String("type"), engine.String("type")})
+	fields, groups := shapeOf(kind, named{})
+	require.Len(t, fields, 1)
+	require.Empty(t, groups)
+}
+
+// A block's field is addressed through the block, its key split where it declares no
+// path of its own.
+func TestABlocksFieldsAreAddressedThroughIt(t *testing.T) {
+	kind := engine.DefineIter([]*engine.Attribute{engine.String("type")},
+		engine.Nested(engine.DefineBlock("build", []*engine.Attribute{{Name: "dockerfile/path"}},
+			engine.DefineList("steps", []*engine.Attribute{engine.String("name")}),
+		)),
+	)
+	attrs := withBlocks(kind)
+	require.Len(t, attrs, 2)
+	require.Equal(t, "build/dockerfile/path", attrs[1].Name)
+	require.Equal(t, []engine.StringMatch{"build", "dockerfile", "path"}, attrs[1].Path)
+	require.Equal(t, []string{"build", "dockerfile/path"}, attrs[1].Segments)
+}

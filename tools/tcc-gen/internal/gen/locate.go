@@ -56,7 +56,7 @@ func (l Located) Path() string { return strings.Join(l.Key, "/") }
 // node contains (a top-level group is a kind it holds, not a field it has) and at
 // nested groups (`ports`, `transformers`), which Groups answers.
 func Locations(root []*engine.Node, kind string) []Located {
-	iter := kindNode(root, kind)
+	iter := engine.KindOf(root, kind)
 	if iter == nil {
 		return nil
 	}
@@ -83,7 +83,7 @@ type Group struct {
 
 // Groups is every nested group a kind declares, sorted by key.
 func Groups(root []*engine.Node, kind string) []Group {
-	iter := kindNode(root, kind)
+	iter := engine.KindOf(root, kind)
 	if iter == nil {
 		return nil
 	}
@@ -91,15 +91,10 @@ func Groups(root []*engine.Node, kind string) []Group {
 	return groups
 }
 
-// holder says which children of a node are groups it holds rather than fields it has.
-type holder interface {
-	holds(c *engine.Node) bool
-}
-
 // named is a set of group names, a child held when its name is in it.
 type named map[string]bool
 
-func (n named) holds(c *engine.Node) bool { return n[childName(c)] }
+func (n named) Holds(c *engine.Node) bool { return n[childName(c)] }
 
 func heldKinds(root []*engine.Node) named {
 	held := named{}
@@ -111,65 +106,72 @@ func heldKinds(root []*engine.Node) named {
 	return held
 }
 
-func kindNode(root []*engine.Node, kind string) *engine.Node {
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name == kind && len(g.Children) > 0 {
-			return g.Children[0]
+// shapeOf is a node's own fields, and the nested groups beside them: a block is more
+// fields of its holder, one key down, and a group with an iterator is entries.
+func shapeOf(node *engine.Node, held engine.Holds) ([]Located, []Group) {
+	levels := shapeLevels{}
+	for f := range engine.FieldsOf(node, held) {
+		if f.Attribute.Name != "" {
+			levels.add(f)
 		}
 	}
-	return nil
+	top := levels[nil]
+	if top == nil {
+		return nil, nil
+	}
+	return sortedFields(top.fields), levels.groups(top)
 }
 
-// shapeOf is a node's own fields, and the nested groups beside them.
-func shapeOf(node *engine.Node, held holder) ([]Located, []Group) {
-	seen := map[string]bool{}
-	var fields []Located
-	var groups []Group
-	var walk func(n *engine.Node)
-	walk = func(n *engine.Node) {
-		if n == nil {
-			return
-		}
-		for _, a := range n.Attributes {
-			if a == nil || a.Name == "" || seen[a.Name] {
-				continue
-			}
-			seen[a.Name] = true
-			fields = append(fields, locate(a))
-		}
-		for _, c := range n.Children {
-			name := childName(c)
-			if held.holds(c) {
-				continue
-			}
-			// A BLOCK IS MORE FIELDS OF THIS NODE, one key down, and its groups sit
-			// under that key.
-			if engine.IsBlock(c) && name != "" {
-				f, g := shapeOf(c, held)
-				for _, l := range f {
-					fields = append(fields, under(name, l))
-				}
-				for _, sub := range g {
-					sub.At = append([]string{name}, sub.At...)
-					groups = append(groups, sub)
-				}
-				continue
-			}
-			// A GROUP WITH AN ITERATOR IS ENTRIES, not more fields of this node.
-			if c.Group && name != "" && len(c.Children) == 1 && !c.Children[0].Group {
-				f, g := shapeOf(c.Children[0], held)
-				groups = append(groups, Group{Key: name, List: c.Sequence, Fields: f, Groups: g})
-				continue
-			}
-			walk(c)
-		}
-	}
-	walk(node)
+// shapeLevel is one level of a shape: the node's own fields, or one group's entries'.
+type shapeLevel struct {
+	seen   map[string]bool
+	fields []Located
+	groups []*engine.Entries
+}
 
+// shapeLevels is each level of a shape by its group, nil for the node's own.
+type shapeLevels map[*engine.Entries]*shapeLevel
+
+func (s shapeLevels) at(e *engine.Entries) *shapeLevel {
+	if l, ok := s[e]; ok {
+		return l
+	}
+	l := &shapeLevel{seen: map[string]bool{}}
+	s[e] = l
+	if e != nil {
+		parent := s.at(e.In)
+		parent.groups = append(parent.groups, e)
+	}
+	return l
+}
+
+func (s shapeLevels) add(f engine.DocField) {
+	l := s.at(f.In)
+	key := strings.Join(append(append([]string(nil), f.At...), f.Attribute.Name), "\x00")
+	if l.seen[key] {
+		return
+	}
+	l.seen[key] = true
+	loc := locate(f.Attribute)
+	for i := len(f.At) - 1; i >= 0; i-- {
+		loc = under(f.At[i], loc)
+	}
+	l.fields = append(l.fields, loc)
+}
+
+func (s shapeLevels) groups(l *shapeLevel) []Group {
+	var out []Group
+	for _, e := range l.groups {
+		sub := s[e]
+		out = append(out, Group{Key: e.Name(), List: e.Group.Sequence, At: e.At, Fields: sortedFields(sub.fields), Groups: s.groups(sub)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path() < out[j].Path() })
+	return out
+}
+
+func sortedFields(fields []Located) []Located {
 	sort.Slice(fields, func(i, j int) bool { return fields[i].Path() < fields[j].Path() })
-	sort.Slice(groups, func(i, j int) bool { return groups[i].Path() < groups[j].Path() })
-	return fields, groups
+	return fields
 }
 
 // Path is where the group sits from its owner, its blocks and its key, joined.
@@ -196,7 +198,7 @@ func locate(a *engine.Attribute) Located {
 
 		Defaulted: a.Default != nil,
 	}
-	if enum, ok := a.Meta["enum"].([]string); ok {
+	if enum, ok := engine.EnumOf(a); ok {
 		l.Enum = append([]string(nil), enum...)
 	}
 
@@ -232,7 +234,7 @@ func locate(a *engine.Attribute) Located {
 // number, and reading them as one would hand a caller nanoseconds where it
 // wanted a duration — the vocabulary's own codec says which.
 func readerFor(a *engine.Attribute) string {
-	if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok {
+	if sc, ok := engine.ScalarOf(a); ok {
 		switch strings.ToLower(sc.ID) {
 		case "duration":
 			return "Duration"

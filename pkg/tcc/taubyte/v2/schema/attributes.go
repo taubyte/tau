@@ -1,7 +1,8 @@
 package schema
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -43,46 +44,31 @@ func IsAttribute(kind, key string) bool {
 // sync type's block and is a field of a `sync`.
 var attributeIndex = sync.OnceValue(func() map[string][]string {
 	out := map[string][]string{}
-
-	for _, g := range V2Resources {
-		kind, _ := g.Match.(string)
-		if kind == "" || len(g.Children) == 0 {
-			continue
-		}
-
+	for kind, iter := range engine.Kinds(V2Resources) {
 		seen := map[string]bool{}
-		// at is the key a block's fields are filed under, and a group's or a list's
-		// entries inside one are `*`, the segment a read computes.
-		var walk func(n *engine.Node, at string)
-		walk = func(n *engine.Node, at string) {
-			if n == nil {
-				return
-			}
-			for _, a := range n.Attributes {
-				if a != nil && a.Name != "" {
-					seen[at+a.Name] = true
-				}
-			}
-			for _, c := range n.Children {
-				key, _ := c.Match.(string)
-				switch {
-				case engine.IsBlock(c):
-					walk(c, at+key+"/")
-				case at != "" && key != "" && len(c.Children) > 0:
-					walk(c.Children[0], at+key+"/*/")
-				default:
-					walk(c, at)
-				}
+		for f := range engine.FieldsOf(iter, nil) {
+			if f.Attribute.Name != "" {
+				seen[filedUnder(f.In)+f.Path()] = true
 			}
 		}
-		walk(g.Children[0], "")
-
-		names := make([]string, 0, len(seen))
-		for name := range seen {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		out[kind] = names
+		out[kind] = slices.Sorted(maps.Keys(seen))
 	}
 	return out
 })
+
+// filedUnder is the key an entry's fields are filed under. Inside a block a group's
+// or a list's entries are `*`, the segment a read computes; at its holder's root a
+// group's entries file their fields as the holder's own.
+func filedUnder(e *engine.Entries) string {
+	if e == nil {
+		return ""
+	}
+	at := filedUnder(e.In)
+	for _, block := range e.At {
+		at += block + "/"
+	}
+	if at == "" {
+		return ""
+	}
+	return at + e.Name() + "/*/"
+}

@@ -17,7 +17,7 @@ import (
 // resourceSpec is the structureSpec type name a resource iterator declares via
 // Resource(...) (e.g. "Function"); ok is false for non-resource groups.
 func resourceSpec(iter *engine.Node) (string, bool) {
-	r, ok := iter.Meta["resource"].([4]string)
+	r, ok := engine.ResourceOf(iter)
 	if !ok {
 		return "", false
 	}
@@ -256,7 +256,7 @@ func containerSpec(iter *engine.Node) (string, bool) {
 	if !iter.Group || len(iter.Children) == 0 {
 		return "", false
 	}
-	spec, _ := iter.Meta["singular"].(string)
+	spec := engine.SingularOf(iter)
 	return spec, spec != ""
 }
 
@@ -749,7 +749,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		items := map[string]any{"type": "string"}
 		// An enum on a LIST constrains each member, not the list: putting it on the
 		// array itself would say the whole array equals one of the strings.
-		if e, ok := a.Meta["enum"].([]string); ok {
+		if e, ok := engine.EnumOf(a); ok {
 			items["enum"] = e
 		}
 		s["items"] = items
@@ -780,7 +780,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		// is unconditional, and this depends on a sibling's value.
 		s[g.ext+"required-when"] = condition(c)
 	}
-	if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok && sc.ID != "" {
+	if sc, ok := engine.ScalarOf(a); ok && sc.ID != "" {
 		s[g.ext+"scalar"] = sc.ID // e.g. "duration" ("20s"), "bytes" ("32GB")
 	}
 	gn, generated := a.Meta["generated"].(string)
@@ -806,7 +806,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		// needing to understand either vendor marker above.
 		s["readOnly"] = true
 	}
-	if e, ok := a.Meta["enum"].([]string); ok && a.Type != engine.TypeStringSlice {
+	if e, ok := engine.EnumOf(a); ok && a.Type != engine.TypeStringSlice {
 		s["enum"] = e
 	}
 	if p, ok := a.Meta["pattern"].(string); ok {
@@ -818,7 +818,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 	if m, ok := a.Meta["minimum"].(int); ok {
 		s["minimum"] = m
 	}
-	if r, ok := a.Meta["ref"].(engine.RefSpec); ok {
+	if r, ok := engine.RefOf(a); ok {
 		s[g.ext+"ref"] = refSchema(r) // value(s) must name a defined <group>; compiler-enforced
 	}
 	if v, ok := a.Meta["emitValidation"].(engine.ValidationEmit); ok {
@@ -856,7 +856,7 @@ func (g jsonSchemaGen) keyRef(m map[string]any, iter *engine.Node) {
 	if iter.Key == nil {
 		return
 	}
-	r, ok := iter.Key.Meta["ref"].(engine.RefSpec)
+	r, ok := engine.RefOf(iter.Key)
 	if !ok {
 		return
 	}

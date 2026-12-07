@@ -94,22 +94,12 @@ func (vs Verbs) Names() []string {
 
 // VerbsOfIter reads a kind's declared verbs off its iterator.
 func VerbsOfIter(iter *Node) Verbs {
-	v, _ := iter.Meta["ops"].(Verbs)
+	v, _ := engine.GroupAnnotation[Verbs](iter, "ops")
 	return v
 }
 
 // OpsOf reads a kind's declared verbs back off the schema.
-func OpsOf(kind string) []Verb {
-	for _, g := range V2Resources {
-		if name, _ := g.Match.(string); name != kind || len(g.Children) == 0 {
-			continue
-		}
-		if v := VerbsOfIter(g.Children[0]); v != nil {
-			return v
-		}
-	}
-	return nil
-}
+func OpsOf(kind string) []Verb { return VerbsOfIter(engine.KindOf(V2Resources, kind)) }
 
 // ServedByRoute reports whether traffic can be handed to this kind: by a gateway
 // route, an L4 proxy or a channel. A kind with neither this nor ops is not a
@@ -130,12 +120,8 @@ func Kinds() []string { return slices.Clone(kinds()) }
 
 var kinds = sync.OnceValue(func() []string {
 	out := []string{}
-	for _, g := range V2Resources {
-		name, _ := g.Match.(string)
-		if len(g.Children) == 0 {
-			continue
-		}
-		if v := VerbsOfIter(g.Children[0]); v != nil {
+	for name, iter := range engine.Kinds(V2Resources) {
+		if VerbsOfIter(iter) != nil {
 			out = append(out, name)
 		}
 	}
@@ -556,12 +542,27 @@ func References() []Reference { return slices.Clone(references()) }
 var references = sync.OnceValue(func() []Reference {
 	out := []Reference{}
 	seen := map[string]bool{}
-	for _, g := range V2Resources {
-		if len(g.Children) == 0 {
-			continue
+	for kind, iter := range engine.Kinds(V2Resources) {
+		for f := range engine.FieldsOf(iter, nil) {
+			spec, ok := engine.RefOf(f.Attribute)
+			if !ok {
+				continue
+			}
+			in := ""
+			if f.In != nil {
+				in = f.In.Path()
+			}
+			key := kind + "\x00" + in + "\x00" + f.Path()
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, Reference{
+				On: kind, Field: f.Path(), Kind: spec.Group, KindFrom: spec.KindFrom,
+				ByName: spec.ByName, Inbound: spec.Inbound,
+				Serves: spec.Serves, In: in,
+			})
 		}
-		kind, _ := g.Match.(string)
-		collectReferences(kind, g.Children[0], "", "", &out, seen)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].On != out[j].On {
@@ -587,41 +588,6 @@ type Reference struct {
 	// transformer entry's field is called `name`, and so is every resource's own — a
 	// consumer that applied one to the other drew every function pointing at itself.
 	In string
-}
-
-// collectReferences gathers iter's references. at is the key a block sits under, so a
-// field in it is addressed from what holds the block.
-func collectReferences(kind string, iter *engine.Node, in, at string, out *[]Reference, seen map[string]bool) {
-	for _, a := range iter.Attributes {
-		spec, ok := a.Meta["ref"].(engine.RefSpec)
-		if !ok {
-			continue
-		}
-		name := at + a.Name
-		key := kind + "\x00" + in + "\x00" + name
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		r := Reference{
-			On: kind, Field: name, Kind: spec.Group, KindFrom: spec.KindFrom,
-			ByName: spec.ByName, Inbound: spec.Inbound,
-			Serves: spec.Serves, In: in,
-		}
-		*out = append(*out, r)
-	}
-	for _, child := range iter.Children {
-		key, _ := child.Match.(string)
-		switch {
-		case key == "":
-		case engine.IsBlock(child):
-			// A block's fields are the holder's, one key down, and its groups are
-			// entries at the block's path.
-			collectReferences(kind, child, in, at+key+"/", out, seen)
-		case len(child.Children) > 0:
-			collectReferences(kind, child.Children[0], at+key, "", out, seen)
-		}
-	}
 }
 
 // InboundBlocks is every block where a kind names what it hands traffic on to, derived

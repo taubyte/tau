@@ -185,6 +185,17 @@ func TestABuildDiffersPerEnvironment(t *testing.T) {
 	assert.Equal(t, at("staging")["output"], "target/release/checkout.wasm")
 }
 
+func TestOnlyAWorkerRunsToCompletion(t *testing.T) {
+	var completes []string
+	for _, g := range schema.V2Resources {
+		if kind, _ := g.Match.(string); schema.CompletesOf(kind) {
+			completes = append(completes, kind)
+		}
+	}
+	assert.DeepEqual(t, completes, []string{"worker"})
+	assert.Assert(t, !schema.CompletesOf("no-such-kind"))
+}
+
 func TestTheEngineSeamIsAValue(t *testing.T) {
 	// every tier a kind runs on is a package type, so a workload can always name what
 	// it runs

@@ -166,10 +166,10 @@ func (v2Completer) Field(group string, field []string) (session.FieldValues, boo
 		return session.FieldValues{}, false
 	}
 	var fv session.FieldValues
-	if e, ok := a.Meta["enum"].([]string); ok {
+	if e, ok := engine.EnumOf(a); ok {
 		fv.Values = slices.Clone(e)
 	}
-	spec, ok := a.Meta["ref"].(engine.RefSpec)
+	spec, ok := engine.RefOf(a)
 	if !ok {
 		return fv, true
 	}

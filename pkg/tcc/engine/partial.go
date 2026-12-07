@@ -23,18 +23,12 @@ type ValidatedField struct {
 // skipped — they have no plain authored path a caller can address.
 func ValidatedFields(root []*Node, group string) []ValidatedField {
 	var out []ValidatedField
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name != group || len(g.Children) == 0 {
+	for _, a := range groupAttributes(root, group) {
+		if a.Validator == nil {
 			continue
 		}
-		for _, a := range g.Children[0].Attributes {
-			if a.Validator == nil {
-				continue
-			}
-			if p := fieldPath(a); p != nil {
-				out = append(out, ValidatedField{Path: p, Validate: a.Validator})
-			}
+		if p := fieldPath(a); p != nil {
+			out = append(out, ValidatedField{Path: p, Validate: a.Validator})
 		}
 	}
 	return out
@@ -47,15 +41,9 @@ func ValidatedFields(root []*Node, group string) []ValidatedField {
 // a per-resource partial validation iterates.
 func CheckFields(root []*Node, group string) [][]string {
 	var out [][]string
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name != group || len(g.Children) == 0 {
-			continue
-		}
-		for _, a := range g.Children[0].Attributes {
-			if p := fieldPath(a); p != nil {
-				out = append(out, p)
-			}
+	for _, a := range groupAttributes(root, group) {
+		if p := fieldPath(a); p != nil {
+			out = append(out, p)
 		}
 	}
 	return out
@@ -141,42 +129,27 @@ func fieldPaths(a *Attribute) [][]string {
 // anything inside an entry's own groups.
 func RequiredFields(root []*Node, group string) []RequiredField {
 	var out []RequiredField
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name != group || len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
-		out = append(out, requiredOf(iter.Attributes, nil, nil, false)...)
-		var walk func(holder []*Attribute, children []*Node, at []string)
-		walk = func(holder []*Attribute, children []*Node, at []string) {
-			for _, c := range children {
-				key, _ := c.Match.(string)
-				if key == "" || !c.Nested {
-					continue
-				}
-				here := append(append([]string{}, at...), key)
-				if IsBlock(c) {
-					out = append(out, requiredOf(c.Attributes, here, nil, false)...)
-					walk(c.Attributes, c.Children, here)
-					continue
-				}
-				if !c.Group || len(c.Children) == 0 {
-					continue
-				}
-				claimed := claimedAt(holder, key)
-				for _, rf := range requiredOf(c.Children[0].Attributes, nil, here, c.Sequence) {
-					rf.Claimed = claimed
-					out = append(out, rf)
-				}
+	for f := range FieldsOf(KindOf(root, group), ownDocument{}) {
+		switch {
+		case f.In == nil:
+			if rf, ok := requiredOf(f.Attribute, f.Holder.Attributes, f.At, nil, false); ok {
+				out = append(out, rf)
 			}
-		}
-		if iter.Nested {
-			walk(iter.Attributes, iter.Children, nil)
+		case f.In.In == nil && len(f.At) == 0:
+			e := f.In
+			if rf, ok := requiredOf(f.Attribute, f.Holder.Attributes, nil, append(slices.Clone(e.At), e.Name()), e.Group.Sequence); ok {
+				rf.Claimed = claimedAt(e.Holder.Attributes, e.Name())
+				out = append(out, rf)
+			}
 		}
 	}
 	return out
 }
+
+// ownDocument holds every child not written in the resource's own document.
+type ownDocument struct{}
+
+func (ownDocument) Holds(c *Node) bool { return !c.Nested }
 
 // claimedAt is every key under key that one of the holder's own fields declares.
 func claimedAt(holder []*Attribute, key string) []string {
@@ -191,49 +164,46 @@ func claimedAt(holder []*Attribute, key string) []string {
 	return out
 }
 
-// requiredOf is the required fields of one level: attrs, addressed through prefix
-// (a block's key), and filed under in when they are a group's or a list's entries.
-func requiredOf(attrs []*Attribute, prefix, in []string, list bool) []RequiredField {
+// requiredOf is a's required field, if it is one: addressed through prefix (its
+// blocks), and filed under in when it is a field of a group's or a list's entries.
+// siblings is the attributes declared beside a, where a condition's discriminator is.
+func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list bool) (RequiredField, bool) {
 	under := func(p []string) []string { return append(append([]string{}, prefix...), p...) }
-	var out []RequiredField
-	for _, a := range attrs {
-		cond, conditional := a.Meta["requiredWhen"].(ConditionSpec)
-		if !a.Required && !conditional {
-			continue
-		}
-		paths := fieldPaths(a)
-		if paths == nil {
-			continue
-		}
-		rf := RequiredField{FieldRef: FieldRef{Path: under(paths[0])}, In: in, List: list}
-		if len(paths) > 1 {
-			for _, p := range paths {
-				rf.AnyOf = append(rf.AnyOf, under(p))
-			}
-		}
-		if conditional {
-			// Resolve the discriminator's NAME to its authored path here,
-			// where the attribute list is in hand — a consumer holding only
-			// paths could not do it without guessing.
-			sib := attrByName(attrs, cond.Field)
-			if sib == nil {
-				continue // names an attribute this group doesn't have
-			}
-			rf.WhenIn = cond.In
-
-			if sp := fieldPath(sib); sp != nil {
-				rf.When = &FieldRef{Path: under(sp)}
-			} else if at, ok := branchPrefix(sib); ok {
-				// A CAPTURED BRANCH: the discriminator has no value of its
-				// own, its value is the key under this prefix.
-				rf.WhenBranch, rf.WhenBranchAt = true, under(at)
-			} else {
-				continue // a dynamic path that is not a captured branch
-			}
-		}
-		out = append(out, rf)
+	cond, conditional := a.Meta["requiredWhen"].(ConditionSpec)
+	if !a.Required && !conditional {
+		return RequiredField{}, false
 	}
-	return out
+	paths := fieldPaths(a)
+	if paths == nil {
+		return RequiredField{}, false
+	}
+	rf := RequiredField{FieldRef: FieldRef{Path: under(paths[0])}, In: in, List: list}
+	if len(paths) > 1 {
+		for _, p := range paths {
+			rf.AnyOf = append(rf.AnyOf, under(p))
+		}
+	}
+	if !conditional {
+		return rf, true
+	}
+	// Resolve the discriminator's NAME to its authored path here, where the
+	// attribute list is in hand — a consumer holding only paths could not do it
+	// without guessing.
+	sib := attrByName(siblings, cond.Field)
+	if sib == nil {
+		return RequiredField{}, false
+	}
+	rf.WhenIn = cond.In
+	if sp := fieldPath(sib); sp != nil {
+		rf.When = &FieldRef{Path: under(sp)}
+	} else if at, ok := branchPrefix(sib); ok {
+		// A CAPTURED BRANCH: the discriminator has no value of its own, its value
+		// is the key under this prefix.
+		rf.WhenBranch, rf.WhenBranchAt = true, under(at)
+	} else {
+		return RequiredField{}, false
+	}
+	return rf, true
 }
 
 // branchPrefix is the path under which a captured discriminator's value is the

@@ -84,20 +84,20 @@ func (r resources) carries(n *engine.Node) bool {
 	return false
 }
 
-func (r resources) holds(c *engine.Node) bool {
+func (r resources) Holds(c *engine.Node) bool {
 	return r.kinds[childName(c)] && c.Group && len(c.Children) == 1 && r.carries(c.Children[0])
 }
 
 // heldBy is the resource groups n holds, sorted, looking through what is neither
 // a block nor a group, as shapeOf does.
-func heldBy(n *engine.Node, held holder) []string {
+func heldBy(n *engine.Node, held engine.Holds) []string {
 	var out []string
 	var walk func(n *engine.Node)
 	walk = func(n *engine.Node) {
 		for _, c := range n.Children {
 			name := childName(c)
 			switch {
-			case held.holds(c):
+			case held.Holds(c):
 				out = append(out, name)
 			case engine.IsBlock(c) && name != "":
 			case c.Group && name != "" && len(c.Children) == 1:
@@ -141,7 +141,7 @@ func buildWire(root *engine.Node, pkg string) (*wireTypes, error) {
 
 // declaredTwice is every key a node declares both as a group and as something
 // else: a value, or a block of values.
-func declaredTwice(owners []owner, held holder) []string {
+func declaredTwice(owners []owner, held engine.Holds) []string {
 	var out []string
 	var check func(name string, fields []Located, groups []Group)
 	check = func(name string, fields []Located, groups []Group) {

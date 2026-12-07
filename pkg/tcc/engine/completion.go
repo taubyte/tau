@@ -46,11 +46,8 @@ func matchAttr(root []*Node, group string, field []string) *Attribute {
 }
 
 func groupAttributes(root []*Node, group string) []*Attribute {
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name == group && len(g.Children) > 0 {
-			return g.Children[0].Attributes
-		}
+	if iter := KindOf(root, group); iter != nil {
+		return iter.Attributes
 	}
 	return nil
 }

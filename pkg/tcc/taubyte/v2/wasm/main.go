@@ -196,13 +196,9 @@ func shapesFn(js.Value, []js.Value) any {
 	// Only what a consumer cannot infer: where a document lives, and which fields a
 	// kind derives.
 	kinds := map[string]any{}
-	for _, g := range schema.KindRoot() {
-		key, _ := g.Match.(string)
-		if key == "" || len(g.Children) == 0 {
-			continue
-		}
+	for key, iter := range engine.Kinds(schema.KindRoot()) {
 		derived := []map[string]any{}
-		for _, a := range g.Children[0].Attributes {
+		for _, a := range iter.Attributes {
 			kindOf, _ := a.Meta["derived"].(string)
 			if kindOf == "" {
 				continue
@@ -246,17 +242,12 @@ func deriveFn(_ js.Value, args []js.Value) any {
 
 func kindsFn(js.Value, []js.Value) any {
 	out := []map[string]any{}
-	for _, g := range schema.GenerationRoot() {
-		name, _ := g.Match.(string)
-		if len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
+	for name, iter := range engine.Kinds(schema.GenerationRoot()) {
 		doc, _ := iter.Meta["doc"].(string)
 		icon, _ := iter.Meta["icon"].(string)
 		category, _ := iter.Meta["category"].(string)
-		singular, _ := iter.Meta["singular"].(string)
-		if r, ok := iter.Meta["resource"].([4]string); ok {
+		singular := engine.SingularOf(iter)
+		if r, ok := engine.ResourceOf(iter); ok {
 			singular = r[2]
 		}
 		fields := []string{}

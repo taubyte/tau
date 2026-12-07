@@ -125,7 +125,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 		return nil
 	}
 	iter := g.Children[0]
-	_, isResource := iter.Meta["resource"].([4]string)
+	_, isResource := engine.ResourceOf(iter)
 
 	groupObj, err := scope.Child(groupKey).Object()
 	if err == object.ErrNotExist {
@@ -228,7 +228,7 @@ func (d *CompileDriver) processBlock(ct transform.Context[object.Refrence], scop
 // (Duration -> ns, Bytes -> bytes) parses its own value.
 func applyInstanceOps(sel object.Selector[object.Refrence], attrs []*engine.Attribute) error {
 	for _, a := range attrs {
-		if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok {
+		if sc, ok := engine.ScalarOf(a); ok {
 			holder, field := holderOf(sel, a)
 			if err := sc.Parse(holder, field); err != nil {
 				return err

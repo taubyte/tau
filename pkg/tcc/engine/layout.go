@@ -47,9 +47,9 @@ func Groups(root []*Node) []GroupInfo {
 		info := GroupInfo{Group: name}
 		if len(g.Children) > 0 {
 			iter := g.Children[0]
-			if r, ok := iter.Meta["resource"].([4]string); ok {
+			if r, ok := ResourceOf(iter); ok {
 				info.Singular = r[2] // [schemaPkg, iface, specType, specPkg]
-			} else if s, ok := iter.Meta["singular"].(string); ok {
+			} else if s := SingularOf(iter); s != "" {
 				info.Singular = s
 			}
 			if _, all := iter.Match.(StringMatchAll); all && iter.Group {

@@ -71,7 +71,7 @@ func newProjector(root *engine.Node) projector {
 		if key == "" || len(g.Children) == 0 {
 			continue
 		}
-		if _, ok := g.Children[0].Meta["resource"].([4]string); ok || p.containers[key] {
+		if _, ok := engine.ResourceOf(g.Children[0]); ok || p.containers[key] {
 			p.groups[key] = true
 		}
 	}

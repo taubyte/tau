@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
@@ -314,17 +315,17 @@ var secInstances = Section("instances", "Instances", "Whether this holds one ins
 func Footprint() NodeOption { return GroupAnnotate("footprint", true) }
 
 // FootprintIter reports whether a kind's iterator declares Footprint().
-func FootprintIter(iter *Node) bool { f, _ := iter.Meta["footprint"].(bool); return f }
+func FootprintIter(iter *Node) bool {
+	f, _ := engine.GroupAnnotation[bool](iter, "footprint")
+	return f
+}
 
 // FootprintKinds is every kind that declares Footprint(), in declaration order. Read
 // back off the schema rather than kept beside it, so there is one answer.
 func FootprintKinds() []string {
 	var out []string
-	for _, g := range V2Resources {
-		if len(g.Children) == 0 || !FootprintIter(g.Children[0]) {
-			continue
-		}
-		if key, _ := g.Match.(string); key != "" {
+	for key, iter := range engine.Kinds(V2Resources) {
+		if FootprintIter(iter) {
 			out = append(out, key)
 		}
 	}
@@ -337,13 +338,8 @@ func Completes() NodeOption { return GroupAnnotate("completes", true) }
 
 // CompletesOf reports whether a kind declares Completes().
 func CompletesOf(kind string) bool {
-	for _, g := range V2Resources {
-		if key, _ := g.Match.(string); key == kind && len(g.Children) > 0 {
-			completes, _ := g.Children[0].Meta["completes"].(bool)
-			return completes
-		}
-	}
-	return false
+	completes, _ := engine.GroupAnnotation[bool](engine.KindOf(V2Resources, kind), "completes")
+	return completes
 }
 
 // Topologies are how a scope runs across the regions it is in. Only a scope states
@@ -411,20 +407,12 @@ func Engines(names ...string) NodeOption { return GroupAnnotate("engines", names
 
 // EnginesOfIter reads a kind's declared tiers off its iterator.
 func EnginesOfIter(iter *Node) []string {
-	names, _ := iter.Meta["engines"].([]string)
+	names, _ := engine.GroupAnnotation[[]string](iter, "engines")
 	return names
 }
 
 // EnginesOf is which tiers may run a kind; empty for a kind that runs nothing.
-func EnginesOf(kind string) []string {
-	for _, g := range V2Resources {
-		if key, _ := g.Match.(string); key != kind || len(g.Children) == 0 {
-			continue
-		}
-		return EnginesOfIter(g.Children[0])
-	}
-	return nil
-}
+func EnginesOf(kind string) []string { return EnginesOfIter(engine.KindOf(V2Resources, kind)) }
 
 // handlerKinds are what may serve a route, closed so an unknown key is a compile
 // error. An agent answers a request like a function. A bus is reached through a

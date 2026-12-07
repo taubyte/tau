@@ -34,3 +34,17 @@ func TestABlocksFieldsFollowItsKey(t *testing.T) {
 	// A delegable field inside a block delegates the block.
 	assert.DeepEqual(t, delegableTop(root, "pkg"), map[string]bool{"build": true})
 }
+
+func TestADelegableFieldDelegatesTheKeyItSitsUnder(t *testing.T) {
+	root := engine.Root([]*engine.Attribute{engine.String("id")},
+		engine.DefineGroup("pkg", engine.DefineIter([]*engine.Attribute{
+			engine.String("id", engine.Required()),
+			engine.String("readme", engine.Delegable()),
+			engine.String(engine.Key("docs", "path"), engine.Delegable()),
+		}, engine.Nested(engine.DefineGroup("inputs", engine.DefineIter([]*engine.Attribute{
+			engine.String("source", engine.Delegable()),
+		}))))),
+	)
+	assert.DeepEqual(t, delegableTop(root, "pkg"), map[string]bool{"readme": true, "docs": true, "inputs": true})
+	assert.DeepEqual(t, delegableTop(root, "missing"), map[string]bool{})
+}

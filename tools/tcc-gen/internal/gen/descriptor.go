@@ -24,7 +24,7 @@ type descriptor struct {
 // the declared Iface / spec package. Returns false for groups with no Resource
 // annotation (applications/clouds).
 func descriptorFor(iter *engine.Node) (descriptor, bool) {
-	r, ok := iter.Meta["resource"].([4]string)
+	r, ok := engine.ResourceOf(iter)
 	if !ok {
 		return descriptor{}, false
 	}

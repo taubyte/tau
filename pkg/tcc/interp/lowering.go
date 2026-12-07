@@ -835,7 +835,7 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env, scope
 		// A reference read out of the compiled object is the id it resolved to; the
 		// produced document says it as an author would, by its path from the produced
 		// scope, and compiles it again.
-		if _, isRef := a.Meta["ref"].(engine.RefSpec); isRef {
+		if _, isRef := engine.RefOf(a); isRef {
 			if id, ok := out[name].(string); ok {
 				if at, known := e.paths[id]; known {
 					out[name] = spell(scope, at)
@@ -843,7 +843,7 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env, scope
 			}
 			continue
 		}
-		sc, isScalar := a.Meta["scalar"].(engine.ScalarSpec)
+		sc, isScalar := engine.ScalarOf(a)
 		if !isScalar {
 			continue
 		}

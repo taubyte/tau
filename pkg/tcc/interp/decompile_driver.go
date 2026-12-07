@@ -23,7 +23,7 @@ func decompileOrder(root *engine.Node) []string {
 		if key == "" || len(g.Children) == 0 {
 			continue
 		}
-		if _, ok := g.Children[0].Meta["resource"].([4]string); !ok {
+		if _, ok := engine.ResourceOf(g.Children[0]); !ok {
 			continue // the scope container
 		}
 		out = append(out, key)
@@ -56,7 +56,7 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 	resourceContainers := map[string]bool{}
 	for _, key := range containers {
 		if group := findGroup(d.root, key); group != nil && len(group.Children) > 0 {
-			_, resourceContainers[key] = group.Children[0].Meta["resource"].([4]string)
+			_, resourceContainers[key] = engine.ResourceOf(group.Children[0])
 		}
 	}
 	pipe := []transform.Transformer[object.Refrence]{
@@ -475,7 +475,7 @@ func applyNestedInverse(inst object.Object[object.Refrence], children, groups []
 			}
 			sel := groupObj.Child(name)
 			for _, a := range iter.Attributes {
-				if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok {
+				if sc, ok := engine.ScalarOf(a); ok {
 					holder, field := holderOf(sel, a)
 					if err := sc.Format(holder, field); err != nil {
 						return fmt.Errorf("%s/%s: %w", key, name, err)
@@ -501,7 +501,7 @@ func applyBlockInverse(inst object.Object[object.Refrence], b *engine.Node, idFi
 		return fmt.Errorf("fetching %s failed with %w", key, err)
 	}
 	for _, a := range b.Attributes {
-		if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok {
+		if sc, ok := engine.ScalarOf(a); ok {
 			holder, field := holderOf(sel, a)
 			if err := sc.Format(holder, field); err != nil {
 				return fmt.Errorf("%s: %w", key, err)
@@ -530,7 +530,7 @@ func applyInstanceInverse(sel object.Selector[object.Refrence], iter *engine.Nod
 	// 1. scalar reformat: ns -> "20s", bytes -> "32GB" — the inverse codec each
 	//    scalar term carries, so there is no per-scalar switch to keep in sync.
 	for _, a := range attrs {
-		if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok {
+		if sc, ok := engine.ScalarOf(a); ok {
 			holder, field := holderOf(sel, a)
 			if err := sc.Format(holder, field); err != nil {
 				return err

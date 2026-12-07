@@ -136,11 +136,4 @@ func GeneratedLabel(id string) string {
 }
 
 // answers says whether a kind answers on a name, read off the kind.
-func answers(kind string) bool {
-	for _, g := range V2Resources {
-		if name, _ := g.Match.(string); name == kind && len(g.Children) > 0 {
-			return engine.AnswersOf(g.Children[0])
-		}
-	}
-	return false
-}
+func answers(kind string) bool { return engine.AnswersOf(engine.KindOf(V2Resources, kind)) }

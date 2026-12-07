@@ -11,15 +11,11 @@ import (
 // resource itself — or "" if the schema has none. Same structural test the
 // struct generator uses to emit the bare container struct.
 func containerKey(root []*engine.Node) string {
-	for _, g := range root {
-		if len(g.Children) == 0 {
+	for name, iter := range engine.Kinds(root) {
+		if _, ok := descriptorFor(iter); ok {
 			continue
 		}
-		if _, ok := descriptorFor(g.Children[0]); ok {
-			continue
-		}
-		if it := g.Children[0]; it.Group && len(it.Children) > 0 {
-			name, _ := g.Match.(string)
+		if iter.Group && len(iter.Children) > 0 {
 			return name
 		}
 	}
@@ -31,19 +27,14 @@ func containerKey(root []*engine.Node) string {
 // accessor both take it. Returns "" if the schema has no container, or an error
 // if a container exists with no Singular() (the generator never guesses).
 func containerSpec(root []*engine.Node) (string, error) {
-	for _, g := range root {
-		if len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
+	for name, iter := range engine.Kinds(root) {
 		if _, ok := descriptorFor(iter); ok {
 			continue
 		}
 		if iter.Group && len(iter.Children) > 0 {
-			if s, ok := iter.Meta["singular"].(string); ok && s != "" {
+			if s := engine.SingularOf(iter); s != "" {
 				return s, nil
 			}
-			name, _ := g.Match.(string)
 			return "", fmt.Errorf("container group %q has no Singular() declaration", name)
 		}
 	}

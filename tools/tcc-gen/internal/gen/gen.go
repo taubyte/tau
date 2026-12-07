@@ -63,10 +63,8 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 	out[filepath.FromSlash(jsonSchemaPath)] = js
 
 	var kinds []string
-	for _, g := range root {
-		if name, _ := g.Match.(string); name != "" && len(g.Children) > 0 {
-			kinds = append(kinds, name)
-		}
+	for name := range engine.Kinds(root) {
+		kinds = append(kinds, name)
 	}
 	// THE LOWERED SHAPE is what a compile outputs: a lowering turns a resource
 	// into a scope of resources of its own.

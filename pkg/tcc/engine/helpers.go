@@ -108,7 +108,10 @@ func Attributes(attrs ...*Attribute) []*Attribute {
 func Root(attrs []*Attribute, children ...*Node) *Node {
 	var resources []*Node
 	for _, c := range children {
-		if len(c.Children) > 0 && c.Children[0].Meta["resource"] != nil {
+		if len(c.Children) == 0 {
+			continue
+		}
+		if _, ok := ResourceOf(c.Children[0]); ok {
 			resources = append(resources, c)
 		}
 	}
@@ -317,7 +320,7 @@ func listUnsupported(a *Attribute) (string, bool) {
 		}
 		// A ByName reference needs no pass: the resolver skips it wherever it appears.
 		if term == "ref" {
-			if spec, ok := a.Meta["ref"].(RefSpec); ok && spec.ByName {
+			if spec, ok := RefOf(a); ok && spec.ByName {
 				continue
 			}
 		}
@@ -365,9 +368,6 @@ func Answers() NodeOption { return GroupAnnotate("answers", true) }
 
 // AnswersOf reports whether a kind answers on a name.
 func AnswersOf(n *Node) bool {
-	if n == nil {
-		return false
-	}
-	a, _ := n.Meta["answers"].(bool)
+	a, _ := GroupAnnotation[bool](n, "answers")
 	return a
 }

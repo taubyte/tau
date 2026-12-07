@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
@@ -232,25 +233,15 @@ func collect(scope map[string]any, path string) []compiled {
 
 func compiledGroups() map[string]bool {
 	out := map[string]bool{}
-	for _, group := range KindRoot() {
-		key, _ := group.Match.(string)
-		if key != "" {
-			out[key] = true
-		}
+	for key := range engine.Kinds(KindRoot()) {
+		out[key] = true
 	}
 	return out
 }
 
 func isResourceKind(kind string) bool {
-	for _, group := range KindRoot() {
-		key, _ := group.Match.(string)
-		if key != kind || len(group.Children) == 0 {
-			continue
-		}
-		_, ok := group.Children[0].Meta["resource"].([4]string)
-		return ok
-	}
-	return false
+	_, ok := engine.ResourceOf(engine.KindOf(KindRoot(), kind))
+	return ok
 }
 
 // at reads a value nested under a key — a reference is a block, so its id sits at

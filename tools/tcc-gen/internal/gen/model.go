@@ -102,7 +102,7 @@ func buildModel(root []*engine.Node, kinds []string, reserved map[string]bool) *
 
 	var owners []owner
 	for _, kind := range kinds {
-		if n := kindNode(root, kind); n != nil {
+		if n := engine.KindOf(root, kind); n != nil {
 			owners = append(owners, owner{name: kind, node: n})
 		}
 	}
@@ -118,7 +118,7 @@ type owner struct {
 
 // build makes a type of every owner, with what held holds left out:
 // a group the owner holds rather than has.
-func (m *model) build(owners []owner, held holder) {
+func (m *model) build(owners []owner, held engine.Holds) {
 	var all []*typeDef
 	var top []*typeDef
 	for _, o := range owners {

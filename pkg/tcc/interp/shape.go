@@ -24,7 +24,7 @@ func eachIter(root *engine.Node, fn func(*engine.Node) bool) bool {
 func usesRefs(root *engine.Node) bool {
 	return eachIter(root, func(iter *engine.Node) bool {
 		for _, a := range iter.Attributes {
-			if _, ok := a.Meta["ref"]; ok {
+			if _, ok := engine.RefOf(a); ok {
 				return true
 			}
 		}
@@ -94,13 +94,7 @@ func HeldResource(root *engine.Node, kind, key string) bool {
 // declares for ITSELF at some key, which of them are actually resources the container
 // holds at that key. It looks the resource group up by the key it shares.
 func heldUnder(groups []*engine.Node, idField, key, entry string) bool {
-	for _, g := range groups {
-		if k, _ := g.Match.(string); k != key || len(g.Children) == 0 {
-			continue
-		}
-		return keyedByIdentity(g.Children[0], idField, entry)
-	}
-	return false
+	return keyedByIdentity(engine.KindOf(groups, key), idField, entry)
 }
 
 // keyedByIdentity: a held resource is keyed by the id the schema names, which an
@@ -110,7 +104,7 @@ func keyedByIdentity(iter *engine.Node, idField, key string) bool {
 	if iter == nil {
 		return false
 	}
-	if _, ok := iter.Meta["resource"].([4]string); !ok {
+	if _, ok := engine.ResourceOf(iter); !ok {
 		return true
 	}
 	for _, attr := range iter.Attributes {

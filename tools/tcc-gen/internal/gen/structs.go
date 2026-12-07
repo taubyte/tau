@@ -35,12 +35,7 @@ type Field struct {
 func Structs(root []*engine.Node) ([]*StructModel, error) {
 	var out []*StructModel
 	common := attrSet(commonAttrs(root))
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
+	for name, iter := range engine.Kinds(root) {
 		// A group emits a struct if the DSL declares it a Resource, or if it is a nested
 		// container group holding resource sub-groups, which compiles to a bare struct of the
 		// common fields named by its Singular() (applications -> Application).
@@ -48,8 +43,8 @@ func Structs(root []*engine.Node) ([]*StructModel, error) {
 		if d, ok := descriptorFor(iter); ok {
 			m = &StructModel{Spec: d.Spec, Fields: commonFields(root)}
 		} else if iter.Group && len(iter.Children) > 0 {
-			so, ok := iter.Meta["singular"].(string)
-			if !ok || so == "" {
+			so := engine.SingularOf(iter)
+			if so == "" {
 				return nil, fmt.Errorf("container group %q has no Singular() declaration", name)
 			}
 			m = &StructModel{Spec: so, Fields: commonFields(root), Bare: true}
@@ -76,11 +71,11 @@ func Structs(root []*engine.Node) ([]*StructModel, error) {
 				continue
 			}
 			reserved[nm] = true
-			if sc, ok := a.Meta["scalar"].(engine.ScalarSpec); ok && sc.GoType != "" {
+			if sc, ok := engine.ScalarOf(a); ok && sc.GoType != "" {
 				gt = sc.GoType
 			}
 			f := Field{Name: nm, Type: gt, Required: a.Required}
-			if enum, ok := a.Meta["enum"].([]string); ok {
+			if enum, ok := engine.EnumOf(a); ok {
 				f.Enum = enum
 				_, f.EnumString = a.Meta["enumString"].(bool)
 			}
