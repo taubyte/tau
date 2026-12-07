@@ -2,7 +2,6 @@ package engine
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/taubyte/tau/pkg/fsys"
@@ -10,51 +9,6 @@ import (
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
-
-func TestKeysOfSpellsKeysAsListDoes(t *testing.T) {
-	assert.DeepEqual(t, keysOf(map[string]any{"b": 1, "a": 2}), []string{"a", "b"})
-	assert.DeepEqual(t, keysOf(map[any]any{1: "x", "a": 2, true: nil}), []string{"1", "a", "true"})
-	assert.Assert(t, keysOf("scalar") == nil)
-}
-
-func TestReadAtReadsWhatTheQueryWould(t *testing.T) {
-	fs := fsys.NewMem()
-	assert.NilError(t, fs.WriteFile("/doc.yaml", []byte("a:\n  b: 1\n"), 0o644))
-	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
-	assert.NilError(t, err)
-	doc := sr.Query().Get("doc")
-	var whole any
-	assert.NilError(t, doc.Value(&whole))
-
-	for _, byName := range []map[string]any{whole.(map[string]any), nil} {
-		v, read := readAt(doc.Get("a"), byName, "a")
-		assert.Assert(t, read)
-		assert.DeepEqual(t, v, map[string]any{"b": 1})
-		_, read = readAt(doc.Get("z"), byName, "z")
-		assert.Assert(t, !read)
-	}
-}
-
-func TestWhatAWalkReadListsAsListDoes(t *testing.T) {
-	fs := fsys.NewMem()
-	assert.NilError(t, fs.WriteFile("/doc.yaml", []byte("map:\n  b: 1\n  a: 2\nseq: [x, y]\nscalar: 1\n"), 0o644))
-	assert.NilError(t, fs.WriteFile("/dir/one.yaml", []byte("x: 1\n"), 0o644))
-	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
-	assert.NilError(t, err)
-
-	for _, q := range []*yaseer.Query{
-		sr.Query().Get("doc").Get("map"), sr.Query().Get("doc").Get("seq"), sr.Query().Get("doc").Get("scalar"),
-		sr.Query().Get("dir"), sr.Query().Get("doc").Get("absent"), sr.Query().Get("doc"),
-	} {
-		want, _ := q.List()
-		slices.Sort(want)
-		var doc any
-		ok := q.Value(&doc) == nil
-		got := walked{doc: doc, ok: ok}.list(q)
-		slices.Sort(got)
-		assert.DeepEqual(t, got, want)
-	}
-}
 
 func TestNode_HasRequiredAttributes(t *testing.T) {
 	node1 := &Node{

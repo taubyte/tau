@@ -3,6 +3,7 @@ package seer
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -283,6 +284,9 @@ func (n *Query) Value(dst interface{}) error {
 }
 
 func (n *Query) List() ([]string, error) {
+	if keys, ok := n.plainKeys(); ok {
+		return keys, nil
+	}
 	var val interface{}
 	err := n.Value(&val)
 	if err != nil {
@@ -328,6 +332,91 @@ func (n *Query) List() ([]string, error) {
 	default:
 		return nil, fmt.Errorf("listing keys failed with %v type(%T) is not a map or a slice", val, val)
 	}
+}
+
+// IsMapping reports whether the query reaches a mapping, through an alias or a
+// document holding one: what Value decodes to a map.
+func (n *Query) IsMapping() bool {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if len(n.errors) > 0 {
+		return false
+	}
+	_, doc, err := n.resolve(false)
+	if err != nil || doc == nil || doc.this == nil {
+		return false
+	}
+	node := doc.this
+	for {
+		switch {
+		case node.Kind == yaml.DocumentNode && len(node.Content) == 1:
+			node = node.Content[0]
+		case node.Kind == yaml.AliasNode && node.Alias != nil:
+			node = node.Alias
+		default:
+			return node.Kind == yaml.MappingNode
+		}
+	}
+}
+
+// manyKeys is how many keys plainKeys checks for repeats by scanning before it uses a set.
+const manyKeys = 16
+
+// plainKeys lists a mapping's keys or a sequence's indexes off the parsed node, without
+// decoding what they hold. Only what decoding would list the same way is answered:
+// string keys, none twice, no merge, and no alias to follow; anything else is false.
+func (n *Query) plainKeys() ([]string, bool) {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if len(n.errors) > 0 {
+		return nil, false
+	}
+	_, doc, err := n.resolve(false)
+	if err != nil || doc == nil || doc.this == nil {
+		return nil, false
+	}
+	node := doc.this
+	if node.Kind == yaml.DocumentNode {
+		if len(node.Content) != 1 {
+			return nil, false
+		}
+		node = node.Content[0]
+	}
+	switch node.Kind {
+	case yaml.MappingNode:
+		keys := make([]string, 0, len(node.Content)/2)
+		var seen map[string]bool
+		if cap(keys) > manyKeys {
+			seen = make(map[string]bool, cap(keys))
+		}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k := node.Content[i]
+			if k.Kind != yaml.ScalarNode || k.ShortTag() != "!!str" {
+				return nil, false
+			}
+			if seen != nil {
+				if seen[k.Value] {
+					return nil, false
+				}
+				seen[k.Value] = true
+			} else if slices.Contains(keys, k.Value) {
+				return nil, false
+			}
+			keys = append(keys, k.Value)
+		}
+		return keys, true
+	case yaml.SequenceNode:
+		keys := make([]string, len(node.Content))
+		for i := range keys {
+			keys[i] = strconv.Itoa(i)
+		}
+		return keys, true
+	case yaml.ScalarNode:
+		if node.ShortTag() == "!!null" {
+			return nil, true
+		}
+	}
+	return nil, false
 }
 
 // Location reports where the resolved value lives. On a failed resolve the

@@ -697,8 +697,7 @@ func loadRead(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) 
 
 	// Before reading anything: a key this node cannot read is a mistake rather than
 	// an extension. See strict.go.
-	seen, err := checkKeys(n, query, w)
-	if err != nil {
+	if err := checkKeys(n, query, w); err != nil {
 		return nil, err
 	}
 
@@ -711,15 +710,15 @@ func loadRead(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) 
 		}
 		// A nested resource's child groups live inside its OWN document, so they
 		// walk the same query: no config leaf, no directory descent.
-		return obj, loadChildren(n, obj, query, seen, w, claimed...)
+		return obj, loadChildren(n, obj, query, w, claimed...)
 	}
 
-	err = setAttributes(n, obj, query.Get(LeafOf(n)), w)
+	err := setAttributes(n, obj, query.Get(LeafOf(n)), w)
 	if err != nil && (n.hasRequiredAttributes() || documentPresent(query.Get(LeafOf(n)))) {
 		return nil, err
 	}
 
-	return obj, loadChildren(n, obj, query, seen, w, claimed...)
+	return obj, loadChildren(n, obj, query, w, claimed...)
 }
 
 // mergeInto folds one object's values and children into another, leaving what is
@@ -787,9 +786,9 @@ func claimedUnder(n *Node, key string, vars Vars) map[string]bool {
 
 // loadChildren walks a node's child groups against the document at query. Shared by
 // group nodes (children are entries one level down) and nested resources (children
-// are keys of the resource's own document). seen is what checkKeys read of both.
-func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Query, seen walkedDocs, w walk, claimed ...map[string]bool) error {
-	list := seen.here.list(query)
+// are keys of the resource's own document).
+func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Query, w walk, claimed ...map[string]bool) error {
+	list, _ := query.List()
 	// A resource-container has two channels: directories are the resources it
 	// contains, keys in its leaf document are its own nested data.
 	hybrid := n.Group && n.Nested
@@ -805,7 +804,7 @@ func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Que
 	// Also keys nested inside the level's leaf document, so a group matches a map
 	// authored as nested YAML as well as a directory. Filesystem entries win.
 	leaf := LeafOf(n)
-	configList := seen.leaf.list(query.Get(leaf))
+	configList, _ := query.Get(leaf).List()
 	inFS := make(map[string]bool, len(list))
 	for _, l := range list {
 		inFS[l] = true
