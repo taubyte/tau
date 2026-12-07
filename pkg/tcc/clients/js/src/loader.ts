@@ -114,6 +114,16 @@ export interface Relation {
   kind: string;
   verb: string;
   class: "use" | "handoff" | "policy" | "reference";
+  /** The resource it is written in, and the authored field writing it. A resource's
+   *  referrers are `relations.filter(r => r.by.resource !== id && (r.to === id || r.from === id))`. */
+  by: Declarer;
+}
+
+/** Where a relation is written: a delivered verb runs toward its declarer, so this is
+ *  `to` for those and `from` for the rest. */
+export interface Declarer {
+  resource: string;
+  field: string[];
 }
 
 /** Where a resource is reached. */

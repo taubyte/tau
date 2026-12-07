@@ -75,6 +75,13 @@ type Relation struct {
 	Kind  string       `json:"kind"`
 	Verb  string       `json:"verb"`
 	Class schema.Class `json:"class"`
+	By    Declarer     `json:"by"`
+}
+
+// Declarer is the resource a relation is written in and the authored field writing it.
+type Declarer struct {
+	Resource string   `json:"resource"`
+	Field    []string `json:"field"`
 }
 
 // Name is what a resource is reached at.
@@ -130,7 +137,7 @@ func instances(in []schema.Instance) []Instance {
 func relations(in []schema.Relation) []Relation {
 	out := make([]Relation, 0, len(in))
 	for _, r := range in {
-		out = append(out, Relation{From: r.From, To: r.To, Kind: r.Kind, Verb: r.Verb, Class: r.Class})
+		out = append(out, Relation{From: r.From, To: r.To, Kind: r.Kind, Verb: r.Verb, Class: r.Class, By: Declarer{Resource: r.By.Resource, Field: r.By.Field}})
 	}
 	return out
 }

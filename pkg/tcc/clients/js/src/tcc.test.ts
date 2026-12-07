@@ -91,6 +91,10 @@ test("compile answers what runs: resources, relations, and findings naming what 
   const result = await compile(fixtureFs(), "/", { branch: "main" });
   assert.ok(result.resources.some((r) => r.kind === "function" && r.name === FN_NAME));
   assert.ok(result.relations.length > 0);
+  for (const r of result.relations) {
+    assert.ok([r.from, r.to].includes(r.by.resource), JSON.stringify(r));
+    assert.ok(r.by.field.length > 0, JSON.stringify(r));
+  }
   assert.deepEqual(result.findings.filter((f) => f.title.includes("which does not exist")), []);
 });
 

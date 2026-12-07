@@ -21,6 +21,16 @@ type Relation struct {
 	Kind  string // the target's kind
 	Verb  string // what to call it
 	Class Class
+	// By is where it is written, whichever way it runs.
+	By Declarer
+}
+
+// Declarer is the resource a relation is written in and the field writing it, as
+// authored: `["database", "orders"]` for an access entry, `["package"]` for a reference,
+// `["routes", "1", "handler"]` for one in a list's second element.
+type Declarer struct {
+	Resource string
+	Field    []string
 }
 
 // Class is what kind of relationship it is, which is as far as this goes toward
@@ -108,7 +118,7 @@ func uses(from compiled, e interp.Edge) []declared {
 	entry, _ := valueAt(from.fields, append(strings.Split(e.In, "/"), e.Entry)...).(map[string]any)
 	var out []declared
 	for _, op := range ops(entry) {
-		r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: op, Class: Use}}
+		r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: op, Class: Use, By: declarer(e)}}
 		if inbound(e.Kind, op) {
 			r.From, r.To, r.turned = e.To, e.From, true
 		}
@@ -150,11 +160,28 @@ func reference(e interp.Edge) declared {
 		}
 		verb = e.In + " " + label
 	}
-	r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: verb, Class: class}}
+	r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: verb, Class: class, By: declarer(e)}}
 	if e.Inbound {
 		r.From, r.To, r.turned = e.To, e.From, true
 	}
 	return r
+}
+
+// declarer is where an edge is written: the entry's group or list, the entry, and the
+// field in it, without the segment a reference block keeps its target's name under.
+func declarer(e interp.Edge) Declarer {
+	var field []string
+	if e.In != "" {
+		field = append(strings.Split(e.In, "/"), e.Entry)
+	}
+	if e.Field != "" {
+		segs := strings.Split(e.Field, "/")
+		if _, name := engine.IdentityOf(kindRootNode()); len(field)+len(segs) > 1 && segs[len(segs)-1] == name {
+			segs = segs[:len(segs)-1]
+		}
+		field = append(field, segs...)
+	}
+	return Declarer{Resource: e.From, Field: field}
 }
 
 // fieldVerb is the field without the segment holding the target's name: a reference is

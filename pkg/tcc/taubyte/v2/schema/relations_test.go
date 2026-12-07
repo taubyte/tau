@@ -2,6 +2,7 @@ package schema_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -117,4 +118,35 @@ func TestANamedEntryReferenceDrawsAnEdge(t *testing.T) {
 	// rather than by a position, which a map does not have. It sits in a block, and is
 	// addressed through it.
 	assert.DeepEqual(t, found, []string{"shop-site -build/inputs pay-> paylib"})
+}
+
+// A relation says where it is written, whichever way it runs: the console points at
+// the field, and a move asks which fields name what moves.
+func TestARelationNamesTheFieldThatWroteIt(t *testing.T) {
+	obj := compiledExample(t)
+	byID := map[string]schema.Instance{}
+	for _, r := range schema.Resources(obj) {
+		byID[r.ID] = r
+	}
+	got := map[string][]string{}
+	for _, rel := range schema.Relations(obj) {
+		assert.Assert(t, rel.By.Resource == rel.From || rel.By.Resource == rel.To, "%+v", rel)
+		assert.Assert(t, len(rel.By.Field) > 0, "%+v names no field", rel)
+		by := byID[rel.By.Resource]
+		got[by.Kind+"/"+by.Name+" "+rel.Verb] = rel.By.Field
+	}
+	assert.DeepEqual(t, got["function/notify invoke"], []string{"function", "relay"})
+	assert.DeepEqual(t, got["package/shop-site build/inputs pay"], []string{"build", "inputs", "pay"})
+	sub := false
+	for k, field := range got {
+		if strings.HasSuffix(k, " subscribe") {
+			assert.Assert(t, strings.HasPrefix(k, "function/"), "a delivered verb is written by its consumer: %s", k)
+			assert.Equal(t, field[0], "stream")
+			sub = true
+		}
+		if strings.HasSuffix(k, " package") {
+			assert.DeepEqual(t, field, []string{"package"})
+		}
+	}
+	assert.Assert(t, sub)
 }
