@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"gotest.tools/v3/assert"
 )
 
@@ -95,7 +96,12 @@ func TestRecordRoundTrips(t *testing.T) {
 }
 
 func TestRecordOfFindsEntriesByScopeAndName(t *testing.T) {
-	_, root := inheritSchema()
+	_, authored := inheritSchema()
+	jobs := authored.Children[0]
+	// A space is a scope, so a job in it is found under its name.
+	root := engine.Root([]*engine.Attribute{engine.String("id")}, jobs,
+		engine.DefineGroup("space", engine.DefineIterGroup([]*engine.Attribute{engine.String("id"), engine.String("name")}, jobs).With(engine.Leaf("meta"))),
+	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 	obj := covObj(t, map[string]any{ProjectKey: map[string]any{
 		"id": "root",
 		"job": map[string]any{

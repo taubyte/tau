@@ -119,7 +119,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	in.lowered = interp.LoweredOf(obj)
 	root := projectOf(obj)
 
-	all := collect(root, "")
+	all := collect(root)
 	byKind := map[string][]compiled{}
 	for _, res := range all {
 		byKind[res.kind] = append(byKind[res.kind], res)
@@ -188,53 +188,11 @@ func scopeGroups() map[string]bool {
 	return out
 }
 
-// collect walks the compiled object into a flat list, carrying each resource's scope.
-// Scopes nest, so this recurses on them rather than assuming depth.
-func collect(scope map[string]any, path string) []compiled {
-	scopes := scopeGroups()
-	groups := compiledGroups()
+// collect is every resource of a compiled project, carrying its scope.
+func collect(project map[string]any) []compiled {
 	var out []compiled
-	for group, val := range scope {
-		if !groups[group] {
-			continue
-		}
-		instances, ok := val.(map[string]any)
-		if !ok {
-			continue
-		}
-		for id, v := range instances {
-			res, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			// One key, two things: inside a kind that is also a container, a group key holds
-			// produced resources and access entries.
-			if !interp.HeldResource(kindRootNode(), group, id) {
-				continue
-			}
-			name, _ := res["name"].(string)
-			if name == "" {
-				continue
-			}
-			if scopes[group] {
-				if isResourceKind(group) {
-					out = append(out, compiled{kind: group, name: name, scope: path, id: id, fields: res})
-				}
-				child := path
-				child = strings.TrimPrefix(path+"/"+name, "/")
-				out = append(out, collect(res, child)...)
-				continue
-			}
-			out = append(out, compiled{kind: group, name: name, scope: path, id: id, fields: res})
-		}
-	}
-	return out
-}
-
-func compiledGroups() map[string]bool {
-	out := map[string]bool{}
-	for key := range engine.Kinds(KindRoot()) {
-		out[key] = true
+	for _, in := range Resources(project) {
+		out = append(out, compiled{kind: in.Kind, name: in.Name, scope: in.Scope, id: in.ID, fields: in.Fields})
 	}
 	return out
 }
@@ -1253,38 +1211,16 @@ func (s scopeAllowance) declares() bool { return s.topology != "" || len(s.regio
 
 // scopeAllowances records the `regions` each scope declares, keyed by the scope path
 // collect() files resources under. A namespace is a container, not a kind, so it
-// never appears in `all`; and the walk covers every group ContainerKeys names, since
-// a chain also passes through levels like `workflow/checkout`.
+// never appears in `all`; and every scope counts, since a chain also passes through
+// levels like `workflow/checkout`.
 func scopeAllowances(root map[string]any) map[string]scopeAllowance {
-	scopes := scopeGroups()
 	out := map[string]scopeAllowance{"": {topology: stringIn(root, regionsTopology), regions: listAt(root, regionsIn), mesh: boolIn(root, regionsMesh)}}
-	var walk func(scope map[string]any, path string)
-	walk = func(scope map[string]any, path string) {
-		for group, val := range scope {
-			if !scopes[group] {
-				continue
-			}
-			instances, ok := val.(map[string]any)
-			if !ok {
-				continue
-			}
-			for id, v := range instances {
-				res, ok := v.(map[string]any)
-				if !ok || !interp.HeldResource(kindRootNode(), group, id) {
-					continue
-				}
-				name, _ := res["name"].(string)
-				if name == "" {
-					continue
-				}
-				child := strings.TrimPrefix(path+"/"+name, "/")
-				out[child] = scopeAllowance{parent: path, kind: group, name: name, id: id,
-					topology: stringIn(res, regionsTopology), regions: listAt(res, regionsIn), mesh: boolIn(res, regionsMesh)}
-				walk(res, child)
-			}
+	for _, s := range interp.Instances(kindRootNode(), root) {
+		if s.Container {
+			out[strings.TrimPrefix(s.Scope+"/"+s.Name, "/")] = scopeAllowance{parent: s.Scope, kind: s.Kind, name: s.Name, id: s.ID,
+				topology: stringIn(s.Fields, regionsTopology), regions: listAt(s.Fields, regionsIn), mesh: boolIn(s.Fields, regionsMesh)}
 		}
 	}
-	walk(root, "")
 	return out
 }
 
@@ -1999,6 +1935,20 @@ func checkMeshes(root map[string]any) []Finding {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Scope+out[i].Name < out[j].Scope+out[j].Name })
 	return out
+}
+
+// finder looks a reference up the way the compiler does: own is where it was written,
+// path what it says.
+func finder(all []compiled) func(kind, path, own string) (compiled, bool) {
+	byName := map[string]compiled{}
+	for _, res := range all {
+		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
+	}
+	return func(kind, path, own string) (compiled, bool) {
+		scope, name := RefPath(own, path)
+		r, ok := byName[kind+"\x00"+scope+"\x00"+name]
+		return r, ok
+	}
 }
 
 // checkReplications: a replication copies something its namespace runs in more than

@@ -45,7 +45,7 @@ type Reachable struct {
 // ReachableNames is every name a resource of the project answers at, ordered by
 // fqdn and then by id.
 func ReachableNames(obj map[string]any) []Reachable {
-	all := collect(projectOf(obj), "")
+	all := collect(projectOf(obj))
 	at := locatedOf(all)
 	var out []Reachable
 	for _, res := range all {

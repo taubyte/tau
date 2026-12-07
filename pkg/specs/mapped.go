@@ -61,6 +61,12 @@ func MapSource(s mapping.Source) (*pb.Compiled, error) {
 				}
 				out.Mounted[key] = x
 			}
+		case "resolved":
+			x, err := mapResolved(c, k)
+			if err != nil {
+				return nil, err
+			}
+			out.Resolved = x
 		default:
 			return nil, mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -237,6 +243,106 @@ func mapFill(s mapping.Source, at string) (*pb.Fill, error) {
 				return nil, err
 			}
 			out.Scope = x
+		default:
+			return nil, mapping.Undeclared(mapping.Under(at, k))
+		}
+	}
+	if err := mapping.Leaf(s, at); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func mapResolved(s mapping.Source, at string) (*pb.Resolved, error) {
+	out := &pb.Resolved{}
+	for k, v := range s.Values() {
+		switch k {
+		case "edges":
+			items, err := mapping.Entries(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			for i, e := range items {
+				x, err := mapEdge(e, mapping.Under(mapping.Under(at, k), strconv.Itoa(i)))
+				if err != nil {
+					return nil, err
+				}
+				out.Edges = append(out.Edges, x)
+			}
+		default:
+			return nil, mapping.Undeclared(mapping.Under(at, k))
+		}
+	}
+	if err := mapping.Leaf(s, at); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func mapEdge(s mapping.Source, at string) (*pb.Edge, error) {
+	out := &pb.Edge{}
+	for k, v := range s.Values() {
+		switch k {
+		case "from":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.From = x
+		case "to":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.To = x
+		case "kind":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Kind = x
+		case "in":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.In = x
+		case "entry":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Entry = x
+		case "ordered":
+			x, err := mapping.Bool(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Ordered = x
+		case "field":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Field = x
+		case "inbound":
+			x, err := mapping.Bool(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Inbound = x
+		case "serves":
+			x, err := mapping.Bool(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.Serves = x
+		case "by_name":
+			x, err := mapping.Bool(v, mapping.Under(at, k))
+			if err != nil {
+				return nil, err
+			}
+			out.ByName = x
 		default:
 			return nil, mapping.Undeclared(mapping.Under(at, k))
 		}

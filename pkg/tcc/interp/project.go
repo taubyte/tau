@@ -34,6 +34,9 @@ func Project(root *engine.Node, flat map[string]any, holds func(id string) bool)
 	if rec, ok := flat[LoweredKey].(map[string]any); ok {
 		out[LoweredKey] = p.lowered(rec)
 	}
+	if rec, ok := flat[ResolvedKey].(map[string]any); ok {
+		out[ResolvedKey] = p.resolved(rec)
+	}
 	if rec, ok := flat[MountedKey].(map[string]any); ok {
 		kept := map[string]any{}
 		for id, v := range rec {

@@ -139,7 +139,7 @@ func Place(obj map[string]any, opts ...AuditOption) []Finding {
 	in := auditOptions(opts)
 	in.lowered = interp.LoweredOf(obj)
 	root := projectOf(obj)
-	return place(root, collect(root, ""), in)
+	return place(root, collect(root), in)
 }
 
 // placementOf is THE effective-placement calculation: what one resource's namespace

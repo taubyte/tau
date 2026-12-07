@@ -101,7 +101,7 @@ func ViewsAudited(obj map[string]any, audited []Finding, opts ...AuditOption) (m
 			all[id] = role
 		}
 		// A scope that is a resource and is held for what is inside it says so.
-		for _, res := range collect(projectOf(projected), "") {
+		for _, res := range collect(projectOf(projected)) {
 			if _, ok := all[res.id]; !ok {
 				all[res.id] = RoleScope
 			}
@@ -137,7 +137,7 @@ func PlanViews(obj map[string]any, opts ...AuditOption) Plan {
 	in := auditOptions(opts)
 	in.lowered = interp.LoweredOf(obj)
 	root := projectOf(obj)
-	all := collect(root, "")
+	all := collect(root)
 
 	plan := Plan{Roles: map[string]map[string]Role{}}
 	for _, r := range in.regions.Serves() {
@@ -169,7 +169,7 @@ func PlanViews(obj map[string]any, opts ...AuditOption) Plan {
 	}
 
 	needs := map[string][]string{}
-	for _, d := range declaredRelations(all) {
+	for _, d := range declaredRelations(interp.ResolvedOf(obj).Edges, all) {
 		by, of := d.By(), d.Of()
 		if by != of && !slices.Contains(needs[by], of) {
 			needs[by] = append(needs[by], of)

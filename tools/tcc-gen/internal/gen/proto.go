@@ -200,6 +200,8 @@ func (w *wireTypes) recordProto(t reflect.Type) string {
 	switch {
 	case t.Kind() == reflect.String:
 		return "string"
+	case t.Kind() == reflect.Bool:
+		return "bool"
 	case t.Kind() == reflect.Struct:
 		return w.ref(t.Name())
 	case isStrings(t):
@@ -496,6 +498,8 @@ func (w *wireTypes) renderRecord(b *bytes.Buffer, t reflect.Type) {
 		switch {
 		case f.Type.Kind() == reflect.String:
 			fmt.Fprintf(&values, "\t\tcase %q:\n\t\t\tx, err := mapping.Text(v, mapping.Under(at, k))\n%s\t\t\t%s = x\n", key, fail, set)
+		case f.Type.Kind() == reflect.Bool:
+			fmt.Fprintf(&values, "\t\tcase %q:\n\t\t\tx, err := mapping.Bool(v, mapping.Under(at, k))\n%s\t\t\t%s = x\n", key, fail, set)
 		case isStrings(f.Type):
 			fmt.Fprintf(&values, "\t\tcase %q:\n\t\t\tx, err := mapping.Strings(v, mapping.Under(at, k))\n%s\t\t\t%s = x\n", key, fail, set)
 		case f.Type.Kind() == reflect.Slice:

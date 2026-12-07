@@ -70,6 +70,7 @@ var Records = []Record{
 	{Key: IndexesKey, Type: reflect.TypeFor[map[string][]string]()},
 	{Key: LoweredKey, Type: reflect.TypeFor[Lowered]()},
 	{Key: MountedKey, Type: reflect.TypeFor[map[string]Fill]()},
+	{Key: ResolvedKey, Type: reflect.TypeFor[Resolved]()},
 }
 
 // Of is what one authored resource became: the ids it produced and the entries it added.
@@ -159,38 +160,10 @@ func recordOf(root *engine.Node, obj Object, docs []placement, adds []granted) L
 	}
 
 	// Keyed with the scope: a name is unique only inside one.
-	_, nameField := engine.IdentityOf(root)
 	byName := map[string]string{}
-	flat := obj.Flat()
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
-		flat = inner
+	for _, in := range Instances(root, obj.Flat()) {
+		byName[in.Scope+"\x00"+in.Kind+"\x00"+in.Name] = in.ID
 	}
-	var walk func(scope map[string]any, at string)
-	walk = func(scope map[string]any, at string) {
-		for group, v := range scope {
-			instances, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			for id, r := range instances {
-				res, ok := r.(map[string]any)
-				if !ok {
-					continue
-				}
-				name, _ := res[nameField].(string)
-				if name == "" {
-					continue
-				}
-				byName[at+"\x00"+group+"\x00"+name] = id
-				child := name
-				if at != "" {
-					child = at + "/" + name
-				}
-				walk(res, child)
-			}
-		}
-	}
-	walk(flat, "")
 
 	for _, g := range adds {
 		id, found := byName[g.scope+"\x00"+g.on.Kind+"\x00"+g.on.Name]

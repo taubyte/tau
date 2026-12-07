@@ -137,6 +137,13 @@ func TestCollectRefAttrs(t *testing.T) {
 		got = append(got, r.name()+":"+kind+":"+r.spec.Group)
 	}
 	assert.DeepEqual(t, got, []string{"one:one:db", "many:list:db", "conn/db:one:db"})
+
+	// A ByName reference is followed, though never rewritten.
+	got = nil
+	for _, r := range refAttrsOf(attrs) {
+		got = append(got, r.name())
+	}
+	assert.DeepEqual(t, got, []string{"one", "many", "byname", "conn/db"})
 }
 
 func TestRefOfTheWrongShape(t *testing.T) {
@@ -145,9 +152,14 @@ func TestRefOfTheWrongShape(t *testing.T) {
 	many := refAttr{segments: []string{"many"}, list: true, spec: engine.RefSpec{Group: "db"}}
 	missing := refAttr{segments: []string{"no", "where"}, spec: engine.RefSpec{Group: "db"}}
 	sel := covSel(t, o)
-	assert.ErrorContains(t, resolveRefAttr(nil, sel, one, "name"), "one is not a string")
-	assert.ErrorContains(t, resolveRefAttr(nil, sel, many, "name"), "many is not a []string")
-	assert.NilError(t, resolveRefAttr(nil, sel, missing, "name"), "an absent parent is nothing to resolve")
+	r := &resolveRefs{nameField: "name", log: &edgeLog{}}
+	assert.ErrorContains(t, r.resolveRefAttr(nil, sel, one, holder{}), "one is not a string")
+	assert.ErrorContains(t, r.resolveRefAttr(nil, sel, many, holder{}), "many is not a []string")
+	assert.NilError(t, r.resolveRefAttr(nil, sel, missing, holder{}), "an absent parent is nothing to resolve")
+
+	byName := refAttr{segments: []string{"one"}, spec: engine.RefSpec{Group: "db", ByName: true}}
+	assert.NilError(t, r.resolveRefAttr(nil, sel, byName, holder{}), "a ByName reference of the wrong shape is followed to nothing")
+	assert.Equal(t, len(r.log.edges), 0)
 }
 
 func covSel(t *testing.T, o object.Object[object.Refrence]) object.Selector[object.Refrence] {

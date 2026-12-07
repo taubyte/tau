@@ -47,7 +47,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 	// Only the CompileDriver — no resolveRefs / chroot / indexDriver.
 	assert.Equal(t, len(compilePipe(bare, Env{"branch": "main"})), 1)
 
-	// A Ref annotation alone adds exactly ResolveRefs.
+	// A Ref annotation alone adds exactly the reference pass.
 	refRoot := mkRoot(mkResGroup("widgets", []*engine.Attribute{
 		{Name: "id"},
 		engine.String("target", engine.Ref("widgets")),
@@ -63,7 +63,8 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 	assert.Assert(t, !usesRefs(indexRoot))
 	assert.Equal(t, len(compilePipe(indexRoot, Env{"branch": "main"})), 3)
 
-	// Both: {compileDriver, resolveRefs, chroot, indexDriver} = 4 transforms.
+	// Both: {compileDriver, resolveRefs, chroot, indexDriver, recordResolved} = 5
+	// transforms: what the references resolved to is written beside the project.
 	full := mkRoot(
 		mkResGroup("widgets", []*engine.Attribute{
 			{Name: "id"},
@@ -72,7 +73,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 	)
 	assert.Assert(t, usesRefs(full))
 	assert.Assert(t, UsesIndexing(full))
-	assert.Equal(t, len(compilePipe(full, Env{"branch": "main"})), 4)
+	assert.Equal(t, len(compilePipe(full, Env{"branch": "main"})), 5)
 }
 
 func TestContainerKey_DerivesNestedContainer(t *testing.T) {

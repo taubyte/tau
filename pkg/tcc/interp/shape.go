@@ -19,10 +19,13 @@ func eachIter(root *engine.Node, fn func(*engine.Node) bool) bool {
 	return hit
 }
 
-// usesRefs reports whether any attribute in the schema carries a Ref(...)
-// annotation — the signal that the ResolveRefs pass has work to do.
+// usesRefs reports whether any attribute or entry key in the schema carries a
+// Ref(...) annotation — the signal that the reference pass has work to do.
 func usesRefs(root *engine.Node) bool {
 	return eachIter(root, func(iter *engine.Node) bool {
+		if _, ok := keyRefOf(iter); ok {
+			return true
+		}
 		for _, a := range iter.Attributes {
 			if _, ok := engine.RefOf(a); ok {
 				return true

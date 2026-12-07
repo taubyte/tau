@@ -10,6 +10,7 @@ message Compiled {
   map<string, .tau.project.v1.Strings> indexes = 15191601;
   .tau.project.v1.Lowered lowered = 486009304;
   map<string, .tau.project.v1.Fill> mounted = 266254342;
+  .tau.project.v1.Resolved resolved = 263532201;
 }
 
 // Strings is a list of strings where a field cannot be one.
@@ -49,6 +50,25 @@ message Fill {
   string kind = 420740514;
   string name = 221892979;
   string scope = 506137441;
+}
+
+// Resolved is interp's record of that name.
+message Resolved {
+  repeated .tau.project.v1.Edge edges = 362187823;
+}
+
+// Edge is interp's record of that name.
+message Edge {
+  string from = 365794306;
+  string to = 38097887;
+  string kind = 420740514;
+  string in = 20481625;
+  string entry = 180613874;
+  bool ordered = 118081822;
+  string field = 125989387;
+  bool inbound = 522466641;
+  bool serves = 28068640;
+  bool by_name = 458112215;
 }
 
 // Root is the compiled object's root: its own fields and every resource under it.

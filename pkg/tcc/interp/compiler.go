@@ -300,17 +300,24 @@ func compilePipe(root *engine.Node, env Env) []transform.Transformer[object.Refr
 		newCompileDriver(root, env),
 	}
 
-	if usesRefs(root) {
-		pipe = append(pipe, ResolveRefs(root))
+	refs := usesRefs(root)
+	log := &edgeLog{}
+	if refs {
+		pipe = append(pipe, resolveRefsInto(root, log))
 	}
 
 	// The chroot wraps the project under `object` so a sibling (the index subtree,
 	// the lowering record) does not read as a resource group.
-	if UsesIndexing(root) || UsesLowering(root) {
+	enveloped := UsesIndexing(root) || UsesLowering(root)
+	if enveloped {
 		pipe = append(pipe, chrootEnvelope())
 	}
 	if UsesIndexing(root) {
 		pipe = append(pipe, NewIndexDriver(root, env["branch"]))
+	}
+	// What the references resolved to sits beside the project, so it needs the envelope.
+	if refs && enveloped {
+		pipe = append(pipe, &recordResolved{log: log})
 	}
 
 	return pipe

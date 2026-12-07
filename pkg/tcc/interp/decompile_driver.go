@@ -31,7 +31,7 @@ func decompileOrder(root *engine.Node) []string {
 	return out
 }
 
-// NewDecompileDriver is the inverse of CompileDriver and ResolveRefs, driven by
+// NewDecompileDriver is the inverse of CompileDriver and the reference pass, driven by
 // the same DSL tree: it rewrites the flat compiled keys back to their authored
 // shape. The chroot unwrap and engine.Dump stay separate.
 func NewDecompileDriver(root *engine.Node) transform.Transformer[object.Refrence] {
@@ -80,7 +80,7 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 	return transform.Pipe(ct, o, pipe...)
 }
 
-// decompileRefs is the inverse of ResolveRefs: compiled ids back to authored
+// decompileRefs is the inverse of the reference pass: compiled ids back to authored
 // names, from an id->name map rebuilt off each target group in every scope (the
 // store is empty on decompile). Ids are unique, and the scope written beside a
 // reference is never resolved, so the name is all there is to give back.
