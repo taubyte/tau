@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
+	"github.com/taubyte/tau/pkg/secrets/tdh"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -144,7 +145,49 @@ func (c *cloud) awaitRing(n int) *keyringv1.Ring {
 		}
 		return true
 	}, 90*time.Second, 50*time.Millisecond, "ring %s never reached every keyring node", ring.GetId())
+	c.awaitOneGroup(ring)
 	return ring
+}
+
+// awaitOneGroup waits until the keyring nodes keep one state: a key stored through
+// one node reads back through every other. Groups formed apart deal the same ring,
+// its round named by epoch and peers, so only a write tells one keyring from two.
+func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
+	c.t.Helper()
+	ctx := c.t.Context()
+	ref := &keyringv1.KeyRef{Owner: "harness", Name: []string{"one-group"}}
+	public := tdh.Group.NewElement()
+	require.NoError(c.t, public.UnmarshalBinary(ring.GetPublic()))
+	w, err := tdh.Wrap(public, bytes.Repeat([]byte{1}, 32), keyAAD(ref, ring.GetId()))
+	require.NoError(c.t, err)
+	var through keyringv1connect.KeyringServiceClient
+	require.Eventually(c.t, func() bool {
+		known := c.nodes.Known()
+		if len(known) == 0 {
+			return false
+		}
+		api, err := c.nodes.At(known[0])
+		if err != nil {
+			return false
+		}
+		stored, err := api.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+		if err != nil {
+			return false
+		}
+		through = api
+		for _, id := range known[1:] {
+			other, err := c.nodes.At(id)
+			if err != nil {
+				return false
+			}
+			if _, err := other.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: stored.Msg.GetNewest().GetVersion()})); err != nil {
+				return false
+			}
+		}
+		return true
+	}, 90*time.Second, 50*time.Millisecond, "the keyring nodes never came to keep one state")
+	_, err = through.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref}))
+	require.NoError(c.t, err)
 }
 
 func (c *cloud) secrets(store Store, opts ...Option) *Secrets {
