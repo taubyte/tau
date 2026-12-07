@@ -179,11 +179,15 @@ type NextValidation struct {
   "value": "example.com",
   "validator": "dns",
   "context": {
-    "project": "proj-456",
-    "app": "app-name"
+    "id": "proj-456",
+    "scope": [{"kind": "namespace", "id": "ns-id"}]
   }
 }
 ```
+
+The context carries the project's identity under the identity field the schema
+declares (`Identity(...)`), and, for a resource below the root, the scope chain it
+lives in, outermost first, under `scope` (`interp.ValidationScope`).
 
 **Processing Validations:**
 The compiler emits `NextValidation` items during compilation. It's up to the caller to implement and process these validations externally:

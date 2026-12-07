@@ -121,7 +121,8 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 			return []IndexEntry{Link("all", ic.Kind+"/"+ic.ID)}, nil
 		},
 	}
-	flat, vals, err := covCompile(t, v, covProject, WithBranch("main"))
+	files := covWith(covProject, map[string]string{"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [/shop/local]\nhost: c.com\n"})
+	flat, vals, err := covCompile(t, v, files, WithBranch("main"))
 	assert.NilError(t, err)
 
 	idx := flat[IndexesKey].(map[string]any)
@@ -139,9 +140,11 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 	assert.Equal(t, all[len(all)-1], "db/d2")
 	assert.Equal(t, strings.Join(all, " "), "fn/f1 fn/f2 fn/f3 db/d1 db/d2")
 
+	// The project under the identity field the schema names, and the whole scope chain.
 	assert.DeepEqual(t, vals, []NextValidation{
-		engine.NewNextValidation("dns", "a.com", "hostCheck", map[string]any{"project": "root"}),
-		engine.NewNextValidation("dns", "b.com", "hostCheck", map[string]any{"project": "root", "app": "s1"}),
+		engine.NewNextValidation("dns", "a.com", "hostCheck", map[string]any{"id": "root"}),
+		engine.NewNextValidation("dns", "b.com", "hostCheck", map[string]any{"id": "root", ValidationScope: ScopeChain{{Kind: "space", ID: "s1"}}}),
+		engine.NewNextValidation("dns", "c.com", "hostCheck", map[string]any{"id": "root", ValidationScope: ScopeChain{{Kind: "space", ID: "s1"}, {Kind: "space", ID: "s2"}}}),
 	})
 
 	_, ok := flat[ProjectKey].(map[string]any)
@@ -285,9 +288,9 @@ func TestEmitAttrValidationsPerValue(t *testing.T) {
 	assert.NilError(t, err)
 	var got []string
 	for _, nv := range vals {
-		got = append(got, fmt.Sprint(nv.Key, "=", nv.Value, "@", nv.Context["app"]))
+		got = append(got, fmt.Sprint(nv.Key, "=", nv.Value, "@", nv.Context[ValidationScope]))
 	}
-	assert.DeepEqual(t, got, []string{"alias=p.com@<nil>", "alias=q.com@<nil>", "dns=b.com@s1"})
+	assert.DeepEqual(t, got, []string{"alias=p.com@<nil>", "alias=q.com@<nil>", "dns=b.com@[{space s1}]"})
 }
 
 func TestValidationsComeInOneOrder(t *testing.T) {

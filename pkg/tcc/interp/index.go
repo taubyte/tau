@@ -23,8 +23,11 @@ import (
 // The kind is here because a vocabulary may declare more than one kind of scope — one an
 // author writes, one a lowering synthesizes — and a chain of ids alone cannot tell them
 // apart. An index key that announces every level with the same word says a produced scope
-// is a namespace, which is the one thing it is not.
-type ScopeLevel struct{ Kind, ID string }
+// is one an author wrote, which is the one thing it is not.
+type ScopeLevel struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
 
 // ScopeChain is where a resource lives: the scopes from the project root down to
 // it, outermost first, empty at the root. A vocabulary with one kind of scope
@@ -281,7 +284,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 			}
 		}
 
-		if err := emitAttrValidations(ct, instObj, gi.iter.Attributes, projectId, scope.IDs()); err != nil {
+		if err := emitAttrValidations(ct, instObj, gi.iter.Attributes, gi.idField, projectId, scope); err != nil {
 			return nil, err
 		}
 	}
@@ -290,7 +293,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 }
 
 // appendLink appends val to the []string bucket at key, creating it when absent
-// and de-duplicating — the exact accumulate-and-set the pass4 files repeated.
+// and de-duplicating.
 func appendLink(index object.Object[object.Refrence], key, val string) {
 	links, ok := index.Get(key).([]string)
 	if !ok {
@@ -390,20 +393,24 @@ func attrValues(instObj object.Object[object.Refrence], a *engine.Attribute) []s
 	return nil
 }
 
+// ValidationScope is the context key a deferred validation carries its resource's scope
+// chain under; the project's own identity is under the identity field the schema names.
+const ValidationScope = "scope"
+
 // emitAttrValidations fires the deferred (index-time) validations declared on an
-// iterator's attributes — the domain fqdn's EmitValidation("domain","dns"),
-// carrying the {project[, app]} scope context pass4/domain.go attached. Distinct
-// from the CompileDriver's root EmitValidation, which uses an empty context.
-func emitAttrValidations(ct transform.Context[object.Refrence], instObj object.Object[object.Refrence], attrs []*engine.Attribute, projectId, appId string) error {
+// iterator's attributes, each carrying where its resource lives: the project's identity
+// and, below the root, the scope chain. Distinct from the CompileDriver's root
+// EmitValidation, which uses an empty context.
+func emitAttrValidations(ct transform.Context[object.Refrence], instObj object.Object[object.Refrence], attrs []*engine.Attribute, idField, projectId string, scope ScopeChain) error {
 	for _, a := range attrs {
 		ve, ok := a.Meta["emitValidation"].(engine.ValidationEmit)
 		if !ok {
 			continue
 		}
 		for _, val := range attrValues(instObj, a) {
-			context := map[string]any{"project": projectId}
-			if appId != "" {
-				context["app"] = appId
+			context := map[string]any{idField: projectId}
+			if len(scope) > 0 {
+				context[ValidationScope] = scope
 			}
 			store := ct.Store().Validators()
 			vals := append(store.Get(), engine.NewNextValidation(ve.Key, val, ve.Validator, context))
