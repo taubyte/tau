@@ -106,45 +106,38 @@ func TestWithWALEmptyPathRejected(t *testing.T) {
 }
 
 // ---------------------------------------------------------------
-//  wal.go — opToWire / wireToOp error paths
+//  wal.go — op kinds on the wire
 // ---------------------------------------------------------------
 
-func TestOpToWireUnknownHandler(t *testing.T) {
-	// Synthesise an op with a handler we never registered.
-	o := op{
-		opType: opTypeGet,
-		handler: func(this op, q *Query, w bool, p []string, v *yamlNode) ([]string, *yamlNode, error) {
-			return p, v, nil
-		},
-	}
-	if _, err := opToWire(o); err == nil {
-		t.Error("expected error for unknown handler")
+func TestAnUnknownOpKindIsRefused(t *testing.T) {
+	if _, _, err := (op{kind: 0xFE}).apply(nil, false, nil, nil); err == nil {
+		t.Error("expected error for an unknown op kind")
 	}
 }
 
-func TestOpToWireAllValid(t *testing.T) {
-	type testCase struct {
-		name string
-		o    op
-		want byte
+func TestEveryOpKindRoundTripsThroughAFrame(t *testing.T) {
+	ops := []op{
+		{kind: kindGet, name: "a"},
+		{kind: kindGetOrCreate, name: "b"},
+		{kind: kindCreateDocument, name: "c"},
+		{kind: kindSet, value: "v"},
+		{kind: kindDelete},
 	}
-	cases := []testCase{
-		{"Get → wireOpGet", op{opType: opTypeGet, handler: opGetOrCreate}, wireOpGet},
-		{"GetOrCreate → wireOpGetOrCreate", op{opType: opTypeGetOrCreate, handler: opGetOrCreate}, wireOpGetOrCreate},
-		{"CreateDocument → wireOpCreateDocument", op{opType: opTypeCreateDocument, handler: opCreateDocument}, wireOpCreateDocument},
-		{"Set → wireOpSet", op{opType: opTypeSet, handler: opSetInYaml}, wireOpSet},
-		{"Delete → wireOpDelete", op{opType: opTypeSet, handler: opDelete}, wireOpDelete},
+	body, err := encodeOpsFrame(ops)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, err := opToWire(c.o)
-			if err != nil {
-				t.Fatalf("opToWire: %v", err)
-			}
-			if got != c.want {
-				t.Errorf("got %d, want %d", got, c.want)
-			}
-		})
+	got, err := decodeOpsFrame(body)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(got) != len(ops) {
+		t.Fatalf("got %d ops, want %d", len(got), len(ops))
+	}
+	for i := range ops {
+		if got[i].kind != ops[i].kind || got[i].name != ops[i].name || got[i].value != ops[i].value {
+			t.Errorf("op[%d] = %+v, want %+v", i, got[i], ops[i])
+		}
 	}
 }
 
@@ -154,24 +147,10 @@ func TestWireToOpUnknownCode(t *testing.T) {
 	}
 }
 
-func TestWireToOpAllValid(t *testing.T) {
-	cases := []byte{wireOpGet, wireOpGetOrCreate, wireOpCreateDocument, wireOpSet, wireOpDelete}
-	for _, c := range cases {
-		o, err := wireToOp(c, "n", nil)
-		if err != nil {
-			t.Errorf("wireToOp(%d): %v", c, err)
-		}
-		if o.handler == nil {
-			t.Errorf("wireToOp(%d): nil handler", c)
-		}
-	}
-}
-
-// Round-trip every wire code through encode → decode → re-encode so
-// both directions of opToWire/wireToOp are exercised including the
-// post-replay opTypeGet branch.
+// Round-trip every wire code through decode → encode → decode, so a code read
+// back off disk is written as the same code.
 func TestWireCodeRoundTrip(t *testing.T) {
-	for _, code := range []byte{wireOpGet, wireOpGetOrCreate, wireOpCreateDocument, wireOpSet, wireOpDelete} {
+	for _, code := range []byte{byte(kindGet), byte(kindGetOrCreate), byte(kindCreateDocument), byte(kindSet), byte(kindDelete)} {
 		// Build op from wire.
 		o, err := wireToOp(code, "x", "v")
 		if err != nil {
@@ -190,11 +169,7 @@ func TestWireCodeRoundTrip(t *testing.T) {
 		if len(rebuilt) != 1 {
 			t.Fatalf("wire %d: opCount = %d, want 1", code, len(rebuilt))
 		}
-		got, err := opToWire(rebuilt[0])
-		if err != nil {
-			t.Fatalf("opToWire after replay for code %d: %v", code, err)
-		}
-		if got != code {
+		if got := byte(rebuilt[0].kind); got != code {
 			t.Errorf("wire %d → op → wire = %d", code, got)
 		}
 	}
@@ -207,7 +182,7 @@ func TestWireCodeRoundTrip(t *testing.T) {
 func TestEncodeOpsFrameNameTooLong(t *testing.T) {
 	// 65536 bytes — exceeds uint16.
 	huge := strings.Repeat("a", 1<<16)
-	ops := []op{{opType: opTypeGet, name: huge, handler: opGetOrCreate}}
+	ops := []op{{kind: kindGet, name: huge}}
 	if _, err := encodeOpsFrame(ops); err == nil {
 		t.Error("expected error for name longer than uint16")
 	}
@@ -256,7 +231,7 @@ func TestDecodeOpsFrameUnknownWireCode(t *testing.T) {
 
 func TestLoadCommitFramesMissingWAL(t *testing.T) {
 	memfs := afero.NewMemMapFs()
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, err := s.loadCommitFrames()
 	if err != nil {
 		t.Errorf("missing WAL should not error: %v", err)
@@ -280,7 +255,8 @@ func TestLoadCommitFramesBadCRC(t *testing.T) {
 	// Build a valid frame, then flip a byte in the body so the crc
 	// check fails. loadCommitFrames should silently truncate
 	// recovery at that point.
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	heard := &warnings{}
+	s := &Seer{fs: memfs, walPath: "/.wal", logger: heard}
 	q := s.Query().Get("x").Set("y")
 	body, _ := encodeOpsFrame(q.opChain())
 	var buf bytes.Buffer
@@ -298,7 +274,15 @@ func TestLoadCommitFramesBadCRC(t *testing.T) {
 	if len(frames) != 0 {
 		t.Errorf("bad-CRC frame should produce no replayable frames; got %d", len(frames))
 	}
+	if len(*heard) != 1 || !strings.Contains((*heard)[0], "crc") {
+		t.Errorf("the logger should hear the dropped frame once, heard %q", *heard)
+	}
 }
+
+// warnings is a Logger that keeps what it hears.
+type warnings []string
+
+func (w *warnings) Warn(msg string, _ ...any) { *w = append(*w, msg) }
 
 func TestLoadCommitFramesPartialBodyLength(t *testing.T) {
 	// File has magic + bodyLen claiming a huge body, but actual
@@ -310,7 +294,7 @@ func TestLoadCommitFramesPartialBodyLength(t *testing.T) {
 	buf.WriteByte(0xAA)                                 // a single byte
 	afero.WriteFile(memfs, "/.wal", buf.Bytes(), 0o600)
 
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("partial body should yield no frames; got %d", len(frames))
@@ -320,7 +304,7 @@ func TestLoadCommitFramesPartialBodyLength(t *testing.T) {
 func TestLoadCommitFramesBadMagic(t *testing.T) {
 	memfs := afero.NewMemMapFs()
 	afero.WriteFile(memfs, "/.wal", []byte("XXXX...not a yaseer wal"), 0o600)
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("bad magic should yield no frames; got %d", len(frames))
@@ -332,7 +316,7 @@ func TestLoadCommitFramesBadMagic(t *testing.T) {
 func TestLoadCommitFramesShortFile(t *testing.T) {
 	memfs := afero.NewMemMapFs()
 	afero.WriteFile(memfs, "/.wal", []byte("AB"), 0o600)
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("3-byte WAL should yield no frames; got %d", len(frames))
@@ -345,7 +329,7 @@ func TestLoadCommitFramesShortFile(t *testing.T) {
 func TestLoadCommitFramesMagicNoBodyLen(t *testing.T) {
 	memfs := afero.NewMemMapFs()
 	afero.WriteFile(memfs, "/.wal", []byte(frameMagic+"ab"), 0o600)
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("magic-only WAL should yield no frames; got %d", len(frames))
@@ -374,10 +358,14 @@ func TestLoadCommitFramesDecodeError(t *testing.T) {
 
 	memfs := afero.NewMemMapFs()
 	afero.WriteFile(memfs, "/.wal", frame.Bytes(), 0o600)
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	heard := &warnings{}
+	s := &Seer{fs: memfs, walPath: "/.wal", logger: heard}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("frame with bad wire code should yield no frames; got %d", len(frames))
+	}
+	if len(*heard) != 1 || !strings.Contains((*heard)[0], "decode") {
+		t.Errorf("the logger should hear the undecodable frame once, heard %q", *heard)
 	}
 }
 
@@ -386,7 +374,7 @@ func TestLoadCommitFramesDecodeError(t *testing.T) {
 func TestLoadCommitFramesPartialMagic(t *testing.T) {
 	memfs := afero.NewMemMapFs()
 	afero.WriteFile(memfs, "/.wal", []byte{'Y'}, 0o600)
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
 		t.Errorf("1-byte WAL should yield no frames; got %d", len(frames))
@@ -506,11 +494,7 @@ func TestReplayWALCommitFailureSkips(t *testing.T) {
 	memfs := afero.NewMemMapFs()
 	// Stage a WAL with one frame that should be rejectable at
 	// commit time (no name on a Get).
-	bad := []op{{
-		opType:  opTypeGetOrCreate,
-		name:    "", // empty name — rejected at handler
-		handler: opGetOrCreate,
-	}}
+	bad := []op{{kind: kindGetOrCreate}} // no name, refused when applied
 	body, _ := encodeOpsFrame(bad)
 	var frame bytes.Buffer
 	frame.WriteString(frameMagic)
@@ -532,7 +516,7 @@ func TestReplayWALCommitFailureSkips(t *testing.T) {
 
 func TestClearWALIdempotent(t *testing.T) {
 	memfs := afero.NewMemMapFs()
-	s := &Seer{fs: memfs, walPath: ".wal"}
+	s := &Seer{fs: memfs, walPath: "/.wal"}
 	// Clear when nothing exists — should be a clean no-op.
 	if err := s.clearWAL(); err != nil {
 		t.Errorf("clearWAL on absent file: %v", err)
@@ -571,7 +555,7 @@ func TestAppendCommitWALReadOnlyFS(t *testing.T) {
 	// Wrap MemMapFs in a read-only layer so Open(O_CREATE|O_WRONLY)
 	// fails — exercises the "open" error path.
 	roFS := afero.NewReadOnlyFs(afero.NewMemMapFs())
-	s := &Seer{fs: roFS, walPath: ".wal"}
+	s := &Seer{fs: roFS, walPath: "/.wal"}
 	q := s.Query().Get("x").Set("y")
 	if err := s.appendCommitWAL(q.opChain()); err == nil {
 		t.Error("expected error appending to read-only FS")
@@ -812,7 +796,7 @@ func TestDecodeOpsFrameYAMLUnmarshalError(t *testing.T) {
 	// parse: a half-open quoted string.
 	var b bytes.Buffer
 	binary.Write(&b, binary.BigEndian, uint16(1)) // opCount
-	b.WriteByte(wireOpSet)                        // wire
+	b.WriteByte(byte(kindSet))                    // wire
 	binary.Write(&b, binary.BigEndian, uint16(0)) // nameLen
 	binary.Write(&b, binary.BigEndian, uint32(7)) // valLen
 	b.WriteString(`"unterm`)                      // unterminated quoted yaml
@@ -914,7 +898,7 @@ func TestClearWALRemoveError(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	afero.WriteFile(mem, "/.wal", []byte("x"), 0o600)
 	ff := &faultRemoveFs{Fs: mem}
-	s := &Seer{fs: ff, walPath: ".wal"}
+	s := &Seer{fs: ff, walPath: "/.wal"}
 	if err := s.clearWAL(); err == nil {
 		t.Error("expected clearWAL to surface remove error")
 	}
@@ -932,8 +916,20 @@ func TestLoadCommitFramesOpenError(t *testing.T) {
 	ff := &faultOpenFs{Fs: afero.NewMemMapFs(), failOnOpen: ".wal"}
 	// Pre-write so the file "exists" even though our Open fails.
 	afero.WriteFile(ff.Fs, "/.wal", []byte("x"), 0o600)
-	s := &Seer{fs: ff, walPath: ".wal"}
+	s := &Seer{fs: ff, walPath: "/.wal"}
 	if _, err := s.loadCommitFrames(); err == nil {
 		t.Error("expected loadCommitFrames to surface Open error")
+	}
+}
+
+func TestWithLoggerIsWhoHearsRecovery(t *testing.T) {
+	heard := &warnings{}
+	s, err := New(VirtualFS(afero.NewMemMapFs(), "/"), WithLogger(heard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.warn("dropped")
+	if len(*heard) != 1 || (*heard)[0] != "dropped" {
+		t.Errorf("heard %q", *heard)
 	}
 }

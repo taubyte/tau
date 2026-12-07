@@ -4,15 +4,15 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/expr-lang/expr/file"
-	"github.com/expr-lang/expr/parser"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 )
 
 // An expression field holds an expression and nothing else, so no `${...}`
-// wrapper is needed. expr over CEL: a hand-written parser keeps the browser wasm
-// small, and faults carry a line and column. Only syntax is checked; checking
-// names needs the runtime's declared environment, via expr.Env.
+// wrapper is needed. Only syntax is checked, by expr's parser, and a fault carries a
+// line and column; checking names needs the runtime's declared environment, via
+// expr.Env. The browser build leaves the check out (expression_js.go): expr's builtins
+// reach reflect's MethodByName, which keeps every exported method in the binary, so the
+// syntax is checked where the project compiles natively.
 
 // ExpressionError is a syntax fault inside an expression. Offset is from the
 // value's first character, so it adds to the engine.LocatedError position of the
@@ -49,22 +49,9 @@ func IsExpression() engine.Option {
 			if s == "" {
 				return nil
 			}
-			if _, err := parser.Parse(s); err != nil {
-				return expressionFault(err)
-			}
-			return nil
+			return checkExpression(s)
 		})(a)
 		// Named so a generator can say what the field takes without knowing the language.
 		engine.Annotate("format", "expression")(a)
 	}
-}
-
-// expressionFault turns the parser's positioned error into one positioned in the value.
-// The parser counts columns from 0 at the start of what it was given, which IS the value.
-func expressionFault(err error) error {
-	var located *file.Error
-	if !errors.As(err, &located) {
-		return fmt.Errorf("invalid expression: %w", err)
-	}
-	return &ExpressionError{Offset: max(located.Column, 0), Detail: located.Message}
 }

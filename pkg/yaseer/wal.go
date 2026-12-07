@@ -52,9 +52,7 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
-	"reflect"
 
 	"gopkg.in/yaml.v3"
 )
@@ -63,53 +61,15 @@ const (
 	frameMagic = "YOP1"
 )
 
-// Wire codes for op handlers. The on-disk opType + handler pair
-// doesn't survive a function-pointer round trip, so the WAL stores
-// these compact codes instead and rehydrates the right handler at
-// load time.
-const (
-	wireOpGet            byte = 0
-	wireOpGetOrCreate    byte = 1
-	wireOpCreateDocument byte = 2
-	wireOpSet            byte = 3
-	wireOpDelete         byte = 4
-)
-
-// opToWire identifies which wire code best represents an op. Falls
-// back by handler pointer because Delete and Set both use
-// opTypeSet — only the handler distinguishes them.
-func opToWire(o op) (byte, error) {
-	pc := reflect.ValueOf(o.handler).Pointer()
-	switch pc {
-	case reflect.ValueOf(opGetOrCreate).Pointer():
-		if o.opType == opTypeGet {
-			return wireOpGet, nil
-		}
-		return wireOpGetOrCreate, nil
-	case reflect.ValueOf(opCreateDocument).Pointer():
-		return wireOpCreateDocument, nil
-	case reflect.ValueOf(opSetInYaml).Pointer():
-		return wireOpSet, nil
-	case reflect.ValueOf(opDelete).Pointer():
-		return wireOpDelete, nil
-	}
-	return 0, fmt.Errorf("unknown op handler at %x", pc)
-}
-
-// wireToOp rebuilds an op from its wire code + serialised name/value
-// during replay.
+// wireToOp rebuilds an op from its wire code + serialised name/value during replay.
 func wireToOp(w byte, name string, value any) (op, error) {
-	switch w {
-	case wireOpGet:
-		return op{opType: opTypeGet, name: name, handler: opGetOrCreate}, nil
-	case wireOpGetOrCreate:
-		return op{opType: opTypeGetOrCreate, name: name, handler: opGetOrCreate}, nil
-	case wireOpCreateDocument:
-		return op{opType: opTypeCreateDocument, name: name, handler: opCreateDocument}, nil
-	case wireOpSet:
-		return op{opType: opTypeSet, value: value, handler: opSetInYaml}, nil
-	case wireOpDelete:
-		return op{opType: opTypeSet, handler: opDelete}, nil
+	switch k := opKind(w); k {
+	case kindGet, kindGetOrCreate, kindCreateDocument:
+		return op{kind: k, name: name}, nil
+	case kindSet:
+		return op{kind: k, value: value}, nil
+	case kindDelete:
+		return op{kind: k}, nil
 	}
 	return op{}, fmt.Errorf("unknown op wire code %d", w)
 }
@@ -160,16 +120,11 @@ func (s *Seer) appendCommitWAL(ops []op) error {
 func encodeOpsFrame(ops []op) ([]byte, error) {
 	// All writes target bytes.Buffer, whose Write contract is "never
 	// returns a non-nil error" (see pkg docs). The only places this
-	// function can fail are opToWire (unknown handler), explicit
-	// length checks, and yaml.Marshal — handled below.
+	// function can fail are explicit length checks and yaml.Marshal.
 	var buf bytes.Buffer
 	binary.Write(&buf, binary.BigEndian, uint16(len(ops)))
 	for _, o := range ops {
-		wire, err := opToWire(o)
-		if err != nil {
-			return nil, err
-		}
-		buf.WriteByte(wire)
+		buf.WriteByte(byte(o.kind))
 		if len(o.name) > 0xFFFF {
 			return nil, fmt.Errorf("op name too long (%d bytes)", len(o.name))
 		}
@@ -233,13 +188,13 @@ func (s *Seer) loadCommitFrames() ([][]op, error) {
 		want := binary.BigEndian.Uint32(data[totalLen-4 : totalLen])
 		got := crc32.ChecksumIEEE(data[4 : totalLen-4])
 		if want != got {
-			slog.Warn("yaseer: WAL frame failed crc; truncating recovery here",
+			s.warn("yaseer: WAL frame failed crc; truncating recovery here",
 				"path", s.walPath, "offset", len(out))
 			break
 		}
 		ops, err := decodeOpsFrame(data[8 : totalLen-4])
 		if err != nil {
-			slog.Warn("yaseer: WAL frame failed decode; truncating recovery here",
+			s.warn("yaseer: WAL frame failed decode; truncating recovery here",
 				"path", s.walPath, "error", err)
 			break
 		}
@@ -322,7 +277,7 @@ func (s *Seer) replayWAL() error {
 	for i, ops := range frames {
 		q := queryFromOps(s, ops)
 		if err := q.Commit(); err != nil {
-			slog.Warn("yaseer: WAL replay frame failed", "index", i, "error", err)
+			s.warn("yaseer: WAL replay frame failed", "index", i, "error", err)
 			continue
 		}
 	}
@@ -406,4 +361,10 @@ func (s *Seer) clearWAL() error {
 		return fmt.Errorf("wal: clear %s: %w", s.walPath, err)
 	}
 	return nil
+}
+
+func (s *Seer) warn(msg string, args ...any) {
+	if s.logger != nil {
+		s.logger.Warn(msg, args...)
+	}
 }

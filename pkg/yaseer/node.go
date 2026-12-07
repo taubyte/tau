@@ -25,15 +25,15 @@ func queryFromOps(s *Seer, ops []op) *Query {
 }
 
 func (n *Query) Set(value interface{}) *Query {
-	return n.child(op{opType: opTypeSet, value: value, handler: opSetInYaml})
+	return n.child(op{kind: kindSet, value: value})
 }
 
 func (n *Query) Delete() *Query {
-	return n.child(op{opType: opTypeSet, handler: opDelete})
+	return n.child(op{kind: kindDelete})
 }
 
 func (n *Query) Get(name string) *Query {
-	return n.child(op{opType: opTypeGetOrCreate, name: name, handler: opGetOrCreate})
+	return n.child(op{kind: kindGetOrCreate, name: name})
 }
 
 // Document reinterprets the last Get as a document boundary: it replaces that op
@@ -47,7 +47,7 @@ func (n *Query) Document() *Query {
 	return &Query{
 		seer:   n.seer,
 		parent: n.parent,
-		op:     op{opType: opTypeCreateDocument, name: n.op.name, handler: opCreateDocument},
+		op:     op{kind: kindCreateDocument, name: n.op.name},
 		errors: n.errors,
 	}
 }
@@ -66,8 +66,8 @@ func (n *Query) logicalPath() []string {
 		return nil
 	}
 	p := n.parent.logicalPath()
-	switch n.op.opType {
-	case opTypeGetOrCreate, opTypeCreateDocument:
+	switch n.op.kind {
+	case kindGetOrCreate, kindCreateDocument:
 		return append(p, n.op.name)
 	default: // Set/Delete contribute no path segment
 		return p
@@ -99,7 +99,7 @@ func (n *Query) resolve(write bool) (path []string, node *yamlNode, err error) {
 	// Handlers append to the path slice; clone the parent's so sibling branches
 	// resolving off the same (memoized) parent path don't corrupt each other.
 	ppath = append([]string(nil), ppath...)
-	path, node, err = n.op.handler(n.op, n, write, ppath, pnode)
+	path, node, err = n.op.apply(n, write, ppath, pnode)
 	if err != nil {
 		return nil, nil, err
 	}

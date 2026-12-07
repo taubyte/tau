@@ -1,6 +1,7 @@
 package seer
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/spf13/afero"
@@ -8,6 +9,11 @@ import (
 )
 
 type Document any
+
+// Logger is what a Seer reports recovery trouble to. *slog.Logger is one.
+type Logger interface {
+	Warn(msg string, args ...any)
+}
 
 type Seer struct {
 	fs        afero.Fs
@@ -30,24 +36,29 @@ type Seer struct {
 	// replayed into another Seer (see WAL / ReplayWal): merging a forked, in-memory
 	// edit session into its parent without copying files. nil = off.
 	memwal *memWAL
+	// logger hears what recovery dropped; nil drops it unheard.
+	logger Logger
 	// parsed, when set, is where documents are parsed and shared from, and the seer
 	// only reads (ReadOnly).
 	parsed *Parsed
 }
 
+// opKind is what an op does. Its value is also the op's code in a WAL frame, so the
+// numbers never change.
+type opKind byte
+
 const (
-	opTypeGet = iota
-	opTypeCreateDocument
-	opTypeCreateFolder
-	opTypeSet
-	opTypeGetOrCreate
+	kindGet            opKind = 0
+	kindGetOrCreate    opKind = 1
+	kindCreateDocument opKind = 2
+	kindSet            opKind = 3
+	kindDelete         opKind = 4
 )
 
 type op struct {
-	opType  int
-	name    string
-	value   any
-	handler opHandler
+	kind  opKind
+	name  string
+	value any
 }
 
 type yamlNode struct {
@@ -57,9 +68,22 @@ type yamlNode struct {
 	filePath string     // path to the YAML file this node came from
 }
 
-// write is threaded explicitly (not read off the Query) because a Query is now
-// immutable and shared across branches — the terminal Value/Commit decides it.
-type opHandler func(this op, node *Query, write bool, path []string /*returned by previous op*/, value *yamlNode /* value passed by parent*/) ( /*path*/ []string /*value*/, *yamlNode, error)
+// apply runs the op against what its parent resolved to. write is threaded explicitly
+// (not read off the Query) because a Query is immutable and shared across branches —
+// the terminal Value/Commit decides it.
+func (o op) apply(q *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
+	switch o.kind {
+	case kindGet, kindGetOrCreate:
+		return opGetOrCreate(o, q, write, path, value)
+	case kindCreateDocument:
+		return opCreateDocument(o, q, write, path, value)
+	case kindSet:
+		return opSetInYaml(o, q, write, path, value)
+	case kindDelete:
+		return opDelete(o, q, write, path, value)
+	}
+	return nil, nil, fmt.Errorf("unknown op kind %d", o.kind)
+}
 
 // Query is an immutable node in a resolution chain: it holds the op that derives
 // it from its parent, never mutating either. Get/Set/Delete/Document return a new

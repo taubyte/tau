@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 )
@@ -19,35 +18,65 @@ import (
 // choice — and a numeric field given a non-numeric string is a genuine error,
 // which is exactly what it stays.
 //
-// Numbers are matched by KIND, not by a list of Go types. The conversion side
-// and the check side have to agree about what counts as a number, and two
-// hand-written lists drift: they already disagreed about int32, so a value a
-// numeric field accepted was rejected by a string one.
+// The conversion side and the check side have to agree about what counts as a
+// number, and two hand-written lists drift: they once disagreed about int32, so a
+// value a numeric field accepted was rejected by a string one. So isInteger asks
+// numberString, and numberString is the one list.
 
 // numberString renders any numeric value as its decimal text, reporting false
-// for anything that is not a number.
+// for anything that is not a number. The value arrives decoded, as any, so this one
+// switch finds its type; the text is the generic helpers'.
 func numberString(v any) (string, bool) {
-	r := reflect.ValueOf(v)
-	switch r.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return strconv.FormatInt(r.Int(), 10), true
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return strconv.FormatUint(r.Uint(), 10), true
-	case reflect.Float32, reflect.Float64:
-		return strconv.FormatFloat(r.Float(), 'f', -1, 64), true
+	switch n := v.(type) {
+	case int:
+		return signedText(n), true
+	case int8:
+		return signedText(n), true
+	case int16:
+		return signedText(n), true
+	case int32:
+		return signedText(n), true
+	case int64:
+		return signedText(n), true
+	case uint:
+		return unsignedText(n), true
+	case uint8:
+		return unsignedText(n), true
+	case uint16:
+		return unsignedText(n), true
+	case uint32:
+		return unsignedText(n), true
+	case uint64:
+		return unsignedText(n), true
+	case float32:
+		return floatText(n), true
+	case float64:
+		return floatText(n), true
 	}
 	return "", false
+}
+
+func signedText[N ~int | ~int8 | ~int16 | ~int32 | ~int64](n N) string {
+	return strconv.FormatInt(int64(n), 10)
+}
+
+func unsignedText[N ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](n N) string {
+	return strconv.FormatUint(uint64(n), 10)
+}
+
+func floatText[N ~float32 | ~float64](n N) string {
+	return strconv.FormatFloat(float64(n), 'f', -1, 64)
 }
 
 // isInteger reports a whole-number value. A float is NOT one: `5.0` was written
 // as a float and a field declared integer should say so.
 func isInteger(v any) bool {
-	switch reflect.ValueOf(v).Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return true
+	switch v.(type) {
+	case float32, float64:
+		return false
 	}
-	return false
+	_, ok := numberString(v)
+	return ok
 }
 
 // coerceScalar converts an authored scalar to the declared type, reporting

@@ -57,6 +57,14 @@ func WithWAL(path string) Option {
 	}
 }
 
+// WithLogger names who hears about WAL frames recovery had to drop.
+func WithLogger(l Logger) Option {
+	return func(s *Seer) error {
+		s.logger = l
+		return nil
+	}
+}
+
 // WithInMemWAL records every commit's ops in memory as a replayable op-log — no
 // file, no byte encoding. The log is exposed via WAL() and replayed into another
 // Seer with ReplayWal, e.g. to merge a forked, in-memory edit session into its

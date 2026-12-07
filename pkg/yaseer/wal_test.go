@@ -139,8 +139,8 @@ func TestWAL_RoundTripFrame(t *testing.T) {
 		t.Fatalf("opCount mismatch: got %d, want %d", len(rebuilt), len(q.opChain()))
 	}
 	for i := range q.opChain() {
-		if rebuilt[i].opType != q.opChain()[i].opType {
-			t.Errorf("op[%d] opType = %d, want %d", i, rebuilt[i].opType, q.opChain()[i].opType)
+		if rebuilt[i].kind != q.opChain()[i].kind {
+			t.Errorf("op[%d] kind = %d, want %d", i, rebuilt[i].kind, q.opChain()[i].kind)
 		}
 		if rebuilt[i].name != q.opChain()[i].name {
 			t.Errorf("op[%d] name = %q, want %q", i, rebuilt[i].name, q.opChain()[i].name)

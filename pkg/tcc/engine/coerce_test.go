@@ -87,3 +87,24 @@ func TestCheckTypeAgreesWithCoercion(t *testing.T) {
 	// ...but a float is not a whole number, however it was written.
 	assert.ErrorContains(t, ValidateField(root, "g", []string{"i"}, 5.5), "expects integer")
 }
+
+func TestEveryGoNumberIsANumber(t *testing.T) {
+	type testCase struct {
+		v       any
+		text    string
+		integer bool
+	}
+	for _, c := range []testCase{
+		{int(-1), "-1", true}, {int8(-8), "-8", true}, {int16(16), "16", true}, {int32(32), "32", true}, {int64(64), "64", true},
+		{uint(1), "1", true}, {uint8(8), "8", true}, {uint16(16), "16", true}, {uint32(32), "32", true}, {uint64(64), "64", true},
+		{float32(1.5), "1.5", false}, {float64(2.25), "2.25", false},
+	} {
+		text, ok := numberString(c.v)
+		assert.Assert(t, ok, "%T", c.v)
+		assert.Equal(t, text, c.text, "%T", c.v)
+		assert.Equal(t, isInteger(c.v), c.integer, "%T", c.v)
+	}
+	_, ok := numberString("7")
+	assert.Assert(t, !ok, "a string is not a number")
+	assert.Assert(t, !isInteger(true))
+}
