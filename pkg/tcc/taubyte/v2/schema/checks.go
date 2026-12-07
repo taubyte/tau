@@ -1768,10 +1768,15 @@ type door struct {
 	valid                       *regexp.Regexp
 }
 
+var (
+	recipientRegex = regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*$`)
+	userRegex      = regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)
+)
+
 func doorsOf() map[string]door {
 	return map[string]door{
-		"smtp": {"routes", "to", "a recipient", "*", regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*$`)},
-		"ssh":  {"routes", "user", "a user", "*", regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)},
+		"smtp": {"routes", "to", "a recipient", "*", recipientRegex},
+		"ssh":  {"routes", "user", "a user", "*", userRegex},
 	}
 }
 
