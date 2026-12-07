@@ -32,6 +32,12 @@ func (n *Query) Delete() *Query {
 	return n.child(op{kind: kindDelete})
 }
 
+// result keeps what this query's op resolved to, and is where it is read from.
+func (n *Query) result(v yamlNode) *yamlNode {
+	n.node = v
+	return &n.node
+}
+
 // manyGets is how many gets a query lists before it indexes them.
 const manyGets = 8
 
@@ -126,9 +132,10 @@ func (n *Query) resolve(write bool) (path []string, node *yamlNode, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// Handlers append to the path slice; clone the parent's so sibling branches
-	// resolving off the same (memoized) parent path don't corrupt each other.
-	ppath = append([]string(nil), ppath...)
+	// Handlers append to the path slice; capping the parent's at its length makes that
+	// append copy, so sibling branches resolving off the same (memoized) parent path
+	// never write into each other's.
+	ppath = ppath[:len(ppath):len(ppath)]
 	path, node, err = n.op.apply(n, write, ppath, pnode)
 	if err != nil {
 		return nil, nil, err

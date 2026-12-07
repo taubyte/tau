@@ -55,7 +55,7 @@ func _opDeleteInYaml(this op, query *Query, write bool, path []string, value *ya
 	// while the file on disk kept it forever.
 	query.filePath = value.filePath
 
-	return path, &yamlNode{parent: value.parent, prev: nil, this: nil, filePath: value.filePath}, nil
+	return path, query.result(yamlNode{parent: value.parent, prev: nil, this: nil, filePath: value.filePath}), nil
 }
 
 func _opDeleteInFileSystem(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {
@@ -118,7 +118,7 @@ func opSetInYaml(this op, query *Query, write bool, path []string, value *yamlNo
 	query.filePath = value.filePath
 	query.line = line
 	query.column = column
-	return path, &yamlNode{parent: parentNode, prev: value.prev, this: curNode, filePath: value.filePath}, err
+	return path, query.result(yamlNode{parent: parentNode, prev: value.prev, this: curNode, filePath: value.filePath}), err
 }
 
 func opGetOrCreate(this op, query *Query, write bool, path []string, value *yamlNode) ([]string, *yamlNode, error) {
@@ -160,7 +160,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 				query.filePath = filePath
 				query.line = line
 				query.column = column
-				return path, &yamlNode{parent: parentNode, prev: curNode.Content[i], this: curNode.Content[i+1], filePath: filePath}, nil
+				return path, query.result(yamlNode{parent: parentNode, prev: curNode.Content[i], this: curNode.Content[i+1], filePath: filePath}), nil
 			}
 		}
 
@@ -173,7 +173,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 			query.filePath = filePath
 			query.line = line
 			query.column = column
-			return path, &yamlNode{parent: parentNode, prev: curNode.Content[0], this: curNode.Content[1], filePath: filePath}, nil
+			return path, query.result(yamlNode{parent: parentNode, prev: curNode.Content[0], this: curNode.Content[1], filePath: filePath}), nil
 		}
 		// else, we return error
 		return path, nil, missing(path)
@@ -195,7 +195,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 				query.filePath = filePath
 				query.line = line
 				query.column = column
-				return path, &yamlNode{parent: parentNode, prev: nil, this: curNode, filePath: filePath}, nil
+				return path, query.result(yamlNode{parent: parentNode, prev: nil, this: curNode, filePath: filePath}), nil
 			} else {
 				return path, nil, fmt.Errorf("index %d out of range (Length: %d)", _index, len(curNode.Content))
 			}
@@ -205,7 +205,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return path, &yamlNode{parent: parentNode, prev: nil, this: curNode.Content[_index], filePath: filePath}, nil
+		return path, query.result(yamlNode{parent: parentNode, prev: nil, this: curNode.Content[_index], filePath: filePath}), nil
 	}
 
 	if write {
@@ -215,7 +215,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return path, &yamlNode{parent: parentNode, prev: curNode, this: curNode.Content[1], filePath: filePath}, nil
+		return path, query.result(yamlNode{parent: parentNode, prev: curNode, this: curNode.Content[1], filePath: filePath}), nil
 	}
 	//else
 
@@ -233,7 +233,7 @@ func _opGetOrCreateInFileSystem(this op, query *Query, write bool, _path []strin
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, &yamlNode{parent: nil, this: doc, filePath: filePath}, nil
+		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 	}
 	st, err := query.seer.fs.Stat(path)
 	if err != nil {
@@ -261,7 +261,7 @@ func _opGetOrCreateInFileSystem(this op, query *Query, write bool, _path []strin
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, &yamlNode{parent: nil, this: doc, filePath: filePath}, nil
+		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 
 	}
 	if st.IsDir() {
@@ -283,7 +283,7 @@ func _opGetInFileSystem(this op, query *Query, write bool, _path []string, value
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, &yamlNode{parent: nil, this: doc, filePath: filePath}, nil
+		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 	}
 	st, err := query.seer.fs.Stat(path)
 	if err != nil {
@@ -307,7 +307,7 @@ func _opGetInFileSystem(this op, query *Query, write bool, _path []string, value
 		query.filePath = filePath
 		query.line = line
 		query.column = column
-		return _path, &yamlNode{parent: nil, this: doc, filePath: filePath}, nil
+		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: filePath}), nil
 
 	}
 	if st.IsDir() {
@@ -329,7 +329,7 @@ func opCreateDocument(this op, query *Query, write bool, _path []string, value *
 		query.filePath = path
 		query.line = line
 		query.column = column
-		return _path, &yamlNode{parent: nil, this: doc, filePath: path}, nil
+		return _path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
 	}
 
 	st, err := query.seer.fs.Stat(path)
@@ -356,5 +356,5 @@ func opCreateDocument(this op, query *Query, write bool, _path []string, value *
 	query.filePath = path
 	query.line = line
 	query.column = column
-	return _path, &yamlNode{parent: nil, this: doc, filePath: path}, nil
+	return _path, query.result(yamlNode{parent: nil, this: doc, filePath: path}), nil
 }

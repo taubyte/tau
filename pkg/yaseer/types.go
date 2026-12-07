@@ -102,6 +102,10 @@ type Query struct {
 	memoGen   uint64
 	memoValid bool
 
+	// node is what this query's op last resolved to; ops hand back a pointer to it
+	// rather than a node of their own. Guarded by seer.lock.
+	node yamlNode
+
 	// location of the value this node resolved to (set during resolve)
 	filePath string
 	line     int
