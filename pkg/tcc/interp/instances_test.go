@@ -7,7 +7,7 @@ import (
 )
 
 func TestInstancesAreEveryResourceAndScope(t *testing.T) {
-	for _, v := range []covVocab{{}, {fnIndex: noIndex}} {
+	for _, v := range []covVocab{{}, {fnIndex: noIndex{}}} {
 		flat, _, err := covCompile(t, v, covProject)
 		assert.NilError(t, err)
 

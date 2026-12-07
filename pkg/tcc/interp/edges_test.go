@@ -7,14 +7,12 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func noIndex(IndexCtx) ([]IndexEntry, error) { return nil, nil }
-
 // edgeVocab references db every way the engine can say it: by id, kept as written,
 // with the kind picked by a sibling, toward the declarer, from a keyed entry, from a
 // list element and from a group inside a block.
 func edgeVocab() covVocab {
 	return covVocab{
-		fnIndex: noIndex,
+		fnIndex: noIndex{},
 		fnAttrs: []*engine.Attribute{
 			engine.String("named", engine.Ref("db", engine.ByName(), engine.Serves())),
 			engine.String(engine.Key("pick", "kind"), engine.Path("pick", "kind")),
@@ -66,7 +64,7 @@ func TestTheCompileRecordsTheEdgesItResolved(t *testing.T) {
 }
 
 func TestACompileWithNothingToRecordWritesNoRecord(t *testing.T) {
-	v := covVocab{fnIndex: noIndex}
+	v := covVocab{fnIndex: noIndex{}}
 	flat, _, err := covCompile(t, v, map[string]string{"/project.yaml": "id: root\n", "/db/orders.yaml": "id: d1\n"})
 	assert.NilError(t, err)
 	_, has := flat[ResolvedKey]
