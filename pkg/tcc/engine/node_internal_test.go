@@ -144,9 +144,19 @@ func TestGetValue_UnsupportedType(t *testing.T) {
 	assert.NilError(t, err)
 
 	query := sr.Query().Get("type1").Get("it1").Get("name")
-	_, err = getValue(query, &Attribute{Type: Type(999)})
+	_, err = getValue(query, &Attribute{Name: "name", Type: Type(999)})
 
 	assert.ErrorIs(t, err, errors.ErrUnsupported)
+	assert.ErrorContains(t, err, "unsupported type for attribute 'name'")
+
+	fs.WriteFile("/test/type1/it1/block.yaml", []byte("a: 1\n"), 0644)
+	block := sr.Query().Get("type1").Get("it1").Get("block")
+	for typ, says := range map[Type]string{
+		TypeInt: "int", TypeBool: "bool", TypeFloat: "float", TypeString: "string", TypeStringSlice: "string slice",
+	} {
+		_, err = getValue(block, &Attribute{Name: "block", Type: typ})
+		assert.ErrorContains(t, err, "failed to get "+says+" value for attribute 'block'")
+	}
 }
 
 func TestSetAttributes_KeyAttribute(t *testing.T) {
@@ -332,4 +342,15 @@ func TestSetAttributes_NoPathUsesName(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Equal(t, obj.Get("name"), "it1")
+}
+
+func TestInferPathQuery_UnlistableParentNamesTheListing(t *testing.T) {
+	fs := fsys.NewMem()
+	fs.WriteFile("/test/doc.yaml", []byte("m: text\n"), 0644)
+
+	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
+	assert.NilError(t, err)
+
+	_, _, err = inferPathQuery([]StringMatch{"doc", "m", Either("a", "b")}, sr.Query())
+	assert.ErrorContains(t, err, "list path matches failed")
 }

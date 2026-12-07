@@ -47,6 +47,21 @@ func IsVariableName() Option {
 
 // IsUUID is a UUID in its one spelling, lower case with hyphens: an id is a key,
 // and two spellings of one would be two ids.
+// canonicalUUID reports that s, which parses as a uuid, is spelled as uuid.String
+// spells it: Parse reads 36 characters only with the hyphens in place, so all that
+// remains is the case of the hex digits.
+func canonicalUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i := range len(s) {
+		if c := s[i]; c >= 'A' && c <= 'F' {
+			return false
+		}
+	}
+	return true
+}
+
 func IsUUID() Option {
 	return func(a *Attribute) {
 		Validator(func(s string) error {
@@ -54,7 +69,7 @@ func IsUUID() Option {
 			if err != nil {
 				return fmt.Errorf("`%s` is not a uuid: %w", s, err)
 			}
-			if id.String() != s {
+			if !canonicalUUID(s) {
 				return fmt.Errorf("`%s` is a uuid spelled another way; write it %s", s, id)
 			}
 			return nil

@@ -117,54 +117,75 @@ func variantPath(path []StringMatch, value string) []StringMatch {
 
 func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, []string, error) {
 	resolved := make([]string, 0, len(path))
-	var cachedList []string
-	var cacheValid bool
-
 	for _, itm := range path {
 		switch pitm := itm.(type) {
 		case string:
 			query = query.Get(pitm)
 			resolved = append(resolved, pitm)
-			cacheValid = false
 		case StringMatcher:
-			var list []string
-			var err error
-			if cacheValid && cachedList != nil {
-				list = cachedList
-			} else {
-				list, err = query.List()
-				if err != nil {
-					return nil, nil, wrapErrorWithLocation(query, err, "list path matches failed")
-				}
-				cachedList = list
-				cacheValid = true
+			list, err := query.List()
+			if err != nil {
+				return nil, nil, &unresolved{query: query, listErr: err}
 			}
 
 			// Exactly one key may match: mapKeys returns keys in unspecified order, so
 			// taking the first would resolve a document with two branches open differently
 			// between runs.
-			var matched []string
+			match, matches := "", 0
 			for _, l := range list {
 				if pitm.Match(l) {
-					matched = append(matched, l)
+					if matches == 0 {
+						match = l
+					}
+					matches++
 				}
 			}
-			switch len(matched) {
+			switch matches {
 			case 0:
-				return nil, nil, errorWithLocation(query, "can't find match for path")
+				return nil, nil, &unresolved{query: query}
 			case 1:
 			default:
-				slices.Sort(matched)
-				return nil, nil, errorWithLocation(query,
-					"%s: %s each match, and only one may be set", ambiguousPath, strings.Join(matched, " and "))
+				return nil, nil, &unresolved{query: query, matched: matching(list, pitm)}
 			}
-			query = query.Get(matched[0])
-			resolved = append(resolved, matched[0])
-			cacheValid = false
+			query = query.Get(match)
+			resolved = append(resolved, match)
 		}
 	}
 
 	return query, resolved, nil
+}
+
+// unresolved is a path that did not resolve. Most readers only ask whether it did,
+// so the located message is built when it is read, never when the path is probed.
+type unresolved struct {
+	query   *yaseer.Query
+	listErr error    // the listing that failed, when that is what stopped it
+	matched []string // two or more, sorted: the path is ambiguous
+}
+
+func (u *unresolved) located() error {
+	switch {
+	case u.listErr != nil:
+		return wrapErrorWithLocation(u.query, u.listErr, "list path matches failed")
+	case len(u.matched) > 1:
+		return errorWithLocation(u.query, "%s: %s each match, and only one may be set", ambiguousPath, strings.Join(u.matched, " and "))
+	}
+	return errorWithLocation(u.query, "can't find match for path")
+}
+
+func (u *unresolved) Error() string { return u.located().Error() }
+
+// matching is every key m matches, sorted so the message is the same whatever order
+// the keys were listed in.
+func matching(keys []string, m StringMatcher) []string {
+	var out []string
+	for _, k := range keys {
+		if m.Match(k) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // documentPresent reports that a group's own document exists. An absent one is let
@@ -208,30 +229,21 @@ func getValue(aq *yaseer.Query, attr *Attribute) (val any, err error) {
 	switch attr.Type {
 	case TypeInt:
 		var v int
-		err = aq.Value(&v)
-		if err != nil {
+		if err = aq.Value(&v); err != nil {
 			if c, ok := coerced(aq, TypeInt); ok {
 				v, err = c.(int), nil
-			} else {
-				err = wrapErrorWithLocation(aq, err, fmt.Sprintf("failed to get int value for attribute '%s'", attr.Name))
 			}
 		}
 		val = v
 	case TypeBool:
 		var v bool
 		err = aq.Value(&v)
-		if err != nil {
-			err = wrapErrorWithLocation(aq, err, fmt.Sprintf("failed to get bool value for attribute '%s'", attr.Name))
-		}
 		val = v
 	case TypeFloat:
 		var v float64
-		err = aq.Value(&v)
-		if err != nil {
+		if err = aq.Value(&v); err != nil {
 			if c, ok := coerced(aq, TypeFloat); ok {
 				v, err = c.(float64), nil
-			} else {
-				err = wrapErrorWithLocation(aq, err, fmt.Sprintf("failed to get float value for attribute '%s'", attr.Name))
 			}
 		}
 		val = v
@@ -240,27 +252,46 @@ func getValue(aq *yaseer.Query, attr *Attribute) (val any, err error) {
 			return text, nil
 		}
 		var v string
-		err = aq.Value(&v)
-		if err != nil {
+		if err = aq.Value(&v); err != nil {
 			if c, ok := coerced(aq, TypeString); ok {
 				v, err = c.(string), nil
-			} else {
-				err = wrapErrorWithLocation(aq, err, fmt.Sprintf("failed to get string value for attribute '%s'", attr.Name))
 			}
 		}
 		val = v
 	case TypeStringSlice:
 		var v []string
 		err = aq.Value(&v)
-		if err != nil {
-			err = wrapErrorWithLocation(aq, err, fmt.Sprintf("failed to get string slice value for attribute '%s'", attr.Name))
-		}
 		val = v
 	default:
-		err = wrapErrorWithLocation(aq, errors.ErrUnsupported, fmt.Sprintf("unsupported type for attribute '%s'", attr.Name))
+		err = errors.ErrUnsupported
+	}
+	if err != nil {
+		err = &unread{query: aq, attr: attr, err: err}
 	}
 	return
 }
+
+// unread is a value its attribute's type cannot take. Its readers only ask whether
+// the read failed, so the located message is built when it is read.
+type unread struct {
+	query *yaseer.Query
+	attr  *Attribute
+	err   error
+}
+
+var typeNames = map[Type]string{
+	TypeInt: "int", TypeBool: "bool", TypeFloat: "float", TypeString: "string", TypeStringSlice: "string slice",
+}
+
+func (u *unread) Error() string {
+	context := fmt.Sprintf("unsupported type for attribute '%s'", u.attr.Name)
+	if name, ok := typeNames[u.attr.Type]; ok {
+		context = fmt.Sprintf("failed to get %s value for attribute '%s'", name, u.attr.Name)
+	}
+	return wrapErrorWithLocation(u.query, u.err, context).Error()
+}
+
+func (u *unread) Unwrap() error { return u.err }
 
 // requiredHere reports whether attr's RequiredWhen condition holds for the
 // resource being loaded: the discriminator it names currently has one of the
@@ -310,8 +341,12 @@ func conditionHolds(n *Node, c ConditionSpec, query *yaseer.Query) bool {
 			return slices.Contains(c.In, resolved[len(resolved)-1])
 		}
 
-		var v string
-		if sq, _, err := inferPathQuery(path, query); err != nil || sq.Value(&v) != nil {
+		sq, _, err := inferPathQuery(path, query)
+		if err != nil {
+			return false
+		}
+		v, ok := sq.Text()
+		if !ok && sq.Value(&v) != nil {
 			return false
 		}
 		return slices.Contains(c.In, v)
@@ -332,12 +367,10 @@ func parentExists(n *Node, path []StringMatch, query *yaseer.Query) bool {
 	if err != nil {
 		return false
 	}
-	var v any
-	if pq.Value(&v) != nil || v == nil {
+	switch pq.Kind() {
+	case yaseer.Missing, yaseer.Null:
 		return false
-	}
-	switch v.(type) {
-	case map[string]any, map[any]any:
+	case yaseer.Mapping:
 		return true
 	}
 	// A scalar where the switch's block belongs is legitimate only when the
@@ -485,8 +518,8 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		aq, resolved, err := inferPathQuery(path, query)
 		if err != nil {
 			// An ambiguous path is never a missing one: two branches open is a conflict.
-			if strings.Contains(err.Error(), ambiguousPath) {
-				return err
+			if u, ok := err.(*unresolved); ok && len(u.matched) > 1 {
+				return u.located()
 			}
 			aq, resolved = query, nil
 		}
