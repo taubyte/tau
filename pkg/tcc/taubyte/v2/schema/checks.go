@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -39,6 +40,14 @@ type Finding struct {
 	// Kind/Name/Scope into an id itself. "" when there genuinely is none to point at —
 	// an unresolved reference, or two candidates for one slot with no single winner.
 	ID string
+}
+
+// before orders findings by what they are about, then by what they say.
+func (f Finding) before(o Finding) bool {
+	return cmp.Or(
+		strings.Compare(f.Kind, o.Kind), strings.Compare(f.Scope, o.Scope), strings.Compare(f.Name, o.Name),
+		strings.Compare(f.Title, o.Title), strings.Compare(f.Detail, o.Detail), strings.Compare(f.ID, o.ID),
+	) < 0
 }
 
 func (f Finding) String() string {

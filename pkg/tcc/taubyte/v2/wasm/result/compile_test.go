@@ -169,3 +169,12 @@ func TestCompileRefusesBrokenConfig(t *testing.T) {
 	_, err := result.Compile(fs, "main", schema.UnissuedProject, result.NoRegions{})
 	assert.ErrorContains(t, err, "")
 }
+
+// A project refused for more than one reason is refused for the same one every time.
+func TestTheRefusalNamesOneReason(t *testing.T) {
+	first := compile(t, result.NoRegions{}).Views.Refused
+	assert.Assert(t, first != "")
+	for range 8 {
+		assert.Equal(t, compile(t, result.NoRegions{}).Views.Refused, first)
+	}
+}

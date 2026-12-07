@@ -87,10 +87,16 @@ func ViewsAudited(obj map[string]any, audited []Finding, opts ...AuditOption) (m
 			plan.Findings = append(plan.Findings, f)
 		}
 	}
-	for _, f := range plan.Findings {
-		if f.Severity == Broken {
-			return nil, plan.Findings, fmt.Errorf("%w: %s", ErrUnviewable, f)
+	// The audit lists findings in map order, so the one named is the first in an order
+	// of its own: the same project is refused for the same reason every time.
+	var broken *Finding
+	for i, f := range plan.Findings {
+		if f.Severity == Broken && (broken == nil || f.before(*broken)) {
+			broken = &plan.Findings[i]
 		}
+	}
+	if broken != nil {
+		return nil, plan.Findings, fmt.Errorf("%w: %s", ErrUnviewable, *broken)
 	}
 	out := make(map[string]View, len(plan.Destinations))
 	for _, region := range plan.Destinations {
