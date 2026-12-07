@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -15,9 +15,9 @@ import (
 // repository at the package's own location.
 func sourceOf(t *testing.T, doc string) (any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/package/probe.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/package/probe.yaml", []byte(
 		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\nwasm: {}\n"+doc), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -100,9 +100,9 @@ func TestAScalarWhereABlockBelongsIsStillAnError(t *testing.T) {
 			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nforward: db\n", "forward/kind has an empty key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
+			fs := fsys.NewMem()
 			assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-			assert.NilError(t, afero.WriteFile(fs, tc.path, []byte(tc.doc), 0o644))
+			assert.NilError(t, fs.WriteFile(tc.path, []byte(tc.doc), 0o644))
 			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())

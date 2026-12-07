@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -16,7 +16,7 @@ import (
 
 func session(t *testing.T) *schema.Session {
 	t.Helper()
-	s, err := schema.NewSession(afero.NewOsFs(), "../fixtures/basic")
+	s, err := schema.NewSession(fsys.Dir("../fixtures/basic"), "/")
 	assert.NilError(t, err)
 	return s
 }

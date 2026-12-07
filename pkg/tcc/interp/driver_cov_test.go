@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	"github.com/taubyte/tau/pkg/tcc/transform"
@@ -50,9 +50,9 @@ func driverSchema() (engine.Schema, *engine.Node) {
 func compileFiles(t *testing.T, files map[string]string) (map[string]any, []NextValidation, error) {
 	t.Helper()
 	project, root := driverSchema()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := New(project, root, WithVirtual(fs, "/"))
 	assert.NilError(t, err)

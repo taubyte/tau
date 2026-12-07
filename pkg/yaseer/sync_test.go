@@ -3,13 +3,13 @@ package seer
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 func TestSync(t *testing.T) {
 
 	//Create first seer
-	var AppFs = afero.NewMemMapFs()
+	var AppFs = fsys.NewMem()
 	seer, err := New(VirtualFS(AppFs, "/"))
 	if err != nil {
 		t.Error(err)

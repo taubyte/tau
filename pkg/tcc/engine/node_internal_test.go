@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
@@ -18,8 +18,8 @@ func TestKeysOfSpellsKeysAsListDoes(t *testing.T) {
 }
 
 func TestReadAtReadsWhatTheQueryWould(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/doc.yaml", []byte("a:\n  b: 1\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/doc.yaml", []byte("a:\n  b: 1\n"), 0o644))
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
 	doc := sr.Query().Get("doc")
@@ -36,9 +36,9 @@ func TestReadAtReadsWhatTheQueryWould(t *testing.T) {
 }
 
 func TestWhatAWalkReadListsAsListDoes(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/doc.yaml", []byte("map:\n  b: 1\n  a: 2\nseq: [x, y]\nscalar: 1\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/dir/one.yaml", []byte("x: 1\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/doc.yaml", []byte("map:\n  b: 1\n  a: 2\nseq: [x, y]\nscalar: 1\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/dir/one.yaml", []byte("x: 1\n"), 0o644))
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
 
@@ -78,7 +78,7 @@ func TestNode_HasRequiredAttributes(t *testing.T) {
 }
 
 func TestInferPathQuery_StringPath(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/path1/path2", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -97,7 +97,7 @@ func TestInferPathQuery_StringPath(t *testing.T) {
 }
 
 func TestInferPathQuery_StringMatcher(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/match2", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -111,7 +111,7 @@ func TestInferPathQuery_StringMatcher(t *testing.T) {
 }
 
 func TestInferPathQuery_AmbiguousMatchIsRejected(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/match1", 0755)
 	fs.MkdirAll("/test/match2", 0755)
 
@@ -125,7 +125,7 @@ func TestInferPathQuery_AmbiguousMatchIsRejected(t *testing.T) {
 }
 
 func TestInferPathQuery_StringMatcherNotFound(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/other", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -141,11 +141,11 @@ func TestInferPathQuery_StringMatcherNotFound(t *testing.T) {
 }
 
 func TestGetValue_AllTypes(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/type1/it1", 0755)
-	afero.WriteFile(fs, "/test/type1/it1/name.yaml", []byte("it1"), 0644)
-	afero.WriteFile(fs, "/test/type1/it1/question.yaml", []byte("really: true"), 0644)
-	afero.WriteFile(fs, "/test/type1/it1/count.yaml", []byte("1"), 0644)
+	fs.WriteFile("/test/type1/it1/name.yaml", []byte("it1"), 0644)
+	fs.WriteFile("/test/type1/it1/question.yaml", []byte("really: true"), 0644)
+	fs.WriteFile("/test/type1/it1/count.yaml", []byte("1"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -165,13 +165,13 @@ func TestGetValue_AllTypes(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, val, 1)
 
-	afero.WriteFile(fs, "/test/type1/it1/float.yaml", []byte("3.14"), 0644)
+	fs.WriteFile("/test/type1/it1/float.yaml", []byte("3.14"), 0644)
 	query = sr.Query().Get("type1").Get("it1").Get("float")
 	val, err = getValue(query, &Attribute{Type: TypeFloat})
 	assert.NilError(t, err)
 	assert.Equal(t, val, 3.14)
 
-	afero.WriteFile(fs, "/test/type1/it1/slice.yaml", []byte("- item1\n- item2"), 0644)
+	fs.WriteFile("/test/type1/it1/slice.yaml", []byte("- item1\n- item2"), 0644)
 	query = sr.Query().Get("type1").Get("it1").Get("slice")
 	val, err = getValue(query, &Attribute{Type: TypeStringSlice})
 	assert.NilError(t, err)
@@ -182,9 +182,9 @@ func TestGetValue_AllTypes(t *testing.T) {
 }
 
 func TestGetValue_UnsupportedType(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/type1/it1", 0755)
-	afero.WriteFile(fs, "/test/type1/it1/name.yaml", []byte("it1"), 0644)
+	fs.WriteFile("/test/type1/it1/name.yaml", []byte("it1"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -196,7 +196,7 @@ func TestGetValue_UnsupportedType(t *testing.T) {
 }
 
 func TestSetAttributes_KeyAttribute(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/keyname", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -223,7 +223,7 @@ func TestSetAttributes_KeyAttribute(t *testing.T) {
 }
 
 func TestSetAttributes_KeyAttributeEmpty(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/type1", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -250,7 +250,7 @@ func TestSetAttributes_KeyAttributeEmpty(t *testing.T) {
 }
 
 func TestSetAttributes_WithDefault(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -276,9 +276,9 @@ func TestSetAttributes_WithDefault(t *testing.T) {
 }
 
 func TestSetAttributes_WithValidator(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/type1/it1", 0755)
-	afero.WriteFile(fs, "/test/type1/it1/name.yaml", []byte("valid"), 0644)
+	fs.WriteFile("/test/type1/it1/name.yaml", []byte("valid"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -311,7 +311,7 @@ func TestSetAttributes_WithValidator(t *testing.T) {
 }
 
 func TestSetAttributes_RequiredError(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -336,7 +336,7 @@ func TestSetAttributes_RequiredError(t *testing.T) {
 }
 
 func TestSetAttributes_NoAttributes(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -355,9 +355,9 @@ func TestSetAttributes_NoAttributes(t *testing.T) {
 }
 
 func TestSetAttributes_NoPathUsesName(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/type1/it1", 0755)
-	afero.WriteFile(fs, "/test/type1/it1/name.yaml", []byte("it1"), 0644)
+	fs.WriteFile("/test/type1/it1/name.yaml", []byte("it1"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)

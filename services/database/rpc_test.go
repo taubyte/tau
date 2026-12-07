@@ -5,12 +5,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/pkg/fsys"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	"github.com/taubyte/tau/pkg/specs"
@@ -53,9 +53,9 @@ const projectYAML = "name: shop\nenvironments:\n    prod:\n        branches: [\"
 // it, as the bytes manifests holds.
 func compiledFrom(t testing.TB, docs map[string]string) []byte {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)

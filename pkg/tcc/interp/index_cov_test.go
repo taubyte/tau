@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	"gotest.tools/v3/assert"
@@ -77,9 +77,9 @@ var covProject = map[string]string{
 func covCompile(t *testing.T, v covVocab, files map[string]string, opts ...Option) (map[string]any, []NextValidation, error) {
 	t.Helper()
 	root := v.root()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for p, s := range files {
-		assert.NilError(t, afero.WriteFile(fs, p, []byte(s), 0o644))
+		assert.NilError(t, fs.WriteFile(p, []byte(s), 0o644))
 	}
 	c, err := New(engine.SchemaDefinition(root), root, append([]Option{WithVirtual(fs, "/")}, opts...)...)
 	assert.NilError(t, err)

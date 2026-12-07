@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/jsonschema"
@@ -126,7 +126,7 @@ func TestWhatALoweringBecomesKeepsItsKindAndTakesTheContainerRole(t *testing.T) 
 	assert.Equal(t, kinds["shop"], "namespace", "an authored scope changed kind: %v", kinds)
 
 	byGroup := map[string]schema.Kind{}
-	s, err := schema.NewSession(afero.NewMemMapFs(), "/")
+	s, err := schema.NewSession(fsys.NewMem(), "/")
 	assert.NilError(t, err)
 	for _, k := range s.Kinds() {
 		byGroup[k.Group] = k
@@ -191,9 +191,9 @@ func TestAContainerKeepsWhatItReachesBesideWhatItHolds(t *testing.T) {
 }
 
 func TestLoweringInsideANamespace(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/namespace/shop/workflow/ship.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/namespace/shop/workflow/ship.yaml", []byte(
 		"id: ae734b1b-943f-80a5-bd60-36bca329463d\n"+
 			"description: pack it, then hand it over\n"+
 			"start: pack\n"+
@@ -223,9 +223,9 @@ func TestLoweringInsideANamespace(t *testing.T) {
 }
 
 func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/workflow/retry.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/workflow/retry.yaml", []byte(
 		"id: 7d60ec5c-de66-8edb-bb99-369e78cdc1e0\n"+
 			"description: two steps, so the first driver both receives and sends\n"+
 			"start: first\n"+
@@ -263,9 +263,9 @@ func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
 }
 
 func TestAnAuthoredValueIsNotReplaced(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/workflow/hand.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/workflow/hand.yaml", []byte(
 		"id: 168417a4-d1ef-8393-b660-3779e6bcbd40\n"+
 			"description: one step, and an entry the author filled in themselves\n"+
 			"start: only\n"+
@@ -352,9 +352,9 @@ func rootOf(flat map[string]any) map[string]any {
 }
 
 func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/workflow/hand.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/workflow/hand.yaml", []byte(
 		"id: 168417a4-d1ef-8393-b660-3779e6bcbd40\n"+
 			"description: one step, whose function already declared the receive\n"+
 			"start: only\n"+
@@ -363,7 +363,7 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 			"      call:\n"+
 			"          function: relay-own\n"+
 			"      attempts: 1\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/function/relay-own.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/function/relay-own.yaml", []byte(
 		"id: 2542c161-ae17-8ca3-884c-0d31dac07ec3\n"+
 			"description: says for itself that it receives from the queue its step will make\n"+
 			"package: redact-code\n"+
@@ -402,7 +402,7 @@ func TestAnEntryLandsOnAProducedResource(t *testing.T) {
 }
 
 func TestSessionKnowsTheRootDocument(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	s, err := schema.AdoptSession(fs)
 	assert.NilError(t, err)
@@ -415,7 +415,7 @@ func TestSessionKnowsTheRootDocument(t *testing.T) {
 }
 
 func TestSessionAddressesNestedScopes(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	s, err := schema.AdoptSession(fs)
 	assert.NilError(t, err)
@@ -442,9 +442,9 @@ func TestSessionAddressesNestedScopes(t *testing.T) {
 }
 
 func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
-	free := afero.NewMemMapFs()
+	free := fsys.NewMem()
 	assert.NilError(t, copyTree(free, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(free, "/sync/checkout-reserve.yaml", []byte(
+	assert.NilError(t, free.WriteFile("/sync/checkout-reserve.yaml", []byte(
 		"id: 54a290cb-29dd-8612-94fd-653845219e1f\n"+
 			"description: a queue a person wrote, with the name a workflow also produces\n"+
 			"queue:\n    consensus: raft\n"), 0o644))
@@ -465,9 +465,9 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 
 	// The scope's name is still taken: resolution walks scope names, so an authored
 	// `namespace/checkout` and a lowered `workflow/checkout` would be one name.
-	taken := afero.NewMemMapFs()
+	taken := fsys.NewMem()
 	assert.NilError(t, copyTree(taken, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(taken, "/namespace/checkout/meta.yaml", []byte(
+	assert.NilError(t, taken.WriteFile("/namespace/checkout/meta.yaml", []byte(
 		"id: 643abb24-7909-8f59-9c9b-52a5a2293ee4\n"), 0o644))
 
 	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(taken, "/"), schema.WithBranch("main"))
@@ -477,9 +477,9 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 
 	// Writing into the compiler's space needs no rule: a directory where a flat
 	// workflow document belongs does not load.
-	written := afero.NewMemMapFs()
+	written := fsys.NewMem()
 	assert.NilError(t, copyTree(written, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(written, "/workflow/checkout/queue/mine.yaml", []byte(
+	assert.NilError(t, written.WriteFile("/workflow/checkout/queue/mine.yaml", []byte(
 		"id: 1b774d6a-de29-872e-b070-ea512a021f00\n"+
 			"description: a queue written by hand inside what a workflow becomes\n"), 0o644))
 
@@ -567,9 +567,9 @@ func TestADriverCanFindTheStepItCameFrom(t *testing.T) {
 }
 
 func TestAnAgentCanHandOffToAnotherAgent(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/agent/triage.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/triage.yaml", []byte(
 		"id: cf1aa8d6-71c4-84f1-b453-548bc795a0a4\n"+
 			"description: hands the question to the agent that can answer it\n"+
 			"model: opus\n"+
@@ -605,13 +605,13 @@ func TestAnAgentCanHandOffToAnotherAgent(t *testing.T) {
 }
 
 func TestAnAgentCanUseAnMcpServer(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/mcp/orders.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/mcp/orders.yaml", []byte(
 		"id: 996d79b9-c979-8c45-b58d-7cb1e4b42086\n"+
 			"description: the order tools, as an MCP server\n"+
 			"function:\n    checkout:\n        ops: [invoke]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/agent/shopper.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/shopper.yaml", []byte(
 		"id: 0f00c07f-60ef-8a17-b8a3-1755ec3e0d3a\n"+
 			"description: an agent whose tools come from an MCP server\n"+
 			"model: opus\n"+
@@ -634,7 +634,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	// any tool it advertises, and the set is the target's to change — so the day its
 	// owner adds one, every accessor that asked for `call` silently gained it. A bound
 	// narrows: a name nobody offers grants nothing, so it fails closed.
-	assert.NilError(t, afero.WriteFile(fs, "/agent/bounded.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/bounded.yaml", []byte(
 		"id: 0d306468-b5b9-8717-9e8f-f64a7fcc4013\n"+
 			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
@@ -650,7 +650,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 
 	// A PATTERN IS NOT A NAME. It would match tools that do not exist yet, which is the
 	// widening the bound exists to stop, and it is a grammar in a string besides.
-	assert.NilError(t, afero.WriteFile(fs, "/agent/bounded.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/bounded.yaml", []byte(
 		"id: 0d306468-b5b9-8717-9e8f-f64a7fcc4013\n"+
 			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
@@ -662,7 +662,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 	assert.NilError(t, fs.Remove("/agent/bounded.yaml"))
 
 	// and a verb the kind does not declare is refused, which is what Ops() is for
-	assert.NilError(t, afero.WriteFile(fs, "/agent/shopper.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/shopper.yaml", []byte(
 		"id: 0f00c07f-60ef-8a17-b8a3-1755ec3e0d3a\n"+
 			"model: opus\n"+
 			"limits:\n    steps: 6\n"+
@@ -674,9 +674,9 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 }
 
 func TestAnAgentDeclaresNoConversationState(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/agent/chat.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/chat.yaml", []byte(
 		"id: b72ce350-cbe5-8ebb-a425-6b96e610cf46\n"+
 			"description: an agent that would keep the conversation\n"+
 			"model: opus\n"+

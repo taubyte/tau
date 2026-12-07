@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/interp/decompile"
@@ -76,15 +76,15 @@ func ReadBack(plan []interp.Derived, cs []interp.Carriage) map[string]string {
 	return interp.ReadBack(plan, cs)
 }
 
-func WithLocal(path string) Option                { return interp.WithLocal(path) }
-func WithVirtual(fs afero.Fs, path string) Option { return interp.WithVirtual(fs, path) }
+func WithLocal(path string) Option               { return interp.WithLocal(path) }
+func WithVirtual(fs fsys.FS, path string) Option { return interp.WithVirtual(fs, path) }
 
 // Mount and WithMounted are the two halves of reading a resource's delegated block
 // from the repository its content comes from: Compiler.Mounts says what is needed,
 // and this answers one. See pkg/tcc/interp/mount.go for why it is two passes.
 type Mount = interp.Mount
 
-func WithMounted(m Mount, fs afero.Fs, commit string) Option {
+func WithMounted(m Mount, fs fsys.FS, commit string) Option {
 	return interp.WithMounted(m, fs, commit)
 }
 
@@ -114,7 +114,7 @@ const UnissuedProject = "00000000-0000-0000-0000-000000000000"
 // DecompileToVirtual and WithAsLowered are the decompiler's own options, re-exported so a
 // caller depends on this package alone. WithAsLowered is the DEPTH: without it a
 // decompile writes back only what somebody wrote, which is what a repository must hold.
-func DecompileToVirtual(fs afero.Fs, path string) decompile.Option {
+func DecompileToVirtual(fs fsys.FS, path string) decompile.Option {
 	return decompile.WithVirtual(fs, path)
 }
 func WithAsLowered() decompile.Option { return decompile.WithAsLowered() }

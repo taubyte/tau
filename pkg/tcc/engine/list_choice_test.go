@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -31,9 +31,9 @@ const choiceDoc = "id: one\nroutes:\n    - path: /a\n      handler:\n        fun
 
 func compileChoices(t *testing.T, doc string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(doc), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(doc), 0o644))
 	e, err := New(choiceListSchema(), yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
 	obj, err := e.Process()
@@ -62,21 +62,21 @@ func TestListElementTakesAChoice(t *testing.T) {
 // Written back, an element is the blocks its author chose, so it compiles again to
 // the same thing.
 func TestListElementChoiceRoundTrips(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(src, "/things/one.yaml", []byte(choiceDoc), 0o644))
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, src.WriteFile("/things/one.yaml", []byte(choiceDoc), 0o644))
 	in, err := New(choiceListSchema(), yaseer.VirtualFS(src, "/"))
 	assert.NilError(t, err)
 	obj, err := in.Process()
 	assert.NilError(t, err)
 
-	dst := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(dst, "/config.yaml", []byte(""), 0o644))
+	dst := fsys.NewMem()
+	assert.NilError(t, dst.WriteFile("/config.yaml", []byte(""), 0o644))
 	out, err := New(choiceListSchema(), yaseer.VirtualFS(dst, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, out.Dump(obj))
 
-	back, err := afero.ReadFile(dst, "/things/one.yaml")
+	back, err := dst.ReadFile("/things/one.yaml")
 	assert.NilError(t, err)
 	assert.Equal(t, string(back), "id: one\nroutes:\n    - handler:\n        function:\n            name: f\n      path: /a\n    - path: /\n      router:\n        name: r\n")
 

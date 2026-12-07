@@ -1,14 +1,14 @@
 package decompile
 
 import (
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
 
-func WithVirtual(fs afero.Fs, path string) Option {
+func WithVirtual(fs fsys.FS, path string) Option {
 	return func(d *Decompiler) error {
 		d.seerOptions = append(d.seerOptions, yaseer.VirtualFS(fs, path))
-		d.files = afero.NewBasePathFs(fs, path)
+		d.files = fsys.Sub(fs, path)
 		return nil
 	}
 }

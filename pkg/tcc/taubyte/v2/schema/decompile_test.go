@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/interp/decompile"
@@ -43,7 +43,7 @@ func TestDecompileWritesEveryDocument(t *testing.T) {
 	}))
 
 	got := map[string]bool{}
-	assert.NilError(t, afero.Walk(out, "/", func(path string, info os.FileInfo, err error) error {
+	assert.NilError(t, fsys.Walk(out, "/", func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
 		}
@@ -97,7 +97,7 @@ func TestDecompileAllTheWayWritesWhatWasLowered(t *testing.T) {
 	// Asked before the decompile, which rewrites the object it is handed.
 	kinds := schema.ScopeKinds(first.Flat())
 
-	out := afero.NewMemMapFs()
+	out := fsys.NewMem()
 	d, err := schema.NewDecompiler(decompile.WithVirtual(out, "/"), schema.WithAsLowered())
 	assert.NilError(t, err)
 	assert.NilError(t, d.Decompile(first))
@@ -162,9 +162,9 @@ func compileFor(t *testing.T, opt schema.Option) schema.Object {
 	return obj
 }
 
-func decompileTo(t *testing.T, obj schema.Object) afero.Fs {
+func decompileTo(t *testing.T, obj schema.Object) fsys.FS {
 	t.Helper()
-	out := afero.NewMemMapFs()
+	out := fsys.NewMem()
 	d, err := schema.NewDecompiler(decompile.WithVirtual(out, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, d.Decompile(obj))
@@ -189,7 +189,7 @@ func TestGeneratedDocumentsCompile(t *testing.T) {
 }
 
 func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":             standingPackages["/package/wasm.yaml"],
@@ -197,15 +197,15 @@ func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
 		"/function/exports-default.yaml": "id: " + idFor("exports-default") + "\npackage: wasm\nexecution:\n    call: default\n    timeout: 1s\n    memory: 1MB\n",
 		"/function/module.yaml":          "id: " + idFor("module") + "\npackage: warp\nexecution:\n    timeout: 1s\n    memory: 1MB\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	out := decompileTo(t, compileFor(t, schema.WithVirtual(fs, "/")))
 
-	component, err := afero.ReadFile(out, "/function/exports-default.yaml")
+	component, err := out.ReadFile("/function/exports-default.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(string(component), "call: default"), "a component's export is the author's:\n%s", component)
 
-	module, err := afero.ReadFile(out, "/function/module.yaml")
+	module, err := out.ReadFile("/function/module.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, !strings.Contains(string(module), "call:"), "a module's convention is not written back:\n%s", module)
 
@@ -228,7 +228,7 @@ func TestADurationInDaysRoundTrips(t *testing.T) {
 	assert.Equal(t, *storage.Lifecycle.Expire, 30*24*time.Hour)
 
 	out := decompileTo(t, compileFor(t, schema.WithLocal("../fixtures/basic")))
-	body, err := afero.ReadFile(out, "/storage/receipts.yaml")
+	body, err := out.ReadFile("/storage/receipts.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(string(body), "expire: 30d"), "decompiled as:\n%s", body)
 }

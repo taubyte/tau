@@ -12,7 +12,6 @@ import (
 	"github.com/ipfs/go-log/v2"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
@@ -20,6 +19,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -106,9 +106,9 @@ func compiledFrom(t testing.TB, docs map[string]string) []byte {
 
 func mappedFrom(t testing.TB, docs map[string]string) *pb.Compiled {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	comp, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)

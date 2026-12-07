@@ -9,7 +9,7 @@ import (
 	"math"
 	"syscall/js"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	tccConvert "github.com/taubyte/tau/utils/tcc/convert"
@@ -86,7 +86,7 @@ func (b *bridge) decompileSessionFn(_ js.Value, args []js.Value) any {
 		return errResult("decompileSession: expected (compiledObject)")
 	}
 	obj := tccConvert.MapToTCCObject(jsToMap(args[0]))
-	mem := afero.NewMemMapFs()
+	mem := fsys.NewMem()
 	d, err := schema.NewDecompiler(schema.DecompileToVirtual(mem, "/"))
 	if err != nil {
 		return errResult(err.Error())

@@ -4,12 +4,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 func TestResolvesAndWhatAMissSays(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "/doc.yaml", []byte("a:\n  b: 1\n"), 0o644); err != nil {
+	fs := fsys.NewMem()
+	if err := fs.WriteFile("/doc.yaml", []byte("a:\n  b: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	seer, err := New(VirtualFS(fs, "/"))
@@ -262,12 +262,10 @@ func TestGetOrCreate_AllPaths(t *testing.T) {
 
 		// Create a non-YAML file at the path (without .yaml extension)
 		filePath := "/unsupported"
-		f, err := fsSeer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = fsSeer.fs.WriteFile(filePath, []byte("not yaml content"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.WriteString("not yaml content")
-		f.Close()
 
 		// Try to get it in write mode - should hit the unsupported file path
 		// This should either error or create directory - depends on implementation
@@ -284,15 +282,10 @@ func TestGetOrCreate_AllPaths(t *testing.T) {
 
 		// Create invalid YAML file
 		filePath := "/invalid.yaml"
-		f, err := fsSeer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = fsSeer.fs.WriteFile(filePath, []byte("invalid: [unclosed"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.WriteString("invalid: [unclosed")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
 
 		// Try to get it in write mode - should return YAMLError when loading
 		// This should either error (YAMLError) or succeed depending on when it loads
@@ -326,12 +319,10 @@ func TestGetOrCreate_AllPaths(t *testing.T) {
 
 		// Create YAML file directly (without creating the directory path first)
 		filePath := "/yamlfile.yaml"
-		f, err := fsSeer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = fsSeer.fs.WriteFile(filePath, []byte("key: value\n"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.WriteString("key: value\n")
-		f.Close()
 
 		// Get it - should load the YAML file (path doesn't exist, but .yaml does)
 		var result map[string]interface{}
@@ -664,15 +655,10 @@ func TestGet_LoadsYamlFile(t *testing.T) {
 
 		// Create a non-YAML file at the path (without .yaml extension)
 		filePath := "/unsupported"
-		f, err := fsSeer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = fsSeer.fs.WriteFile(filePath, []byte("not yaml content"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.WriteString("not yaml content")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
 
 		// Try to get it - should hit the unsupported file path (Stat succeeds, but it's not a dir)
 		// This should either error or create directory - depends on implementation

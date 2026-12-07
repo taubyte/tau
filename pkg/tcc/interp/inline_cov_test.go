@@ -5,20 +5,20 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"gotest.tools/v3/assert"
 )
 
 func TestAuthoredAndCompiledKeepsInliningOutOfWhatWasWritten(t *testing.T) {
 	project, root := driverSchema()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml": "id: root\n",
 		"/site/w.yaml":  "id: QmW\nfile: zones/w.zone\n",
 		"/zones/w.zone": "a\nb\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := New(project, root, WithVirtual(fs, "/"))
 	assert.NilError(t, err)
@@ -52,14 +52,14 @@ func TestInlineReadsThePointedAtFileAsLines(t *testing.T) {
 
 func TestInlinedFilesGivesBackWhatTheCompileRead(t *testing.T) {
 	project, root := driverSchema()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml":   "id: root\n",
 		"/site/w.yaml":    "id: QmW\nfile: zones/w.zone\n",
 		"/site/gone.yaml": "id: QmGone\nfile: zones/missing.zone\n",
 		"/zones/w.zone":   "a\nb",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := New(project, root, WithVirtual(fs, "/"))
 	assert.NilError(t, err)
@@ -85,11 +85,11 @@ func TestInlinedInReadsEveryMarkInOrder(t *testing.T) {
 }
 
 func TestReadLinesOfNothing(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	_, err := readLines(fs, "/absent")
 	assert.Assert(t, err != nil)
 
-	assert.NilError(t, afero.WriteFile(fs, "/empty", nil, 0o644))
+	assert.NilError(t, fs.WriteFile("/empty", nil, 0o644))
 	lines, err := readLines(fs, "/empty")
 	assert.NilError(t, err)
 	assert.Equal(t, len(lines), 0, "an empty file is no lines, not one empty line")

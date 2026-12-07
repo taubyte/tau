@@ -4,16 +4,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"gotest.tools/v3/assert"
 )
 
 func TestACompileRecordsWhatItLowered(t *testing.T) {
 	project, root := inheritSchema()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: one\nname: build\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte("id: one\nname: build\n"), 0o644))
 	c, err := New(project, root, WithVirtual(fs, "/"), WithLayout(Layout{Resource: "{kind}/{name}.yaml"}))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())

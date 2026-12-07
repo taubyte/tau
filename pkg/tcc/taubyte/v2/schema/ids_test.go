@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
 	"gotest.tools/v3/assert"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -16,15 +16,15 @@ import (
 // refused where it was written.
 func TestAResourceIdIsAUUIDOfItsOwn(t *testing.T) {
 	compile := func(path, body string) error {
-		fs := afero.NewMemMapFs()
+		fs := fsys.NewMem()
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
 	}
-	checkout, err := afero.ReadFile(afero.NewOsFs(), "../fixtures/basic/function/checkout.yaml")
+	checkout, err := fsys.Dir("../fixtures/basic").ReadFile("/function/checkout.yaml")
 	assert.NilError(t, err)
 	id := string(checkout[len("id: "):len("id: 00000000-0000-0000-0000-000000000000")])
 

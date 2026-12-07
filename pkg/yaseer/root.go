@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,22 +57,8 @@ func (s *Seer) syncLocked() error {
 		if err := enc.Close(); err != nil {
 			return fmt.Errorf("closing encoder for %s failed with %w", path, err)
 		}
-		f, err := s.fs.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o640)
-		if err != nil {
-			return fmt.Errorf("opening %s failed with %w", path, err)
-		}
-		if _, err := f.Write(buf.Bytes()); err != nil {
-			f.Close()
+		if err := s.fs.WriteFile(path, buf.Bytes(), 0o640); err != nil {
 			return fmt.Errorf("writing %s failed with %w", path, err)
-		}
-		if syncer, ok := f.(interface{ Sync() error }); ok {
-			if err := syncer.Sync(); err != nil {
-				f.Close()
-				return fmt.Errorf("fsync %s failed with %w", path, err)
-			}
-		}
-		if err := f.Close(); err != nil {
-			return fmt.Errorf("closing %s failed with %w", path, err)
 		}
 	}
 	// Everything staged is now on disk; reset the dirty set and drop the
@@ -94,7 +78,7 @@ func (s *Seer) Get(name string) *Query {
 
 func (s *Seer) List() ([]string, error) {
 
-	list, err := afero.ReadDir(s.fs, "/")
+	list, err := s.fs.ReadDir("/")
 	if err != nil {
 		return nil, fmt.Errorf("listing seer's root failed with %w", err)
 	}
@@ -169,29 +153,18 @@ func parseYAMLError(err error) (line, column int) {
 }
 
 func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
-	f, err := s.fs.Open(path)
+	body, err := s.fs.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening yaml file %s failed with %w", path, err)
 	}
-	defer f.Close()
-
-	in := io.Reader(f)
-	var body []byte
 	if s.parsed != nil {
-		var readErr error
-		body, readErr = io.ReadAll(f)
-		if readErr != nil {
-			// Not kept: the decoder meets the failure where reading the file would.
-			in, body = io.MultiReader(bytes.NewReader(body), failing{readErr}), nil
-		} else if doc := s.parsed.of(body); doc != nil {
+		if doc := s.parsed.of(body); doc != nil {
 			return s.loaded(path, doc), nil
-		} else {
-			in = bytes.NewReader(body)
 		}
 	}
 
 	root_node := &yaml.Node{}
-	yaml_decoder := yaml.NewDecoder(in)
+	yaml_decoder := yaml.NewDecoder(bytes.NewReader(body))
 	err = yaml_decoder.Decode(root_node)
 	if err != nil && !errors.Is(err, io.EOF) {
 		line, column := parseYAMLError(err)
@@ -202,7 +175,7 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 			Err:      err,
 		}
 	}
-	if body != nil {
+	if s.parsed != nil {
 		s.parsed.keep(body, root_node)
 	}
 	return s.loaded(path, root_node), nil

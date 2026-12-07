@@ -34,19 +34,20 @@ func (d Dir) ReadDir(name string) ([]fs.FileInfo, error) {
 }
 
 func (d Dir) WriteFile(name string, data []byte, perm fs.FileMode) error {
-	real := d.real(name)
-	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(real, data, perm)
+	return d.write(name, data, os.O_TRUNC, perm)
 }
 
 func (d Dir) Append(name string, data []byte) error {
+	return d.write(name, data, os.O_APPEND, 0o640)
+}
+
+// write puts data in name opened with flag, and syncs it before returning.
+func (d Dir) write(name string, data []byte, flag int, perm fs.FileMode) error {
 	real := d.real(name)
 	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(real, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	f, err := os.OpenFile(real, os.O_CREATE|os.O_WRONLY|flag, perm)
 	if err != nil {
 		return err
 	}

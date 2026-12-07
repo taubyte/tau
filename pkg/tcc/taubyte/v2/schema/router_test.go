@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -13,7 +13,7 @@ import (
 // in a handler.
 func gatewayWith(t *testing.T, body string) error {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":  standingPackages["/package/wasm.yaml"],
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
@@ -21,7 +21,7 @@ func gatewayWith(t *testing.T, body string) error {
 		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
 		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -99,7 +99,7 @@ func TestARouterIsTypedByItsWorld(t *testing.T) {
 
 func auditGateway(t *testing.T, body string) []schema.Finding {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":  standingPackages["/package/wasm.yaml"],
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
@@ -107,7 +107,7 @@ func auditGateway(t *testing.T, body string) []schema.Finding {
 		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
 		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -117,7 +117,7 @@ func auditGateway(t *testing.T, body string) []schema.Finding {
 }
 
 func TestARouterCanLiveInAnotherNamespace(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml": standingPackages["/package/wasm.yaml"],
 		"/project.yaml":      "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
@@ -127,7 +127,7 @@ func TestARouterCanLiveInAnotherNamespace(t *testing.T) {
 		"/namespace/shop/function/edge.yaml": "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage: /wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
 		"/gateway/g.yaml":                    "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nrouter: /shop/edge\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)

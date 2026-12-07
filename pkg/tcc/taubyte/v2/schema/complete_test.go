@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
 
 func scoped(t *testing.T) *schema.Session {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for p, c := range map[string]string{
 		"/project.yaml":                                   "name: shop-app\n",
 		"/package/paylib.yaml":                            "id: 7c2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
@@ -25,7 +25,7 @@ func scoped(t *testing.T) *schema.Session {
 		"/namespace/shop/namespace/eu/service/rates.yaml": "package: /shop/shoplib\n",
 		"/proxy/edge.yaml":                                "forward:\n  service:\n    name: /shop/eu/rates\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, p, []byte(c), 0o644))
+		assert.NilError(t, fs.WriteFile(p, []byte(c), 0o644))
 	}
 	s, err := schema.NewSession(fs, "/")
 	assert.NilError(t, err)

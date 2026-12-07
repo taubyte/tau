@@ -33,10 +33,25 @@ func TestCoW(t *testing.T) {
 func TestASubReachesNothingAboveIt(t *testing.T) {
 	base := fsys.NewMem()
 	assert.NilError(t, base.WriteFile("/secret", []byte("s"), 0o644))
-	sub := fsys.Sub(base, "/jail")
-	_, err := sub.ReadFile("../secret")
-	assert.Assert(t, errors.Is(err, fs.ErrNotExist), err)
-	assert.Equal(t, fsys.Sub(base, "/"), fsys.FS(base))
+	for _, dir := range []string{"/jail", "/"} {
+		sub := fsys.Sub(base, dir)
+		_, err := sub.ReadFile("../secret")
+		assert.Assert(t, errors.Is(err, fs.ErrPermission), err)
+		_, err = sub.Stat("a/../../secret")
+		assert.Assert(t, errors.Is(err, fs.ErrPermission), err)
+		_, err = sub.ReadDir("..")
+		assert.Assert(t, errors.Is(err, fs.ErrPermission), err)
+		for _, write := range []error{
+			sub.WriteFile("../x", nil, 0o644), sub.Append("../x", nil), sub.Mkdir("../x", 0o755),
+			sub.MkdirAll("../x", 0o755), sub.Remove("../secret"), sub.RemoveAll("../secret"),
+			sub.Rename("../secret", "y"), sub.Rename("y", "../secret"),
+		} {
+			assert.Assert(t, errors.Is(write, fs.ErrPermission), write)
+		}
+	}
+	body, err := fsys.Sub(base, "/").ReadFile("/a/../secret")
+	assert.NilError(t, err)
+	assert.Equal(t, string(body), "s")
 }
 
 func TestReadOnlyRefusesEveryWrite(t *testing.T) {

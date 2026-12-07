@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -21,9 +21,9 @@ func loadsSchema() Schema {
 
 func readThings(t *testing.T, schema Schema, files map[string]string, parsed *yaseer.Parsed, loads *Loads) map[string]any {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	e, err := NewSharing(schema, nil, loads, yaseer.VirtualFS(fs, "/"), yaseer.ReadOnly(parsed))
 	assert.NilError(t, err)

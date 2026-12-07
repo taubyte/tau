@@ -4,9 +4,9 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/importer"
 	"github.com/taubyte/tau/pkg/importer/compose"
 	"github.com/taubyte/tau/pkg/importer/coolify"
@@ -68,7 +68,7 @@ const theVercelOutput = `{
 func emitted(t *testing.T, results ...importer.Result) map[string][]string {
 	t.Helper()
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	report, err := emit.To(fs, "/project", "shop", results...)
 	require.NoError(t, err)
 

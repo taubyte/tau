@@ -3,14 +3,14 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func TestNew(t *testing.T) {
 	s := &schemaDef{}
-	p, err := New(s, yaseer.VirtualFS(afero.NewMemMapFs(), "/"))
+	p, err := New(s, yaseer.VirtualFS(fsys.NewMem(), "/"))
 	assert.NilError(t, err)
 
 	assert.Assert(t, p != nil)

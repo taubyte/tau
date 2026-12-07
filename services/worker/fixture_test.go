@@ -3,9 +3,9 @@ package worker
 import (
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -33,9 +33,9 @@ const (
 // compiledFrom is a project's yaml, by path, as the bytes manifests holds.
 func compiledFrom(t testing.TB, docs map[string]string) []byte {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/importer"
 	"github.com/taubyte/tau/pkg/importer/emit"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -19,7 +19,7 @@ import (
 // IT USES THE REAL COMPILER, not the session's own validate, because the two
 // are different claims. Validate says the fields are individually acceptable;
 // this says the project is a project.
-func compiles(t *testing.T, fs afero.Fs, dir string) {
+func compiles(t *testing.T, fs fsys.FS, dir string) {
 	t.Helper()
 
 	c, err := schema.New(schema.WithVirtual(fs, dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
@@ -31,7 +31,7 @@ func compiles(t *testing.T, fs afero.Fs, dir string) {
 }
 
 func TestAHoleInTheOutputIsNamedInTheReport(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	// A website whose package builds with a step naming no toolchain image — the exact
 	// shape a Vercel import produced before it started writing one.
@@ -58,7 +58,7 @@ func TestAHoleInTheOutputIsNamedInTheReport(t *testing.T) {
 }
 
 func TestABranchThatWasNotSelectedRequiresNothing(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	result := importer.Result{Source: "test"}
 	// A stream on the swarm's own engine. Kafka's host and credentials are

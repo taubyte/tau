@@ -38,8 +38,3 @@ func ReadOnly(p *Parsed) Option {
 }
 
 var errReadOnly = errors.New("this seer shares the documents it parses, so it only reads")
-
-// failing is a read that fails, for a decoder to meet where reading the file did.
-type failing struct{ err error }
-
-func (f failing) Read([]byte) (int, error) { return 0, f.err }

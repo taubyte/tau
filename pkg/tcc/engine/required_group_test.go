@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -33,25 +33,25 @@ func TestARequiredGroupRefusesAbsentAndEmpty(t *testing.T) {
 }
 
 func TestATableIsDumpedIntoTheRootDocument(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/config.yaml", []byte(
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/config.yaml", []byte(
 		"id: p\ntable:\n    a:\n        branches: [main]\n        inner:\n            b:\n                branches: [x]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(src, "/things/one.yaml", []byte("id: one\n"), 0o644))
+	assert.NilError(t, src.WriteFile("/things/one.yaml", []byte("id: one\n"), 0o644))
 
 	e, err := New(tableSchema(), yaseer.VirtualFS(src, "/"))
 	assert.NilError(t, err)
 	obj, err := e.Process()
 	assert.NilError(t, err)
 
-	out := afero.NewMemMapFs()
+	out := fsys.NewMem()
 	d, err := New(tableSchema(), yaseer.VirtualFS(out, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, d.Dump(obj))
 
-	exists, err := afero.Exists(out, "/table")
+	exists, err := fsys.Exists(out, "/table")
 	assert.NilError(t, err)
 	assert.Assert(t, !exists, "a table is not a directory of documents")
-	exists, err = afero.Exists(out, "/things/one.yaml")
+	exists, err = fsys.Exists(out, "/things/one.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "a resource keeps its own document")
 

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -27,9 +27,9 @@ func (onlyNamed) Serves() []string                { return []string{"region-1", 
 
 func compileDocs(t *testing.T, env string, docs map[string]string) map[string]any {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range withPackages(docs) {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main")}
 	if env != "" {

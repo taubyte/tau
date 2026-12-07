@@ -3,16 +3,16 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func processFiles(t *testing.T, schema Schema, values map[string][]string, b Bound, files map[string]string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for p, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, p, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(p, []byte(body), 0o644))
 	}
 	e, err := NewWith(schema, values, yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
@@ -188,14 +188,14 @@ func hybridSchema() Schema {
 }
 
 func TestAHybridContainerRoundTrips(t *testing.T) {
-	src := afero.NewMemMapFs()
+	src := fsys.NewMem()
 	files := map[string]string{
 		"/config.yaml":                  "id: root\n",
 		"/scopes/shop/scope.yaml":       "id: s1\nthings:\n    elsewhere:\n        ops:\n            - read\n",
 		"/scopes/shop/things/cart.yaml": "id: c1\n",
 	}
 	for p, body := range files {
-		assert.NilError(t, afero.WriteFile(src, p, []byte(body), 0o644))
+		assert.NilError(t, src.WriteFile(p, []byte(body), 0o644))
 	}
 	in, err := New(hybridSchema(), yaseer.VirtualFS(src, "/"))
 	assert.NilError(t, err)
@@ -205,18 +205,18 @@ func TestAHybridContainerRoundTrips(t *testing.T) {
 	assert.Equal(t, things["cart"].(map[string]any)["id"], "c1")
 	assert.DeepEqual(t, things["elsewhere"], map[string]any{"ops": []string{"read"}})
 
-	dst := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(dst, "/config.yaml", []byte(""), 0o644))
+	dst := fsys.NewMem()
+	assert.NilError(t, dst.WriteFile("/config.yaml", []byte(""), 0o644))
 	out, err := New(hybridSchema(), yaseer.VirtualFS(dst, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, out.Dump(obj))
 
-	scope, err := afero.ReadFile(dst, "/scopes/shop/scope.yaml")
+	scope, err := dst.ReadFile("/scopes/shop/scope.yaml")
 	assert.NilError(t, err)
 	assert.Equal(t, string(scope), files["/scopes/shop/scope.yaml"], "the entry stays in the scope's document")
-	cart, err := afero.ReadFile(dst, "/scopes/shop/things/cart.yaml")
+	cart, err := dst.ReadFile("/scopes/shop/things/cart.yaml")
 	assert.NilError(t, err)
 	assert.Equal(t, string(cart), "id: c1\n")
-	_, err = afero.ReadFile(dst, "/scopes/shop/things/elsewhere.yaml")
+	_, err = dst.ReadFile("/scopes/shop/things/elsewhere.yaml")
 	assert.Assert(t, err != nil, "an entry is not a resource and gets no document of its own")
 }

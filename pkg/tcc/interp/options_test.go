@@ -3,14 +3,14 @@ package interp
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"gotest.tools/v3/assert"
 )
 
 func TestWithVirtual(t *testing.T) {
 	// Setup: Create virtual filesystem
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	path := "/test/path"
 
 	// Execute

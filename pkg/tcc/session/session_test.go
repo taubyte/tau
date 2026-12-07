@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
 )
 
-func noCompiler(afero.Fs, CompileOptions) (*interp.Compiler, error) {
+func noCompiler(fsys.FS, CompileOptions) (*interp.Compiler, error) {
 	return nil, errors.New("compiler not needed in this test")
 }
 
@@ -23,9 +23,9 @@ func has(names []string, want string) bool {
 }
 
 func TestSessionForkMerge(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/functions/foo.yaml", []byte("id: fooid\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(src, "/functions/bar.yaml", []byte("id: barid\n"), 0o644))
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/functions/foo.yaml", []byte("id: fooid\n"), 0o644))
+	assert.NilError(t, src.WriteFile("/functions/bar.yaml", []byte("id: barid\n"), 0o644))
 
 	parent, err := New(src, "/", Bindings{CompilerFor: noCompiler})
 	assert.NilError(t, err)

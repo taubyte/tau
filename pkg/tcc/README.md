@@ -132,7 +132,7 @@ if err != nil {
 }
 
 // Decompile to in-memory filesystem
-memFs := afero.NewMemMapFs()
+memFs := fsys.NewMem()
 decompiler, err := decompile.New(decompile.WithVirtual(memFs, "/"))
 if err != nil {
     return err
@@ -154,7 +154,7 @@ err = decompiler.Decompile(obj)
 
 **Options:**
 - `WithLocal(path)` - Decompile to local filesystem at the given path
-- `WithVirtual(fs, path)` - Decompile to a virtual filesystem (e.g., `afero.MemMapFs`)
+- `WithVirtual(fs, path)` - Decompile to a virtual filesystem (e.g., `fsys.NewMem()`)
 
 **Note:** The decompiler modifies the input object in place (same as regular compilation transforms). If you need to preserve the original object, make a copy before decompiling.
 

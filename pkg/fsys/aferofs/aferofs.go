@@ -23,19 +23,20 @@ func (d adapter) ReadDir(name string) ([]fs.FileInfo, error) {
 }
 
 func (d adapter) WriteFile(name string, data []byte, perm fs.FileMode) error {
-	n := fsys.Clean(name)
-	if err := d.a.MkdirAll(path.Dir(n), 0o755); err != nil {
-		return err
-	}
-	return afero.WriteFile(d.a, n, data, perm)
+	return d.write(name, data, os.O_TRUNC, perm)
 }
 
 func (d adapter) Append(name string, data []byte) error {
+	return d.write(name, data, os.O_APPEND, 0o640)
+}
+
+// write puts data in name opened with flag, and syncs it before returning.
+func (d adapter) write(name string, data []byte, flag int, perm fs.FileMode) error {
 	n := fsys.Clean(name)
 	if err := d.a.MkdirAll(path.Dir(n), 0o755); err != nil {
 		return err
 	}
-	f, err := d.a.OpenFile(n, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	f, err := d.a.OpenFile(n, os.O_CREATE|os.O_WRONLY|flag, perm)
 	if err != nil {
 		return err
 	}

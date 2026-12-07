@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -58,9 +58,9 @@ func TestRequiredWhenReadsAKeysBranch(t *testing.T) {
 		{"the other branch", "id: one\nengine:\n    local: {}\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
-			assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-			assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(tc.doc), 0o644))
+			fs := fsys.NewMem()
+			assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+			assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(tc.doc), 0o644))
 			e, err := New(schema, yaseer.VirtualFS(fs, "/"))
 			assert.NilError(t, err)
 			_, err = e.Process()
@@ -91,9 +91,9 @@ func TestNotBelowRefusesACeilingUnderItsFloor(t *testing.T) {
 		{"no floor written", "id: one\nscale:\n    max: 1\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
-			assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-			assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(tc.doc), 0o644))
+			fs := fsys.NewMem()
+			assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+			assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(tc.doc), 0o644))
 			e, err := New(schema, yaseer.VirtualFS(fs, "/"))
 			assert.NilError(t, err)
 			_, err = e.Process()
@@ -128,9 +128,9 @@ func TestKeySwitchOnAnOptionalBlock(t *testing.T) {
 		{"optional block present, nothing matched", "id: one\nround: {}\nprobe: {}\n", "attribute probe has an empty key: write one of probe/http or probe/function", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
-			assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-			assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(tc.doc), 0o644))
+			fs := fsys.NewMem()
+			assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+			assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(tc.doc), 0o644))
 			e, err := New(schema, yaseer.VirtualFS(fs, "/"))
 			assert.NilError(t, err)
 			obj, err := e.Process()
@@ -165,11 +165,11 @@ func TestAGroupNamesItsOwnDocument(t *testing.T) {
 		),
 	))
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
 	// the scope's own fields live in scope.yaml, exactly as the DSL says
-	assert.NilError(t, afero.WriteFile(fs, "/scopes/a/scope.yaml", []byte("id: a\nowner: me\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/scopes/a/things/t.yaml",
+	assert.NilError(t, fs.WriteFile("/scopes/a/scope.yaml", []byte("id: a\nowner: me\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/scopes/a/things/t.yaml",
 		[]byte("id: t\nconfig:\n    LOG_LEVEL:\n        value: info\n"), 0o644))
 
 	e, err := New(schema, yaseer.VirtualFS(fs, "/"))

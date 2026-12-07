@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/vault"
@@ -213,7 +213,7 @@ func deployed(t *testing.T, dir string, environments ...string) *manifests.State
 	if len(environments) == 0 {
 		environments = []string{"prod"}
 	}
-	declared, err := schema.EnvironmentsOf(afero.NewOsFs(), dir)
+	declared, err := schema.EnvironmentsOf(fsys.Dir(dir), "/")
 	require.NoError(t, err)
 
 	for _, environment := range environments {

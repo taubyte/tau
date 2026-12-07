@@ -4,10 +4,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/spf13/afero"
-
 	"slices"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"gotest.tools/v3/assert"
 )
 
@@ -264,8 +263,8 @@ func TestRootList(t *testing.T) {
 // mapping's entries reads a list's elements — which is what lets a caller treat
 // "a list of objects" as entries rather than as one opaque decoded value.
 func TestListOfSequence(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml",
 		[]byte("steps:\n    - name: a\n    - name: b\n    - name: c\n"), 0o644))
 	seer, err := New(VirtualFS(fs, "/"))
 	assert.NilError(t, err)

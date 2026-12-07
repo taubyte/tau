@@ -52,7 +52,6 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
-	"os"
 
 	"gopkg.in/yaml.v3"
 )
@@ -99,18 +98,8 @@ func (s *Seer) appendCommitWAL(ops []op) error {
 	sum := crc32.ChecksumIEEE(buf.Bytes()[4:]) // frameLen..end-of-body
 	binary.Write(&buf, binary.BigEndian, sum)
 
-	f, err := s.fs.OpenFile(s.walPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
-	if err != nil {
-		return fmt.Errorf("wal: open %s: %w", s.walPath, err)
-	}
-	defer f.Close()
-	if _, err := f.Write(buf.Bytes()); err != nil {
+	if err := s.fs.Append(s.walPath, buf.Bytes()); err != nil {
 		return fmt.Errorf("wal: append %s: %w", s.walPath, err)
-	}
-	if syncer, ok := f.(interface{ Sync() error }); ok {
-		if err := syncer.Sync(); err != nil {
-			return fmt.Errorf("wal: fsync %s: %w", s.walPath, err)
-		}
 	}
 	return nil
 }
@@ -154,16 +143,11 @@ func (s *Seer) loadCommitFrames() ([][]op, error) {
 	if s.walPath == "" {
 		return nil, nil
 	}
-	f, err := s.fs.Open(s.walPath)
+	data, err := s.fs.ReadFile(s.walPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("wal: open %s: %w", s.walPath, err)
-	}
-	defer f.Close()
-	data, err := io.ReadAll(f)
-	if err != nil {
 		return nil, fmt.Errorf("wal: read %s: %w", s.walPath, err)
 	}
 

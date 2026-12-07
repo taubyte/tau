@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"gopkg.in/yaml.v3"
 )
 
@@ -16,7 +16,7 @@ type Logger interface {
 }
 
 type Seer struct {
-	fs        afero.Fs
+	fs        fsys.FS
 	lock      sync.Mutex
 	documents map[string]*yaml.Node
 	// dirty is the set of document paths mutated since the last Sync.

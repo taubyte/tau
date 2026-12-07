@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/object"
@@ -31,9 +31,9 @@ func pipelineRoot() *engine.Node {
 
 func compiledPipeline(t *testing.T) Object {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: QmP\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte("id: QmP\n"), 0o644))
 	root := pipelineRoot()
 	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
 		interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"}))
@@ -43,10 +43,10 @@ func compiledPipeline(t *testing.T) Object {
 	return obj
 }
 
-func decompileTo(t *testing.T, obj Object, opts ...Option) afero.Fs {
+func decompileTo(t *testing.T, obj Object, opts ...Option) fsys.FS {
 	t.Helper()
-	out := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(out, "/project.yaml", nil, 0o644))
+	out := fsys.NewMem()
+	assert.NilError(t, out.WriteFile("/project.yaml", nil, 0o644))
 	root := pipelineRoot()
 	d, err := New(engine.SchemaDefinition(root), root, append([]Option{WithVirtual(out, "/")}, opts...)...)
 	assert.NilError(t, err)
@@ -56,16 +56,16 @@ func decompileTo(t *testing.T, obj Object, opts ...Option) afero.Fs {
 
 func TestDecompileWritesWhatWasAuthored(t *testing.T) {
 	out := decompileTo(t, compiledPipeline(t))
-	body, err := afero.ReadFile(out, "/pipeline/build.yaml")
+	body, err := out.ReadFile("/pipeline/build.yaml")
 	assert.NilError(t, err)
 	assert.Equal(t, string(body), "id: QmP\n")
-	jobs, _ := afero.ReadDir(out, "/job")
+	jobs, _ := out.ReadDir("/job")
 	assert.Equal(t, len(jobs), 0, "a produced resource is not written back")
 }
 
 func TestDecompileAsLoweredWritesWhatRuns(t *testing.T) {
 	out := decompileTo(t, compiledPipeline(t), WithAsLowered())
-	jobs, err := afero.ReadDir(out, "/job")
+	jobs, err := out.ReadDir("/job")
 	assert.NilError(t, err)
 	assert.Equal(t, len(jobs), 1)
 	assert.Equal(t, jobs[0].Name(), "build-run.yaml")

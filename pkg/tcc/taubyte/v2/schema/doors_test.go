@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -12,13 +12,13 @@ import (
 // compileError is what compiling docs, beside the standing packages, refuses.
 func compileError(t *testing.T, docs map[string]string) error {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, body := range standingPackages {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	for path, body := range docs {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)

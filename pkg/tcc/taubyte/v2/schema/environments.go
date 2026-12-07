@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
@@ -31,7 +31,7 @@ type Environment struct {
 // EnvironmentsOf reads the environment table out of a project's own document
 // without compiling it: a compile needs the declared names before it can tell an
 // override from a typo. One document, no schema walk.
-func EnvironmentsOf(fs afero.Fs, path string) ([]Environment, error) {
+func EnvironmentsOf(fs fsys.FS, path string) ([]Environment, error) {
 	s, err := yaseer.New(yaseer.VirtualFS(fs, path))
 	if err != nil {
 		return nil, err
@@ -211,7 +211,7 @@ func MatchBranch(glob, branch string) bool {
 
 // WithProjectEnvironments reads the table off the project at `fs`/`path` and declares
 // it, so a caller says where the project is once instead of listing its environments.
-func WithProjectEnvironments(fs afero.Fs, path string) Option {
+func WithProjectEnvironments(fs fsys.FS, path string) Option {
 	return func(c *interp.Compiler) error {
 		envs, err := EnvironmentsOf(fs, path)
 		if err != nil {

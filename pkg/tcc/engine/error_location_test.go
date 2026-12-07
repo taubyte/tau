@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func TestValidationError_ReportsLine1Column1(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
-	afero.WriteFile(fs, "/test/email.yaml", []byte("invalid-email"), 0644)
+	fs.WriteFile("/test/email.yaml", []byte("invalid-email"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -40,9 +40,9 @@ func TestValidationError_ReportsLine1Column1(t *testing.T) {
 }
 
 func TestValidationError_CarriesLocationStructurally(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, fs.MkdirAll("/test", 0755))
-	assert.NilError(t, afero.WriteFile(fs, "/test/email.yaml", []byte("invalid-email"), 0644))
+	assert.NilError(t, fs.WriteFile("/test/email.yaml", []byte("invalid-email"), 0644))
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -62,12 +62,12 @@ func TestValidationError_CarriesLocationStructurally(t *testing.T) {
 }
 
 func TestValidationError_MultiLineYAML_ReportsCorrectLine(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
-	afero.WriteFile(fs, "/test/name.yaml", []byte("test-name"), 0644)
-	afero.WriteFile(fs, "/test/count.yaml", []byte("42"), 0644)
-	afero.WriteFile(fs, "/test/email.yaml", []byte("invalid-email"), 0644)
+	fs.WriteFile("/test/name.yaml", []byte("test-name"), 0644)
+	fs.WriteFile("/test/count.yaml", []byte("42"), 0644)
+	fs.WriteFile("/test/email.yaml", []byte("invalid-email"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -96,11 +96,11 @@ func TestValidationError_MultiLineYAML_ReportsCorrectLine(t *testing.T) {
 }
 
 func TestRequiredAttributeError_ReportsLocation(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
 	yamlContent := "name: test\n"
-	afero.WriteFile(fs, "/test/config.yaml", []byte(yamlContent), 0644)
+	fs.WriteFile("/test/config.yaml", []byte(yamlContent), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -131,10 +131,10 @@ func TestRequiredAttributeError_ReportsLocation(t *testing.T) {
 }
 
 func TestErrorFormat_ContainsFileLineColumn(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
-	afero.WriteFile(fs, "/test/email.yaml", []byte("not-an-email"), 0644)
+	fs.WriteFile("/test/email.yaml", []byte("not-an-email"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -159,10 +159,10 @@ func TestErrorFormat_ContainsFileLineColumn(t *testing.T) {
 }
 
 func TestNestedFileError_ReportsCorrectPath(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/nested", 0755)
 
-	afero.WriteFile(fs, "/test/nested/email.yaml", []byte("bad-email"), 0644)
+	fs.WriteFile("/test/nested/email.yaml", []byte("bad-email"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -193,10 +193,10 @@ func TestNestedFileError_ReportsCorrectPath(t *testing.T) {
 }
 
 func TestWrappedError_PreservesLocation(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
-	afero.WriteFile(fs, "/test/email.yaml", []byte("invalid"), 0644)
+	fs.WriteFile("/test/email.yaml", []byte("invalid"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)

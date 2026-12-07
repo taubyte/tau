@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 // ---------------------------------------------------------------
@@ -70,7 +70,7 @@ func TestSystemFSBadPath(t *testing.T) {
 
 func TestSystemFSDuplicateFails(t *testing.T) {
 	// Two FS options should reject the second.
-	_, err := New(SystemFS("/tmp"), VirtualFS(afero.NewMemMapFs(), "/"))
+	_, err := New(SystemFS("/tmp"), VirtualFS(fsys.NewMem(), "/"))
 	if err == nil {
 		t.Error("expected error combining FS options")
 	}
@@ -78,8 +78,8 @@ func TestSystemFSDuplicateFails(t *testing.T) {
 
 func TestVirtualFSBadPath(t *testing.T) {
 	// Empty memfs without the base path: Stat("/") still works on
-	// afero.NewMemMapFs, so set up a path that doesn't exist.
-	memfs := afero.NewMemMapFs()
+	// fsys.NewMem, so set up a path that doesn't exist.
+	memfs := fsys.NewMem()
 	// BasePathFs of a nonexistent path under memfs — root Stat
 	// should still succeed because memfs is open. Use a base on the
 	// real OS pointing nowhere to trigger the error branch.
@@ -92,14 +92,14 @@ func TestVirtualFSBadPath(t *testing.T) {
 }
 
 func TestVirtualFSDuplicateFails(t *testing.T) {
-	_, err := New(VirtualFS(afero.NewMemMapFs(), "/"), VirtualFS(afero.NewMemMapFs(), "/"))
+	_, err := New(VirtualFS(fsys.NewMem(), "/"), VirtualFS(fsys.NewMem(), "/"))
 	if err == nil {
 		t.Error("expected error combining FS options")
 	}
 }
 
 func TestWithWALEmptyPathRejected(t *testing.T) {
-	_, err := New(VirtualFS(afero.NewMemMapFs(), "/"), WithWAL(""))
+	_, err := New(VirtualFS(fsys.NewMem(), "/"), WithWAL(""))
 	if err == nil {
 		t.Error("expected error for empty WAL path")
 	}
@@ -230,7 +230,7 @@ func TestDecodeOpsFrameUnknownWireCode(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestLoadCommitFramesMissingWAL(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, err := s.loadCommitFrames()
 	if err != nil {
@@ -242,7 +242,7 @@ func TestLoadCommitFramesMissingWAL(t *testing.T) {
 }
 
 func TestLoadCommitFramesWALDisabled(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s := &Seer{fs: memfs, walPath: ""}
 	frames, err := s.loadCommitFrames()
 	if err != nil || frames != nil {
@@ -251,7 +251,7 @@ func TestLoadCommitFramesWALDisabled(t *testing.T) {
 }
 
 func TestLoadCommitFramesBadCRC(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	// Build a valid frame, then flip a byte in the body so the crc
 	// check fails. loadCommitFrames should silently truncate
 	// recovery at that point.
@@ -265,7 +265,7 @@ func TestLoadCommitFramesBadCRC(t *testing.T) {
 	buf.Write(body)
 	// Append a deliberately wrong CRC.
 	binary.Write(&buf, binary.BigEndian, uint32(0xDEADBEEF))
-	afero.WriteFile(memfs, "/.wal", buf.Bytes(), 0o600)
+	memfs.WriteFile("/.wal", buf.Bytes(), 0o600)
 
 	frames, err := s.loadCommitFrames()
 	if err != nil {
@@ -287,12 +287,12 @@ func (w *warnings) Warn(msg string, _ ...any) { *w = append(*w, msg) }
 func TestLoadCommitFramesPartialBodyLength(t *testing.T) {
 	// File has magic + bodyLen claiming a huge body, but actual
 	// bytes don't follow. Should treat as partial and drop.
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	var buf bytes.Buffer
 	buf.WriteString(frameMagic)
 	binary.Write(&buf, binary.BigEndian, uint32(1<<20)) // claim 1 MB
 	buf.WriteByte(0xAA)                                 // a single byte
-	afero.WriteFile(memfs, "/.wal", buf.Bytes(), 0o600)
+	memfs.WriteFile("/.wal", buf.Bytes(), 0o600)
 
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
@@ -302,8 +302,8 @@ func TestLoadCommitFramesPartialBodyLength(t *testing.T) {
 }
 
 func TestLoadCommitFramesBadMagic(t *testing.T) {
-	memfs := afero.NewMemMapFs()
-	afero.WriteFile(memfs, "/.wal", []byte("XXXX...not a yaseer wal"), 0o600)
+	memfs := fsys.NewMem()
+	memfs.WriteFile("/.wal", []byte("XXXX...not a yaseer wal"), 0o600)
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
@@ -314,8 +314,8 @@ func TestLoadCommitFramesBadMagic(t *testing.T) {
 // TestLoadCommitFramesShortFile exercises the "len(data) < 4" early
 // break — a WAL truncated to fewer bytes than the magic prefix.
 func TestLoadCommitFramesShortFile(t *testing.T) {
-	memfs := afero.NewMemMapFs()
-	afero.WriteFile(memfs, "/.wal", []byte("AB"), 0o600)
+	memfs := fsys.NewMem()
+	memfs.WriteFile("/.wal", []byte("AB"), 0o600)
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
@@ -327,8 +327,8 @@ func TestLoadCommitFramesShortFile(t *testing.T) {
 // break — magic present, but the 4-byte body-length field is
 // missing. A crash mid-write between magic and bodyLen.
 func TestLoadCommitFramesMagicNoBodyLen(t *testing.T) {
-	memfs := afero.NewMemMapFs()
-	afero.WriteFile(memfs, "/.wal", []byte(frameMagic+"ab"), 0o600)
+	memfs := fsys.NewMem()
+	memfs.WriteFile("/.wal", []byte(frameMagic+"ab"), 0o600)
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
@@ -356,8 +356,8 @@ func TestLoadCommitFramesDecodeError(t *testing.T) {
 	sum := crc32.ChecksumIEEE(frame.Bytes()[4:])
 	binary.Write(&frame, binary.BigEndian, sum)
 
-	memfs := afero.NewMemMapFs()
-	afero.WriteFile(memfs, "/.wal", frame.Bytes(), 0o600)
+	memfs := fsys.NewMem()
+	memfs.WriteFile("/.wal", frame.Bytes(), 0o600)
 	heard := &warnings{}
 	s := &Seer{fs: memfs, walPath: "/.wal", logger: heard}
 	frames, _ := s.loadCommitFrames()
@@ -372,8 +372,8 @@ func TestLoadCommitFramesDecodeError(t *testing.T) {
 // TestLoadCommitFramesPartialMagic — exactly 1 byte. Triggers the
 // outer "len(data) < 4" inside the loop.
 func TestLoadCommitFramesPartialMagic(t *testing.T) {
-	memfs := afero.NewMemMapFs()
-	afero.WriteFile(memfs, "/.wal", []byte{'Y'}, 0o600)
+	memfs := fsys.NewMem()
+	memfs.WriteFile("/.wal", []byte{'Y'}, 0o600)
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	frames, _ := s.loadCommitFrames()
 	if len(frames) != 0 {
@@ -383,52 +383,32 @@ func TestLoadCommitFramesPartialMagic(t *testing.T) {
 
 // ---------------------------------------------------------------
 //  Fault-injection FS — drives syncLocked's per-step error paths
-//  (Open / Write / Sync / Close) by wrapping afero.MemMapFs and
-//  letting a test flag specific failures.
+//  by wrapping an fsys.Mem and letting a test flag specific failures.
 // ---------------------------------------------------------------
 
 type faultFs struct {
-	afero.Fs
-	failWrite bool
-	failSync  bool
-	failClose bool
+	fsys.FS
+	failWrite  bool
+	failAppend bool
 }
 
-func (f *faultFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
-	inner, err := f.Fs.OpenFile(name, flag, perm)
-	if err != nil {
-		return nil, err
+func (f *faultFs) WriteFile(name string, data []byte, perm os.FileMode) error {
+	if f.failWrite {
+		return errors.New("fault: write")
 	}
-	return &faultFile{File: inner, parent: f}, nil
+	return f.FS.WriteFile(name, data, perm)
 }
 
-type faultFile struct {
-	afero.File
-	parent *faultFs
-}
-
-func (f *faultFile) Write(p []byte) (int, error) {
-	if f.parent.failWrite {
-		return 0, errors.New("fault: write")
+func (f *faultFs) Append(name string, data []byte) error {
+	if f.failAppend {
+		return errors.New("fault: append")
 	}
-	return f.File.Write(p)
-}
-func (f *faultFile) Sync() error {
-	if f.parent.failSync {
-		return errors.New("fault: sync")
-	}
-	return f.File.Sync()
-}
-func (f *faultFile) Close() error {
-	if f.parent.failClose {
-		return errors.New("fault: close")
-	}
-	return f.File.Close()
+	return f.FS.Append(name, data)
 }
 
 // TestSyncWriteFails exercises syncLocked's write-error branch.
 func TestSyncWriteFails(t *testing.T) {
-	ff := &faultFs{Fs: afero.NewMemMapFs()}
+	ff := &faultFs{FS: fsys.NewMem()}
 	s, _ := New(VirtualFS(ff, "/"))
 	if err := s.Get("c").Document().Set("v").Commit(); err != nil {
 		t.Fatalf("commit: %v", err)
@@ -439,47 +419,13 @@ func TestSyncWriteFails(t *testing.T) {
 	}
 }
 
-// TestSyncFsyncFails exercises the syncer.Sync() error branch.
-func TestSyncFsyncFails(t *testing.T) {
-	ff := &faultFs{Fs: afero.NewMemMapFs()}
-	s, _ := New(VirtualFS(ff, "/"))
-	if err := s.Get("c").Document().Set("v").Commit(); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	ff.failSync = true
-	if err := s.Sync(); err == nil {
-		t.Error("expected Sync to fail on fsync fault")
-	}
-}
-
-// TestSyncCloseFails exercises the trailing Close() error branch.
-func TestSyncCloseFails(t *testing.T) {
-	ff := &faultFs{Fs: afero.NewMemMapFs()}
-	s, _ := New(VirtualFS(ff, "/"))
-	if err := s.Get("c").Document().Set("v").Commit(); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
-	ff.failClose = true
-	if err := s.Sync(); err == nil {
-		t.Error("expected Sync to fail on close fault")
-	}
-}
-
 // TestAppendCommitWALWriteFails: appendCommitWAL surfaces the
 // Write/Sync errors from the underlying file.
 func TestAppendCommitWALWriteFails(t *testing.T) {
-	ff := &faultFs{Fs: afero.NewMemMapFs(), failWrite: true}
+	ff := &faultFs{FS: fsys.NewMem(), failAppend: true}
 	s, _ := New(VirtualFS(ff, "/"), WithWAL(".wal"))
 	if err := s.Get("c").Document().Set("v").Commit(); err == nil {
 		t.Error("expected commit to surface WAL write fault")
-	}
-}
-
-func TestAppendCommitWALFsyncFails(t *testing.T) {
-	ff := &faultFs{Fs: afero.NewMemMapFs(), failSync: true}
-	s, _ := New(VirtualFS(ff, "/"), WithWAL(".wal"))
-	if err := s.Get("c").Document().Set("v").Commit(); err == nil {
-		t.Error("expected commit to surface WAL fsync fault")
 	}
 }
 
@@ -491,7 +437,7 @@ func TestAppendCommitWALFsyncFails(t *testing.T) {
 // an empty Get name, which the underlying handler treats as
 // invalid.
 func TestReplayWALCommitFailureSkips(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	// Stage a WAL with one frame that should be rejectable at
 	// commit time (no name on a Get).
 	bad := []op{{kind: kindGetOrCreate}} // no name, refused when applied
@@ -502,7 +448,7 @@ func TestReplayWALCommitFailureSkips(t *testing.T) {
 	frame.Write(body)
 	sum := crc32.ChecksumIEEE(frame.Bytes()[4:])
 	binary.Write(&frame, binary.BigEndian, sum)
-	afero.WriteFile(memfs, "/.wal", frame.Bytes(), 0o600)
+	memfs.WriteFile("/.wal", frame.Bytes(), 0o600)
 
 	// New() should NOT error — it logs and proceeds.
 	if _, err := New(VirtualFS(memfs, "/"), WithWAL(".wal")); err != nil {
@@ -515,14 +461,14 @@ func TestReplayWALCommitFailureSkips(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestClearWALIdempotent(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s := &Seer{fs: memfs, walPath: "/.wal"}
 	// Clear when nothing exists — should be a clean no-op.
 	if err := s.clearWAL(); err != nil {
 		t.Errorf("clearWAL on absent file: %v", err)
 	}
 	// Write something, clear, then clear again.
-	afero.WriteFile(memfs, "/.wal", []byte("x"), 0o600)
+	memfs.WriteFile("/.wal", []byte("x"), 0o600)
 	if err := s.clearWAL(); err != nil {
 		t.Errorf("clearWAL existing: %v", err)
 	}
@@ -543,7 +489,7 @@ func TestClearWALDisabled(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestAppendCommitWALDisabledIsNoop(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s := &Seer{fs: memfs, walPath: ""}
 	q := s.Query().Get("x").Set("y")
 	if err := s.appendCommitWAL(q.opChain()); err != nil {
@@ -554,7 +500,7 @@ func TestAppendCommitWALDisabledIsNoop(t *testing.T) {
 func TestAppendCommitWALReadOnlyFS(t *testing.T) {
 	// Wrap MemMapFs in a read-only layer so Open(O_CREATE|O_WRONLY)
 	// fails — exercises the "open" error path.
-	roFS := afero.NewReadOnlyFs(afero.NewMemMapFs())
+	roFS := fsys.ReadOnly(fsys.NewMem())
 	s := &Seer{fs: roFS, walPath: "/.wal"}
 	q := s.Query().Get("x").Set("y")
 	if err := s.appendCommitWAL(q.opChain()); err == nil {
@@ -567,7 +513,7 @@ func TestAppendCommitWALReadOnlyFS(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestRootListEmpty(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	out, err := s.List()
 	if err != nil {
@@ -579,11 +525,11 @@ func TestRootListEmpty(t *testing.T) {
 }
 
 func TestRootListMixed(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	// One folder, one yaml file, one non-yaml file (should be filtered).
 	memfs.MkdirAll("/sub", 0o755)
-	afero.WriteFile(memfs, "/doc.yaml", []byte("x: 1\n"), 0o600)
-	afero.WriteFile(memfs, "/readme.md", []byte("notes"), 0o600)
+	memfs.WriteFile("/doc.yaml", []byte("x: 1\n"), 0o600)
+	memfs.WriteFile("/readme.md", []byte("notes"), 0o600)
 	s, _ := New(VirtualFS(memfs, "/"))
 	out, err := s.List()
 	if err != nil {
@@ -605,7 +551,7 @@ func TestRootListMixed(t *testing.T) {
 func TestQueryListOnFolder(t *testing.T) {
 	// Exercise node.go List() — the folder-listing branch. Builds a
 	// few yaml docs under /cars/ then asks for cars.List().
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	for _, name := range []string{"mac", "linux", "windows"} {
 		if err := s.Get("cars").Get(name).Document().Set("info").Commit(); err != nil {
@@ -637,10 +583,10 @@ func TestQueryListOnFolder(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestNewReplayCorruptIsIgnored(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	// Write a WAL with the magic but no usable content. New() should
 	// treat as nothing-to-replay (not an error).
-	afero.WriteFile(memfs, "/.wal", []byte(frameMagic+"X"), 0o600)
+	memfs.WriteFile("/.wal", []byte(frameMagic+"X"), 0o600)
 	if _, err := New(VirtualFS(memfs, "/"), WithWAL(".wal")); err != nil {
 		t.Errorf("New with truncated WAL: %v", err)
 	}
@@ -651,7 +597,7 @@ func TestNewReplayCorruptIsIgnored(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestBatchCommitPropagatesError(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	// Build a Batch where one Query errors on Commit by handing it
 	// an error pre-populated.
@@ -669,14 +615,14 @@ func TestBatchCommitPropagatesError(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestSyncReadOnlyFails(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	if err := s.Get("config").Document().Set("v").Commit(); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	// Swap the FS for a read-only one so the next Sync's OpenFile
 	// for write fails.
-	s.fs = afero.NewReadOnlyFs(memfs)
+	s.fs = fsys.ReadOnly(memfs)
 	if err := s.Sync(); err == nil {
 		t.Error("expected Sync to fail on read-only FS")
 	}
@@ -697,7 +643,7 @@ func TestSyncReadOnlyFails(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestDocumentOnFreshKey(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	if err := s.Get("new").Document().Set(42).Commit(); err != nil {
 		t.Fatalf("commit fresh doc: %v", err)
@@ -715,7 +661,7 @@ func TestDocumentOnFreshKey(t *testing.T) {
 }
 
 func TestDeleteThenValueErrors(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	if err := s.Get("d").Document().Get("k").Set("v").Commit(); err != nil {
 		t.Fatalf("setup: %v", err)
@@ -733,7 +679,7 @@ func TestDeleteThenValueErrors(t *testing.T) {
 // new commits should both succeed and leave the file matching the
 // in-memory state.
 func TestNewSyncTwiceIsIdempotent(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	if err := s.Get("c").Document().Set("v").Commit(); err != nil {
 		t.Fatalf("commit: %v", err)
@@ -744,7 +690,7 @@ func TestNewSyncTwiceIsIdempotent(t *testing.T) {
 	if err := s.Sync(); err != nil {
 		t.Fatalf("sync 2: %v", err)
 	}
-	got, err := afero.ReadFile(memfs, "/c.yaml")
+	got, err := memfs.ReadFile("/c.yaml")
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -757,7 +703,7 @@ func TestNewSyncTwiceIsIdempotent(t *testing.T) {
 // the WAL path is empty (defensive: New() with no WAL should never
 // touch any file).
 func TestReplayWALWithDisabled(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s := &Seer{fs: memfs, walPath: ""}
 	if err := s.replayWAL(); err != nil {
 		t.Errorf("disabled replayWAL: %v", err)
@@ -767,7 +713,7 @@ func TestReplayWALWithDisabled(t *testing.T) {
 // TestCommitWithPriorErrors covers the early-return branch in
 // Query.Commit when n.errors is non-empty.
 func TestCommitWithPriorErrors(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	q := s.Query()
 	q.errors = append(q.errors, errors.New("synthetic"))
@@ -779,7 +725,7 @@ func TestCommitWithPriorErrors(t *testing.T) {
 // TestValueWithPriorErrors covers Query.Value's prior-errors early
 // return.
 func TestValueWithPriorErrors(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	q := s.Query()
 	q.errors = append(q.errors, errors.New("synthetic"))
@@ -809,7 +755,7 @@ func TestDecodeOpsFrameYAMLUnmarshalError(t *testing.T) {
 // TestSystemFSDuplicateFails — exercises the SystemFS branch that
 // rejects a second FS option.
 func TestSystemFSPathThenVirtualFails(t *testing.T) {
-	_, err := New(VirtualFS(afero.NewMemMapFs(), "/"), SystemFS("/tmp"))
+	_, err := New(VirtualFS(fsys.NewMem(), "/"), SystemFS("/tmp"))
 	if err == nil {
 		t.Error("expected error mixing FS options")
 	}
@@ -819,8 +765,8 @@ func TestSystemFSPathThenVirtualFails(t *testing.T) {
 // branches in Query.Value when yaml.Decode fails — e.g. reading a
 // string field as an int.
 func TestValueDecodeErrorFormatting(t *testing.T) {
-	memfs := afero.NewMemMapFs()
-	if err := afero.WriteFile(memfs, "/conf.yaml",
+	memfs := fsys.NewMem()
+	if err := memfs.WriteFile("/conf.yaml",
 		[]byte("port: not-a-number\n"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -843,41 +789,40 @@ func TestValueDecodeErrorFormatting(t *testing.T) {
 //
 // Use a faultFs whose Open() of the WAL fails with a synthetic error.
 func TestNewReplayWALOpenError(t *testing.T) {
-	mem := afero.NewMemMapFs()
-	afero.WriteFile(mem, "/.wal", []byte("anything"), 0o600)
-	ff := &faultOpenFs{Fs: mem, failOnOpen: ".wal"}
+	mem := fsys.NewMem()
+	mem.WriteFile("/.wal", []byte("anything"), 0o600)
+	ff := &faultOpenFs{FS: mem, failOnOpen: ".wal"}
 	if _, err := New(VirtualFS(ff, "/"), WithWAL(".wal")); err == nil {
 		t.Error("expected New to surface WAL open error")
 	}
 }
 
-// faultOpenFs fails Open / OpenFile for any path matching
-// failOnOpen — used to drive the loadCommitFrames "open returned
-// non-ENOENT" branch.
+// faultOpenFs fails every read and write of a path matching failOnOpen — used to
+// drive the loadCommitFrames "read returned non-ENOENT" branch.
 type faultOpenFs struct {
-	afero.Fs
+	fsys.FS
 	failOnOpen string
 }
 
-func (f *faultOpenFs) Open(name string) (afero.File, error) {
+func (f *faultOpenFs) ReadFile(name string) ([]byte, error) {
 	if strings.HasSuffix(name, f.failOnOpen) {
-		return nil, errors.New("fault: open")
+		return nil, errors.New("fault: read")
 	}
-	return f.Fs.Open(name)
+	return f.FS.ReadFile(name)
 }
 
-func (f *faultOpenFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+func (f *faultOpenFs) Append(name string, data []byte) error {
 	if strings.HasSuffix(name, f.failOnOpen) {
-		return nil, errors.New("fault: openfile")
+		return errors.New("fault: append")
 	}
-	return f.Fs.OpenFile(name, flag, perm)
+	return f.FS.Append(name, data)
 }
 
 // TestDeleteOnReadQuery covers the !query.write branch in opDelete /
 // _opDeleteInYaml — invoking Delete() in a Value() context (which
 // sets write=false) must return an error.
 func TestDeleteOnReadQuery(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, _ := New(VirtualFS(memfs, "/"))
 	// Set up a doc with a key.
 	if err := s.Get("d").Document().Get("k").Set("v").Commit(); err != nil {
@@ -895,16 +840,16 @@ func TestDeleteOnReadQuery(t *testing.T) {
 // TestClearWALRemoveError uses a fault FS whose Remove always fails
 // to cover clearWAL's "non-ENOENT" branch.
 func TestClearWALRemoveError(t *testing.T) {
-	mem := afero.NewMemMapFs()
-	afero.WriteFile(mem, "/.wal", []byte("x"), 0o600)
-	ff := &faultRemoveFs{Fs: mem}
+	mem := fsys.NewMem()
+	mem.WriteFile("/.wal", []byte("x"), 0o600)
+	ff := &faultRemoveFs{FS: mem}
 	s := &Seer{fs: ff, walPath: "/.wal"}
 	if err := s.clearWAL(); err == nil {
 		t.Error("expected clearWAL to surface remove error")
 	}
 }
 
-type faultRemoveFs struct{ afero.Fs }
+type faultRemoveFs struct{ fsys.FS }
 
 func (f *faultRemoveFs) Remove(name string) error {
 	return errors.New("fault: remove")
@@ -913,9 +858,9 @@ func (f *faultRemoveFs) Remove(name string) error {
 // TestLoadCommitFramesOpenError uses faultOpenFs to make Open of
 // the WAL return a non-ENOENT error.
 func TestLoadCommitFramesOpenError(t *testing.T) {
-	ff := &faultOpenFs{Fs: afero.NewMemMapFs(), failOnOpen: ".wal"}
+	ff := &faultOpenFs{FS: fsys.NewMem(), failOnOpen: ".wal"}
 	// Pre-write so the file "exists" even though our Open fails.
-	afero.WriteFile(ff.Fs, "/.wal", []byte("x"), 0o600)
+	ff.FS.WriteFile("/.wal", []byte("x"), 0o600)
 	s := &Seer{fs: ff, walPath: "/.wal"}
 	if _, err := s.loadCommitFrames(); err == nil {
 		t.Error("expected loadCommitFrames to surface Open error")
@@ -924,7 +869,7 @@ func TestLoadCommitFramesOpenError(t *testing.T) {
 
 func TestWithLoggerIsWhoHearsRecovery(t *testing.T) {
 	heard := &warnings{}
-	s, err := New(VirtualFS(afero.NewMemMapFs(), "/"), WithLogger(heard))
+	s, err := New(VirtualFS(fsys.NewMem(), "/"), WithLogger(heard))
 	if err != nil {
 		t.Fatal(err)
 	}

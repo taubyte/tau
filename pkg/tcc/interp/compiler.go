@@ -10,8 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	"github.com/taubyte/tau/pkg/tcc/transform"
@@ -35,7 +34,7 @@ type Compiler struct {
 	// Where the config is READ from, kept so a lowered view can be layered over it
 	// without the caller having to say twice where the project is. See view.go.
 	project  engine.Schema
-	baseFs   afero.Fs
+	baseFs   fsys.FS
 	basePath string
 	layout   Layout
 
@@ -44,7 +43,7 @@ type Compiler struct {
 	// compile's own working copy, kept rather than rebuilt, so a caller asking "what did
 	// this actually write" sees the same documents the compile read back, not a second
 	// guess at them. See LoweredFS.
-	loweredView afero.Fs
+	loweredView fsys.FS
 
 	// mounted is every answered Mount, keyed by the mount point tcc asked for. Empty
 	// on a project that delegates nothing, which is every project until one says
@@ -230,7 +229,7 @@ func (c *Compiler) bound() engine.Bound {
 // lowering relocated or produced, exactly as the second pass read it back. nil before a
 // Compile runs, and nil after one for a project that declares no lowering: there is
 // nothing here Authored did not already show.
-func (c *Compiler) LoweredFS() afero.Fs {
+func (c *Compiler) LoweredFS() fsys.FS {
 	return c.loweredView
 }
 

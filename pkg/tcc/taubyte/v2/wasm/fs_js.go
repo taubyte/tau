@@ -3,18 +3,19 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path"
+	"sort"
+	"strings"
 	"syscall/js"
 	"time"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
-// jsFs adapts synchronous JS filesystem primitives into an afero.Fs, so a session
+// jsFs adapts synchronous JS filesystem primitives into an fsys.FS, so a session
 // edited in the page can save back where it read from.
 //
 //	readFile(path)        -> Uint8Array | string | null   (null if missing)
@@ -22,30 +23,18 @@ import (
 //	readdir(path)         -> string[]                      (child base names)
 //	stat(path)            -> { isDir: bool, size: number } | null
 //	mkdir(path)           -> void                          (idempotent; may no-op)
-//
-// yaseer only calls Open, OpenFile (create+truncate+write), Stat and
-// afero.ReadDir; other mutating ops are no-ops.
+//	remove(path)          -> void                          (a directory with all it holds)
 type jsFs struct {
 	p js.Value // the primitives object
 }
 
-var _ afero.Fs = (*jsFs)(nil)
+var _ fsys.FS = (*jsFs)(nil)
 
 // isSyncFs says whether a JS value is a filesystem rather than a {path: contents}
 // map. Two consumers reach this wasm and they hand it different things — see the
 // note on compileFn — and a callable `readFile` is what tells them apart.
 func isSyncFs(v js.Value) bool {
 	return v.Type() == js.TypeObject && v.Get("readFile").Type() == js.TypeFunction
-}
-
-func normalize(name string) string {
-	if name == "" {
-		return "/"
-	}
-	if name[0] != '/' {
-		name = "/" + name
-	}
-	return path.Clean(name)
 }
 
 // safeCall converts a thrown JS exception, which arrives here as a Go panic, into an
@@ -63,8 +52,7 @@ func jsToBytes(v js.Value) []byte {
 	if v.Type() == js.TypeString {
 		return []byte(v.String())
 	}
-	n := v.Get("length").Int()
-	buf := make([]byte, n)
+	buf := make([]byte, v.Get("length").Int())
 	js.CopyBytesToGo(buf, v)
 	return buf
 }
@@ -75,16 +63,16 @@ func bytesToJS(b []byte) js.Value {
 	return u8
 }
 
-func (f *jsFs) Name() string { return "jsFs" }
+func missing(res js.Value) bool { return res.IsNull() || res.IsUndefined() }
 
-func (f *jsFs) Stat(name string) (os.FileInfo, error) {
-	name = normalize(name)
+func (f *jsFs) Stat(name string) (fs.FileInfo, error) {
+	name = fsys.Clean(name)
 	res, err := f.safeCall("stat", name)
 	if err != nil {
 		return nil, err
 	}
-	if res.IsNull() || res.IsUndefined() {
-		return nil, &os.PathError{Op: "stat", Path: name, Err: os.ErrNotExist}
+	if missing(res) {
+		return nil, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrNotExist}
 	}
 	return &jsFileInfo{
 		name: path.Base(name),
@@ -93,181 +81,87 @@ func (f *jsFs) Stat(name string) (os.FileInfo, error) {
 	}, nil
 }
 
-func (f *jsFs) Open(name string) (afero.File, error) {
-	name = normalize(name)
-	fi, err := f.Stat(name)
-	if err != nil {
-		return nil, err
-	}
-	if fi.IsDir() {
-		return &jsFile{fs: f, name: name, dir: true}, nil
-	}
+func (f *jsFs) ReadFile(name string) ([]byte, error) {
+	name = fsys.Clean(name)
 	res, err := f.safeCall("readFile", name)
 	if err != nil {
 		return nil, err
 	}
-	if res.IsNull() || res.IsUndefined() {
-		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
+	if missing(res) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
-	return &jsFile{fs: f, name: name, reader: bytes.NewReader(jsToBytes(res))}, nil
+	return jsToBytes(res), nil
 }
 
-func (f *jsFs) OpenFile(name string, flag int, _ os.FileMode) (afero.File, error) {
-	name = normalize(name)
-	if flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0 {
-		// The empty file is persisted now, not at Close, because yaseer reads it back
-		// within the same operation. Truncating is safe only because yaseer always opens
-		// with O_TRUNC.
-		if _, err := f.safeCall("writeFile", name, bytesToJS(nil)); err != nil {
-			return nil, err
-		}
-		return &jsFile{fs: f, name: name, writeBuf: &bytes.Buffer{}, writable: true}, nil
-	}
-	return f.Open(name)
-}
-
-func (f *jsFs) Create(name string) (afero.File, error) {
-	return f.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
-}
-
-// Directories are implicit on the JS side — derived from the file paths — so mkdir
-// is best-effort and never fatal.
-func (f *jsFs) Mkdir(name string, _ os.FileMode) error {
-	f.safeCall("mkdir", normalize(name))
-	return nil
-}
-
-func (f *jsFs) MkdirAll(p string, _ os.FileMode) error {
-	f.safeCall("mkdir", normalize(p))
-	return nil
-}
-
-func (f *jsFs) Remove(name string) error {
-	f.safeCall("remove", normalize(name))
-	return nil
-}
-
-func (f *jsFs) RemoveAll(p string) error {
-	f.safeCall("remove", normalize(p))
-	return nil
-}
-
-// Unreached by compile, decompile or save; implemented as no-ops rather than as
-// code nothing runs.
-func (f *jsFs) Rename(string, string) error                { return nil }
-func (f *jsFs) Chmod(string, os.FileMode) error            { return nil }
-func (f *jsFs) Chown(string, int, int) error               { return nil }
-func (f *jsFs) Chtimes(string, time.Time, time.Time) error { return nil }
-
-// jsFile serves reads from a bytes.Reader loaded up front and accumulates writes in
-// a buffer flushed to writeFile on Close.
-type jsFile struct {
-	fs       *jsFs
-	name     string
-	reader   *bytes.Reader
-	writeBuf *bytes.Buffer
-	writable bool
-	dir      bool
-}
-
-var _ afero.File = (*jsFile)(nil)
-
-var errWrongMode = errors.New("jsFile: operation not supported in this mode")
-
-func (fl *jsFile) Name() string { return fl.name }
-
-func (fl *jsFile) Read(p []byte) (int, error) {
-	if fl.reader == nil {
-		return 0, errWrongMode
-	}
-	return fl.reader.Read(p)
-}
-
-func (fl *jsFile) ReadAt(p []byte, off int64) (int, error) {
-	if fl.reader == nil {
-		return 0, errWrongMode
-	}
-	return fl.reader.ReadAt(p, off)
-}
-
-func (fl *jsFile) Seek(offset int64, whence int) (int64, error) {
-	if fl.reader == nil {
-		return 0, errWrongMode
-	}
-	return fl.reader.Seek(offset, whence)
-}
-
-func (fl *jsFile) Write(p []byte) (int, error) {
-	if fl.writeBuf == nil {
-		return 0, errWrongMode
-	}
-	return fl.writeBuf.Write(p)
-}
-
-func (fl *jsFile) WriteString(s string) (int, error) {
-	if fl.writeBuf == nil {
-		return 0, errWrongMode
-	}
-	return fl.writeBuf.WriteString(s)
-}
-
-func (fl *jsFile) WriteAt([]byte, int64) (int, error) { return 0, errWrongMode }
-
-func (fl *jsFile) Close() error {
-	if fl.writable && fl.writeBuf != nil {
-		_, err := fl.fs.safeCall("writeFile", fl.name, bytesToJS(fl.writeBuf.Bytes()))
-		return err
-	}
-	return nil
-}
-
-func (fl *jsFile) Sync() error { return nil }
-
-func (fl *jsFile) Truncate(size int64) error {
-	if fl.writeBuf == nil {
-		return errWrongMode
-	}
-	fl.writeBuf.Truncate(int(size))
-	return nil
-}
-
-func (fl *jsFile) Readdir(count int) ([]os.FileInfo, error) {
-	if !fl.dir {
-		return nil, errors.New("jsFile: not a directory")
-	}
-	res, err := fl.fs.safeCall("readdir", fl.name)
+func (f *jsFs) ReadDir(name string) ([]fs.FileInfo, error) {
+	name = fsys.Clean(name)
+	res, err := f.safeCall("readdir", name)
 	if err != nil {
 		return nil, err
 	}
 	n := res.Length()
-	out := make([]os.FileInfo, 0, n)
+	out := make([]fs.FileInfo, 0, n)
 	for i := 0; i < n; i++ {
-		child := res.Index(i).String()
-		fi, err := fl.fs.Stat(path.Join(fl.name, child))
+		info, err := f.Stat(path.Join(name, res.Index(i).String()))
 		if err != nil {
-			continue
+			return nil, err
 		}
-		out = append(out, fi)
-		if count > 0 && len(out) >= count {
-			break
-		}
+		out = append(out, info)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
 	return out, nil
 }
 
-func (fl *jsFile) Readdirnames(n int) ([]string, error) {
-	infos, err := fl.Readdir(n)
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, len(infos))
-	for i, fi := range infos {
-		names[i] = fi.Name()
-	}
-	return names, nil
+func (f *jsFs) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	name = fsys.Clean(name)
+	f.MkdirAll(path.Dir(name), perm)
+	_, err := f.safeCall("writeFile", name, bytesToJS(data))
+	return err
 }
 
-func (fl *jsFile) Stat() (os.FileInfo, error) { return fl.fs.Stat(fl.name) }
+func (f *jsFs) Append(name string, data []byte) error {
+	old, err := f.ReadFile(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return f.WriteFile(name, append(old, data...), 0o644)
+}
+
+// Directories are implicit on the JS side — derived from the file paths — so mkdir
+// asks the page to keep one and never fails on its answer.
+func (f *jsFs) Mkdir(name string, _ fs.FileMode) error {
+	f.safeCall("mkdir", fsys.Clean(name))
+	return nil
+}
+
+func (f *jsFs) MkdirAll(name string, perm fs.FileMode) error { return f.Mkdir(name, perm) }
+
+func (f *jsFs) Remove(name string) error {
+	_, err := f.safeCall("remove", fsys.Clean(name))
+	return err
+}
+
+func (f *jsFs) RemoveAll(name string) error { return f.Remove(name) }
+
+// Rename copies every file under oldname to newname, then removes oldname: the page
+// offers no move of its own.
+func (f *jsFs) Rename(oldname, newname string) error {
+	from, to := fsys.Clean(oldname), fsys.Clean(newname)
+	err := fsys.Walk(f, from, func(name string, info fs.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		data, err := f.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		return f.WriteFile(to+strings.TrimPrefix(name, from), data, info.Mode())
+	})
+	if err != nil {
+		return err
+	}
+	return f.Remove(from)
+}
 
 // jsFileInfo is static: the browser filesystem tracks no times.
 type jsFileInfo struct {
@@ -276,13 +170,11 @@ type jsFileInfo struct {
 	dir  bool
 }
 
-var _ os.FileInfo = (*jsFileInfo)(nil)
-
 func (i *jsFileInfo) Name() string { return i.name }
 func (i *jsFileInfo) Size() int64  { return i.size }
-func (i *jsFileInfo) Mode() os.FileMode {
+func (i *jsFileInfo) Mode() fs.FileMode {
 	if i.dir {
-		return os.ModeDir | 0o755
+		return fs.ModeDir | 0o755
 	}
 	return 0o644
 }

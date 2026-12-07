@@ -19,8 +19,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/mapping"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -185,7 +184,7 @@ func (d *Deploy) Plan(ctx context.Context, w run.Work, out io.Writer) ([]string,
 	}
 	defer done()
 
-	names, err := deployments(afero.NewOsFs(), dir, branch)
+	names, err := deployments(fsys.Dir(dir), branch)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +221,7 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 	defer done()
 
 	name := w.Environment
-	compiled, p, flat, err := compileFor(afero.NewOsFs(), w.ProjectID, dir, branch, name)
+	compiled, p, flat, err := compileFor(fsys.Dir(dir), w.ProjectID, branch, name)
 	if err != nil {
 		return err
 	}
@@ -350,14 +349,14 @@ func (d *Deploy) put(ctx context.Context, r Manifests, projectID, environment st
 // Compiled is what a push of the tree at dir to branch deploys for project: the
 // project each environment it feeds compiles to, compiled as a deploy compiles it.
 func Compiled(project, dir, branch string) (map[string]*specs.Project, error) {
-	fs := afero.NewOsFs()
-	names, err := deployments(fs, dir, branch)
+	tree := fsys.Dir(dir)
+	names, err := deployments(tree, branch)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]*specs.Project, len(names))
 	for _, name := range names {
-		_, p, _, err := compileFor(fs, project, dir, branch, name)
+		_, p, _, err := compileFor(tree, project, branch, name)
 		if err != nil {
 			return nil, err
 		}
@@ -367,8 +366,8 @@ func Compiled(project, dir, branch string) (map[string]*specs.Project, error) {
 }
 
 // deployments is which of a project's environments this push feeds.
-func deployments(fs afero.Fs, dir, branch string) ([]string, error) {
-	declared, err := schema.EnvironmentsOf(fs, dir)
+func deployments(tree fsys.FS, branch string) ([]string, error) {
+	declared, err := schema.EnvironmentsOf(tree, "/")
 	if err != nil {
 		return nil, fmt.Errorf("deploy: reading the environment table: %w", err)
 	}
@@ -385,17 +384,17 @@ func deployments(fs afero.Fs, dir, branch string) ([]string, error) {
 	return fed, nil
 }
 
-// compileFor compiles a config directory for one deployment of project, with the
+// compileFor compiles a config tree for one deployment of project, with the
 // declared environment set so other environments' suffixed keys are not typos. The
 // bytes are the compiled object's message, which pkg/specs reads.
-func compileFor(fs afero.Fs, project, dir, branch, environment string) ([]byte, *specs.Project, map[string]any, error) {
-	declared, err := schema.EnvironmentsOf(fs, dir)
+func compileFor(tree fsys.FS, project, branch, environment string) ([]byte, *specs.Project, map[string]any, error) {
+	declared, err := schema.EnvironmentsOf(tree, "/")
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: reading the environment table: %w", err)
 	}
 
 	options := []schema.Option{
-		schema.WithVirtual(fs, dir),
+		schema.WithVirtual(tree, "/"),
 		schema.WithProject(project),
 		schema.WithEnvironments(schema.EnvironmentNames(declared)...),
 		schema.WithBranch(branch),

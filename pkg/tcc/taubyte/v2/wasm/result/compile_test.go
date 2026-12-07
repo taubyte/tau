@@ -8,7 +8,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
@@ -164,8 +164,8 @@ func unordered(notes any) []string {
 }
 
 func TestCompileRefusesBrokenConfig(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("name: [unclosed"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("name: [unclosed"), 0o644))
 	_, err := result.Compile(fs, "main", schema.UnissuedProject, result.NoRegions{})
 	assert.ErrorContains(t, err, "")
 }

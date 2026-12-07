@@ -3,7 +3,7 @@ package session
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"gotest.tools/v3/assert"
 )
 
@@ -167,7 +167,7 @@ func TestSetResourceText(t *testing.T) {
 	assert.Equal(t, string(data), "id: f\n")
 
 	assert.NilError(t, s.SetResourceText(res, nil), "an empty document is one")
-	ok, err := afero.Exists(s.FS(), "/pipeline/p.yaml")
+	ok, err := fsys.Exists(s.FS(), "/pipeline/p.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, ok)
 

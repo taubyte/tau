@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -36,12 +36,12 @@ func shop(t *testing.T) project {
 
 func (p project) compiled(t *testing.T) []byte {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range map[string]string{
 		"/project.yaml":    "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/sync/audit.yaml": "id: " + p.log + "\nlog:\n    consensus: raft\n",
 	} {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	return compile(t, tcc.WithVirtual(fs, "/"), tcc.WithProject(p.id))
 }

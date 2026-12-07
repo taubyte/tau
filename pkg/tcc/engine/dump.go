@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -490,7 +490,7 @@ func (s *instance) elementOf(iter *Node, el any) (any, error) {
 	if !ok {
 		return el, nil
 	}
-	scratch, err := yaseer.New(yaseer.VirtualFS(afero.NewMemMapFs(), "/"))
+	scratch, err := yaseer.New(yaseer.VirtualFS(fsys.NewMem(), "/"))
 	if err != nil {
 		return nil, err
 	}

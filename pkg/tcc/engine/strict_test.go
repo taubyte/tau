@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -35,9 +35,9 @@ func strictSchema() Schema {
 
 func compileDoc(t *testing.T, doc string) error {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(doc), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(doc), 0o644))
 
 	e, err := New(strictSchema(), yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
@@ -94,8 +94,8 @@ func TestStrictChecksInsideNestedGroupEntries(t *testing.T) {
 }
 
 func TestStrictIgnoresANodeThatClaimsNothing(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("whatever: 1\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("whatever: 1\n"), 0o644))
 
 	e, err := New(SchemaDefinition(&Node{}), yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
@@ -104,12 +104,12 @@ func TestStrictIgnoresANodeThatClaimsNothing(t *testing.T) {
 }
 
 func TestStrictIgnoresNeighbouringFilesOnDisk(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml",
 		[]byte("id: one\nengine:\n    local:\n        host: here\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/.git/HEAD", []byte("ref: refs/heads/main\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/README.md", []byte("# hi\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/.git/HEAD", []byte("ref: refs/heads/main\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/README.md", []byte("# hi\n"), 0o644))
 	assert.NilError(t, fs.MkdirAll("/docs", 0o755))
 
 	e, err := New(strictSchema(), yaseer.VirtualFS(fs, "/"))
@@ -119,9 +119,9 @@ func TestStrictIgnoresNeighbouringFilesOnDisk(t *testing.T) {
 }
 
 func TestEveryVocabularyRefusesAnUnknownKey(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml",
 		[]byte("id: one\nengine:\n    local:\n        host: here\nreplicas: 3\n"), 0o644))
 
 	plain := SchemaDefinition(Root(

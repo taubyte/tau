@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -50,10 +50,10 @@ build:
 
 func compileBlock(t *testing.T, files map[string]string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	e, err := New(blockSchema(), yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
@@ -102,16 +102,16 @@ func TestABlockChecksWhatItHolds(t *testing.T) {
 }
 
 func TestABlockRoundTrips(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(src, "/things/one.yaml", []byte(blockDoc), 0o644))
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, src.WriteFile("/things/one.yaml", []byte(blockDoc), 0o644))
 	in, err := New(blockSchema(), yaseer.VirtualFS(src, "/"))
 	assert.NilError(t, err)
 	obj, err := in.Process()
 	assert.NilError(t, err)
 
-	dst := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(dst, "/config.yaml", []byte(""), 0o644))
+	dst := fsys.NewMem()
+	assert.NilError(t, dst.WriteFile("/config.yaml", []byte(""), 0o644))
 	out, err := New(blockSchema(), yaseer.VirtualFS(dst, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, out.Dump(obj))
@@ -122,7 +122,7 @@ func TestABlockRoundTrips(t *testing.T) {
 	assert.NilError(t, err)
 	assert.DeepEqual(t, again.Flat()["things"], obj.Flat()["things"])
 
-	written, err := afero.ReadFile(dst, "/things/one.yaml")
+	written, err := dst.ReadFile("/things/one.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, len(written) > 0)
 	t.Logf("%s", written)

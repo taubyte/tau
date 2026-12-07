@@ -6,9 +6,9 @@ import (
 
 	"strings"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/importer"
 	"github.com/taubyte/tau/pkg/importer/compose"
 	"github.com/taubyte/tau/pkg/importer/coolify"
@@ -94,11 +94,11 @@ var filled = map[string]any{
 func imported(t *testing.T, results ...importer.Result) *manifests.State {
 	t.Helper()
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	report, err := emit.To(fs, "/project", "shop", results...)
 	require.NoError(t, err)
 
-	session, err := schema.AdoptSession(afero.NewBasePathFs(fs, "/project"))
+	session, err := schema.AdoptSession(fsys.Sub(fs, "/project"))
 	require.NoError(t, err)
 
 	for _, missing := range report.Missing {

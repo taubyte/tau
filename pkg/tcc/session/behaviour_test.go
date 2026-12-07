@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
 )
@@ -477,9 +477,9 @@ func TestSaveAndMergeNotAFork(t *testing.T) {
 	assert.ErrorContains(t, s.Merge(), "not a fork")
 	assert.NilError(t, s.Set([]string{"pipeline", "p"}, []string{"name"}, "p"))
 
-	dst := afero.NewMemMapFs()
+	dst := fsys.NewMem()
 	assert.NilError(t, s.Save(dst, "/out"))
-	data, err := afero.ReadFile(dst, "/out/pipeline/p.yaml")
+	data, err := dst.ReadFile("/out/pipeline/p.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(string(data), "name: p"))
 
@@ -488,8 +488,8 @@ func TestSaveAndMergeNotAFork(t *testing.T) {
 }
 
 func TestNewFromSubdirAndMissing(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/repo/pipeline/p.yaml", []byte("id: one\n"), 0o644))
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/repo/pipeline/p.yaml", []byte("id: one\n"), 0o644))
 	s, err := New(src, "/repo", fullBindings())
 	assert.NilError(t, err)
 	assert.Assert(t, s.Exists([]string{"pipeline", "p"}))
@@ -497,23 +497,23 @@ func TestNewFromSubdirAndMissing(t *testing.T) {
 	_, err = New(src, "/missing", fullBindings())
 	assert.Assert(t, err != nil)
 
-	assert.NilError(t, copyTree(src, "", afero.NewMemMapFs(), "/x"))
+	assert.NilError(t, copyTree(src, "", fsys.NewMem(), "/x"))
 }
 
-type unreadableFs struct{ afero.Fs }
+type unreadableFs struct{ fsys.FS }
 
-func (u unreadableFs) Open(name string) (afero.File, error) {
+func (u unreadableFs) ReadFile(name string) ([]byte, error) {
 	if strings.HasSuffix(name, ".yaml") {
 		return nil, errors.New("unreadable")
 	}
-	return u.Fs.Open(name)
+	return u.FS.ReadFile(name)
 }
 
 func TestCopyTreeErrors(t *testing.T) {
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/a.yaml", []byte("x"), 0o644))
-	assert.ErrorContains(t, copyTree(unreadableFs{src}, "/", afero.NewMemMapFs(), "/"), "unreadable")
-	assert.Assert(t, copyTree(src, "/", afero.NewReadOnlyFs(afero.NewMemMapFs()), "/") != nil)
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/a.yaml", []byte("x"), 0o644))
+	assert.ErrorContains(t, copyTree(unreadableFs{src}, "/", fsys.NewMem(), "/"), "unreadable")
+	assert.Assert(t, copyTree(src, "/", fsys.ReadOnly(fsys.NewMem()), "/") != nil)
 }
 
 func TestCompileAuthoredValidate(t *testing.T) {
@@ -589,7 +589,7 @@ func TestBecame(t *testing.T) {
 	assert.ErrorContains(t, err, "is not in the compiled configuration", "no identity, nothing found by name")
 
 	b.Layout = identifiedLayout{}
-	b.CompilerFor = func(afero.Fs, CompileOptions) (*interp.Compiler, error) { return nil, errors.New("down") }
+	b.CompilerFor = func(fsys.FS, CompileOptions) (*interp.Compiler, error) { return nil, errors.New("down") }
 	down := newSession(t, b, nil)
 	_, _, _, err = down.Became(ctx, []string{"pipeline", "build"}, CompileOptions{})
 	assert.ErrorContains(t, err, "down")

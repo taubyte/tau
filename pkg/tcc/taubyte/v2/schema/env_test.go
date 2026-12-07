@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -12,9 +12,9 @@ import (
 // compileInEnv compiles one document for env: `segment_env` overrides `segment`.
 func compileInEnv(t *testing.T, env, doc string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(doc), 0o644))
+	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte(doc), 0o644))
 	// The DECLARED set is what makes a suffix a field rather than a typo, and it is
 	// the same set whichever environment is being compiled.
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),

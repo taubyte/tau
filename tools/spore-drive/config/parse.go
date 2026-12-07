@@ -2,6 +2,7 @@ package config
 
 import (
 	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys/aferofs"
 	seer "github.com/taubyte/tau/pkg/yaseer"
 )
 
@@ -27,7 +28,7 @@ type leaf struct {
 }
 
 func New(fs afero.Fs, path string) (Parser, error) {
-	s, err := seer.New(seer.VirtualFS(fs, path))
+	s, err := seer.New(seer.VirtualFS(aferofs.New(fs), path))
 	if err != nil {
 		return nil, err
 	}

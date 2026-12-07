@@ -5,7 +5,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -17,7 +17,7 @@ const envFixture = "../fixtures/environments"
 // envsOfFixture reads the table off a filesystem and path, with no compiler.
 func envsOfFixture(t *testing.T) []schema.Environment {
 	t.Helper()
-	envs, err := schema.EnvironmentsOf(afero.NewOsFs(), envFixture)
+	envs, err := schema.EnvironmentsOf(fsys.Dir(envFixture), "/")
 	assert.NilError(t, err)
 	return envs
 }
@@ -85,8 +85,8 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 		"empty":  "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nname: p\nenvironments: {}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
-			assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte(doc), 0o644))
+			fs := fsys.NewMem()
+			assert.NilError(t, fs.WriteFile("/project.yaml", []byte(doc), 0o644))
 			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())
@@ -115,7 +115,7 @@ func TestWithProjectEnvironmentsMakesASuffixedKeyAField(t *testing.T) {
 	assert.ErrorContains(t, err, "unknown key")
 
 	declared, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
-		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture))
+		schema.WithProjectEnvironments(fsys.Dir(envFixture), "/"))
 	assert.NilError(t, err)
 	obj, _, err := declared.Compile(context.Background())
 	assert.NilError(t, err)
@@ -131,7 +131,7 @@ func TestWithProjectEnvironmentsMakesASuffixedKeyAField(t *testing.T) {
 
 func TestOneCompilerReadsEveryEnvironment(t *testing.T) {
 	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
-		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture))
+		schema.WithProjectEnvironments(fsys.Dir(envFixture), "/"))
 	assert.NilError(t, err)
 
 	const (
@@ -185,8 +185,8 @@ func TestAnEnvironmentIsNamedByOneDNSLabel(t *testing.T) {
 		"environments:\n    prod_eu:\n        branches: [main]\n":                                                                  "prod_eu",
 		"environments:\n    prod:\n        branches: [main]\n        shadows:\n            A-B:\n                branches: [ab]\n": "A-B",
 	} {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("name: p\n"+doc), 0o644))
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml", []byte("name: p\n"+doc), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())

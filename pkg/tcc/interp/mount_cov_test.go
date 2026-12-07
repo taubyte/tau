@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
@@ -44,17 +44,17 @@ func mountSchema() (engine.Schema, *engine.Node) {
 	return engine.SchemaDefinition(root), root
 }
 
-func mountProject(t *testing.T, files map[string]string) afero.Fs {
+func mountProject(t *testing.T, files map[string]string) fsys.FS {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\nname: shop\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\nname: shop\n"), 0o644))
 	for p, b := range files {
-		assert.NilError(t, afero.WriteFile(fs, p, []byte(b), 0o644))
+		assert.NilError(t, fs.WriteFile(p, []byte(b), 0o644))
 	}
 	return fs
 }
 
-func mountCompiler(t *testing.T, fs afero.Fs, opts ...interp.Option) (*interp.Compiler, error) {
+func mountCompiler(t *testing.T, fs fsys.FS, opts ...interp.Option) (*interp.Compiler, error) {
 	t.Helper()
 	project, root := mountSchema()
 	return interp.New(project, root, append([]interp.Option{interp.WithVirtual(fs, "/"),
@@ -66,16 +66,16 @@ const (
 	blogSite = "id: b1\ntitle: Blog\nsource:\n    git: https://x/blog\n    config: tb.yaml\n"
 )
 
-func memFs(t *testing.T, files map[string]string) afero.Fs {
+func memFs(t *testing.T, files map[string]string) fsys.FS {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for p, b := range files {
-		assert.NilError(t, afero.WriteFile(fs, p, []byte(b), 0o644))
+		assert.NilError(t, fs.WriteFile(p, []byte(b), 0o644))
 	}
 	return fs
 }
 
-func discover(t *testing.T, fs afero.Fs) []interp.Mount {
+func discover(t *testing.T, fs fsys.FS) []interp.Mount {
 	t.Helper()
 	c, err := mountCompiler(t, fs)
 	assert.NilError(t, err)
@@ -125,13 +125,13 @@ func TestWithMountedRefusesAnIncompleteAnswer(t *testing.T) {
 	fs := mountProject(t, map[string]string{"/site/docs.yaml": docsSite})
 	m := discover(t, fs)[0]
 
-	_, err := mountCompiler(t, fs, interp.WithMounted(interp.Mount{}, afero.NewMemMapFs(), "c"))
+	_, err := mountCompiler(t, fs, interp.WithMounted(interp.Mount{}, fsys.NewMem(), "c"))
 	assert.ErrorContains(t, err, "no mount point")
-	_, err = mountCompiler(t, fs, interp.WithMounted(interp.Mount{At: m.At}, afero.NewMemMapFs(), "c"))
+	_, err = mountCompiler(t, fs, interp.WithMounted(interp.Mount{At: m.At}, fsys.NewMem(), "c"))
 	assert.ErrorContains(t, err, "no document address")
 	_, err = mountCompiler(t, fs, interp.WithMounted(m, nil, "c"))
 	assert.ErrorContains(t, err, "with no filesystem")
-	_, err = mountCompiler(t, fs, interp.WithMounted(m, afero.NewMemMapFs(), ""))
+	_, err = mountCompiler(t, fs, interp.WithMounted(m, fsys.NewMem(), ""))
 	assert.ErrorContains(t, err, "provenance is not optional")
 }
 
@@ -223,7 +223,7 @@ type mounter struct {
 	nofs  bool
 }
 
-func (f *mounter) Mount(_ context.Context, m interp.Mount) (afero.Fs, string, error) {
+func (f *mounter) Mount(_ context.Context, m interp.Mount) (fsys.FS, string, error) {
 	f.asked = append(f.asked, m.At)
 	if f.err != nil {
 		return nil, "", f.err
@@ -231,11 +231,11 @@ func (f *mounter) Mount(_ context.Context, m interp.Mount) (afero.Fs, string, er
 	if f.nofs {
 		return nil, "c", nil
 	}
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "tb.yaml", []byte(f.fill), 0o644); err != nil {
+	fs := fsys.NewMem()
+	if err := fs.WriteFile("tb.yaml", []byte(f.fill), 0o644); err != nil {
 		return nil, "", err
 	}
-	if err := afero.WriteFile(fs, "site/tb.yaml", []byte(f.fill), 0o644); err != nil {
+	if err := fs.WriteFile("site/tb.yaml", []byte(f.fill), 0o644); err != nil {
 		return nil, "", err
 	}
 	return fs, "from-mounter", nil

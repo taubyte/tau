@@ -3,16 +3,16 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func loadAttr(t *testing.T, body string, attr *Attribute) (any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, fs.MkdirAll("/t", 0755))
-	assert.NilError(t, afero.WriteFile(fs, "/t/"+attr.Name+".yaml", []byte(body), 0644))
+	assert.NilError(t, fs.WriteFile("/t/"+attr.Name+".yaml", []byte(body), 0644))
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/t"))
 	assert.NilError(t, err)
 	obj, err := load(&Node{Attributes: []*Attribute{attr}}, sr.Query(), walk{})

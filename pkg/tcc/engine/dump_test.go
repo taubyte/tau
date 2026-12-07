@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func TestDump_WithRootConfigOnly(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -39,17 +39,17 @@ func TestDump_WithRootConfigOnly(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/config.yaml")
+	exists, err := fsys.Exists(memFs, "/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "config.yaml should exist")
 
-	content, err := afero.ReadFile(memFs, "/config.yaml")
+	content, err := memFs.ReadFile("/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, len(content) > 0, "config.yaml should have content")
 }
 
 func TestDump_WithNestedResources(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -97,13 +97,13 @@ func TestDump_WithNestedResources(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/functions/myFunction.yaml")
+	exists, err := fsys.Exists(memFs, "/functions/myFunction.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "functions/myFunction.yaml should exist")
 }
 
 func TestDump_WithMissingRequiredAttribute(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -129,7 +129,7 @@ func TestDump_WithMissingRequiredAttribute(t *testing.T) {
 }
 
 func TestDump_WithValidationError(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -165,7 +165,7 @@ func TestDump_WithValidationError(t *testing.T) {
 }
 
 func TestDump_SkipsDefaultAttributeValues(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -190,7 +190,7 @@ func TestDump_SkipsDefaultAttributeValues(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	content, err := afero.ReadFile(memFs, "/config.yaml")
+	content, err := memFs.ReadFile("/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, len(content) > 0)
 }
@@ -205,7 +205,7 @@ func TestDump_KeepsADefaultItsBranchDoesNotTake(t *testing.T) {
 		{"a", true},
 		{"", true},
 	} {
-		memFs := afero.NewMemMapFs()
+		memFs := fsys.NewMem()
 		entry := String("entry", Default("main"), DefaultWhen("tier", "b"))
 		schema := &schemaDef{
 			root: &Node{
@@ -229,14 +229,14 @@ func TestDump_KeepsADefaultItsBranchDoesNotTake(t *testing.T) {
 		obj.Set("entry", "main")
 		assert.NilError(t, eng.Dump(obj))
 
-		content, err := afero.ReadFile(memFs, "/config.yaml")
+		content, err := memFs.ReadFile("/config.yaml")
 		assert.NilError(t, err)
 		assert.Equal(t, strings.Contains(string(content), "entry: main"), tc.written, "tier %q:\n%s", tc.tier, content)
 	}
 }
 
 func TestDump_WithEmptyGroup(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -274,13 +274,13 @@ func TestDump_WithEmptyGroup(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/config.yaml")
+	exists, err := fsys.Exists(memFs, "/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists)
 }
 
 func TestDump_WithCustomPath(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -309,13 +309,13 @@ func TestDump_WithCustomPath(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	content, err := afero.ReadFile(memFs, "/config.yaml")
+	content, err := memFs.ReadFile("/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, len(content) > 0)
 }
 
 func TestWriteValueToPath_WithSimpleString(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 	seer, err := yaseer.New(yaseer.VirtualFS(memFs, "/"))
 	assert.NilError(t, err)
 
@@ -333,13 +333,13 @@ func TestWriteValueToPath_WithSimpleString(t *testing.T) {
 	err = seer.Sync()
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/test.yaml")
+	exists, err := fsys.Exists(memFs, "/test.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists)
 }
 
 func TestWriteValueToPath_WithEitherAndKey(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 	seer, err := yaseer.New(yaseer.VirtualFS(memFs, "/"))
 	assert.NilError(t, err)
 
@@ -363,13 +363,13 @@ func TestWriteValueToPath_WithEitherAndKey(t *testing.T) {
 	err = seer.Sync()
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/test.yaml")
+	exists, err := fsys.Exists(memFs, "/test.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists)
 }
 
 func TestWriteValueToPath_WithEitherAndType(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 	seer, err := yaseer.New(yaseer.VirtualFS(memFs, "/"))
 	assert.NilError(t, err)
 
@@ -398,13 +398,13 @@ func TestWriteValueToPath_WithEitherAndType(t *testing.T) {
 	err = seer.Sync()
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/test.yaml")
+	exists, err := fsys.Exists(memFs, "/test.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists)
 }
 
 func TestWriteValueToPath_WithEitherNoMatch(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 	seer, err := yaseer.New(yaseer.VirtualFS(memFs, "/"))
 	assert.NilError(t, err)
 
@@ -463,7 +463,7 @@ func TestBranchKeyValue_NeedsAKey(t *testing.T) {
 }
 
 func TestDumpChild_WithNonGroupError(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{Group: true, Match: nil},
@@ -490,7 +490,7 @@ func TestDumpChild_WithNonGroupError(t *testing.T) {
 }
 
 func TestDumpChild_WithUnsupportedMatchType(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{Group: true, Match: nil},
@@ -514,7 +514,7 @@ func TestDumpChild_WithUnsupportedMatchType(t *testing.T) {
 }
 
 func TestDump_WithApplications(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	appResources := []*Node{
 		{
@@ -590,17 +590,17 @@ func TestDump_WithApplications(t *testing.T) {
 	err = eng.Dump(obj)
 	assert.NilError(t, err)
 
-	exists, err := afero.Exists(memFs, "/applications/MyApp/config.yaml")
+	exists, err := fsys.Exists(memFs, "/applications/MyApp/config.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "applications/MyApp/config.yaml should exist")
 
-	exists, err = afero.Exists(memFs, "/applications/MyApp/functions/appFunc.yaml")
+	exists, err = fsys.Exists(memFs, "/applications/MyApp/functions/appFunc.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "applications/MyApp/functions/appFunc.yaml should exist")
 }
 
 func TestDump_WithMultipleResources(t *testing.T) {
-	memFs := afero.NewMemMapFs()
+	memFs := fsys.NewMem()
 
 	schema := &schemaDef{
 		root: &Node{
@@ -649,7 +649,7 @@ func TestDump_WithMultipleResources(t *testing.T) {
 	assert.NilError(t, err)
 
 	for _, name := range []string{"func1", "func2", "func3"} {
-		exists, err := afero.Exists(memFs, "/functions/"+name+".yaml")
+		exists, err := fsys.Exists(memFs, "/functions/"+name+".yaml")
 		assert.NilError(t, err)
 		assert.Assert(t, exists, "functions/%s.yaml should exist", name)
 	}

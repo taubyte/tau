@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -172,10 +172,10 @@ func TestACredentialIsNeverAValue(t *testing.T) {
 
 func TestDatabaseEngineIsClosed(t *testing.T) {
 	compile := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/database/orders.yaml",
+		assert.NilError(t, fs.WriteFile("/database/orders.yaml",
 			[]byte("id: b16cf21e-9ede-8f18-83fd-0e7d33b752ce\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -283,10 +283,10 @@ func TestDatabaseEngineCarriesItsOwnConnection(t *testing.T) {
 
 func TestRequiredOnOneEngineBranchIsEnforced(t *testing.T) {
 	compile := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
+		assert.NilError(t, fs.WriteFile("/database/d.yaml",
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -307,10 +307,10 @@ func TestRequiredOnOneEngineBranchIsEnforced(t *testing.T) {
 	assert.NilError(t, compile("vector:\n    dimensions: 8\n    distributed:\n        size: 1GB\n        consensus: crdt\n"))
 
 	// No default on `metric`: it would land on every non-vector database.
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
+	assert.NilError(t, fs.WriteFile("/database/d.yaml",
 		[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -323,10 +323,10 @@ func TestRequiredOnOneEngineBranchIsEnforced(t *testing.T) {
 
 func TestDatabaseConsensusIsUnderTheDistributedEngineOnly(t *testing.T) {
 	compile := func(path, body string) (map[string]any, error) {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path,
+		assert.NilError(t, fs.WriteFile(path,
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -377,10 +377,10 @@ func TestDatabaseConsensusIsUnderTheDistributedEngineOnly(t *testing.T) {
 
 func TestCacheSaysWhereItsDataLives(t *testing.T) {
 	compile := func(path, body string) (map[string]any, error) {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path,
+		assert.NilError(t, fs.WriteFile(path,
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -440,10 +440,10 @@ func TestCacheSaysWhereItsDataLives(t *testing.T) {
 
 func TestCacheConsensusIsRequiredAndTakesTheLossyValue(t *testing.T) {
 	compile := func(path, body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path,
+		assert.NilError(t, fs.WriteFile(path,
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -486,10 +486,10 @@ func TestCacheConsensusIsRequiredAndTakesTheLossyValue(t *testing.T) {
 
 func TestDatabaseConsensusIsRequiredAndClosed(t *testing.T) {
 	compile := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
+		assert.NilError(t, fs.WriteFile("/database/d.yaml",
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -597,9 +597,9 @@ func TestAccessIsPerTarget(t *testing.T) {
 	assert.Assert(t, uuid.Validate(pkg) == nil, "refs still resolve: %v", fn["package"])
 
 	// and a verb the kind does not implement is refused at load
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(`
+	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte(`
 id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb
 package: redact-code
 execution: {call: checkout, timeout: 20s, memory: 32MB}
@@ -659,9 +659,9 @@ func TestGatewayRoute(t *testing.T) {
 }
 
 func TestNonHTTPHandlerKindIsRefused(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/gateway/shop.yaml", []byte(`
+	assert.NilError(t, fs.WriteFile("/gateway/shop.yaml", []byte(`
 id: 8d549006-918a-8c67-b9d7-597d6b1375f6
 routes:
     - path: /checkout
@@ -800,11 +800,11 @@ func TestAccessNamesItsScope(t *testing.T) {
 }
 
 func TestSiblingNamespaceIsNameableAndUnchecked(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 
 	// shop reaches into billing's books
-	assert.NilError(t, afero.WriteFile(fs, "/namespace/shop/function/notify.yaml", []byte(`
+	assert.NilError(t, fs.WriteFile("/namespace/shop/function/notify.yaml", []byte(`
 id: d4e2740c-a91a-827f-a8f5-0e4e7b22b42b
 package: /redact-code
 execution: {call: notify, timeout: 5s, memory: 16MB}
@@ -826,7 +826,7 @@ database:
 	assert.DeepEqual(t, ledger["ops"], []string{"exec"})
 }
 
-func copyTree(dst afero.Fs, from, to string) error {
+func copyTree(dst fsys.FS, from, to string) error {
 	return filepath.Walk(from, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
@@ -839,7 +839,7 @@ func copyTree(dst afero.Fs, from, to string) error {
 		if err != nil {
 			return err
 		}
-		return afero.WriteFile(dst, filepath.Join(to, rel), b, 0o644)
+		return dst.WriteFile(filepath.Join(to, rel), b, 0o644)
 	})
 }
 
@@ -901,9 +901,9 @@ func TestReferencePathForms(t *testing.T) {
 		{"../billing/orders", "climbs with .."},
 		{"Shop-Local/orders", "`Shop-Local` is not one DNS label"},
 	} {
-		fs := afero.NewMemMapFs()
+		fs := fsys.NewMem()
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-		assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(
+		assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte(
 			"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
 				"package: redact-code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"+
@@ -1016,10 +1016,10 @@ func TestCronCarriesItsTimezone(t *testing.T) {
 	assert.Equal(t, cron["on_overlap"], "skip", "the only choice that cannot make things worse")
 
 	// and a cron that says nothing gets the zone where every day has 24 hours
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/cron/c.yaml",
+	assert.NilError(t, fs.WriteFile("/cron/c.yaml",
 		[]byte("id: 77e85e92-9e5f-8558-b825-473440db8f14\nschedule: \"@daily\"\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1032,12 +1032,12 @@ func TestExternalDatabaseMustStateItsTransport(t *testing.T) {
 	orders := namedResource(t, resources(t, compileBasic(t), "database"), "orders")
 	assert.Equal(t, nested(orders, "sql", "tls"), "verify-full")
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
+	assert.NilError(t, fs.WriteFile("/secret/k.yaml",
 		[]byte("id: 55802f1c-7404-8477-9634-09040ec30f24\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/database/x.yaml", []byte(`
+	assert.NilError(t, fs.WriteFile("/database/x.yaml", []byte(`
 id: b16cf21e-9ede-8f18-83fd-0e7d33b752ce
 sql:
     postgres:
@@ -1116,16 +1116,16 @@ func TestWorkloadVariables(t *testing.T) {
 }
 
 func TestDefaultsThatWereUnreachable(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
+	assert.NilError(t, fs.WriteFile("/service/a.yaml", []byte(
 		"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/sync/q.yaml",
+	assert.NilError(t, fs.WriteFile("/sync/q.yaml",
 		[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nqueue:\n    consensus: raft\n"), 0o644))
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
-	assert.NilError(t, afero.WriteFile(fs, "/sync/l.yaml",
+	assert.NilError(t, fs.WriteFile("/sync/l.yaml",
 		[]byte("id: 2f530e10-f661-8297-aa06-004034d8ba6e\nlog:\n    consensus: crdt\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1147,14 +1147,14 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 // is spoken only for a protocol whose opening the proxy knows.
 func TestATerminatingProxyNamesItsDefault(t *testing.T) {
 	compile := func(proxy string) (map[string]any, error) {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
+		assert.NilError(t, fs.WriteFile("/service/a.yaml", []byte(
 			"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", []byte("id: "+idFor("example-com")+"\nfqdn: example.com\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [example.com]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte("id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+proxy+"forward:\n    service:\n        name: a\n        port: p\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/zone/example-com.yaml", []byte("id: "+idFor("example-com")+"\nfqdn: example.com\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [example.com]\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/proxy/p.yaml", []byte("id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+proxy+"forward:\n    service:\n        name: a\n        port: p\n"), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
@@ -1432,16 +1432,16 @@ func TestACrossNamespaceAccessIsNotAuthorised(t *testing.T) {
 func TestANameAndAReferenceToItAreOneRule(t *testing.T) {
 	compile := func(t *testing.T, name, ref string) error {
 		t.Helper()
-		fs := afero.NewMemMapFs()
+		fs := fsys.NewMem()
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-		assert.NilError(t, afero.WriteFile(fs, "/function/"+name+".yaml", []byte(
+		assert.NilError(t, fs.WriteFile("/function/"+name+".yaml", []byte(
 			"id: 14311067-e518-85ae-ac26-1dc5744ae1ee\n"+
 				"package: redact-code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
+		assert.NilError(t, fs.WriteFile("/gateway/tier.yaml", []byte(
 			"id: 9c8b2666-6ffb-4678-be2d-26e4ad273506\n"+
 				"routes:\n    - path: /\n      handler:\n          function:\n              name: "+ref+"\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/mcp/tier.yaml", []byte(
+		assert.NilError(t, fs.WriteFile("/mcp/tier.yaml", []byte(
 			"id: 7a102154-23bf-4659-934f-5a6e295686f6\n"+
 				"function:\n    tier:\n        name: "+ref+"\n        ops: [invoke]\n"), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1458,11 +1458,11 @@ func TestANameAndAReferenceToItAreOneRule(t *testing.T) {
 
 // An access entry's label is its target's name unless `name` says otherwise.
 func TestAnAccessLabelIsADNSLabel(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	body, err := afero.ReadFile(fs, "/mcp/tools.yaml")
+	body, err := fs.ReadFile("/mcp/tools.yaml")
 	assert.NilError(t, err)
-	assert.NilError(t, afero.WriteFile(fs, "/mcp/tools.yaml", []byte(strings.Replace(string(body), "    books:\n", "    Books:\n", 1)), 0o644))
+	assert.NilError(t, fs.WriteFile("/mcp/tools.yaml", []byte(strings.Replace(string(body), "    books:\n", "    Books:\n", 1)), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -1472,11 +1472,11 @@ func TestAnAccessLabelIsADNSLabel(t *testing.T) {
 // A port is named as a reference to it is, so whatever a service declares a
 // route or a forward can name.
 func TestAPortIsNamedAsItIsReferenced(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	body, err := afero.ReadFile(fs, "/service/db.yaml")
+	body, err := fs.ReadFile("/service/db.yaml")
 	assert.NilError(t, err)
-	assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml", []byte(strings.Replace(string(body), "    pg:\n", "    pg-main:\n", 1)), 0o644))
+	assert.NilError(t, fs.WriteFile("/service/db.yaml", []byte(strings.Replace(string(body), "    pg:\n", "    pg-main:\n", 1)), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -1484,9 +1484,9 @@ func TestAPortIsNamedAsItIsReferenced(t *testing.T) {
 }
 
 func TestInstructionsCannotBeTheRepositoryRoot(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/agent/support.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/agent/support.yaml", []byte(
 		"id: 3011aa5b-db11-89f5-a04e-842c06d1683b\n"+
 			"model: opus\ninstructions: \".\"\nlimits: {steps: 4}\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1513,10 +1513,10 @@ func TestDatabaseVerbsAreTheFourTypesUnioned(t *testing.T) {
 }
 
 func TestADurableKvHasNoLifetime(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
+	assert.NilError(t, fs.WriteFile("/database/d.yaml",
 		[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nkv:\n    distributed:\n        size: 1MB\n        ttl: 24h\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1530,13 +1530,13 @@ func TestADurableKvHasNoLifetime(t *testing.T) {
 func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 	const id = "id: 6514eabf-bef8-8548-9eb9-e2060426670f\n"
 	compile := func(path, body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml",
+		assert.NilError(t, fs.WriteFile("/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
+		assert.NilError(t, fs.WriteFile("/service/db.yaml",
 			[]byte("id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    pg:\n        number: 5432\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(id+body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(id+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
@@ -1570,12 +1570,12 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 
 func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
 	compile := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
+		assert.NilError(t, fs.WriteFile("/secret/k.yaml",
 			[]byte("id: 55802f1c-7404-8477-9634-09040ec30f24\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/stream/s.yaml",
+		assert.NilError(t, fs.WriteFile("/stream/s.yaml",
 			[]byte("id: 55235fad-e8a9-8a9e-a2bd-c71a146a1a56\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1624,10 +1624,10 @@ func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
 
 func TestAStreamIsNamedNotMatched(t *testing.T) {
 	compile := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/stream/orders.yaml",
+		assert.NilError(t, fs.WriteFile("/stream/orders.yaml",
 			[]byte("id: 55235fad-e8a9-8a9e-a2bd-c71a146a1a56\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1665,13 +1665,13 @@ func TestAStreamIsNamedNotMatched(t *testing.T) {
 
 func TestABusIsAStreamThatCannotBecomeALog(t *testing.T) {
 	compile := func(path, body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
+		assert.NilError(t, fs.WriteFile("/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
+		assert.NilError(t, fs.WriteFile("/function/f.yaml",
 			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path,
+		assert.NilError(t, fs.WriteFile(path,
 			[]byte("id: 54b79db0-b036-8998-adad-d7f55cacaae8\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1742,13 +1742,13 @@ func opsOf(t *testing.T, kind string) []string {
 
 func TestEveryEngineIsClosedAndNoKindIsOpen(t *testing.T) {
 	compile := func(path, body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
+		assert.NilError(t, fs.WriteFile("/secret/k.yaml",
 			[]byte("id: 55802f1c-7404-8477-9634-09040ec30f24\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, path,
+		assert.NilError(t, fs.WriteFile("/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
+		assert.NilError(t, fs.WriteFile(path,
 			[]byte("id: 0830f9db-af11-8f2b-9dfc-f7804c09d19d\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1758,10 +1758,10 @@ func TestEveryEngineIsClosedAndNoKindIsOpen(t *testing.T) {
 
 	// A directory named after a kind the vocabulary lacks is walked past: no error,
 	// no resource.
-	stray := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(stray, "/project.yaml",
+	stray := fsys.NewMem()
+	assert.NilError(t, stray.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(stray, "/connector/c.yaml",
+	assert.NilError(t, stray.WriteFile("/connector/c.yaml",
 		[]byte("id: 0830f9db-af11-8f2b-9dfc-f7804c09d19d\ntype: slack\npolls: true\n"), 0o644))
 	sc, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(stray, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1811,10 +1811,10 @@ func TestThereIsNoEntityKind(t *testing.T) {
 	}
 
 	// Silent rather than an error, which is why it is asserted.
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/entity/counter.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/entity/counter.yaml", []byte(
 		"id: 0830f9db-af11-8f2b-9dfc-f7804c09d19d\n"+
 			"execution:\n    call: tick\n    timeout: 5s\n    memory: 8MB\n"+
 			"durable: true\nsize: 64MB\n"), 0o644))
@@ -1881,10 +1881,10 @@ func TestALogIsAppendOnlyAndOtherwiseUnspecified(t *testing.T) {
 	// number filed under a branch nobody took — the same discipline `database` keeps
 	// between its `sql:` and `kv:` blocks.
 	logWith := func(body string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/sync/a.yaml",
+		assert.NilError(t, fs.WriteFile("/sync/a.yaml",
 			[]byte("id: 2f530e10-f661-8297-aa06-004034d8ba6e\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -1924,13 +1924,13 @@ func byType(t *testing.T, flat map[string]any, want string) map[string]any {
 
 func TestInstancesTakeALimitAndAreNamedByAKey(t *testing.T) {
 	compile := func(body string) (map[string]any, error) {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
+		assert.NilError(t, fs.WriteFile("/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
+		assert.NilError(t, fs.WriteFile("/function/f.yaml",
 			[]byte("id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/cache/c.yaml",
+		assert.NilError(t, fs.WriteFile("/cache/c.yaml",
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n"+body), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
@@ -2004,10 +2004,10 @@ func TestOnlyAScopeDeclaresRegions(t *testing.T) {
 
 func TestATopologyIsOneOfThree(t *testing.T) {
 	compile := func(project, cache string) (map[string]any, error) {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml",
 			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"+project), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/cache/c.yaml",
+		assert.NilError(t, fs.WriteFile("/cache/c.yaml",
 			[]byte("id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n"+cache), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)

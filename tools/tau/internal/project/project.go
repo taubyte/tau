@@ -19,9 +19,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
@@ -39,7 +39,7 @@ type Project struct {
 // Open stages the configuration documents under dir — its yaml, and nothing in
 // a dot-directory (.git, .tau) — into a private session.
 func Open(dir string) (*Project, error) {
-	mem := afero.NewMemMapFs()
+	mem := fsys.NewMem()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -61,7 +61,7 @@ func Open(dir string) (*Project, error) {
 		if err != nil {
 			return err
 		}
-		return afero.WriteFile(mem, "/"+filepath.ToSlash(rel), data, 0o644)
+		return mem.WriteFile("/"+filepath.ToSlash(rel), data, 0o644)
 	})
 	if err != nil {
 		return nil, err
@@ -78,7 +78,7 @@ func (p *Project) IsProject() bool { return p.s.Exists(p.s.Root()) }
 
 // Kinds are the resource kinds the vocabulary declares, sorted by name.
 func Kinds() []session.Kind {
-	p, err := schema.AdoptSession(afero.NewMemMapFs())
+	p, err := schema.AdoptSession(fsys.NewMem())
 	if err != nil {
 		return nil
 	}

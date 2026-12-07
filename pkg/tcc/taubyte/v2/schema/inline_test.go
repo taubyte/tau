@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp/decompile"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
@@ -12,16 +12,13 @@ import (
 
 // fixtureOver is the basic fixture with writes landing in memory, so a test can change
 // the zone file without touching the tree.
-func fixtureOver() afero.Fs {
-	return afero.NewCopyOnWriteFs(
-		afero.NewReadOnlyFs(afero.NewBasePathFs(afero.NewOsFs(), "../fixtures/basic")),
-		afero.NewMemMapFs(),
-	)
+func fixtureOver() fsys.FS {
+	return fsys.NewCoW(fsys.ReadOnly(fsys.Dir("../fixtures/basic")))
 }
 
 func TestZoneFileLinesAreLines(t *testing.T) {
 	fs := fixtureOver()
-	assert.NilError(t, afero.WriteFile(fs, "/dns/example.com.zone",
+	assert.NilError(t, fs.WriteFile("/dns/example.com.zone",
 		[]byte("@ 3600 IN MX 10 mail.example.com.\r\nvpn 300 IN A 203.0.113.9\r\n"), 0o644))
 
 	zone := only(t, resources(t, compileFor(t, schema.WithVirtual(fs, "/")).Flat(), "zone"))
@@ -35,10 +32,10 @@ func TestUnreachableZoneFileIsNeitherRefusedNorInvented(t *testing.T) {
 	// Pointed elsewhere rather than deleted: a copy-on-write layer cannot remove what
 	// only its read-only base holds.
 	fs := fixtureOver()
-	doc, err := afero.ReadFile(fs, "/zone/example-com.yaml")
+	doc, err := fs.ReadFile("/zone/example-com.yaml")
 	assert.NilError(t, err)
 	doc = []byte(strings.Replace(string(doc), "file: dns/example.com.zone", "file: dns/elsewhere.zone", 1))
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", doc, 0o644))
+	assert.NilError(t, fs.WriteFile("/zone/example-com.yaml", doc, 0o644))
 
 	obj := compileFor(t, schema.WithVirtual(fs, "/"))
 	zone := only(t, resources(t, obj.Flat(), "zone"))
@@ -51,7 +48,7 @@ func TestUnreachableZoneFileIsNeitherRefusedNorInvented(t *testing.T) {
 }
 
 func TestDecompileIntoReadOnlyTreeFails(t *testing.T) {
-	d, err := schema.NewDecompiler(decompile.WithVirtual(afero.NewReadOnlyFs(afero.NewMemMapFs()), "/"))
+	d, err := schema.NewDecompiler(decompile.WithVirtual(fsys.ReadOnly(fsys.NewMem()), "/"))
 	assert.NilError(t, err)
 	assert.Assert(t, d.Decompile(compileFor(t, schema.WithLocal("../fixtures/basic"))) != nil)
 }

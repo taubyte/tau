@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -17,7 +17,7 @@ func loadFixture(t testing.TB, dir, environment, branch string) *specs.Project {
 	t.Helper()
 
 	options := []schema.Option{schema.WithLocal(dir), schema.WithBranch(branch), schema.WithProject("shop")}
-	declared, err := schema.EnvironmentsOf(afero.NewOsFs(), dir)
+	declared, err := schema.EnvironmentsOf(fsys.Dir(dir), "/")
 	require.NoError(t, err)
 	if environment != "" {
 		options = append(options,

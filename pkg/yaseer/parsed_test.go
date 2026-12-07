@@ -4,14 +4,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 func readOnlySeer(t *testing.T, p *Parsed, files map[string]string) *Seer {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range files {
-		if err := afero.WriteFile(fs, path, []byte(body), 0o644); err != nil {
+		if err := fs.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,24 +91,14 @@ func TestAParseThatFailsIsNotKept(t *testing.T) {
 	}
 }
 
-// unreadable opens every file as one whose read fails.
-type unreadable struct{ afero.Fs }
+// unreadable fails every read.
+type unreadable struct{ fsys.FS }
 
-func (u unreadable) Open(name string) (afero.File, error) {
-	f, err := u.Fs.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	return brokenFile{f}, nil
-}
+func (unreadable) ReadFile(string) ([]byte, error) { return nil, errors.New("disk gone") }
 
-type brokenFile struct{ afero.File }
-
-func (brokenFile) Read([]byte) (int, error) { return 0, errors.New("disk gone") }
-
-func TestAReadThatFailsReachesTheDecoder(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "/a.yaml", []byte("x: 1\n"), 0o644); err != nil {
+func TestAReadThatFailsKeepsNothing(t *testing.T) {
+	fs := fsys.NewMem()
+	if err := fs.WriteFile("/a.yaml", []byte("x: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := NewParsed()

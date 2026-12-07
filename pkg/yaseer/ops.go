@@ -3,7 +3,6 @@ package seer
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -340,11 +339,9 @@ func opCreateDocument(this op, query *Query, write bool, _path []string, value *
 		}
 	} else { // we need to create
 		if write {
-			f, err := query.seer.fs.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
-			if err != nil {
+			if err := query.seer.fs.WriteFile(path, nil, 0o640); err != nil {
 				return _path, nil, fmt.Errorf("creating yaml file %s failed with %w", path, err)
 			}
-			defer f.Close()
 		} else {
 			return _path, nil, fmt.Errorf("Document: `%s` does not exist", path)
 		}

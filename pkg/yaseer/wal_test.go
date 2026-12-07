@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 // TestWAL_SuccessfulSyncClearsLog: after a normal Commit + Sync with
 // WAL enabled, the WAL file is gone — Sync truncates it because the
 // data file is already durable.
 func TestWAL_SuccessfulSyncClearsLog(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, err := New(VirtualFS(memfs, "/"), WithWAL(".wal"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -32,7 +32,7 @@ func TestWAL_SuccessfulSyncClearsLog(t *testing.T) {
 // process disappears before Sync. A fresh New() must replay the
 // frame and produce the same disk state as if Sync had run.
 func TestWAL_CommitWithoutSyncIsDurable(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, err := New(VirtualFS(memfs, "/"), WithWAL(".wal"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -45,7 +45,7 @@ func TestWAL_CommitWithoutSyncIsDurable(t *testing.T) {
 	if err := s.Get("config").Document().Get("theme").Set("blue").Commit(); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if body, _ := afero.ReadFile(memfs, "/config.yaml"); strings.Contains(string(body), "theme: blue") {
+	if body, _ := memfs.ReadFile("/config.yaml"); strings.Contains(string(body), "theme: blue") {
 		t.Fatal("theme: blue shouldn't be on disk yet — Sync hasn't run")
 	}
 
@@ -56,7 +56,7 @@ func TestWAL_CommitWithoutSyncIsDurable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New (replay): %v", err)
 	}
-	got, err := afero.ReadFile(memfs, "/config.yaml")
+	got, err := memfs.ReadFile("/config.yaml")
 	if err != nil {
 		t.Fatalf("read config: %v", err)
 	}
@@ -73,10 +73,10 @@ func TestWAL_CommitWithoutSyncIsDurable(t *testing.T) {
 // human edit, not over it — both changes survive when they target
 // different keys.
 func TestWAL_HumanEditPreserved(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 
 	// Baseline state: write a file the human-edit step can modify.
-	if err := afero.WriteFile(memfs, "/config.yaml",
+	if err := memfs.WriteFile("/config.yaml",
 		[]byte("theme: dark\n"), 0o600); err != nil {
 		t.Fatalf("baseline write: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestWAL_HumanEditPreserved(t *testing.T) {
 
 	// Human edits the file before we restart, changing theme to light.
 	humanEdit := []byte("theme: light\n# user changed this\n")
-	if err := afero.WriteFile(memfs, "/config.yaml", humanEdit, 0o600); err != nil {
+	if err := memfs.WriteFile("/config.yaml", humanEdit, 0o600); err != nil {
 		t.Fatalf("human edit: %v", err)
 	}
 
@@ -103,7 +103,7 @@ func TestWAL_HumanEditPreserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New B (replay): %v", err)
 	}
-	got, err := afero.ReadFile(memfs, "/config.yaml")
+	got, err := memfs.ReadFile("/config.yaml")
 	if err != nil {
 		t.Fatalf("read after replay: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestWAL_HumanEditPreserved(t *testing.T) {
 // TestWAL_RoundTripFrame: encode a representative ops slice, parse
 // it back, verify wire codes survive.
 func TestWAL_RoundTripFrame(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, err := New(VirtualFS(memfs, "/"), WithWAL(".wal"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -152,7 +152,7 @@ func TestWAL_RoundTripFrame(t *testing.T) {
 // missing (mid-append crash before fsync completed) must be ignored
 // — but everything BEFORE it should still replay.
 func TestWAL_TornAppendIsDiscarded(t *testing.T) {
-	memfs := afero.NewMemMapFs()
+	memfs := fsys.NewMem()
 	s, err := New(VirtualFS(memfs, "/"), WithWAL(".wal"))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -169,14 +169,14 @@ func TestWAL_TornAppendIsDiscarded(t *testing.T) {
 	// Truncate the WAL by 3 bytes to simulate a mid-frame crash on
 	// the SECOND commit. The first should still replay; the second
 	// is lost.
-	walBytes, err := afero.ReadFile(memfs, "/.wal")
+	walBytes, err := memfs.ReadFile("/.wal")
 	if err != nil {
 		t.Fatalf("read wal: %v", err)
 	}
 	if len(walBytes) < 4 {
 		t.Fatalf("wal unexpectedly short (%d bytes)", len(walBytes))
 	}
-	if err := afero.WriteFile(memfs, "/.wal", walBytes[:len(walBytes)-3], 0o600); err != nil {
+	if err := memfs.WriteFile("/.wal", walBytes[:len(walBytes)-3], 0o600); err != nil {
 		t.Fatalf("truncate wal: %v", err)
 	}
 
@@ -186,7 +186,7 @@ func TestWAL_TornAppendIsDiscarded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New (replay torn): %v", err)
 	}
-	got, err := afero.ReadFile(memfs, "/config.yaml")
+	got, err := memfs.ReadFile("/config.yaml")
 	if err != nil {
 		t.Fatalf("read after replay: %v", err)
 	}

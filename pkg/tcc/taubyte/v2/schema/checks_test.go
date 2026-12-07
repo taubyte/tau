@@ -9,21 +9,21 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
 
 func auditDocs(t *testing.T, r schema.Resolver, docs map[string]string) []schema.Finding {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, body := range standingPackages {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	for path, body := range docs {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -201,19 +201,19 @@ func compileWebsite(t *testing.T, website string) map[string]any {
 // is empty.
 func compileSite(t *testing.T, website, names, label string) map[string]any {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for name, body := range standingPackages {
-		assert.NilError(t, afero.WriteFile(fs, name, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(name, []byte(body), 0o644))
 	}
 	zone := "id: " + idFor("example-com") + "\nfqdn: example.com\n"
 	if label != "" {
 		zone += "inject:\n    - name: \"" + label + "\"\n      to:\n          website: app\n"
 	}
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", []byte(zone), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/certificate/example-com.yaml", []byte("id: "+idFor("certificate/example-com")+"\nnames: "+names+"\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/website/app.yaml", []byte(website), 0o644))
+	assert.NilError(t, fs.WriteFile("/zone/example-com.yaml", []byte(zone), 0o644))
+	assert.NilError(t, fs.WriteFile("/certificate/example-com.yaml", []byte("id: "+idFor("certificate/example-com")+"\nnames: "+names+"\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/website/app.yaml", []byte(website), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
@@ -254,9 +254,9 @@ func TestACertificateCoversWhatNamesIt(t *testing.T) {
 }
 
 func TestACertificateNameMustBeADNSName(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [\"shop example\"]\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [\"shop example\"]\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -564,9 +564,9 @@ func TestPullSecretReachesTheResolver(t *testing.T) {
 }
 
 func TestAuditAuthoredBuiltin(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/package/loop.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/package/loop.yaml", []byte(
 		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
 			"wasm: {}\n"+
 			"source:\n    builtin: does_not_exist\n"), 0o644))
@@ -605,9 +605,9 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 			"forward/service/name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fs := afero.NewMemMapFs()
+			fs := fsys.NewMem()
 			assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-			assert.NilError(t, afero.WriteFile(fs, tc.path, []byte(tc.doc), 0o644))
+			assert.NilError(t, fs.WriteFile(tc.path, []byte(tc.doc), 0o644))
 			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())
@@ -663,11 +663,11 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 
 	// A verb NO type declares is refused a level earlier, at load, by the kind's own
 	// enum — so the two halves cover different mistakes rather than overlapping.
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/database/tokens.yaml", []byte(kv), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
+	assert.NilError(t, fs.WriteFile("/database/tokens.yaml", []byte(kv), 0o644))
+	assert.NilError(t, fs.WriteFile("/function/f.yaml",
 		[]byte(fn+"database:\n    tokens:\n        ops: [fetch]\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -686,11 +686,11 @@ func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 
 	// There IS a lowered entry to check: without this the assertion below passes for
 	// the wrong reason, on a project where nothing produced a database at all.
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, body := range docs {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -749,9 +749,9 @@ func TestAuditRegions(t *testing.T) {
 // per-environment placement is visible.
 func auditDocsInEnv(t *testing.T, env string, docs map[string]string) []schema.Finding {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range docs {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "preview")}
@@ -826,7 +826,7 @@ func TestAnEnvironmentCannotWidenTheProject(t *testing.T) {
 
 func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 	const shopID = "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n"
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml": "regions:\n    topology: active\n    in: [region-1, region-2]\n" +
 			"environments:\n    production:\n        branches: [main]\n        regions: [region-1]\n" +
@@ -834,7 +834,7 @@ func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 		"/namespace/shop/meta.yaml":    shopID + "regions:\n    in: [region-1]\n",
 		"/namespace/shop/cache/c.yaml": "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	audit := func(env string) []schema.Finding {
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),

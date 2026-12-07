@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -86,12 +86,12 @@ func projectWith(t *testing.T, apex, extra string) *specs.Project {
 		"/namespace/billing/namespace/dns/package/warren-code.yaml": "wasm: {}\n",
 		"/namespace/billing/namespace/dns/function/warren.yaml":     "package: warren-code\n" + resolver,
 	}
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range docs {
 		if path != "/project.yaml" {
 			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
 		}
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)

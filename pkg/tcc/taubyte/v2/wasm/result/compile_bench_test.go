@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
 	"gotest.tools/v3/assert"
@@ -33,10 +33,10 @@ func files(tb testing.TB) map[string]string {
 	return out
 }
 
-func memFs(tb testing.TB, files map[string]string) afero.Fs {
-	fs := afero.NewMemMapFs()
+func memFs(tb testing.TB, files map[string]string) fsys.FS {
+	fs := fsys.NewMem()
 	for path, body := range files {
-		assert.NilError(tb, afero.WriteFile(fs, "/"+path, []byte(body), 0o644))
+		assert.NilError(tb, fs.WriteFile("/"+path, []byte(body), 0o644))
 	}
 	return fs
 }

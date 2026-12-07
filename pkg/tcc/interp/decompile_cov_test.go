@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/interp/decompile"
@@ -116,7 +116,7 @@ var dcFiles = map[string]string{
 	"/app/eu/fn/job.yaml":     "id: F3\ntype: http\nuses: own\n",
 }
 
-func dcCompile(t *testing.T, fs afero.Fs, containerFirst bool) map[string]any {
+func dcCompile(t *testing.T, fs fsys.FS, containerFirst bool) map[string]any {
 	t.Helper()
 	project, root := dcSchemaOrdered(containerFirst)
 	c, err := interp.New(project, root, interp.WithVirtual(fs, "/"),
@@ -127,7 +127,7 @@ func dcCompile(t *testing.T, fs afero.Fs, containerFirst bool) map[string]any {
 	return obj.Flat()
 }
 
-func dcDecompile(t *testing.T, flat map[string]any, containerFirst bool) afero.Fs {
+func dcDecompile(t *testing.T, flat map[string]any, containerFirst bool) fsys.FS {
 	t.Helper()
 	project, root := dcSchemaOrdered(containerFirst)
 	src := memFs(t, dcFiles)
@@ -138,16 +138,16 @@ func dcDecompile(t *testing.T, flat map[string]any, containerFirst bool) afero.F
 	assert.NilError(t, err)
 	assert.DeepEqual(t, obj.Flat(), flat)
 
-	out := afero.NewMemMapFs()
+	out := fsys.NewMem()
 	d, err := decompile.New(project, root, decompile.WithVirtual(out, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, d.Decompile(obj))
 	return out
 }
 
-func readDoc(t *testing.T, fs afero.Fs, path string) map[string]any {
+func readDoc(t *testing.T, fs fsys.FS, path string) map[string]any {
 	t.Helper()
-	body, err := afero.ReadFile(fs, path)
+	body, err := fs.ReadFile(path)
 	assert.NilError(t, err, path)
 	var doc map[string]any
 	assert.NilError(t, yaml.Unmarshal(body, &doc))
@@ -187,7 +187,7 @@ func testDecompileWritesWhatWasAuthored(t *testing.T, containerFirst bool) {
 	assert.Equal(t, readDoc(t, out, "/app/eu/meta.yaml")["id"], "A1")
 	main := readDoc(t, out, "/domain/main.yaml")
 	assert.DeepEqual(t, main, map[string]any{"id": "D1", "fqdn": "a.example.com", "zone": "zones/a.zone"})
-	zone, err := afero.ReadFile(out, "/zones/a.zone")
+	zone, err := out.ReadFile("/zones/a.zone")
 	assert.NilError(t, err)
 	assert.Equal(t, string(zone), "@ IN A 1.2.3.4\n")
 
@@ -226,7 +226,7 @@ func TestDecompileRefusesAnObjectItCannotInvert(t *testing.T) {
 			assert.NilError(t, err)
 			tc.mutate(fnF1(t, obj))
 
-			d, err := decompile.New(project, root, decompile.WithVirtual(afero.NewMemMapFs(), "/"))
+			d, err := decompile.New(project, root, decompile.WithVirtual(fsys.NewMem(), "/"))
 			assert.NilError(t, err)
 			assert.ErrorContains(t, d.Decompile(obj), tc.want)
 		})
@@ -251,7 +251,7 @@ func TestDecompileAbsentReference(t *testing.T) {
 	assert.NilError(t, err)
 	fnF1(t, obj).Delete("uses")
 
-	out := afero.NewMemMapFs()
+	out := fsys.NewMem()
 	d, err := decompile.New(project, root, decompile.WithVirtual(out, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, d.Decompile(obj))

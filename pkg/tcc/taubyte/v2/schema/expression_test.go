@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -55,11 +55,11 @@ func TestExpressionFaultPointsIntoTheYaml(t *testing.T) {
 				engine.String("when", schema.IsExpression()),
 			}))).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	//                 123456789012345678
 	//                 when: order.total >
 	//                                   ^ the dangling operator, column 19
-	assert.NilError(t, afero.WriteFile(fs, "/thing/one.yaml", []byte(
+	assert.NilError(t, fs.WriteFile("/thing/one.yaml", []byte(
 		"id: one\n"+
 			"name: one\n"+
 			"when: order.total >\n"), 0o644))

@@ -2,7 +2,6 @@ package seer
 
 import (
 	"errors"
-	"os"
 	"strings"
 	"testing"
 )
@@ -21,15 +20,10 @@ func TestYAMLError_Parsing(t *testing.T) {
 		filePath := "/invalid.yaml"
 
 		// Write invalid YAML directly to filesystem
-		f, err := seer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = seer.fs.WriteFile(filePath, []byte(invalidYAML), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.WriteString(invalidYAML)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
 
 		// Try to load the invalid YAML
 		_, err = seer.loadYamlDocument(filePath)
@@ -58,15 +52,10 @@ func TestYAMLError_Parsing(t *testing.T) {
 		invalidYAML := "key: [unclosed"
 		filePath := "/unwrap_test.yaml"
 
-		f, err := seer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = seer.fs.WriteFile(filePath, []byte(invalidYAML), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.WriteString(invalidYAML)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
 
 		_, err = seer.loadYamlDocument(filePath)
 		if err == nil {
@@ -345,15 +334,10 @@ func TestLoadYamlDocument_ErrorHandling(t *testing.T) {
 	t.Run("LoadYamlDocument with invalid YAML returns YAMLError", func(t *testing.T) {
 		// Create invalid YAML
 		filePath := "/invalid.yaml"
-		f, err := seer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = seer.fs.WriteFile(filePath, []byte("invalid: [unclosed"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = f.WriteString("invalid: [unclosed")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
 
 		_, err = seer.loadYamlDocument(filePath)
 		if err == nil {

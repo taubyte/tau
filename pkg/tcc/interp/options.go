@@ -1,7 +1,7 @@
 package interp
 
 import (
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -16,12 +16,12 @@ type Env map[string]string
 func WithLocal(path string) Option {
 	return func(c *Compiler) error {
 		c.seerOptions = append(c.seerOptions, yaseer.SystemFS(path))
-		c.baseFs, c.basePath = afero.NewBasePathFs(afero.OsFs{}, path), ""
+		c.baseFs, c.basePath = fsys.Dir(path), ""
 		return nil
 	}
 }
 
-func WithVirtual(fs afero.Fs, path string) Option {
+func WithVirtual(fs fsys.FS, path string) Option {
 	return func(c *Compiler) error {
 		c.seerOptions = append(c.seerOptions, yaseer.VirtualFS(fs, path))
 		c.baseFs, c.basePath = fs, path

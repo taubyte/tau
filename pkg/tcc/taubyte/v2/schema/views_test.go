@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -574,14 +574,14 @@ func TestAnEnvironmentNarrowsItsViews(t *testing.T) {
 }
 
 func TestTheSessionAsksForTheSameViews(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml": regionsProject +
 			"environments:\n    production:\n        branches: [main]\n        regions: [region-2]\n" +
 			"    preview:\n        branches: [\"*\"]\n",
 		"/cache/c.yaml": regionsCache("size_preview: 2MB\n"),
 	} {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 
 	s, err := schema.NewSession(fs, "/")
@@ -610,7 +610,7 @@ func TestTheSessionAsksForTheSameViews(t *testing.T) {
 	size := got.Views[0].Object["object"].(map[string]any)["cache"].(map[string]any)[cidOfCache].(map[string]any)["size"]
 	require.EqualValues(t, 2000000, size, "compiled for preview")
 
-	require.NoError(t, afero.WriteFile(fs, "/project.yaml", []byte(regionsProject+regionsBlock("", "[region-3]")+
+	require.NoError(t, fs.WriteFile("/project.yaml", []byte(regionsProject+regionsBlock("", "[region-3]")+
 		"environments:\n    production:\n        branches: [main]\n    preview:\n        branches: [\"*\"]\n"), 0o644))
 	s, err = schema.NewSessionIn(fs, "/", several{"region-1"})
 	require.NoError(t, err)

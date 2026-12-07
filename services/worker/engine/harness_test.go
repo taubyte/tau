@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/host"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -206,11 +206,11 @@ func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
 func compiledDocs(t testing.TB, docs map[string]string) *pb.Compiled {
 	t.Helper()
 
-	fs := afero.NewMemMapFs()
-	require.NoError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	require.NoError(t, fs.WriteFile("/project.yaml",
 		[]byte("name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, doc := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)

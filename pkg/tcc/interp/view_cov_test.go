@@ -3,10 +3,11 @@ package interp
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"sort"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
@@ -55,9 +56,9 @@ func flowSchema() (engine.Schema, *engine.Node) {
 func flowCompiler(t *testing.T, files map[string]string, opts ...Option) *Compiler {
 	t.Helper()
 	project, root := flowSchema()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := New(project, root, append([]Option{WithVirtual(fs, "/"),
 		WithLayout(Layout{Resource: "{kind}/{name}.yaml", Scope: "{kind}/{name}"})}, opts...)...)
@@ -111,7 +112,7 @@ func TestLoweringCompilesWhatItProducesAsConfig(t *testing.T) {
 	sort.Strings(values)
 	assert.DeepEqual(t, values, []string{"build", "build-compile", "compile"})
 
-	exists, err := afero.Exists(c.LoweredFS(), "/job/build-compile.yaml")
+	exists, err := fsys.Exists(c.LoweredFS(), "/job/build-compile.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, exists, "the view holds what the second pass read back")
 
@@ -147,8 +148,8 @@ func TestLoweringRefuses(t *testing.T) {
 
 func TestLoweringNeedsALayout(t *testing.T) {
 	project, root := flowSchema()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
 	c, err := New(project, root, WithVirtual(fs, "/"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -168,8 +169,8 @@ func TestListAtFollowsTheSchema(t *testing.T) {
 }
 
 func TestGrantNeverReplacesAnAuthorsValue(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/job/cc.yaml", []byte("owner: me\nruns: [a]\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/job/cc.yaml", []byte("owner: me\nruns: [a]\n"), 0o644))
 	seer, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
 	on := []string{"job", "cc"}
@@ -214,23 +215,23 @@ func TestLowerReadsUnderTheCompilersOwnBinding(t *testing.T) {
 }
 
 type unreadable struct {
-	afero.Fs
+	fsys.FS
 	path string
 }
 
-func (u unreadable) Open(name string) (afero.File, error) {
+func (u unreadable) ReadFile(name string) ([]byte, error) {
 	if name == u.path {
-		return nil, afero.ErrFileNotFound
+		return nil, fs.ErrNotExist
 	}
-	return u.Fs.Open(name)
+	return u.FS.ReadFile(name)
 }
 
 func TestOverlayRefusesWhatItCannotCopy(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte(flowPipeline), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/notes.txt", []byte("x"), 0o644))
-	broken := unreadable{Fs: fs, path: "/notes.txt"}
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte(flowPipeline), 0o644))
+	assert.NilError(t, fs.WriteFile("/notes.txt", []byte("x"), 0o644))
+	broken := unreadable{FS: fs, path: "/notes.txt"}
 
 	_, err := overlay(broken)
 	assert.Assert(t, err != nil)
@@ -269,10 +270,10 @@ func scopeSchema() (engine.Schema, *engine.Node) {
 func scopeCompile(t *testing.T, files map[string]string) (Object, error) {
 	t.Helper()
 	project, root := scopeSchema()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	files["/project.yaml"] = "id: root\n"
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := New(project, root, WithVirtual(fs, "/"),
 		WithLayout(Layout{Resource: "{kind}/{name}.yaml", Scope: "{kind}/{name}"}))
@@ -328,11 +329,11 @@ func chainRoot(into map[string][]string, kinds ...string) *engine.Node {
 }
 
 func chainCompiler(root *engine.Node, first string) (*Compiler, error) {
-	fs := afero.NewMemMapFs()
-	if err := afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644); err != nil {
+	fs := fsys.NewMem()
+	if err := fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644); err != nil {
 		return nil, err
 	}
-	if err := afero.WriteFile(fs, "/"+first+"/p.yaml", []byte("id: QmP\n"), 0o644); err != nil {
+	if err := fs.WriteFile("/"+first+"/p.yaml", []byte("id: QmP\n"), 0o644); err != nil {
 		return nil, err
 	}
 	return New(engine.SchemaDefinition(root), root, WithVirtual(fs, "/"),

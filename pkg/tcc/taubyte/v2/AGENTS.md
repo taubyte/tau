@@ -393,7 +393,7 @@ absolute path (`specs.PathOf`).
 ## 8. Verify against the compiler, never against reasoning
 
 Write a throwaway `main.go` that builds a minimal `engine.Root(...)` with
-`interp.New(...)` over an `afero.MemMapFs`, and print `obj.Flat()`. Brute-force the
+`interp.New(...)` over an `fsys.NewMem()`, and print `obj.Flat()`. Brute-force the
 combinations. Every conclusion above that was reached by reading code alone was wrong
 at least once; every one reached by running the compiler held.
 

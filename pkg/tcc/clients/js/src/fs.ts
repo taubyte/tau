@@ -17,7 +17,7 @@ export interface SyncFs {
 
 /**
  * makeSyncFs builds SyncFs primitives over an in-memory Map of absolute path ->
- * bytes. Directories are tracked explicitly (as lightning-fs and afero.MemMapFs
+ * bytes. Directories are tracked explicitly (as lightning-fs and fsys.Mem
  * do) because the compiler's seer calls mkdir and then expects stat to report
  * the directory within the same operation.
  */

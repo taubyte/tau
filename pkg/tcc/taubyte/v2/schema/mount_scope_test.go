@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -12,9 +11,9 @@ import (
 func TestABuildIsReadForAPackageInANamespace(t *testing.T) {
 	fs := mountedProject(t, "")
 	assert.NilError(t, fs.Remove("/package/docs.yaml"))
-	assert.NilError(t, afero.WriteFile(fs, "/namespace/local/meta.yaml",
+	assert.NilError(t, fs.WriteFile("/namespace/local/meta.yaml",
 		[]byte("id: 83295dc0-cb85-832b-bd34-372677d90ad3\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/namespace/local/package/docs.yaml",
+	assert.NilError(t, fs.WriteFile("/namespace/local/package/docs.yaml",
 		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nassets: {}\n"+delegating), 0o644))
 
 	mounts := mountsOf(t, fs, "production")

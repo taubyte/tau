@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -15,9 +15,9 @@ import (
 func validating(t *testing.T, docs map[string]string) []schema.NextValidation {
 	t.Helper()
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	out, err := schema.Validate(context.Background(),
 		schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))

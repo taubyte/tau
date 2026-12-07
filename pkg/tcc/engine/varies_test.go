@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -30,9 +30,9 @@ func variableSchema(vars ...string) Schema {
 
 func readWith(t *testing.T, schema Schema, values map[string][]string, b Bound, doc string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(doc), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(doc), 0o644))
 
 	e, err := NewWith(schema, values, yaseer.VirtualFS(fs, "/"))
 	if err != nil {
@@ -210,7 +210,7 @@ func TestAVocabularyWithNoVariablesReadsTheBareKeys(t *testing.T) {
 }
 
 func TestTheRootsOrderIsWhatIsTriedFirst(t *testing.T) {
-	onDisk := yaseer.VirtualFS(afero.NewMemMapFs(), "/")
+	onDisk := yaseer.VirtualFS(fsys.NewMem(), "/")
 
 	e, err := NewWith(variableSchema("beta", "alpha"), twoVariables(), onDisk)
 	assert.NilError(t, err)

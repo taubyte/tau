@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 // benchSeer builds an in-memory seer seeded with `docs` documents, each a
 // small nested map — the shape schema/tcc actually reads and writes.
 func benchSeer(b *testing.B, docs int) *Seer {
 	b.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	s, err := New(VirtualFS(fs, "/"))
 	if err != nil {
 		b.Fatal(err)

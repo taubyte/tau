@@ -17,7 +17,8 @@ type FS interface {
 	ReadFile(name string) ([]byte, error)
 	// ReadDir lists a directory's entries sorted by name.
 	ReadDir(name string) ([]fs.FileInfo, error)
-	// WriteFile creates or truncates name, making its parent directories.
+	// WriteFile creates or truncates name, making its parent directories, and
+	// returns once it is durable where the filesystem can make it so.
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// Append adds data at the end of name, creating it, and returns once it is
 	// durable where the filesystem can make it so.

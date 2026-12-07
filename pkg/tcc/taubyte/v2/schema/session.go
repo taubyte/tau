@@ -1,7 +1,7 @@
 package schema
 
 import (
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/session"
 )
@@ -53,19 +53,19 @@ func (v v2Viewer) Views(flat map[string]any, environment string) ([]session.View
 
 // NewSession opens an editable session over the config under dir in fs, bound to
 // this vocabulary.
-func NewSession(fs afero.Fs, dir string) (*Session, error) { return session.New(fs, dir, bindings) }
+func NewSession(fs fsys.FS, dir string) (*Session, error) { return session.New(fs, dir, bindings) }
 
 // NewSessionIn is NewSession whose views are cut by the Regions given — what a build
 // serving those regions would publish.
-func NewSessionIn(fs afero.Fs, dir string, r Regions) (*Session, error) {
+func NewSessionIn(fs fsys.FS, dir string, r Regions) (*Session, error) {
 	return session.New(fs, dir, bindingsIn(r))
 }
 
 // AdoptSession opens a session directly over fs (no copy), for a caller that already
 // owns a private filesystem.
-func AdoptSession(fs afero.Fs) (*Session, error) { return session.Adopt(fs, bindings) }
+func AdoptSession(fs fsys.FS) (*Session, error) { return session.Adopt(fs, bindings) }
 
-func v2CompilerFor(fs afero.Fs, o session.CompileOptions) (*interp.Compiler, error) {
+func v2CompilerFor(fs fsys.FS, o session.CompileOptions) (*interp.Compiler, error) {
 	opts := []Option{WithVirtual(fs, "/")}
 	if o.Branch != "" {
 		opts = append(opts, WithBranch(o.Branch))

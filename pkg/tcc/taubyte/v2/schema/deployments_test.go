@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/spf13/afero"
 	"gotest.tools/v3/assert"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -60,7 +60,7 @@ func TestTheTableReadsTheSameBeforeAndAfterACompile(t *testing.T) {
 
 	c, err := schema.New(schema.WithProject(testProject),
 		schema.WithLocal(envFixture),
-		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture),
+		schema.WithProjectEnvironments(fsys.Dir(envFixture), "/"),
 		schema.WithEnvironment("production"),
 		schema.WithBranch("main"),
 	)

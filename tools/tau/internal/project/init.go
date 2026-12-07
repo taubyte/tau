@@ -11,8 +11,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -37,7 +36,7 @@ var ErrExists = errors.New("this directory already holds a project (project.yaml
 // written. The project is compiled before anything touches the disk, so a
 // starter that does not compile is never written.
 func Init(ctx context.Context, dir, name string, force bool) ([]string, error) {
-	mem := afero.NewMemMapFs()
+	mem := fsys.NewMem()
 	var files []string
 	err := fs.WalkDir(starter, "starter", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -50,7 +49,7 @@ func Init(ctx context.Context, dir, name string, force bool) ([]string, error) {
 		rel, _ := filepath.Rel("starter", path)
 		rel = filepath.ToSlash(rel)
 		files = append(files, rel)
-		return afero.WriteFile(mem, "/"+rel, data, 0o644)
+		return mem.WriteFile("/"+rel, data, 0o644)
 	})
 	if err != nil {
 		return nil, err

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
@@ -13,17 +13,17 @@ import (
 
 // mountedProject is a project whose docs site lives in its own repository, which
 // carries the site's build the way a CI file lives with the code it builds.
-func mountedProject(t *testing.T, siteBody string) afero.Fs {
+func mountedProject(t *testing.T, siteBody string) fsys.FS {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/package/docs.yaml",
+	assert.NilError(t, fs.WriteFile("/package/docs.yaml",
 		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nassets: {}\n"+siteBody), 0o644))
 	return fs
 }
 
-func mountsOf(t *testing.T, fs afero.Fs, env string) []interp.Mount {
+func mountsOf(t *testing.T, fs fsys.FS, env string) []interp.Mount {
 	t.Helper()
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging")}
@@ -86,14 +86,14 @@ func TestTheMountPointIsDerivedAndStable(t *testing.T) {
 // fetch the repository somehow — and hands back the filesystem and the commit.
 func fulfil(t *testing.T, m interp.Mount, commit string, files map[string]string) schema.Option {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range files {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	return schema.WithMounted(m, fs, commit)
 }
 
-func compileMounted(t *testing.T, fs afero.Fs, env string, extra ...schema.Option) (map[string]any, error) {
+func compileMounted(t *testing.T, fs fsys.FS, env string, extra ...schema.Option) (map[string]any, error) {
 	t.Helper()
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging")}
@@ -172,7 +172,7 @@ func TestAFillWithoutACommitIsRefused(t *testing.T) {
 	assert.ErrorContains(t, err, "provenance is not optional")
 }
 
-func auditMounted(t *testing.T, fs afero.Fs, env string, extra ...schema.Option) []schema.Finding {
+func auditMounted(t *testing.T, fs fsys.FS, env string, extra ...schema.Option) []schema.Finding {
 	t.Helper()
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging")}
@@ -311,14 +311,14 @@ type asking struct {
 	err    error
 }
 
-func (a *asking) Mount(_ context.Context, m interp.Mount) (afero.Fs, string, error) {
+func (a *asking) Mount(_ context.Context, m interp.Mount) (fsys.FS, string, error) {
 	a.asked = append(a.asked, m)
 	if a.err != nil {
 		return nil, "", a.err
 	}
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range a.files {
-		if err := afero.WriteFile(fs, path, []byte(body), 0o644); err != nil {
+		if err := fs.WriteFile(path, []byte(body), 0o644); err != nil {
 			return nil, "", err
 		}
 	}

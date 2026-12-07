@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/object"
@@ -29,7 +28,7 @@ type Decompiler struct {
 	// files is where the documents are written, rooted there, for the files a
 	// document only names -- see writeInlined. Rooted so that a path in an object
 	// handed to us from outside cannot write beside the tree it was asked for.
-	files afero.Fs
+	files fsys.FS
 }
 
 type Option func(d *Decompiler) error
@@ -93,7 +92,7 @@ func (d *Decompiler) writeInlined(files map[string][]string) error {
 		if err := d.files.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fmt.Errorf("writing %s: %w", path, err)
 		}
-		if err := afero.WriteFile(d.files, path, []byte(body), 0o644); err != nil {
+		if err := d.files.WriteFile(path, []byte(body), 0o644); err != nil {
 			return fmt.Errorf("writing %s: %w", path, err)
 		}
 	}

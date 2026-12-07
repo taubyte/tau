@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall/js"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
@@ -106,15 +106,15 @@ func toJS(v any) any {
 // sourceFs accepts either shape: the explorer passes { path: contents }, the npm
 // client passes sync filesystem primitives. Object.keys over a filesystem would
 // yield its method names as files.
-func sourceFs(v js.Value) (afero.Fs, error) {
+func sourceFs(v js.Value) (fsys.FS, error) {
 	if isSyncFs(v) {
 		return &jsFs{p: v}, nil
 	}
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	keys := js.Global().Get("Object").Call("keys", v)
 	for i := 0; i < keys.Length(); i++ {
 		path := keys.Index(i).String()
-		if err := afero.WriteFile(fs, "/"+path, []byte(v.Get(path).String()), 0o644); err != nil {
+		if err := fs.WriteFile("/"+path, []byte(v.Get(path).String()), 0o644); err != nil {
 			return nil, fmt.Errorf("writing %s: %w", path, err)
 		}
 	}
@@ -290,14 +290,14 @@ func generatedFn(_ js.Value, args []js.Value) any {
 		return errResult("generated: expected (files, options?)")
 	}
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	files := args[0]
 	authored := map[string]bool{}
 	keys := js.Global().Get("Object").Call("keys", files)
 	for i := 0; i < keys.Length(); i++ {
 		path := keys.Index(i).String()
 		authored["/"+path] = true
-		if err := afero.WriteFile(fs, "/"+path, []byte(files.Get(path).String()), 0o644); err != nil {
+		if err := fs.WriteFile("/"+path, []byte(files.Get(path).String()), 0o644); err != nil {
 			return errResult("writing " + path + ": " + err.Error())
 		}
 	}
@@ -323,7 +323,7 @@ func generatedFn(_ js.Value, args []js.Value) any {
 
 	// A private filesystem: decompiling writes documents, and the page's own files are
 	// not the decompiler's to touch.
-	into := afero.NewMemMapFs()
+	into := fsys.NewMem()
 	d, err := schema.NewDecompiler(schema.DecompileToVirtual(into, "/"), schema.WithAsLowered())
 	if err != nil {
 		return errResult(err.Error())
@@ -333,17 +333,18 @@ func generatedFn(_ js.Value, args []js.Value) any {
 	}
 
 	out := map[string]any{}
-	err = afero.Walk(into, "/", func(path string, info os.FileInfo, err error) error {
+	err = fsys.Walk(into, "/", func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil || info.IsDir() || authored[path] {
 			return nil
 		}
-		body, err := afero.ReadFile(into, path)
+		body, err := into.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		out[strings.TrimPrefix(path, "/")] = string(body)
 		return nil
 	})
+
 	if err != nil {
 		return errResult(err.Error())
 	}

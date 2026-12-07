@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -172,10 +172,10 @@ func sourceLabel(p placement) string {
 
 // view is the project with everything a lowering produces in it, in memory; the
 // files on disk are never opened for writing.
-func (c *Compiler) view(moves []relocation, docs []placement, adds []granted) (afero.Fs, []granted, error) {
+func (c *Compiler) view(moves []relocation, docs []placement, adds []granted) (fsys.FS, []granted, error) {
 	base := c.baseFs
 	if c.basePath != "" {
-		base = afero.NewBasePathFs(base, c.basePath)
+		base = fsys.Sub(base, c.basePath)
 	}
 	view, err := overlay(base)
 	if err != nil {
@@ -270,21 +270,22 @@ func sharedWith(first *Compiler) Option {
 // overlay is a private in-memory copy of the project: lowering turns a flat
 // document into a directory, which a copy-on-write layer cannot express with no
 // whiteout.
-func overlay(base afero.Fs) (afero.Fs, error) {
-	layer := afero.NewMemMapFs()
-	err := afero.Walk(base, "/", func(path string, info os.FileInfo, err error) error {
+func overlay(base fsys.FS) (fsys.FS, error) {
+	layer := fsys.NewMem()
+	err := fsys.Walk(base, "/", func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
 			return err
 		}
 		if info.IsDir() {
 			return layer.MkdirAll(path, info.Mode())
 		}
-		body, err := afero.ReadFile(base, path)
+		body, err := base.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		return afero.WriteFile(layer, path, body, info.Mode())
+		return layer.WriteFile(path, body, info.Mode())
 	})
+
 	if err != nil {
 		return nil, err
 	}

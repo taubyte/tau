@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 )
 
@@ -203,7 +202,7 @@ func (n *Query) Value(dst interface{}) error {
 		_path := "/" + joinPath(path)
 		if st, exist := n.seer.fs.Stat(_path); exist == nil && st.IsDir() {
 			// it's a folder
-			dirFiles, err := afero.ReadDir(n.seer.fs, _path)
+			dirFiles, err := n.seer.fs.ReadDir(_path)
 			if err != nil {
 				return fmt.Errorf("parsing folder `%s` failed with %w", path, err)
 			}
@@ -260,7 +259,7 @@ func (n *Query) List() ([]string, error) {
 		path := "/" + joinPath(n.logicalPath())
 		st, statErr := n.seer.fs.Stat(path)
 		if statErr == nil && st.IsDir() {
-			dirFiles, err := afero.ReadDir(n.seer.fs, path)
+			dirFiles, err := n.seer.fs.ReadDir(path)
 			if err != nil {
 				return nil, fmt.Errorf("listing directory `%s` failed with %w", path, err)
 			}

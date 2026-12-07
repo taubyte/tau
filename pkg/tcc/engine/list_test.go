@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
@@ -26,9 +26,9 @@ func listSchema() Schema {
 
 func loadList(t *testing.T, doc string) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(doc), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(doc), 0o644))
 	e, err := New(listSchema(), yaseer.VirtualFS(fs, "/"))
 	assert.NilError(t, err)
 	obj, err := e.Process()
@@ -84,21 +84,21 @@ func TestListRejectsAMapping(t *testing.T) {
 func TestListRoundTrips(t *testing.T) {
 	const doc = "id: one\nsteps:\n    - name: redact\n      when: response\n    - name: stamp\n"
 
-	src := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(src, "/config.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(src, "/things/one.yaml", []byte(doc), 0o644))
+	src := fsys.NewMem()
+	assert.NilError(t, src.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, src.WriteFile("/things/one.yaml", []byte(doc), 0o644))
 	in, err := New(listSchema(), yaseer.VirtualFS(src, "/"))
 	assert.NilError(t, err)
 	obj, err := in.Process()
 	assert.NilError(t, err)
 
-	dst := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(dst, "/config.yaml", []byte(""), 0o644))
+	dst := fsys.NewMem()
+	assert.NilError(t, dst.WriteFile("/config.yaml", []byte(""), 0o644))
 	out, err := New(listSchema(), yaseer.VirtualFS(dst, "/"))
 	assert.NilError(t, err)
 	assert.NilError(t, out.Dump(obj))
 
-	back, err := afero.ReadFile(dst, "/things/one.yaml")
+	back, err := dst.ReadFile("/things/one.yaml")
 	assert.NilError(t, err)
 	assert.Equal(t, string(back), "id: one\nsteps:\n    - name: redact\n      when: response\n    - name: stamp\n",
 		"a list must come back a sequence, in order — not a map keyed by index — with a default left out as a named entry leaves it")

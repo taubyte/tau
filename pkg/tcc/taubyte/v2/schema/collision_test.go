@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
 
 func TestProducedTwiceNamesTheStep(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml":      "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		"/package/wasm.yaml": standingPackages["/package/wasm.yaml"],
@@ -19,7 +19,7 @@ func TestProducedTwiceNamesTheStep(t *testing.T) {
 		// two steps called the same thing, so both derive sync/w-s
 		"/workflow/w.yaml": "id: bbe5f975-c1dd-86e1-bf62-5efb3a191c82\nstart: s\nsteps:\n    - name: s\n      call:\n          function: a\n    - name: s\n      call:\n          function: b\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0644))
 	}
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))

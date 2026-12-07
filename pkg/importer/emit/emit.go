@@ -14,8 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/importer"
 	"github.com/taubyte/tau/pkg/tcc/session"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -85,7 +84,7 @@ func (r Report) at(l importer.Level) []importer.Finding {
 // SEVERAL RESULTS AT ONCE IS THE ORDINARY CASE, not a convenience: a Coolify
 // project is a compose file plus what its API holds, and a repository that
 // arrived from Vercel may also have a Dockerfile. They become one project.
-func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, error) {
+func To(dst fsys.FS, dir, name string, results ...importer.Result) (Report, error) {
 	if dst == nil {
 		return Report{}, fmt.Errorf("emit: nowhere to write")
 	}
@@ -95,7 +94,7 @@ func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, err
 
 	// AdoptSession over an empty filesystem cannot fail today; the error is threaded since
 	// pkg/tcc may change.
-	s, err := schema.AdoptSession(afero.NewMemMapFs())
+	s, err := schema.AdoptSession(fsys.NewMem())
 	if err != nil {
 		return Report{}, fmt.Errorf("emit: opening a session: %w", err)
 	}
@@ -229,15 +228,16 @@ func mint(s *session.Session, at []string, seed ...any) error {
 
 // walk lists the project's files, relative to its root, from the session's own
 // in-memory filesystem, which cannot fail.
-func walk(fs afero.Fs) []string {
+func walk(fs fsys.FS) []string {
 	var out []string
-	afero.Walk(fs, "/", func(path string, info os.FileInfo, err error) error {
+	fsys.Walk(fs, "/", func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
 		}
 		out = append(out, strings.TrimPrefix(path, "/"))
 		return nil
 	})
+
 	sort.Strings(out)
 	return out
 }

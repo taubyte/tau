@@ -5,9 +5,9 @@ package dream_test
 import (
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -29,7 +29,7 @@ const (
 
 func compiled(t testing.TB) []byte {
 	t.Helper()
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, doc := range map[string]string{
 		"/project.yaml":               "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/package/checkout-code.yaml": "id: " + checkoutPackageID + "\nwasm: {}\nsource: services/checkout\n",
@@ -39,7 +39,7 @@ func compiled(t testing.TB) []byte {
 			"      handler:\n          function:\n              name: checkout\n",
 		"/zone/example-com.yaml": "id: " + zoneID + "\nfqdn: example.com\ninject:\n    - name: shop\n      to:\n          gateway: shop\n",
 	} {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)

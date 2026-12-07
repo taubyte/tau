@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 )
 
 func fixtureFS(virtual bool, dir ...string) Option {
@@ -13,11 +13,11 @@ func fixtureFS(virtual bool, dir ...string) Option {
 		path = dir[0]
 	}
 
-	var newFs afero.Fs
+	var newFs fsys.FS
 	if virtual {
-		newFs = afero.NewBasePathFs(afero.NewMemMapFs(), path)
+		newFs = fsys.Sub(fsys.NewMem(), path)
 	} else {
-		newFs = afero.NewBasePathFs(afero.OsFs{}, path)
+		newFs = fsys.Dir(path)
 	}
 
 	return func(s *Seer) error {
@@ -34,7 +34,7 @@ func fixtureFS(virtual bool, dir ...string) Option {
 // newTestSeer creates a Seer instance with VirtualFS using memfs for testing
 func newTestSeer(t *testing.T) *Seer {
 	t.Helper()
-	seer, err := New(VirtualFS(afero.NewMemMapFs(), "/"))
+	seer, err := New(VirtualFS(fsys.NewMem(), "/"))
 	if err != nil {
 		t.Fatalf("Failed to create test seer: %v", err)
 	}

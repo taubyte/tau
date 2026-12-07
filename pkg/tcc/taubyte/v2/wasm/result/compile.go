@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -15,7 +15,7 @@ import (
 // Compile is compile(files, { branch, project, regions }) over a filesystem holding the
 // project: the object as written, what lowering produced, findings, names, resources,
 // scopes, relations, views and validations.
-func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, error) {
+func Compile(fs fsys.FS, branch, project string, cut Cut) (map[string]any, error) {
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch), schema.WithProject(project))
 	if err != nil {
 		return nil, err
@@ -32,17 +32,18 @@ func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, erro
 	// The documents the second pass wrote, as read back; nil when nothing lowers.
 	loweredFiles := map[string]any{}
 	if fs := c.LoweredFS(); fs != nil {
-		afero.Walk(fs, "/", func(path string, info os.FileInfo, err error) error {
+		fsys.Walk(fs, "/", func(path string, info os.FileInfo, err error) error {
 			if err != nil || info == nil || info.IsDir() {
 				return err
 			}
-			body, err := afero.ReadFile(fs, path)
+			body, err := fs.ReadFile(path)
 			if err != nil {
 				return err
 			}
 			loweredFiles[strings.TrimPrefix(path, "/")] = string(body)
 			return nil
 		})
+
 	}
 
 	// Flat() is { object, indexes }, siblings of validations, as the client's

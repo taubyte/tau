@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
@@ -62,9 +62,9 @@ func lowerNamed(t *testing.T, file, doc string) []interp.Derived {
 	t.Helper()
 	project, root := pipelineSchema()
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/"+file+".yaml", []byte(doc), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/"+file+".yaml", []byte(doc), 0o644))
 
 	c, err := interp.New(project, root, interp.WithVirtual(fs, "/"),
 		interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"}))
@@ -403,10 +403,10 @@ func TestLowerableProducesAScope(t *testing.T) {
 			))), after)),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: one\nrunner: worker\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/job/worker.yaml", []byte("id: two\n"), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte("id: one\nrunner: worker\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/job/worker.yaml", []byte("id: two\n"), 0o644))
 
 	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
 		interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml", Scope: "{kind}/{name}"}))
@@ -474,9 +474,9 @@ func TestLoweringNeverWritesTheDiagnosticForm(t *testing.T) {
 		)),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/build.yaml",
 		[]byte("id: one\nstages:\n    - name: compile\n"), 0o644))
 
 	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
@@ -538,9 +538,9 @@ func TestALoweringWhoseNameCannotBeFilledIsRefused(t *testing.T) {
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
 	compile := func(stages string) error {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: one\nstages:\n"+stages), 0o644))
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte("id: one\nstages:\n"+stages), 0o644))
 		c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
 			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"}))
 		assert.NilError(t, err)
@@ -561,9 +561,9 @@ func TestALoweringWhoseNameCannotBeFilledIsRefused(t *testing.T) {
 func TestALoweredSchemaGivenIsTheOneTheSecondPassReads(t *testing.T) {
 	project, root := pipelineSchema()
 	compile := func(opts ...interp.Option) map[string]any {
-		fs := afero.NewMemMapFs()
-		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: one\nname: build\nstages:\n    - name: compile\n"), 0o644))
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+		assert.NilError(t, fs.WriteFile("/pipeline/build.yaml", []byte("id: one\nname: build\nstages:\n    - name: compile\n"), 0o644))
 		c, err := interp.New(project, root, append([]interp.Option{interp.WithVirtual(fs, "/"),
 			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"})}, opts...)...)
 		assert.NilError(t, err)
@@ -580,9 +580,9 @@ func TestALoweredSchemaGivenIsTheOneTheSecondPassReads(t *testing.T) {
 func TestAuthoredAndCompiledAnswersAsTwoReadsDo(t *testing.T) {
 	project, root := pipelineSchema()
 	compiler := func(files map[string]string, opts ...interp.Option) *interp.Compiler {
-		fs := afero.NewMemMapFs()
+		fs := fsys.NewMem()
 		for path, body := range files {
-			assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+			assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 		}
 		c, err := interp.New(project, root, append([]interp.Option{interp.WithVirtual(fs, "/"),
 			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"})}, opts...)...)
@@ -660,14 +660,14 @@ func TestALoweredPathIsReadFromWhereItWasWritten(t *testing.T) {
 		}, engine.DefineGroup("job", job())).With(engine.Leaf("meta"))),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	for path, body := range map[string]string{
 		"/project.yaml":             "id: root\n",
 		"/app/zone/meta.yaml":       "id: A1\n",
 		"/app/zone/job/worker.yaml": "id: J1\n",
 		"/pipeline/build.yaml":      "id: P1\nuses: /zone/worker\nalias: zone/worker\n",
 	} {
-		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		assert.NilError(t, fs.WriteFile(path, []byte(body), 0o644))
 	}
 	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),
 		interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml", Scope: "{kind}/{name}"}))

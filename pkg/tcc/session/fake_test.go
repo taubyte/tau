@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
@@ -106,7 +106,7 @@ func (g *fakeGenerator) Generate(kind string, seed ...any) (string, error) {
 }
 
 // A vocabulary tcc has never heard of, with one lowering, compiled for real.
-func pipelineCompiler(fs afero.Fs, opts CompileOptions) (*interp.Compiler, error) {
+func pipelineCompiler(fs fsys.FS, opts CompileOptions) (*interp.Compiler, error) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
@@ -139,9 +139,9 @@ func fullBindings() Bindings {
 
 func newSession(t *testing.T, bind Bindings, files map[string]string) *Session {
 	t.Helper()
-	src := afero.NewMemMapFs()
+	src := fsys.NewMem()
 	for p, c := range files {
-		assert.NilError(t, afero.WriteFile(src, p, []byte(c), 0o644))
+		assert.NilError(t, src.WriteFile(p, []byte(c), 0o644))
 	}
 	s, err := New(src, "/", bind)
 	assert.NilError(t, err)

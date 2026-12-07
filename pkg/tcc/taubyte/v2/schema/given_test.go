@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/spf13/afero"
 	"gotest.tools/v3/assert"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -18,8 +18,8 @@ const testProject = "09b83a85-a957-8020-b4be-3f4bc085572b"
 
 func givenProject(t *testing.T, root string, opts ...schema.Option) (map[string]any, error) {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte(root), 0o644))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte(root), 0o644))
 	c, err := schema.New(append([]schema.Option{schema.WithVirtual(fs, "/")}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())

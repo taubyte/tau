@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
@@ -122,7 +122,7 @@ const mountRoot = ".mounts"
 // filled is one answered Mount: what it asked for, and what came back.
 type filled struct {
 	mount  Mount
-	fs     afero.Fs
+	fs     fsys.FS
 	commit string
 }
 
@@ -130,7 +130,7 @@ type filled struct {
 // out to and the commit of that checkout. The commit is required: it is the
 // recorded provenance, and a caller that cannot name it has not fetched
 // reproducibly.
-func WithMounted(m Mount, fs afero.Fs, commit string) Option {
+func WithMounted(m Mount, fs fsys.FS, commit string) Option {
 	return func(c *Compiler) error {
 		at := m.At
 		if at == "" {
@@ -188,10 +188,10 @@ var ErrFill = errors.New("interp: that file may not say this")
 // mountedView is the project with every answered fill merged in, before the
 // first pass: a delegated block is authored configuration living elsewhere, and
 // everything downstream must see it as written here.
-func (c *Compiler) mountedView() (afero.Fs, map[string]string, error) {
+func (c *Compiler) mountedView() (fsys.FS, map[string]string, error) {
 	base := c.baseFs
 	if c.basePath != "" {
-		base = afero.NewBasePathFs(base, c.basePath)
+		base = fsys.Sub(base, c.basePath)
 	}
 	view, err := overlay(base)
 	if err != nil {
@@ -257,12 +257,12 @@ func (c *Compiler) mountedView() (afero.Fs, map[string]string, error) {
 }
 
 // readFill decodes one fill, and refuses one that is not a mapping of blocks.
-func readFill(fs afero.Fs, m Mount) (map[string]any, error) {
+func readFill(fs fsys.FS, m Mount) (map[string]any, error) {
 	path := m.Config
 	if m.Path != "" {
 		path = strings.TrimSuffix(m.Path, "/") + "/" + m.Config
 	}
-	body, err := afero.ReadFile(fs, path)
+	body, err := fs.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s names %s and it could not be read: %v", ErrFill, m.At, path, err)
 	}
@@ -366,7 +366,7 @@ type Mounter interface {
 	// Mount checks out what a Mount names and answers with the filesystem it landed
 	// in and the COMMIT that checkout is of. An error fails the compile: a caller
 	// that cannot fetch must not be taken to mean the resource delegates nothing.
-	Mount(ctx context.Context, m Mount) (afero.Fs, string, error)
+	Mount(ctx context.Context, m Mount) (fsys.FS, string, error)
 }
 
 // WithMounter makes the two passes internal. A caller checking out on its own

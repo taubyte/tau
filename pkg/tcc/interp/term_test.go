@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
@@ -78,9 +78,9 @@ func TestAComposedNameGivesBackThePartThatWasComposedIn(t *testing.T) {
 		)),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
 
-	fs := afero.NewMemMapFs()
-	assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/pipeline/my_build.yaml",
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/pipeline/my_build.yaml",
 		[]byte("id: one\nstages:\n    - name: run_tests\n"), 0o644))
 
 	c, err := interp.New(engine.SchemaDefinition(root), root, interp.WithVirtual(fs, "/"),

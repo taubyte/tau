@@ -7,8 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/spf13/afero"
-
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 )
 
@@ -96,8 +95,8 @@ func eachInlined(root *engine.Node, obj Object, fn func(kind, id, name, at strin
 // inlineFS is where a pointed-at file is read: the merged view when mounts were
 // answered, the project's tree otherwise. Always rooted, since a MemMapFs
 // resolves no relative name, and rooting keeps a path inside the tree.
-func (c *Compiler) inlineFS() afero.Fs {
-	return afero.NewBasePathFs(c.baseFs, cmp.Or(c.basePath, "/"))
+func (c *Compiler) inlineFS() fsys.FS {
+	return fsys.Sub(c.baseFs, cmp.Or(c.basePath, "/"))
 }
 
 // inlineMark is one annotated attribute: where the path is written, and where its
@@ -146,8 +145,8 @@ func inlinedIn(iter *engine.Node) []inlineMark {
 // readLines is the file as lines, since every consumer reads lines (a line-oriented
 // format is parsed a record at a time). Nothing is stripped: the consumer's parser
 // knows what to ignore.
-func readLines(fs afero.Fs, path string) ([]any, error) {
-	body, err := afero.ReadFile(fs, path)
+func readLines(fs fsys.FS, path string) ([]any, error) {
+	body, err := fs.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

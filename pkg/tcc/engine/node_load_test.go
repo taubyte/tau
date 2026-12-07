@@ -3,15 +3,15 @@ package engine
 import (
 	"testing"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
 )
 
 func TestLoad_WithNonGroupNode(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
-	afero.WriteFile(fs, "/test/name.yaml", []byte("test-name"), 0644)
+	fs.WriteFile("/test/name.yaml", []byte("test-name"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)
@@ -35,7 +35,7 @@ func TestLoad_WithNonGroupNode(t *testing.T) {
 }
 
 func TestLoad_WithGroupNode_RequiredAttributesError(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test", 0755)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
@@ -60,7 +60,7 @@ func TestLoad_WithGroupNode_RequiredAttributesError(t *testing.T) {
 }
 
 func TestLoad_WithGroupNode_StringMatcherChild(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/match1", 0755)
 	fs.MkdirAll("/test/match2", 0755)
 
@@ -88,7 +88,7 @@ func TestLoad_WithGroupNode_StringMatcherChild(t *testing.T) {
 }
 
 func TestLoad_WithGroupNode_SkipsConfigLeaf(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/config", 0755)
 	fs.MkdirAll("/test/child1", 0755)
 
@@ -118,9 +118,9 @@ func TestLoad_WithGroupNode_SkipsConfigLeaf(t *testing.T) {
 }
 
 func TestLoad_WithGroupNode_ChildAddError(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 	fs.MkdirAll("/test/child1", 0755)
-	afero.WriteFile(fs, "/test/child1/name.yaml", []byte("child1"), 0644)
+	fs.WriteFile("/test/child1/name.yaml", []byte("child1"), 0644)
 
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/test"))
 	assert.NilError(t, err)

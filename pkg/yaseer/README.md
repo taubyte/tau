@@ -26,9 +26,9 @@ s := New(SystemFS("config/"))
 
 Note that you can also use a virtual file system.
 ```go
-import "github.com/spf13/afero"
+import "github.com/taubyte/tau/pkg/fsys"
 
-vfs := afero.NewMemMapFs()
+vfs := fsys.NewMem()
 
 s := New(VirtualFS(vfs,"config/"))
 ```

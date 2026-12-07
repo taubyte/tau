@@ -245,12 +245,10 @@ func TestDelete_FromFileSystem(t *testing.T) {
 	t.Run("Delete handles unsupported file error path", func(t *testing.T) {
 		// Create a non-YAML file
 		filePath := "/unsupported.txt"
-		f, err := seer.fs.OpenFile(filePath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0640)
+		err = seer.fs.WriteFile(filePath, []byte("not yaml"), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.WriteString("not yaml")
-		f.Close()
 
 		// Try to delete it - should hit unsupported file path
 		// This tests the error path when Stat fails

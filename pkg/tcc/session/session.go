@@ -19,17 +19,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gopkg.in/yaml.v3"
 )
 
-// CompilerFor builds a compiler over an afero filesystem for the given compile
+// CompilerFor builds a compiler over a filesystem for the given compile
 // parameters. The schema package supplies the binding; the session never
 // imports schema, keeping the dependency one-way.
-type CompilerFor func(fs afero.Fs, opts CompileOptions) (*interp.Compiler, error)
+type CompilerFor func(fs fsys.FS, opts CompileOptions) (*interp.Compiler, error)
 
 // FieldValidator runs a DSL's declared single-value field validators (enum, string
 // shape, cid, ...) for partial validation — no compile. Injected by the
@@ -171,7 +171,7 @@ type CompileOptions struct {
 // Session is an editable configuration, resident on a private in-memory
 // filesystem. Not safe for concurrent use.
 type Session struct {
-	fs     afero.Fs
+	fs     fsys.FS
 	seer   *yaseer.Seer
 	bind   Bindings
 	parent *Session // non-nil for a fork (see Fork/Merge)
@@ -180,8 +180,8 @@ type Session struct {
 // New stages the config under dir in src into a private in-memory copy and opens
 // an editable session over it. bind wires the DSL (see the schema package's
 // NewSession).
-func New(src afero.Fs, dir string, bind Bindings) (*Session, error) {
-	mem := afero.NewMemMapFs()
+func New(src fsys.FS, dir string, bind Bindings) (*Session, error) {
+	mem := fsys.NewMem()
 	if err := copyTree(src, dir, mem, "/"); err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func New(src afero.Fs, dir string, bind Bindings) (*Session, error) {
 // Adopt opens a session directly over fs (no copy) — for callers that already own
 // a private filesystem (e.g. a freshly decompiled config). The session then owns
 // fs; don't mutate it behind the session's back.
-func Adopt(fs afero.Fs, bind Bindings) (*Session, error) {
+func Adopt(fs fsys.FS, bind Bindings) (*Session, error) {
 	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
 	if err != nil {
 		return nil, err
@@ -201,7 +201,7 @@ func Adopt(fs afero.Fs, bind Bindings) (*Session, error) {
 
 // FS exposes the session's working filesystem (read-only intent; for compilers /
 // inspection).
-func (s *Session) FS() afero.Fs { return s.fs }
+func (s *Session) FS() fsys.FS { return s.fs }
 
 // docPath maps a resource address to the segments of its document, rejecting
 // malformed addresses (which once created files beside the real directory). A
@@ -667,7 +667,7 @@ func (s *Session) Serialize(res []string) (path string, data []byte, err error) 
 	if path, err = s.Location(res); err != nil {
 		return "", nil, err
 	}
-	if data, err = afero.ReadFile(s.fs, "/"+path); err != nil {
+	if data, err = s.fs.ReadFile("/" + path); err != nil {
 		return "", nil, err
 	}
 	return path, data, nil
@@ -809,7 +809,7 @@ func (s *Session) Move(from, to []string) error {
 		return err
 	}
 	src, dst := "/"+strings.Join(from, "/"), "/"+strings.Join(to, "/")
-	if isDir, err := afero.IsDir(s.fs, src); err != nil || !isDir {
+	if isDir, err := fsys.IsDir(s.fs, src); err != nil || !isDir {
 		src, dst = src+".yaml", dst+".yaml"
 	}
 	if err := s.fs.MkdirAll(path.Dir(dst), 0o755); err != nil {
@@ -856,7 +856,7 @@ func (s *Session) SetResourceText(res []string, text []byte) error {
 	if err := s.fs.MkdirAll(path.Dir(file), 0o755); err != nil {
 		return err
 	}
-	if err := afero.WriteFile(s.fs, file, text, 0o644); err != nil {
+	if err := s.fs.WriteFile(file, text, 0o644); err != nil {
 		return err
 	}
 	return s.reopen()
@@ -1242,7 +1242,7 @@ func filterPrefix(cands []string, partial string) []string {
 }
 
 // Save flushes the session and writes its config out under dir in dst.
-func (s *Session) Save(dst afero.Fs, dir string) error {
+func (s *Session) Save(dst fsys.FS, dir string) error {
 	if err := s.seer.Sync(); err != nil {
 		return err
 	}
@@ -1259,7 +1259,7 @@ func (s *Session) Fork() (*Session, error) {
 	// The fork edits a CoW over the parent (its own validate working-fs), and
 	// records every commit in an in-memory op-log (the WAL) — that log, not the
 	// files, is what Merge replays onto the parent.
-	cow := NewCoW(s.fs)
+	cow := fsys.NewCoW(s.fs)
 	sr, err := yaseer.New(yaseer.VirtualFS(cow, "/"), yaseer.WithInMemWAL())
 	if err != nil {
 		return nil, err
@@ -1287,11 +1287,11 @@ func (s *Session) Merge() error {
 func (s *Session) Close() { s.seer = nil }
 
 // copyTree copies the subtree at srcDir in src into dst rooted at dstDir.
-func copyTree(src afero.Fs, srcDir string, dst afero.Fs, dstDir string) error {
+func copyTree(src fsys.FS, srcDir string, dst fsys.FS, dstDir string) error {
 	if srcDir == "" {
 		srcDir = "/"
 	}
-	return afero.Walk(src, srcDir, func(p string, info os.FileInfo, err error) error {
+	return fsys.Walk(src, srcDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1300,13 +1300,14 @@ func copyTree(src afero.Fs, srcDir string, dst afero.Fs, dstDir string) error {
 		if info.IsDir() {
 			return dst.MkdirAll(target, 0o755)
 		}
-		data, err := afero.ReadFile(src, p)
+		data, err := src.ReadFile(p)
 		if err != nil {
 			return err
 		}
 		if err := dst.MkdirAll(path.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return afero.WriteFile(dst, target, data, 0o644)
+		return dst.WriteFile(target, data, 0o644)
 	})
+
 }

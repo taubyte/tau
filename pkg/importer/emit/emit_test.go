@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/importer"
 	"github.com/taubyte/tau/pkg/importer/compose"
 	"github.com/taubyte/tau/pkg/importer/emit"
@@ -46,7 +46,7 @@ func imported(t *testing.T) importer.Result {
 }
 
 func TestAComposeFileBecomesAProject(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	report, err := emit.To(fs, "/project", "shop", imported(t))
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestAComposeFileBecomesAProject(t *testing.T) {
 }
 
 func TestAProjectWithNothingMissingCompiles(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	complete := importer.Result{Source: "hand"}
 	api := map[string]any{"execution": map[string]any{"memory": "512MB"}, "scale": map[string]any{"min": 1, "max": 1}}
@@ -82,18 +82,18 @@ func TestAProjectWithNothingMissingCompiles(t *testing.T) {
 }
 
 func TestIdsAreMintedAndDistinct(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	_, err := emit.To(fs, "/project", "shop", imported(t))
 	require.NoError(t, err)
 
-	root, err := afero.ReadFile(fs, "/project/project.yaml")
+	root, err := fs.ReadFile("/project/project.yaml")
 	require.NoError(t, err)
 	require.Empty(t, idIn(t, string(root)), "the cloud issues the project its id")
 
 	ids := map[string]bool{}
 	for _, path := range []string{"/project/service/api.yaml", "/project/service/db.yaml"} {
-		b, err := afero.ReadFile(fs, path)
+		b, err := fs.ReadFile(path)
 		require.NoError(t, err)
 
 		id := idIn(t, string(b))
@@ -105,7 +105,7 @@ func TestIdsAreMintedAndDistinct(t *testing.T) {
 }
 
 func TestTheFindingsCarryThrough(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	source := imported(t)
 	report, err := emit.To(fs, "/project", "shop", source)
@@ -125,7 +125,7 @@ func TestTheFindingsCarryThrough(t *testing.T) {
 }
 
 func TestSeveralResultsBecomeOneProject(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	extra := importer.Result{Source: "hand"}
 	extra.Set("service", "cache", map[string]any{
@@ -142,7 +142,7 @@ func TestSeveralResultsBecomeOneProject(t *testing.T) {
 }
 
 func TestWhatCouldNotBeFilledIsReported(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	bare := importer.Result{Source: "hand"}
 	bare.Set("service", "empty", map[string]any{})
@@ -163,34 +163,34 @@ func TestWhatItRefuses(t *testing.T) {
 	_, err := emit.To(nil, "/project", "shop", imported(t))
 	require.Error(t, err)
 
-	_, err = emit.To(afero.NewMemMapFs(), "/project", "", imported(t))
+	_, err = emit.To(fsys.NewMem(), "/project", "", imported(t))
 	require.Error(t, err, "a project needs a name")
 
 	// Resources with no kind: an importer that produced documents and did not
 	// say what they are cannot be written anywhere sensible.
 	nameless := importer.Result{Source: "hand"}
 	nameless.Set("", "x", map[string]any{})
-	_, err = emit.To(afero.NewMemMapFs(), "/project", "shop", nameless)
+	_, err = emit.To(fsys.NewMem(), "/project", "shop", nameless)
 	require.Error(t, err)
 
 	// A kind the vocabulary does not have.
 	wrong := importer.Result{Source: "hand"}
 	wrong.Set("widget", "x", map[string]any{})
-	_, err = emit.To(afero.NewMemMapFs(), "/project", "shop", wrong)
+	_, err = emit.To(fsys.NewMem(), "/project", "shop", wrong)
 	require.Error(t, err)
 
 	// An empty result is a project with nothing in it, which is legal.
-	report, err := emit.To(afero.NewMemMapFs(), "/project", "shop")
+	report, err := emit.To(fsys.NewMem(), "/project", "shop")
 	require.NoError(t, err)
 	require.Contains(t, report.Written, "project.yaml")
 	require.Empty(t, report.Missing)
 }
 
 func TestTheReportIsStable(t *testing.T) {
-	first, err := emit.To(afero.NewMemMapFs(), "/project", "shop", imported(t))
+	first, err := emit.To(fsys.NewMem(), "/project", "shop", imported(t))
 	require.NoError(t, err)
 
-	second, err := emit.To(afero.NewMemMapFs(), "/project", "shop", imported(t))
+	second, err := emit.To(fsys.NewMem(), "/project", "shop", imported(t))
 	require.NoError(t, err)
 
 	require.Equal(t, first.Written, second.Written)
@@ -212,13 +212,13 @@ func idIn(t *testing.T, doc string) string {
 }
 
 func TestAFilesystemThatWillNotTakeItSaysSo(t *testing.T) {
-	_, err := emit.To(afero.NewReadOnlyFs(afero.NewMemMapFs()), "/project", "shop", imported(t))
+	_, err := emit.To(fsys.ReadOnly(fsys.NewMem()), "/project", "shop", imported(t))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "writing the project")
 }
 
 func TestElsewhereIsItsOwnList(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	source := importer.Result{Source: "hand"}
 	source.Add(importer.Finding{Key: "env", Level: importer.Elsewhere, Code: "SOURCE_IN_API:env",
@@ -240,7 +240,7 @@ func TestTheMissingListIsSorted(t *testing.T) {
 	source.Set("service", "zebra", map[string]any{"source": map[string]any{"image": "x"}})
 	source.Set("service", "alpha", map[string]any{"source": map[string]any{"image": "x"}})
 
-	report, err := emit.To(afero.NewMemMapFs(), "/project", "shop", source)
+	report, err := emit.To(fsys.NewMem(), "/project", "shop", source)
 	require.NoError(t, err)
 	require.NotEmpty(t, report.Missing)
 
@@ -258,7 +258,7 @@ func TestTheMissingListSortsAcrossKindsAndFields(t *testing.T) {
 	source.Set("volume", "data", map[string]any{})
 	source.Set("service", "api", map[string]any{})
 
-	report, err := emit.To(afero.NewMemMapFs(), "/project", "shop", source)
+	report, err := emit.To(fsys.NewMem(), "/project", "shop", source)
 	require.NoError(t, err)
 	require.NotEmpty(t, report.Missing)
 
@@ -283,7 +283,7 @@ func TestADocumentTheSessionRefusesIsReported(t *testing.T) {
 		"name": map[string]any{"nested": "wrong"},
 	})
 
-	_, err := emit.To(afero.NewMemMapFs(), "/project", "shop", source)
+	_, err := emit.To(fsys.NewMem(), "/project", "shop", source)
 	if err != nil {
 		require.Contains(t, err.Error(), "api")
 	}
@@ -296,7 +296,7 @@ func sortedCopy(in []string) []string {
 }
 
 func TestAReferenceReachesWhatALaterResultProduces(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	fs := fsys.NewMem()
 
 	first := importer.Result{Source: "hand"}
 	first.Set("service", "web", map[string]any{"package": "web-code"})
