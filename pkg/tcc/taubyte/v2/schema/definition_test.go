@@ -2109,3 +2109,19 @@ func TestABusDeclaresNoConsistency(t *testing.T) {
 	look(cache)
 	assert.Assert(t, seen, "the walk cannot find cache's consensus axis, so it proves nothing about bus")
 }
+
+// A kind is told apart on a diagram and in a list by its icon, so no two share one.
+func TestEveryKindHasAnIconOfItsOwn(t *testing.T) {
+	by := map[string]string{}
+	var none []string
+	for name, iter := range engine.Kinds(schema.GenerationRoot()) {
+		icon, _ := iter.Meta["icon"].(string)
+		if icon == "" {
+			none = append(none, name)
+			continue
+		}
+		assert.Assert(t, by[icon] == "", "%s and %s share the icon %q", by[icon], name, icon)
+		by[icon] = name
+	}
+	assert.DeepEqual(t, none, []string(nil))
+}
