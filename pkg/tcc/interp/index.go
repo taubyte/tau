@@ -3,7 +3,6 @@ package interp
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -86,67 +85,71 @@ func Set(path string, value any) IndexEntry {
 }
 
 // Indexer is asked what one resource contributes to the index.
-type Indexer func(IndexCtx) ([]IndexEntry, error)
+type Indexer interface {
+	Index(IndexCtx) ([]IndexEntry, error)
+}
 
-// Indexes composes several footprints into one, in order. A bucket accumulates, so the
-// order within a resource matters for the same reason the order of groups does.
-func indexAll(fns ...Indexer) Indexer {
-	return func(ic IndexCtx) ([]IndexEntry, error) {
-		var out []IndexEntry
-		for _, fn := range fns {
-			entries, err := fn(ic)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, entries...)
+// footprint is several indexers in order. A bucket accumulates, so the order within a
+// resource matters for the same reason the order of groups does.
+type footprint []Indexer
+
+func (f footprint) Index(ic IndexCtx) ([]IndexEntry, error) {
+	var out []IndexEntry
+	for _, i := range f {
+		entries, err := i.Index(ic)
+		if err != nil {
+			return nil, err
 		}
-		return out, nil
+		out = append(out, entries...)
+	}
+	return out, nil
+}
+
+const (
+	ownIndexKey  = "indexes"
+	eachIndexKey = "indexes.each"
+)
+
+// Indexes declares what a kind contributes to the index, after what the root's
+// IndexesEach gives every one.
+func Indexes(index ...Indexer) engine.NodeOption { return addIndexers(ownIndexKey, index) }
+
+// IndexesEach declares, on the root, what every resource and every scope contributes to
+// the index, before its own Indexes.
+func IndexesEach(index ...Indexer) engine.NodeOption { return addIndexers(eachIndexKey, index) }
+
+func addIndexers(key string, index []Indexer) engine.NodeOption {
+	return func(n *engine.Node) {
+		had, _ := engine.GroupAnnotation[footprint](n, key)
+		engine.GroupAnnotate(key, append(slices.Clone(had), index...))(n)
 	}
 }
 
-// indexSpec is what a group declares with Indexes.
-type indexSpec struct {
-	position int
-	index    Indexer
-}
-
-// Indexes declares that a group contributes to the index, at a position: buckets
-// shared across scopes accumulate in visit order, so the order is part of the
-// artifact.
-func Indexes(position int, index ...Indexer) engine.NodeOption {
-	return engine.GroupAnnotate("indexes", indexSpec{position: position, index: indexAll(index...)})
-}
-
-// indexerOf reads a group's declaration back.
-func indexerOf(iter *engine.Node) (indexSpec, bool) {
-	if iter == nil {
-		return indexSpec{}, false
+// footprintOf is what one top-level group of root contributes: the root's IndexesEach
+// when the group is a resource or a scope, then its own.
+func footprintOf(root, group *engine.Node) footprint {
+	if len(group.Children) == 0 {
+		return nil
 	}
-	spec, ok := iter.Meta["indexes"].(indexSpec)
-	return spec, ok
+	iter := group.Children[0]
+	var out footprint
+	if _, resource := engine.ResourceOf(iter); resource || engine.IsScope(group) {
+		each, _ := engine.GroupAnnotation[footprint](root, eachIndexKey)
+		out = append(out, each...)
+	}
+	own, _ := engine.GroupAnnotation[footprint](iter, ownIndexKey)
+	return append(out, own...)
 }
 
-// indexedGroups is every group declaring an index footprint, in position order.
+// indexedGroups is every top-level group with a footprint, in the order the root
+// declares them: buckets shared across groups accumulate in that order, so it is part
+// of the artifact.
 func indexedGroups(root *engine.Node) []string {
-	type at struct {
-		key      string
-		position int
-	}
-	var groups []at
+	var out []string
 	for _, g := range root.Children {
-		key, _ := g.Match.(string)
-		if key == "" || len(g.Children) == 0 {
-			continue
+		if key, _ := g.Match.(string); key != "" && len(footprintOf(root, g)) > 0 {
+			out = append(out, key)
 		}
-		if spec, ok := indexerOf(g.Children[0]); ok {
-			groups = append(groups, at{key: key, position: spec.position})
-		}
-	}
-	sort.SliceStable(groups, func(i, j int) bool { return groups[i].position < groups[j].position })
-
-	out := make([]string, 0, len(groups))
-	for _, g := range groups {
-		out = append(out, g.key)
 	}
 	return out
 }
@@ -182,7 +185,7 @@ func (d *IndexDriver) Process(ct transform.Context[object.Refrence], o object.Ob
 		}
 		idField, nameField := engine.IdentityOf(d.root)
 		gi := &groupIndexer{
-			groupKey: key, iter: g.Children[0], branch: d.branch, containers: containers,
+			groupKey: key, iter: g.Children[0], index: footprintOf(d.root, g), branch: d.branch, containers: containers,
 			idField: idField, nameField: nameField,
 		}
 		pipe = append(pipe, utils.Sub(utils.Global(containers, gi), ProjectKey))
@@ -209,6 +212,7 @@ type groupIndexer struct {
 	idField, nameField string
 	groupKey           string
 	iter               *engine.Node
+	index              footprint
 	branch             string
 	containers         []string
 }
@@ -251,10 +255,6 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		return nil, fmt.Errorf("creating path for indexes failed with %w", err)
 	}
 
-	spec, ok := indexerOf(gi.iter)
-	if !ok {
-		return config, nil
-	}
 	locate := func(group, id string) (ScopeChain, bool) { return locateIn(configRoot, group, id, gi.containers) }
 
 	for _, id := range groupObj.Children() {
@@ -267,7 +267,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		}
 		name, _ := instObj.GetString(gi.nameField)
 
-		entries, err := spec.index(IndexCtx{
+		entries, err := gi.index.Index(IndexCtx{
 			Branch: gi.branch, Project: projectId, Scope: scope,
 			Kind: gi.groupKey, ID: id, Name: name,
 			Obj: instObj, Root: configRoot, Locate: locate,

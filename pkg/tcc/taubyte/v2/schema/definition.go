@@ -11,7 +11,6 @@ package schema
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
@@ -26,8 +25,8 @@ func commonAttributes(attrs ...*Attribute) []*Attribute {
 }
 
 // resource is every kind in this vocabulary: one flat file, id at the document
-// root, indexed by name. Access groups are attached later by attachAccess, since
-// they are generated from every kind's Ops().
+// root, indexed by name. Its access groups come from the root, since they are
+// generated from every kind's Ops().
 func resource(attrs []*Attribute, opts ...any) *Node {
 	return DefineIter(attrs, append(opts, named())...)
 }
@@ -36,69 +35,6 @@ func resource(attrs []*Attribute, opts ...any) *Node {
 // to, the key it is written under: one DNS label in lower case, since names are
 // spelled into file names and into the names the cloud generates.
 func named() NodeOption { return NamedBy(IsDNSLabel()) }
-
-// attachAccess wires access once the vocabulary exists, mutating the nodes the
-// namespace levels share:
-//
-//	every kind          gains the access groups (what it reaches), but those it
-//	                    says it has NoAccessTo
-//	a kind with Ops()   also gains an authorizer (who decides what reaches it)
-func attachAccess() {
-	groups := accessGroups()
-	for _, group := range groups {
-		group.Nested = true
-	}
-	authz := authorizerAttributes()
-	for _, g := range V2Resources {
-		if len(g.Children) == 0 {
-			continue
-		}
-		iter := g.Children[0]
-		if iter.Group {
-			continue // a scope container holds resources, not access
-		}
-		iter.Nested = true
-		denied := deniedAccess(iter)
-		for _, group := range groups {
-			if !slices.Contains(denied, group.Match.(string)) {
-				iter.Children = append(iter.Children, group)
-			}
-		}
-
-		if VerbsOfIter(iter) != nil {
-			iter.Attributes = append(iter.Attributes, authz...)
-			secAuthorizer(iter)
-		}
-	}
-}
-
-// attachLowerable gives every lowering kind its two shapes: authored, the flat
-// resource; compiled, the same kind and identity as a container over the resource
-// groups, with its own fields in meta.yaml.
-func attachLowerable() {
-	for _, g := range V2Resources {
-		if len(g.Children) == 0 {
-			continue
-		}
-		if iter := g.Children[0]; len(interp.LoweringsOf(iter)) > 0 {
-			// What it lowers into, and only that: the compiled container keys each by id
-			// under its kind, which an access group of the same kind shares, the engine
-			// merging the two declarations. Never its own kind: an access entry naming
-			// another agent (`agent: {support: {ops: [invoke]}}`) would also read as a
-			// directory of contained agents.
-			own, _ := g.Match.(string)
-			children := append([]*Node{}, iter.Children...)
-			for _, r := range V2Resources {
-				if key, _ := r.Match.(string); key != own && slices.Contains(interp.Produces(iter), key) {
-					children = append(children, r)
-				}
-			}
-			after := DefineIterGroup(iter.Attributes, children...).With(Leaf("meta"))
-			after.Nested = iter.Nested
-			g.Children[0] = Lowerable(iter, after)
-		}
-	}
-}
 
 // identityAttributes is the identity block on its own, for the scope container,
 // which is a directory rather than a thing an edge can point at.
@@ -1141,6 +1077,8 @@ var V2Resources = []*Node{
 			Section("inject", "Inject", "The names this zone points at a gateway, website or proxy, and who writes them when another provider answers for it."),
 			Section("records", "Answers", "What this cloud answers for the zone with: a zone file, or a function."),
 			Resource("zone", "Zone", "Zone", "zone"),
+			// Found by every name it injects, as well as by its own.
+			interp.Indexes(hostIndex{}),
 		)),
 
 	// A certificate is the names it covers and where it comes from, and cm manages it:
@@ -1739,6 +1677,10 @@ func rootAttributes() []*Attribute {
 // top-level key and the directory a scope is. namespacesGroup is built from it.
 const scopeContainer = "namespace"
 
+// containerLeaf is the document a container keeps its own fields in: a namespace, and
+// a kind that lowers once it holds what it lowered into.
+const containerLeaf = "meta"
+
 // namespacesGroup is the namespace: a scope, holding every resource kind and
 // namespaces of its own.
 func namespacesGroup() *Node {
@@ -1749,24 +1691,13 @@ func namespacesGroup() *Node {
 		// namespace/shop/meta.yaml holds the scope's own fields. Not `namespace`: nested
 		// namespaces live in a child group of that name, and a leaf named after a child
 		// group is never walked as the group.
-		Leaf("meta"),
+		Leaf(containerLeaf),
 		GroupDoc("A named scope holding resources, and namespaces, of its own. A path names what is in it: `orders` from inside, `/shop/orders` from the root."),
 		secIdentity,
-		Icon("apps"),
-		// A namespace is looked up by name like everything else: `/shop/eu`
-		// is written as names and the object is keyed by ids, so something
-		// has to turn one into the other. Last position, after every kind.
-		interp.Indexes(len(V2Resources), byName))
+		Icon("apps"))
 }
 
 var scopeShape = namespacesGroup()
-
-var _ = func() any {
-	attachAccess()
-	attachIndexes()
-	attachLowerable()
-	return nil
-}()
 
 // Environments are a table in the project's own document, not resources: nothing
 // reaches one and it is read whole. Declaring them is also what tells the
@@ -1843,7 +1774,16 @@ var v2Root = Root(
 	Identity("id", "name"),
 	// Environment is the one axis a key may be suffixed with; a second would be
 	// another name here, in precedence order.
-	Varying(EnvironmentVar))
+	Varying(EnvironmentVar),
+	// What a resource reaches, one group per kind with Ops(). Before LowersToContainers,
+	// so a lowered container holds it too: a produced resource is keyed by id under its
+	// kind, where an access entry of that kind is keyed by label, and the engine merges
+	// the two declarations.
+	EveryResourceHolds(accessGroups()...),
+	interp.LowersToContainers(containerLeaf),
+	// Every resource and namespace is looked up by name: `/shop/eu` is written as
+	// names and the object is keyed by ids, so something has to turn one into the other.
+	interp.IndexesEach(nameIndex{}))
 
 var TaubyteProject = SchemaDefinition(v2Root)
 

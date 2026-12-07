@@ -12,14 +12,14 @@ import (
 // The one index footprint: every resource is reached by name, so a node holding
 // (scope, kind, name) needs a table rather than a walk.
 //
-//	byName   projects/<pid>[/<scope>/<nsid>]…/<kind>/<name>/links
-//	         -> branches/<encoded-branch>/projects/<pid>[/<scope>/<nsid>]…/<kind>/<rid>
+//	nameIndex   projects/<pid>[/<scope>/<nsid>]…/<kind>/<name>/links
+//	            -> branches/<encoded-branch>/projects/<pid>[/<scope>/<nsid>]…/<kind>/<rid>
 //
 // Two more answer what resource a name reaches, the zone's names and the cloud's:
 //
-//	byHost      hosts/<pid>/<reversed fqdn>/links
-//	            -> the resource answering, then the zone injecting it
-//	byGenerated generated/<pid>/<label>/links -> the resource answering
+//	hostIndex      hosts/<pid>/<reversed fqdn>/links
+//	               -> the resource answering, then the zone injecting it
+//	generatedIndex generated/<pid>/<label>/links -> the resource answering
 //
 // They are families of their own rather than under projects/<pid>, where every key
 // is a resource's scope, kind and name.
@@ -138,8 +138,10 @@ func DecodeBranch(segment string) (string, error) {
 	return out.String(), nil
 }
 
-// byName: this resource, under what it is called, in the scope it is in.
-func byName(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
+// nameIndex: this resource, under what it is called, in the scope it is in.
+type nameIndex struct{}
+
+func (nameIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 	if ic.Project == "" {
 		return nil, fmt.Errorf("indexing %s/%s: the project has no id", ic.Kind, ic.ID)
 	}
@@ -162,8 +164,10 @@ func resourcePath(branch, project string, scope interp.ScopeChain, kind, id stri
 	return strings.Join(append(value, kind, id), "/")
 }
 
-// byHost: every name this zone injects, to what answers it and to the zone.
-func byHost(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
+// hostIndex: every name this zone injects, to what answers it and to the zone.
+type hostIndex struct{}
+
+func (hostIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 	zone := resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID)
 	var out []interp.IndexEntry
 	for _, r := range ReachableNames(ic.Root.Flat()) {
@@ -182,27 +186,16 @@ func byHost(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 	return out, nil
 }
 
-// byGenerated: the name the cloud generates for a resource that answers on one.
-func byGenerated(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
+// generatedIndex: the name the cloud generates for a resource that answers on one.
+type generatedIndex struct{}
+
+func (generatedIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 	key := strings.Join([]string{generatedSegment, ic.Project, GeneratedLabel(ic.ID), linksSegment}, "/")
 	return []interp.IndexEntry{interp.Link(key, resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
 }
 
-// attachIndexes gives every kind the by-name footprint. Position is V2Resources'
-// declaration order with the scope container last, so bucket order is stated
-// rather than map order.
-func attachIndexes() {
-	for i, g := range V2Resources {
-		if len(g.Children) == 0 {
-			continue
-		}
-		footprint := []interp.Indexer{byName}
-		switch kind, _ := g.Match.(string); {
-		case kind == zoneKind:
-			footprint = append(footprint, byHost)
-		case engine.AnswersOf(g.Children[0]):
-			footprint = append(footprint, byGenerated)
-		}
-		interp.Indexes(i, footprint...)(g.Children[0])
-	}
+// Answers declares that a kind answers on a name the cloud generates for each of its
+// resources, and so is found by that name.
+func Answers() NodeOption {
+	return func(n *Node) { n.With(engine.Answers(), interp.Indexes(generatedIndex{})) }
 }

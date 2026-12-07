@@ -280,6 +280,32 @@ func Lowerable(before, after *engine.Node) *engine.Node {
 	return before
 }
 
+// LowersToContainers declares, on the root, that every kind which Lowers is Lowerable:
+// compiled, the same kind and identity as a container over its own children and the
+// groups its lowerings produce, its own fields in leaf. Declared after whatever else
+// gives a kind children, since the container holds what the kind holds then.
+func LowersToContainers(leaf string) engine.NodeOption {
+	return func(root *engine.Node) {
+		for own, iter := range engine.Kinds(root.Children) {
+			produced := Produces(iter)
+			if len(produced) == 0 {
+				continue
+			}
+			// Never its own kind: the container keys what it holds by id under its kind,
+			// so a child entry naming another of its kind would read as one it contains.
+			children := slices.Clone(iter.Children)
+			for _, g := range root.Children {
+				if key, _ := g.Match.(string); key != own && slices.Contains(produced, key) {
+					children = append(children, g)
+				}
+			}
+			after := engine.DefineIterGroup(iter.Attributes, children...).With(engine.Leaf(leaf))
+			after.Nested = iter.Nested
+			Lowerable(iter, after)
+		}
+	}
+}
+
 // loweredShapeOf reads the after shape a kind declared with Lowerable, or nil.
 func loweredShapeOf(iter *engine.Node) *engine.Node {
 	if iter == nil {

@@ -488,13 +488,14 @@ other resource is one file"* — so what a lowered `workflow` needs is that layo
 nothing else: its own fields in `workflow/checkout/meta.yaml`, the queues it produced in
 `workflow/checkout/queue/*.yaml`.
 
-**ONE KIND, TWO SHAPES, ONE PER PASS.** `Lowerable(before, after)` states both:
+**ONE KIND, TWO SHAPES, ONE PER PASS.** `Lowerable(before, after)` states both, and the
+v2 root never writes it: `interp.LowersToContainers(containerLeaf)` on the root derives the
+lowered shape of every kind that `Lowers(...)` — the same attributes, its own children and
+the groups its lowerings produce, its fields in `meta`:
 
 ```go
-DefineGroup("workflow", Lowerable(
-    DefineIter(attrs, Lowers(Into("queue", …))),                       // authored: one flat file
-    DefineIterGroup(attrs, resourceGroups...).With(Leaf("meta")),      // lowered: a directory
-))
+DefineGroup("workflow", resource(attrs, Lowers(Into("queue", …))))    // authored: one flat file
+// lowered, built on the root: DefineIterGroup(attrs, children..., queueGroup).With(Leaf("meta"))
 ```
 
 `Authored()` reads the before shape and so does every authoring consumer — the JSON
@@ -603,10 +604,12 @@ Rules that came out of getting each of these wrong first:
 
 ## 8b-i. The index
 
-v2 has one footprint, `byName` in `schema/index.go`, and every kind carries it —
-`attachIndexes()` hangs it off each group the way `attachAccess()` hangs off the access
-blocks, because a rule that holds for all of them is not twenty-five lines each of which
-can be forgotten when the twenty-sixth arrives.
+v2 has one footprint, `nameIndex` in `schema/index.go`, and every kind carries it — the
+root declares it once with `interp.IndexesEach(nameIndex{})`, the way
+`EveryResourceHolds(accessGroups()...)` gives every kind its access blocks, because a rule
+that holds for all of them is not twenty-five lines each of which can be forgotten when
+the twenty-sixth arrives. A kind adds its own on its node: `zone` declares
+`interp.Indexes(hostIndex{})`, and `Answers()` brings `generatedIndex`.
 
 ```
 projects/<pid>[/<scope-kind>/<sid>]…/<kind>/<name>/links
@@ -653,9 +656,9 @@ worked out by asking the root's container for the name of the object it had been
 level was the whole tree; everything two namespaces deep was indexed as though it sat at
 the project root. It is the scope CHAIN now, ids from the root down.
 
-The POSITION is not decoration. Buckets accumulate across scopes in the order groups are
-visited, so a different sequence is a different artifact. v2's is the declaration order
-of `V2Resources`, with the scope container last.
+The ORDER is not decoration. Buckets accumulate across scopes in the order groups are
+visited, so a different sequence is a different artifact. It is the order the root
+declares its groups: `V2Resources`, then the scope container.
 
 **A group with no index footprint emits no deferred validations either.** The whole
 driver is gated on `UsesIndexing`, and inside it an attribute's `EmitValidation` fires

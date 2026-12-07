@@ -58,7 +58,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 
 	// An index annotation alone adds chroot + IndexDriver (two transforms).
 	indexRoot := mkRoot(mkResGroup("widgets", []*engine.Attribute{{Name: "id"}},
-		map[string]any{"indexes": indexSpec{index: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}}))
+		map[string]any{ownIndexKey: footprint{noIndex{}}}))
 	assert.Assert(t, UsesIndexing(indexRoot))
 	assert.Assert(t, !usesRefs(indexRoot))
 	assert.Equal(t, len(compilePipe(indexRoot, Env{"branch": "main"})), 3)
@@ -68,7 +68,7 @@ func TestCompilePipe_SelectsPassesFromSchema(t *testing.T) {
 		mkResGroup("widgets", []*engine.Attribute{
 			{Name: "id"},
 			engine.String("target", engine.Ref("widgets")),
-		}, map[string]any{"indexes": indexSpec{index: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}}),
+		}, map[string]any{ownIndexKey: footprint{noIndex{}}}),
 	)
 	assert.Assert(t, usesRefs(full))
 	assert.Assert(t, UsesIndexing(full))
@@ -98,7 +98,7 @@ func TestContainerKey_DerivesNestedContainer(t *testing.T) {
 		Children: []*engine.Node{
 			mkResGroup("widgets", []*engine.Attribute{
 				engine.String("target", engine.Ref("widgets")),
-			}, map[string]any{"indexes": indexSpec{index: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}}),
+			}, map[string]any{ownIndexKey: footprint{noIndex{}}}),
 		},
 	}
 	nestedRoot := mkRoot(&engine.Node{Group: true, Match: "applications", Children: []*engine.Node{nestedIter}})

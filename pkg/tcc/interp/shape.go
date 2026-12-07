@@ -32,12 +32,12 @@ func usesRefs(root *engine.Node) bool {
 	})
 }
 
-// UsesIndexing reports whether any group iterator declares an index footprint. It
+// UsesIndexing reports whether anything in the schema contributes to the index. It
 // gates the forward chroot+IndexDriver passes and the decompile chroot-unwrap; the
 // decompile subpackage consumes it, so it is exported.
 func UsesIndexing(root *engine.Node) bool {
-	return eachIter(root, func(iter *engine.Node) bool {
-		_, ok := indexerOf(iter)
+	return len(indexedGroups(root)) > 0 || eachIter(root, func(iter *engine.Node) bool {
+		_, ok := engine.GroupAnnotation[footprint](iter, ownIndexKey)
 		return ok
 	})
 }

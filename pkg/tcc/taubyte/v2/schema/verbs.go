@@ -75,9 +75,15 @@ func isDelivered(kind string) bool {
 	return false
 }
 
-// Ops annotates a kind with its verb set. HTTP methods are not ops: they belong to
-// a gateway route, and as ops they would be a second, unrouted door.
-func Ops(verbs ...Verb) NodeOption { return GroupAnnotate("ops", Verbs(verbs)) }
+// Ops annotates a kind with its verb set, and gives it an authorizer: who decides what
+// reaches it. HTTP methods are not ops: they belong to a gateway route, and as ops they
+// would be a second, unrouted door.
+func Ops(verbs ...Verb) NodeOption {
+	return func(n *Node) {
+		n.With(GroupAnnotate("ops", Verbs(verbs)), secAuthorizer)
+		n.Attributes = append(n.Attributes, authorizerAttributes()...)
+	}
+}
 
 // Verbs is a kind's verb set, a named type so interp can check a lowering's ops
 // without knowing what a Verb is.
@@ -180,14 +186,7 @@ func accessGroups() []*Node {
 // NoAccessTo is a kind that never reaches these kinds, so it is given no access
 // group for them: a gateway routes to handlers and keeps its own answers, and
 // has nothing to do to a cache.
-func NoAccessTo(kinds ...string) NodeOption { return GroupAnnotate(noAccessKey, kinds) }
-
-const noAccessKey = "noaccess"
-
-func deniedAccess(iter *Node) []string {
-	denied, _ := iter.Meta[noAccessKey].([]string)
-	return denied
-}
+func NoAccessTo(kinds ...string) NodeOption { return engine.Omits(kinds...) }
 
 // article prefixes a kind with a capitalized indefinite article.
 func article(kind string) string {

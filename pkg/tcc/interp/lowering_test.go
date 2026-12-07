@@ -337,6 +337,40 @@ func TestLowerableTakesBeforeAndAfterShapes(t *testing.T) {
 		[]string{"a lowered shape holds no resources of its own, so nothing could be placed in it"})
 }
 
+// A kind that Lowers, compiled, is a container over its own children and every group it
+// produces but its own, keeping its fields in the root's leaf; a kind that lowers into
+// nothing is left as it is.
+func TestLowersToContainersDerivesTheCompiledShape(t *testing.T) {
+	steps := engine.DefineList("steps", []*engine.Attribute{engine.String("name")})
+	pipeline := engine.DefineIter([]*engine.Attribute{engine.String("id"), engine.String("name")},
+		engine.Nested(steps),
+		interp.Lowers(
+			interp.Into("job", interp.Named(interp.Concat(interp.Attr("name"), interp.Text("-run")))),
+			interp.Into("pipeline", interp.Named(interp.Concat(interp.Attr("name"), interp.Text("-next")))),
+			interp.Into("job", interp.Named(interp.Concat(interp.Attr("name"), interp.Text("-again")))),
+		))
+	jobIter := engine.DefineIter([]*engine.Attribute{engine.String("id")})
+	jobs := engine.DefineGroup("job", jobIter)
+	root := engine.Root([]*engine.Attribute{engine.String("id")},
+		engine.DefineGroup("pipeline", pipeline), jobs, engine.DefineGroup("other", engine.DefineIter(nil))).
+		With(engine.Identity("id", "name"), interp.LowersToContainers("scope"))
+
+	lowered := engine.KindOf(interp.LoweredRoot(root).Children, "pipeline")
+	assert.Assert(t, lowered.Group)
+	assert.Assert(t, lowered.Nested)
+	assert.Equal(t, engine.LeafOf(lowered), "scope")
+	assert.Equal(t, len(lowered.Attributes), 2)
+	assert.Equal(t, len(lowered.Children), 2)
+	assert.Equal(t, lowered.Children[0], steps)
+	assert.Equal(t, lowered.Children[1].Match, jobs.Match)
+	assert.Equal(t, len(interp.LoweringsOf(lowered)), 3, "the kind keeps what it is")
+
+	assert.Equal(t, engine.KindOf(root.Children, "pipeline"), pipeline, "the authored shape stays at its key")
+	assert.Equal(t, engine.KindOf(interp.LoweredRoot(root).Children, "job"), jobIter)
+	assert.Assert(t, interp.UsesLoweringScopes(root))
+	assert.Assert(t, !interp.UsesLoweringScopes(engine.Root(nil, jobs).With(interp.LowersToContainers("scope"))))
+}
+
 func TestLowerableProducesAScope(t *testing.T) {
 	after := engine.DefineIterGroup([]*engine.Attribute{
 		engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),

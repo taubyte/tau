@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,7 +15,8 @@ import (
 )
 
 // covVocab is a small vocabulary with every cross-resource feature: a db kind, a fn kind
-// that references dbs, and a `space` scope that holds both and spaces of its own. fnIndex and dbIndex are the index footprints.
+// that references dbs, and a `space` scope that holds both and spaces of its own. fnIndex and dbIndex are the index footprints;
+// fn is declared first, so it is indexed first.
 type covVocab struct {
 	fnIndex, dbIndex Indexer
 	fnAttrs          []*engine.Attribute
@@ -28,7 +30,7 @@ func covIdentity(attrs ...*engine.Attribute) []*engine.Attribute {
 func (v covVocab) resources() []*engine.Node {
 	db := engine.DefineIter(covIdentity(), engine.Resource("db", "Db", "Db", "db"))
 	if v.dbIndex != nil {
-		Indexes(1, v.dbIndex)(db)
+		Indexes(v.dbIndex)(db)
 	}
 	fnAttrs := covIdentity(
 		engine.String("store", engine.Ref("db")),
@@ -38,11 +40,11 @@ func (v covVocab) resources() []*engine.Node {
 	)
 	fn := engine.DefineIter(append(fnAttrs, v.fnAttrs...), append([]any{engine.Resource("fn", "Fn", "Fn", "fn")}, v.fnExtra...)...)
 	if v.fnIndex != nil {
-		Indexes(0, v.fnIndex)(fn)
+		Indexes(v.fnIndex)(fn)
 	}
 	return []*engine.Node{
-		engine.DefineGroup("db", db),
 		engine.DefineGroup("fn", fn),
+		engine.DefineGroup("db", db),
 	}
 }
 
@@ -107,20 +109,42 @@ func scopeKey(ic IndexCtx) string {
 	return strings.Join(parts, ",")
 }
 
-func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
-	v := covVocab{
-		fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-			return []IndexEntry{
-				Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
-				Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
-				Link("all", ic.Kind+"/"+ic.ID),
-				Set("who/"+ic.ID, ic.Project+"|"+ic.Branch+"|"+scopeKey(ic)),
-			}, nil
-		},
-		dbIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-			return []IndexEntry{Link("all", ic.Kind+"/"+ic.ID)}, nil
-		},
+// fnFootprint files a fn by name twice, in the shared `all` bucket, and under what it knows of it.
+type fnFootprint struct{}
+
+func (fnFootprint) Index(ic IndexCtx) ([]IndexEntry, error) {
+	return []IndexEntry{
+		Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
+		Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
+		Link("all", ic.Kind+"/"+ic.ID),
+		Set("who/"+ic.ID, ic.Project+"|"+ic.Branch+"|"+scopeKey(ic)),
+	}, nil
+}
+
+// allBucket files every resource in the shared `all` bucket.
+type allBucket struct{}
+
+func (allBucket) Index(ic IndexCtx) ([]IndexEntry, error) {
+	return []IndexEntry{Link("all", ic.Kind+"/"+ic.ID)}, nil
+}
+
+// noIndex contributes nothing.
+type noIndex struct{}
+
+func (noIndex) Index(IndexCtx) ([]IndexEntry, error) { return nil, nil }
+
+// failsOn refuses the resource with this id.
+type failsOn struct{ id string }
+
+func (f failsOn) Index(ic IndexCtx) ([]IndexEntry, error) {
+	if ic.ID == f.id {
+		return nil, errors.New("boom")
 	}
+	return nil, nil
+}
+
+func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
+	v := covVocab{fnIndex: fnFootprint{}, dbIndex: allBucket{}}
 	files := covWith(covProject, map[string]string{"/space/shop/space/eu/fn/c.yaml": "id: f3\nreads: [/shop/local]\nhost: c.com\n"})
 	flat, vals, err := covCompile(t, v, files, WithBranch("main"))
 	assert.NilError(t, err)
@@ -134,7 +158,7 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 	assert.Equal(t, idx["who/f2"], "root|main|space:s1")
 	assert.Equal(t, idx["who/f3"], "root|main|space:s1,space:s2")
 
-	// fn at position 0 is indexed, in every scope, before db at position 1
+	// fn, declared first, is indexed in every scope before db
 	all := idx["all"].([]string)
 	assert.Equal(t, all[0], "fn/f1")
 	assert.Equal(t, all[len(all)-1], "db/d2")
@@ -152,12 +176,7 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 }
 
 func TestIndexDriverReportsAnIndexerError(t *testing.T) {
-	v := covVocab{fnIndex: func(ic IndexCtx) ([]IndexEntry, error) {
-		if ic.ID == "f2" {
-			return nil, errors.New("boom")
-		}
-		return nil, nil
-	}}
+	v := covVocab{fnIndex: failsOn{id: "f2"}}
 	_, _, err := covCompile(t, v, covProject)
 	assert.ErrorContains(t, err, "indexing fn f2 failed with boom")
 }
@@ -172,29 +191,56 @@ func TestIndexEntryConstructors(t *testing.T) {
 	assert.DeepEqual(t, Set("p", "v"), IndexEntry{Path: "p", Value: "v"})
 }
 
-func TestIndexAllStopsAtTheFirstError(t *testing.T) {
+// counted counts its calls and returns err, or one entry.
+type counted struct {
+	calls *int
+	err   error
+}
+
+func (c counted) Index(IndexCtx) ([]IndexEntry, error) {
+	*c.calls++
+	if c.err != nil {
+		return nil, c.err
+	}
+	return []IndexEntry{Set("a", 1)}, nil
+}
+
+func TestFootprintStopsAtTheFirstError(t *testing.T) {
 	calls := 0
-	ok := func(IndexCtx) ([]IndexEntry, error) { calls++; return []IndexEntry{Set("a", 1)}, nil }
-	bad := func(IndexCtx) ([]IndexEntry, error) { calls++; return nil, errors.New("no") }
-	out, err := indexAll(ok, ok)(IndexCtx{})
+	ok, bad := counted{calls: &calls}, counted{calls: &calls, err: errors.New("no")}
+	out, err := footprint{ok, ok}.Index(IndexCtx{})
 	assert.NilError(t, err)
 	assert.Equal(t, len(out), 2)
 	calls = 0
-	out, err = indexAll(ok, bad, ok)(IndexCtx{})
+	out, err = footprint{ok, bad, ok}.Index(IndexCtx{})
 	assert.ErrorContains(t, err, "no")
 	assert.Assert(t, out == nil)
 	assert.Equal(t, calls, 2)
 }
 
-func TestIndexedGroupsOrderByPosition(t *testing.T) {
-	none := func(IndexCtx) ([]IndexEntry, error) { return nil, nil }
-	root := covVocab{fnIndex: none, dbIndex: none}.root()
+func TestIndexedGroupsComeInDeclarationOrder(t *testing.T) {
+	root := covVocab{fnIndex: noIndex{}, dbIndex: noIndex{}}.root()
 	root.Children = append(root.Children, &engine.Node{Group: true, Match: "empty"})
 	assert.DeepEqual(t, indexedGroups(root), []string{"fn", "db"})
 	assert.Assert(t, findGroup(root, "db") != nil)
 	assert.Assert(t, findGroup(root, "nope") == nil)
-	_, found := indexerOf(nil)
-	assert.Assert(t, !found)
+}
+
+// What the root gives every resource and scope comes first, then what a kind adds, in
+// the order each was declared; a group that is neither is not given it.
+func TestIndexesEachRunsBeforeAKindsOwn(t *testing.T) {
+	first, second, own := failsOn{id: "a"}, failsOn{id: "b"}, failsOn{id: "x"}
+	root := covVocab{dbIndex: own}.root().With(IndexesEach(first), IndexesEach(second))
+	root.Children = append(root.Children, engine.DefineGroup("plain", engine.DefineIter(nil)), engine.DefineScope("area", nil))
+	assert.DeepEqual(t, indexedGroups(root), []string{"fn", "db", "area"})
+	assert.Assert(t, reflect.DeepEqual(footprintOf(root, findGroup(root, "db")), footprint{first, second, own}))
+	assert.Assert(t, reflect.DeepEqual(footprintOf(root, findGroup(root, "area")), footprint{first, second}))
+	assert.Assert(t, footprintOf(root, findGroup(root, "plain")) == nil)
+	assert.Assert(t, footprintOf(root, &engine.Node{Group: true, Match: "bare"}) == nil)
+	assert.Assert(t, UsesIndexing(root))
+
+	Indexes(noIndex{})(findGroup(root, "db").Children[0])
+	assert.Assert(t, reflect.DeepEqual(footprintOf(root, findGroup(root, "db")), footprint{first, second, own, noIndex{}}))
 }
 
 func TestAppendLinkKeepsOneOfEach(t *testing.T) {
@@ -278,7 +324,7 @@ func TestAttrValues(t *testing.T) {
 
 func TestEmitAttrValidationsPerValue(t *testing.T) {
 	v := covVocab{
-		fnIndex: func(IndexCtx) ([]IndexEntry, error) { return nil, nil },
+		fnIndex: noIndex{},
 		fnAttrs: []*engine.Attribute{engine.StringSlice("aliases", engine.EmitValidation("alias", "aliasCheck"))},
 	}
 	files := covWith(covProject, map[string]string{
@@ -294,7 +340,7 @@ func TestEmitAttrValidationsPerValue(t *testing.T) {
 }
 
 func TestValidationsComeInOneOrder(t *testing.T) {
-	v := covVocab{fnIndex: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}
+	v := covVocab{fnIndex: noIndex{}}
 	docs := map[string]string{}
 	for i := range 12 {
 		docs[fmt.Sprintf("/fn/g%d.yaml", i)] = fmt.Sprintf("id: g%d\nhost: h%02d.com\n", i, 11-i)

@@ -140,6 +140,32 @@ func DefineScope(match string, attrs []*Attribute, opts ...NodeOption) *Node {
 
 const scopeKey = "scope"
 
+// EveryResourceHolds declares, on the root, groups every resource kind of it holds in its
+// own document beside the ones it declares, but those a kind Omits.
+func EveryResourceHolds(groups ...*Node) NodeOption {
+	return func(root *Node) {
+		for _, iter := range Kinds(root.Children) {
+			if _, ok := ResourceOf(iter); !ok {
+				continue
+			}
+			omitted, _ := GroupAnnotation[[]string](iter, omitsKey)
+			held := make([]*Node, 0, len(groups))
+			for _, g := range groups {
+				if key, _ := g.Match.(string); !slices.Contains(omitted, key) {
+					held = append(held, g)
+				}
+			}
+			Nested(held...)(iter)
+		}
+	}
+}
+
+// Omits is a kind declining the groups at these keys that the root's EveryResourceHolds
+// gives every resource.
+func Omits(keys ...string) NodeOption { return GroupAnnotate(omitsKey, keys) }
+
+const omitsKey = "omits"
+
 // EachNode calls fn with every node under root, root included, each once. A scope
 // holds itself, so a walk over the schema alone goes through here rather than
 // recursing by hand. fn returning false stops the walk.
