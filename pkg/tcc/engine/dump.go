@@ -65,13 +65,13 @@ func (s *instance) isTable(child *Node, obj object.Object[object.Refrence]) bool
 	if !ok || !child.Group || len(child.Children) != 1 || child.Children[0].Group {
 		return false
 	}
-	group, err := obj.Child(name).Object()
+	group, err := obj.Fetch(name)
 	if err != nil {
 		return false
 	}
 	entries := group.Children()
 	for _, entry := range entries {
-		e, err := group.Child(entry).Object()
+		e, err := group.Fetch(entry)
 		if err != nil || s.heldResource(e) {
 			return false
 		}
@@ -85,12 +85,12 @@ func (s *instance) dumpTable(child *Node, obj object.Object[object.Refrence], qu
 	}
 	name := child.Match.(string)
 	iter := child.Children[0]
-	group, err := obj.Child(name).Object()
+	group, err := obj.Fetch(name)
 	if err != nil {
 		return err
 	}
 	for _, entry := range group.Children() {
-		e, err := group.Child(entry).Object()
+		e, err := group.Fetch(entry)
 		if err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func (s *instance) dumpChild(child *Node, obj object.Object[object.Refrence], qu
 		return fmt.Errorf("unsupported child match type")
 	}
 
-	groupObj, err := obj.Child(groupName).Object()
+	groupObj, err := obj.Fetch(groupName)
 	if err == object.ErrNotExist {
 		return nil
 	}
@@ -137,7 +137,7 @@ func (s *instance) dumpChild(child *Node, obj object.Object[object.Refrence], qu
 		}
 
 		for _, name := range groupObj.Children() {
-			resObj, err := groupObj.Child(name).Object()
+			resObj, err := groupObj.Fetch(name)
 			if err != nil {
 				return fmt.Errorf("fetching %s/%s failed: %w", groupName, name, err)
 			}
@@ -206,7 +206,7 @@ func (s *instance) dumpNested(n *Node, obj object.Object[object.Refrence], query
 			}
 			continue
 		}
-		groupObj, err := obj.Child(groupName).Object()
+		groupObj, err := obj.Fetch(groupName)
 		if err == object.ErrNotExist {
 			continue
 		}
@@ -217,7 +217,7 @@ func (s *instance) dumpNested(n *Node, obj object.Object[object.Refrence], query
 		iter := child.Children[0]
 		mixed := n.Group && n.Nested
 		for _, name := range groupObj.Children() {
-			entry, err := groupObj.Child(name).Object()
+			entry, err := groupObj.Fetch(name)
 			if err != nil {
 				return fmt.Errorf("fetching %s/%s failed: %w", groupName, name, err)
 			}
@@ -236,7 +236,7 @@ func (s *instance) dumpNested(n *Node, obj object.Object[object.Refrence], query
 // read them.
 func (s *instance) dumpBlock(block *Node, obj object.Object[object.Refrence], query *yaseer.Query) error {
 	name := block.Match.(string)
-	blockObj, err := obj.Child(name).Object()
+	blockObj, err := obj.Fetch(name)
 	if err == object.ErrNotExist {
 		return nil
 	}
@@ -255,7 +255,7 @@ func (s *instance) dumpApplications(iterGroupNode *Node, appsObj object.Object[o
 	resourceNodes := iterGroupNode.Children
 
 	for _, appName := range appsObj.Children() {
-		appObj, err := appsObj.Child(appName).Object()
+		appObj, err := appsObj.Fetch(appName)
 		if err != nil {
 			return fmt.Errorf("fetching scope %s failed: %w", appName, err)
 		}

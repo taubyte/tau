@@ -21,11 +21,7 @@ type object[T DataTypes] struct {
 }
 
 func New[T DataTypes]() Object[T] {
-	return &object[T]{
-		children:   make(map[string]*object[T]),
-		data:       make(map[string]T),
-		regexCache: make(map[string]*regexp.Regexp),
-	}
+	return &object[T]{}
 }
 
 func (o *object[T]) Map() map[string]any {
@@ -94,57 +90,38 @@ func (o *object[T]) Child(sel any) Selector[T] {
 }
 
 func (o *object[T]) Fetch(path ...string) (Object[T], error) {
-	if len(path) == 0 {
-		return o, nil
-	}
-
-	co, err := o.Child(path[0]).Object()
-	if err != nil {
-		return nil, err
-	}
-
-	for _, p := range path[1:] {
-		co, err = co.Child(p).Object()
+	co := o
+	for _, p := range path {
+		next, err := co.getObjectByName(p)
 		if err != nil {
 			return nil, err
 		}
+		co = next
 	}
-
 	return co, nil
 }
 
 func (o *object[T]) CreatePath(path ...string) (Object[T], error) {
-	if len(path) == 0 {
-		return o, nil
-	}
-
-	co, err := o.Child(path[0]).Object()
-	if err == ErrNotExist {
-		if err := o.Child(path[0]).Add(New[T]()); err != nil {
-			return nil, err
-		}
-		co, _ = o.Child(path[0]).Object()
-	} else if err != nil {
-		return nil, err
-	}
-
-	for _, p := range path[1:] {
-		_co, err := co.Child(p).Object()
+	co := o
+	for _, p := range path {
+		next, err := co.getObjectByName(p)
 		if err == ErrNotExist {
-			if err := co.Child(p).Add(New[T]()); err != nil {
+			next = New[T]().(*object[T])
+			if err := co.set(p, next); err != nil {
 				return nil, err
 			}
-			_co, _ = co.Child(p).Object()
 		} else if err != nil {
 			return nil, err
 		}
-		co = _co
+		co = next
 	}
-
 	return co, nil
 }
 
 func (o *object[T]) Set(name string, data T) {
+	if o.data == nil {
+		o.data = make(map[string]T)
+	}
 	o.data[name] = data
 }
 
@@ -277,6 +254,9 @@ func (o *object[T]) exists(name string, obj *object[T]) bool {
 func (o *object[T]) set(name string, obj *object[T]) error {
 	if obj == nil {
 		return errors.New("nil object")
+	}
+	if o.children == nil {
+		o.children = make(map[string]*object[T])
 	}
 	o.children[name] = obj
 	return nil

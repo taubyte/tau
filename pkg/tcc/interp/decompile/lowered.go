@@ -52,7 +52,7 @@ func (a *authoredOnly) strip(o object.Object[object.Refrence], granted map[strin
 			o.Delete(key)
 			continue
 		}
-		child, err := o.Child(key).Object()
+		child, err := o.Fetch(key)
 		if err != nil {
 			continue
 		}
@@ -77,7 +77,7 @@ func revoke(res object.Object[object.Refrence], g interp.Granted) {
 	holders := []object.Object[object.Refrence]{res}
 	at := res
 	for _, seg := range g.Path[:len(g.Path)-1] {
-		next, err := at.Child(seg).Object()
+		next, err := at.Fetch(seg)
 		if err != nil {
 			return
 		}
@@ -140,7 +140,7 @@ func values(o object.Object[object.Refrence], field string) []string {
 // record is flattened: Flat() over the whole object would copy the project to read the few
 // hundred bytes sitting next to it.
 func loweredOf(obj Object) interp.Lowered {
-	rec, err := obj.Child(interp.LoweredKey).Object()
+	rec, err := obj.Fetch(interp.LoweredKey)
 	if err != nil {
 		return interp.LoweredOf(nil)
 	}

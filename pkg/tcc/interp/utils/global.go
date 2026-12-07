@@ -40,7 +40,7 @@ func (g *global) Process(ct transform.Context[object.Refrence], o object.Object[
 // they hold, of any kind: scopes nest.
 func (g *global) scopes(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) error {
 	for _, container := range g.containers {
-		oapps, err := o.Child(container).Object()
+		oapps, err := o.Fetch(container)
 		if err != nil {
 			if err == object.ErrNotExist {
 				continue

@@ -100,7 +100,7 @@ func ownEntries(scope object.Object[object.Refrence], groups []*engine.Node, roo
 	own := map[string]bool{}
 	for _, g := range groups {
 		key, _ := g.Match.(string)
-		groupObj, err := scope.Child(key).Object()
+		groupObj, err := scope.Fetch(key)
 		if err != nil {
 			continue
 		}
@@ -127,7 +127,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 	iter := g.Children[0]
 	_, isResource := engine.ResourceOf(iter)
 
-	groupObj, err := scope.Child(groupKey).Object()
+	groupObj, err := scope.Fetch(groupKey)
 	if err == object.ErrNotExist {
 		return nil
 	}

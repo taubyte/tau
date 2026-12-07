@@ -1,7 +1,6 @@
 package object
 
 import (
-	"regexp"
 	"slices"
 )
 
@@ -9,10 +8,12 @@ import (
 func (o *object[T]) Clone() Object[T] { return o.clone() }
 
 func (o *object[T]) clone() *object[T] {
-	c := &object[T]{
-		children:   make(map[string]*object[T], len(o.children)),
-		data:       make(map[string]T, len(o.data)),
-		regexCache: make(map[string]*regexp.Regexp),
+	c := &object[T]{}
+	if len(o.data) > 0 {
+		c.data = make(map[string]T, len(o.data))
+	}
+	if len(o.children) > 0 {
+		c.children = make(map[string]*object[T], len(o.children))
 	}
 	for name, v := range o.data {
 		c.data[name] = cloneValue(v)

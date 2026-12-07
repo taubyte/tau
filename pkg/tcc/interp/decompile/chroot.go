@@ -15,7 +15,7 @@ type chrootUnwrap struct{}
 
 func (a *chrootUnwrap) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
 	if o.Child(interp.ProjectKey).Exists() {
-		obj, err := o.Child(interp.ProjectKey).Object()
+		obj, err := o.Fetch(interp.ProjectKey)
 		if err != nil {
 			return nil, fmt.Errorf("unwrapping object failed with %w", err)
 		}
