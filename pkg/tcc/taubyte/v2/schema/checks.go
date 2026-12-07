@@ -75,14 +75,16 @@ type compiled struct {
 	fields map[string]any
 }
 
+func compiledOf(in interp.Instance) compiled {
+	return compiled{kind: in.Kind, name: in.Name, scope: in.Scope, id: in.ID, fields: in.Fields}
+}
+
 // AuditOption narrows what an audit can know about the compile it is reading.
 type AuditOption func(*auditOf)
 
 type auditOf struct {
 	environment string
 	regions     Regions
-	// lowered is what the compile lowered, so what a shell produced is placed with it.
-	lowered interp.Lowered
 }
 
 func auditOptions(opts []AuditOption) auditOf {
@@ -110,54 +112,55 @@ func AuditIn(environment string) AuditOption {
 	return func(a *auditOf) { a.environment = environment }
 }
 
-// Audit runs every cross-resource check over a compiled object.
+// audit is what every check is handed: one compiled object, read once.
+type audit struct {
+	*interp.Checked
+	root     map[string]any // the project inside the object
+	all      []compiled
+	byKind   map[string][]compiled
+	byID     map[string]compiled
+	pkgs     map[string]compiled
+	names    []Reachable
+	resolver Resolver
+	in       auditOf
+}
+
+// check is a cross-resource check of this vocabulary, declared on the kind it holds
+// to, or on the root when it holds the whole project.
+type check = interp.Check[*audit, Finding]
+
+func checks(declared ...check) NodeOption { return interp.Checks(declared...) }
+
+func newAudit(obj map[string]any, r Resolver, in auditOf) *audit {
+	a := &audit{Checked: interp.NewChecked(kindRootNode(), obj), root: projectOf(obj), resolver: r, in: in,
+		byKind: map[string][]compiled{}, byID: map[string]compiled{}}
+	for _, res := range a.Resources() {
+		c := compiledOf(res)
+		a.all = append(a.all, c)
+		a.byKind[c.kind] = append(a.byKind[c.kind], c)
+		a.byID[c.id] = c
+	}
+	a.pkgs = packagesByID(a.byKind)
+	a.names = ReachableNames(obj)
+	return a
+}
+
+// held is the instances a check was handed, as this vocabulary reads them.
+func held(in []interp.Instance) []compiled {
+	out := make([]compiled, 0, len(in))
+	for _, i := range in {
+		out = append(out, compiledOf(i))
+	}
+	return out
+}
+
+// Audit runs every cross-resource check the schema declares over a compiled object.
 func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	if r == nil {
 		r = StubResolver()
 	}
-	in := auditOptions(opts)
-	in.lowered = interp.LoweredOf(obj)
-	root := projectOf(obj)
-
-	all := collect(root)
-	byKind := map[string][]compiled{}
-	for _, res := range all {
-		byKind[res.kind] = append(byKind[res.kind], res)
-	}
-	pkgs := packagesByID(byKind)
-
-	var out []Finding
-	out = append(out, checkReachable(all, byKind)...)
-	out = append(out, checkPortsAreFed(all)...)
-	out = append(out, checkDelivery(all, pkgs)...)
-	out = append(out, checkVariables(all)...)
-	out = append(out, checkPackages(all)...)
-	out = append(out, checkWorkloadPackages(all, pkgs)...)
-	out = append(out, checkRoutes(all)...)
-	out = append(out, checkBusIsGuarded(all, byKind)...)
-	out = append(out, checkDelegatedFills(obj, all)...)
-	out = append(out, checkMountedSites(all)...)
-	names := ReachableNames(obj)
-	out = append(out, checkGeneratedLabels(all)...)
-	out = append(out, checkInjects(all, byKind, names)...)
-	out = append(out, checkCertificates(all, byKind, names)...)
-	out = append(out, checkServedPackages(all, pkgs, in.lowered)...)
-	out = append(out, checkHostWorlds(all)...)
-	out = append(out, checkHandlerPorts(all)...)
-	out = append(out, checkPortNames(all)...)
-	out = append(out, checkDoors(all, byKind)...)
-	out = append(out, checkAccessDuplicates(all)...)
-	out = append(out, checkDatabaseOps(all)...)
-	out = append(out, checkWorkflows(all)...)
-	out = append(out, checkRegions(root, all, in)...)
-	out = append(out, checkMeshes(root)...)
-	out = append(out, checkReplications(root, all)...)
-	// The record of what the compile produced sits BESIDE the project, so it is read
-	// from the object rather than from the project inside it.
-	out = append(out, checkAuthoredBuiltins(interp.LoweredOf(obj), all)...)
-	out = append(out, checkLoweringCollisions(root, interp.LoweredOf(obj), all)...)
-	out = append(out, checkLoweredLinks(root, all)...)
-	out = append(out, checkExternal(all, r)...)
+	a := newAudit(obj, r, auditOptions(opts))
+	out := interp.RunChecks[*audit, Finding](kindRootNode(), a.Checked, a)
 
 	sort.SliceStable(out, func(i, j int) bool {
 		rank := map[Severity]int{Broken: 0, Check: 1, Note: 2}
@@ -192,7 +195,7 @@ func scopeGroups() map[string]bool {
 func collect(project map[string]any) []compiled {
 	var out []compiled
 	for _, in := range Resources(project) {
-		out = append(out, compiled{kind: in.Kind, name: in.Name, scope: in.Scope, id: in.ID, fields: in.Fields})
+		out = append(out, compiledOf(in))
 	}
 	return out
 }
@@ -324,9 +327,12 @@ func (r compiled) block(key string) map[string]any {
 	return m
 }
 
-// checkReachable: an ingress names a workload, or something delivers work to it, or
+// reachable: an ingress names a workload, or something delivers work to it, or
 // nothing ever starts it.
-func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
+type reachable struct{}
+
+func (reachable) Check(a *audit, _ []interp.Instance) []Finding {
+	all := a.all
 	fronted := map[string]bool{}
 	for _, res := range all {
 		// The ways something is reached, derived from the references whose kind the
@@ -419,10 +425,13 @@ func ops(entry map[string]any) []string {
 	return nil
 }
 
-// checkPortsAreFed: a port nothing targets is dead config that reads as working.
-func checkPortsAreFed(all []compiled) []Finding {
+// portsFed: a port nothing targets is dead config that reads as working.
+type portsFed struct{}
+
+func (portsFed) Check(a *audit, in []interp.Instance) []Finding {
+	all := a.all
 	var out []Finding
-	for _, res := range all {
+	for _, res := range held(in) {
 		ports := res.block("ports")
 		if len(ports) == 0 {
 			continue
@@ -465,9 +474,12 @@ func checkPortsAreFed(all []compiled) []Finding {
 	return out
 }
 
-// checkDelivery: a container has no host ABI, so an item has to be posted to a port
+// delivery: a container has no host ABI, so an item has to be posted to a port
 // it declared. A WASM workload is dispatched and needs none.
-func checkDelivery(all []compiled, pkgs map[string]compiled) []Finding {
+type delivery struct{}
+
+func (delivery) Check(a *audit, _ []interp.Instance) []Finding {
+	all, pkgs := a.all, a.pkgs
 	var out []Finding
 	for _, res := range all {
 		if !runsAsContainer(res, pkgs) {
@@ -534,8 +546,11 @@ func tierOf(res compiled, pkgs map[string]compiled) string {
 	return ""
 }
 
-// checkVariables: a variable delivered as a file needs a path to be mounted at.
-func checkVariables(all []compiled) []Finding {
+// variables: a variable delivered as a file needs a path to be mounted at.
+type variables struct{}
+
+func (variables) Check(a *audit, _ []interp.Instance) []Finding {
+	all := a.all
 	var out []Finding
 	for _, res := range all {
 		for name, v := range res.block("variables") {
@@ -555,7 +570,7 @@ func checkVariables(all []compiled) []Finding {
 	return out
 }
 
-// checkPackages: what a package's type, source and build say has to agree, across
+// packages: what a package's type, source and build say has to agree, across
 // fields no single switch reaches.
 //
 //	an image AND a build          the image is finished; nothing the build says would run
@@ -564,15 +579,14 @@ func checkVariables(all []compiled) []Finding {
 //	oci with neither              there is no image and no recipe for one
 //	steps with no output          the build would leave nothing to take
 //	a Dockerfile with an output   its artifact is the image it makes
-func checkPackages(all []compiled) []Finding {
+type packages struct{}
+
+func (packages) Check(_ *audit, in []interp.Instance) []Finding {
 	var out []Finding
 	broken := func(res compiled, what, why string) {
 		out = append(out, Finding{Broken, res.kind, res.name, res.scope, what, why, res.id})
 	}
-	for _, res := range all {
-		if res.kind != "package" {
-			continue
-		}
+	for _, res := range held(in) {
 		typ, way, from := res.str("type"), res.at("build", "kind"), res.at("source", "kind")
 		switch {
 		case from == "image" && way != "":
@@ -605,9 +619,12 @@ func checkPackages(all []compiled) []Finding {
 	return out
 }
 
-// checkWorkloadPackages: a workload runs on its package's tier, which its kind has
+// workloadPackages: a workload runs on its package's tier, which its kind has
 // to be able to run, and a wasm component is entered through a named export.
-func checkWorkloadPackages(all []compiled, pkgs map[string]compiled) []Finding {
+type workloadPackages struct{}
+
+func (workloadPackages) Check(a *audit, _ []interp.Instance) []Finding {
+	all, pkgs := a.all, a.pkgs
 	var out []Finding
 	for _, res := range all {
 		p, ok := pkgs[res.at("package")]
@@ -617,7 +634,7 @@ func checkWorkloadPackages(all []compiled, pkgs map[string]compiled) []Finding {
 		tier := p.str("type")
 		engines := EnginesOf(res.kind)
 		if len(engines) == 0 {
-			continue // names a package it runs nothing of: a website is its files (checkServedPackages)
+			continue // names a package it runs nothing of: a website is its files (servedFiles)
 		}
 		if !slices.Contains(engines, tier) {
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
@@ -634,13 +651,15 @@ func checkWorkloadPackages(all []compiled, pkgs map[string]compiled) []Finding {
 	return out
 }
 
-// checkMountedSites: a static site built for / and mounted at /docs answers every page
+// mountedSites: a static site built for / and mounted at /docs answers every page
 // with a 404 unless the prefix is stripped, and the config looks entirely correct while
 // it does. tcc knows both halves — the route's path and that the handler is a package's
 // files — so it is the one that can say.
-func checkMountedSites(all []compiled) []Finding {
+type mountedSites struct{}
+
+func (mountedSites) Check(_ *audit, in []interp.Instance) []Finding {
 	var out []Finding
-	for _, res := range all {
+	for _, res := range held(in) {
 		for i, route := range res.routes() {
 			if entryAt(route, "handler", "kind") != "package" {
 				continue
@@ -668,14 +687,13 @@ func (r compiled) routes() []map[string]any {
 	return r.elements("routes")
 }
 
-// checkRoutes: a gateway that routes has routes to try, and a route an earlier one
+// gatewayRoutes: a gateway that routes has routes to try, and a route an earlier one
 // always answers first is a route nothing reaches.
-func checkRoutes(all []compiled) []Finding {
+type gatewayRoutes struct{}
+
+func (gatewayRoutes) Check(_ *audit, in []interp.Instance) []Finding {
 	var out []Finding
-	for _, res := range all {
-		if res.kind != "gateway" {
-			continue
-		}
+	for _, res := range held(in) {
 		routes := res.routes()
 		if res.at("routing") == "routes" && len(routes) == 0 {
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
@@ -747,23 +765,14 @@ func methodsCover(these, those []string) bool {
 	return true
 }
 
-// checkCertificates: nothing names a certificate, so its names are the whole of
-// what it serves. A name a zone injects onto a gateway, or onto a proxy that
-// terminates, is served with the certificate covering it most exactly: exactly one
-// has to. A certificate covers only names in the project's zones, which cm proves
-// before it orders one; a generated name needs none, the cloud's wildcard covering
-// it.
-func checkCertificates(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
-	zones := map[string]string{}
-	for _, z := range byKind["zone"] {
-		zones[z.id] = canonicalName(z.str("fqdn"))
-	}
-	byID := map[string]compiled{}
-	for _, res := range all {
-		byID[res.id] = res
-	}
+// namesInZones: a certificate covers only names in the project's zones, which cm
+// proves before it orders one.
+type namesInZones struct{}
+
+func (namesInZones) Check(a *audit, in []interp.Instance) []Finding {
+	zones := zonesOf(a)
 	var out []Finding
-	for _, c := range byKind["certificate"] {
+	for _, c := range held(in) {
 		for _, n := range listAt(c.fields, "names") {
 			if !inAnyZone(strings.TrimPrefix(canonicalName(n), "*."), zones) {
 				out = append(out, Finding{Broken, c.kind, c.name, c.scope,
@@ -772,8 +781,24 @@ func checkCertificates(all []compiled, byKind map[string][]compiled, names []Rea
 			}
 		}
 	}
+	return out
+}
 
-	for _, p := range byKind["proxy"] {
+// zonesOf is every zone's apex, by the zone's id.
+func zonesOf(a *audit) map[string]string {
+	zones := map[string]string{}
+	for _, z := range a.byKind["zone"] {
+		zones[z.id] = canonicalName(z.str("fqdn"))
+	}
+	return zones
+}
+
+// startTLS: a proxy upgrades with STARTTLS only a protocol whose opening it speaks.
+type startTLS struct{}
+
+func (startTLS) Check(_ *audit, in []interp.Instance) []Finding {
+	var out []Finding
+	for _, p := range held(in) {
 		service := p.str("service")
 		if service == "" {
 			service = p.name
@@ -784,14 +809,24 @@ func checkCertificates(all []compiled, byKind map[string][]compiled, names []Rea
 				fmt.Sprintf("starttls takes %s. Use terminate for a protocol that starts with TLS.", strings.Join(StartTLSServices, ", ")), p.id})
 		}
 	}
+	return out
+}
 
-	for _, r := range names {
-		res, ok := byID[r.ID]
-		zone, inZone := byID[r.Zone]
+// coveredNames: nothing names a certificate, so its names are the whole of what it
+// serves. A name a zone injects onto a gateway, or onto a proxy that terminates, is
+// served with the certificate covering it most exactly: exactly one has to. A
+// generated name needs none, the cloud's wildcard covering it.
+type coveredNames struct{}
+
+func (coveredNames) Check(a *audit, _ []interp.Instance) []Finding {
+	var out []Finding
+	for _, r := range a.names {
+		res, ok := a.byID[r.ID]
+		zone, inZone := a.byID[r.Zone]
 		if r.Generated || !ok || !inZone || res.kind == "proxy" && !slices.Contains(terminating, res.at("tls", "mode")) {
 			continue
 		}
-		best := bestCertificates(byKind["certificate"], r.Fqdn)
+		best := bestCertificates(a.byKind["certificate"], r.Fqdn)
 		switch len(best) {
 		case 0:
 			out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
@@ -823,10 +858,13 @@ func bestCertificates(certs []compiled, fqdn string) []string {
 	return best
 }
 
-// checkGeneratedLabels refuses two resources whose ids hash to one generated
+// generatedLabels refuses two resources whose ids hash to one generated
 // label. Every resource is checked, not only those answering on a name today, so a
 // resource that starts answering never meets a collision the compile let in.
-func checkGeneratedLabels(all []compiled) []Finding {
+type generatedLabels struct{}
+
+func (generatedLabels) Check(a *audit, _ []interp.Instance) []Finding {
+	all := a.all
 	first := map[string]compiled{}
 	var out []Finding
 	for _, res := range all {
@@ -849,17 +887,19 @@ func checkGeneratedLabels(all []compiled) []Finding {
 	return out
 }
 
-// checkInjects: what a zone's entries can get wrong that no field refuses alone.
+// injects: what a zone's entries can get wrong that no field refuses alone.
 // Each points a name at exactly one resource the project has; a proxy owns its
 // address, so a name pointed at one is pointed at nothing else; an external zone
 // is answered by another provider, so it carries no answers of this cloud's; and
 // no two resources answer on one injected name.
-func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
-	found := locatedOf(all)
+type injects struct{}
+
+func (injects) Check(a *audit, in []interp.Instance) []Finding {
+	found := locatedOf(a.all)
 	byID := found.byID
 
 	var out []Finding
-	for _, z := range byKind["zone"] {
+	for _, z := range held(in) {
 		if z.str("type") == externalZone && (len(listAt(z.fields, "records")) > 0 || z.at("resolver") != "") {
 			out = append(out, Finding{Broken, z.kind, z.name, z.scope,
 				"is external and carries records or a resolver",
@@ -881,7 +921,7 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 	}
 
 	at := map[string][]Reachable{}
-	for _, r := range names {
+	for _, r := range a.names {
 		at[r.Fqdn] = append(at[r.Fqdn], r)
 	}
 	fqdns := make([]string, 0, len(at))
@@ -908,7 +948,7 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 			continue
 		}
 		if on[0].Generated {
-			continue // checkGeneratedLabels names it
+			continue // generatedLabels names it
 		}
 		sort.Strings(held)
 		zone := byID[on[0].ID]
@@ -957,35 +997,39 @@ func Coverage(names []string, fqdn string) int {
 	return top
 }
 
-// checkServedPackages: a gateway serves a package's built files itself, and only an
-// assets package is files; any other type is something to run, which a route reaches
-// through the workload that runs it. A website is said where it was written; the gateway
-// it became would only say it again.
-func checkServedPackages(all []compiled, pkgs map[string]compiled, lowered interp.Lowered) []Finding {
-	named := map[string]compiled{}
-	for _, p := range all {
-		if p.kind == "package" {
-			named[p.scope+"\x00"+p.name] = p
+// servedFiles: a website is the files of an assets package. It is said where it was
+// written; the gateway it became would only say it again.
+type servedFiles struct{}
+
+func (servedFiles) Check(a *audit, in []interp.Instance) []Finding {
+	var out []Finding
+	for _, res := range held(in) {
+		if p, ok := a.pkgs[res.at("package")]; ok && p.str("type") != assetsPackage {
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				fmt.Sprintf("serves package %s, which is of type %s", p.name, p.str("type")),
+				"A website is the files of an assets package. Name one, or route to the workload that runs this package.", res.id})
 		}
 	}
+	return out
+}
+
+// servedPackages: a gateway serves a package's built files itself, and only an assets
+// package is files; any other type is something to run, which a route reaches through
+// the workload that runs it.
+type servedPackages struct{}
+
+func (servedPackages) Check(a *audit, in []interp.Instance) []Finding {
 	var out []Finding
-	for _, res := range all {
-		if res.kind == "website" {
-			if p, ok := pkgs[res.at("package")]; ok && p.str("type") != assetsPackage {
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					fmt.Sprintf("serves package %s, which is of type %s", p.name, p.str("type")),
-					"A website is the files of an assets package. Name one, or route to the workload that runs this package.", res.id})
-			}
-			continue
-		}
-		if lowered.Produced(res.id) {
+	for _, res := range held(in) {
+		if a.Lowered.Produced(res.id) {
 			continue
 		}
 		for _, route := range res.routes() {
 			if entryAt(route, "handler", "kind") != "package" {
 				continue
 			}
-			p, ok := servedPackage(named, res, route)
+			found, ok := a.Find("package", res.scope, entryAt(route, "handler", "name"))
+			p := compiledOf(found)
 			if !ok || p.str("type") == assetsPackage {
 				continue // unresolved is the reference's to refuse
 			}
@@ -997,16 +1041,16 @@ func checkServedPackages(all []compiled, pkgs map[string]compiled, lowered inter
 	return out
 }
 
-// checkHostWorlds: every USE of a function is a place tcc can see, and the function
+// worldsMatch: every USE of a function is a place tcc can see, and the function
 // says which world it was built against. Comparing the two is what turns "compiles
 // clean, fails on live traffic" into an error at compile.
-func checkHostWorlds(all []compiled) []Finding {
+type worldsMatch struct{}
+
+func (worldsMatch) Check(a *audit, in []interp.Instance) []Finding {
+	all := a.all
 	// "scope\x00name" -> declared world and the function's own compiled id.
 	world := map[string]hostWorld{}
-	for _, res := range all {
-		if res.kind != "function" {
-			continue
-		}
+	for _, res := range held(in) {
 		w := res.str("implements")
 		if w == "" {
 			w = "handler"
@@ -1094,26 +1138,18 @@ func checkHostWorlds(all []compiled) []Finding {
 	return out
 }
 
-// servedPackage is the package a route's handler names, resolved the way every
-// reference is, from the gateway's scope.
-func servedPackage(named map[string]compiled, gateway compiled, route map[string]any) (compiled, bool) {
-	scope, name := RefPath(gateway.scope, entryAt(route, "handler", "name"))
-	p, ok := named[scope+"\x00"+name]
-	return p, ok
-}
-
 // hostWorld is a function's declared world and its own compiled id.
 type hostWorld struct{ w, id string }
 
-// checkWorkflows: what only a workflow can get wrong. A step naming a function that
-// does not exist is NOT here — that one is a link in the lowering, and checkLoweredLinks
+// workflows: what only a workflow can get wrong. A step naming a function that
+// does not exist is NOT here — that one is a link in the lowering, and loweredLinks
 // reports it generically, with the trail.
-func checkWorkflows(all []compiled) []Finding {
+type workflows struct{}
+
+func (workflows) Check(a *audit, in []interp.Instance) []Finding {
+	all := a.all
 	var out []Finding
-	for _, res := range all {
-		if res.kind != "workflow" {
-			continue
-		}
+	for _, res := range held(in) {
 		// A workflow is started, never self-starting: v2 has no triggers, so what runs
 		// one is whatever declares `start` on it — a cron, a function, a gateway route.
 		// Nothing declaring it is a pipeline that is never fed, which is the same
@@ -1261,11 +1297,14 @@ func resolvedRegions(scopes map[string]scopeAllowance, path string) (topology st
 	return topology, regions
 }
 
-// checkRegions: a scope narrows the regions it inherits and never widens them, and
+// scopeRegions: a scope narrows the regions it inherits and never widens them, and
 // what it resolves to says how it runs in them. All of it spans documents, so only
 // the audit sees it. A project with no `regions` anywhere is the zero-config project
 // and is not checked.
-func checkRegions(root map[string]any, all []compiled, in auditOf) []Finding {
+type scopeRegions struct{}
+
+func (scopeRegions) Check(a *audit, _ []interp.Instance) []Finding {
+	root, all, in := a.root, a.all, a.in
 	scopes := scopeAllowances(root)
 	out := checkEnvironmentRegions(root)
 
@@ -1362,7 +1401,10 @@ func checkEnvironmentRegions(root map[string]any) []Finding {
 	return out
 }
 
-func checkLoweringCollisions(root map[string]any, produced interp.Lowered, all []compiled) []Finding {
+type loweringCollisions struct{}
+
+func (loweringCollisions) Check(a *audit, _ []interp.Instance) []Finding {
+	root, produced, all := a.root, a.Lowered, a.all
 	// What the compile PRODUCED is not authored, and the object holds both now. Without
 	// this the check reported every generated resource as colliding with itself, which
 	// is the audit accusing the compiler of its own work.
@@ -1390,11 +1432,14 @@ func checkLoweringCollisions(root map[string]any, produced interp.Lowered, all [
 	return out
 }
 
-// checkLoweredLinks reports a fault inside lowered config against what the author
+// loweredLinks reports a fault inside lowered config against what the author
 // wrote: a workflow step naming a missing function leaves a produced queue with
 // no consumer, so the finding names the workflow and step, with the lowering
 // trail.
-func checkLoweredLinks(root map[string]any, all []compiled) []Finding {
+type loweredLinks struct{}
+
+func (loweredLinks) Check(a *audit, _ []interp.Instance) []Finding {
+	root, all := a.root, a.all
 	exists := map[string]bool{}
 	for _, res := range all {
 		exists[res.scope+"\x00"+res.kind+"\x00"+res.name] = true
@@ -1469,10 +1514,13 @@ func accessorScope(d interp.Derived, w interp.Written) string {
 	return w.On.Scope
 }
 
-// checkAccessDuplicates: two labels in one access group resolving to the same
+// accessDuplicates: two labels in one access group resolving to the same
 // target. Map order is not the author's, so whichever entry's ops are visited
 // last would silently win.
-func checkAccessDuplicates(all []compiled) []Finding {
+type accessDuplicates struct{}
+
+func (accessDuplicates) Check(a *audit, _ []interp.Instance) []Finding {
+	all := a.all
 	byName := map[string]compiled{}
 	for _, res := range all {
 		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
@@ -1488,7 +1536,7 @@ func checkAccessDuplicates(all []compiled) []Finding {
 				}
 				to, found := byName[refKey(kind, res.scope, entryName(label, entry))]
 				if !found {
-					continue // unresolvable is checkReachable's business, not this one's
+					continue // unresolvable is reachable's business, not this one's
 				}
 				labelsOf[to.id] = append(labelsOf[to.id], label)
 			}
@@ -1506,48 +1554,51 @@ func checkAccessDuplicates(all []compiled) []Finding {
 	return out
 }
 
-// checkDatabaseOps: an entry may only ask for verbs its target database's type
-// has. `database` declares the union of its data models' verbs because an access
-// block loads before its target resolves, so `ops: [query]` on a kv store passes
-// load and is refused here, where the target's `type` is known. Lowered entries
-// are checked the same way; an unresolved entry is checkReachable's.
-func checkDatabaseOps(all []compiled) []Finding {
-	byName := map[string]compiled{}
-	for _, res := range all {
-		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
+// typedOps: an entry may only ask for verbs its target's type has. A kind whose
+// verbs depend on its type declares the union, because an access block loads before
+// its target resolves, so `ops: [query]` on a kv store passes load and is refused
+// here, where the target's `type` is known. Lowered entries are checked the same way;
+// an entry that resolved to nothing left no edge, and is the reference's to refuse.
+type typedOps struct{ types typedVerbs }
+
+// typedVerbs is the table of a kind's types: what one is called where a finding says
+// it, and its verbs.
+type typedVerbs interface {
+	typeOf(name string) (said string, ops Verbs, ok bool)
+}
+
+func (t typedOps) Check(a *audit, in []interp.Instance) []Finding {
+	targets := map[string]compiled{}
+	for _, res := range held(in) {
+		targets[res.id] = res
 	}
 
 	var out []Finding
-	for _, res := range all {
-		for label, e := range res.block("database") {
-			entry, ok := e.(map[string]any)
-			if !ok {
+	for _, e := range a.Edges {
+		target, reached := targets[e.To]
+		res, known := a.byID[e.From]
+		if !reached || !known || e.Field != "" {
+			continue
+		}
+		// A target whose type did not compile is broken itself, reported against it
+		// rather than against everyone who named it.
+		said, verbs, ok := t.types.typeOf(target.str("type"))
+		if !ok {
+			continue
+		}
+		entry, _ := valueAt(res.fields, append(strings.Split(e.In, "/"), e.Entry)...).(map[string]any)
+		for _, op := range ops(entry) {
+			if slices.Contains(verbs.Names(), op) {
 				continue
 			}
-			target, found := byName[refKey("database", res.scope, entryName(label, entry))]
-			if !found {
-				continue
-			}
-			// A target whose type did not compile is a broken database, reported
-			// against the database rather than against everyone who named it.
-			t, known := databaseTypeOf(target.str("type"))
-			if !known {
-				continue
-			}
-			for _, op := range ops(entry) {
-				if slices.Contains(t.ops.Names(), op) {
-					continue
-				}
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					fmt.Sprintf("asks to %s database/%s, which is a %s database and has %s",
-						op, target.name, t.name, strings.Join(t.ops.Names(), ", ")),
-					fmt.Sprintf("A database's verbs are its TYPE's: %s. Either the op is wrong, or this is the wrong database to be naming.", strings.Join(t.ops.Names(), ", ")),
-					res.id})
-			}
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				fmt.Sprintf("asks to %s %s/%s, which is a %s and has %s",
+					op, target.kind, target.name, said, strings.Join(verbs.Names(), ", ")),
+				fmt.Sprintf("A %s's verbs are its TYPE's: %s. Either the op is wrong, or this is the wrong %s to be naming.", target.kind, strings.Join(verbs.Names(), ", "), target.kind),
+				res.id})
 		}
 	}
-	// A map has no order, so two runs would otherwise report the same faults in
-	// different sequences.
+	// Edges are in the compile's order, so the faults are put in one of their own.
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Scope != out[j].Scope {
 			return out[i].Scope < out[j].Scope
@@ -1563,9 +1614,55 @@ func checkDatabaseOps(all []compiled) []Finding {
 	return out
 }
 
-// checkHandlerPorts: only a workload that listens has ports; the schema cannot
+// databaseVerbs is the database kind's table of types.
+type databaseVerbs struct{}
+
+func (databaseVerbs) typeOf(name string) (string, Verbs, bool) {
+	t, ok := databaseTypeOf(name)
+	return t.name + " database", t.ops, ok
+}
+
+// syncVerbs is the sync kind's table of types.
+type syncVerbs struct{}
+
+func (syncVerbs) typeOf(name string) (string, Verbs, bool) {
+	ops, ok := SyncTypeOf(name)
+	return name, ops, ok
+}
+
+// deadLetterIsAQueue: a queue hands what exhausted its attempts to its dead letter, and
+// only a queue takes an item. The Ref names the kind, and a sync of any type is one.
+type deadLetterIsAQueue struct{}
+
+func (deadLetterIsAQueue) Check(a *audit, in []interp.Instance) []Finding {
+	field := engine.FieldName(Key(queueSync, deadLetter))
+	queues := map[string]compiled{}
+	for _, res := range held(in) {
+		queues[res.id] = res
+	}
+
+	var out []Finding
+	for _, e := range a.Edges {
+		queue, holds := queues[e.From]
+		target, known := a.byID[e.To]
+		if !holds || !known || e.In != "" || e.Field != field {
+			continue
+		}
+		if typ := target.str("type"); typ != queueSync {
+			out = append(out, Finding{Broken, queue.kind, queue.name, queue.scope,
+				fmt.Sprintf("hands what gives up to %s/%s, which is a %s", target.kind, target.name, typ),
+				"A dead letter takes the items that exhausted their attempts, one at a time, and only a queue takes an item. Name a queue.", queue.id})
+		}
+	}
+	return out
+}
+
+// handlerPorts: only a workload that listens has ports; the schema cannot
 // condition the handler's port field on the kind.
-func checkHandlerPorts(all []compiled) []Finding {
+type handlerPorts struct{}
+
+func (handlerPorts) Check(a *audit, _ []interp.Instance) []Finding {
+	all := a.all
 	var out []Finding
 	for _, res := range all {
 		for _, h := range res.handoffs() {
@@ -1580,18 +1677,19 @@ func checkHandlerPorts(all []compiled) []Finding {
 	return out
 }
 
-// checkPortNames: a port is named, never numbered, so a name nothing declares
+// portNames: a port is named, never numbered, so a name nothing declares
 // compiles clean and fails only when a connection has nowhere to land. A service's
 // probes and deliveries name its own ports; a handler, forward or serve naming a
 // service, and a model inferring on one, name that service's.
-func checkPortNames(all []compiled) []Finding {
+type portNames struct{}
+
+func (portNames) Check(a *audit, in []interp.Instance) []Finding {
+	all := a.all
 	byScope := map[string]compiled{}
 	byID := map[string]compiled{}
-	for _, res := range all {
-		if res.kind == "service" {
-			byScope[res.scope+"\x00"+res.name] = res
-			byID[res.id] = res
-		}
+	for _, res := range held(in) {
+		byScope[res.scope+"\x00"+res.name] = res
+		byID[res.id] = res
 	}
 	lookup := func(own, path string) (compiled, bool) {
 		if svc, ok := byID[path]; ok {
@@ -1683,93 +1781,91 @@ func entryAt(el map[string]any, segments ...string) string {
 	return v
 }
 
-// checkDoors: what a mail or session door can get wrong. Its entries are a list,
-// whose references the compiler keeps as names, so each target is resolved here;
-// the list is matched in order, so an entry nothing can reach is refused, as is a
-// domain received for twice or outside the project's zones.
-func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
-	known := map[string]bool{}
-	for _, res := range all {
-		known[res.kind+"\x00"+res.scope+"\x00"+res.name] = true
-	}
-	exists := func(kind, own, path string) bool {
-		scope, name := RefPath(own, path)
-		return known[kind+"\x00"+scope+"\x00"+name]
-	}
+// mailDomains: mail is received only for a domain in one of the project's zones, and
+// one domain's mail goes to one place.
+type mailDomains struct{}
 
+func (mailDomains) Check(a *audit, in []interp.Instance) []Finding {
+	zones := zonesOf(a)
 	var out []Finding
-	refuse := func(res compiled, title, detail string) {
-		out = append(out, Finding{Broken, res.kind, res.name, res.scope, title, detail, res.id})
-	}
-
-	zones := map[string]string{}
-	for _, z := range byKind["zone"] {
-		zones[z.id] = canonicalName(z.str("fqdn"))
-	}
 	received := map[string]compiled{}
-	mail := slices.Clone(byKind["smtp"])
+	mail := held(in)
 	slices.SortFunc(mail, func(a, b compiled) int { return strings.Compare(a.scope+"/"+a.name, b.scope+"/"+b.name) })
 	for _, m := range mail {
 		domain := canonicalName(m.str("domain"))
 		if !inAnyZone(domain, zones) {
-			refuse(m, fmt.Sprintf("receives mail for %s, which is in no zone of this project", domain),
-				"MX for a domain is published by its zone, and the cloud receives mail only for domains proven the project's. Declare the zone, or receive for a domain in one.")
+			out = append(out, Finding{Broken, m.kind, m.name, m.scope, fmt.Sprintf("receives mail for %s, which is in no zone of this project", domain),
+				"MX for a domain is published by its zone, and the cloud receives mail only for domains proven the project's. Declare the zone, or receive for a domain in one.", m.id})
 		}
 		if other, ok := received[domain]; ok {
-			refuse(m, fmt.Sprintf("receives mail for %s, as smtp %s does", domain, other.name),
-				"One domain's mail goes to one place, or which routes apply would depend on which was read first. Merge their routes into one.")
+			out = append(out, Finding{Broken, m.kind, m.name, m.scope, fmt.Sprintf("receives mail for %s, as smtp %s does", domain, other.name),
+				"One domain's mail goes to one place, or which routes apply would depend on which was read first. Merge their routes into one.", m.id})
 			continue
 		}
 		received[domain] = m
 	}
+	return out
+}
 
-	for kind, d := range doorsOf() {
-		for _, res := range byKind[kind] {
-			entries := res.elements(d.list)
-			if len(entries) == 0 {
-				refuse(res, fmt.Sprintf("has no %s, so nothing it receives goes anywhere", d.list),
-					fmt.Sprintf("Add %s naming where %s goes.", d.list, d.unit))
-				continue
+// doorRoutes: what a mail or session door can get wrong. Its entries are a list,
+// whose references the compiler keeps as names, so each target is resolved here; the
+// list is matched in order, so an entry nothing can reach is refused.
+type doorRoutes struct{}
+
+func (doorRoutes) Check(a *audit, in []interp.Instance) []Finding {
+	var out []Finding
+	refuse := func(res compiled, title, detail string) {
+		out = append(out, Finding{Broken, res.kind, res.name, res.scope, title, detail, res.id})
+	}
+	for _, res := range held(in) {
+		d := doorsOf()[res.kind]
+		entries := res.elements(d.list)
+		if len(entries) == 0 {
+			refuse(res, fmt.Sprintf("has no %s, so nothing it receives goes anywhere", d.list),
+				fmt.Sprintf("Add %s naming where %s goes.", d.list, d.unit))
+			continue
+		}
+		seen := map[string]bool{}
+		wild := false
+		for _, el := range entries {
+			match := field(el, d.match)
+			switch {
+			case match != d.wildcard && !d.valid.MatchString(match):
+				refuse(res, fmt.Sprintf("matches %s %q, which is not one", d.unit, match),
+					fmt.Sprintf("%s is matched exactly, in lower case, or %q matches any.", title(d.match), d.wildcard))
+			case wild:
+				refuse(res, fmt.Sprintf("matches %q after %q, so it is never reached", match, d.wildcard),
+					fmt.Sprintf("Entries match in order and %q takes everything. Move it last.", d.wildcard))
+			case seen[match]:
+				refuse(res, fmt.Sprintf("matches %q twice, so the second is never reached", match),
+					"Entries match in order and the first takes it. Remove one.")
 			}
-			seen := map[string]bool{}
-			wild := false
-			for _, el := range entries {
-				match := field(el, d.match)
-				switch {
-				case match != d.wildcard && !d.valid.MatchString(match):
-					refuse(res, fmt.Sprintf("matches %s %q, which is not one", d.unit, match),
-						fmt.Sprintf("%s is matched exactly, in lower case, or %q matches any.", title(d.match), d.wildcard))
-				case wild:
-					refuse(res, fmt.Sprintf("matches %q after %q, so it is never reached", match, d.wildcard),
-						fmt.Sprintf("Entries match in order and %q takes everything. Move it last.", d.wildcard))
-				case seen[match]:
-					refuse(res, fmt.Sprintf("matches %q twice, so the second is never reached", match),
-						"Entries match in order and the first takes it. Remove one.")
-				}
-				seen[match] = true
-				wild = wild || match == d.wildcard
+			seen[match] = true
+			wild = wild || match == d.wildcard
 
-				target, name := entryAt(el, "target", "kind"), entryAt(el, "target", "name")
-				if !exists(target, res.scope, name) {
-					refuse(res, fmt.Sprintf("sends %q to %s %s, which this project does not have", match, target, name),
-						"Name a resource of the project, in the namespace it lives in.")
-				}
-				if kind == "smtp" && target == "storage" && entryAt(el, "target", "path") == "" {
-					refuse(res, fmt.Sprintf("keeps %q in storage %s and says nowhere in it", match, name),
-						"A message is kept at the storage path, filled for each one, e.g. \"{domain}/{local}/{date}/{id}.eml\". Write one, with {id} in it.")
-				}
+			target, name := entryAt(el, "target", "kind"), entryAt(el, "target", "name")
+			if _, ok := a.Find(target, res.scope, name); !ok {
+				refuse(res, fmt.Sprintf("sends %q to %s %s, which this project does not have", match, target, name),
+					"Name a resource of the project, in the namespace it lives in.")
+			}
+			if res.kind == "smtp" && target == "storage" && entryAt(el, "target", "path") == "" {
+				refuse(res, fmt.Sprintf("keeps %q in storage %s and says nowhere in it", match, name),
+					"A message is kept at the storage path, filled for each one, e.g. \"{domain}/{local}/{date}/{id}.eml\". Write one, with {id} in it.")
 			}
 		}
 	}
 	return out
 }
 
-// checkDelegatedFills: a resource whose serving block lives in its own repository,
+// delegatedFills: a resource whose serving block lives in its own repository,
 // compiled without that block. A finding rather than a refusal, since a first
 // deploy has no artifact yet; never silence, since a fill broken for weeks
 // produces the same object. Unlike Resolver's stub, an unwired caller gets the
 // finding.
-func checkDelegatedFills(obj map[string]any, all []compiled) []Finding {
+type delegatedFills struct{}
+
+func (delegatedFills) Check(a *audit, _ []interp.Instance) []Finding {
+	obj, all := a.Object, a.all
 	filled := interp.MountedOf(obj)
 
 	var out []Finding
@@ -1787,15 +1883,17 @@ func checkDelegatedFills(obj map[string]any, all []compiled) []Finding {
 	return out
 }
 
-// checkBusIsGuarded: a gateway with a route attaching a browser to a bus must name an
+// busIsGuarded: a gateway with a route attaching a browser to a bus must name an
 // authorizer. An attachment is a standing subscription to an n:n topic, so an
 // unguarded one leaves the topic readable by anyone who knows the name. A transformer
 // can refuse but is not the policy. The guard is the gateway's (http-authorizer
 // world), not the bus's, whose authorizer is asked about a workload caller a browser
 // cannot fill.
-func checkBusIsGuarded(all []compiled, byKind map[string][]compiled) []Finding {
+type busIsGuarded struct{}
+
+func (busIsGuarded) Check(_ *audit, in []interp.Instance) []Finding {
 	var out []Finding
-	for _, res := range all {
+	for _, res := range held(in) {
 		if res.at("authorizer") != "" {
 			continue
 		}
@@ -1811,21 +1909,35 @@ func checkBusIsGuarded(all []compiled, byKind map[string][]compiled) []Finding {
 	return out
 }
 
-// checkExternal: the two questions tcc cannot answer on its own, handed to the caller.
-func checkExternal(all []compiled, r Resolver) []Finding {
+// delegatedZones: whether this cloud is authoritative for a zone is a question tcc
+// cannot answer on its own, so it is handed to the caller.
+type delegatedZones struct{}
+
+func (delegatedZones) Check(a *audit, in []interp.Instance) []Finding {
 	var out []Finding
-	for _, res := range all {
-		if fqdn := res.str("fqdn"); fqdn != "" && res.kind == "zone" {
-			if err := r.ZoneDelegated(fqdn); err != nil {
+	for _, res := range held(in) {
+		if fqdn := res.str("fqdn"); fqdn != "" {
+			if err := a.resolver.ZoneDelegated(fqdn); err != nil {
 				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 					fmt.Sprintf("zone %q does not answer here", fqdn),
 					err.Error(), res.id})
 			}
 		}
+	}
+	return out
+}
+
+// pullableImages: whether an image can be pulled is a question tcc cannot answer on
+// its own, so it is handed to the caller.
+type pullableImages struct{}
+
+func (pullableImages) Check(a *audit, _ []interp.Instance) []Finding {
+	var out []Finding
+	for _, res := range a.all {
 		if image := res.at("source", "image"); image != "" {
 			// The pull secret is a reference, `{secret: <id>}`; read as a string it would
 			// ask whether the image pulls anonymously.
-			if err := r.ImagePullable(image, res.at("source", "image_pull_secret")); err != nil {
+			if err := a.resolver.ImagePullable(image, res.at("source", "image_pull_secret")); err != nil {
 				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 					fmt.Sprintf("image %q cannot be pulled", image),
 					err.Error(), res.id})
@@ -1870,10 +1982,13 @@ func CheckLoweredOps(root *Node) []string {
 	return slices.Compact(problems)
 }
 
-// checkAuthoredBuiltins: `source: {builtin: …}` names a program the platform
+// authoredBuiltins: `source: {builtin: …}` names a program the platform
 // ships and only a lowering may set it, so the branch is legal exactly where the
 // lowering record shows the compiler put it.
-func checkAuthoredBuiltins(low interp.Lowered, all []compiled) []Finding {
+type authoredBuiltins struct{}
+
+func (authoredBuiltins) Check(a *audit, _ []interp.Instance) []Finding {
+	low, all := a.Lowered, a.all
 	var out []Finding
 	for _, res := range all {
 		name := res.at("source", "builtin")
@@ -1914,9 +2029,12 @@ func meshed(scopes map[string]scopeAllowance, path string) bool {
 	}
 }
 
-// checkMeshes: a mesh connects a scope's instances, so the scope runs in two regions
+// meshes: a mesh connects a scope's instances, so the scope runs in two regions
 // or more.
-func checkMeshes(root map[string]any) []Finding {
+type meshes struct{}
+
+func (meshes) Check(a *audit, _ []interp.Instance) []Finding {
+	root := a.root
 	scopes := scopeAllowances(root)
 	var out []Finding
 	for path, s := range scopes {
@@ -1937,38 +2055,26 @@ func checkMeshes(root map[string]any) []Finding {
 	return out
 }
 
-// finder looks a reference up the way the compiler does: own is where it was written,
-// path what it says.
-func finder(all []compiled) func(kind, path, own string) (compiled, bool) {
-	byName := map[string]compiled{}
-	for _, res := range all {
-		byName[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
-	}
-	return func(kind, path, own string) (compiled, bool) {
-		scope, name := RefPath(own, path)
-		r, ok := byName[kind+"\x00"+scope+"\x00"+name]
-		return r, ok
-	}
-}
-
-// checkReplications: a replication copies something its namespace runs in more than
+// replications: a replication copies something its namespace runs in more than
 // one region, between regions it runs in, and its namespace has a mesh for the
 // copies to travel through. All of
 // it spans documents, so only the audit sees it.
-func checkReplications(root map[string]any, all []compiled) []Finding {
-	find := finder(all)
-	scopes := scopeAllowances(root)
+type replications struct{}
+
+func (replications) Check(a *audit, in []interp.Instance) []Finding {
+	scopes := scopeAllowances(a.root)
 	var out []Finding
-	for _, res := range all {
+	for _, res := range held(in) {
 		kind := res.at("of", "kind")
-		if res.kind != "replication" || kind == "" {
+		if kind == "" {
 			continue
 		}
 		broken := func(title, detail string) {
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope, title, detail, res.id})
 		}
 		name := res.at("of", "name")
-		target, ok := find(kind, name, res.scope)
+		found, ok := a.Find(kind, res.scope, name)
+		target := compiledOf(found)
 		if !ok {
 			broken(fmt.Sprintf("replicates %s/%s, which does not exist", kind, name),
 				"What a replication copies is named like any reference: by name, in its namespace.")

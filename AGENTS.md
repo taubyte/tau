@@ -137,19 +137,20 @@ Neither was visible from the Go side. Both fell out of compiling the yaml once.
 ### Negative projects, too
 
 A project that must **fail** to compile is the only way a missing check surfaces. Two
-validators are named in the schema's own comments as enforcing sync constraints and are
-**defined nowhere** — `checkSyncOps` (`pkg/tcc/taubyte/v2/schema/definition.go:543`,
-`services/worker/engine/consume.go:129`) and `checkDeadLetterIsAQueue` (`definition.go:671`).
-Today `ops: [append]` on a queue compiles clean, and so does a `dead_letter` pointing at
-a log. Nothing noticed, because nothing ever asked the compiler to refuse.
+validators were named in the schema's own comments as enforcing sync constraints and were
+**defined nowhere** — `checkSyncOps` and `checkDeadLetterIsAQueue`. `ops: [append]` on a
+queue compiled clean, and so did a `dead_letter` pointing at a log. Nothing noticed,
+because nothing ever asked the compiler to refuse. Both are checks declared on `sync`
+now (`typedOps`, `deadLetterIsAQueue`), each with a project under `refused/sync/`.
 
 ### Combinations are where the references live
 
 A single-kind project tests the kind. A project combining kinds tests what sits
 *between* them — Refs, namespaces, scoping. `dead_letter` is `Ref("sync")`, and the
 schema comment says why the check cannot live on the Ref: *"a Ref cannot say 'a sync of
-type queue'"*. That constraint can only be enforced across resources, which is exactly
-the shape nobody wrote.
+type queue'"*. That constraint can only be enforced across resources, which is what a
+check declared on the kind is: `interp.Checks`, run over the compiled object with the
+instances and the references the compile resolved.
 
 ### Only for kinds that are actually implemented
 

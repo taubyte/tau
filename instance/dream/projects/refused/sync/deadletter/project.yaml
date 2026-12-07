@@ -1,0 +1,5 @@
+name: deadletter
+description: MUST BE REFUSED - a queue whose dead letter is a log; the Ref names the sync kind, and only a queue takes the items that exhausted their attempts
+environments:
+    prod:
+        branches: ["*"]

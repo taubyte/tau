@@ -1,0 +1,4 @@
+id: bce2b7e0-2506-40c6-9ae1-064f1f1efe7d
+description: a queue, which takes a send and hands an item to a receive, and keeps no order to append to
+queue:
+    consensus: raft

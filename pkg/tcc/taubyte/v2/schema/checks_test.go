@@ -898,3 +898,90 @@ func TestANameAnswersForOneResource(t *testing.T) {
 		"www-com":     zone("www-com", "www.example.com", inject("@", "home")),
 	}, "home")), "points")
 }
+
+// A sync's verbs are its type's, like a database's: the kind declares the union so an
+// access block loads before its target resolves, and the audit holds each entry to the
+// type of what it reached.
+func TestSyncOpsAreItsTypesNotTheUnion(t *testing.T) {
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: /wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	queue := "id: " + idFor("sync/jobs") + "\nqueue:\n    consensus: raft\n"
+	log := "id: " + idFor("sync/audit") + "\nlog:\n    consensus: raft\n"
+
+	found := auditDocs(t, nil, map[string]string{
+		"/sync/jobs.yaml":  queue,
+		"/function/f.yaml": fn + "sync:\n    jobs:\n        ops: [send, append]\n",
+	})
+	has(t, found, schema.Broken, "asks to append sync/jobs, which is a queue and has receive, send")
+	hasNo(t, found, "asks to send")
+	f := findOne(t, found, "asks to append")
+	assert.Equal(t, f.Kind+"/"+f.Name, "function/f", "said where the entry was written")
+	assert.Equal(t, f.ID, "2dc0e53b-a21a-8576-87ed-bbb7900e9bcb")
+
+	found = auditDocs(t, nil, map[string]string{
+		"/sync/audit.yaml": log,
+		"/function/f.yaml": fn + "sync:\n    audit:\n        ops: [append, read, receive]\n",
+	})
+	has(t, found, schema.Broken, "asks to receive sync/audit, which is a log and has append, read")
+	hasNo(t, found, "asks to append")
+
+	found = auditDocs(t, nil, map[string]string{
+		"/sync/jobs.yaml":  queue,
+		"/sync/audit.yaml": log,
+		"/function/f.yaml": fn + "sync:\n    jobs:\n        ops: [send, receive]\n    audit:\n        ops: [append, read]\n",
+	})
+	hasNo(t, found, "which is a queue")
+	hasNo(t, found, "which is a log")
+
+	// A target in another scope is the one the compile resolved, read where the entry
+	// was written.
+	const meta = "id: 6d4f607e-e1c2-81dd-8b10-06df3d28cee3\nname: billing\n"
+	found = auditDocs(t, nil, map[string]string{
+		"/namespace/billing/meta.yaml":      meta,
+		"/namespace/billing/sync/jobs.yaml": queue,
+		"/function/f.yaml":                  fn + "sync:\n    work:\n        name: /billing/jobs\n        ops: [read]\n",
+	})
+	has(t, found, schema.Broken, "asks to read sync/jobs, which is a queue and has receive, send")
+
+	// The compile meets entries in its own order, so the faults are put in one: by
+	// scope, kind, name and what is wrong.
+	fnNamed := func(name string) string {
+		return "id: " + idFor("function/"+name) + "\npackage: /wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	}
+	found = auditDocs(t, nil, map[string]string{
+		"/namespace/billing/meta.yaml":       meta,
+		"/sync/jobs.yaml":                    queue,
+		"/sync/audit.yaml":                   log,
+		"/namespace/billing/function/h.yaml": fnNamed("h") + "sync:\n    jobs:\n        name: /jobs\n        ops: [append]\n",
+		"/function/g.yaml":                   fnNamed("g") + "sync:\n    jobs:\n        ops: [append]\n",
+		"/function/f.yaml":                   fnNamed("f") + "sync:\n    jobs:\n        ops: [read, append]\n    audit:\n        ops: [send]\n",
+	})
+	var said []string
+	for _, f := range found {
+		if strings.HasPrefix(f.Title, "asks to") {
+			said = append(said, f.Scope+"/"+f.Kind+"/"+f.Name+": "+strings.Fields(f.Title)[2])
+		}
+	}
+	assert.DeepEqual(t, said, []string{"/function/f: append", "/function/f: read", "/function/f: send", "/function/g: append", "billing/function/h: append"})
+}
+
+// A dead letter is a Ref to the sync kind, which a log is too, so the audit holds the
+// target to the type that takes an item.
+func TestADeadLetterIsAQueue(t *testing.T) {
+	queue := func(name, more string) string {
+		return "id: " + idFor("sync/"+name) + "\nqueue:\n    consensus: raft\n" + more
+	}
+	log := "id: " + idFor("sync/audit") + "\nlog:\n    consensus: raft\n"
+
+	found := auditDocs(t, nil, map[string]string{
+		"/sync/jobs.yaml":  queue("jobs", "    dead_letter: audit\n"),
+		"/sync/audit.yaml": log,
+	})
+	has(t, found, schema.Broken, "hands what gives up to sync/audit, which is a log")
+	f := findOne(t, found, "hands what gives up")
+	assert.Equal(t, f.Kind+"/"+f.Name+"/"+f.ID, "sync/jobs/"+idFor("sync/jobs"), "said on the queue that names it")
+
+	hasNo(t, auditDocs(t, nil, map[string]string{
+		"/sync/jobs.yaml":      queue("jobs", "    dead_letter: jobs-dead\n"),
+		"/sync/jobs-dead.yaml": queue("jobs-dead", ""),
+	}), "hands what gives up")
+}

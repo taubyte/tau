@@ -208,7 +208,7 @@ func TestDatabaseEngineIsClosed(t *testing.T) {
 
 // The tier is the package's, so a workload says what it runs and what to call in it,
 // and the compiler asks nothing about the tier itself; whether the call is needed is
-// checkWorkloadPackages', which can see the package.
+// workloadPackages', which can see the package.
 func TestAWorkloadNamesWhatItRuns(t *testing.T) {
 	head := "id: " + idFor("probe") + "\n"
 	compile := func(kind, body string) (map[string]any, error) {

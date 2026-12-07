@@ -69,6 +69,27 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	require.Empty(t, envs, "nothing is published for a refused project")
 }
 
+// A sync's verbs are its type's, and only a queue takes the items a dead letter is
+// handed. Both name the kind and not the type, so the audit holds them to it.
+func TestASyncHeldToAnotherTypeIsRefused(t *testing.T) {
+	type testCase struct {
+		refusal
+		kind string
+	}
+	for _, c := range []testCase{
+		{refusal{"refused/sync/ops", "41e3974b-e695-446d-b42a-ae7f0f8012e5", "asks to append sync/jobs, which is a queue and has receive, send"}, "function"},
+		{refusal{"refused/sync/deadletter", "0dd1cf6c-5166-4373-ac08-9916396d32f1", "hands what gives up to sync/audit, which is a log"}, "sync"},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.kind + ": " + c.reason}, brokenIn(t, c.project))
+			refusedAtDeploy(t, c.refusal)
+		})
+	}
+	require.Empty(t, brokenIn(t, "with/sync/queue"), "a queue sent to and received from, with a queue for its dead letter, has nothing broken")
+	require.Empty(t, brokenIn(t, "with/sync/log"), "a log appended to and read has nothing broken")
+	require.Empty(t, brokenIn(t, "with/workflow"), "the queues a workflow lowers into are asked only for a queue's verbs, and hand what gives up to a queue")
+}
+
 func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	const id = "b4e7b14d-e4da-871a-b7d8-4f1a39413614"
 	dir := filepath.Join("projects", "refused/environments/missing")

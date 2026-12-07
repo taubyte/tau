@@ -1,0 +1,5 @@
+name: ops
+description: MUST BE REFUSED - a function asking to append to a queue; append is a log's verb, and the sync kind declares the union only so an access block loads before its target resolves
+environments:
+    prod:
+        branches: ["*"]

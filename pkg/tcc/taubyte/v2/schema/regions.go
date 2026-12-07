@@ -5,8 +5,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
 // Which regions exist is the implementation's to say, through Regions; the audit
@@ -137,7 +135,6 @@ func WithRegions(r Regions) AuditOption {
 // is heard wherever a project is published.
 func Place(obj map[string]any, opts ...AuditOption) []Finding {
 	in := auditOptions(opts)
-	in.lowered = interp.LoweredOf(obj)
 	root := projectOf(obj)
 	return place(root, collect(root), in)
 }

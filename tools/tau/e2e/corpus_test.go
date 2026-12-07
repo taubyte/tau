@@ -555,6 +555,8 @@ var corpus = []corpusCase{
 	{name: "refused/regions/elsewhere", region: "region-2", refused: `reaches function/api, which does not run in "region-2" where this does`},
 	{name: "refused/regions/guard", region: "region-2", refused: `reaches function/doorman, which does not run in "region-2" where this does`},
 	{name: "refused/website/notfiles", refused: "serves package module, which is of type wasm"},
+	{name: "refused/sync/ops", refused: "asks to append sync/jobs, which is a queue and has receive, send"},
+	{name: "refused/sync/deadletter", refused: "hands what gives up to sync/audit, which is a log"},
 }
 
 // signingKey is with/package/vault's secret, and fingerprintOf what its build bakes in.

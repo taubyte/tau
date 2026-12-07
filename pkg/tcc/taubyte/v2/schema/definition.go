@@ -85,7 +85,7 @@ func HostWorlds() []string { return append([]string(nil), hostWorlds...) }
 
 // runnableAttributes is the shape of a kind that runs code. The tier is the
 // package's type, so it is not written here; neither is the entrypoint's
-// requirement, which only a wasm package has (checkEntrypoints).
+// requirement, which only a wasm package has (workloadPackages).
 func runnableAttributes() []*Attribute {
 	base := []*Attribute{
 		String("implements", InSet(hostWorlds...), Default("handler"), InSection("code"),
@@ -294,7 +294,7 @@ var Topologies = []string{TopologySingle, TopologyFailover, TopologyActive}
 // scopeRegionAttributes is a scope's `regions` block: the regions everything in it
 // runs in, and how. Each field it omits is its parent's. A scope narrows the regions
 // above it and never widens them, and picks its own topology; both span documents,
-// so the audit checks them (checkRegions).
+// so the audit checks them (scopeRegions).
 //
 //	regions:
 //	    topology: failover
@@ -338,7 +338,7 @@ var (
 
 // Engines declares which tiers may run a kind, so no consumer keeps its own
 // table. Never an attribute: the tier is the type of the package the workload
-// names, and checkPackages refuses one the kind cannot run.
+// names, and workloadPackages refuses one the kind cannot run.
 func Engines(names ...string) NodeOption { return GroupAnnotate("engines", names) }
 
 // EnginesOfIter reads a kind's declared tiers off its iterator.
@@ -434,7 +434,7 @@ func externalEngineAttributes(at []StringMatch, named []string, engines []string
 type syncType struct {
 	name string
 	// ops is what may be done to this type. Ops() carries the union because an access
-	// block loads before its target resolves; checkSyncOps holds each entry to the
+	// block loads before its target resolves; typedOps holds each entry to the
 	// type it reaches.
 	ops Verbs
 	// extra is what only this primitive has to say — a queue's delivery budget, a log's
@@ -443,10 +443,16 @@ type syncType struct {
 	doc   string
 }
 
+const (
+	queueSync = "queue"
+	// deadLetter is where a queue hands what exhausted its attempts.
+	deadLetter = "dead_letter"
+)
+
 var syncTypes = []syncType{
 	// Claim, visibility timeout, ack and dead letter, not pop-and-delete (pkg/queue).
 	{
-		name:  "queue",
+		name:  queueSync,
 		ops:   Verbs{DeliveredOp("receive"), WriteOp("send")},
 		extra: queueAttributes,
 		doc:   "Work handed from one workload to another. A claim is exclusive, an unacknowledged item comes back, and one that gives up lands in a dead letter.",
@@ -562,8 +568,8 @@ func queueAttributes(t syncType) []*Attribute {
 			Doc("Retry Ceiling", "The delay never grows past this. Absent means it is not capped.")),
 
 		// A reference is a path. The Ref names the kind, not the type, so
-		// checkDeadLetterIsAQueue holds the target to type queue.
-		String(k("dead_letter"), IsReference(), Ref("sync"), InSection("delivery"), shown,
+		// deadLetterIsAQueue holds the target to type queue.
+		String(k(deadLetter), IsReference(), Ref("sync"), InSection("delivery"), shown,
 			Doc("Dead Letter Queue", "Queue that receives items which exhausted max-attempts.")),
 
 		// A queue never grows without bound. Unclaimed work is not forgotten, as a
@@ -597,7 +603,7 @@ type databaseType struct {
 	// each is a wire protocol and a driver; empty means only tau's engine.
 	external []string
 	// ops is what may be done to this type; Ops() carries the union and
-	// checkDatabaseOps holds each entry to the type it reaches.
+	// typedOps holds each entry to the type it reaches.
 	ops Verbs
 	// extra is what only this model has to say about itself — a vector's width and
 	// metric. A field every type would carry belongs in databaseType.attributes.
@@ -633,7 +639,7 @@ var databaseTypes = []databaseType{
 		doc:      "Tables, rows and SQL.",
 	},
 
-	// Verbs differ per type; checkDatabaseOps holds an entry to its target's type.
+	// Verbs differ per type; typedOps holds an entry to its target's type.
 	{
 		name:  "vector",
 		ops:   Verbs{ReadOp("search"), WriteOp("upsert"), WriteOp("delete")},
@@ -793,6 +799,7 @@ var V2Resources = []*Node{
 			GroupDoc("A long-running workload that listens on its ports. Mount a volume for anything it must keep."), Icon("box"), Category("compute"), Footprint(), Engines(serviceEngines...),
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secScale, secLimits,
 			Resource("service", "Service", "Service", "service"),
+			checks(portsFed{}, portNames{}),
 		)),
 
 	// Code plus limits. An authorizer is a function built against the authorizer
@@ -805,6 +812,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secLimits,
 			Ops(WriteOp("invoke")), // invoke is write: a call may do anything the callee can
 			Resource("function", "Function", "Function", "function"),
+			checks(worldsMatch{}),
 		)),
 
 	// On demand, long-running once triggered, not listening on HTTP.
@@ -871,6 +879,7 @@ var V2Resources = []*Node{
 			GroupDoc("What a workload runs: one artifact, where its code comes from and how it is built. Nothing else builds."), Icon("book"), Category("code"),
 			secIdentity, secAccess, secConfig, secSource, secBuild,
 			Resource("package", "Package", "Package", "package"),
+			checks(packages{}),
 		)),
 
 	// A built static site at a name: written as one thing, compiled into the gateway that
@@ -893,6 +902,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess, secCode,
 			Section("serving", "Serving", "Where the site is mounted, and what it returns for a path it does not have."),
 			Resource("website", "Website", "Website", "website"),
+			checks(servedFiles{}),
 
 			// The gateway is the whole of it: the package's files, served at the name.
 			Lowers(
@@ -965,10 +975,11 @@ var V2Resources = []*Node{
 			secIdentity, secAccess,
 			Section("engine", "Engine", "Which data model it is, which engine backs it, and its settings."),
 			secInstances,
-			// The union: the loader cannot yet know the target; checkDatabaseOps holds each
+			// The union: the loader cannot yet know the target; typedOps holds each
 			// entry to its type.
 			Ops(databaseOps()...),
 			Resource("database", "Database", "Database", "database"),
+			checks(typedOps{databaseVerbs{}}),
 		)),
 
 	DefineGroup("storage",
@@ -1039,6 +1050,7 @@ var V2Resources = []*Node{
 			// THE UNION, and it is not a hole in the per-kind verb rule — see syncOps.
 			Ops(syncOps()...),
 			Resource("sync", "Sync", "Sync", "sync"),
+			checks(typedOps{syncVerbs{}}, deadLetterIsAQueue{}),
 		)),
 
 	// A DNS zone of the project: one this cloud answers for (hosted), or one another
@@ -1077,6 +1089,7 @@ var V2Resources = []*Node{
 			Section("inject", "Inject", "The names this zone points at a gateway, website or proxy, and who writes them when another provider answers for it."),
 			Section("records", "Answers", "What this cloud answers for the zone with: a zone file, or a function."),
 			Resource("zone", "Zone", "Zone", "zone"),
+			checks(injects{}, coveredNames{}, delegatedZones{}),
 			// Found by every name it injects, as well as by its own.
 			interp.Indexes(hostIndex{}),
 		)),
@@ -1102,6 +1115,7 @@ var V2Resources = []*Node{
 
 			Section("names", "Names", "What it covers, and where it comes from."),
 			Resource("certificate", "Certificate", "Certificate", "certificate"),
+			checks(namesInZones{}),
 		)),
 
 	// A gateway is a name, the policy at that name, and the routes it serves in order:
@@ -1153,6 +1167,7 @@ var V2Resources = []*Node{
 			Section("transformer", "Transformer", "The function every request passes through first."),
 			Section("policy", "Policy", "Who may reach this, and how often — the authorizer, CORS and rate limiting."),
 			Resource("gateway", "Gateway", "Gateway", "gateway"),
+			checks(gatewayRoutes{}, busIsGuarded{}, mountedSites{}, servedPackages{}),
 		)),
 
 	// The front door for what is not HTTP: a raw TCP connection accepted at the edge
@@ -1220,6 +1235,7 @@ var V2Resources = []*Node{
 			Section("policy", "Policy", "Who may connect."),
 			Section("limits", "Limits", "What one source may open, and how fast."),
 			Resource("proxy", "Proxy", "Proxy", "proxy"),
+			checks(startTLS{}),
 		)),
 
 	// Mail received for a domain of the project, each message routed by recipient.
@@ -1248,6 +1264,7 @@ var V2Resources = []*Node{
 			Section("routes", "Routes", "Which recipient goes where, first match first."),
 			Section("policy", "Policy", "Who decides whether a message is accepted."),
 			Resource("smtp", "SMTP", "SMTP", "smtp"),
+			checks(mailDomains{}, doorRoutes{}),
 		)),
 
 	// An SSH door into the project. SSH names no host before it authenticates, so a
@@ -1270,6 +1287,7 @@ var V2Resources = []*Node{
 			Section("routes", "Routes", "Which user goes where, first match first."),
 			Section("policy", "Policy", "Who decides whether a session is opened."),
 			Resource("ssh", "SSH", "SSH", "ssh"),
+			checks(doorRoutes{}),
 		)),
 
 	// Which regions keep copies of one resource. The copies travel through its
@@ -1294,6 +1312,7 @@ var V2Resources = []*Node{
 			secIdentity,
 			Section("replication", "Replication", "What is copied, and between which regions."),
 			Resource("replication", "Replication", "Replication", "replication"),
+			checks(replications{}),
 		)),
 
 	// Fan-out to every subscriber; subscribe and publish are two capabilities, never
@@ -1560,7 +1579,7 @@ var V2Resources = []*Node{
 				// WHERE A START LANDS. Required, because a pipeline whose first step is
 				// "the one written first" makes the order of a list load-bearing in a
 				// way nothing else here does, and because `entry` below has to name
-				// something. checkWorkflows verifies it is a step of this workflow.
+				// something. workflows verifies it is a step of this workflow.
 				String("start", Required(), IsDNSLabel(), InSection("run"),
 					Doc("Start", "The step a start lands on.")),
 			),
@@ -1593,7 +1612,7 @@ var V2Resources = []*Node{
 
 					// Exhaustion is routed by the queue's dead-lettering, the one moment no step code
 					// runs: to the named step's queue, else the terminal one.
-					Sets(Key("queue", "dead_letter"), Concat(Attr("name"), Text("-"), Each("on_error"))),
+					Sets(Key(queueSync, deadLetter), Concat(Attr("name"), Text("-"), Each("on_error"))),
 
 					// CONSUMED BY THE STEP'S DRIVER, never by the author's function. The
 					// function is invoked BY the driver and knows nothing about queues:
@@ -1653,6 +1672,7 @@ var V2Resources = []*Node{
 				// queue holds it is which step it is at.
 			),
 			Resource("workflow", "Workflow", "Workflow", "workflow"),
+			checks(workflows{}),
 		)),
 }
 
@@ -1783,7 +1803,12 @@ var v2Root = Root(
 	interp.LowersToContainers(containerLeaf),
 	// Every resource and namespace is looked up by name: `/shop/eu` is written as
 	// names and the object is keyed by ids, so something has to turn one into the other.
-	interp.IndexesEach(nameIndex{}))
+	interp.IndexesEach(nameIndex{}),
+	// The checks that hold the whole project rather than one kind, every resource
+	// handed to each.
+	checks(reachable{}, delivery{}, variables{}, workloadPackages{}, delegatedFills{}, generatedLabels{},
+		handlerPorts{}, accessDuplicates{}, scopeRegions{}, meshes{}, authoredBuiltins{},
+		loweringCollisions{}, loweredLinks{}, pullableImages{}))
 
 var TaubyteProject = SchemaDefinition(v2Root)
 
@@ -1876,7 +1901,7 @@ const (
 
 // injectGroup is the names a zone points at the resources answering on them. Which
 // key under `to` is present is the target's kind: no captured Either(), which chooses
-// between blocks, and each target is a name (checkInjects refuses none or two).
+// between blocks, and each target is a name (injects refuses none or two).
 //
 //	inject:
 //	    - name: shop          # shop.example.com
@@ -1994,7 +2019,7 @@ func routesGroup() *Node {
 			Doc("Port", "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.")),
 
 		// A package handler is its built files, served by the gateway itself: only an
-		// assets package has files to serve (checkServedPackages).
+		// assets package has files to serve (servedPackages).
 		String(Key("handler", "index"), Path("handler", "package", "index"), InSection("routes"), ShowWhen(Key("handler", "kind"), "package"),
 			Doc("Index Document", "What a request for a directory returns. Omitted means index.html.")),
 		String(Key("handler", "mode"), Path("handler", "package", "mode"), InSet(staticServing, spaServing), InSection("routes"), ShowWhen(Key("handler", "kind"), "package"),

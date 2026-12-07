@@ -1,0 +1,6 @@
+id: 7c43951c-58c1-49b7-9abb-7cd16a30e29b
+description: the queue, handing what gives up to a log
+queue:
+    consensus: raft
+    max_attempts: 3
+    dead_letter: audit

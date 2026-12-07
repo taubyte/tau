@@ -1,0 +1,4 @@
+id: 752ea9f3-45ab-446d-a324-f4e711220e00
+description: a log, which takes an append and never an item
+log:
+    consensus: raft

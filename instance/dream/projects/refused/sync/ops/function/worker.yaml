@@ -1,0 +1,10 @@
+id: fe340c5e-d2ba-4eed-a8a0-3b9dee871ea8
+description: sends to the queue, and asks to append to it as if it were a log
+package: worker-code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MiB
+sync:
+    jobs:
+        ops: [send, append]

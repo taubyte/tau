@@ -721,6 +721,13 @@ WriteOp("put"))` on the kind itself, and the access block, the load-time check, 
 JSON-Schema enum and the effect classes are all read back off it. A parallel table
 listing kinds and their verbs drifts the day someone adds a verb.
 
+A check that needs a second resource is declared the same way: `checks(...)` on the kind
+it holds to, handed that kind's instances, or on the root when it holds the whole
+project. Each is a named type implementing `interp.Check`, and `Audit` is
+`interp.RunChecks` over the compiled object, its instances and the references the
+compile resolved. Two checks named in comments and defined nowhere is what a
+hand-chained list of them allowed.
+
 **Generic means one rule, not a fallback chain.** A first attempt made `Key()` mean
 "the branch it matched, or the key it is filed under, or its own last path segment"
 depending on the shape of the path. That is three behaviours wearing one name, and

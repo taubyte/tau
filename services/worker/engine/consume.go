@@ -126,7 +126,7 @@ func (s *Service) consumersOf(ctx context.Context, proj *specs.Project, name, en
 	var out []Consumer
 	for _, grant := range spec.Reaches {
 		reach, ok := wanted[grant.Label]
-		// `receive` is only a queue's verb (checkSyncOps refuses it on a log); the type
+		// `receive` is only a queue's verb (the audit's typedOps refuses it on a log); the type
 		// check keeps this true if another primitive ever declares a delivery.
 		if grant.Kind != syncKind || grant.Settings[settingSyncType] != queueType || !ok {
 			continue
