@@ -11,20 +11,8 @@ func Annotate(key string, val any) Option {
 	}
 }
 
-// Duration and Bytes are String attributes tagged with a ScalarSpec, read by the
-// driver and tcc-gen; the engine treats them as strings. durationPattern
-// mirrors time.ParseDuration's grammar, so a JSON Schema validator rejects what
-// the load-time validator does; the "duration" format keyword is ISO-8601.
-const durationPattern = `^[-+]?(([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$`
-
-func Duration[T string | AKey](name T, opts ...Option) *Attribute {
-	return String(name, append(opts,
-		Annotate("scalar", ScalarSpec{ID: "duration", GoType: "uint64", Parse: parseDuration, Format: formatDuration}),
-		Annotate("pattern", durationPattern),
-		durationValidator(),
-	)...)
-}
-
+// Bytes is a String attribute tagged with a ScalarSpec, read by the driver and
+// tcc-gen, as Duration is; the engine treats it as a string.
 func Bytes[T string | AKey](name T, opts ...Option) *Attribute {
 	return String(name, append(opts,
 		Annotate("scalar", ScalarSpec{ID: "bytes", GoType: "uint64", Parse: parseBytes, Format: formatBytes}),
@@ -55,7 +43,7 @@ func GroupDoc(text string) NodeOption {
 	return GroupAnnotate("doc", text)
 }
 
-// Icon is a semantic icon hint for a resource group ("bolt", "database"), so a
+// Icon is a semantic icon hint for a resource group ("bolt", "globe"), so a
 // UI picks a glyph from the DSL; which icon set draws it is the consumer's.
 // Presentation only.
 func Icon(name string) NodeOption {
@@ -139,7 +127,7 @@ func Field(goName string) Option {
 
 // Accessor overrides the exported NAME of the pkg/schema getter/setter a
 // generator emits for this attribute, when the config-key-derived name doesn't
-// match the existing public API (e.g. fqdn -> FQDN, match -> ChannelMatch).
+// match the existing public API (e.g. an acronym kept upper case).
 // Distinct from Field, which names the struct field. Generation-only.
 func Accessor(goName string) Option {
 	return Annotate("accessor", goName)
@@ -167,8 +155,8 @@ type Capability interface {
 	String() string
 }
 
-// Singular declares the Go type name a container group compiles to (e.g. the
-// applications group -> "Application"). Required on any container group (one
+// Singular declares the Go type name a container group compiles to (e.g. a group
+// "items" -> "Item"). Required on any container group (one
 // whose iterator holds resource sub-groups); the generator fails loudly rather
 // than guess a singular from the plural key. Generation-only; no runtime effect.
 func Singular(goName string) NodeOption {
@@ -180,12 +168,12 @@ func Singular(goName string) NodeOption {
 type RefSpec struct {
 	Group string
 
-	// Inbound reverses the relationship's direction: a gateway names its zone, but
-	// the zone answers for the gateway.
+	// Inbound reverses the relationship's direction: the declarer names what answers for
+	// it, so the edge runs from the target to the declarer.
 	Inbound bool
 
-	// Serves: traffic goes there, a handoff rather than a dependency (a route's
-	// handler, a proxy's forward, a router).
+	// Serves: traffic goes there, a handoff rather than a dependency (where a request
+	// is forwarded or routed to).
 	Serves bool
 
 	// ByName: the value stays a name rather than resolving to the target's id, for
@@ -194,8 +182,8 @@ type RefSpec struct {
 	ByName bool
 
 	// KindFrom names a sibling attribute holding the target's KIND, for a reference
-	// whose kind is chosen in the document rather than fixed by the schema — a gateway
-	// route's handler, a proxy's forward, a stream's serve. Group is empty then.
+	// whose kind is chosen in the document rather than fixed by the schema, as a switch
+	// over the kinds a handoff may name. Group is empty then.
 	KindFrom string
 
 	// NameFrom is, for a reference that is a group's key, the attribute of the entry
@@ -246,7 +234,7 @@ type ValidationEmit struct {
 }
 
 // EmitValidation declares a deferred validation to attach at compile time
-// (domains -> EmitValidation("domain","dns")), distinct from the load-time
+// (the value goes to the caller to check, e.g. against DNS), distinct from the load-time
 // Validator().
 func EmitValidation(key, validator string) Option {
 	return Annotate("emitValidation", ValidationEmit{Key: key, Validator: validator})
@@ -261,9 +249,9 @@ func WireDrop() Option {
 // Resource declares the irregular Go names a resource generates into, so the
 // generator needs no hardcoded per-resource table:
 //   - schemaPkg: the pkg/schema/<dir> accessor package (usually the group name;
-//     "website" for the "websites" group).
-//   - iface:     the exported accessor interface, e.g. "Database".
-//   - specType:  the structureSpec type, e.g. "Database".
+//     a group may name it otherwise).
+//   - iface:     the exported accessor interface, e.g. "Item".
+//   - specType:  the structureSpec type, e.g. "Item".
 //   - specPkg:   the pkg/specs/<dir> addressing-helper package.
 //
 // Everything else — struct name, receiver, error noun, folder constant, import

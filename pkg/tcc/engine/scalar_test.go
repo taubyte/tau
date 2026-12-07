@@ -11,7 +11,7 @@ func TestParseDuration_Success(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", "5s"))
 
-	assert.NilError(t, parseDuration(sel, "timeout"))
+	assert.NilError(t, durationCodec{goDurations{}}.compile(sel, "timeout"))
 
 	v, err := sel.Get("timeout")
 	assert.NilError(t, err)
@@ -35,7 +35,7 @@ func TestParseDuration_VariousDurations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sel := object.New[object.Refrence]().Child("test")
 			sel.Set("timeout", tc.duration)
-			assert.NilError(t, parseDuration(sel, "timeout"))
+			assert.NilError(t, durationCodec{goDurations{}}.compile(sel, "timeout"))
 			v, err := sel.Get("timeout")
 			assert.NilError(t, err)
 			assert.Equal(t, v.(int64), tc.expected)
@@ -45,25 +45,25 @@ func TestParseDuration_VariousDurations(t *testing.T) {
 
 func TestParseDuration_MissingField(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
-	assert.NilError(t, parseDuration(sel, "nonexistent"))
+	assert.NilError(t, durationCodec{goDurations{}}.compile(sel, "nonexistent"))
 }
 
 func TestParseDuration_NilField(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", nil))
-	assert.NilError(t, parseDuration(sel, "timeout"))
+	assert.NilError(t, durationCodec{goDurations{}}.compile(sel, "timeout"))
 }
 
 func TestParseDuration_InvalidType(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", 123))
-	assert.ErrorContains(t, parseDuration(sel, "timeout"), "timeout is not a string")
+	assert.ErrorContains(t, durationCodec{goDurations{}}.compile(sel, "timeout"), "timeout is not a string")
 }
 
 func TestParseDuration_InvalidDuration(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", "invalid-duration"))
-	assert.ErrorContains(t, parseDuration(sel, "timeout"), "parsing timeout failed")
+	assert.ErrorContains(t, durationCodec{goDurations{}}.compile(sel, "timeout"), "parsing timeout failed")
 }
 
 func TestParseBytes_Success(t *testing.T) {
@@ -128,7 +128,7 @@ func TestFormatDuration_Success(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", int64(5000000000)))
 
-	assert.NilError(t, formatDuration(sel, "timeout"))
+	assert.NilError(t, durationCodec{goDurations{}}.decompile(sel, "timeout"))
 
 	v, err := sel.Get("timeout")
 	assert.NilError(t, err)
@@ -150,7 +150,7 @@ func TestFormatDuration_VariousTypes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sel := object.New[object.Refrence]().Child("test")
 			sel.Set("timeout", tc.value)
-			assert.NilError(t, formatDuration(sel, "timeout"))
+			assert.NilError(t, durationCodec{goDurations{}}.decompile(sel, "timeout"))
 			v, err := sel.Get("timeout")
 			assert.NilError(t, err)
 			assert.Equal(t, v.(string), tc.expected)
@@ -160,19 +160,19 @@ func TestFormatDuration_VariousTypes(t *testing.T) {
 
 func TestFormatDuration_MissingField(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
-	assert.NilError(t, formatDuration(sel, "nonexistent"))
+	assert.NilError(t, durationCodec{goDurations{}}.decompile(sel, "nonexistent"))
 }
 
 func TestFormatDuration_NilField(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", nil))
-	assert.NilError(t, formatDuration(sel, "timeout"))
+	assert.NilError(t, durationCodec{goDurations{}}.decompile(sel, "timeout"))
 }
 
 func TestFormatDuration_InvalidType(t *testing.T) {
 	sel := object.New[object.Refrence]().Child("test")
 	assert.NilError(t, sel.Set("timeout", "5s"))
-	assert.ErrorContains(t, formatDuration(sel, "timeout"), "timeout is not an integer")
+	assert.ErrorContains(t, durationCodec{goDurations{}}.decompile(sel, "timeout"), "timeout is not an integer")
 }
 
 func TestFormatBytes_Success(t *testing.T) {

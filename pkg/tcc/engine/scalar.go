@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/alecthomas/units"
 	"github.com/taubyte/tau/pkg/tcc/object"
@@ -22,22 +21,10 @@ type ScalarSpec struct {
 	Format func(object.Selector[object.Refrence], string) error // wire -> authored
 }
 
-// parseDuration parses a duration string from field and sets it as nanoseconds.
-// A missing or nil field is a no-op (nil error); a non-string or unparsable value
-// is a wrapped error.
-// durationValidator / bytesValidator are load-time validators for the authored
-// scalar strings, so partial (per-field) validation can flag a malformed "20x" /
-// "banana" as the user types — not only at compile. The wire conversion still
-// happens in Parse; these just reject an unparseable string early, with file:line.
-func durationValidator() Option {
-	return Validator(func(s string) error {
-		if _, err := time.ParseDuration(s); err != nil {
-			return fmt.Errorf("invalid duration %q: %w", s, err)
-		}
-		return nil
-	})
-}
-
+// bytesValidator is the load-time validator for an authored size, so partial
+// (per-field) validation can flag a malformed "banana" as the user types — not only
+// at compile. The wire conversion still happens in Parse; this just rejects an
+// unparseable string early, with file:line.
 func bytesValidator() Option {
 	return Validator(func(s string) error {
 		if _, err := units.ParseStrictBytes(s); err != nil {
@@ -45,31 +32,6 @@ func bytesValidator() Option {
 		}
 		return nil
 	})
-}
-
-func parseDuration(sel object.Selector[object.Refrence], field string) error {
-	timeout, err := sel.Get(field)
-	if err != nil {
-		// Field doesn't exist, which is fine
-		return nil
-	}
-
-	// Field exists but is nil, which is also fine
-	if timeout == nil {
-		return nil
-	}
-
-	timeoutStr, ok := timeout.(string)
-	if !ok {
-		return fmt.Errorf("%s is not a string", field)
-	}
-
-	timeoutDur, err := time.ParseDuration(timeoutStr)
-	if err != nil {
-		return fmt.Errorf("parsing %s failed with %w", field, err)
-	}
-
-	return sel.Set(field, timeoutDur.Nanoseconds())
 }
 
 // parseBytes parses a memory-size string from field and sets it as bytes (int64).
@@ -98,36 +60,6 @@ func parseBytes(sel object.Selector[object.Refrence], field string) error {
 	}
 
 	return sel.Set(field, memoryInt)
-}
-
-// formatDuration converts nanoseconds at field back to a duration string. A
-// missing or nil field is a no-op (nil error); a non-integer value is an error.
-func formatDuration(sel object.Selector[object.Refrence], field string) error {
-	timeout, err := sel.Get(field)
-	if err != nil {
-		// Field doesn't exist, which is fine
-		return nil
-	}
-
-	// Field exists but is nil, which is also fine
-	if timeout == nil {
-		return nil
-	}
-
-	var timeoutNs int64
-	switch v := timeout.(type) {
-	case int64:
-		timeoutNs = v
-	case int:
-		timeoutNs = int64(v)
-	case int32:
-		timeoutNs = int64(v)
-	default:
-		return fmt.Errorf("%s is not an integer", field)
-	}
-
-	timeoutDur := time.Duration(timeoutNs)
-	return sel.Set(field, timeoutDur.String())
 }
 
 // formatBytes converts bytes (int64) at field back to a human-readable size

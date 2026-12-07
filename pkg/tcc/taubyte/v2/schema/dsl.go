@@ -133,6 +133,11 @@ func Bool[T string | AKey](name T, o ...engine.Option) *Attribute  { return engi
 func Float[T string | AKey](name T, o ...engine.Option) *Attribute { return engine.Float(name, o...) }
 func Bytes[T string | AKey](name T, o ...engine.Option) *Attribute { return engine.Bytes(name, o...) }
 
+// Duration is a span of time that may be counted in days (S6): "30d", "1d12h".
+func Duration[T string | AKey](name T, o ...engine.Option) *Attribute {
+	return engine.DayDuration(name, o...)
+}
+
 // The terms that NAME another attribute take either a plain key or a multi-segment
 // Key(...), so they are generic and cannot be re-exported as values.
 func ShowWhen[T string | AKey](field T, in ...string) engine.Option {
