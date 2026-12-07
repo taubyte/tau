@@ -3294,7 +3294,7 @@
       "title": "Cache",
       "type": "object",
       "x-tau-category": "data",
-      "x-tau-icon": "bolt",
+      "x-tau-icon": "layers",
       "x-tau-sections": [
         {
           "description": "Resource identity and metadata.",
@@ -11464,7 +11464,7 @@
       "title": "MCP",
       "type": "object",
       "x-tau-category": "internet",
-      "x-tau-icon": "plug",
+      "x-tau-icon": "tools",
       "x-tau-sections": [
         {
           "description": "Resource identity and metadata.",
@@ -16570,7 +16570,7 @@
       "title": "Replication",
       "type": "object",
       "x-tau-category": "regions",
-      "x-tau-icon": "stream",
+      "x-tau-icon": "copies",
       "x-tau-sections": [
         {
           "description": "Resource identity and metadata.",
@@ -31527,6 +31527,7 @@
           "branches"
         ],
         "type": "object",
+        "x-tau-icon": "branch",
         "x-tau-sections": [
           {
             "description": "Which branches feed an environment, and where it keeps its state.",
