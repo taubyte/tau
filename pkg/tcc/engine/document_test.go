@@ -114,3 +114,68 @@ func TestAttributeAccessorsReadWhatWasDeclared(t *testing.T) {
 	assert.Equal(t, GeneratorOf(a), GenUUID)
 	assert.Equal(t, GeneratorOf(nil), "")
 }
+
+// A field of an entry is addressed through the entry: the group, a key or a position,
+// then the field. What it names is read beside it in that entry.
+func TestAnEntrysFieldsAreAddressedThroughTheEntry(t *testing.T) {
+	root := []*Node{
+		DefineGroup("doors", DefineIter([]*Attribute{String("plain")},
+			Nested(
+				DefineGroup("keys", DefineIter([]*Attribute{String("name"), StringSlice("tags"), String("note")},
+					NamedBy(Ref("rooms", NameFrom("name"))))),
+				DefineList("stops", []*Attribute{
+					String("kind", Path("to", Either("room", "hall")), Captures()),
+					String("target", Path("to", Either("room", "hall"), "name"), Ref("", KindFrom("kind"), ByName())),
+					String("via", Path("about", "kind")),
+					String("onward", Path("next", "name"), Ref("", KindFrom("via"), ByName())),
+				}),
+				DefineBlock("deep", nil, DefineGroup("inner", DefineIter([]*Attribute{String("x")}))),
+			))),
+	}
+
+	a, element := FieldAt(root, "doors", []string{"keys", "front", "name"})
+	assert.Equal(t, a.Name, "name")
+	assert.Assert(t, !element)
+	a, element = FieldAt(root, "doors", []string{"keys", "front", "tags", "2"})
+	assert.Equal(t, a.Name, "tags")
+	assert.Assert(t, element)
+	a, _ = FieldAt(root, "doors", []string{"deep", "inner", "any", "x"})
+	assert.Equal(t, a.Name, "x")
+	a, _ = FieldAt(root, "doors", []string{"stops", "1", "to", "hall", "name"})
+	assert.Equal(t, a.Name, "target")
+	for _, unknown := range [][]string{
+		{"stops", "first", "to", "hall", "name"}, {"stops", "1", "to", "attic", "name"},
+		{"keys", "front"}, {"keys"}, {"keys", "front", "nope"}, {"deep", "inner"},
+	} {
+		a, _ := FieldAt(root, "doors", unknown)
+		assert.Assert(t, a == nil, "%v", unknown)
+	}
+
+	key, ok := KeyAt(root, "doors", []string{"keys"})
+	assert.Assert(t, ok)
+	assert.Equal(t, key.Name, "key")
+	key, ok = KeyAt(root, "doors", []string{"deep", "inner"})
+	assert.Assert(t, ok && key == nil, "a group keyed by anything")
+	for _, none := range [][]string{{"keys", "front"}, {"plain"}, {"deep"}} {
+		_, ok = KeyAt(root, "doors", none)
+		assert.Assert(t, !ok, "%v", none)
+	}
+
+	spec, ok := RefAt(root, "doors", []string{"keys", "front", "name"})
+	assert.Assert(t, ok)
+	assert.Equal(t, spec.Group, "rooms")
+	for _, none := range [][]string{{"keys", "front", "note"}, {"plain"}, {"nope"}, {"deep", "inner", "a", "x"}} {
+		_, ok = RefAt(root, "doors", none)
+		assert.Assert(t, !ok, "%v", none)
+	}
+	spec, ok = RefAt(root, "doors", []string{"stops", "0", "to", "room", "name"})
+	assert.Assert(t, ok)
+
+	kind, at := ReferredKind(root, "doors", spec, []string{"stops", "0", "to", "room", "name"})
+	assert.Equal(t, kind, "room")
+	assert.Assert(t, at == nil)
+	spec, _ = RefAt(root, "doors", []string{"stops", "4", "next", "name"})
+	kind, at = ReferredKind(root, "doors", spec, []string{"stops", "4", "next", "name"})
+	assert.Equal(t, kind, "")
+	assert.DeepEqual(t, at, []string{"stops", "4", "about", "kind"})
+}

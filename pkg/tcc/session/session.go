@@ -97,6 +97,9 @@ type Completer interface {
 type FieldValues struct {
 	Values []string
 	Ref    *Reference
+	// Key says the field is a group, and what it may hold is a new entry's key: a
+	// reference's name in the resource's own scope, never a path.
+	Key bool
 }
 
 // Reference is what a reference field names. Paths are authored, from the resource.
@@ -1182,7 +1185,15 @@ func (s *Session) Complete(res, field []string, partial string) ([]string, error
 	}
 	cands := append([]string{}, fv.Values...)
 	if fv.Ref != nil {
-		if k, ok := s.refKind(res, *fv.Ref); ok {
+		if k, ok := s.refKind(res, *fv.Ref); ok && fv.Key {
+			held, _ := s.Get(res, field)
+			taken, _ := held.(map[string]any)
+			for _, name := range s.namesIn(s.ownScope(res), k.Group) {
+				if _, written := taken[name]; !written {
+					cands = append(cands, name)
+				}
+			}
+		} else if ok {
 			cands = append(cands, s.refPaths(res, k, partial)...)
 		}
 	}

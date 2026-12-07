@@ -16,19 +16,29 @@ func findAttr(root []*Node, group string, field []string) *Attribute {
 // element reports that latter case (the value is one scalar item, not the list).
 // Returns (nil, false) for an unknown path.
 func matchField(root []*Node, group string, field []string) (a *Attribute, element bool) {
-	if a := matchAttr(root, group, field); a != nil {
+	if a, element := matchIn(groupAttributes(root, group), field); a != nil {
+		return a, element
+	}
+	if hit, ok := entryField(root, group, field); ok {
+		return hit.Attribute, hit.element
+	}
+	return nil, false
+}
+
+// matchIn is the attribute of attrs that field addresses, or one element of.
+func matchIn(attrs []*Attribute, field []string) (a *Attribute, element bool) {
+	if a := matchAttr(attrs, field); a != nil {
 		return a, false
 	}
 	if n := len(field); n > 0 && isIndex(field[n-1]) {
-		if a := matchAttr(root, group, field[:n-1]); a != nil && a.Type == TypeStringSlice {
+		if a := matchAttr(attrs, field[:n-1]); a != nil && a.Type == TypeStringSlice {
 			return a, true
 		}
 	}
 	return nil, false
 }
 
-func matchAttr(root []*Node, group string, field []string) *Attribute {
-	attrs := groupAttributes(root, group)
+func matchAttr(attrs []*Attribute, field []string) *Attribute {
 	for _, a := range attrs {
 		if fieldPathEq(fieldPath(a), field) {
 			return a
@@ -43,6 +53,99 @@ func matchAttr(root []*Node, group string, field []string) *Attribute {
 		}
 	}
 	return nil
+}
+
+// entryHit is a field of one entry of a group or one element of a list.
+type entryHit struct {
+	DocField
+	element bool
+	// entry is the entry's own path from the resource: the group's, then its key.
+	entry []string
+}
+
+// entryField is the field of an entry that field addresses: the entries' path, a key
+// (a position for a list), then the field's own path in the entry.
+func entryField(root []*Node, group string, field []string) (entryHit, bool) {
+	for f := range FieldsOf(KindOf(root, group), ownDocument{}) {
+		if f.In == nil {
+			continue
+		}
+		n, ok := entryDepth(f.In, field)
+		if !ok || len(field)-n < len(f.At) || !slices.Equal(field[n:n+len(f.At)], f.At) {
+			continue
+		}
+		if a, element := matchIn([]*Attribute{f.Attribute}, field[n+len(f.At):]); a != nil {
+			return entryHit{DocField: f, element: element, entry: field[:n]}, true
+		}
+	}
+	return entryHit{}, false
+}
+
+// entryDepth is how much of field addresses one entry of e: e's path, through each
+// entry holding it, then its key.
+func entryDepth(e *Entries, field []string) (int, bool) {
+	start := 0
+	if e.In != nil {
+		var ok bool
+		if start, ok = entryDepth(e.In, field); !ok {
+			return 0, false
+		}
+	}
+	at := append(slices.Clone(e.At), e.Name())
+	end := start + len(at)
+	if len(field) <= end || !slices.Equal(field[start:end], at) {
+		return 0, false
+	}
+	if e.Group.Sequence && !isIndex(field[end]) {
+		return 0, false
+	}
+	return end + 1, true
+}
+
+// KeyAt is the rule a group's entries are keyed by, when field addresses the group
+// itself: what a new entry's key may be, and what it names. ok is false when field
+// addresses no group; the rule is nil for a group that keys its entries by anything.
+func KeyAt(root []*Node, group string, field []string) (key *Attribute, ok bool) {
+	for f := range FieldsOf(KindOf(root, group), ownDocument{}) {
+		for e := f.In; e != nil; e = e.In {
+			start := 0
+			if e.In != nil {
+				var ok bool
+				if start, ok = entryDepth(e.In, field); !ok {
+					continue
+				}
+			}
+			if slices.Equal(field[start:], append(slices.Clone(e.At), e.Name())) {
+				return e.Group.Children[0].Key, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// RefAt is what the value at field refers to: its own reference, or, for the attribute
+// an entry's key rule takes its name from, the key's.
+func RefAt(root []*Node, group string, field []string) (RefSpec, bool) {
+	a, _ := matchField(root, group, field)
+	if a == nil {
+		return RefSpec{}, false
+	}
+	if spec, ok := RefOf(a); ok {
+		return spec, true
+	}
+	hit, ok := entryField(root, group, field)
+	if !ok || hit.Attribute != a {
+		return RefSpec{}, false
+	}
+	key := hit.In.Group.Children[0].Key
+	if key == nil {
+		return RefSpec{}, false
+	}
+	spec, ok := RefOf(key)
+	if !ok || spec.NameFrom != a.Name || len(hit.At) > 0 {
+		return RefSpec{}, false
+	}
+	return spec, true
 }
 
 func groupAttributes(root []*Node, group string) []*Attribute {
@@ -93,15 +196,25 @@ func GroupAttribute(root []*Node, group, name string) *Attribute {
 // for the value at field: the key the document wrote, when the kind is a switch's
 // (`forward: {function: …}`), or else the authored path to read it at. Both are empty
 // when group declares no such attribute.
+// A field of an entry reads it beside itself in that entry.
 func ReferredKind(root []*Node, group string, spec RefSpec, field []string) (kind string, at []string) {
-	k := GroupAttribute(root, group, spec.KindFrom)
+	k, entry := GroupAttribute(root, group, spec.KindFrom), []string(nil)
+	if own, _ := matchIn(groupAttributes(root, group), field); own == nil {
+		if hit, ok := entryField(root, group, field); ok {
+			k, entry = attrByName(hit.Holder.Attributes, spec.KindFrom), hit.entry
+		}
+	}
 	if k == nil {
 		return "", nil
 	}
+	field = field[len(entry):]
 	if n := len(k.Path); k.Captures && n > 0 && n <= len(field) {
 		return field[n-1], nil
 	}
-	return "", AuthoredPath(k)
+	if p := AuthoredPath(k); p != nil {
+		return "", append(slices.Clone(entry), p...)
+	}
+	return "", nil
 }
 
 func isIndex(s string) bool {

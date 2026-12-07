@@ -143,6 +143,14 @@ test("session: edit typed fields, compile reflects the edit, save writes YAML", 
   await session.close();
 });
 
+test("complete reaches the pickers inside entries: a new key, a name, a handler", async () => {
+  const session = await open(fixtureFs(), "/");
+  const fn = session.function(FN_NAME);
+  assert.deepEqual(await fn.complete(["database"]), ["knowledge", "orders", "profiles", "tokens"]);
+  assert.deepEqual(await fn.complete(["cache", "orders", "name"], "ord"), ["orders"]);
+  await assert.rejects(fn.complete(["database", "orders", "typo"]), /unknown field/);
+});
+
 test("session: list, namespace-scoped access, and delete", async () => {
   const session = await open(fixtureFs(), "/");
 

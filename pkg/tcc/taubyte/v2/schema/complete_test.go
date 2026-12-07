@@ -24,6 +24,9 @@ func scoped(t *testing.T) *schema.Session {
 		"/function/checkout.yaml":                         "package: paylib\nauthorizer: /shop/tier-check\n",
 		"/namespace/shop/namespace/eu/service/rates.yaml": "package: /shop/shoplib\n",
 		"/proxy/edge.yaml":                                "forward:\n  service:\n    name: /shop/eu/rates\n",
+		"/database/orders.yaml":                           "id: 1a2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
+		"/database/ledger.yaml":                           "id: 2a2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
+		"/namespace/shop/database/carts.yaml":             "id: 3a2f1b0e-1d1a-4f5e-9d0b-0a1b2c3d4e5f\n",
 	} {
 		assert.NilError(t, fs.WriteFile(p, []byte(c), 0o644))
 	}
@@ -69,6 +72,42 @@ func TestCompleteNamesWhatAReferenceReaches(t *testing.T) {
 
 	_, err = s.Complete(fn, []string{"executon"}, "")
 	assert.ErrorContains(t, err, "unknown field")
+}
+
+// The reference pickers sit inside entries: an access entry's key and its `name`, and a
+// route's handler, one element of a list.
+func TestCompleteReachesIntoEntries(t *testing.T) {
+	s := scoped(t)
+	fn := []string{"function", "checkout"}
+	assert.NilError(t, s.Set(fn, []string{"database"}, map[string]any{"orders": map[string]any{"ops": []any{"get"}}}))
+
+	got, err := s.Complete(fn, []string{"database"}, "")
+	assert.NilError(t, err)
+	// a new entry's key: a name in this scope, and not one already written
+	assert.DeepEqual(t, got, []string{"ledger"})
+
+	got, err = s.Complete(fn, []string{"database", "orders", "name"}, "shop/")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"shop/carts", "shop/eu/"})
+	assert.ErrorContains(t, s.ValidateField(fn, []string{"database", "orders", "name"}, "nowhere"), `no database named "nowhere"`)
+	assert.NilError(t, s.ValidateField(fn, []string{"database", "orders", "name"}, "/shop/carts"))
+
+	_, err = s.Complete(fn, []string{"database", "orders", "ops"}, "")
+	assert.NilError(t, err)
+	_, err = s.Complete(fn, []string{"database", "orders", "typo"}, "")
+	assert.ErrorContains(t, err, "unknown field")
+	_, err = s.Complete(fn, []string{"databse"}, "")
+	assert.ErrorContains(t, err, "unknown field")
+
+	gw := []string{"gateway", "g"}
+	got, err = s.Complete(gw, []string{"routes", "0", "handler", "function", "name"}, "")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"checkout", "shop/"})
+	got, err = s.Complete(gw, []string{"routes", "3", "handler", "service", "name"}, "/shop/eu/")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"/shop/eu/rates"})
+	_, err = s.Complete(gw, []string{"routes", "first", "handler", "function", "name"}, "")
+	assert.ErrorContains(t, err, "unknown field", "a list is addressed by position")
 }
 
 func TestValidateFieldChecksAReferenceWhereItLooks(t *testing.T) {
