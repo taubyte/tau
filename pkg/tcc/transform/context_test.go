@@ -106,3 +106,24 @@ func TestContext_SiblingForksKeepTheirOwnPath(t *testing.T) {
 	assert.Assert(t, b.Path()[3] == second)
 	assert.Equal(t, len(parent.Path()), 3)
 }
+
+// A context made under another carries on its path, and leaves the parent's alone.
+func TestNewContext_UnderAPathCarriesItOn(t *testing.T) {
+	root, app, first, second := object.New[object.Refrence](), object.New[object.Refrence](), object.New[object.Refrence](), object.New[object.Refrence]()
+	parent := NewContext[object.Refrence](context.Background(), root).Fork(app)
+
+	a := NewContext[object.Refrence](parent, first)
+	b := NewContext[object.Refrence](parent, second)
+	assert.Equal(t, len(a.Path()), 3)
+	assert.Assert(t, a.Path()[2] == first)
+	assert.Assert(t, b.Path()[2] == second)
+	assert.Equal(t, len(parent.Path()), 2)
+}
+
+// Something else under the path key is no path at all.
+func TestPath_IgnoresAForeignValue(t *testing.T) {
+	foreign := context.WithValue(context.Background(), path, "not a path")
+	made := NewContext[object.Refrence](foreign)
+	assert.Equal(t, len(made.Path()), 0)
+	assert.Equal(t, len((&ctx[object.Refrence]{Context: foreign}).Path()), 0)
+}
