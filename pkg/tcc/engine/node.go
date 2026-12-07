@@ -466,10 +466,25 @@ func branchesOf(attr *Attribute) string {
 	for _, p := range fieldPaths(attr) {
 		named = append(named, strings.Join(p, "/"))
 	}
-	if len(named) < 2 {
+	switch len(named) {
+	case 0:
 		return ""
+	case 1:
+		return ": write " + named[0]
 	}
 	return ": write one of " + strings.Join(named[:len(named)-1], ", ") + " or " + named[len(named)-1]
+}
+
+// blockOf is the block a switch's branch belongs in when the document writes it, so an
+// empty one is reported on its own line; else at.
+func blockOf(path []StringMatch, at, query *yaseer.Query) *yaseer.Query {
+	if len(path) < 2 {
+		return at
+	}
+	if pq, _, err := inferPathQuery(path[:len(path)-1], query); err == nil {
+		return pq
+	}
+	return at
 }
 
 // variantOf is which of this attribute's variant keys the document writes, nil
@@ -554,7 +569,7 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 			// it is absent, an optional switch is a legitimate document (a workload with no
 			// liveness probe).
 			if attr.Required || parentExists(n, attr.Path, query) {
-				return errorWithLocation(aq, "attribute %s has an empty key%s", attr.Name, branchesOf(attr))
+				return errorWithLocation(blockOf(attr.Path, aq, query), "attribute %s has an empty key%s", attr.Name, branchesOf(attr))
 			}
 			continue
 		}

@@ -48,6 +48,11 @@ func TestRequiredFieldsCarryTheirCondition(t *testing.T) {
 	assert.DeepEqual(t, host.WhenIn, []string{"remote"})
 	assert.Assert(t, host.When == nil)
 
+	kind := got["engine/local"]
+	assert.DeepEqual(t, kind.Opened, []string{"engine"})
+	assert.Equal(t, kind.Switch, "kind")
+	assert.DeepEqual(t, kind.AnyOf, [][]string{{"engine", "local"}, {"engine", "remote"}})
+
 	port := got["spec/port"]
 	assert.DeepEqual(t, port.When.Path, []string{"spec", "mode"})
 	assert.DeepEqual(t, port.WhenIn, []string{"b"})

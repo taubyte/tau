@@ -470,6 +470,27 @@ func TestSameValue(t *testing.T) {
 	assert.Assert(t, !sameValue([]string{"a"}, []string{"a", "b"}))
 	assert.Assert(t, sameValue(1, 1))
 	assert.Assert(t, !sameValue(1, 2))
+
+	step := func(cmd string) []any {
+		return []any{map[string]any{"name": "build", "commands": []any{cmd}}}
+	}
+	assert.Assert(t, sameValue(step("a"), step("a")))
+	assert.Assert(t, !sameValue(step("a"), step("b")), "a list of blocks compares the blocks")
+	assert.Assert(t, !sameValue(step("a"), []any{"a"}))
+	assert.Assert(t, !sameValue(map[string]any{"a": 1}, map[string]any{"a": 1, "b": 2}))
+	assert.Assert(t, !sameValue(map[string]any{"a": 1}, "a"))
+}
+
+func TestSetResourceWritesAChangeInsideAListOfBlocks(t *testing.T) {
+	s := newSession(t, fullBindings(), map[string]string{
+		"/pipeline/p.yaml": "id: one\nsteps:\n    - name: build\n      commands:\n        - go build -o api.wasm .\n",
+	})
+	res := []string{"pipeline", "p"}
+	doc := map[string]any{"id": "one", "steps": []any{map[string]any{"name": "build", "commands": []any{"go build -o other.wasm ."}}}}
+	assert.NilError(t, s.SetResource(res, doc))
+	v, err := s.Get(res, []string{"steps"})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, v, doc["steps"])
 }
 
 func TestSaveAndMergeNotAFork(t *testing.T) {

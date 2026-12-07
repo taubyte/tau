@@ -48,6 +48,8 @@ func (s schemaBinding) RequiredFields(group string) []RequiredField {
 			WhenIn:       r.WhenIn,
 			WhenBranch:   r.WhenBranch,
 			WhenBranchAt: r.WhenBranchAt,
+			Opened:       r.Opened,
+			Switch:       r.Switch,
 			In:           r.In,
 			List:         r.List,
 			Claimed:      r.Claimed,

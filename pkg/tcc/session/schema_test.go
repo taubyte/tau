@@ -54,12 +54,14 @@ func TestFromSchemaChecksFieldsWithNoCompile(t *testing.T) {
 		"a group's field is not the root document's")
 
 	required := v.RequiredFields("door")
-	assert.Equal(t, len(required), 2, "%v", required)
+	assert.Equal(t, len(required), 3, "%v", required)
 	assert.DeepEqual(t, required[0].Path, []string{"key"})
 	assert.Assert(t, required[0].When == nil)
 	assert.DeepEqual(t, required[1].Path, []string{"code"})
 	assert.DeepEqual(t, required[1].When, &FieldRef{Path: []string{"lock"}})
 	assert.DeepEqual(t, required[1].WhenIn, []string{"keypad"})
+	assert.DeepEqual(t, required[2].Opened, []string{"to"})
+	assert.Equal(t, required[2].Switch, "to")
 	assert.Equal(t, len(v.RequiredFields("")), 0)
 }
 
@@ -122,6 +124,8 @@ func TestASessionOverFromSchemaEditsTheVocabulary(t *testing.T) {
 	s := newSession(t, b, map[string]string{
 		"/house.yaml":          "key: x\ntitle: north\n",
 		"/door/front.yaml":     "key: d1\nswing: sideways\n",
+		"/door/back.yaml":      "key: d2\nto: {}\n",
+		"/door/side.yaml":      "key: d3\nto:\n    hall: {}\n",
 		"/room/hall.yaml":      "key: r1\ntitle: hall\n",
 		"/wing/east/plan.yaml": "key: w1\n",
 	})
@@ -131,6 +135,10 @@ func TestASessionOverFromSchemaEditsTheVocabulary(t *testing.T) {
 	issues := s.ValidateResource([]string{"door", "front"})
 	assert.Equal(t, len(issues), 1, "%v", issues)
 	assert.DeepEqual(t, issues[0].Field, []string{"swing"})
+	assert.DeepEqual(t, s.ValidateResource([]string{"door", "back"}), []FieldIssue{{
+		Field: []string{"to"}, Message: "attribute to has an empty key: write one of to/room or to/hall",
+	}})
+	assert.Equal(t, len(s.ValidateResource([]string{"door", "side"})), 0)
 
 	id, err := s.Generate([]string{"room", "hall"}, []string{"key"})
 	assert.NilError(t, err)

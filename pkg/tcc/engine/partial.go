@@ -78,6 +78,11 @@ type RequiredField struct {
 	WhenBranch   bool
 	WhenBranchAt []string
 
+	// Opened: a switch no document has to write, until it writes the block the
+	// branches go in (`kv: {}` names no engine). Switch is the switch's name.
+	Opened []string
+	Switch string
+
 	// In is where the field's ENTRIES are, when it is a field of each entry of a group
 	// or each element of a list (`build/steps`); its paths are then relative to one
 	// entry. Empty for a field of the resource itself. List says the entries are a
@@ -170,7 +175,9 @@ func claimedAt(holder []*Attribute, key string) []string {
 func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list bool) (RequiredField, bool) {
 	under := func(p []string) []string { return append(append([]string{}, prefix...), p...) }
 	cond, conditional := a.Meta["requiredWhen"].(ConditionSpec)
-	if !a.Required && !conditional {
+	block, opens := branchPrefix(a)
+	opens = opens && len(block) > 0 && !a.Required && !conditional
+	if !a.Required && !conditional && !opens {
 		return RequiredField{}, false
 	}
 	paths := fieldPaths(a)
@@ -182,6 +189,10 @@ func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list b
 		for _, p := range paths {
 			rf.AnyOf = append(rf.AnyOf, under(p))
 		}
+	}
+	if opens {
+		rf.Opened, rf.Switch = under(block), a.Name
+		return rf, true
 	}
 	if !conditional {
 		return rf, true

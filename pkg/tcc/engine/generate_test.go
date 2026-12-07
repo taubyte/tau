@@ -114,6 +114,7 @@ func TestKeySwitchOnAnOptionalBlock(t *testing.T) {
 			// optional: hangs off a `probe` block that need not be there
 			String("probe", Path("probe", Either("http", "function")), Captures()),
 			String(Key("probe", "http", "path")),
+			String("lid", Path("lid", Either("screw")), Captures()),
 			// mandatory: the switch is at the top level, so its parent is the document
 			String("shape", Path(Either("round", "square")), Captures()),
 		})),
@@ -125,7 +126,8 @@ func TestKeySwitchOnAnOptionalBlock(t *testing.T) {
 		{"optional block present", "id: one\nround: {}\nprobe:\n    http:\n        path: /x\n", "", "http"},
 		{"optional block present, unlisted key", "id: one\nround: {}\nprobe:\n    telepathy: {}\n", "unknown key 'telepathy'", ""},
 		{"top-level switch, nothing matched", "id: one\n", "attribute shape has an empty key: write one of round or square", ""},
-		{"optional block present, nothing matched", "id: one\nround: {}\nprobe: {}\n", "attribute probe has an empty key: write one of probe/http or probe/function", ""},
+		{"optional block present, nothing matched", "id: one\nround: {}\nprobe: {}\n", "one.yaml:3:8: attribute probe has an empty key: write one of probe/http or probe/function", ""},
+		{"a block with one branch, nothing matched", "id: one\nround: {}\nlid: {}\n", "one.yaml:3:6: attribute lid has an empty key: write lid/screw", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := fsys.NewMem()

@@ -96,13 +96,15 @@ type moveCase struct {
 func TestMove(t *testing.T) {
 	const text = "# who runs it\nmode: fast # the quick one\nid: one\n"
 	s := newSession(t, fullBindings(), map[string]string{
-		"/pipeline/p.yaml":      text,
-		"/pipeline/taken.yaml":  "id: t\n",
-		"/apps/a/config.yaml":   "id: a\n",
-		"/apps/a/job/j.yaml":    "id: j\n",
-		"/apps/b/config.yaml":   "id: b\n",
-		"/job/stays.yaml":       "id: s\n",
-		"/apps/a/apps/c/x.yaml": "id: x\n",
+		"/pipeline/p.yaml":          text,
+		"/pipeline/taken.yaml":      "id: t\n",
+		"/apps/a/config.yaml":       "id: a\n",
+		"/apps/a/job/j.yaml":        "id: j\n",
+		"/apps/b/config.yaml":       "id: b\n",
+		"/job/stays.yaml":           "id: s\n",
+		"/apps/a/apps/c/x.yaml":     "id: x\n",
+		"/pipeline/site.yaml":       "id: site\n",
+		"/pipeline/site/index.html": "<h1>hi</h1>",
 	})
 	assert.NilError(t, s.Set([]string{"job", "stays"}, []string{"name"}, "pending"), "an edit not yet flushed survives")
 
@@ -124,6 +126,16 @@ func TestMove(t *testing.T) {
 	names, err := s.Names("pipeline", "b/a2")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, names, []string{"q"})
+
+	assert.NilError(t, s.Move([]string{"pipeline", "site"}, []string{"pipeline", "shop"}))
+	for at, want := range map[string]bool{
+		"/pipeline/shop.yaml": true, "/pipeline/shop/index.html": true,
+		"/pipeline/site.yaml": false, "/pipeline/site": false,
+	} {
+		there, err := fsys.Exists(s.fs, at)
+		assert.NilError(t, err)
+		assert.Equal(t, there, want, "a document and the folder beside it move together: %s", at)
+	}
 
 	for _, c := range []moveCase{
 		{[]string{"pipeline", "ghost"}, []string{"pipeline", "g2"}, "does not exist"},

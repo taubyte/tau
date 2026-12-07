@@ -67,6 +67,11 @@ type RequiredField struct {
 	WhenBranch   bool
 	WhenBranchAt []string
 
+	// Opened: a switch required only once the block its branches go in is written.
+	// Switch is the switch's name.
+	Opened []string
+	Switch string
+
 	// In is where the field's entries are, when it is a field of each entry of a group
 	// or each element of a list; Path is then relative to one entry. List says the
 	// entries are positions rather than names.
@@ -448,6 +453,8 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 			at, opened := s.authoredAt(res, rf.FieldRef)
 			msg := fmt.Sprintf("required field %q is missing", strings.Join(at, "/"))
 			switch {
+			case rf.Opened != nil:
+				at, msg = rf.Opened, fmt.Sprintf("attribute %s has an empty key: write %s", rf.Switch, oneOf(rf.locations()))
 			case rf.When != nil:
 				msg = fmt.Sprintf("%s is required when %s is %s", strings.Join(at, "/"),
 					strings.Join(rf.When.Path, "/"), strings.Join(rf.WhenIn, " or "))
@@ -510,6 +517,9 @@ func (s *Session) atEachEntry(res []string, rf RequiredField) []RequiredField {
 		}
 		if rf.WhenBranch {
 			one.WhenBranchAt = under(rf.WhenBranchAt)
+		}
+		if rf.Opened != nil {
+			one.Opened = under(rf.Opened)
 		}
 		out = append(out, one)
 	}
@@ -578,6 +588,14 @@ func alternatives(paths [][]string) string {
 	return strings.Join(named[:len(named)-1], ", ") + " or " + named[len(named)-1]
 }
 
+// oneOf is a field's one location, or "one of" its several.
+func oneOf(paths [][]string) string {
+	if len(paths) > 1 {
+		return "one of " + alternatives(paths)
+	}
+	return alternatives(paths)
+}
+
 // isBlank reports a value that carries no information. Only strings and lists
 // can be blank — a false bool or a zero int are legitimate values.
 func isBlank(v any) bool {
@@ -603,6 +621,11 @@ func (s *Session) requiredNow(res []string, rf RequiredField) bool {
 	// writing it.
 	if rf.WhenBranch {
 		return s.branchIn(res, rf.WhenBranchAt, rf.WhenIn)
+	}
+	if rf.Opened != nil {
+		v, err := s.Get(res, rf.Opened)
+		_, block := v.(map[string]any)
+		return err == nil && block
 	}
 	if rf.When == nil {
 		return true
@@ -808,18 +831,26 @@ func (s *Session) Move(from, to []string) error {
 	if err := s.seer.Sync(); err != nil {
 		return err
 	}
+	// A resource is its document, a folder of the same name beside it (a website's
+	// assets), or a folder alone (a container): whichever are there move together.
 	src, dst := "/"+strings.Join(from, "/"), "/"+strings.Join(to, "/")
-	if isDir, err := fsys.IsDir(s.fs, src); err != nil || !isDir {
-		src, dst = src+".yaml", dst+".yaml"
-	}
-	if err := s.fs.MkdirAll(path.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	if err := copyTree(s.fs, src, s.fs, dst); err != nil {
-		return err
-	}
-	if err := s.fs.RemoveAll(src); err != nil {
-		return err
+	for _, suffix := range []string{".yaml", ""} {
+		there, err := fsys.Exists(s.fs, src+suffix)
+		if err != nil {
+			return err
+		}
+		if !there {
+			continue
+		}
+		if err := s.fs.MkdirAll(path.Dir(dst+suffix), 0o755); err != nil {
+			return err
+		}
+		if err := copyTree(s.fs, src+suffix, s.fs, dst+suffix); err != nil {
+			return err
+		}
+		if err := s.fs.RemoveAll(src + suffix); err != nil {
+			return err
+		}
 	}
 	return s.reopen()
 }
@@ -881,29 +912,34 @@ func (s *Session) reopen() error {
 	return nil
 }
 
+// sameValue compares two decoded values in full: a list of blocks is equal only when
+// every block is, and a []string equals the []any holding the same strings.
 func sameValue(a, b any) bool {
-	as, aok := asStrings(a), isList(a)
-	bs, bok := asStrings(b), isList(b)
+	al, aok := asList(a)
+	bl, bok := asList(b)
 	if aok || bok {
-		if aok != bok || len(as) != len(bs) {
-			return false
-		}
-		for i := range as {
-			if as[i] != bs[i] {
-				return false
-			}
-		}
-		return true
+		return aok && bok && slices.EqualFunc(al, bl, sameValue)
+	}
+	am, aok := a.(map[string]any)
+	bm, bok := b.(map[string]any)
+	if aok || bok {
+		return aok && bok && maps.EqualFunc(am, bm, sameValue)
 	}
 	return a == b
 }
 
-func isList(v any) bool {
-	switch v.(type) {
-	case []string, []any:
-		return true
+func asList(v any) ([]any, bool) {
+	switch t := v.(type) {
+	case []any:
+		return t, true
+	case []string:
+		out := make([]any, len(t))
+		for i, s := range t {
+			out[i] = s
+		}
+		return out, true
 	}
-	return false
+	return nil, false
 }
 
 // Kinds lists the resource kinds this DSL defines. A consumer that routes on a
