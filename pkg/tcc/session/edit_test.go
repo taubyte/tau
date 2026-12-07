@@ -194,7 +194,27 @@ func TestSetResourceText(t *testing.T) {
 
 	fork, err := s.Fork()
 	assert.NilError(t, err)
-	assert.ErrorContains(t, fork.SetResourceText(res, []byte("id: x\n")), "a fork cannot")
+	assert.NilError(t, fork.SetResourceText(res, []byte("id: x # typed\nmode: slow\n")))
+	v, err = fork.Get(res, []string{"mode"})
+	assert.NilError(t, err)
+	assert.Equal(t, v, "slow", "a fork reads the text it was given")
+	_, data, err = s.Serialize(res)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), "", "and its parent does not, until Merge")
+	assert.ErrorContains(t, fork.SetResourceText(res, []byte("a: [\n")), "session: yaml")
+	assert.ErrorContains(t, fork.SetResourceText(res, []byte("- a\n")), "is a mapping")
+	assert.NilError(t, fork.Merge())
+	_, data, err = s.Serialize(res)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), "id: x\nmode: slow\n", "Merge carries the values as edits")
+
+	fork, err = s.Fork()
+	assert.NilError(t, err)
+	assert.NilError(t, fork.SetResourceText(res, nil))
+	assert.NilError(t, fork.Merge())
+	_, data, err = s.Serialize(res)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), "{}\n", "an empty text empties the document")
 }
 
 func TestAnAddressHasNoEmptySegment(t *testing.T) {

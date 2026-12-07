@@ -165,6 +165,19 @@ test("a file that does not parse says where, rather than opening empty", async (
   await assert.rejects(session.compile({ branch: "main" }), (e: unknown) => e instanceof TccError && e.file === path);
 });
 
+test("a fork takes typed text as edits, validates it in its project, and Merge carries it", async () => {
+  const session = await open(fixtureFs(), "/");
+  const fork = await session.fork();
+  const fn = fork.function(FN_NAME);
+  const text = (await fn.serialize()).yaml.replace(/memory: \S+/, "memory: 32MB");
+  await fn.setText(text);
+  assert.equal(await fn.memory(), "32MB");
+  assert.equal(await session.function(FN_NAME).memory(), "16MB", "the parent waits for Merge");
+  assert.deepEqual(await fn.validate(), []);
+  await fork.merge();
+  assert.equal(await session.function(FN_NAME).memory(), "32MB");
+});
+
 test("session: list, namespace-scoped access, and delete", async () => {
   const session = await open(fixtureFs(), "/");
 

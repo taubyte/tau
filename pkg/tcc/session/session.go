@@ -714,35 +714,52 @@ func (s *Session) Serialize(res []string) (path string, data []byte, err error) 
 // absence deletes. Applied through a fork so a failure leaves nothing half
 // written.
 func (s *Session) SetResource(res []string, doc map[string]any) error {
+	return s.setResource(res, doc, nil)
+}
+
+// setResource is SetResource with new keys landing in order first, then as declared.
+func (s *Session) setResource(res []string, doc map[string]any, order [][]string) error {
 	if _, err := s.docPath(res); err != nil {
 		return err
 	}
 	prev, _ := s.Get(res, nil) // absent resource -> no previous fields, all sets
 	prevDoc, _ := prev.(map[string]any)
-	var declared [][]string
+	declared := order
 	if s.bind.FieldValidator != nil {
-		declared = s.bind.FieldValidator.Fields(s.resGroup(res))
+		declared = append(slices.Clone(order), s.bind.FieldValidator.Fields(s.resGroup(res))...)
 	}
 	ops := diffOps(prevDoc, doc, nil, declared)
 	if len(ops) == 0 {
 		return nil
 	}
+	// A fork is already where edits wait to be adopted, and its Merge carries them.
+	if s.parent != nil {
+		return s.apply(res, ops)
+	}
 	fork, err := s.Fork()
 	if err != nil {
 		return err
 	}
+	if err := fork.apply(res, ops); err != nil {
+		fork.Close()
+		return err
+	}
+	return fork.Merge()
+}
+
+func (s *Session) apply(res []string, ops []fieldOp) error {
 	for _, o := range ops {
+		var err error
 		if o.del {
-			err = fork.Delete(res, o.path)
+			err = s.Delete(res, o.path)
 		} else {
-			err = fork.Set(res, o.path, o.value)
+			err = s.Set(res, o.path, o.value)
 		}
 		if err != nil {
-			fork.Close()
 			return err
 		}
 	}
-	return fork.Merge()
+	return nil
 }
 
 type fieldOp struct {
@@ -870,17 +887,21 @@ func (s *Session) Move(from, to []string) error {
 
 // SetResourceText makes res's document exactly text, comments and order as written —
 // what an editor's YAML mode saves, which SetResource cannot carry. text must be one YAML
-// mapping, or empty.
+// mapping, or empty. A fork takes its values as edits, which is what Merge carries: the
+// parent keeps its own comments and order, and the text's own are not carried.
 func (s *Session) SetResourceText(res []string, text []byte) error {
-	if err := s.raw(); err != nil {
-		return err
-	}
 	// One document: the seer reads only the first, and its next write of the file would
 	// drop the rest.
 	dec := yaml.NewDecoder(bytes.NewReader(text))
-	var doc any
-	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+	var node yaml.Node
+	if err := dec.Decode(&node); err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("session: %w", err)
+	}
+	var doc any
+	if node.Kind != 0 {
+		if err := node.Decode(&doc); err != nil {
+			return fmt.Errorf("session: %w", err)
+		}
 	}
 	if _, isMap := doc.(map[string]any); doc != nil && !isMap {
 		return errors.New("session: a resource's document is a mapping")
@@ -888,6 +909,13 @@ func (s *Session) SetResourceText(res []string, text []byte) error {
 	var more any
 	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
 		return errors.New("session: a resource's document is one YAML document")
+	}
+	if s.parent != nil {
+		values, _ := doc.(map[string]any)
+		if values == nil {
+			values = map[string]any{}
+		}
+		return s.setResource(res, values, keyPaths(&node, nil))
 	}
 	at, err := s.Location(res)
 	if err != nil {
@@ -906,11 +934,28 @@ func (s *Session) SetResourceText(res []string, text []byte) error {
 	return s.reopen()
 }
 
-// raw refuses a fork: Move and SetResourceText write files rather than edits, and Merge
-// carries only edits back to the parent.
+// keyPaths is every key of a document's mappings, in the order the text writes them.
+func keyPaths(n *yaml.Node, base []string) [][]string {
+	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+		n = n.Content[0]
+	}
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out [][]string
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		at := append(slices.Clone(base), n.Content[i].Value)
+		out = append(out, at)
+		out = append(out, keyPaths(n.Content[i+1], at)...)
+	}
+	return out
+}
+
+// raw refuses a fork: Move writes files rather than edits, and Merge carries only edits
+// back to the parent.
 func (s *Session) raw() error {
 	if s.parent != nil {
-		return errors.New("session: a fork cannot move a resource or set its text; do it on the session it was forked from")
+		return errors.New("session: a fork cannot move a resource; do it on the session it was forked from")
 	}
 	return nil
 }
