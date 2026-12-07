@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"regexp"
 	"strconv"
 	"strings"
@@ -57,6 +58,8 @@ func (s *Seer) syncLocked() error {
 			return fmt.Errorf("writing %s failed with %w", path, err)
 		}
 		s.source[path] = out
+		relocate(doc, out)
+		s.gen++
 	}
 	// Everything staged is now on disk; reset the dirty set and drop the
 	// now-redundant per-commit WAL frames for the next batch of commits — unless
@@ -67,6 +70,25 @@ func (s *Seer) syncLocked() error {
 		return nil // in-mem WAL is a retained op-log, not per-Sync durability
 	}
 	return s.clearWAL()
+}
+
+// relocate gives doc's nodes the lines and columns they are written at in out, which
+// was rendered from doc: a value an edit wrote has none until then.
+func relocate(doc *yaml.Node, out []byte) {
+	var written yaml.Node
+	if yaml.Unmarshal(out, &written) == nil {
+		positions(doc, &written)
+	}
+}
+
+func positions(dst, src *yaml.Node) {
+	dst.Line, dst.Column = src.Line, src.Column
+	if len(dst.Content) != len(src.Content) {
+		return
+	}
+	for i := range dst.Content {
+		positions(dst.Content[i], src.Content[i])
+	}
 }
 
 func (s *Seer) Get(name string) *Query {
@@ -80,17 +102,7 @@ func (s *Seer) List() ([]string, error) {
 		return nil, fmt.Errorf("listing seer's root failed with %w", err)
 	}
 
-	out := make([]string, 0)
-	for _, s := range list {
-		name := s.Name()
-		if s.IsDir() {
-			out = append(out, name)
-		} else if strings.HasSuffix(name, ".yaml") {
-			out = append(out, strings.TrimSuffix(name, ".yaml"))
-		}
-	}
-
-	return out, nil
+	return entries(list), nil
 }
 
 func (s *Seer) Query() *Query {
@@ -145,8 +157,35 @@ func parseYAMLError(err error) (line, column int) {
 			line = l
 		}
 	}
+	if fromParser(errStr) {
+		line++
+	}
 
 	return line, column
+}
+
+// fromParser says whether yaml's parser, rather than its scanner, made the error. The
+// parser names the line its broken construct opened on counting from zero, and leaves
+// it out on the first line; only the scanner's errors count from one.
+func fromParser(msg string) bool {
+	for _, problem := range [...]string{
+		"did not find expected <document start>",
+		"did not find expected '-' indicator",
+		"did not find expected key",
+		"did not find expected node content",
+		"did not find expected ',' or ']'",
+		"did not find expected ',' or '}'",
+		"did not find expected <stream-start>",
+		"found duplicate %TAG directive",
+		"found duplicate %YAML directive",
+		"found incompatible YAML document",
+		"found undefined tag handle",
+	} {
+		if strings.HasSuffix(msg, problem) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
@@ -185,4 +224,26 @@ func (s *Seer) loaded(path string, body []byte, root_node *yaml.Node) *yaml.Node
 	// resolutions see, so invalidate read memos taken before this load.
 	s.gen++
 	return root_node
+}
+
+// entries is the names a directory holds: its folders, and its documents without
+// their extension. A document and a folder of one name are one entry, the document's:
+// the folder is what the document keeps beside it.
+func entries(files []fs.FileInfo) []string {
+	out := make([]string, 0, len(files))
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		name := f.Name()
+		if !f.IsDir() {
+			var ok bool
+			if name, ok = strings.CutSuffix(name, ".yaml"); !ok {
+				continue
+			}
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out
 }

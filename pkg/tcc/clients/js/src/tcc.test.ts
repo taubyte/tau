@@ -173,7 +173,7 @@ test("a file that does not parse says where, rather than opening empty", async (
   await assert.rejects(session.compile({ branch: "main" }), (e: unknown) => e instanceof TccError && e.file === path);
 });
 
-test("a fork takes typed text as edits, validates it in its project, and Merge carries it", async () => {
+test("a fork takes typed text, validates it in its project, and Merge carries it", async () => {
   const session = await open(fixtureFs(), "/");
   const fork = await session.fork();
   const fn = fork.function(FN_NAME);
@@ -184,6 +184,23 @@ test("a fork takes typed text as edits, validates it in its project, and Merge c
   assert.deepEqual(await fn.validate(), []);
   await fork.merge();
   assert.equal(await session.function(FN_NAME).memory(), "32MB");
+});
+
+test("a fork keeps text as typed, and an issue says where its field is written", async () => {
+  const session = await open(fixtureFs(), "/");
+  const fork = await session.fork();
+  const fn = fork.function(FN_NAME);
+  const typed = `# typed by hand\n${(await fn.serialize()).yaml.replace(/memory: \S+/, "memory: banana")}`;
+  await fn.setText(typed);
+  assert.equal((await fn.serialize()).yaml, typed);
+  const [issue] = await fn.validate();
+  assert.deepEqual(issue.field, ["execution", "memory"]);
+  const line = typed.split("\n").findIndex((l) => l.includes("memory: banana")) + 1;
+  assert.equal(issue.line, line);
+  assert.deepEqual(await fn.fieldAt(line, issue.column!), ["execution", "memory"]);
+  await fork.merge();
+  assert.equal((await session.function(FN_NAME).serialize()).yaml, typed);
+  await session.close();
 });
 
 test("moveTo writes again every reference the move would break", async () => {

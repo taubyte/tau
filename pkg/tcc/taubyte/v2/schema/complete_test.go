@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
+	"gopkg.in/yaml.v3"
 	"gotest.tools/v3/assert"
 )
 
@@ -94,6 +95,10 @@ func TestCompleteReachesIntoEntries(t *testing.T) {
 	assert.NilError(t, err)
 	// a new entry's key: a name in this scope, and not one already written
 	assert.DeepEqual(t, got, []string{"ledger"})
+	got, err = s.Complete(fn, []string{"database", "orders"}, "")
+	assert.NilError(t, err)
+	// an entry's own key: what it is, or another name not written
+	assert.DeepEqual(t, got, []string{"ledger", "orders"})
 
 	got, err = s.Complete(fn, []string{"database", "orders", "name"}, "shop/")
 	assert.NilError(t, err)
@@ -123,7 +128,7 @@ func TestCompleteReachesIntoEntries(t *testing.T) {
 // empty one that misses every required field, which a form would then save over it.
 func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
 	fs := scopedFS(t)
-	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte("package: [paylib\nauthorizer: /shop/tier-check\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte("description: d\nauthorizer: /shop/tier-check\npackage: [paylib\n"), 0o644))
 	s, err := schema.NewSession(fs, "/")
 	assert.NilError(t, err)
 	fn := []string{"function", "checkout"}
@@ -133,17 +138,20 @@ func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
 	var bad *yaseer.YAMLError
 	assert.Assert(t, errors.As(err, &bad), "%v", err)
 	assert.Equal(t, bad.FilePath, "/function/checkout.yaml")
+	assert.Equal(t, bad.Line, 3, "the line the broken value is on")
 
 	issues := s.ValidateResource(fn)
 	assert.Equal(t, len(issues), 1, "%v", issues)
 	assert.Equal(t, issues[0].File, "/function/checkout.yaml")
-	assert.Assert(t, issues[0].Line > 0)
+	assert.Equal(t, issues[0].Line, 3)
+	assert.Assert(t, issues[0].Field != nil && len(issues[0].Field) == 0, "the whole resource, not null")
 	assert.Assert(t, !strings.Contains(issues[0].Message, "required"), issues[0].Message)
 
 	_, err = s.Validate(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
 	var at *engine.LocatedError
 	assert.Assert(t, errors.As(err, &at), "%v", err)
 	assert.Equal(t, at.File, "/function/checkout.yaml")
+	assert.Equal(t, at.Line, 3)
 	assert.Assert(t, !strings.Contains(err.Error(), "required attribute"), err.Error())
 }
 
@@ -310,4 +318,114 @@ func TestJSONSchemaMarksIdentityAndKeyReferences(t *testing.T) {
 	entry := db["additionalProperties"].(map[string]any)["properties"].(map[string]any)
 	assert.DeepEqual(t, entry["name"].(map[string]any)["x-tau-ref"], map[string]any{"group": "database"})
 	assert.Equal(t, entry["name"].(map[string]any)["x-tau-identity"], nil, "an entry's name is no resource's")
+}
+
+// An issue says where its field is written, and a position in a resource's document
+// says which field is written there.
+func TestAnIssueIsPlacedAndAPositionNamesItsField(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+	s, err := schema.NewSession(fs, "/")
+	assert.NilError(t, err)
+	fn := []string{"function", "checkout"}
+	assert.NilError(t, s.Set(fn, []string{"execution", "timeout"}, "banana"))
+
+	issues := s.ValidateResource(fn)
+	assert.Equal(t, len(issues), 1, "%v", issues)
+	assert.DeepEqual(t, issues[0].Field, []string{"execution", "timeout"})
+	assert.Equal(t, issues[0].File, "/function/checkout.yaml")
+	assert.Equal(t, issues[0].Line, 6)
+	assert.Equal(t, issues[0].Column, 14)
+
+	at, err := s.FieldAt(fn, 6, 14)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, at, []string{"execution", "timeout"})
+	at, err = s.FieldAt(fn, 13, 15)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, at, []string{"cache", "sessions", "name"})
+	_, err = s.FieldAt([]string{"nope"}, 1, 1)
+	assert.Assert(t, err != nil)
+}
+
+// A document that writes its own name is given the new one by a move; one that writes
+// none is given none.
+func TestAMoveWritesTheNameADocumentCarries(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+	s, err := schema.NewSession(fs, "/")
+	assert.NilError(t, err)
+	assert.NilError(t, s.Move([]string{"namespace", "shop"}, []string{"namespace", "store"}))
+	got, err := s.Get([]string{"namespace", "store"}, []string{"name"})
+	assert.NilError(t, err)
+	assert.Equal(t, got, "store")
+
+	assert.NilError(t, s.Move([]string{"function", "checkout"}, []string{"function", "buy"}))
+	_, err = s.Get([]string{"function", "buy"}, []string{"name"})
+	assert.Assert(t, err != nil, "a document that wrote no name was given one")
+}
+
+// A move refuses a name the kind's name rule refuses, before it moves anything.
+func TestAMoveRefusesANameTheKindRefuses(t *testing.T) {
+	s := scoped(t)
+	checkout := []string{"function", "checkout"}
+	assert.Assert(t, s.ValidateField(checkout, []string{"name"}, "Bad Name!") != nil)
+	err := s.Move(checkout, []string{"function", "Bad Name!"})
+	assert.ErrorContains(t, err, "is not a name for it")
+	assert.Assert(t, s.Exists(checkout))
+	assert.NilError(t, s.Move(checkout, []string{"function", "buy"}))
+}
+
+// A fork takes text whole, comments and layout included, and replaces, rewrites or
+// deletes a document that does not parse without reading it; Merge carries each.
+func TestAForkWritesTextWholeAndMendsWhatDoesNotParse(t *testing.T) {
+	const broken = "description: d\npackage: [paylib\n"
+	open := func(t *testing.T) (*schema.Session, []byte) {
+		t.Helper()
+		fs := fsys.NewMem()
+		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+		good, err := fs.ReadFile("/function/checkout.yaml")
+		assert.NilError(t, err)
+		assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte(broken), 0o644))
+		s, err := schema.NewSession(fs, "/")
+		assert.NilError(t, err)
+		return s, good
+	}
+	fn := []string{"function", "checkout"}
+
+	t.Run("setText", func(t *testing.T) {
+		s, good := open(t)
+		fork, err := s.Fork()
+		assert.NilError(t, err)
+		typed := strings.Replace(string(good), "description:", "# typed by hand\ndescription:", 1)
+		assert.NilError(t, fork.SetResourceText(fn, []byte(typed)))
+		_, text, err := fork.Serialize(fn)
+		assert.NilError(t, err)
+		assert.Equal(t, string(text), typed)
+		assert.NilError(t, fork.Merge())
+		_, text, err = s.Serialize(fn)
+		assert.NilError(t, err)
+		assert.Equal(t, string(text), typed, "the session after Merge holds the text as typed")
+	})
+	t.Run("setDoc", func(t *testing.T) {
+		s, good := open(t)
+		var doc map[string]any
+		assert.NilError(t, yaml.Unmarshal(good, &doc))
+		fork, err := s.Fork()
+		assert.NilError(t, err)
+		assert.NilError(t, fork.SetResource(fn, doc))
+		assert.NilError(t, fork.Merge())
+		got, err := s.Get(fn, []string{"package"})
+		assert.NilError(t, err)
+		assert.Equal(t, got, "paylib")
+		assert.Equal(t, len(s.ValidateResource(fn)), 0)
+	})
+	t.Run("delete", func(t *testing.T) {
+		s, _ := open(t)
+		fork, err := s.Fork()
+		assert.NilError(t, err)
+		assert.NilError(t, fork.Delete(fn, nil))
+		assert.Assert(t, !fork.Exists(fn))
+		assert.NilError(t, fork.Merge())
+		assert.Assert(t, !s.Exists(fn))
+	})
 }

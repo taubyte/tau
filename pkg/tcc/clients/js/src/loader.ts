@@ -257,6 +257,7 @@ export interface TccGlobal {
   sessionExists(handle: number, resource: string[]): boolean | { error: string };
   sessionGenerate(handle: number, resource: string[], field: string[]): string | { error: string };
   sessionComplete(handle: number, resource: string[], field: string[], partial?: string): string[] | { error: string };
+  sessionFieldAt(handle: number, resource: string[], line: number, column: number): string[] | { error: string };
   sessionSave(handle: number, fs: SyncFs): null | { error: string };
   // field omitted -> delete the whole resource; field given -> unset that one field.
   sessionDelete(handle: number, resource: string[], field?: string[]): null | { error: string };
@@ -293,6 +294,7 @@ export interface SessionBinding {
   exists(handle: number, resource: string[]): Promise<boolean>;
   generate(handle: number, resource: string[], field: string[]): Promise<string>;
   complete(handle: number, resource: string[], field: string[], partial?: string): Promise<string[]>;
+  fieldAt(handle: number, resource: string[], line: number, column: number): Promise<string[]>;
   save(handle: number, fs: AsyncFs, dir: string): Promise<void>;
   fork(handle: number): Promise<number>;
   merge(handle: number): Promise<void>;
@@ -372,6 +374,9 @@ export function makeBinding(tcc: TccGlobal): SessionBinding {
     },
     async complete(handle, resource, field, partial) {
       return orThrow(tcc.sessionComplete(handle, resource, field, partial));
+    },
+    async fieldAt(handle, resource, line, column) {
+      return orThrow(tcc.sessionFieldAt(handle, resource, line, column));
     },
     async save(handle, fs, dir) {
       const sync = makeSyncFs();

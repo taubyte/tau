@@ -210,7 +210,7 @@ func TestSetResourceText(t *testing.T) {
 	assert.NilError(t, fork.Merge())
 	_, data, err = s.Serialize(res)
 	assert.NilError(t, err)
-	assert.Equal(t, string(data), "id: x\nmode: slow\n", "Merge carries the values as edits")
+	assert.Equal(t, string(data), "id: x # typed\nmode: slow\n", "Merge carries the text as typed")
 
 	fork, err = s.Fork()
 	assert.NilError(t, err)
@@ -218,7 +218,7 @@ func TestSetResourceText(t *testing.T) {
 	assert.NilError(t, fork.Merge())
 	_, data, err = s.Serialize(res)
 	assert.NilError(t, err)
-	assert.Equal(t, string(data), "{}\n", "an empty text empties the document")
+	assert.Equal(t, string(data), "", "an empty text empties the document")
 }
 
 func TestAnAddressHasNoEmptySegment(t *testing.T) {

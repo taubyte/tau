@@ -137,6 +137,7 @@ func TestASessionOverFromSchemaEditsTheVocabulary(t *testing.T) {
 	assert.DeepEqual(t, issues[0].Field, []string{"swing"})
 	assert.DeepEqual(t, s.ValidateResource([]string{"door", "back"}), []FieldIssue{{
 		Field: []string{"to"}, Message: "attribute to has an empty key: write one of to/room or to/hall",
+		File: "/door/back.yaml", Line: 2, Column: 5,
 	}})
 	assert.Equal(t, len(s.ValidateResource([]string{"door", "side"})), 0)
 

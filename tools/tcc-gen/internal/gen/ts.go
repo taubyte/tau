@@ -377,6 +377,12 @@ export class ResourceConfig {
   complete(field: string[], partial?: string): Promise<string[]> {
     return this.s.binding.complete(this.s.handle, this.res, field, partial);
   }
+  /** The field written at a line and column of this resource's document (both from
+   *  one): a key, its value, or a line indented under the key is that key's; a line
+   *  indented no deeper than a key is the mapping holding it, where a new key goes. */
+  fieldAt(line: number, column: number): Promise<string[]> {
+    return this.s.binding.fieldAt(this.s.handle, this.res, line, column);
+  }
 }
 
 `

@@ -535,6 +535,27 @@ func (b *bridge) sessionCompleteFn(_ js.Value, args []js.Value) any {
 	return toJS(strsToAny(names))
 }
 
+// sessionFieldAt(handle, resourcePath[], line, column) -> string[] : the field
+// written at a line and column of the resource's document.
+func (b *bridge) sessionFieldAtFn(_ js.Value, args []js.Value) any {
+	s, e := b.lookup(args)
+	if e != nil {
+		return e
+	}
+	if len(args) < 4 {
+		return errResult("fieldAt: expected (handle, resourcePath, line, column)")
+	}
+	res := jsToPath(args[1])
+	if len(res) == 0 {
+		return errResult("fieldAt: empty resource path")
+	}
+	field, err := s.FieldAt(res, args[2].Int(), args[3].Int())
+	if err != nil {
+		return errFrom(err)
+	}
+	return toJS(strsToAny(field))
+}
+
 // sessionSave(handle, fsPrimitives) : flush the session's YAML back out.
 func (b *bridge) sessionSaveFn(_ js.Value, args []js.Value) any {
 	s, e := b.lookup(args)

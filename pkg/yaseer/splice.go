@@ -227,6 +227,14 @@ func (s *splicer) sequence(now, was *yaml.Node, end int) error {
 			if j < len(was.Content) {
 				like = was.Content[j]
 			}
+			if like != nil && !used[j] && inPlace(item, like) {
+				used[j] = true
+				s.copy(from[j], s.pairStart(like.Content[0]))
+				if err := s.mapping(item, like, from[j+1]); err != nil {
+					return err
+				}
+				continue
+			}
 			seq := &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{s.shape(item, like)}}
 			if err := s.encode(seq, dash); err != nil {
 				return err
@@ -240,6 +248,17 @@ func (s *splicer) sequence(now, was *yaml.Node, end int) error {
 		s.copy(from[match], from[match+1])
 	}
 	return nil
+}
+
+// inPlace reports a list item changed where it stands, walked into rather than encoded:
+// a block mapping whose first pair, written on the dash's line, is unchanged, so that
+// line is copied as written.
+func inPlace(now, was *yaml.Node) bool {
+	if now.Kind != yaml.MappingNode || !isBlock(was, yaml.MappingNode) || len(now.Content) == 0 || len(was.Content) == 0 {
+		return false
+	}
+	v := valueOf(now, was.Content[0].Value)
+	return v != nil && sameValue(v, was.Content[1])
 }
 
 // shape is now as it is to be encoded: a list or mapping in the style was writes it in,

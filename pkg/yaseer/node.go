@@ -32,6 +32,19 @@ func (n *Query) Delete() *Query {
 	return n.child(op{kind: kindDelete})
 }
 
+// WriteDocument replaces the document name, in the folder the query reaches, with text
+// exactly as given. What the document held before is never read, so text mends one
+// that does not parse.
+func (n *Query) WriteDocument(name string, text []byte) *Query {
+	return n.child(op{kind: kindWriteDocument, name: name, value: string(text)})
+}
+
+// RemoveDocument removes the document name, in the folder the query reaches, and the
+// folder of its name it keeps beside it, without reading either.
+func (n *Query) RemoveDocument(name string) *Query {
+	return n.child(op{kind: kindWriteDocument, name: name})
+}
+
 // result keeps what this query's op resolved to, and is where it is read from.
 func (n *Query) result(v yamlNode) *yamlNode {
 	n.node = v
@@ -272,18 +285,7 @@ func (n *Query) Value(dst interface{}) error {
 				return fmt.Errorf("parsing folder `%s` failed with %w", path, err)
 			}
 
-			_dst := make([]string, 0)
-			for _, f := range dirFiles {
-				if f.IsDir() {
-					_dst = append(_dst, f.Name())
-				} else {
-					fname := f.Name()
-					item := strings.TrimSuffix(fname, ".yaml")
-					if item+".yaml" == fname {
-						_dst = append(_dst, item)
-					}
-				}
-			}
+			_dst := entries(dirFiles)
 
 			switch idst := dst.(type) {
 			case *interface{}:
@@ -332,15 +334,7 @@ func (n *Query) List() ([]string, error) {
 				return nil, fmt.Errorf("listing directory `%s` failed with %w", path, err)
 			}
 
-			out := make([]string, 0)
-			for _, f := range dirFiles {
-				if f.IsDir() {
-					out = append(out, f.Name())
-				} else if item, ok := strings.CutSuffix(f.Name(), ".yaml"); ok {
-					out = append(out, item)
-				}
-			}
-			return out, nil
+			return entries(dirFiles), nil
 		}
 		return nil, failed{"listing keys failed with ", err}
 	}

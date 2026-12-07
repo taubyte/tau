@@ -78,6 +78,7 @@ func main() {
 	api.Set("sessionExists", js.FuncOf(b.sessionExistsFn))
 	api.Set("sessionGenerate", js.FuncOf(b.sessionGenerateFn))
 	api.Set("sessionComplete", js.FuncOf(b.sessionCompleteFn))
+	api.Set("sessionFieldAt", js.FuncOf(b.sessionFieldAtFn))
 	api.Set("sessionSave", js.FuncOf(b.sessionSaveFn))
 	api.Set("sessionFork", js.FuncOf(b.sessionForkFn))
 	api.Set("sessionMerge", js.FuncOf(b.sessionMergeFn))

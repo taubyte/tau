@@ -316,11 +316,19 @@ func (s *Session) Delete(res, field []string) error {
 		}
 		return q.Delete().Commit()
 	}
-	if _, err := s.docPath(res); err != nil {
+	doc, err := s.docPath(res)
+	if err != nil {
 		return err
 	}
 	// Deletion addresses the resource ITSELF, not its document: a leaf resource
-	// is its file, a container instance is its whole directory.
+	// is its file, removed unread, and a container instance is its whole directory.
+	if len(doc) == len(res) {
+		folder, name, err := s.folderOf(res)
+		if err != nil {
+			return err
+		}
+		return folder.RemoveDocument(name).Commit()
+	}
 	q := s.seer.Get(res[0])
 	for _, seg := range res[1:] {
 		q = q.Get(seg)
@@ -414,6 +422,22 @@ func (s *Session) ValidateField(res, field []string, value any) error {
 	return nil
 }
 
+// validName refuses an address whose name the kind's name rule refuses.
+func (s *Session) validName(res []string) error {
+	_, field := s.identity()
+	if field == "" || s.bind.FieldValidator == nil {
+		return nil
+	}
+	group, name := s.resGroup(res), []string{field}
+	if !slices.ContainsFunc(s.bind.FieldValidator.Fields(group), func(f []string) bool { return slices.Equal(f, name) }) {
+		return nil
+	}
+	if err := s.bind.FieldValidator.ValidateField(group, name, res[len(res)-1]); err != nil {
+		return fmt.Errorf("session: %q is not a name for it: %w", res[len(res)-1], err)
+	}
+	return nil
+}
+
 // checkRef verifies that every path in value names a resource from res, in the one
 // scope the path says (engine.RefPath). A reference whose kind is not chosen yet, or
 // names no kind of this DSL, has nothing to be checked against.
@@ -459,7 +483,8 @@ func asStrings(v any) []string {
 type FieldIssue struct {
 	Field   []string `json:"field"`
 	Message string   `json:"message"`
-	// Where a document that does not parse breaks: no field can be read from it.
+	// Where the field is written, or, for one that is missing, the nearest value on its
+	// path the document holds; for a document that does not parse, where it breaks.
 	File   string `json:"file,omitempty"`
 	Line   int    `json:"line,omitempty"`
 	Column int    `json:"column,omitempty"`
@@ -472,10 +497,14 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 	if s.bind.FieldValidator == nil {
 		return nil
 	}
+	// Placed in the text as written, which an edit not yet written has no place in.
+	if err := s.seer.Sync(); err != nil {
+		return []FieldIssue{{Field: []string{}, Message: err.Error()}}
+	}
 	if q, err := s.query(res, nil); err == nil {
 		var bad *yaseer.YAMLError
 		if errors.As(q.Unreadable(), &bad) {
-			return []FieldIssue{{Message: bad.Err.Error(), File: bad.FilePath, Line: bad.Line, Column: bad.Column}}
+			return []FieldIssue{{Field: []string{}, Message: bad.Err.Error(), File: bad.FilePath, Line: bad.Line, Column: bad.Column}}
 		}
 	}
 	group := s.resGroup(res)
@@ -498,7 +527,7 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 			case len(rf.AnyOf) > 1 && !opened:
 				msg = "one of " + alternatives(rf.AnyOf) + " is required"
 			}
-			issues = append(issues, FieldIssue{Field: at, Message: msg})
+			issues = append(issues, s.placed(res, FieldIssue{Field: at, Message: msg}))
 		}
 	}
 	for _, f := range s.bind.FieldValidator.Fields(group) {
@@ -507,10 +536,44 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 			continue // absent -> already reported above if required
 		}
 		if e := s.ValidateField(res, f, v); e != nil {
-			issues = append(issues, FieldIssue{Field: f, Message: e.Error()})
+			issues = append(issues, s.placed(res, FieldIssue{Field: f, Message: e.Error()}))
 		}
 	}
 	return issues
+}
+
+// placed is issue at where its field is written, or, for a field that is missing, at
+// the nearest value on its path the document holds.
+func (s *Session) placed(res []string, issue FieldIssue) FieldIssue {
+	q, err := s.query(res, issue.Field)
+	if err != nil {
+		return issue
+	}
+	q.Resolves()
+	issue.File, issue.Line, issue.Column = q.Location()
+	return issue
+}
+
+// FieldAt is the field written at a line and column of a resource's document,
+// counting both from one: a key, its value or a line indented under the key is that
+// key's, and a line indented no deeper than a key is the mapping holding it, where a
+// new key would go. It is empty for the resource's own top level.
+func (s *Session) FieldAt(res []string, line, column int) ([]string, error) {
+	if err := s.seer.Sync(); err != nil {
+		return nil, err
+	}
+	q, err := s.query(res, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.Unreadable(); err != nil {
+		return nil, err
+	}
+	at := q.At(line, column)
+	if at == nil {
+		return nil, fmt.Errorf("%s has no document", strings.Join(res, "/"))
+	}
+	return at, nil
 }
 
 // atEachEntry is a required field once for the resource, or, for a field of a group's
@@ -737,38 +800,75 @@ func (s *Session) Serialize(res []string) (path string, data []byte, err error) 
 // deletes, so untouched YAML and comments survive; explicit nil writes a null,
 // absence deletes. Applied through a fork so a failure leaves nothing half
 // written.
+// A document that does not parse is replaced whole, its fields written as declared.
 func (s *Session) SetResource(res []string, doc map[string]any) error {
-	return s.setResource(res, doc, nil)
-}
-
-// setResource is SetResource with new keys landing in order first, then as declared.
-func (s *Session) setResource(res []string, doc map[string]any, order [][]string) error {
-	if _, err := s.docPath(res); err != nil {
-		return err
-	}
-	prev, _ := s.Get(res, nil) // absent resource -> no previous fields, all sets
-	prevDoc, _ := prev.(map[string]any)
-	declared := order
-	if s.bind.FieldValidator != nil {
-		declared = append(slices.Clone(order), s.bind.FieldValidator.Fields(s.resGroup(res))...)
-	}
-	ops := diffOps(prevDoc, doc, nil, declared)
-	if len(ops) == 0 {
-		return nil
-	}
-	// A fork is already where edits wait to be adopted, and its Merge carries them.
-	if s.parent != nil {
-		return s.apply(res, ops)
-	}
-	fork, err := s.Fork()
+	q, err := s.query(res, nil)
 	if err != nil {
 		return err
 	}
-	if err := fork.apply(res, ops); err != nil {
-		fork.Close()
+	unreadable := q.Unreadable() != nil
+	var prevDoc map[string]any
+	if !unreadable {
+		prev, _ := s.Get(res, nil) // absent resource -> no previous fields, all sets
+		prevDoc, _ = prev.(map[string]any)
+	}
+	var declared [][]string
+	if s.bind.FieldValidator != nil {
+		declared = s.bind.FieldValidator.Fields(s.resGroup(res))
+	}
+	ops := diffOps(prevDoc, doc, nil, declared)
+	if len(ops) == 0 && !unreadable {
+		return nil
+	}
+	// A fork is already where edits wait to be adopted, and its Merge carries them.
+	target := s
+	if s.parent == nil {
+		if target, err = s.Fork(); err != nil {
+			return err
+		}
+	}
+	err = target.replace(res, unreadable, ops)
+	if target == s {
 		return err
 	}
-	return fork.Merge()
+	if err != nil {
+		target.Close()
+		return err
+	}
+	return target.Merge()
+}
+
+// replace applies ops to res's document, emptied first when it does not parse.
+func (s *Session) replace(res []string, unreadable bool, ops []fieldOp) error {
+	if unreadable {
+		if err := s.writeDocument(res, nil); err != nil {
+			return err
+		}
+	}
+	return s.apply(res, ops)
+}
+
+// writeDocument replaces res's document with text exactly as given, never reading what
+// it held.
+func (s *Session) writeDocument(res []string, text []byte) error {
+	folder, name, err := s.folderOf(res)
+	if err != nil {
+		return err
+	}
+	return folder.WriteDocument(name, text).Commit()
+}
+
+// folderOf is the folder res's document sits in, and the document's name there.
+func (s *Session) folderOf(res []string) (*yaseer.Query, string, error) {
+	doc, err := s.docPath(res)
+	if err != nil {
+		return nil, "", err
+	}
+	q := s.seer.Query()
+	for _, seg := range doc[:len(doc)-1] {
+		q = q.Get(seg)
+	}
+	return q, doc[len(doc)-1], nil
 }
 
 func (s *Session) apply(res []string, ops []fieldOp) error {
@@ -883,12 +983,20 @@ func (s *Session) Move(from, to []string) error {
 	if scope := to[:len(to)-2]; len(scope) > 0 && !s.Exists(scope) {
 		return fmt.Errorf("session: no scope %q to move into", strings.Join(scope, "/"))
 	}
+	if err := s.validName(to); err != nil {
+		return err
+	}
 	if err := s.seer.Sync(); err != nil {
 		return err
 	}
 	edits, err := s.moveRewrites(from, to)
 	if err != nil {
 		return err
+	}
+	if _, field := s.identity(); field != "" {
+		if written, err := s.Get(from, []string{field}); err == nil && written == from[len(from)-1] {
+			edits = append(edits, edit{res: to, field: []string{field}, value: to[len(to)-1]})
+		}
 	}
 	// A resource is its document, a folder of the same name beside it (a website's
 	// assets), or a folder alone (a container): whichever are there move together.
@@ -962,11 +1070,7 @@ func (s *Session) SetResourceText(res []string, text []byte) error {
 		return errors.New("session: a resource's document is one YAML document")
 	}
 	if s.parent != nil {
-		values, _ := doc.(map[string]any)
-		if values == nil {
-			values = map[string]any{}
-		}
-		return s.setResource(res, values, keyPaths(&node, nil))
+		return s.writeDocument(res, text)
 	}
 	at, err := s.Location(res)
 	if err != nil {
@@ -983,23 +1087,6 @@ func (s *Session) SetResourceText(res []string, text []byte) error {
 		return err
 	}
 	return s.reopen()
-}
-
-// keyPaths is every key of a document's mappings, in the order the text writes them.
-func keyPaths(n *yaml.Node, base []string) [][]string {
-	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
-		n = n.Content[0]
-	}
-	if n.Kind != yaml.MappingNode {
-		return nil
-	}
-	var out [][]string
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		at := append(slices.Clone(base), n.Content[i].Value)
-		out = append(out, at)
-		out = append(out, keyPaths(n.Content[i+1], at)...)
-	}
-	return out
 }
 
 // raw refuses a fork: Move writes files rather than edits, and Merge carries only edits
@@ -1286,6 +1373,14 @@ func (s *Session) Complete(res, field []string, partial string) ([]string, error
 	}
 	group := s.resGroup(res)
 	fv, found := s.bind.Completer.Field(group, field)
+	// A field naming an entry of a keyed group is that entry's own key, which may stay
+	// what it is.
+	own := ""
+	if !found && len(field) > 0 {
+		if keyed, ok := s.bind.Completer.Field(group, field[:len(field)-1]); ok && keyed.Key {
+			fv, found, own, field = keyed, true, field[len(field)-1], field[:len(field)-1]
+		}
+	}
 	if !found {
 		return nil, fmt.Errorf("unknown field %q on %q", strings.Join(field, "/"), group)
 	}
@@ -1295,7 +1390,7 @@ func (s *Session) Complete(res, field []string, partial string) ([]string, error
 			held, _ := s.Get(res, field)
 			taken, _ := held.(map[string]any)
 			for _, name := range s.namesIn(s.ownScope(res), k.Group) {
-				if _, written := taken[name]; !written {
+				if _, written := taken[name]; !written || name == own {
 					cands = append(cands, name)
 				}
 			}

@@ -39,6 +39,11 @@ func (identifiedLayout) Identity() (string, string) { return "id", "name" }
 type fakeValidator struct{}
 
 func (fakeValidator) ValidateField(group string, field []string, value any) error {
+	if group == "pipeline" && strings.Join(field, "/") == "name" {
+		if s, _ := value.(string); s != strings.ToLower(s) || strings.Contains(s, " ") {
+			return fmt.Errorf("name %v is not lower case without spaces", value)
+		}
+	}
 	if group == "pipeline" && strings.Join(field, "/") == "mode" {
 		if s, _ := value.(string); s != "fast" && s != "slow" {
 			return fmt.Errorf("mode %v is not fast or slow", value)
@@ -49,7 +54,7 @@ func (fakeValidator) ValidateField(group string, field []string, value any) erro
 
 func (fakeValidator) Fields(group string) [][]string {
 	if group == "pipeline" {
-		return [][]string{{"mode"}, {"job"}, {"absent"}}
+		return [][]string{{"mode"}, {"job"}, {"absent"}, {"name"}}
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package seer
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/taubyte/tau/pkg/fsys"
@@ -106,7 +107,7 @@ build:
         - name: build
           image: taubyte/go-wasi:v3
           commands:
-            - go build -o api.wasm .
+              - go build -o api.wasm .
 
         - name: test
           image: "taubyte/go-wasi:v2"
@@ -248,4 +249,167 @@ func TestAQuerySaysItsPathInsideItsDocument(t *testing.T) {
 	assert.Assert(t, s.Get("function").Get("f").Keys() == nil, "the document itself is at no key")
 	assert.Assert(t, s.Get("function").Keys() == nil, "a folder is in no document")
 	assert.Assert(t, s.Get("function").Get("f").Get("nope").Keys() == nil, "what does not resolve has no path")
+}
+
+// A document and a folder of one name are one entry, the document: the folder is what
+// it keeps beside it. Reads and writes reach the document, and the folder stays.
+func TestADocumentWinsOverAFolderOfItsName(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.MkdirAll("/website/site/assets", 0o755))
+	assert.NilError(t, fs.WriteFile("/website/site.yaml", []byte("id: x\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/website/site/index.html", []byte("<h1>hi</h1>"), 0o644))
+	assert.NilError(t, fs.WriteFile("/website/site/assets/app.yaml", []byte("a: b\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/website/other.yaml", []byte("id: y\n"), 0o644))
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+
+	names, err := s.Get("website").List()
+	assert.NilError(t, err)
+	assert.DeepEqual(t, names, []string{"other", "site"})
+	root, err := s.List()
+	assert.NilError(t, err)
+	assert.DeepEqual(t, root, []string{"website"})
+
+	var id string
+	assert.NilError(t, s.Get("website").Get("site").Get("id").Value(&id))
+	assert.Equal(t, id, "x")
+
+	assert.NilError(t, s.Get("website").Get("site").Get("id").Set("z").Commit())
+	assert.NilError(t, s.Sync())
+	raw, err := fs.ReadFile("/website/site.yaml")
+	assert.NilError(t, err)
+	assert.Equal(t, string(raw), "id: z\n")
+	raw, err = fs.ReadFile("/website/site/index.html")
+	assert.NilError(t, err)
+	assert.Equal(t, string(raw), "<h1>hi</h1>")
+}
+
+// A document that does not parse is placed on the line that breaks, whichever of yaml's
+// parser and scanner refused it.
+func TestAParseErrorNamesTheLineThatBreaks(t *testing.T) {
+	type parseCase struct {
+		text string
+		line int
+	}
+	for _, c := range []parseCase{
+		{"id: x\ndescription: d\npackage: [api-code\n", 3},
+		{"id: x\nmap: {a: b\nnext: c\n", 2},
+		{"id: x\nkey: a: b\n", 2},
+		{"id: x\n\tbad: tab\n", 2},
+	} {
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/bad.yaml", []byte(c.text), 0o644))
+		s, err := New(VirtualFS(fs, "/"))
+		assert.NilError(t, err)
+		var parse *YAMLError
+		assert.Assert(t, errors.As(s.Get("bad").Document().Get("id").Unreadable(), &parse), c.text)
+		assert.Equal(t, parse.Line, c.line, "%q: %v", c.text, parse.Err)
+	}
+}
+
+// At answers the value written at a position: a key, its value or a line under it is
+// the key's, and a line no deeper than a key is the mapping holding it.
+func TestAPositionIsTheValueWrittenThere(t *testing.T) {
+	type atCase struct {
+		line, column int
+		want         []string
+	}
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/f.yaml", []byte(
+		"id: x\n"+ // 1
+			"execution:\n"+ // 2
+			"    timeout: 5s\n"+ // 3
+			"\n"+ // 4
+			"steps:\n"+ // 5
+			"  - name: a\n"+ // 6
+			"    image: b\n"+ // 7
+			"\n"+ // 8
+			"ops: [get, put]\n"+ // 9
+			"note: |\n"+ // 10
+			"    one\n"+ // 11
+			"    two\n"), 0o644)) // 12
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	doc := s.Get("f").Document()
+	for _, c := range []atCase{
+		{1, 1, []string{"id"}},
+		{1, 5, []string{"id"}},
+		{2, 3, []string{"execution"}},
+		{3, 5, []string{"execution", "timeout"}},
+		{3, 14, []string{"execution", "timeout"}},
+		{4, 5, []string{"execution"}},
+		{4, 1, []string{}},
+		{6, 7, []string{"steps", "0", "name"}},
+		{7, 5, []string{"steps", "0", "image"}},
+		{8, 3, []string{"steps"}},
+		{9, 7, []string{"ops", "0"}},
+		{9, 12, []string{"ops", "1"}},
+		{11, 5, []string{"note"}},
+		{13, 1, []string{}},
+	} {
+		assert.DeepEqual(t, doc.At(c.line, c.column), c.want)
+	}
+	assert.Assert(t, s.Get("nothing").Document().At(1, 1) == nil)
+}
+
+// A value changed deep inside a list item rewrites that value alone: the item keeps its
+// dash, its other keys and every indentation as written.
+func TestAValueChangedInsideAListItemKeepsItsIndentation(t *testing.T) {
+	const routes = `routes:
+    - path: /
+      match: prefix
+      handler:
+          function:
+              name: checkout
+    # the second
+    - path: /b
+      handler:
+          function:
+              name: other
+`
+	got := edited(t, routes, func(doc *Query) {
+		assert.NilError(t, doc.Get("routes").Get("0").Get("handler").Get("function").Get("name").Set("buy").Commit())
+	})
+	assert.Equal(t, got, strings.Replace(routes, "name: checkout", "name: buy", 1))
+
+	got = edited(t, routes, func(doc *Query) {
+		assert.NilError(t, doc.Get("routes").Get("1").Get("handler").Get("function").Get("name").Set("else").Commit())
+	})
+	assert.Equal(t, got, strings.Replace(routes, "name: other", "name: else", 1))
+}
+
+// A document written whole lands as given, mends one that does not parse, and is
+// carried by the WAL; one removed takes the folder it keeps beside it.
+func TestADocumentIsWrittenWholeAndRemovedUnread(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.MkdirAll("/function/f/assets", 0o755))
+	assert.NilError(t, fs.WriteFile("/function/f.yaml", []byte("id: x\npackage: [p\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/function/f/assets/a.txt", []byte("a"), 0o644))
+	s, err := New(VirtualFS(fs, "/"), WithWAL(".wal"))
+	assert.NilError(t, err)
+
+	const text = "# kept\nid: x\npackage: p   # as typed\n"
+	assert.NilError(t, s.Get("function").WriteDocument("f", []byte(text)).Commit())
+	var pkg string
+	assert.NilError(t, s.Get("function").Get("f").Get("package").Value(&pkg))
+	assert.Equal(t, pkg, "p")
+
+	// A fresh seer replays the frame, which writes the same text again.
+	assert.NilError(t, fs.WriteFile("/function/f.yaml", []byte("id: x\npackage: [p\n"), 0o644))
+	_, err = New(VirtualFS(fs, "/"), WithWAL(".wal"))
+	assert.NilError(t, err)
+	raw, err := fs.ReadFile("/function/f.yaml")
+	assert.NilError(t, err)
+	assert.Equal(t, string(raw), text)
+
+	s, err = New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	assert.NilError(t, fs.WriteFile("/function/f.yaml", []byte("id: x\npackage: [p\n"), 0o644))
+	assert.NilError(t, s.Get("function").RemoveDocument("f").Commit())
+	for _, gone := range []string{"/function/f.yaml", "/function/f"} {
+		_, err := fs.Stat(gone)
+		assert.Assert(t, err != nil, "%s outlived its removal", gone)
+	}
+	assert.NilError(t, s.Get("function").RemoveDocument("never").Commit(), "removing what is not there is no error")
+	assert.ErrorContains(t, s.Get("function").WriteDocument("f", nil).Value(new(any)), "read")
 }

@@ -69,6 +69,8 @@ func wireToOp(w byte, name string, value any) (op, error) {
 		return op{kind: k, value: value}, nil
 	case kindDelete:
 		return op{kind: k}, nil
+	case kindWriteDocument:
+		return op{kind: k, name: name, value: value}, nil
 	}
 	return op{}, fmt.Errorf("unknown op wire code %d", w)
 }

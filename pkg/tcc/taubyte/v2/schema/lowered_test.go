@@ -475,8 +475,8 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "namespace/checkout is written here AND is the scope workflow/checkout becomes")
 
-	// Writing into the compiler's space needs no rule: a directory where a flat
-	// workflow document belongs does not load.
+	// Writing into the compiler's space needs no rule: the folder beside a workflow's
+	// document is the workflow's content, so a queue written there does not load.
 	written := fsys.NewMem()
 	assert.NilError(t, copyTree(written, "../fixtures/basic", "/"))
 	assert.NilError(t, written.WriteFile("/workflow/checkout/queue/mine.yaml", []byte(
@@ -485,8 +485,11 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 
 	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(written, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
-	_, _, err = c.Compile(context.Background())
-	assert.ErrorContains(t, err, "required attribute 'id'")
+	obj, _, err = c.Compile(context.Background())
+	assert.NilError(t, err)
+	for _, r := range schema.Resources(rootOf(obj.Flat())) {
+		assert.Assert(t, r.Name != "mine", "a queue in a workflow's content folder loaded: %v", r)
+	}
 }
 
 func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {

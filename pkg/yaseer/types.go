@@ -56,6 +56,7 @@ const (
 	kindCreateDocument opKind = 2
 	kindSet            opKind = 3
 	kindDelete         opKind = 4
+	kindWriteDocument  opKind = 5
 )
 
 type op struct {
@@ -84,6 +85,8 @@ func (o op) apply(q *Query, write bool, path string, value *yamlNode) (string, *
 		return opSetInYaml(o, q, write, path, value)
 	case kindDelete:
 		return opDelete(o, q, write, path, value)
+	case kindWriteDocument:
+		return opWriteDocument(o, q, write, path, value)
 	}
 	return "", nil, fmt.Errorf("unknown op kind %d", o.kind)
 }
