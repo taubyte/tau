@@ -119,6 +119,10 @@ type schemaDef struct {
 	walked      sync.Once
 	variesErr   error
 	variesByTwo []*Attribute
+
+	// claims is what each node's documents may hold, built once per set of variables
+	// for every engine over this definition.
+	claims claimSets
 }
 
 type Schema interface {

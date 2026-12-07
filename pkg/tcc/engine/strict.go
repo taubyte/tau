@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -141,18 +142,57 @@ type nodeClaims struct {
 	outer, inner *claim
 }
 
-// claimed is the claims of every node a read has checked a document against. They are
-// the schema's and the variables', so every document of one kind shares its node's.
-type claimed map[*Node]nodeClaims
+// claimSet is the claims of every node a read has checked a document against. They
+// are the schema's and the variables', so every document of one kind shares its
+// node's, and so does every engine over one schema with the same variables. A claim
+// is never changed once built.
+type claimSet struct {
+	mu    sync.Mutex
+	vars  Vars
+	nodes map[*Node]nodeClaims
+}
 
-func (c claimed) of(n *Node, vars Vars) nodeClaims {
-	if got, ok := c[n]; ok {
+// of is n's claims. A walk with no set, as an internal test builds one, keeps nothing.
+func (c *claimSet) of(n *Node) nodeClaims {
+	if c == nil {
+		return claimsOf(n, nil)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if got, ok := c.nodes[n]; ok {
 		return got
 	}
-	got := claimsOf(n, vars)
-	if c != nil {
-		c[n] = got
+	got := claimsOf(n, c.vars)
+	c.nodes[n] = got
+	return got
+}
+
+// claimSets is a schema's claims, one set per distinct set of variables.
+type claimSets struct {
+	mu     sync.Mutex
+	byVars map[string]*claimSet
+}
+
+func (c *claimSets) of(vars Vars) *claimSet {
+	var key strings.Builder
+	for _, v := range vars {
+		key.WriteString(v.Name)
+		for _, value := range v.Values {
+			key.WriteByte(0)
+			key.WriteString(value)
+		}
+		key.WriteByte(1)
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if got, ok := c.byVars[key.String()]; ok {
+		return got
+	}
+	if c.byVars == nil {
+		c.byVars = map[string]*claimSet{}
+	}
+	got := &claimSet{vars: vars, nodes: map[*Node]nodeClaims{}}
+	c.byVars[key.String()] = got
 	return got
 }
 
@@ -192,7 +232,7 @@ func checkKeys(n *Node, query *yaseer.Query, w walk) error {
 		return nil
 	}
 
-	c := w.claims.of(n, w.vars)
+	c := w.claims.of(n)
 	if err := c.outer.walk(query); !n.Group || err != nil {
 		return err
 	}

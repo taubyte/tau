@@ -197,7 +197,7 @@ func sortedBound(b Bound) []string {
 }
 
 func (s *instance) walk(b Bound) walk {
-	w := walk{bound: b, vars: s.vars, claims: claimed{}, loads: s.loads}
+	w := walk{bound: b, vars: s.vars, claims: s.schema.claims.of(s.vars), loads: s.loads}
 	if s.loads != nil {
 		w.read = spellReading(b, s.vars)
 	}

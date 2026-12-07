@@ -81,8 +81,9 @@ type walk struct {
 	// carries every value's spelling, so strict must know the whole set or one read
 	// rejects another's line; `<key>_typo` is still a typo.
 	vars Vars
-	// claims is what each node's documents may hold, built once for the read.
-	claims claimed
+	// claims is what each node's documents may hold, shared by every read under the
+	// same variables.
+	claims *claimSet
 	// loads is what this engine shares with others reading the same project, nil when
 	// it shares nothing, and read is this reading spelled for it. See Loads.
 	loads *Loads

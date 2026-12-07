@@ -55,7 +55,7 @@ func Compile(fs fsys.FS, branch, project string, cut Cut) (map[string]any, error
 	}
 	// The audit runs here, not in the page, so its reasoning is not duplicated in
 	// TypeScript. The stub resolver: what tcc cannot see, a browser cannot either.
-	flatObj := obj.Flat()
+	flatObj := flat
 	// Over what runs: a broken lowering is undeployable config.
 	findings := schema.Audit(lowered, schema.StubResolver())
 	found := make([]map[string]any, 0, len(findings))

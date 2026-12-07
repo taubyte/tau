@@ -43,7 +43,8 @@ func (c *Compiler) lowerFor(ctx context.Context, b engine.Bound, authored Object
 		return nil, nil, errors.New("interp: this schema declares lowerings but no layout, so nothing can be lowered — see WithLayout")
 	}
 
-	docs, adds, scopeKinds, moves := placements(c.compileRoot, authored.Flat(), c.layout)
+	flat := authored.Flat()
+	docs, adds, scopeKinds, moves := placements(c.compileRoot, flat, c.layout)
 	if len(docs) == 0 && len(moves) == 0 {
 		return authored, validations, nil
 	}
@@ -59,11 +60,11 @@ func (c *Compiler) lowerFor(ctx context.Context, b engine.Bound, authored Object
 
 	// An entry never invents the resource it lands on; the audit reports the bad
 	// name.
-	adds = onlyOnWhatExists(c.compileRoot, c.layout, authored.Flat(), docs, adds, scopeKinds)
+	adds = onlyOnWhatExists(c.compileRoot, c.layout, flat, docs, adds, scopeKinds)
 
 	// A name a lowering takes must be free: writing over an authored resource would
 	// replace somebody's config.
-	if err := free(c.compileRoot, authored.Flat(), docs, scopeKinds); err != nil {
+	if err := free(c.compileRoot, flat, docs, scopeKinds); err != nil {
 		return nil, nil, err
 	}
 
