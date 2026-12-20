@@ -28,6 +28,11 @@ func restrict(root *engine.Node, flat map[string]any, keep func(id string) bool)
 	r := newRestriction(root)
 	r.keep = keep
 
+	// A bare tree, from a schema that neither indexes nor lowers, is the object itself.
+	if !enveloped(flat) {
+		out, _ := r.scope(flat)
+		return out
+	}
 	out := make(map[string]any, len(flat))
 	for key, val := range flat {
 		out[key] = val
@@ -54,6 +59,16 @@ func restrict(root *engine.Node, flat map[string]any, keep func(id string) bool)
 		out[MountedKey] = kept
 	}
 	return out
+}
+
+// enveloped is whether flat is the object under ObjectKey with its records beside it.
+func enveloped(flat map[string]any) bool {
+	for _, key := range []string{ObjectKey, IndexesKey, LoweredKey, ResolvedKey, MountedKey} {
+		if _, ok := flat[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // newRestriction reads which groups hold resources and which are scopes. A group

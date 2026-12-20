@@ -87,6 +87,14 @@ func instanceIDs(root *engine.Node, flat map[string]any) []string {
 	return out
 }
 
+func TestARestrictionOfABareTreeRestrictsIt(t *testing.T) {
+	root := restrictionRoot()
+	bare := restrictionObject()[ObjectKey].(map[string]any)
+	got := restricted(t, root, bare, func(id string) bool { return id == "QmD1" })
+	require.Equal(t, []string{"QmD1"}, instanceIDs(root, got))
+	require.Equal(t, "QmP", got["id"])
+}
+
 func TestARestrictionKeepsWhatItKeepsAndTheScopesItSitsIn(t *testing.T) {
 	root, flat := restrictionRoot(), restrictionObject()
 	keep := map[string]bool{"QmF1": true, "QmD1": true, "QmF3": true}
