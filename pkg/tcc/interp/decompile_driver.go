@@ -316,7 +316,9 @@ func invertRefAttr(sel object.Selector[object.Refrence], ra refAttr, getMap func
 	if err != nil {
 		return nil
 	}
-	m := getMap(ra.spec.Group)
+	o, _ := sel.Object()
+	kind := ra.kind(objectValues{o})
+	m := getMap(kind)
 
 	if ra.list {
 		if val == nil {
@@ -330,7 +332,7 @@ func invertRefAttr(sel object.Selector[object.Refrence], ra refAttr, getMap func
 		for _, id := range ids {
 			name, ok := m[id]
 			if !ok {
-				return fmt.Errorf("%s ID %s not found", ra.spec.Group, id)
+				return fmt.Errorf("%s ID %s not found", kind, id)
 			}
 			names = append(names, name)
 		}
@@ -346,7 +348,7 @@ func invertRefAttr(sel object.Selector[object.Refrence], ra refAttr, getMap func
 	}
 	name, ok := m[id]
 	if !ok {
-		return fmt.Errorf("%s ID %s not found", ra.spec.Group, id)
+		return fmt.Errorf("%s ID %s not found", kind, id)
 	}
 	holder.Set(key, object.Refrence(name))
 	return nil

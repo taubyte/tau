@@ -446,10 +446,11 @@ func (r *resolveRefs) resolveRefAttr(ct transform.Context[object.Refrence], sel 
 		return nil
 	}
 	names, err := ra.names(val)
+	o, _ := sel.Object()
+	kind := ra.kind(objectValues{o})
 	if ra.spec.ByName {
 		if err == nil {
-			o, _ := sel.Object()
-			r.follow(ct, names, ra.kind(objectValues{o}), h, h.field(ra.segments), ra.spec)
+			r.follow(ct, names, kind, h, h.field(ra.segments), ra.spec)
 		}
 		return nil
 	}
@@ -464,14 +465,14 @@ func (r *resolveRefs) resolveRefAttr(ct transform.Context[object.Refrence], sel 
 	ids := make([]string, 0, len(names))
 	for _, written := range names {
 		scope, name := engine.RefPath(own, written)
-		id, err := utils.ResolveName(ct.Store(), scope, ra.spec.Group, name)
+		id, err := utils.ResolveName(ct.Store(), scope, kind, name)
 		if err != nil {
 			return &ReferenceError{Kind: h.kind, Scope: own, Name: r.nameOf(h.res), Field: h.authored(ra.authored),
 				Err: fmt.Errorf("resolving %s: %w", ra.name(), err)}
 		}
 		ids = append(ids, id)
 		if h.from != "" {
-			r.log.add(h.edge(id, ra.spec.Group, h.field(ra.segments), ra.spec))
+			r.log.add(h.edge(id, kind, h.field(ra.segments), ra.spec))
 		}
 	}
 
