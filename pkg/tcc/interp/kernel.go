@@ -76,6 +76,7 @@ func recheck(root *engine.Node, flat map[string]any) *kernel {
 	w := newInstanceWalk(root).recording()
 	tree := treeOf(flat)
 	w.walk(tree, "", "", nil)
+	w.heldTwice()
 	k := &kernel{root: root, idField: w.idField, containers: w.containers, kindOf: kindsOf(w.out), out: w.skipped}
 	k.references(tree, "")
 	return k

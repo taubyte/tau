@@ -64,6 +64,21 @@ type instanceWalk struct {
 	// RuleIdentity. Instances records nothing, so pays for none of it.
 	seen    map[string]string
 	skipped []Violation
+	// twice is where each identity met more than once was met after the first, made
+	// only when one is.
+	twice map[string][]string
+}
+
+// heldTwice records each identity met more than once at every place after the first
+// in path order, so the report is the same whichever the walk met first.
+func (w *instanceWalk) heldTwice() {
+	for id, more := range w.twice {
+		all := append(more, w.seen[id])
+		slices.Sort(all)
+		for _, at := range all[1:] {
+			w.skip(at, "%s is also %s", id, all[0])
+		}
+	}
 }
 
 // recording is a walk for the kernel.
@@ -108,8 +123,11 @@ func (w *instanceWalk) walk(scope map[string]any, at, where string, holder *engi
 				continue
 			}
 			if recording {
-				if first, twice := w.seen[id]; twice {
-					w.skip(here, "%s is also %s", id, first)
+				if _, twice := w.seen[id]; twice {
+					if w.twice == nil {
+						w.twice = map[string][]string{}
+					}
+					w.twice[id] = append(w.twice[id], here)
 				} else {
 					w.seen[id] = here
 				}
