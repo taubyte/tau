@@ -28,6 +28,8 @@ func doorsRoot() *engine.Node {
 			engine.String("to-name", engine.Path("to", engine.Either("room", "hall"), "name"),
 				engine.Ref("", engine.KindFrom("to"))),
 			engine.String("frame", engine.Path("frame", "wood")),
+			engine.String("leaf", engine.Path(engine.Either("single", "double")), engine.Captures()),
+			engine.String("hinges", engine.RequiredWhen("leaf")),
 		}, engine.Resource("door", "Door", "Door", "door"))),
 		engine.DefineGroup("wing", engine.DefineIterGroup([]*engine.Attribute{engine.String("key")}).
 			With(engine.Leaf("plan"), engine.Singular("Wing"))),
@@ -54,7 +56,7 @@ func TestFromSchemaChecksFieldsWithNoCompile(t *testing.T) {
 		"a group's field is not the root document's")
 
 	required := v.RequiredFields("door")
-	assert.Equal(t, len(required), 3, "%v", required)
+	assert.Equal(t, len(required), 4, "%v", required)
 	assert.DeepEqual(t, required[0].Path, []string{"key"})
 	assert.Assert(t, required[0].When == nil)
 	assert.DeepEqual(t, required[1].Path, []string{"code"})
@@ -62,6 +64,8 @@ func TestFromSchemaChecksFieldsWithNoCompile(t *testing.T) {
 	assert.DeepEqual(t, required[1].WhenIn, []string{"keypad"})
 	assert.DeepEqual(t, required[2].Opened, []string{"to"})
 	assert.Equal(t, required[2].Switch, "to")
+	assert.Assert(t, required[3].WhenBranch)
+	assert.DeepEqual(t, required[3].WhenIn, []string{"single", "double"})
 	assert.Equal(t, len(v.RequiredFields("")), 0)
 }
 
@@ -126,6 +130,7 @@ func TestASessionOverFromSchemaEditsTheVocabulary(t *testing.T) {
 		"/door/front.yaml":     "key: d1\nswing: sideways\n",
 		"/door/back.yaml":      "key: d2\nto: {}\n",
 		"/door/side.yaml":      "key: d3\nto:\n    hall: {}\n",
+		"/door/garden.yaml":    "key: d4\ndouble: {}\n",
 		"/room/hall.yaml":      "key: r1\ntitle: hall\n",
 		"/wing/east/plan.yaml": "key: w1\n",
 	})
@@ -139,7 +144,11 @@ func TestASessionOverFromSchemaEditsTheVocabulary(t *testing.T) {
 		Field: []string{"to"}, Message: "attribute to has an empty key: write one of to/room or to/hall",
 		File: "/door/back.yaml", Line: 2, Column: 5,
 	}})
+	// a door with no leaf written has chosen none, so needs no hinges
 	assert.Equal(t, len(s.ValidateResource([]string{"door", "side"})), 0)
+	garden := s.ValidateResource([]string{"door", "garden"})
+	assert.Equal(t, len(garden), 1, "%v", garden)
+	assert.DeepEqual(t, garden[0].Field, []string{"hinges"})
 
 	id, err := s.Generate([]string{"room", "hall"}, []string{"key"})
 	assert.NilError(t, err)

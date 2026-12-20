@@ -15,6 +15,7 @@ func introspectRoot() []*Node {
 			String("name", Required()),
 			String("kind", Path("engine", Either("local", "remote")), Captures()),
 			String("host", Path("engine", "remote", "host"), RequiredWhen("kind", "remote")),
+			String("owner", Path("owner"), RequiredWhen("kind")),
 			String("mode", Path("spec", "mode"), InSet("a", "b")),
 			String("port", Path("spec", "port"), RequiredWhen("mode", "b")),
 			String("either", Path(Either("x", "y"), "v"), Required()),
@@ -47,6 +48,8 @@ func TestRequiredFieldsCarryTheirCondition(t *testing.T) {
 	assert.DeepEqual(t, host.WhenBranchAt, []string{"engine"})
 	assert.DeepEqual(t, host.WhenIn, []string{"remote"})
 	assert.Assert(t, host.When == nil)
+	// set at all is one of the branches written, not any key under the prefix
+	assert.DeepEqual(t, got["owner"].WhenIn, []string{"local", "remote"})
 
 	kind := got["engine/local"]
 	assert.DeepEqual(t, kind.Opened, []string{"engine"})
@@ -87,7 +90,7 @@ func TestCheckFieldsListsEveryPlainPath(t *testing.T) {
 	for _, p := range CheckFields(introspectRoot(), "things") {
 		got = append(got, joinPath(p))
 	}
-	assert.DeepEqual(t, got, []string{"id", "label", "name", "engine/remote/host", "spec/mode", "spec/port", "ghostly", "needsDynamic", "tags"})
+	assert.DeepEqual(t, got, []string{"id", "label", "name", "engine/remote/host", "owner", "spec/mode", "spec/port", "ghostly", "needsDynamic", "tags"})
 	assert.Assert(t, CheckFields(introspectRoot(), "empty") == nil)
 }
 
@@ -105,10 +108,11 @@ func TestBranchPrefixNeedsACapturedFiniteTail(t *testing.T) {
 		{String("k", Path("a", All()), Captures()), false, nil},
 		{String("k", Path(Either("x"), "a", Either("y")), Captures()), false, nil},
 	} {
-		at, ok := branchPrefix(tc.attr)
+		at, branches, ok := branchPrefix(tc.attr)
 		assert.Equal(t, ok, tc.ok, "%v", tc.attr.Path)
 		if ok {
 			assert.DeepEqual(t, at, tc.at)
+			assert.DeepEqual(t, branches, []string{"x"})
 		}
 	}
 }

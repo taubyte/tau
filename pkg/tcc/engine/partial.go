@@ -175,7 +175,7 @@ func claimedAt(holder []*Attribute, key string) []string {
 func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list bool) (RequiredField, bool) {
 	under := func(p []string) []string { return append(append([]string{}, prefix...), p...) }
 	cond, conditional := a.Meta["requiredWhen"].(ConditionSpec)
-	block, opens := branchPrefix(a)
+	block, _, opens := branchPrefix(a)
 	opens = opens && len(block) > 0 && !a.Required && !conditional
 	if !a.Required && !conditional && !opens {
 		return RequiredField{}, false
@@ -207,10 +207,14 @@ func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list b
 	rf.WhenIn = cond.In
 	if sp := fieldPath(sib); sp != nil {
 		rf.When = &FieldRef{Path: under(sp)}
-	} else if at, ok := branchPrefix(sib); ok {
+	} else if at, branches, ok := branchPrefix(sib); ok {
 		// A CAPTURED BRANCH: the discriminator has no value of its own, its value
-		// is the key under this prefix.
+		// is the key under this prefix. Set at all is one of its branches written,
+		// not any key at all.
 		rf.WhenBranch, rf.WhenBranchAt = true, under(at)
+		if len(rf.WhenIn) == 0 {
+			rf.WhenIn = branches
+		}
 	} else {
 		return RequiredField{}, false
 	}
@@ -218,28 +222,29 @@ func requiredOf(a *Attribute, siblings []*Attribute, prefix, in []string, list b
 }
 
 // branchPrefix is the path under which a captured discriminator's value is the
-// key: plain segments, then one finite matcher, then nothing, as in
-// `String(Key("build","kind"), Path("build", Either(ways...)), Captures())`.
-func branchPrefix(a *Attribute) ([]string, bool) {
+// key, and the keys it may be: plain segments, then one finite matcher, then
+// nothing, as in `String(Key("build","kind"), Path("build", Either(ways...)), Captures())`.
+func branchPrefix(a *Attribute) ([]string, []string, bool) {
 	if !a.Captures || len(a.Path) == 0 {
-		return nil, false
+		return nil, nil, false
 	}
 
 	prefix := make([]string, 0, len(a.Path)-1)
 	for i, seg := range a.Path {
 		if i == len(a.Path)-1 {
-			if _, ok := seg.(FiniteMatcher); !ok {
-				return nil, false
+			m, ok := seg.(FiniteMatcher)
+			if !ok {
+				return nil, nil, false
 			}
-			return prefix, true
+			return prefix, m.Values(), true
 		}
 		plain, ok := seg.(string)
 		if !ok {
-			return nil, false
+			return nil, nil, false
 		}
 		prefix = append(prefix, plain)
 	}
-	return nil, false
+	return nil, nil, false
 }
 
 func attrByName(attrs []*Attribute, name string) *Attribute {

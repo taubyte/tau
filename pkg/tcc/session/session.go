@@ -770,9 +770,6 @@ func (s *Session) branchIn(res []string, at, in []string) bool {
 		return false
 	}
 
-	if len(in) == 0 {
-		return len(block) > 0
-	}
 	for _, want := range in {
 		if _, written := block[want]; written {
 			return true
