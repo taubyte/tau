@@ -49,6 +49,16 @@ func TestTheKernelRefusesAReferenceIntoTheWrongKind(t *testing.T) {
 	assert.Assert(t, strings.Contains(got[0].Detail, "is a fn, not a db"), got[0].Detail)
 }
 
+func TestTheKernelRefusesAReferenceThatIsNotAnID(t *testing.T) {
+	root, flat := compiledEdges(t)
+	f1 := covFn(t, flat, "fn", "f1")
+	f1["store"] = 42
+	f1["reads"] = []any{"d1", 42}
+	got := Recheck(root, flat)
+	assert.DeepEqual(t, violated(got), []string{"reference fn/f1/reads", "reference fn/f1/store"})
+	assert.Assert(t, strings.Contains(got[1].Detail, "holds 42, which is not an id"), got[1].Detail)
+}
+
 func TestTheKernelChecksAReferenceInAGroupInsideABlock(t *testing.T) {
 	root, flat := compiledEdges(t)
 	covFn(t, flat, "fn", "f1", "build", "inputs", "lib")["name"] = "ghost"

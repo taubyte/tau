@@ -175,7 +175,11 @@ func (k *kernel) referencesIn(fields map[string]any, n *engine.Node, at string) 
 	v := mapValues(fields)
 	for _, ra := range collectRefAttrs(n.Attributes) {
 		kind := ra.kind(v)
-		for _, id := range stringsOf(v.at(ra.segments)) {
+		ids, wellFormed := stringsOf(v.at(ra.segments))
+		if !wellFormed {
+			k.report(RuleReference, at+"/"+ra.name(), "holds %v, which is not an id", v.at(ra.segments))
+		}
+		for _, id := range ids {
 			got, ok := k.kindOf[id]
 			switch {
 			case !ok:
@@ -226,30 +230,38 @@ func (k *kernel) index(indexes map[string]any, before map[string]string) {
 	}
 	for key, val := range indexes {
 		check(key, key)
-		for _, p := range stringsOf(val) {
+		paths, _ := stringsOf(val)
+		for _, p := range paths {
 			check(key, p)
 		}
 	}
 }
 
-// stringsOf is a value the compile writes ids into, as the ids: one, or a list.
-func stringsOf(v any) []string {
+// stringsOf is a value the compile writes ids into, as the ids: one, or a list. It is
+// not well formed when it, or an element of it, is anything but a string.
+func stringsOf(v any) (ids []string, wellFormed bool) {
 	switch v := v.(type) {
+	case nil:
+		return nil, true
 	case string:
 		if v == "" {
-			return nil
+			return nil, true
 		}
-		return []string{v}
+		return []string{v}, true
 	case []string:
-		return v
+		return v, true
 	case []any:
 		out := make([]string, 0, len(v))
+		wellFormed = true
 		for _, e := range v {
-			if s, ok := e.(string); ok && s != "" {
+			s, ok := e.(string)
+			if !ok {
+				wellFormed = false
+			} else if s != "" {
 				out = append(out, s)
 			}
 		}
-		return out
+		return out, wellFormed
 	}
-	return nil
+	return nil, false
 }
