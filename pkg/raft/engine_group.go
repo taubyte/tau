@@ -79,12 +79,13 @@ type group struct {
 
 	// stale is a leader this member does not listen to for the rest of its term.
 	stale staleLeader
-	// unheard is how many ticks a follower has taken since it last heard its leader.
-	unheard int
 
-	mu           sync.Mutex
-	state        State
-	lead         uint64
+	mu    sync.Mutex
+	state State
+	lead  uint64
+	// unheard is how many ticks a follower has taken since it last heard its leader,
+	// and silent whether that has passed two election timeouts.
+	unheard      int
 	silent       bool
 	term         uint64
 	commit       uint64
@@ -254,25 +255,25 @@ func (g *group) tick(now time.Time) {
 // that may campaign has by then. Silence is counted in ticks taken, so a stalled
 // loop is not mistaken for a silent leader.
 func (g *group) listen() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.state == Leader || g.lead == 0 {
 		g.unheard = 0
 		return
 	}
 	g.unheard++
 	if g.unheard == 2*electionTicks {
-		g.mu.Lock()
 		g.silent = true
-		g.mu.Unlock()
 	}
 }
 
-// heardLeader is word from the leader this member follows.
-func (g *group) heardLeader() {
-	g.unheard = 0
-	if g.silent {
-		g.mu.Lock()
-		g.silent = false
-		g.mu.Unlock()
+// heardFrom is a message from from: word from the leader this member follows when it
+// is that leader.
+func (g *group) heardFrom(from uint64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if from == g.lead {
+		g.unheard, g.silent = 0, false
 	}
 }
 
