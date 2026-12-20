@@ -14,8 +14,17 @@ import (
 
 // Restrict returns flat holding exactly the resources `keep` answers true for, plus the
 // scopes they sit in. root is the shape the object was compiled to — the lowered one,
-// for a vocabulary that lowers.
-func Restrict(root *engine.Node, flat map[string]any, keep func(id string) bool) map[string]any {
+// for a vocabulary that lowers. A restriction must be closed under references: one
+// that keeps a resource and drops what it references is refused, ErrIncoherent.
+func Restrict(root *engine.Node, flat map[string]any, keep func(id string) bool) (map[string]any, error) {
+	out := restrict(root, flat, keep)
+	if err := incoherentRestriction(root, flat, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func restrict(root *engine.Node, flat map[string]any, keep func(id string) bool) map[string]any {
 	r := newRestriction(root)
 	r.keep = keep
 

@@ -82,13 +82,17 @@ func TestARestrictionKeepsTheEdgesBothEndsOfWhichItKeeps(t *testing.T) {
 	flat, _, err := covCompile(t, v, edgeProject)
 	assert.NilError(t, err)
 
-	cut := Restrict(v.root(), flat, func(id string) bool { return id != "d2" })
+	// d2 and everything referencing it by id go together, or the cut is not closed
+	referencing := map[string]bool{"d2": true, "f2": true, "f3": true}
+	cut, err := Restrict(v.root(), flat, func(id string) bool { return !referencing[id] })
+	assert.NilError(t, err)
 	for _, e := range ResolvedOf(cut).Edges {
 		assert.Assert(t, e.To != "d2", "%+v", e)
 	}
 	assert.Equal(t, len(ResolvedOf(cut).Edges), 8, "the five edges to d2 are gone")
 
-	empty := Restrict(v.root(), map[string]any{ResolvedKey: map[string]any{}}, func(string) bool { return true })
+	empty, err := Restrict(v.root(), map[string]any{ResolvedKey: map[string]any{}}, func(string) bool { return true })
+	assert.NilError(t, err)
 	assert.DeepEqual(t, empty[ResolvedKey], map[string]any{})
 }
 

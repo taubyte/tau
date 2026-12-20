@@ -200,7 +200,23 @@ func (c *Compiler) finish(obj Object, validations []NextValidation) (Object, []N
 	if err := c.recordMounts(obj); err != nil {
 		return nil, nil, err
 	}
+
+	// What the mechanisms produced, rechecked from the declarations alone.
+	if err := incoherent(c.shape(), obj.Flat()); err != nil {
+		return nil, nil, err
+	}
 	return obj, validations, nil
+}
+
+// shape is the root a compiled object has: the lowered one, for a schema that lowers.
+func (c *Compiler) shape() *engine.Node {
+	switch {
+	case c.loweredRoot != nil:
+		return c.loweredRoot
+	case UsesLowering(c.compileRoot):
+		return LoweredRoot(c.compileRoot)
+	}
+	return c.compileRoot
 }
 
 // bound is the compile variables' values: the compile environment narrowed to

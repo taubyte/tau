@@ -69,6 +69,14 @@ func restrictionObject() map[string]any {
 	}
 }
 
+// restricted is a restriction the kernel accepts.
+func restricted(t *testing.T, root *engine.Node, flat map[string]any, keep func(string) bool) map[string]any {
+	t.Helper()
+	got, err := Restrict(root, flat, keep)
+	require.NoError(t, err)
+	return got
+}
+
 // instanceIDs is every resource and scope id a compiled object holds, sorted.
 func instanceIDs(root *engine.Node, flat map[string]any) []string {
 	var out []string
@@ -82,7 +90,7 @@ func instanceIDs(root *engine.Node, flat map[string]any) []string {
 func TestARestrictionKeepsWhatItKeepsAndTheScopesItSitsIn(t *testing.T) {
 	root, flat := restrictionRoot(), restrictionObject()
 	keep := map[string]bool{"QmF1": true, "QmD1": true, "QmF3": true}
-	got := Restrict(root, flat, func(id string) bool { return keep[id] })
+	got := restricted(t, root, flat, func(id string) bool { return keep[id] })
 
 	object := got[ObjectKey].(map[string]any)
 	require.Equal(t, []string{"QmF1"}, keys(object["fn"]))
@@ -116,14 +124,14 @@ func TestARestrictionKeepsWhatItKeepsAndTheScopesItSitsIn(t *testing.T) {
 
 func TestARestrictionToEverythingIsTheObject(t *testing.T) {
 	root, flat := restrictionRoot(), restrictionObject()
-	got := Restrict(root, flat, func(string) bool { return true })
+	got := restricted(t, root, flat, func(string) bool { return true })
 	require.Equal(t, flat, got)
 	require.Equal(t, []string{"QmD1", "QmD2", "QmF1", "QmF2", "QmF3", "QmS1", "QmS2"}, instanceIDs(root, got))
 }
 
 func TestARestrictionToNothingKeepsOnlyTheRoot(t *testing.T) {
 	root, flat := restrictionRoot(), restrictionObject()
-	got := Restrict(root, flat, func(string) bool { return false })
+	got := restricted(t, root, flat, func(string) bool { return false })
 	object := got[ObjectKey].(map[string]any)
 	require.Equal(t, []string{"id", "name", "settings"}, keys(object), "a group that declares no resource is configuration")
 	require.Empty(t, instanceIDs(root, got))
@@ -131,17 +139,17 @@ func TestARestrictionToNothingKeepsOnlyTheRoot(t *testing.T) {
 
 	// a typed record, as it is fresh from a compile
 	flat[LoweredKey] = map[string]any{"entries": []map[string]any{{"on": "QmF1"}, {"on": "QmZ"}}}
-	got = Restrict(root, flat, func(string) bool { return false })
+	got = restricted(t, root, flat, func(string) bool { return false })
 	require.Len(t, got[LoweredKey].(map[string]any)["entries"], 1)
 }
 
 func TestAKeptScopeStaysEvenWhenEmpty(t *testing.T) {
 	root, flat := restrictionRoot(), restrictionObject()
-	got := Restrict(root, flat, func(id string) bool { return id == "QmS2" })
+	got := restricted(t, root, flat, func(id string) bool { return id == "QmS2" })
 	space := got[ObjectKey].(map[string]any)["space"].(map[string]any)
 	require.Equal(t, []string{"QmS2"}, keys(space))
 	require.NotContains(t, space["QmS2"], "db")
-	require.Empty(t, Restrict(root, map[string]any{}, func(string) bool { return true }))
+	require.Empty(t, restricted(t, root, map[string]any{}, func(string) bool { return true }))
 }
 
 func keys(v any) []string {
