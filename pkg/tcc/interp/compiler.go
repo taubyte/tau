@@ -1,6 +1,6 @@
 // Package interp is the generic tcc interpreter: compile and decompile, and the
-// schema-driven transform drivers, parameterized by an injected schema root and
-// project. It does not import the schema package, which imports this one, so
+// schema-driven transform drivers, parameterized by an injected schema and its
+// root. It does not import the schema package, which imports this one, so
 // the dependency is one-way; pkg/tcc/taubyte/v2/schema re-exposes the API.
 package interp
 
@@ -24,7 +24,7 @@ type NextValidation = engine.NextValidation
 type Compiler struct {
 	seerOptions []yaseer.Option
 	env         Env
-	// varValues is, per variable, the closed set of values this project's documents may
+	// varValues is, per variable, the closed set of values the source's documents may
 	// suffix a key with — which is not the same question as what the variables ARE for
 	// the compile being run. See WithVariable.
 	varValues   map[string][]string
@@ -32,21 +32,21 @@ type Compiler struct {
 	engine      engine.Engine
 
 	// Where the config is READ from, kept so a lowered view can be layered over it
-	// without the caller having to say twice where the project is. See view.go.
-	project  engine.Schema
+	// without the caller having to say twice where the source is. See view.go.
+	schema   engine.Schema
 	baseFs   fsys.FS
 	basePath string
 	layout   Layout
 
 	// loweredView is the in-memory filesystem the last Compile lowered over — nil until
-	// lower() runs, and nil again for a project that declares no lowering. It is the
+	// lower() runs, and nil again for a source that declares no lowering. It is the
 	// compile's own working copy, kept rather than rebuilt, so a caller asking "what did
 	// this actually write" sees the same documents the compile read back, not a second
 	// guess at them. See LoweredFS.
 	loweredView fsys.FS
 
 	// mounted is every answered Mount, keyed by the mount point tcc asked for. Empty
-	// on a project that delegates nothing, which is every project until one says
+	// on a source that delegates nothing, which is every source until one says
 	// `source.config` — see mount.go.
 	mounted map[string]filled
 
@@ -67,21 +67,21 @@ type Compiler struct {
 	parsed *yaseer.Parsed
 	loads  *engine.Loads
 
-	// loweredProject and loweredRoot are what the second pass reads, when the caller
+	// loweredSchema and loweredRoot are what the second pass reads, when the caller
 	// holds them already. See WithLowered.
-	loweredProject engine.Schema
-	loweredRoot    *engine.Node
+	loweredSchema engine.Schema
+	loweredRoot   *engine.Node
 }
 
 const DefaultBranch = "main"
 
-// New builds a Compiler bound to a schema project and its CompileRoot node,
-// supplied by the caller so this package never imports schema.
-func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (c *Compiler, err error) {
+// New builds a Compiler bound to a schema and its CompileRoot node, supplied by the
+// caller so this package never imports a vocabulary.
+func New(schema engine.Schema, compileRoot *engine.Node, options ...Option) (c *Compiler, err error) {
 	c = &Compiler{
 		env:         Env{"branch": DefaultBranch},
 		compileRoot: compileRoot,
-		project:     project,
+		schema:      schema,
 		parsed:      yaseer.NewParsed(),
 		loads:       engine.NewLoads(),
 	}
@@ -127,7 +127,7 @@ func (c *Compiler) newEngine() (engine.Engine, error) {
 	if c.parsed != nil {
 		options = append(options, yaseer.ReadOnly(c.parsed))
 	}
-	return engine.NewSharing(c.project, c.varValues, c.loads, options...)
+	return engine.NewSharing(c.schema, c.varValues, c.loads, options...)
 }
 
 // Compile is the configuration as it runs: some kinds are rewritten at compile
@@ -154,7 +154,7 @@ func (c *Compiler) CompileFor(ctx context.Context, b engine.Bound) (Object, []Ne
 
 // AuthoredAndCompiled is Authored and Compile from one read of the documents: what runs
 // is lowered from what was written, so a caller that shows one and audits the other
-// need not read the project twice. The validations are the authored ones.
+// need not read the source twice. The validations are the authored ones.
 func (c *Compiler) AuthoredAndCompiled(ctx context.Context) (authored, compiled Object, validations []NextValidation, err error) {
 	if err := c.mountAll(ctx); err != nil {
 		return nil, nil, nil, err
@@ -227,7 +227,7 @@ func (c *Compiler) bound() engine.Bound {
 
 // LoweredFS is the in-memory filesystem the last Compile lowered over — every document a
 // lowering relocated or produced, exactly as the second pass read it back. nil before a
-// Compile runs, and nil after one for a project that declares no lowering: there is
+// Compile runs, and nil after one for a source that declares no lowering: there is
 // nothing here Authored did not already show.
 func (c *Compiler) LoweredFS() fsys.FS {
 	return c.loweredView
@@ -305,7 +305,7 @@ func compilePipe(root *engine.Node, env Env) []transform.Transformer[object.Refr
 		pipe = append(pipe, resolveRefsInto(root, log))
 	}
 
-	// The chroot wraps the project under `object` so a sibling (the index subtree,
+	// The chroot wraps the compiled tree under ObjectKey so a sibling (the index subtree,
 	// the lowering record) does not read as a resource group.
 	enveloped := UsesIndexing(root) || UsesLowering(root)
 	if enveloped {
@@ -314,7 +314,7 @@ func compilePipe(root *engine.Node, env Env) []transform.Transformer[object.Refr
 	if UsesIndexing(root) {
 		pipe = append(pipe, NewIndexDriver(root, env["branch"]))
 	}
-	// What the references resolved to sits beside the project, so it needs the envelope.
+	// What the references resolved to sits beside the compiled tree, so it needs the envelope.
 	if refs && enveloped {
 		pipe = append(pipe, &recordResolved{log: log})
 	}

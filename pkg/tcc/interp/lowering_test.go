@@ -426,7 +426,7 @@ func TestLowerableProducesAScope(t *testing.T) {
 	// handed over, and the produced job is in it
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
-	flat, _ := obj.Flat()[interp.ProjectKey].(map[string]any)
+	flat, _ := obj.Flat()[interp.ObjectKey].(map[string]any)
 	scopes, _ := flat["pipeline"].(map[string]any)
 	assert.Equal(t, len(scopes), 1, "the produced scope is not in the object: %v", flat)
 	for id, v := range scopes {

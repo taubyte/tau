@@ -109,7 +109,7 @@ func auditOptions(opts []AuditOption) auditOf {
 
 // projectOf is the project inside a compiled object, or the object when it is one.
 func projectOf(obj map[string]any) map[string]any {
-	if inner, ok := obj[interp.ProjectKey].(map[string]any); ok {
+	if inner, ok := obj[interp.ObjectKey].(map[string]any); ok {
 		return inner
 	}
 	return obj

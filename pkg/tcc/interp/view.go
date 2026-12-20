@@ -13,7 +13,7 @@ import (
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
 
-// The lowered view: the project after lowering, in memory. What runs is the
+// The lowered view: the source after lowering, in memory. What runs is the
 // primitives, so what a lowered kind becomes must be in the compiled object.
 // Nothing is written to disk: produced trees go to yaseer over an in-memory
 // layer dropped when the compile ends, and the compiler over that layer treats
@@ -29,7 +29,7 @@ type Layout struct {
 	Scope string
 }
 
-// lower compiles the project again over the lowered view, and records beside the result
+// lower compiles the source again over the lowered view, and records beside the result
 // what was lowered — so the object says which of its resources nobody wrote, and
 // decompile can stop at what somebody did.
 func (c *Compiler) lower(ctx context.Context, authored Object, validations []NextValidation) (Object, []NextValidation, error) {
@@ -74,12 +74,12 @@ func (c *Compiler) lowerFor(ctx context.Context, b engine.Bound, authored Object
 	}
 	c.loweredView = view
 	// Only this second pass selects Lowerable's container shape.
-	loweredProject, loweredRoot := c.loweredProject, c.loweredRoot
+	loweredSchema, loweredRoot := c.loweredSchema, c.loweredRoot
 	if loweredRoot == nil {
 		loweredRoot = LoweredRoot(c.compileRoot)
-		loweredProject = engine.SchemaDefinition(loweredRoot)
+		loweredSchema = engine.SchemaDefinition(loweredRoot)
 	}
-	lowered, err := New(loweredProject, loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"), sharedWith(c))...)
+	lowered, err := New(loweredSchema, loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"), sharedWith(c))...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -157,7 +157,7 @@ func free(root *engine.Node, flat map[string]any, docs []placement, kinds map[st
 			}
 		}
 	}
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
+	if inner, ok := flat[ObjectKey].(map[string]any); ok {
 		flat = inner
 	}
 	walk(flat, "")
@@ -171,7 +171,7 @@ func sourceLabel(p placement) string {
 	return p.src
 }
 
-// view is the project with everything a lowering produces in it, in memory; the
+// view is the source with everything a lowering produces in it, in memory; the
 // files on disk are never opened for writing.
 func (c *Compiler) view(moves []relocation, docs []placement, adds []granted) (fsys.FS, []granted, error) {
 	base := c.baseFs
@@ -268,7 +268,7 @@ func sharedWith(first *Compiler) Option {
 	}
 }
 
-// overlay is a private in-memory copy of the project: lowering turns a flat
+// overlay is a private in-memory copy of the source: lowering turns a flat
 // document into a directory, which a copy-on-write layer cannot express with no
 // whiteout.
 func overlay(base fsys.FS) (fsys.FS, error) {

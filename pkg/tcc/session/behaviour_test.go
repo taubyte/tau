@@ -546,12 +546,12 @@ func TestCompileAuthoredValidate(t *testing.T) {
 
 	obj, _, err := s.Compile(ctx, CompileOptions{})
 	assert.NilError(t, err)
-	jobs := obj.Flat()[interp.ProjectKey].(map[string]any)["job"].(map[string]any)
+	jobs := obj.Flat()[interp.ObjectKey].(map[string]any)["job"].(map[string]any)
 	assert.Equal(t, len(jobs), 1, "compile lowers the pipeline into its job")
 
 	authored, _, err := s.Authored(ctx, CompileOptions{})
 	assert.NilError(t, err)
-	_, hasJobs := authored.Flat()[interp.ProjectKey].(map[string]any)["job"]
+	_, hasJobs := authored.Flat()[interp.ObjectKey].(map[string]any)["job"]
 	assert.Assert(t, !hasJobs, "authored is what was written")
 
 	_, err = s.Validate(ctx, CompileOptions{})
@@ -579,7 +579,7 @@ func TestBecame(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(made), 1)
 	assert.Equal(t, len(added), 0)
-	jobs := obj.Flat()[interp.ProjectKey].(map[string]any)["job"].(map[string]any)
+	jobs := obj.Flat()[interp.ObjectKey].(map[string]any)["job"].(map[string]any)
 	_, there := jobs[made[0]]
 	assert.Assert(t, there)
 

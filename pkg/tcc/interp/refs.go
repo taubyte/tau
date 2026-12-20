@@ -17,8 +17,8 @@ import (
 // logs every reference it follows as an edge: the ones it resolves, and the ones
 // that keep what was written — a ByName reference, an entry keyed by its target —
 // which it only looks up. One of those naming nothing is no edge, and no error: it
-// was never the compile's to refuse. Wrapped in utils.Global, so it walks the project
-// root then each scope.
+// was never the compile's to refuse. Wrapped in utils.Global, so it walks the root
+// then each scope.
 func resolveRefsInto(root *engine.Node, log *edgeLog) transform.Transformer[object.Refrence] {
 	idField, nameField := engine.IdentityOf(root)
 	return utils.Global(ContainerKeys(root), &resolveRefs{groups: root.Children, idField: idField, nameField: nameField, log: log})

@@ -241,7 +241,7 @@ func checkKeys(n *Node, query *yaseer.Query, w walk) error {
 
 // walk checks the keys of the mapping query reaches, a level at a time, reading keys
 // and never the values under them. Strict inside a document, permissive on the
-// filesystem: a project root holds `.git`, `docs/` and a README the schema never
+// filesystem: a source root holds `.git`, `docs/` and a README the schema never
 // names. A mistyped directory name is still silent; that belongs to the publish-time
 // pass.
 func (c *claim) walk(query *yaseer.Query) error {

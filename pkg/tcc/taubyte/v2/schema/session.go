@@ -80,8 +80,8 @@ func v2CompilerFor(fs fsys.FS, o session.CompileOptions) (*interp.Compiler, erro
 	if o.Branch != "" {
 		opts = append(opts, WithBranch(o.Branch))
 	}
-	if o.Project != "" {
-		opts = append(opts, WithProject(o.Project))
+	if o.RootID != "" {
+		opts = append(opts, WithProject(o.RootID))
 	}
 	// THE WHOLE TABLE IS DECLARED, the way deploy compiles: one document carries every
 	// deployment's spelling, so a suffix is a field and not a typo, bound or not.

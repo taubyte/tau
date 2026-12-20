@@ -69,7 +69,7 @@ func flowCompiler(t *testing.T, files map[string]string, opts ...Option) *Compil
 func jobsByName(t *testing.T, obj Object) map[string]map[string]any {
 	t.Helper()
 	out := map[string]map[string]any{}
-	jobs, _ := obj.Flat()[ProjectKey].(map[string]any)["job"].(map[string]any)
+	jobs, _ := obj.Flat()[ObjectKey].(map[string]any)["job"].(map[string]any)
 	for _, v := range jobs {
 		j := v.(map[string]any)
 		out[j["name"].(string)] = j
@@ -289,7 +289,7 @@ func TestALoweredScopeHoldsWhatItProduces(t *testing.T) {
 		"/space/shop/job/inside.yaml": "id: QmInside\n",
 	})
 	assert.NilError(t, err)
-	pipelines := obj.Flat()[ProjectKey].(map[string]any)["pipeline"].(map[string]any)
+	pipelines := obj.Flat()[ObjectKey].(map[string]any)["pipeline"].(map[string]any)
 	assert.Equal(t, len(pipelines), 1)
 	for _, p := range pipelines {
 		var names []string
@@ -364,7 +364,7 @@ func TestADeepAcyclicChainLowersAllTheWay(t *testing.T) {
 	name := "p"
 	for _, k := range kinds[1:] {
 		name += "-" + k
-		group, _ := obj.Flat()[ProjectKey].(map[string]any)[k].(map[string]any)
+		group, _ := obj.Flat()[ObjectKey].(map[string]any)[k].(map[string]any)
 		assert.Assert(t, group != nil, "%s missing from %v", k, obj)
 		found := false
 		for _, r := range group {

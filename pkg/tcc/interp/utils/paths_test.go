@@ -77,7 +77,7 @@ func TestResolveNameLooksInOneScopeOnly(t *testing.T) {
 	_, err = ResolveName(store, "shop", "db", "orders")
 	assert.ErrorContains(t, err, `no db named "orders" in /shop`)
 	_, err = ResolveName(store, "", "db", "local")
-	assert.ErrorContains(t, err, `no db named "local" in the project root`)
+	assert.ErrorContains(t, err, `no db named "local" in the root`)
 }
 
 func TestIndexById_EmptyContextPath(t *testing.T) {

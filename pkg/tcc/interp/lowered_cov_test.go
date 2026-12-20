@@ -31,7 +31,7 @@ func TestACompileRecordsWhatItLowered(t *testing.T) {
 		p := l.Resources[id]
 		assert.Equal(t, p.From, "one")
 		kinds[p.Kind] = p.Name
-		inner := flat[ProjectKey].(map[string]any)
+		inner := flat[ObjectKey].(map[string]any)
 		_, there := inner[p.Kind].(map[string]any)[id]
 		assert.Assert(t, there, "%s/%s is in the compiled object under its id", p.Kind, id)
 	}
@@ -102,7 +102,7 @@ func TestRecordOfFindsEntriesByScopeAndName(t *testing.T) {
 	root := engine.Root([]*engine.Attribute{engine.String("id")}, jobs,
 		engine.DefineGroup("space", engine.DefineIterGroup([]*engine.Attribute{engine.String("id"), engine.String("name")}, jobs).With(engine.Leaf("meta"))),
 	).With(engine.Leaf("project"), engine.Identity("id", "name"))
-	obj := covObj(t, map[string]any{ProjectKey: map[string]any{
+	obj := covObj(t, map[string]any{ObjectKey: map[string]any{
 		"id": "root",
 		"job": map[string]any{
 			"j1":      map[string]any{"name": "run"},

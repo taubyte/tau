@@ -16,7 +16,7 @@ import (
 // works out each resource's identity, hands it to the vocabulary and writes what
 // comes back.
 
-// ScopeLevel is one scope between the project root and a resource: the KIND of container
+// ScopeLevel is one scope between the root and a resource: the KIND of container
 // it was found in, and its own id.
 //
 // The kind is here because a vocabulary may declare more than one kind of scope — one an
@@ -28,7 +28,7 @@ type ScopeLevel struct {
 	ID   string `json:"id"`
 }
 
-// ScopeChain is where a resource lives: the scopes from the project root down to
+// ScopeChain is where a resource lives: the scopes from the root down to
 // it, outermost first, empty at the root. A vocabulary with one kind of scope
 // reads IDs().
 type ScopeChain []ScopeLevel
@@ -45,9 +45,12 @@ func (s ScopeChain) IDs() string {
 // IndexCtx is what the driver knows about one resource when it asks what to index. No
 // tau types: a path is the vocabulary's to compute, from these.
 type IndexCtx struct {
-	// Branch is the compile branch, Project the project's id.
-	Branch, Project string
-	// Scope is where this resource lives: the scopes between the project root and it,
+	// Branch is the compile branch.
+	Branch string
+	// RootID is the root instance's own identity: the value of the identity field the
+	// schema names, on the root.
+	RootID string
+	// Scope is where this resource lives: the scopes between the root and it,
 	// outermost first, and empty at the root. A vocabulary whose scopes cannot hold
 	// scopes reads one level.
 	Scope ScopeChain
@@ -55,10 +58,10 @@ type IndexCtx struct {
 	Kind, ID, Name string
 	// Obj is the compiled instance: wire keys, references already resolved.
 	Obj object.Object[object.Refrence]
-	// Root is the whole compiled project, for an index that is a property of
+	// Root is the whole compiled tree, for an index that is a property of
 	// several resources at once rather than of this one.
 	Root object.Object[object.Refrence]
-	// Locate is where a resource of the project lives, by (group, id), in any scope.
+	// Locate is where a resource of the compiled tree lives, by (group, id), in any scope.
 	Locate func(group, id string) (ScopeChain, bool)
 }
 
@@ -174,7 +177,7 @@ func (d *IndexDriver) Process(ct transform.Context[object.Refrence], o object.Ob
 	}
 
 	// Each group is Sub("object")+Global, so the context path and the
-	// project-then-scopes accumulation order are fixed.
+	// root-then-scopes accumulation order are fixed.
 	containers := ContainerKeys(d.root)
 	groups := indexedGroups(d.root)
 	pipe := make([]transform.Transformer[object.Refrence], 0, len(groups))
@@ -188,7 +191,7 @@ func (d *IndexDriver) Process(ct transform.Context[object.Refrence], o object.Ob
 			groupKey: key, iter: g.Children[0], index: footprintOf(d.root, g), branch: d.branch, containers: containers,
 			idField: idField, nameField: nameField,
 		}
-		pipe = append(pipe, utils.Sub(utils.Global(containers, gi), ProjectKey))
+		pipe = append(pipe, utils.Sub(utils.Global(containers, gi), ObjectKey))
 	}
 
 	return transform.Pipe(ct, o, pipe...)
@@ -245,9 +248,9 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		return nil, fmt.Errorf("fetching %s config failed with %w", gi.groupKey, err)
 	}
 
-	projectId, err := configRoot.GetString(gi.idField)
+	rootID, err := configRoot.GetString(gi.idField)
 	if err != nil {
-		return nil, fmt.Errorf("project id is not a string: %w", err)
+		return nil, fmt.Errorf("the root's %s is not a string: %w", gi.idField, err)
 	}
 
 	index, err := root.CreatePath(IndexesKey)
@@ -268,7 +271,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		name, _ := instObj.GetString(gi.nameField)
 
 		entries, err := gi.index.Index(IndexCtx{
-			Branch: gi.branch, Project: projectId, Scope: scope,
+			Branch: gi.branch, RootID: rootID, Scope: scope,
 			Kind: gi.groupKey, ID: id, Name: name,
 			Obj: instObj, Root: configRoot, Locate: locate,
 		})
@@ -284,7 +287,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 			}
 		}
 
-		if err := emitAttrValidations(ct, instObj, gi.iter.Attributes, gi.idField, projectId, scope); err != nil {
+		if err := emitAttrValidations(ct, instObj, gi.iter.Attributes, gi.idField, rootID, scope); err != nil {
 			return nil, err
 		}
 	}
@@ -305,7 +308,7 @@ func appendLink(index object.Object[object.Refrence], key, val string) {
 	index.Set(key, links)
 }
 
-// scopeOf is the chain from the project root down to a scope, each level with
+// scopeOf is the chain from the root down to a scope, each level with
 // its container kind and id. It walks down, searching every container at every
 // level, since scopes nest and of either kind.
 func scopeOf(from, target object.Object[object.Refrence], containers []string) ScopeChain {
@@ -394,21 +397,21 @@ func attrValues(instObj object.Object[object.Refrence], a *engine.Attribute) []s
 }
 
 // ValidationScope is the context key a deferred validation carries its resource's scope
-// chain under; the project's own identity is under the identity field the schema names.
+// chain under; the root's own identity is under the identity field the schema names.
 const ValidationScope = "scope"
 
 // emitAttrValidations fires the deferred (index-time) validations declared on an
-// iterator's attributes, each carrying where its resource lives: the project's identity
+// iterator's attributes, each carrying where its resource lives: the root's identity
 // and, below the root, the scope chain. Distinct from the CompileDriver's root
 // EmitValidation, which uses an empty context.
-func emitAttrValidations(ct transform.Context[object.Refrence], instObj object.Object[object.Refrence], attrs []*engine.Attribute, idField, projectId string, scope ScopeChain) error {
+func emitAttrValidations(ct transform.Context[object.Refrence], instObj object.Object[object.Refrence], attrs []*engine.Attribute, idField, rootID string, scope ScopeChain) error {
 	for _, a := range attrs {
 		ve, ok := a.Meta["emitValidation"].(engine.ValidationEmit)
 		if !ok {
 			continue
 		}
 		for _, val := range attrValues(instObj, a) {
-			context := map[string]any{idField: projectId}
+			context := map[string]any{idField: rootID}
 			if len(scope) > 0 {
 				context[ValidationScope] = scope
 			}

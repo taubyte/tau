@@ -9,13 +9,13 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/transform"
 )
 
-// chrootUnwrap is the inverse of the compile-side chroot: it unwraps the project
+// chrootUnwrap is the inverse of the compile-side chroot: it unwraps the ObjectKey
 // envelope. Roots without the wrapper (no forward chroot) pass through unchanged.
 type chrootUnwrap struct{}
 
 func (a *chrootUnwrap) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
-	if o.Child(interp.ProjectKey).Exists() {
-		obj, err := o.At(interp.ProjectKey)
+	if o.Child(interp.ObjectKey).Exists() {
+		obj, err := o.At(interp.ObjectKey)
 		if err != nil {
 			return nil, fmt.Errorf("unwrapping object failed with %w", err)
 		}

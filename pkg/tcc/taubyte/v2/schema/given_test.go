@@ -42,5 +42,5 @@ func TestTheProjectsIDIsGivenToTheCompile(t *testing.T) {
 	assert.Assert(t, errors.Is(err, interp.ErrNotGiven), "a compile given no project id: %v", err)
 
 	_, err = givenProject(t, "id: "+testProject+"\n"+root, schema.WithProject(testProject))
-	assert.ErrorContains(t, err, "given to the compile, not written in the project")
+	assert.ErrorContains(t, err, "given to the compile, not written in the root document")
 }

@@ -114,7 +114,7 @@ func Derive(kind string, from ...string) (string, error) {
 	return "", fmt.Errorf("unknown derivation %q", kind)
 }
 
-// dnsLabelLength is set by the birthday bound, not by how many projects there are.
+// dnsLabelLength is set by the birthday bound, not by how many identifiers there are today.
 // With N identifiers in a space of S the chance of any collision is about N²/2S:
 //
 //	 8 chars = 40 bits = 1.1e12    at 1M: ~1 in 2        — unusable

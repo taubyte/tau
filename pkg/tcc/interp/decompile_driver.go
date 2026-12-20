@@ -87,7 +87,7 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 type decompileRefs struct {
 	groups     []*engine.Node
 	containers []string
-	// maps is each target group's id->path map, built once: they span the project.
+	// maps is each target group's id->path map, built once: they span every scope.
 	maps    map[string]map[string]string
 	idField string
 	// nameField is what this vocabulary calls the name of a resource, from the schema:
@@ -248,8 +248,8 @@ func invertNestedRefs(inst object.Object[object.Refrence], children, groups []*e
 	return nil
 }
 
-// buildIdToPathMap maps every compiled resource id in `group`, in every scope of
-// the project, to where it is: its scope's names and its own, slash-joined.
+// buildIdToPathMap maps every compiled resource id in `group`, in every scope, to
+// where it is: its scope's names and its own, slash-joined.
 func buildIdToPathMap(ct transform.Context[object.Refrence], containers []string, group, nameField string) map[string]string {
 	paths := map[string]string{}
 	ctp := ct.Path()

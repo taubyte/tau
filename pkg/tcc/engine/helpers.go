@@ -102,7 +102,7 @@ func Attributes(attrs ...*Attribute) []*Attribute {
 	return attrs
 }
 
-// Root is the project document and the groups beside it. A scope among them
+// Root is the root document and the groups beside it. A scope among them
 // (DefineScope) is given what it holds here: every resource kind the root declares,
 // then itself.
 func Root(attrs []*Attribute, children ...*Node) *Node {

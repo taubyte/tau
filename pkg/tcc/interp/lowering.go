@@ -476,7 +476,7 @@ func UsesLoweringScopes(root *engine.Node) bool {
 }
 
 // Derived is one resource a lowered resource becomes: a plan, not an emission.
-// It carries Source because tcc decompiles: a compiled project holding resources
+// It carries Source because tcc decompiles: a compiled object holding resources
 // nobody wrote must come back as what was written. A lowering adds and never
 // replaces, so the authored shell stays and is what everything points at.
 type Derived struct {
@@ -792,11 +792,11 @@ func place(tree map[string]any, path []string, value any) {
 	}
 }
 
-// LoweringPlan is every resource a compiled project's lowered kinds become, in a
+// LoweringPlan is every resource a compiled object's lowered kinds become, in a
 // stable order. Pure: same config, same plan, no network, no clock.
 func LoweringPlan(root *engine.Node, obj map[string]any) []Derived {
 	scope := obj
-	if inner, ok := obj[ProjectKey].(map[string]any); ok {
+	if inner, ok := obj[ObjectKey].(map[string]any); ok {
 		scope = inner
 	}
 
@@ -1005,7 +1005,7 @@ func plan(root *engine.Node, l Lowering, kind, name, srcID string, res map[strin
 
 // derivedID hangs a derived resource's id off what produced it. Empty when the source
 // has no id, because an id derived from nothing is a collision waiting for a second
-// project.
+// compiled root.
 func derivedID(srcID, kind, part string) string {
 	if srcID == "" {
 		return ""

@@ -73,7 +73,7 @@ func (c *Compiler) Mounts(ctx context.Context) ([]Mount, error) {
 
 	flat := obj.Flat()
 	kinds := scopeKinds(c.compileRoot, flat, nil)
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
+	if inner, ok := flat[ObjectKey].(map[string]any); ok {
 		flat = inner
 	}
 
@@ -116,7 +116,7 @@ func MountPoint(scope, kind, name string) string {
 }
 
 // mountRoot is the directory tcc mounts fills under. It is not a kind and cannot be
-// authored: the walk that reads the project reads kind groups, and this is not one.
+// authored: the walk that reads the source reads kind groups, and this is not one.
 const mountRoot = ".mounts"
 
 // filled is one answered Mount: what it asked for, and what came back.
@@ -185,7 +185,7 @@ func topKey(f engine.DocField) string {
 // applied fill is configuration nobody wrote.
 var ErrFill = errors.New("interp: that file may not say this")
 
-// mountedView is the project with every answered fill merged in, before the
+// mountedView is the source with every answered fill merged in, before the
 // first pass: a delegated block is authored configuration living elsewhere, and
 // everything downstream must see it as written here.
 func (c *Compiler) mountedView() (fsys.FS, map[string]string, error) {
@@ -203,7 +203,7 @@ func (c *Compiler) mountedView() (fsys.FS, map[string]string, error) {
 		return nil, nil, err
 	}
 
-	// Stable order so two runs of one project produce the same view and the same
+	// Stable order so two runs over one source produce the same view and the same
 	// first refusal.
 	points := make([]string, 0, len(c.mounted))
 	for point := range c.mounted {
@@ -286,8 +286,8 @@ func names(set map[string]bool) string {
 	return strings.Join(out, ", ")
 }
 
-// MountedKey is the record of what this compile read from elsewhere, beside the
-// project like LoweredKey.
+// MountedKey is the record of what this compile read from elsewhere, beside
+// ObjectKey like LoweredKey.
 const MountedKey = "mounted"
 
 // Fill is where one resource's delegated block was read from. The commit is the
@@ -322,7 +322,7 @@ func MountedOf(flat map[string]any) map[string]Fill {
 }
 
 // recordMounts writes the record. A compile that mounted nothing writes nothing, so
-// an object is unchanged by a feature its project does not use.
+// an object is unchanged by a feature its source does not use.
 func (c *Compiler) recordMounts(obj Object) error {
 	if len(c.mounted) == 0 {
 		return nil

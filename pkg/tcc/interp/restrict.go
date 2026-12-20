@@ -1,46 +1,44 @@
 package interp
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
 )
 
-// A projection is the compiled object as one destination holds it, cut once from
-// the object as it runs. The vocabulary says which ids a destination holds; this
-// does the structural half: a resource not held is dropped, and an emptied group
-// with it; a scope stays while anything in it does; ids are never rewritten; the
-// index and records lose entries naming anything dropped. The original is
-// untouched.
+// A restriction is the compiled object cut down to a subset of its instances. The
+// caller says which ids are kept; this does the structural half: a resource not kept is
+// dropped, and an emptied group with it; a scope stays while anything in it does; ids
+// are never rewritten; the index and records lose entries naming anything dropped. The
+// original is untouched.
 
-// Project returns flat as the destination holding exactly the resources `holds`
-// answers true for, plus the scopes they sit in. root is the shape the object was
-// compiled to — the lowered one, for a vocabulary that lowers.
-func Project(root *engine.Node, flat map[string]any, holds func(id string) bool) map[string]any {
-	p := newProjector(root)
-	p.holds = holds
+// Restrict returns flat holding exactly the resources `keep` answers true for, plus the
+// scopes they sit in. root is the shape the object was compiled to — the lowered one,
+// for a vocabulary that lowers.
+func Restrict(root *engine.Node, flat map[string]any, keep func(id string) bool) map[string]any {
+	r := newRestriction(root)
+	r.keep = keep
 
 	out := make(map[string]any, len(flat))
 	for key, val := range flat {
 		out[key] = val
 	}
-	if project, ok := flat[ProjectKey].(map[string]any); ok {
-		out[ProjectKey], _ = p.scope(project)
+	if object, ok := flat[ObjectKey].(map[string]any); ok {
+		out[ObjectKey], _ = r.scope(object)
 	}
 	if indexes, ok := flat[IndexesKey].(map[string]any); ok {
-		out[IndexesKey] = p.indexes(indexes)
+		out[IndexesKey] = r.indexes(indexes)
 	}
 	if rec, ok := flat[LoweredKey].(map[string]any); ok {
-		out[LoweredKey] = p.lowered(rec)
+		out[LoweredKey] = r.lowered(rec)
 	}
 	if rec, ok := flat[ResolvedKey].(map[string]any); ok {
-		out[ResolvedKey] = p.resolved(rec)
+		out[ResolvedKey] = r.resolved(rec)
 	}
 	if rec, ok := flat[MountedKey].(map[string]any); ok {
 		kept := map[string]any{}
 		for id, v := range rec {
-			if !p.dropped[id] {
+			if !r.dropped[id] {
 				kept[id] = v
 			}
 		}
@@ -49,55 +47,42 @@ func Project(root *engine.Node, flat map[string]any, holds func(id string) bool)
 	return out
 }
 
-// Held is every resource and scope id a compiled object holds, sorted, walked the way
-// Project walks it — so a projection's Held is exactly what its destination received.
-func Held(root *engine.Node, flat map[string]any) []string {
-	p := newProjector(root)
-	var out []string
-	p.holds = func(id string) bool { out = append(out, id); return true }
-	if project, ok := flat[ProjectKey].(map[string]any); ok {
-		p.scope(project)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// newProjector reads which groups hold resources and which are scopes. A group
+// newRestriction reads which groups hold resources and which are scopes. A group
 // declaring no resource is configuration and travels whole with what holds it.
-func newProjector(root *engine.Node) projector {
-	p := projector{root: root, groups: map[string]bool{}, containers: map[string]bool{}, dropped: map[string]bool{}}
+func newRestriction(root *engine.Node) restriction {
+	r := restriction{root: root, groups: map[string]bool{}, containers: map[string]bool{}, dropped: map[string]bool{}}
 	for _, key := range ContainerKeys(root) {
-		p.containers[key] = true
+		r.containers[key] = true
 	}
 	for _, g := range root.Children {
 		key, _ := g.Match.(string)
 		if key == "" || len(g.Children) == 0 {
 			continue
 		}
-		if _, ok := engine.ResourceOf(g.Children[0]); ok || p.containers[key] {
-			p.groups[key] = true
+		if _, ok := engine.ResourceOf(g.Children[0]); ok || r.containers[key] {
+			r.groups[key] = true
 		}
 	}
-	return p
+	return r
 }
 
-type projector struct {
+type restriction struct {
 	root               *engine.Node
 	groups, containers map[string]bool
-	holds              func(string) bool
+	keep               func(string) bool
 	// dropped is every id the walk removed, which is what the index and the records are
 	// cleaned of: a segment naming one is an entry pointing at nothing.
 	dropped map[string]bool
 }
 
-// scope copies one level of the object, keeping what is held, and reports whether
+// scope copies one level of the object, keeping what is kept, and reports whether
 // anything under it was.
-func (p projector) scope(level map[string]any) (map[string]any, bool) {
+func (r restriction) scope(level map[string]any) (map[string]any, bool) {
 	out := make(map[string]any, len(level))
 	found := false
 	for key, val := range level {
 		instances, ok := val.(map[string]any)
-		if !p.groups[key] || !ok {
+		if !r.groups[key] || !ok {
 			out[key] = val
 			continue
 		}
@@ -106,26 +91,26 @@ func (p projector) scope(level map[string]any) (map[string]any, bool) {
 			res, ok := v.(map[string]any)
 			// NOT A RESOURCE: an entry this level declares for itself, keyed by the label
 			// of what it reaches. It belongs to whatever holds it and goes where that goes.
-			if !ok || !HeldResource(p.root, key, id) {
+			if !ok || !HeldResource(r.root, key, id) {
 				kept[id] = v
 				continue
 			}
-			if p.containers[key] {
-				inner, inside := p.scope(res)
-				if p.holds(id) || inside {
+			if r.containers[key] {
+				inner, inside := r.scope(res)
+				if r.keep(id) || inside {
 					kept[id] = inner
 					found = true
 					continue
 				}
-				p.drop(id, res)
+				r.drop(id, res)
 				continue
 			}
-			if p.holds(id) {
+			if r.keep(id) {
 				kept[id] = res
 				found = true
 				continue
 			}
-			p.dropped[id] = true
+			r.dropped[id] = true
 		}
 		if len(kept) > 0 {
 			out[key] = kept
@@ -134,33 +119,33 @@ func (p projector) scope(level map[string]any) (map[string]any, bool) {
 	return out, found
 }
 
-// drop records a whole subtree as gone: a scope nothing is held in takes everything in
+// drop records a whole subtree as gone: a scope nothing is kept in takes everything in
 // it, and every id inside is one the index may name.
-func (p projector) drop(id string, res map[string]any) {
-	p.dropped[id] = true
+func (r restriction) drop(id string, res map[string]any) {
+	r.dropped[id] = true
 	for key, val := range res {
 		instances, ok := val.(map[string]any)
-		if !p.groups[key] || !ok {
+		if !r.groups[key] || !ok {
 			continue
 		}
 		for inner, v := range instances {
 			m, ok := v.(map[string]any)
-			if !ok || !HeldResource(p.root, key, inner) {
+			if !ok || !HeldResource(r.root, key, inner) {
 				continue
 			}
-			if p.containers[key] {
-				p.drop(inner, m)
+			if r.containers[key] {
+				r.drop(inner, m)
 				continue
 			}
-			p.dropped[inner] = true
+			r.dropped[inner] = true
 		}
 	}
 }
 
 // names reports whether a path written as segments names something dropped.
-func (p projector) names(path string) bool {
+func (r restriction) names(path string) bool {
 	for _, seg := range strings.Split(path, "/") {
-		if p.dropped[seg] {
+		if r.dropped[seg] {
 			return true
 		}
 	}
@@ -170,17 +155,17 @@ func (p projector) names(path string) bool {
 // indexes keeps every entry that names nothing dropped. A key whose values were all
 // dropped goes too — it held something, and now holds nothing a reader could follow.
 // A key that held nothing to begin with is a reservation, and stays.
-func (p projector) indexes(in map[string]any) map[string]any {
+func (r restriction) indexes(in map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
 	for key, val := range in {
-		if p.names(key) {
+		if r.names(key) {
 			continue
 		}
 		switch vals := val.(type) {
 		case []string:
 			kept := make([]string, 0, len(vals))
 			for _, v := range vals {
-				if !p.names(v) {
+				if !r.names(v) {
 					kept = append(kept, v)
 				}
 			}
@@ -191,7 +176,7 @@ func (p projector) indexes(in map[string]any) map[string]any {
 		case []any:
 			kept := make([]any, 0, len(vals))
 			for _, v := range vals {
-				if s, ok := v.(string); ok && p.names(s) {
+				if s, ok := v.(string); ok && r.names(s) {
 					continue
 				}
 				kept = append(kept, v)
@@ -201,7 +186,7 @@ func (p projector) indexes(in map[string]any) map[string]any {
 			}
 			out[key] = kept
 		case string:
-			if !p.names(vals) {
+			if !r.names(vals) {
 				out[key] = vals
 			}
 		default:
@@ -211,8 +196,8 @@ func (p projector) indexes(in map[string]any) map[string]any {
 	return out
 }
 
-// lowered keeps the provenance of what is held and the entries written onto it.
-func (p projector) lowered(rec map[string]any) map[string]any {
+// lowered keeps the provenance of what is kept and the entries written onto it.
+func (r restriction) lowered(rec map[string]any) map[string]any {
 	out := make(map[string]any, len(rec))
 	for key, val := range rec {
 		out[key] = val
@@ -220,7 +205,7 @@ func (p projector) lowered(rec map[string]any) map[string]any {
 	if resources, ok := rec["resources"].(map[string]any); ok {
 		kept := map[string]any{}
 		for id, v := range resources {
-			if !p.dropped[id] {
+			if !r.dropped[id] {
 				kept[id] = v
 			}
 		}
@@ -233,7 +218,7 @@ func (p projector) lowered(rec map[string]any) map[string]any {
 		kept := make([]any, 0, len(entries))
 		for _, v := range entries {
 			m, _ := v.(map[string]any)
-			if on, _ := m["on"].(string); p.dropped[on] {
+			if on, _ := m["on"].(string); r.dropped[on] {
 				continue
 			}
 			kept = append(kept, v)
@@ -242,7 +227,7 @@ func (p projector) lowered(rec map[string]any) map[string]any {
 	case []map[string]any:
 		kept := make([]map[string]any, 0, len(entries))
 		for _, m := range entries {
-			if on, _ := m["on"].(string); p.dropped[on] {
+			if on, _ := m["on"].(string); r.dropped[on] {
 				continue
 			}
 			kept = append(kept, m)

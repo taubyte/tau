@@ -49,9 +49,9 @@ func WithLayout(l Layout) Option {
 // WithLowered gives the schema the second pass of a lowering compile reads, root being
 // LoweredRoot of the compile root, for a caller that keeps it: worked out once rather
 // than on every compile.
-func WithLowered(project engine.Schema, root *engine.Node) Option {
+func WithLowered(schema engine.Schema, root *engine.Node) Option {
 	return func(c *Compiler) error {
-		c.loweredProject, c.loweredRoot = project, root
+		c.loweredSchema, c.loweredRoot = schema, root
 		return nil
 	}
 }
@@ -70,7 +70,7 @@ func WithSeparatePasses() Option {
 func WithBranch(branch string) Option { return WithEnv("branch", branch) }
 
 // WithVariable names every value one of the schema's variables may take in this
-// project, which the loader needs to tell an override from a typo. One call per
+// source, which the loader needs to tell an override from a typo. One call per
 // variable.
 func WithVariable(name string, values ...string) Option {
 	return func(c *Compiler) error {

@@ -12,12 +12,12 @@ import (
 // so decompile can take it back out; a key on the resources themselves would be
 // one the vocabulary does not have. Read it with LoweredOf.
 
-// The shape of a compiled artifact: the project under one key, the index and the
-// lowering record beside it. tau reads the first two off every artifact, so they
+// The shape of a compiled artifact: the compiled root under one key, the index and
+// the lowering record beside it. tau reads the first two off every artifact, so they
 // are a contract.
 const (
-	// ProjectKey is where the compiled project sits.
-	ProjectKey = "object"
+	// ObjectKey is where the compiled root sits.
+	ObjectKey = "object"
 	// IndexesKey is the index subtree beside it.
 	IndexesKey = "indexes"
 	// LoweredKey is the record of what the compile lowered.

@@ -67,15 +67,15 @@ type instance struct {
 	schema *schemaDef
 	seer   *yaseer.Seer
 	// vars is every declared variable, in order, with the values each may take in
-	// this project; which value each holds for a read is ProcessFor's argument.
+	// this source; which value each holds for a read is ProcessFor's argument.
 	vars Vars
 	// loads is what this engine shares with others, nil when it shares nothing.
 	loads *Loads
 }
 
-// Var is one variable and the values it may take in this project. The name comes from
+// Var is one variable and the values it may take in this source. The name comes from
 // the vocabulary (Varying, on the root); the values come from the caller, because they
-// are a property of the project being read rather than of the language it is written in.
+// are a property of the source being read rather than of the language it is written in.
 type Var struct {
 	Name   string
 	Values []string
@@ -94,7 +94,7 @@ func (v Vars) Values(name string) []string {
 	return nil
 }
 
-// Has reports whether this project declares any value at all for the variable. A
+// Has reports whether this source declares any value at all for the variable. A
 // variable with no values has no variant keys, so binding one is refused rather than
 // read as the bare key — see NewWith.
 func (v Vars) Has(name string) bool {

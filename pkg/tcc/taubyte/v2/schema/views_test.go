@@ -586,12 +586,12 @@ func TestTheSessionAsksForTheSameViews(t *testing.T) {
 
 	s, err := schema.NewSession(fs, "/")
 	require.NoError(t, err)
-	_, err = s.Views(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+	_, err = s.Views(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 	require.ErrorIs(t, err, schema.ErrUnviewable, "the default build has no regions, and production names one")
 
 	s, err = schema.NewSessionIn(fs, "/", schema.WithRegion("region-2"))
 	require.NoError(t, err)
-	got, err := s.Views(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+	got, err := s.Views(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 	require.NoError(t, err)
 	require.Len(t, got.Views, 1)
 	require.Equal(t, "region-2", got.Views[0].Destination)
@@ -599,13 +599,13 @@ func TestTheSessionAsksForTheSameViews(t *testing.T) {
 
 	s, err = schema.NewSessionIn(fs, "/", several{"region-1", "region-2"})
 	require.NoError(t, err)
-	got, err = s.Views(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main", Environment: "production"})
+	got, err = s.Views(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main", Environment: "production"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"region-1", "region-2"}, []string{got.Views[0].Destination, got.Views[1].Destination})
 	require.True(t, got.Views[0].Empty())
 	require.Equal(t, map[string]string{cidOfCache: "anywhere"}, got.Views[1].Roles)
 
-	got, err = s.Views(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main", Environment: "preview"})
+	got, err = s.Views(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main", Environment: "preview"})
 	require.NoError(t, err)
 	size := got.Views[0].Object["object"].(map[string]any)["cache"].(map[string]any)[cidOfCache].(map[string]any)["size"]
 	require.EqualValues(t, 2000000, size, "compiled for preview")
@@ -614,7 +614,7 @@ func TestTheSessionAsksForTheSameViews(t *testing.T) {
 		"environments:\n    production:\n        branches: [main]\n    preview:\n        branches: [\"*\"]\n"), 0o644))
 	s, err = schema.NewSessionIn(fs, "/", several{"region-1"})
 	require.NoError(t, err)
-	got, err = s.Views(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+	got, err = s.Views(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 	require.ErrorIs(t, err, schema.ErrUnviewable)
 	require.NotEmpty(t, got.Notes)
 	require.Equal(t, "broken", got.Notes[0].Severity)

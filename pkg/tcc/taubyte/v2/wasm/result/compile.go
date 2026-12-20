@@ -30,7 +30,7 @@ func Compile(fs fsys.FS, branch, project string, cut Cut) (*CompileResult, error
 	lowered := loweredObj.Flat()
 	flat := obj.Flat()
 	out := &CompileResult{
-		Object:       flat[interp.ProjectKey],
+		Object:       flat[interp.ObjectKey],
 		Indexes:      flat[interp.IndexesKey],
 		LoweredFiles: map[string]string{},
 	}

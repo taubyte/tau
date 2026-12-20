@@ -23,7 +23,7 @@ func TestAResourcesContentFolderIsNotConfig(t *testing.T) {
 		}
 		s, err := schema.NewSession(fs, "/")
 		assert.NilError(t, err)
-		obj, _, err := s.Compile(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+		obj, _, err := s.Compile(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 		assert.NilError(t, err)
 		for _, p := range content {
 			_, ok := s.ResourceAt(p)

@@ -209,7 +209,7 @@ func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
 	assert.Assert(t, issues[0].Field != nil && len(issues[0].Field) == 0, "the whole resource, not null")
 	assert.Assert(t, !strings.Contains(issues[0].Message, "required"), issues[0].Message)
 
-	_, err = s.Validate(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+	_, err = s.Validate(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 	var at *engine.LocatedError
 	assert.Assert(t, errors.As(err, &at), "%v", err)
 	assert.Equal(t, at.File, "/function/checkout.yaml")
@@ -241,7 +241,7 @@ func TestACompileErrorNamesItsFileAndField(t *testing.T) {
 			s, err := schema.NewSession(fs, "/")
 			assert.NilError(t, err)
 
-			_, err = s.Validate(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+			_, err = s.Validate(context.Background(), schema.CompileOptions{RootID: testProject, Branch: "main"})
 			var at *engine.LocatedError
 			assert.Assert(t, errors.As(err, &at), "%v", err)
 			assert.Equal(t, at.File, c.file, "%v", err)

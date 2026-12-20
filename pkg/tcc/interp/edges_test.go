@@ -77,18 +77,18 @@ func TestACompileWithNothingToRecordWritesNoRecord(t *testing.T) {
 	assert.Assert(t, !has, "nowhere beside the project to put it")
 }
 
-func TestAProjectionKeepsTheEdgesBothEndsOfWhichItHolds(t *testing.T) {
+func TestARestrictionKeepsTheEdgesBothEndsOfWhichItKeeps(t *testing.T) {
 	v := edgeVocab()
 	flat, _, err := covCompile(t, v, edgeProject)
 	assert.NilError(t, err)
 
-	cut := Project(v.root(), flat, func(id string) bool { return id != "d2" })
+	cut := Restrict(v.root(), flat, func(id string) bool { return id != "d2" })
 	for _, e := range ResolvedOf(cut).Edges {
 		assert.Assert(t, e.To != "d2", "%+v", e)
 	}
 	assert.Equal(t, len(ResolvedOf(cut).Edges), 8, "the five edges to d2 are gone")
 
-	empty := Project(v.root(), map[string]any{ResolvedKey: map[string]any{}}, func(string) bool { return true })
+	empty := Restrict(v.root(), map[string]any{ResolvedKey: map[string]any{}}, func(string) bool { return true })
 	assert.DeepEqual(t, empty[ResolvedKey], map[string]any{})
 }
 

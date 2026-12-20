@@ -118,7 +118,7 @@ type Layout interface {
 	// ContainerDoc returns the document name (e.g. "config") a container group's
 	// instances keep their own fields in; "" if group is not a container.
 	ContainerDoc(group string) string
-	// RootDoc is the project root document name (e.g. "config").
+	// RootDoc is the root document's name (e.g. "config").
 	RootDoc() string
 	// Kinds lists the DSL's resource kinds — its top-level groups.
 	Kinds() []Kind
@@ -170,10 +170,9 @@ type Bindings struct {
 // default).
 type CompileOptions struct {
 	Branch string
-	Cloud  string
-	// Project is the project's id, which the cloud issues: a DSL whose project id is
-	// given to the compile refuses a compile without one.
-	Project string
+	// RootID is the root's identity, when the DSL is given it rather than reading it
+	// from a document: such a DSL refuses a compile without one.
+	RootID string
 	// Environment is the deployment compiled for, when the DSL compiles per
 	// deployment; empty compiles the bare keys.
 	Environment string
@@ -1200,7 +1199,7 @@ func (s *Session) Root() []string {
 
 // Address is the canonical address of one resource by kind, inside the scope the path
 // in names. A container kind is addressed like any other, a scope inside a scope included.
-// An empty path means project scope.
+// An empty path means the root scope.
 func (s *Session) Address(kind, name, in string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
@@ -1218,7 +1217,7 @@ func (s *Session) Address(kind, name, in string) ([]string, error) {
 
 // scopePath is the address of the scope the path in names. Scopes nest, so in is a path:
 // "shop/local" is two of them, and taking it as one named a scope literally called
-// "shop/local" that exists nowhere. An empty path is the project, and a leading "/" says
+// "shop/local" that exists nowhere. An empty path is the root, and a leading "/" says
 // the same path from it.
 func (s *Session) scopePath(in string) ([]string, error) {
 	in = strings.TrimPrefix(in, "/")
@@ -1240,7 +1239,7 @@ func (s *Session) scopePath(in string) ([]string, error) {
 }
 
 // Names lists a kind's instances in the scope the path in names, as Address reads it:
-// the project when in is empty. A scope holding none of the kind lists none.
+// the root when in is empty. A scope holding none of the kind lists none.
 func (s *Session) Names(kind, in string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
@@ -1265,7 +1264,7 @@ func (s *Session) Exists(res []string) bool {
 	if _, err := s.docPath(res); err != nil {
 		return false
 	}
-	if len(res) == 1 { // the project root document
+	if len(res) == 1 { // the root document
 		_, err := s.Get(res, nil)
 		return err == nil
 	}
@@ -1420,7 +1419,7 @@ func (s *Session) refKind(res []string, ref Reference) (Kind, bool) {
 // refPaths is what a reference of kind k written in res may say next, given the path
 // typed so far: each name in the scope its directory names, and each scope below that
 // one with a "/" after it, both spelled with that directory in front. With nothing
-// typed yet in a scope of its own, it is "/" too, the project, when something of k
+// typed yet in a scope of its own, it is "/" too, the root, when something of k
 // sits outside that scope.
 func (s *Session) refPaths(res []string, k Kind, partial string) []string {
 	dir := ""
@@ -1466,7 +1465,7 @@ func (s *Session) heldOutside(own, scope, group, container string) bool {
 	return false
 }
 
-// namesIn is every instance of group in one scope, a slash path with "" the project.
+// namesIn is every instance of group in one scope, a slash path with "" the root.
 func (s *Session) namesIn(scope, group string) []string {
 	at, err := s.scopePath(scope)
 	if err != nil {

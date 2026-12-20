@@ -89,7 +89,7 @@ func EnvironmentNames(envs []Environment) []string {
 // a branch without git.
 func EnvironmentsIn(object map[string]any) []Environment {
 	root := object
-	if inner, ok := object[interp.ProjectKey].(map[string]any); ok {
+	if inner, ok := object[interp.ObjectKey].(map[string]any); ok {
 		root = inner
 	}
 

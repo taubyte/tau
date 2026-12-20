@@ -8,8 +8,6 @@ import { makeSyncFs, flush, type SyncFs, type AsyncFs } from "./fs.js";
 export interface CompileOptions {
   /** Git branch the compile is pinned to (default: the compiler's default). */
   branch?: string;
-  /** Cloud FQDN to pin the compile to (optional). */
-  cloud?: string;
   /** The deployment compiled for, when the project declares environments. */
   environment?: string;
   /**

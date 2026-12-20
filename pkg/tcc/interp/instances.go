@@ -23,11 +23,11 @@ type Instance struct {
 }
 
 // Instances is every resource and scope of a compiled object, sorted by scope, kind
-// and name. flat is the compiled object or the project inside it, and root the shape
-// it was compiled to. An entry a resource declares for itself, under a key that also
-// holds resources, is neither.
+// and name. flat is the compiled object or the tree under its ObjectKey, and root the
+// shape it was compiled to. An entry a resource declares for itself, under a key that
+// also holds resources, is neither.
 func Instances(root *engine.Node, flat map[string]any) []Instance {
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
+	if inner, ok := flat[ObjectKey].(map[string]any); ok {
 		flat = inner
 	}
 	w := instanceWalk{kinds: map[string]*engine.Node{}, containers: map[string]bool{}}

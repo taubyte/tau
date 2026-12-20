@@ -131,7 +131,7 @@ func To(dst fsys.FS, dir, name string, results ...importer.Result) (Report, erro
 	// something no result produced, a required field on the project itself. Its
 	// answer is REPORTED and not enforced — an import with holes is the
 	// ordinary case, and the holes are already named in Missing.
-	next, err := s.Validate(context.Background(), session.CompileOptions{Project: schema.UnissuedProject})
+	next, err := s.Validate(context.Background(), session.CompileOptions{RootID: schema.UnissuedProject})
 	report.Compiles = err == nil
 	if err != nil {
 		report.Why = err.Error()

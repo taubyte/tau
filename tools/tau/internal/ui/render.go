@@ -246,7 +246,7 @@ func (t Theme) Views(v session.Viewed) string {
 // a resource it cannot name is shown by id.
 func namesIn(object map[string]any) map[string]string {
 	out := map[string]string{}
-	project, _ := object[interp.ProjectKey].(map[string]any)
+	project, _ := object[interp.ObjectKey].(map[string]any)
 	_, nameField := engine.IdentityOf(schema.CompileRoot())
 	for kind, v := range project {
 		resources, ok := v.(map[string]any)

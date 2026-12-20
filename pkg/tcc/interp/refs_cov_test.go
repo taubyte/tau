@@ -11,7 +11,7 @@ import (
 func covFn(t *testing.T, flat map[string]any, path ...string) map[string]any {
 	t.Helper()
 	var cur any = flat
-	if inner, ok := flat[ProjectKey]; ok {
+	if inner, ok := flat[ObjectKey]; ok {
 		cur = inner
 	}
 	for _, p := range path {
@@ -56,8 +56,8 @@ func TestRefsResolveExactlyWhereTheirPathSays(t *testing.T) {
 
 func TestRefToANameThatDoesNotExist(t *testing.T) {
 	for doc, want := range map[string]string{
-		"id: f1\nstore: ghost\n":   `resolving store: no db named "ghost" in the project root`,
-		"id: f1\nreads: [ghost]\n": `resolving reads: no db named "ghost" in the project root`,
+		"id: f1\nstore: ghost\n":   `resolving store: no db named "ghost" in the root`,
+		"id: f1\nreads: [ghost]\n": `resolving reads: no db named "ghost" in the root`,
 	} {
 		_, _, err := covCompile(t, covVocab{}, covWith(covProject, map[string]string{"/fn/a.yaml": doc}))
 		assert.ErrorContains(t, err, want, doc)

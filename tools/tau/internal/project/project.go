@@ -314,7 +314,7 @@ func (r Report) Broken() bool {
 // those regions is left to the cloud, and everything else a cloud would refuse is
 // refused here.
 func (p *Project) Validate(ctx context.Context, environment string) Report {
-	opts := schema.CompileOptions{Environment: environment, Project: p.ID()}
+	opts := schema.CompileOptions{Environment: environment, RootID: p.ID()}
 	deferred, err := p.s.Validate(ctx, opts)
 	if err != nil {
 		return Report{Error: err.Error(), Findings: []session.Note{}}
@@ -339,7 +339,7 @@ func (p *Project) Validate(ctx context.Context, environment string) Report {
 
 // Views cuts the compiled project into the views its destinations hold.
 func (p *Project) Views(ctx context.Context, environment string) (session.Viewed, error) {
-	return p.s.Views(ctx, schema.CompileOptions{Environment: environment, Project: p.ID()})
+	return p.s.Views(ctx, schema.CompileOptions{Environment: environment, RootID: p.ID()})
 }
 
 // Environments are the deployments the project declares.
@@ -362,7 +362,7 @@ func (p *Project) Deployments(branch string) []string {
 // options a cloud's deploy compiles with, so the bytes are what it would
 // publish.
 func (p *Project) Compiled(ctx context.Context, branch, environment string) ([]byte, error) {
-	obj, _, err := p.s.Compile(ctx, schema.CompileOptions{Branch: branch, Environment: environment, Project: p.ID()})
+	obj, _, err := p.s.Compile(ctx, schema.CompileOptions{Branch: branch, Environment: environment, RootID: p.ID()})
 	if err != nil {
 		return nil, err
 	}

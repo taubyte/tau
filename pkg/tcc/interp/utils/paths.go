@@ -49,7 +49,7 @@ func IndexById(ct transform.Context[object.Refrence], group, name, id, nameField
 }
 
 // ScopeName is the scope a context path is at, as slash-joined scope names with "" the
-// project root.
+// root.
 func ScopeName(ct transform.Context[object.Refrence], nameField string) (string, error) {
 	ctp := ct.Path()
 	if len(ctp) == 0 {
@@ -62,7 +62,7 @@ func ScopeName(ct transform.Context[object.Refrence], nameField string) (string,
 func ResolveName(store transform.Store[object.Refrence], scope, group, name string) (string, error) {
 	key := path.Join(scope, group, name)
 	if !store.String(key).Exist() {
-		where := "the project root"
+		where := "the root"
 		if scope != "" {
 			where = "/" + scope
 		}

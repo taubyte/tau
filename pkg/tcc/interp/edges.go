@@ -8,8 +8,8 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/transform"
 )
 
-// ResolvedKey is the record of every reference the compile resolved, beside the
-// project like LoweredKey. Read it with ResolvedOf.
+// ResolvedKey is the record of every reference the compile resolved, beside
+// ObjectKey like LoweredKey. Read it with ResolvedOf.
 const ResolvedKey = "resolved"
 
 // Edge is one reference the compile resolved, from the resource that wrote it to the
@@ -90,8 +90,8 @@ type edgeLog struct {
 
 func (l *edgeLog) add(e Edge) { l.edges = append(l.edges, e) }
 
-// recordResolved writes the log beside the project, sorted: the pass meets resources
-// in map order, and two compiles of one project are one artifact. A compile that
+// recordResolved writes the log beside ObjectKey, sorted: the pass meets resources
+// in map order, and two compiles of one source are one artifact. A compile that
 // resolved nothing writes no record.
 type recordResolved struct {
 	log *edgeLog
@@ -137,8 +137,8 @@ func setIf[V any](m map[string]any, key string, val V, says bool) {
 	}
 }
 
-// resolved keeps the edges both of whose ends are held.
-func (p projector) resolved(rec map[string]any) map[string]any {
+// resolved keeps the edges both of whose ends are kept.
+func (r restriction) resolved(rec map[string]any) map[string]any {
 	out := make(map[string]any, len(rec))
 	for key, val := range rec {
 		out[key] = val
@@ -148,7 +148,7 @@ func (p projector) resolved(rec map[string]any) map[string]any {
 	}
 	kept := []any{}
 	for _, m := range entriesOf(rec["edges"]) {
-		if !p.dropped[str(m, "from")] && !p.dropped[str(m, "to")] {
+		if !r.dropped[str(m, "from")] && !r.dropped[str(m, "to")] {
 			kept = append(kept, m)
 		}
 	}

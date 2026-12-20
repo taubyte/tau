@@ -12,7 +12,7 @@ import (
 // just that op. WithAsLowered keeps everything the compiler produced. The record
 // itself is never written out.
 
-// authoredOnly is the half-way depth as a transform: it runs over the project, after the
+// authoredOnly is the half-way depth as a transform: it runs over the compiled tree, after the
 // chroot unwrap so the ids are still ids — the driver that follows renames every resource
 // from its id to its name, and the record speaks in ids.
 type authoredOnly struct {
@@ -136,8 +136,8 @@ func values(o object.Object[object.Refrence], field string) []string {
 }
 
 // loweredOf reads the record off the compiled object while it is still there — the chroot
-// unwrap keeps the project and drops everything beside it, this one included. Only the
-// record is flattened: Flat() over the whole object would copy the project to read the few
+// unwrap keeps the compiled tree and drops everything beside it, this one included. Only the
+// record is flattened: Flat() over the whole object would copy the tree to read the few
 // hundred bytes sitting next to it.
 func loweredOf(obj Object) interp.Lowered {
 	rec, err := obj.At(interp.LoweredKey)

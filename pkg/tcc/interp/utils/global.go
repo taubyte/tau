@@ -12,8 +12,8 @@ type global struct {
 	wrapped    transform.Transformer[object.Refrence]
 }
 
-// Global runs a transformer at the project scope, then at each instance of every
-// container group; containers come from the schema, empty meaning project scope
+// Global runs a transformer at the root scope, then at each instance of every
+// container group; containers come from the schema, empty meaning root scope
 // only. A list, since a lowering can synthesize a second kind of scope.
 func Global(containers []string, wrapped transform.Transformer[object.Refrence]) transform.Transformer[object.Refrence] {
 	return &global{containers: containers, wrapped: wrapped}
@@ -26,7 +26,7 @@ func (g *global) Process(ct transform.Context[object.Refrence], o object.Object[
 		return nil, fmt.Errorf("processing global object failed with %w", err)
 	}
 
-	// No container group -> nothing beyond the project scope to walk.
+	// No container group -> nothing beyond the root scope to walk.
 	if len(g.containers) == 0 {
 		return o, nil
 	}

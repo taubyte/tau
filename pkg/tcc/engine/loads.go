@@ -9,7 +9,7 @@ import (
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
 
-// Loads is what engines reading one project share: what each schema node loaded of each
+// Loads is what engines reading one source share: what each schema node loaded of each
 // parsed node. A load reads nothing outside the node its query reaches, so a second
 // engine reaching the same parsed node, through seers sharing a yaseer.Parsed, under the
 // same schema node and the same reading, would load it to the same object, and takes a

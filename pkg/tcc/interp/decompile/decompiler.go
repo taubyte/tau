@@ -33,9 +33,9 @@ type Decompiler struct {
 
 type Option func(d *Decompiler) error
 
-// New builds a Decompiler bound to a schema project and its CompileRoot node,
-// supplied by the caller so this package never imports schema.
-func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (d *Decompiler, err error) {
+// New builds a Decompiler bound to a schema and its CompileRoot node, supplied by
+// the caller so this package never imports a vocabulary.
+func New(schema engine.Schema, compileRoot *engine.Node, options ...Option) (d *Decompiler, err error) {
 	d = &Decompiler{compileRoot: compileRoot}
 
 	for _, option := range options {
@@ -45,10 +45,10 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (d 
 	}
 	if d.asLowered && interp.UsesLoweringScopes(compileRoot) {
 		d.compileRoot = interp.LoweredRoot(compileRoot)
-		project = engine.SchemaDefinition(d.compileRoot)
+		schema = engine.SchemaDefinition(d.compileRoot)
 	}
 
-	d.engine, err = engine.New(project, d.seerOptions...)
+	d.engine, err = engine.New(schema, d.seerOptions...)
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +60,8 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (d 
 // with the lowering's resources and grants taken out first (lowered.go). It
 // modifies obj in place.
 func (d *Decompiler) Decompile(obj Object) error {
-	// The record sits BESIDE the project, so it has to be read before the unwrap keeps
-	// the project and drops everything else.
+	// The record sits BESIDE the compiled tree, so it has to be read before the unwrap
+	// keeps the tree and drops everything else.
 	//
 	// The inlined files are read off the compiled shape for the same reason.
 	inlined := interp.InlinedFiles(d.compileRoot, obj)

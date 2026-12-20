@@ -13,7 +13,7 @@ func New(schema Schema, options ...yaseer.Option) (Engine, error) {
 	return NewWith(schema, nil, options...)
 }
 
-// NewWith is New for a project giving its variables values: the closed set each
+// NewWith is New for a source giving its variables values: the closed set each
 // may take, which the loader needs since one document carries every value's
 // spelling. Which value each holds is ProcessFor's argument, so one parse serves
 // several readings. Precedence is the root's (Varying).
@@ -22,7 +22,7 @@ func NewWith(schema Schema, values map[string][]string, options ...yaseer.Option
 }
 
 // NewSharing is NewWith for an engine sharing what it loads with every other engine
-// given the same Loads: engines reading one project, with the same values, through
+// given the same Loads: engines reading one source, with the same values, through
 // seers sharing a yaseer.Parsed.
 func NewSharing(schema Schema, values map[string][]string, loads *Loads, options ...yaseer.Option) (Engine, error) {
 	sr, err := yaseer.New(options...)
@@ -44,7 +44,7 @@ func NewSharing(schema Schema, values map[string][]string, loads *Loads, options
 	}, nil
 }
 
-// variablesFor pairs what the vocabulary DECLARES with what this project gives it, and
+// variablesFor pairs what the vocabulary DECLARES with what this source gives it, and
 // refuses the three ways that pairing can be wrong. All three are structural — they are
 // about the schema and the options, not about any document — so they are answered once
 // here rather than surfacing later as an error against somebody's config.
@@ -154,7 +154,7 @@ func (s *instance) Process() (object.Object[object.Refrence], error) {
 	return s.ProcessFor(nil)
 }
 
-// ProcessFor reads the project UNDER ONE BINDING: every attribute that varies by a bound
+// ProcessFor reads the source UNDER ONE BINDING: every attribute that varies by a bound
 // variable takes its `<key>_<value>` spelling where the document writes one. The
 // documents are parsed once and read many times, which is the point of it being an
 // argument.
@@ -180,7 +180,7 @@ func (s *instance) bind(b Bound) (Bound, error) {
 			continue
 		}
 		if !s.vars.Has(name) {
-			return nil, fmt.Errorf("engine: read bound %q to %q, but this project declares no values for it — nothing may be written per %s", name, value, name)
+			return nil, fmt.Errorf("engine: read bound %q to %q, but this source declares no values for it — nothing may be written per %s", name, value, name)
 		}
 		out[name] = value
 	}

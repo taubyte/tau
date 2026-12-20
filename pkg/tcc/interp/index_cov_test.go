@@ -117,7 +117,7 @@ func (fnFootprint) Index(ic IndexCtx) ([]IndexEntry, error) {
 		Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
 		Link("by-name/"+ic.Scope.IDs()+"/"+ic.Name, ic.ID),
 		Link("all", ic.Kind+"/"+ic.ID),
-		Set("who/"+ic.ID, ic.Project+"|"+ic.Branch+"|"+scopeKey(ic)),
+		Set("who/"+ic.ID, ic.RootID+"|"+ic.Branch+"|"+scopeKey(ic)),
 	}, nil
 }
 
@@ -171,8 +171,8 @@ func TestIndexDriverWritesWhatTheVocabularyReturns(t *testing.T) {
 		engine.NewNextValidation("dns", "c.com", "hostCheck", map[string]any{"id": "root", ValidationScope: ScopeChain{{Kind: "space", ID: "s1"}, {Kind: "space", ID: "s2"}}}),
 	})
 
-	_, ok := flat[ProjectKey].(map[string]any)
-	assert.Assert(t, ok, "an indexed compile is chrooted under %q", ProjectKey)
+	_, ok := flat[ObjectKey].(map[string]any)
+	assert.Assert(t, ok, "an indexed compile is chrooted under %q", ObjectKey)
 }
 
 func TestIndexDriverReportsAnIndexerError(t *testing.T) {

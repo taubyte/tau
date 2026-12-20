@@ -10,14 +10,14 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/transform"
 )
 
-// CompileDriver walks the project root and each scope alongside the
+// CompileDriver walks the root and each scope alongside the
 // DSL groups, reading the behavior off attribute/node annotations.
 type CompileDriver struct {
 	root *engine.Node
 	env  Env
 
 	// ids is each resource id the compile has promoted, and where: an id is its
-	// resource's own within the project.
+	// resource's own within the compiled root.
 	ids map[string]string
 }
 
@@ -25,24 +25,24 @@ type CompileDriver struct {
 var ErrNotGiven = errors.New("tcc: not given to the compile")
 
 // newCompileDriver builds a CompileDriver from the schema root node, whose
-// attributes are the project scope's and whose children are the groups.
+// attributes are the root scope's and whose children are the groups.
 func newCompileDriver(root *engine.Node, env Env) transform.Transformer[object.Refrence] {
 	return &CompileDriver{root: root, env: env}
 }
 
 func (d *CompileDriver) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
-	// Fork once with the project root so the context path matches the
+	// Fork once with the root so the context path matches the
 	// utils.Global(...) shape ([root]) — the name->id index keys derive from it.
 	ctRoot := ct.Fork(o)
 	d.ids = map[string]string{}
 
-	// Project-scope attribute ops: drop the root `tags`, emit the project_id
-	// validation. These live on the root node's own attributes.
+	// Root-scope attribute ops: wire drops and deferred validations declared on
+	// the root node's own attributes.
 	if err := d.applyRootOps(ctRoot, o, d.root.Attributes); err != nil {
 		return nil, err
 	}
 
-	// Groups: resources (project scope) and the scope containers (id-promote
+	// Groups: resources (root scope) and the scope containers (id-promote
 	// each instance, then recurse into its scope).
 	if err := d.processGroups(ctRoot, o, d.root.Children, false, ""); err != nil {
 		return nil, err
@@ -68,11 +68,11 @@ func (d *CompileDriver) processGroups(ct transform.Context[object.Refrence], sco
 	return nil
 }
 
-// ErrDuplicateID is two resources of one project given one id.
+// ErrDuplicateID is two resources of one compiled root given one id.
 var ErrDuplicateID = errors.New("tcc: two resources share an id")
 
 // promote files a resource under its id, refusing an id another resource of the
-// project holds: everything that reads the compiled object would see one resource.
+// compiled root holds: everything that reads the compiled object would see one resource.
 func (d *CompileDriver) promote(sel object.Selector[object.Refrence], at, groupKey, instName, idField, nameField string) (string, error) {
 	place := at + groupKey + "/" + instName
 	if d.ids == nil {
@@ -262,14 +262,14 @@ func holderOf(sel object.Selector[object.Refrence], a *engine.Attribute) (object
 	return holder, segments[last]
 }
 
-// applyRootOps applies the project-scope attribute annotations: EmitValidation
+// applyRootOps applies the root-scope attribute annotations: EmitValidation
 // (push a deferred external validation keyed off the attribute's value) and
 // WireDrop (delete the compiled key).
 func (d *CompileDriver) applyRootOps(ct transform.Context[object.Refrence], o object.Object[object.Refrence], attrs []*engine.Attribute) error {
 	for _, a := range attrs {
 		if key := engine.GivenAs(a); key != "" {
 			if len(attrValues(o, a)) > 0 {
-				return fmt.Errorf("%s is given to the compile, not written in the project: remove it", a.Name)
+				return fmt.Errorf("%s is given to the compile, not written in the root document: remove it", a.Name)
 			}
 			v := d.env[key]
 			if v == "" {

@@ -192,7 +192,7 @@ func (r renaming) rewritten(kind string, ref referrer, written string) (string, 
 }
 
 // spelled is how a resource at p is named from own: by name in its own scope, by the
-// path below it when it is below, and from the project root otherwise, since a path
+// path below it when it is below, and from the root otherwise, since a path
 // never walks outward.
 func spelled(own string, p place, absolute bool) string {
 	if !absolute {

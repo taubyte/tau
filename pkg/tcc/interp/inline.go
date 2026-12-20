@@ -80,7 +80,7 @@ func InlinedFiles(root *engine.Node, obj Object) map[string][]string {
 func eachInlined(root *engine.Node, obj Object, fn func(kind, id, name, at string, mark inlineMark, path string, res map[string]any)) {
 	flat := obj.Flat()
 	scope := flat
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
+	if inner, ok := flat[ObjectKey].(map[string]any); ok {
 		scope = inner
 	}
 	walkResources(root, scope, "", func(kind string, iter *engine.Node, id, name string, res map[string]any, at string) {
@@ -93,7 +93,7 @@ func eachInlined(root *engine.Node, obj Object, fn func(kind, id, name, at strin
 }
 
 // inlineFS is where a pointed-at file is read: the merged view when mounts were
-// answered, the project's tree otherwise. Always rooted, since a MemMapFs
+// answered, the source tree otherwise. Always rooted, since a MemMapFs
 // resolves no relative name, and rooting keeps a path inside the tree.
 func (c *Compiler) inlineFS() fsys.FS {
 	return fsys.Sub(c.baseFs, cmp.Or(c.basePath, "/"))
@@ -170,8 +170,8 @@ func readLines(fs fsys.FS, path string) ([]any, error) {
 func resourceIn(root *engine.Node, obj Object, at, kind, id string) (Object, error) {
 	held := obj
 	// The same wrapper Flat() is unwrapped for: a compiled object nests everything
-	// under the project.
-	if inner, err := obj.At(ProjectKey); err == nil {
+	// under ObjectKey.
+	if inner, err := obj.At(ObjectKey); err == nil {
 		held = inner
 	}
 	containers := ContainerKeys(root)

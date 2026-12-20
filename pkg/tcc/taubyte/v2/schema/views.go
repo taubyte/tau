@@ -101,7 +101,7 @@ func ViewsAudited(obj map[string]any, audited []Finding, opts ...AuditOption) (m
 	out := make(map[string]View, len(plan.Destinations))
 	for _, region := range plan.Destinations {
 		roles := plan.Roles[region]
-		projected := interp.Project(kindRootNode(), obj, func(id string) bool { _, ok := roles[id]; return ok })
+		projected := interp.Restrict(kindRootNode(), obj, func(id string) bool { _, ok := roles[id]; return ok })
 		all := make(map[string]Role, len(roles))
 		for id, role := range roles {
 			all[id] = role

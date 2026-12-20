@@ -142,7 +142,7 @@ func DecodeBranch(segment string) (string, error) {
 type nameIndex struct{}
 
 func (nameIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
-	if ic.Project == "" {
+	if ic.RootID == "" {
 		return nil, fmt.Errorf("indexing %s/%s: the project has no id", ic.Kind, ic.ID)
 	}
 	if ic.Name == "" {
@@ -152,10 +152,10 @@ func (nameIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 		return nil, fmt.Errorf("indexing %s/%s: the compile names no branch", ic.Kind, ic.Name)
 	}
 
-	key := append([]string{projectsSegment, ic.Project}, scopeSegments(ic.Scope)...)
+	key := append([]string{projectsSegment, ic.RootID}, scopeSegments(ic.Scope)...)
 	key = append(key, ic.Kind, ic.Name, linksSegment)
 
-	return []interp.IndexEntry{interp.Link(strings.Join(key, "/"), resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
+	return []interp.IndexEntry{interp.Link(strings.Join(key, "/"), resourcePath(ic.Branch, ic.RootID, ic.Scope, ic.Kind, ic.ID))}, nil
 }
 
 // resourcePath is where a resource is filed: what every footprint's links say.
@@ -168,7 +168,7 @@ func resourcePath(branch, project string, scope interp.ScopeChain, kind, id stri
 type hostIndex struct{}
 
 func (hostIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
-	zone := resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID)
+	zone := resourcePath(ic.Branch, ic.RootID, ic.Scope, ic.Kind, ic.ID)
 	var out []interp.IndexEntry
 	for _, r := range ReachableNames(ic.Root.Flat()) {
 		if r.Zone != ic.ID || r.Fqdn == "" {
@@ -178,9 +178,9 @@ func (hostIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 		if !ok {
 			return nil, fmt.Errorf("indexing %s/%s: %s/%s, which it injects %s onto, is not in the compiled project", ic.Kind, ic.Name, r.Kind, r.ID, r.Fqdn)
 		}
-		key := strings.Join([]string{hostsSegment, ic.Project, ReverseName(r.Fqdn), linksSegment}, "/")
+		key := strings.Join([]string{hostsSegment, ic.RootID, ReverseName(r.Fqdn), linksSegment}, "/")
 		out = append(out,
-			interp.Link(key, resourcePath(ic.Branch, ic.Project, scope, r.Kind, r.ID)),
+			interp.Link(key, resourcePath(ic.Branch, ic.RootID, scope, r.Kind, r.ID)),
 			interp.Link(key, zone))
 	}
 	return out, nil
@@ -190,8 +190,8 @@ func (hostIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 type generatedIndex struct{}
 
 func (generatedIndex) Index(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
-	key := strings.Join([]string{generatedSegment, ic.Project, GeneratedLabel(ic.ID), linksSegment}, "/")
-	return []interp.IndexEntry{interp.Link(key, resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
+	key := strings.Join([]string{generatedSegment, ic.RootID, GeneratedLabel(ic.ID), linksSegment}, "/")
+	return []interp.IndexEntry{interp.Link(key, resourcePath(ic.Branch, ic.RootID, ic.Scope, ic.Kind, ic.ID))}, nil
 }
 
 // Answers declares that a kind answers on a name the cloud generates for each of its

@@ -8,7 +8,7 @@ import (
 )
 
 // Where what a lowering produces goes: new resources and values written into
-// existing ones, applied to an in-memory layer over the project, addressed as
+// existing ones, applied to an in-memory layer over the source, addressed as
 // documents and serialised by yaseer.
 
 // placement is one resource a lowering produces, and where it belongs.
@@ -70,7 +70,7 @@ func scopeKinds(root *engine.Node, obj map[string]any, plan []Derived) map[strin
 			}
 		}
 	}
-	if inner, ok := obj[ProjectKey].(map[string]any); ok {
+	if inner, ok := obj[ObjectKey].(map[string]any); ok {
 		obj = inner
 	}
 	walk(obj, "")
@@ -89,7 +89,7 @@ func scopeKinds(root *engine.Node, obj map[string]any, plan []Derived) map[strin
 	return out
 }
 
-// placements is everything a project's lowerings produce, in a stable order, and
+// placements is everything the lowerings of a compile produce, in a stable order, and
 // what kind of scope each scope path is.
 func placements(root *engine.Node, obj map[string]any, layout Layout) ([]placement, []granted, map[string]string, []relocation) {
 	var docs []placement
@@ -134,7 +134,7 @@ func placeAt(root *engine.Node, layout Layout, d Derived, kinds map[string]strin
 }
 
 func relocations(root *engine.Node, obj map[string]any, layout Layout, kinds map[string]string) []relocation {
-	if inner, ok := obj[ProjectKey].(map[string]any); ok {
+	if inner, ok := obj[ObjectKey].(map[string]any); ok {
 		obj = inner
 	}
 	var out []relocation
@@ -190,11 +190,11 @@ func fill(tmpl, kind, name string) string {
 	return strings.NewReplacer("{kind}", kind, "{name}", name).Replace(tmpl)
 }
 
-// onlyOnWhatExists resolves each entry's accessor against the project and the
+// onlyOnWhatExists resolves each entry's accessor against the compiled root and the
 // resources this lowering produces, dropping those found nowhere; the audit
 // reports them. It is the first point that knows what exists.
 func onlyOnWhatExists(root *engine.Node, layout Layout, flat map[string]any, docs []placement, adds []granted, kinds map[string]string) []granted {
-	if inner, ok := flat[ProjectKey].(map[string]any); ok {
+	if inner, ok := flat[ObjectKey].(map[string]any); ok {
 		flat = inner
 	}
 	_, nameField := engine.IdentityOf(root)
