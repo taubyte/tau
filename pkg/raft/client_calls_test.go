@@ -2,6 +2,7 @@ package raft
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -560,7 +561,11 @@ func TestStream_AJoinWhoseLeaderStopsLeadingIsAddedByTheNext(t *testing.T) {
 		return err == nil && len(members) == len(group)+1
 	}, leaderWait, 5*time.Millisecond, "the leader never took the voter's change")
 
-	require.NoError(t, leader.(*cluster).current().raft.TransferLeadership(idOf(next)))
+	// Holding two of four voters, the leader can lose its lease before it is asked to
+	// hand over: it has stopped leading either way.
+	if err := leader.(*cluster).current().raft.TransferLeadership(idOf(next)); !errors.Is(err, ErrNotLeader) {
+		require.NoError(t, err)
+	}
 	for _, store := range stores {
 		store.failBatches(nil)
 	}
