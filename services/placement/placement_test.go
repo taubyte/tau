@@ -256,6 +256,15 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	_, ok, err := s.sightOf(ctx, aliveAt.ID().String(), "gateway")
 	require.NoError(t, err)
 	require.True(t, ok, "a gateway still reporting was forgotten")
+
+	require.NoError(t, gone.Update(ctx, "worker", Report{Room: 0.5}))
+	time.Sleep(quick().PlacementGone)
+	leader := c.leader()
+	at := leader.store.now()
+	leader.sweep(ctx)
+	st, err := read(ctx, leader.db)
+	require.NoError(t, err)
+	(&kernel{t: t}).swept(st, at, quick().PlacementGone)
 }
 
 func TestASweepIsEveryPositiveTime(t *testing.T) {

@@ -80,11 +80,13 @@ type cloud struct {
 	places []*server
 	shop   project
 	reg    manifests.Service
+	region settings.Region
 }
 
+// newCloud is a cloud the kernel rechecks once the test is done.
 func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *cloud {
 	t.Helper()
-	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t)}
+	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region}
 	for i := range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
 		in.Start(t, service.CM, cmmock.New(region).On(in.For(t, service.CM)))
@@ -102,6 +104,7 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 		c.places = append(c.places, p.(*server))
 	}
 	require.Eventually(t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "placement's group never elected a leader")
+	t.Cleanup(c.recheck)
 	return c
 }
 

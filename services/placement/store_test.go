@@ -1,6 +1,8 @@
 package placement
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -61,7 +63,8 @@ func (c *testClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 }
 
-func newStore(t *testing.T) (*store, *told, *testClock) {
+// newStore is a store with the kernel on.
+func newStore(t *testing.T) (*checked, *told, *testClock) {
 	t.Helper()
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
@@ -70,10 +73,10 @@ func newStore(t *testing.T) (*store, *told, *testClock) {
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
-	return &store{db: db, now: clock.now}, &keys, clock
+	return &checked{store: &store{db: db, now: clock.now}, k: &kernel{t: t}, clock: clock}, &keys, clock
 }
 
-func advised(t *testing.T, s *store, service, resource string, n int) ([]candidate, protocolcache.Depends) {
+func advised(t *testing.T, s *checked, service, resource string, n int) ([]candidate, protocolcache.Depends) {
 	t.Helper()
 	var d protocolcache.Depends
 	cs, err := s.advise(t.Context(), service, resource, n, &d)
@@ -298,23 +301,32 @@ func TestAProxysSocketsAreWhereClientsConnect(t *testing.T) {
 func TestCarriersFollowTheLoad(t *testing.T) {
 	pol := policy{load: 100}
 	free := []candidate{{peer: "a"}, {peer: "b"}}
-	require.Equal(t, 1, pol.carriers(free, unbounded), "a resource nobody holds goes to one node")
-	require.Equal(t, 0, pol.carriers(nil, unbounded))
+	require.Equal(t, 1, carriersOf(t, pol, free, unbounded), "a resource nobody holds goes to one node")
+	require.Equal(t, 0, carriersOf(t, pol, nil, unbounded))
 	busy := []candidate{{peer: "a", holds: true, handling: 100}, {peer: "b"}}
-	require.Equal(t, 2, pol.carriers(busy, unbounded), "every holder past the load, and nobody added")
+	require.Equal(t, 2, carriersOf(t, pol, busy, unbounded), "every holder past the load, and nobody added")
 	steady := []candidate{{peer: "a", holds: true, handling: 50}, {peer: "b"}}
-	require.Equal(t, 1, pol.carriers(steady, unbounded))
+	require.Equal(t, 1, carriersOf(t, pol, steady, unbounded))
 	idle := []candidate{{peer: "a", holds: true, handling: 1}, {peer: "b", holds: true, handling: 2}}
-	require.Equal(t, 1, pol.carriers(idle, unbounded), "two idle holders kept both")
+	require.Equal(t, 1, carriersOf(t, pol, idle, unbounded), "two idle holders kept both")
 	alone := []candidate{{peer: "a", holds: true, handling: 500}}
-	require.Equal(t, 1, pol.carriers(alone, unbounded), "more holders than nodes")
+	require.Equal(t, 1, carriersOf(t, pol, alone, unbounded), "more holders than nodes")
 	require.Equal(t, 2, policy{}.band(0), "a policy with no load counts everything as busy")
+	require.Equal(t, 2, carriersOf(t, policy{}, busy, unbounded))
 
 	// A service's scale bounds it: its floor however idle, its ceiling however busy.
 	three := []candidate{{peer: "a"}, {peer: "b"}, {peer: "c"}}
-	require.Equal(t, 2, pol.carriers(three, bounds{least: 2, most: 4}), "a floor of two nobody holds yet")
-	require.Equal(t, 1, pol.carriers(busy, bounds{least: 1, most: 1}), "a busy service at its ceiling grew")
-	require.Equal(t, 2, pol.carriers(idle, bounds{least: 2, most: 2}), "an idle service shrank under its floor")
+	require.Equal(t, 2, carriersOf(t, pol, three, bounds{least: 2, most: 4}), "a floor of two nobody holds yet")
+	require.Equal(t, 1, carriersOf(t, pol, busy, bounds{least: 1, most: 1}), "a busy service at its ceiling grew")
+	require.Equal(t, 2, carriersOf(t, pol, idle, bounds{least: 2, most: 2}), "an idle service shrank under its floor")
+}
+
+// carriersOf is the policy's carriers of cs within b, rechecked by the kernel.
+func carriersOf(t *testing.T, pol policy, cs []candidate, b bounds) int {
+	t.Helper()
+	n := pol.carriers(cs, b)
+	(&kernel{t: t}).carriers(cs, b, pol.load, n)
+	return n
 }
 
 // A report whose handling moves into another band tells readers, so how many nodes
@@ -329,4 +341,36 @@ func TestALoadThatChangesBandIsTold(t *testing.T) {
 	require.Empty(t, keys.take(), "a load that stayed idle told readers")
 	require.NoError(t, s.keep(ctx, report{peer: "a", service: "proxy", room: 1, handling: 150}, pol))
 	require.Equal(t, []string{reportKey("proxy", "a")}, keys.take(), "a proxy that got busy was not told")
+}
+
+// Nodes asking at once for a resource with a ceiling are granted it no more times
+// than the ceiling, since the count and the grant are one commit.
+func TestGrantsAskedAtOnceStayWithinTheCeiling(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newStore(t)
+	granted := make([]bool, 8)
+	errs := make([]error, len(granted))
+	var wg sync.WaitGroup
+	for i := range granted {
+		wg.Go(func() {
+			granted[i], errs[i] = s.store.grant(ctx, fmt.Sprintf("node%d", i), "worker", "svc", 2)
+		})
+	}
+	wg.Wait()
+	require.NoError(t, errors.Join(errs...))
+	st, err := read(ctx, s.db)
+	require.NoError(t, err)
+	s.k.within(st, "worker", "svc", 2)
+	var holders []string
+	for _, p := range st.placements {
+		holders = append(holders, p.peer)
+	}
+	var yes []string
+	for i, ok := range granted {
+		if ok {
+			yes = append(yes, fmt.Sprintf("node%d", i))
+		}
+	}
+	require.Equal(t, holders, yes, "the nodes granted it are not the nodes holding it")
+	require.Len(t, yes, 2)
 }
