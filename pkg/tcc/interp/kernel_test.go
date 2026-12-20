@@ -104,6 +104,28 @@ func TestTheKernelReadsTheKindASiblingNames(t *testing.T) {
 	assert.Assert(t, strings.Contains(got[0].Detail, "points into no kind"), got[0].Detail)
 }
 
+// An entry a resource that holds no resources files under a kind's key is an entry:
+// with no identity validator every label would otherwise pass for a resource held.
+func TestAnEntryUnderAKindsKeyIsResolvedWhereNothingIsHeld(t *testing.T) {
+	v := covVocab{fnExtra: []any{engine.Nested(
+		engine.DefineGroup("db", engine.DefineIter([]*engine.Attribute{engine.String("store", engine.Ref("db"))})),
+	)}}
+	flat, _, err := covCompile(t, v, covWith(covProject, map[string]string{
+		"/fn/a.yaml": "id: f1\ndb:\n    main:\n        store: orders\n",
+	}))
+	assert.NilError(t, err)
+	entry := covFn(t, flat, "fn", "f1", "db", "main")
+	assert.Equal(t, entry["store"], "d1")
+
+	entry["store"] = "ghost"
+	assert.DeepEqual(t, violated(Recheck(v.root(), flat)), []string{"reference fn/f1/db/main/store"})
+
+	_, _, err = covCompile(t, v, covWith(covProject, map[string]string{
+		"/fn/a.yaml": "id: f1\ndb:\n    main:\n        store: ghost\n",
+	}))
+	assert.ErrorContains(t, err, "ghost")
+}
+
 func TestTheKernelRefusesAnIdentityHeldTwice(t *testing.T) {
 	root, flat := compiledEdges(t)
 	covFn(t, flat, "space", "s1", "db")["d1"] = map[string]any{"name": "again"}

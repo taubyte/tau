@@ -162,7 +162,7 @@ func (r *decompileRefs) Process(ct transform.Context[object.Refrence], scope obj
 			if err != nil {
 				return nil, fmt.Errorf("fetching %s/%s failed with %w", groupKey, instName, err)
 			}
-			if err := invertNestedRefs(inst, iter.Children, r.groups, r.idField, getMap); err != nil {
+			if err := invertNestedRefs(inst, iter.Children, resourceGroups(iter, r.groups), r.idField, getMap); err != nil {
 				return nil, err
 			}
 		}
@@ -432,7 +432,7 @@ func (ri *decompileResource) Process(ct transform.Context[object.Refrence], o ob
 			if err != nil {
 				return nil, fmt.Errorf("fetching %s %s failed with %w", ri.groupKey, key, err)
 			}
-			if err := applyNestedInverse(inst, ri.iter.Children, ri.groups, ri.idField); err != nil {
+			if err := applyNestedInverse(inst, ri.iter.Children, resourceGroups(ri.iter, ri.groups), ri.idField); err != nil {
 				return nil, fmt.Errorf("%s %s: %w", ri.groupKey, key, err)
 			}
 		}

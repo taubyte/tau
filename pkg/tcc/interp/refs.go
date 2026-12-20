@@ -21,7 +21,12 @@ import (
 // then each scope.
 func resolveRefsInto(root *engine.Node, log *edgeLog) transform.Transformer[object.Refrence] {
 	idField, nameField := engine.IdentityOf(root)
-	return utils.Global(ContainerKeys(root), &resolveRefs{groups: root.Children, idField: idField, nameField: nameField, log: log})
+	containers := ContainerKeys(root)
+	r := &resolveRefs{groups: root.Children, idField: idField, nameField: nameField, log: log, containers: map[string]bool{}}
+	for _, key := range containers {
+		r.containers[key] = true
+	}
+	return utils.Global(containers, r)
 }
 
 type resolveRefs struct {
@@ -34,6 +39,15 @@ type resolveRefs struct {
 	// refs is each node's references, read off its attributes the first time the walk
 	// meets it: the walk meets one node once per instance.
 	refs map[*engine.Node][]refAttr
+	// containers is the kinds whose resources hold resources, under keys their own
+	// entries may share.
+	containers map[string]bool
+}
+
+// holdsResources is whether h is a resource whose groups hold resources beside its
+// own entries.
+func (r *resolveRefs) holdsResources(h holder) bool {
+	return h.in == "" && len(h.blocks) == 0 && r.containers[h.kind]
 }
 
 func (r *resolveRefs) refsOf(n *engine.Node) []refAttr {
@@ -257,7 +271,7 @@ func (r *resolveRefs) resolveGroups(ct transform.Context[object.Refrence], scope
 			at := holder{from: instName, kind: groupKey, res: groupObj.Child(instName)}
 			if h.from != "" {
 				// Under a key a container's resources share, those are not entries.
-				if heldUnder(r.groups, r.idField, groupKey, instName) {
+				if r.holdsResources(h) && heldUnder(r.groups, r.idField, groupKey, instName) {
 					continue
 				}
 				at = h.entryOf(groupKey, instName, false)

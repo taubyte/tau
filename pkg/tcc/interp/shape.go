@@ -56,14 +56,28 @@ func ContainerKeys(root *engine.Node) []string {
 		if len(g.Children) == 0 {
 			continue
 		}
-		iter := g.Children[0]
-		if iter.Group && len(iter.Children) > 0 {
+		if holdsResources(g.Children[0]) {
 			if key, _ := g.Match.(string); key != "" {
 				out = append(out, key)
 			}
 		}
 	}
 	return out
+}
+
+// holdsResources is whether instances of iter are scopes, holding resources beside the
+// entries they declare for themselves.
+func holdsResources(iter *engine.Node) bool {
+	return iter.Group && len(iter.Children) > 0
+}
+
+// resourceGroups is groups where instances of iter hold resources, nil where they hold
+// none: what tells an entry from a resource filed under the same key.
+func resourceGroups(iter *engine.Node, groups []*engine.Node) []*engine.Node {
+	if holdsResources(iter) {
+		return groups
+	}
+	return nil
 }
 
 // ownGroups is the child groups a kind declares for itself, what Nested(...)

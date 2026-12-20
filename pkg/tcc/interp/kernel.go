@@ -162,7 +162,7 @@ func (k *kernel) references(scope map[string]any, at string) {
 				continue
 			}
 			where := joinScope(at, group+"/"+id)
-			k.referencesIn(fields, iter, where)
+			k.referencesIn(fields, iter, where, k.containers[group])
 			if k.containers[group] {
 				k.references(fields, where)
 			}
@@ -170,8 +170,9 @@ func (k *kernel) references(scope map[string]any, at string) {
 	}
 }
 
-// referencesIn checks one holder: a resource, a block of one, or an entry.
-func (k *kernel) referencesIn(fields map[string]any, n *engine.Node, at string) {
+// referencesIn checks one holder: a resource, a block of one, or an entry. scope is
+// whether it holds resources too, which only a container does.
+func (k *kernel) referencesIn(fields map[string]any, n *engine.Node, at string, scope bool) {
 	v := mapValues(fields)
 	for _, ra := range collectRefAttrs(n.Attributes) {
 		kind := ra.kind(v)
@@ -197,18 +198,18 @@ func (k *kernel) referencesIn(fields map[string]any, n *engine.Node, at string) 
 		case key == "" || c.Sequence:
 		case engine.IsBlock(c):
 			if sub, ok := fields[key].(map[string]any); ok {
-				k.referencesIn(sub, c, at+"/"+key)
+				k.referencesIn(sub, c, at+"/"+key, false)
 			}
 		case len(c.Children) > 0:
 			entries, _ := fields[key].(map[string]any)
 			for label, e := range entries {
-				// a resource the container holds under a key its entries share is the
+				// a resource a container holds under a key its entries share is the
 				// scope walk's
-				if heldUnder(k.root.Children, k.idField, key, label) {
+				if scope && heldUnder(k.root.Children, k.idField, key, label) {
 					continue
 				}
 				if sub, ok := e.(map[string]any); ok {
-					k.referencesIn(sub, c.Children[0], at+"/"+key+"/"+label)
+					k.referencesIn(sub, c.Children[0], at+"/"+key+"/"+label, false)
 				}
 			}
 		}
