@@ -89,8 +89,8 @@ func TestAnIndexEntryWithNoLinks(t *testing.T) {
 
 func TestTheLastLinkIsTheCurrentOne(t *testing.T) {
 	p, err := published(t, indexed(&pb.Root{Id: "p1", Package: map[string]*pb.Package{
-		"old": {Name: "f", Source: &pb.PackageSource{Image: "v1"}},
-		"new": {Name: "f", Source: &pb.PackageSource{Image: "v2"}},
+		"old": {Name: "f", Type: "oci", Source: &pb.PackageSource{Image: "v1"}},
+		"new": {Name: "f", Type: "oci", Source: &pb.PackageSource{Image: "v2"}},
 	}}, map[string][]string{"projects/p1/package/f/links": {
 		"branches/main/projects/p1/package/old",
 		"branches/main/projects/p1/package/new",
@@ -103,7 +103,10 @@ func TestTheLastLinkIsTheCurrentOne(t *testing.T) {
 }
 
 func TestABranchWithASlashInItStaysOneSegment(t *testing.T) {
-	p, err := published(t, indexed(&pb.Root{Id: "p1", Function: map[string]*pb.Function{"rid": {Name: "f"}}},
+	p, err := published(t, indexed(&pb.Root{Id: "p1",
+		Package: map[string]*pb.Package{"pid": {Name: "f", Type: "wasm"}},
+		Function: map[string]*pb.Function{"rid": {Name: "f", Package: "pid", Implements: "handler",
+			Execution: &pb.FunctionExecution{Memory: 1, Timeout: 1}}}},
 		map[string][]string{"projects/p1/function/f/links": {"branches/release%2F1.2/projects/p1/function/rid"}}))
 	require.NoError(t, err)
 	_, id, err := p.Resource(nil, "function", "f")

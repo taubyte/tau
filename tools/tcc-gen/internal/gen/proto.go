@@ -34,6 +34,9 @@ type Wire struct {
 	// Mapper is the Go file the mapper is written to, in package MapperPackage,
 	// and MapperTests its tests.
 	Mapper, MapperPackage, MapperTests string
+	// Kernel is the Go file the check of a compiled object is written to, in
+	// MapperPackage beside the mapper, and KernelTests its tests.
+	Kernel, KernelTests string
 }
 
 const (

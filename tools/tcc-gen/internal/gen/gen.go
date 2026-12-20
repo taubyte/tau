@@ -44,6 +44,8 @@ var v2Wire = Wire{
 	Mapper:        "pkg/specs/mapped.go",
 	MapperPackage: readersPkg,
 	MapperTests:   "pkg/specs/mapped_test.go",
+	Kernel:        "pkg/specs/checked.go",
+	KernelTests:   "pkg/specs/checked_test.go",
 }
 
 // Generate returns repo-relative path -> content for the TypeScript schema, the JSON
@@ -101,6 +103,16 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 		return nil, err
 	}
 	out[filepath.FromSlash(v2Wire.MapperTests)] = mapperTests
+	kernel, err := RenderKernel(lowered, v2Wire)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(v2Wire.Kernel)] = kernel
+	kernelTests, err := RenderKernelTests(lowered, v2Wire)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(v2Wire.KernelTests)] = kernelTests
 	return out, nil
 }
 

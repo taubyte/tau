@@ -3,6 +3,7 @@ package engine
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -43,12 +44,12 @@ func guardedProject(t *testing.T, guard string) *specs.Project {
 				guardFuncID: {
 					Name: "keeper", Implements: "authorizer",
 					Package:   guardPackageID,
-					Execution: &pb.FunctionExecution{Call: "authorize", Memory: 8388608},
+					Execution: &pb.FunctionExecution{Call: "authorize", Memory: 8388608, Timeout: int64(time.Second)},
 				},
 				plainFuncID: {
 					Name: "plain", Implements: "handler",
 					Package:   guardPackageID,
-					Execution: &pb.FunctionExecution{Call: "handle", Memory: 8388608},
+					Execution: &pb.FunctionExecution{Call: "handle", Memory: 8388608, Timeout: int64(time.Second)},
 				},
 			},
 			Package: map[string]*pb.Package{guardPackageID: {Name: "code", Type: "wasm"}},

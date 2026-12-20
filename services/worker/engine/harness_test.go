@@ -257,7 +257,8 @@ func servable(t testing.TB, c *pb.Compiled) *pb.Compiled {
 		}
 	}
 	for _, svc := range root.GetService() {
-		svc.Liveness = nil
+		// the check goes; the failure count the compile writes for every service stays
+		svc.Liveness = &pb.ServiceLiveness{Failures: svc.GetLiveness().Failures}
 		if svc.GetReadiness().GetKind() == specs.ServiceReadinessKindFunction {
 			svc.Readiness = nil
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 // The peek loop is the interesting part: the proxy reads what the router asked for,
@@ -209,11 +210,8 @@ func TestARouterRoutedProxyThatNamesNoRouterIsRefused(t *testing.T) {
 	routed(res)
 	res.uncompilable = append(res.uncompilable, withoutRouter{})
 
-	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-
-	require.Empty(t, says(t, sock, "hello"))
-	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
+	// it never loads, so no proxy is handed it
+	_, err := specs.Load(compiledBytes(t, res))
+	require.ErrorIs(t, err, specs.ErrIncoherent)
+	require.ErrorContains(t, err, "router: is required")
 }

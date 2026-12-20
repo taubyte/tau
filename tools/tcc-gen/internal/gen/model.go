@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"reflect"
 	"sort"
 	"strings"
 	"unicode"
@@ -360,6 +361,11 @@ func mergeEnums(into, from *typeDef) {
 		a, b := into.members[i].loc, from.members[i].loc
 		if a == nil || b == nil {
 			continue
+		}
+		// ONE TYPE IS CHECKED ONE WAY: owners sharing it must agree on everything the
+		// kernel reads, or the check would be the first owner's for all of them.
+		if !reflect.DeepEqual(a.rules(), b.rules()) {
+			panic(fmt.Sprintf("tcc-gen: %s and %s share %s, and disagree on what %s must be", ownerNames(into), ownerNames(from), into.key, a.Path()))
 		}
 		for _, v := range b.Enum {
 			if !contains(a.Enum, v) {

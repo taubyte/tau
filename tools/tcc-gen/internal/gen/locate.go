@@ -1,6 +1,8 @@
 package gen
 
 import (
+	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -47,6 +49,45 @@ type Located struct {
 	// Enum is the closed set of values the field may hold — an InSet(), or the
 	// branches a captured Either() records.
 	Enum []string
+
+	// Written marks a default the compiler always writes where it applies: one that
+	// is not the empty value, so a compiled object without it is missing it.
+	Written bool
+
+	// Ref is what the field references, when it is a reference.
+	Ref *engine.RefSpec
+
+	// Discriminator is the key of the sibling that records which of Branch was
+	// taken, from the same holder as Key; nil when the field has no Branch, or is
+	// that sibling.
+	Discriminator []string
+
+	// RequiredWhen and DefaultWhen are the conditions under which the field is
+	// required, or its default written.
+	RequiredWhen, DefaultWhen *Condition
+
+	// Within is the blocks between the field and what holds it, when they are blocks
+	// a document writes or leaves out as a whole: the field exists only with them.
+	Within []string
+}
+
+// Condition is a sibling's value deciding something about a field: it holds when the
+// sibling at Key holds one of In, or, with In empty, holds anything.
+type Condition struct {
+	Key []string
+	In  []string
+}
+
+// locatedRules is everything about a field the kernel checks, but its set of values.
+type locatedRules struct {
+	Required, Written         bool
+	Ref                       *engine.RefSpec
+	Discriminator, Within     []string
+	RequiredWhen, DefaultWhen *Condition
+}
+
+func (l Located) rules() locatedRules {
+	return locatedRules{l.Required, l.Written, l.Ref, l.Discriminator, l.Within, l.RequiredWhen, l.DefaultWhen}
 }
 
 // Path is the compiled key, joined — the attribute's own identity.
@@ -153,6 +194,7 @@ func (s shapeLevels) add(f engine.DocField) {
 	}
 	l.seen[key] = true
 	loc := locate(f.Attribute)
+	besides(&loc, f)
 	for i := len(f.At) - 1; i >= 0; i-- {
 		loc = under(f.At[i], loc)
 	}
@@ -184,22 +226,32 @@ func under(block string, l Located) Located {
 	return l
 }
 
-func locate(a *engine.Attribute) Located {
-	key := a.Segments
-	if len(key) == 0 {
-		key = []string{a.Name}
+// keyOf is an attribute's compiled key from the node declaring it.
+func keyOf(a *engine.Attribute) []string {
+	if len(a.Segments) == 0 {
+		return []string{a.Name}
 	}
+	return append([]string(nil), a.Segments...)
+}
 
+func locate(a *engine.Attribute) Located {
 	l := Located{
-		Key:      append([]string(nil), key...),
+		Key:      keyOf(a),
 		Captures: a.Captures,
 		Required: a.Required,
 		Read:     readerFor(a),
 
 		Defaulted: a.Default != nil,
+		Written:   a.Default != nil && !reflect.ValueOf(a.Default).IsZero(),
+	}
+	if v := reflect.ValueOf(a.Default); v.IsValid() && (v.Kind() == reflect.Slice || v.Kind() == reflect.Map) && v.Len() == 0 {
+		l.Written = false
 	}
 	if enum, ok := engine.EnumOf(a); ok {
 		l.Enum = append([]string(nil), enum...)
+	}
+	if ref, ok := engine.RefOf(a); ok {
+		l.Ref = &ref
 	}
 
 	for _, p := range a.Path {
@@ -226,6 +278,83 @@ func locate(a *engine.Attribute) Located {
 		l.Enum = append([]string(nil), l.Branch...)
 	}
 	return l
+}
+
+// besides fills in what a field reads off the attributes declared beside it: the
+// siblings its conditions name, and the one recording the branch it lives under. Keys
+// are from the same holder as the field's own, before a block's key is put in front.
+func besides(l *Located, f engine.DocField) {
+	at := func(a *engine.Attribute) []string { return append(append([]string(nil), f.At...), keyOf(a)...) }
+	l.Within = append([]string(nil), f.At...)
+	condition := func(annotation string) *Condition {
+		spec, ok := engine.Annotation[engine.ConditionSpec](f.Attribute, annotation)
+		if !ok {
+			return nil
+		}
+		sib := attributeNamed(f.Holder, spec.Field)
+		if sib == nil {
+			panic(fmt.Sprintf("tcc-gen: %s's %s names %q, which is declared nowhere beside it", f.Attribute.Name, annotation, spec.Field))
+		}
+		return &Condition{Key: at(sib), In: append([]string(nil), spec.In...)}
+	}
+	l.RequiredWhen, l.DefaultWhen = condition("requiredWhen"), condition("defaultWhen")
+	if len(l.Branch) == 0 || l.Captures {
+		return
+	}
+	// THE SIBLING RECORDING THE BRANCH is the captured one whose branches include all
+	// of this field's; of two, the one nearer in the key.
+	var best []string
+	bestShared, tied := -1, false
+	for _, sib := range f.Holder.Attributes {
+		if sib == nil || !sib.Captures {
+			continue
+		}
+		branches := locate(sib).Branch
+		if !subset(l.Branch, branches) {
+			continue
+		}
+		key := at(sib)
+		shared := sharedPrefix(key, l.Key)
+		switch {
+		case shared > bestShared:
+			best, bestShared, tied = key, shared, false
+		case shared == bestShared:
+			tied = true
+		}
+	}
+	if best == nil || tied {
+		panic(fmt.Sprintf("tcc-gen: %s lives under %v and no one sibling records which was taken", f.Attribute.Name, l.Branch))
+	}
+	l.Discriminator = best
+}
+
+func attributeNamed(n *engine.Node, name string) *engine.Attribute {
+	if n == nil {
+		return nil
+	}
+	for _, a := range n.Attributes {
+		if a != nil && a.Name == name {
+			return a
+		}
+	}
+	return nil
+}
+
+func subset(of, in []string) bool {
+	for _, v := range of {
+		if !contains(in, v) {
+			return false
+		}
+	}
+	return true
+}
+
+func sharedPrefix(a, b []string) int {
+	n := 0
+	for n < len(a) && n < len(b) && a[n] == b[n] {
+		n++
+	}
+	return n
 }
 
 // readerFor is the Resource method that decodes this attribute.

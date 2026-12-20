@@ -71,7 +71,7 @@ func TestAHostAddressesSomethingThatCanBeLookedUp(t *testing.T) {
 func TestANameInjectedOntoNothingIsNotReported(t *testing.T) {
 	const project, zone = "09b83a85-a957-8020-b4be-3f4bc085572b", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
 	p, err := published(t, indexed(&pb.Root{Id: project, Zone: map[string]*pb.Zone{zone: {
-		Name: "shop", Fqdn: "shop.example",
+		Name: "shop", Fqdn: "shop.example", Type: "hosted",
 		Inject: []*pb.ZoneInjectEntry{{Name: "www", To: &pb.ZoneInjectEntryTo{Kind: "gateway", Gateway: "a-gateway-not-in-this-project"}}},
 	}}}, map[string][]string{"projects/" + project + "/zone/shop/links": {"branches/main/projects/" + project + "/zone/" + zone}}))
 	require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 		gateway   = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
 	)
 	p, err := published(t, indexed(&pb.Root{Id: project, Namespace: map[string]*pb.Namespace{namespace: {
-		Name: "shop", Gateway: map[string]*pb.Gateway{gateway: {Name: "inner"}},
+		Name: "shop", Gateway: map[string]*pb.Gateway{gateway: {Name: "inner", Routing: "routes"}},
 	}}}, map[string][]string{
 		"projects/" + project + "/namespace/shop/links": {"branches/main/projects/" + project + "/namespace/" + namespace},
 		"projects/" + project + "/namespace/" + namespace + "/gateway/inner/links": {

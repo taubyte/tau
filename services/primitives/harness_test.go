@@ -49,7 +49,6 @@ const (
 	hotID     = "9a92a287-94ee-42a9-99e4-7bcccac57bbb"
 	mirrorID  = "0d0b3770-820f-4581-83f9-229eedb5b7e7"
 	rumorsID  = "3e5db10f-81de-4e57-906b-6cfb1d7a243b"
-	oddID     = "184e995c-3508-406b-add9-15e024b250bb"
 	roomsID   = "0a2ffe3e-eddd-4cb2-a6cc-2303a108907b"
 	mayOpenID = "26f60fae-b3b8-4883-b4f2-3a83d8adac9f"
 	admitID   = "2cdab913-7565-49d6-8c2d-bcac0440b312"
@@ -86,12 +85,6 @@ func compiledWith(t testing.TB, hot string) []byte {
 		"/package/admitter.yaml":  "id: " + admitID + "\nwasm: {}\nsource: admitter\noutput: admitter.wasm\n",
 		"/database/sessions.yaml": "id: " + sessionID + "\nkv:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
 	})
-
-	// WHAT NO COMPILE PRODUCES: tcc refuses a consensus outside its set, so a
-	// cache asking for one is added to the compiled object by hand.
-	c.Object.Cache[oddID] = &pb.Cache{Name: "odd", Consensus: "paxos"}
-	c.Indexes["projects/"+projectID+"/cache/odd/links"] = &pb.Strings{
-		Values: []string{"branches/main/projects/" + projectID + "/cache/" + oddID}}
 	return encoded(t, c)
 }
 

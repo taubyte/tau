@@ -11,6 +11,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -287,7 +288,10 @@ func TestACacheCallIsRefusedByName(t *testing.T) {
 	_, err = h.Local().CacheList(ctx, grantFor("0e5b5d0c-58a6-4b06-a4a8-6a4b3a1a0f53"), "")
 	require.ErrorIs(t, err, ErrNotDeclared)
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
-	require.ErrorIs(t, h.Local().CacheDelete(ctx, grantFor(oddID), "k"), ErrConsensusUnserved)
+	require.ErrorIs(t, keepsConsensus("paxos"), ErrConsensusUnserved)
+	for _, c := range []string{cacheRaft, specs.CacheConsensusCrdt, specs.CacheConsensusGossip} {
+		require.NoError(t, keepsConsensus(c))
+	}
 
 	bad := pages
 	bad.Handle = "no-handle"

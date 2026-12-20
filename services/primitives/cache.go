@@ -100,12 +100,21 @@ func (d *declarations) cache(ctx context.Context, ref address) (cached, error) {
 	if declared.Replicated != nil {
 		out.replicated = *declared.Replicated
 	}
-	switch out.spec.Consensus {
-	case cacheRaft, specs.CacheConsensusCrdt, specs.CacheConsensusGossip:
-	default:
-		return cached{}, fmt.Errorf("%w: cache asks for %q", ErrConsensusUnserved, out.spec.Consensus)
+	if err := keepsConsensus(out.spec.Consensus); err != nil {
+		return cached{}, err
 	}
 	return out, nil
+}
+
+// keepsConsensus refuses a consensus this service does not keep: one the vocabulary
+// declares before this service learned it, since a value outside the declared set
+// never loads at all.
+func keepsConsensus(consensus string) error {
+	switch consensus {
+	case cacheRaft, specs.CacheConsensusCrdt, specs.CacheConsensusGossip:
+		return nil
+	}
+	return fmt.Errorf("%w: cache asks for %q", ErrConsensusUnserved, consensus)
 }
 
 // caches is every cache this node holds, by prefix.

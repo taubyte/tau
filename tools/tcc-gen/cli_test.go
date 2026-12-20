@@ -44,6 +44,8 @@ func TestTheCommandWritesEveryGeneratedFileWhereItBelongs(t *testing.T) {
 	}))
 	require.ElementsMatch(t, []string{
 		"pkg/proto/tau/project/v1/project.proto",
+		"pkg/specs/checked.go",
+		"pkg/specs/checked_test.go",
 		"pkg/specs/kinds.go",
 		"pkg/specs/kinds_test.go",
 		"pkg/specs/mapped.go",
@@ -85,6 +87,8 @@ func TestTheDriftReportNamesEveryFileItChecked(t *testing.T) {
 	out := report.String()
 	for _, rel := range []string{
 		"pkg/proto/tau/project/v1/project.proto",
+		"pkg/specs/checked.go",
+		"pkg/specs/checked_test.go",
 		"pkg/specs/kinds.go",
 		"pkg/specs/kinds_test.go",
 		"pkg/specs/mapped.go",
@@ -96,7 +100,7 @@ func TestTheDriftReportNamesEveryFileItChecked(t *testing.T) {
 	} {
 		require.Contains(t, out, "OK    "+filepath.FromSlash(rel))
 	}
-	require.Contains(t, out, "9 generated files checked, 0 with differences")
+	require.Contains(t, out, "11 generated files checked, 0 with differences")
 	require.NotContains(t, out, "DIFF")
 }
 
@@ -118,8 +122,8 @@ func TestAFileThatIsNotThereIsDrift(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, runErr)
 
-	require.Equal(t, 9, strings.Count(report.String(), "DIFF  "))
-	require.Contains(t, report.String(), "9 generated files checked, 9 with differences")
+	require.Equal(t, 11, strings.Count(report.String(), "DIFF  "))
+	require.Contains(t, report.String(), "11 generated files checked, 11 with differences")
 }
 
 func TestAVocabularyThatIsNotOneIsRefused(t *testing.T) {
@@ -157,7 +161,7 @@ func TestTheRootIsFoundFromWhereTheCommandRuns(t *testing.T) {
 	_, err = report.ReadFrom(r)
 	require.NoError(t, err)
 	require.NoError(t, runErr)
-	require.Contains(t, report.String(), "9 generated files checked, 0 with differences")
+	require.Contains(t, report.String(), "11 generated files checked, 0 with differences")
 
 	t.Chdir(t.TempDir())
 	require.ErrorContains(t, newApp().Run([]string{"tcc-gen", "--check"}), "could not locate tau module root")

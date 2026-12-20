@@ -415,13 +415,17 @@ func compileFor(tree fsys.FS, project, branch, environment string) ([]byte, *spe
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: %w", err)
 	}
+	// Read back, which checks it, before anything is encoded to publish.
+	p, err := specs.Of(msg)
+	if errors.Is(err, specs.ErrIncoherent) {
+		return nil, nil, nil, fmt.Errorf("%w: %s: %w", ErrBroken, environment, err)
+	}
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("deploy: reading back what was compiled: %w", err)
+	}
 	compiled, err := specs.Encode(msg)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: %w", err)
-	}
-	p, err := specs.Of(msg)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("deploy: reading back what was compiled: %w", err)
 	}
 	return compiled, p, obj.Flat(), nil
 }
@@ -457,6 +461,9 @@ func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([
 		msg, err := specs.MapSource(mapping.Plain(v.Object))
 		if err != nil {
 			return nil, fmt.Errorf("deploy: the %s view: %w", region, err)
+		}
+		if err := specs.Checked(msg); err != nil {
+			return nil, fmt.Errorf("%w: %s: the %s view: %w", ErrBroken, environment, region, err)
 		}
 		b, err := specs.Encode(msg)
 		if err != nil {

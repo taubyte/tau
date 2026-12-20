@@ -154,7 +154,8 @@ func Encode(doc *pb.Compiled) ([]byte, error) {
 	return proto.MarshalOptions{Deterministic: true}.Marshal(doc)
 }
 
-// Of reads a compiled object already decoded.
+// Of reads a compiled object already decoded. One that breaks what its schema
+// declares is refused, ErrIncoherent: a node never runs it.
 func Of(doc *pb.Compiled) (*Project, error) {
 	root := doc.GetObject()
 	if root == nil {
@@ -163,6 +164,9 @@ func Of(doc *pb.Compiled) (*Project, error) {
 	id := root.GetId()
 	if id == "" {
 		return nil, ErrNoID
+	}
+	if err := Checked(doc); err != nil {
+		return nil, fmt.Errorf("project: %w", err)
 	}
 	index := readIndex(doc.GetIndexes())
 	return &Project{id: id, name: root.GetName(), root: root, index: index, located: locate(index, id), filled: readFilled(doc.GetMounted())}, nil

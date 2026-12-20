@@ -189,6 +189,12 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 			}
 			compiled := compiledBytes(t, res)
 			proj, err := specs.Load(compiled)
+			if c.foreign {
+				// a default naming what is no certificate never loads, so no proxy meets it
+				require.ErrorIs(t, err, specs.ErrIncoherent)
+				require.ErrorContains(t, err, "tls/default")
+				return
+			}
 			require.NoError(t, err)
 			r, id, err := proj.Resource(nil, specs.KindProxy, "pgwire")
 			require.NoError(t, err)
