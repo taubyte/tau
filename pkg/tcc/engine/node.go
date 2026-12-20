@@ -614,6 +614,16 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 			return locatedValue(aq, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, path, resolves, query)))
 		}
 
+		// A blank string says nothing either, so it is the default, as absent is: the
+		// compiled object cannot tell the two apart.
+		if s, isString := val.(string); isString && s == "" && attr.Default != nil && defaultHere(n, attr, query) {
+			switch o := obj.(type) {
+			case object.Object[object.Refrence]:
+				place(o, attr, attr.Default)
+			}
+			continue
+		}
+
 		if attr.Validator != nil {
 			if err = attr.Validator(val); err != nil {
 				return locatedValue(aq, err)

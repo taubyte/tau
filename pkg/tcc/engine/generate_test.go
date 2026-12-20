@@ -116,6 +116,28 @@ func TestRequiredWhenWithNoValuesNeedsTheSiblingSet(t *testing.T) {
 	assert.Assert(t, !ConditionSpec{In: []string{"a"}}.Holds("x"))
 }
 
+func TestABlankStringIsItsDefault(t *testing.T) {
+	schema := SchemaDefinition(Root(
+		Attributes(String("id")),
+		DefineGroup("things", DefineIter([]*Attribute{
+			String("id", Required()),
+			String("zone", Default("UTC")),
+			String("note"),
+		})),
+	))
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte("id: one\nzone: \"\"\nnote: \"\"\n"), 0o644))
+	e, err := New(schema, yaseer.VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	obj, err := e.Process()
+	assert.NilError(t, err)
+	one, err := obj.Fetch("things", "one")
+	assert.NilError(t, err)
+	assert.Equal(t, one.Get("zone"), "UTC")
+	assert.Equal(t, one.Get("note"), "", "with no default a blank stays blank")
+}
+
 func TestNotBelowRefusesACeilingUnderItsFloor(t *testing.T) {
 	schema := SchemaDefinition(Root(
 		Attributes(String("id")),
