@@ -108,26 +108,21 @@ func (n *simNet) settle(from int) {
 	})
 }
 
-// simGroup is one group a node runs, and what its machine applied at each index
-// across every incarnation of the node.
+// simGroup is one group a node runs.
 type simGroup struct {
-	name    string
-	g       *group
-	applied map[uint64]string
+	name string
+	g    *group
 }
 
+// recorder shows the kernel every command a member applies.
 type recorder struct {
 	FSM
-	t     testing.TB
-	where string
-	sg    *simGroup
+	kernel *simKernel
+	member simMember
 }
 
 func (r recorder) Apply(index uint64, cmd []byte) FSMResponse {
-	if prev, ok := r.sg.applied[index]; ok && prev != string(cmd) {
-		r.t.Fatalf("%s applied two commands at index %d", r.where, index)
-	}
-	r.sg.applied[index] = string(cmd)
+	r.kernel.apply(r.member, index, cmd)
 	return r.FSM.Apply(index, cmd)
 }
 
@@ -162,7 +157,7 @@ type sim struct {
 	// peers offer, as a node asking to join does, until enough of them answer.
 	joining map[*simNode]bool
 	acked   map[string]map[string]bool
-	leaders map[string]map[uint64]peer.ID
+	kernel  *simKernel
 	trace   [32]byte
 	n       int
 }
@@ -182,9 +177,9 @@ func newSimTimed(t *testing.T, seed uint64, nodes int, layout map[string][]int, 
 		layout:  layout,
 		timing:  TimeoutConfig{HeartbeatTimeout: heartbeat, SnapshotThreshold: 64, TrailingLogs: 16},
 		acked:   map[string]map[string]bool{},
-		leaders: map[string]map[uint64]peer.ID{},
 		joining: map[*simNode]bool{},
 	}
+	s.kernel = newSimKernel(t, s.timing)
 	s.net = &simNet{rng: s.rng, side: map[peer.ID]int{}}
 	for range nodes {
 		key, _, err := crypto.GenerateEd25519Key(rand.Reader)
@@ -193,24 +188,31 @@ func newSimTimed(t *testing.T, seed uint64, nodes int, layout map[string][]int, 
 		require.NoError(t, err)
 		s.nodes = append(s.nodes, &simNode{id: id, store: dssync.MutexWrap(ds.NewMapDatastore()), groups: map[string]*simGroup{}})
 	}
+	for _, name := range s.groupNames() {
+		s.kernel.group(name, s.membersOf(name))
+	}
 	for _, n := range s.nodes {
 		s.start(n)
 	}
 	for _, name := range s.groupNames() {
 		founder := s.nodes[layout[name][0]]
-		var members []peer.ID
-		for _, i := range layout[name] {
-			members = append(members, s.nodes[i].id)
-		}
-		a := bootstrapAsk{g: founder.groups[name].g, peers: members, reply: make(chan error, 1)}
+		a := bootstrapAsk{g: founder.groups[name].g, peers: s.membersOf(name), reply: make(chan error, 1)}
 		a.run(founder.e)
 		for _, i := range layout[name][1:] {
 			s.bind(s.nodes[i], name, founder.groups[name].g.Formation())
 		}
 		s.acked[name] = map[string]bool{}
-		s.leaders[name] = map[uint64]peer.ID{}
 	}
 	return s
+}
+
+// membersOf is the ids of name's members.
+func (s *sim) membersOf(name string) []peer.ID {
+	var members []peer.ID
+	for _, i := range s.layout[name] {
+		members = append(members, s.nodes[i].id)
+	}
+	return members
 }
 
 // bind binds n's group to formation, as a member that asked for an offer does.
@@ -240,14 +242,13 @@ func (s *sim) start(n *simNode) {
 		}
 		sg, ok := n.groups[name]
 		if !ok {
-			sg = &simGroup{name: name, applied: map[uint64]string{}}
+			sg = &simGroup{name: name}
 			n.groups[name] = sg
 		}
 		machine := recorder{
-			FSM:   newKVFSM(context.Background(), n.store, path.Join(RaftStoragePrefix, name), nil),
-			t:     s.t,
-			where: fmt.Sprintf("%s on %s", name, n.id.ShortString()),
-			sg:    sg,
+			FSM:    newKVFSM(context.Background(), n.store, path.Join(RaftStoragePrefix, name), nil),
+			kernel: s.kernel,
+			member: simMember{node: n.id, group: name},
 		}
 		a := openAsk{namespace: name, cfg: groupConfig{timeouts: s.timing, machine: machine, store: n.store}, reply: make(chan openResult, 1)}
 		a.run(n.e)
@@ -363,9 +364,10 @@ func (s *sim) step() {
 		}
 	}
 	s.observe()
+	s.kernel.observe(s)
 }
 
-// observe checks election safety and folds each group's state into the trace.
+// observe folds each group's state into the trace.
 func (s *sim) observe() {
 	h := sha256.New()
 	h.Write(s.trace[:])
@@ -375,15 +377,7 @@ func (s *sim) observe() {
 			if !ok || !n.up {
 				continue
 			}
-			state, term := sg.g.State(), sg.g.Term()
-			fmt.Fprintf(h, "%d %s %s %d %d %d|", s.net.round, n.id, name, state, term, sg.g.CommitIndex())
-			if state != Leader {
-				continue
-			}
-			if was, ok := s.leaders[name][term]; ok && was != n.id {
-				s.t.Fatalf("%s has two leaders in term %d: %s and %s", name, term, was.ShortString(), n.id.ShortString())
-			}
-			s.leaders[name][term] = n.id
+			fmt.Fprintf(h, "%d %s %s %d %d %d|", s.net.round, n.id, name, sg.g.State(), sg.g.Term(), sg.g.CommitIndex())
 		}
 	}
 	copy(s.trace[:], h.Sum(nil))
@@ -518,22 +512,6 @@ func (s *sim) converged() bool {
 		}
 	}
 	return true
-}
-
-// agreed checks that every member of a group applied the same command wherever two
-// applied the same index.
-func (s *sim) agreed() {
-	for _, name := range s.groupNames() {
-		at := map[uint64]string{}
-		for _, i := range s.layout[name] {
-			for index, cmd := range s.nodes[i].groups[name].applied {
-				if was, ok := at[index]; ok && was != cmd {
-					s.t.Fatalf("%s applied two commands at index %d on different members", name, index)
-				}
-				at[index] = cmd
-			}
-		}
-	}
 }
 
 // simLayout is four groups over five nodes: three of three members, overlapping,
@@ -715,7 +693,6 @@ func TestAGroupKeepsItsPromisesUnderFaults(t *testing.T) {
 			s := newSim(t, seed+1, 5, simLayout)
 			s.chaos(4000)
 			s.heal(4000)
-			s.agreed()
 			total := 0
 			for _, keys := range s.acked {
 				total += len(keys)
@@ -732,6 +709,7 @@ func TestAGroupKeepsItsPromisesUnderFaults(t *testing.T) {
 func (s *sim) lose(n *simNode) {
 	s.note("lose %s", n.id)
 	s.crash(n, false)
+	s.kernel.lost(n.id)
 	n.store = dssync.MutexWrap(ds.NewMapDatastore())
 	s.start(n)
 	if !s.joinOffered(n) {
@@ -844,7 +822,6 @@ func TestAMemberOfTwoBackWithItsLogLostIsCaughtUp(t *testing.T) {
 				}
 			}
 			require.True(t, caughtUp, "the member back with its log lost was never caught up")
-			s.agreed()
 		})
 	}
 }
@@ -891,7 +868,6 @@ func TestAMemberBackWithItsLogLostIsCaughtUpOnceTheLeadMoves(t *testing.T) {
 	}
 	require.True(t, s.converged(), "the member back with its log lost was never caught up once the lead moved")
 	require.Equal(t, in.to, s.leading("a").id)
-	s.agreed()
 }
 
 // A MEMBER BACK WITH ITS LOG LOST ELECTS NO MEMBER MISSING WHAT IT ACKNOWLEDGED. A
@@ -935,7 +911,6 @@ func TestAMemberBackWithItsLogLostElectsNoMemberMissingWhatItAcknowledged(t *tes
 
 	s.start(leader)
 	s.heal(4000)
-	s.agreed()
 	require.False(t, lost.groups["a"].g.log.abstaining, "the member was never caught up")
 }
 
