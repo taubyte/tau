@@ -323,6 +323,9 @@ func (e *engine) deliver(d delivery) {
 	if err := g.rn.Step(d.msg); err != nil && !errors.Is(err, etcdraft.ErrStepPeerNotFound) && !errors.Is(err, etcdraft.ErrStepLocalMsg) {
 		engineLogger.Debugf("[%s] %s: step %s from %s: %v", e.id.ShortString(), d.group, d.msg.GetType(), d.from.ShortString(), err)
 	}
+	if d.msg.GetFrom() == g.lead {
+		g.heardLeader()
+	}
 }
 
 // readied is one group's output of one pass.

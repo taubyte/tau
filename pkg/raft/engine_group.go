@@ -79,10 +79,13 @@ type group struct {
 
 	// stale is a leader this member does not listen to for the rest of its term.
 	stale staleLeader
+	// unheard is how many ticks a follower has taken since it last heard its leader.
+	unheard int
 
 	mu           sync.Mutex
 	state        State
 	lead         uint64
+	silent       bool
 	term         uint64
 	commit       uint64
 	last         uint64
@@ -241,6 +244,36 @@ func (g *group) tick(now time.Time) {
 	}
 	g.rn.Tick()
 	g.nextTick = now.Add(g.tickEvery)
+	g.listen()
+}
+
+// A FOLLOWER UNHEARD FROM ITS LEADER FOR TWO ELECTION TIMEOUTS NAMES NO LEADER.
+// Only a campaign makes raft forget the leader it heard, and raft lets only a
+// member holding itself as a voter campaign: one that heard a leader before its
+// configuration reached it would name that leader long after it died. Every member
+// that may campaign has by then. Silence is counted in ticks taken, so a stalled
+// loop is not mistaken for a silent leader.
+func (g *group) listen() {
+	if g.state == Leader || g.lead == 0 {
+		g.unheard = 0
+		return
+	}
+	g.unheard++
+	if g.unheard == 2*electionTicks {
+		g.mu.Lock()
+		g.silent = true
+		g.mu.Unlock()
+	}
+}
+
+// heardLeader is word from the leader this member follows.
+func (g *group) heardLeader() {
+	g.unheard = 0
+	if g.silent {
+		g.mu.Lock()
+		g.silent = false
+		g.mu.Unlock()
+	}
 }
 
 // heard looks at a message before raft does: a vote asked by a node the group does
@@ -337,6 +370,9 @@ func (g *group) apply(rd etcdraft.Ready) {
 		leaderMoved = ss.Lead != g.lead
 		g.lead = ss.Lead
 		g.state = stateOf(ss.RaftState)
+	}
+	if leaderMoved {
+		g.unheard, g.silent = 0, false
 	}
 	if hs := rd.HardState; hs != nil && !etcdraft.IsEmptyHardState(hs) {
 		g.term, g.commit = hs.GetTerm(), hs.GetCommit()
@@ -1173,12 +1209,13 @@ func (g *group) State() State {
 	return g.state
 }
 
-// Leader is the member raft last heard lead, and whether there is one.
+// Leader is the member raft last heard lead, and whether there is one: none once
+// it has been silent for two election timeouts.
 func (g *group) Leader() (peer.ID, bool) {
 	g.mu.Lock()
-	lead, shut := g.lead, g.err != nil
+	lead, shut, silent := g.lead, g.err != nil, g.silent
 	g.mu.Unlock()
-	if lead == 0 || shut {
+	if lead == 0 || shut || silent {
 		return "", false
 	}
 	return g.e.book.peer(lead)

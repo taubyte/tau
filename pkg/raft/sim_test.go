@@ -976,3 +976,73 @@ func TestAMemberBoundOnAStandingVotesInNoTermItMayHaveVotedIn(t *testing.T) {
 	require.Equal(t, term, g.rn.BasicStatus().GetTerm(), "the member followed a leader of a term older than its floor")
 	require.Zero(t, g.rn.BasicStatus().Lead)
 }
+
+// A MEMBER THAT HEARD A LEADER BEFORE IT HELD THE GROUP'S CONFIGURATION NAMES NO
+// LEADER ONCE THAT ONE IS GONE. Raft lets only a member holding itself as a voter
+// campaign, and only a campaign forgets the leader it heard: left alone, such a
+// member names a dead leader for good, and says the group is healthy.
+func TestAMemberThatNeverHeldItsConfigurationNamesNoDeadLeader(t *testing.T) {
+	found := 0
+	for seed := range uint64(16) {
+		s, late := newSimUnconfigured(t, seed)
+		if late == nil {
+			continue
+		}
+		found++
+		for _, n := range s.nodes {
+			if n != late {
+				s.crash(n, false)
+			}
+		}
+		for range 2000 {
+			s.step()
+		}
+		named, ok := late.groups["a"].g.Leader()
+		require.False(t, ok, "seed %d: a member holding no configuration still names %s, gone for 2000 rounds", seed, named.ShortString())
+	}
+	require.NotZero(t, found, "no seed caught a member naming a leader before it held its configuration")
+}
+
+// A member that stopped naming a silent leader names it again once it hears it.
+func TestAMemberNamesItsLeaderAgainOnceItHearsIt(t *testing.T) {
+	for seed := range uint64(16) {
+		s, late := newSimUnconfigured(t, seed)
+		if late == nil {
+			continue
+		}
+		leader, _ := late.groups["a"].g.Leader()
+		s.net.side[late.id] = 1
+		for range 400 {
+			s.step()
+		}
+		_, ok := late.groups["a"].g.Leader()
+		require.False(t, ok, "seed %d: a member cut off from its leader still names it", seed)
+
+		s.net.side[late.id] = 0
+		for range 400 {
+			if named, ok := late.groups["a"].g.Leader(); ok && named == leader {
+				return
+			}
+			s.step()
+		}
+		t.Fatalf("seed %d: the member never named its leader again", seed)
+	}
+	t.Fatal("no seed caught a member naming a leader before it held its configuration")
+}
+
+// newSimUnconfigured is a group of three stepped until a member names a leader
+// while it holds no configuration naming itself, and that member; none if the
+// seed never shows one.
+func newSimUnconfigured(t *testing.T, seed uint64) (*sim, *simNode) {
+	s := newSim(t, seed, 3, map[string][]int{"a": {0, 1, 2}})
+	for range 400 {
+		s.step()
+		for _, n := range s.nodes {
+			g := n.groups["a"].g
+			if _, ok := g.Leader(); ok && !slices.Contains(g.conf.GetVoters(), raftID(n.id)) {
+				return s, n
+			}
+		}
+	}
+	return s, nil
+}
