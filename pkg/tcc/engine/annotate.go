@@ -1,5 +1,7 @@
 package engine
 
+import "slices"
+
 // Annotate attaches opaque metadata to an attribute, read only by code
 // generators and other tooling; the engine never interprets it.
 func Annotate(key string, val any) Option {
@@ -58,6 +60,18 @@ type ConditionSpec struct {
 	In    []string
 }
 
+// Holds is whether the sibling's value v meets the condition: one of In, or, with
+// In empty, anything at all.
+func (c ConditionSpec) Holds(v string) bool { return WhenIn(c.In, v) }
+
+// WhenIn is a condition's test of v: one of in, or anything when in is empty.
+func WhenIn(in []string, v string) bool {
+	if len(in) == 0 {
+		return v != ""
+	}
+	return slices.Contains(in, v)
+}
+
 // ShowWhen makes a field's display conditional: a UI/CLI shows it only when the
 // sibling attribute Field holds one of in. Schema-only, static — no compile or
 // parse effect.
@@ -66,8 +80,9 @@ func ShowWhen[T string | AKey](field T, in ...string) Option {
 }
 
 // RequiredWhen makes a field required only when a sibling attribute holds one
-// of in. Unlike ShowWhen it is enforced at load like Required, and reported by
-// partial validation: a field can be visible and optional.
+// of in, or, given none, holds anything. Unlike ShowWhen it is enforced at load
+// like Required, and reported by partial validation: a field can be visible and
+// optional.
 func RequiredWhen[T string | AKey](field T, in ...string) Option {
 	return Annotate("requiredWhen", ConditionSpec{Field: FieldName(field), In: in})
 }
@@ -80,8 +95,9 @@ func NotBelow[T string | AKey](field T) Option {
 }
 
 // DefaultWhen materialises a default only when the sibling discriminator holds
-// one of in. For discriminated kinds: an unconditional default on a per-type
-// attribute would be written into every other type's resources.
+// one of in, or, given none, holds anything. For discriminated kinds: an
+// unconditional default on a per-type attribute would be written into every
+// other type's resources.
 func DefaultWhen[T string | AKey](field T, in ...string) Option {
 	return Annotate("defaultWhen", ConditionSpec{Field: FieldName(field), In: in})
 }

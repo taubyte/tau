@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/taubyte/tau/pkg/fsys"
@@ -331,7 +330,7 @@ func defaultApplies(n *Node, attr *Attribute, obj object.Object[object.Refrence]
 	for _, sib := range n.Attributes {
 		if sib.Name == c.Field {
 			v, _ := read(obj, sib).(string)
-			return slices.Contains(c.In, v)
+			return c.Holds(v)
 		}
 	}
 	return false

@@ -73,6 +73,49 @@ func TestRequiredWhenReadsAKeysBranch(t *testing.T) {
 	}
 }
 
+func TestRequiredWhenWithNoValuesNeedsTheSiblingSet(t *testing.T) {
+	schema := SchemaDefinition(Root(
+		Attributes(String("id")),
+		DefineGroup("things", DefineIter([]*Attribute{
+			String("id", Required()),
+			String(Key("memory", "embedder")),
+			Int(Key("memory", "size"), RequiredWhen(Key("memory", "embedder"))),
+			Int(Key("memory", "slots"), DefaultWhen(Key("memory", "embedder")), Default(4)),
+		})),
+	))
+
+	type testCase struct{ name, doc, wantErr string }
+	for _, tc := range []testCase{
+		{"set, missing", "id: one\nmemory:\n    embedder: e\n", "required attribute 'memory/size'"},
+		{"set, present", "id: one\nmemory:\n    embedder: e\n    size: 2\n", ""},
+		{"not set", "id: one\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := fsys.NewMem()
+			assert.NilError(t, fs.WriteFile("/config.yaml", []byte("id: root\n"), 0o644))
+			assert.NilError(t, fs.WriteFile("/things/one.yaml", []byte(tc.doc), 0o644))
+			e, err := New(schema, yaseer.VirtualFS(fs, "/"))
+			assert.NilError(t, err)
+			obj, err := e.Process()
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			assert.NilError(t, err)
+			memory, err := obj.Fetch("things", "one", "memory")
+			if tc.name == "not set" {
+				assert.Assert(t, err != nil, "nothing set, no default written")
+				return
+			}
+			assert.NilError(t, err)
+			assert.Equal(t, memory.Get("slots"), 4)
+		})
+	}
+	assert.Assert(t, ConditionSpec{}.Holds("x"))
+	assert.Assert(t, !ConditionSpec{}.Holds(""))
+	assert.Assert(t, !ConditionSpec{In: []string{"a"}}.Holds("x"))
+}
+
 func TestNotBelowRefusesACeilingUnderItsFloor(t *testing.T) {
 	schema := SchemaDefinition(Root(
 		Attributes(String("id")),

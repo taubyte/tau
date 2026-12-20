@@ -353,7 +353,7 @@ func conditionHolds(n *Node, c ConditionSpec, query *yaseer.Query) bool {
 			if err != nil || last == "" {
 				return false
 			}
-			return slices.Contains(c.In, last)
+			return c.Holds(last)
 		}
 
 		sq, _, err := inferPathQuery(path, query)
@@ -364,7 +364,7 @@ func conditionHolds(n *Node, c ConditionSpec, query *yaseer.Query) bool {
 		if !ok && sq.Value(&v) != nil {
 			return false
 		}
-		return slices.Contains(c.In, v)
+		return c.Holds(v)
 	}
 	return false
 }

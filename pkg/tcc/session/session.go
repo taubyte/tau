@@ -520,6 +520,8 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 			switch {
 			case rf.Opened != nil:
 				at, msg = rf.Opened, fmt.Sprintf("attribute %s has an empty key: write %s", rf.Switch, oneOf(rf.locations()))
+			case rf.When != nil && len(rf.WhenIn) == 0:
+				msg = fmt.Sprintf("%s is required when %s is set", strings.Join(at, "/"), strings.Join(rf.When.Path, "/"))
 			case rf.When != nil:
 				msg = fmt.Sprintf("%s is required when %s is %s", strings.Join(at, "/"),
 					strings.Join(rf.When.Path, "/"), strings.Join(rf.WhenIn, " or "))
@@ -753,7 +755,7 @@ func (s *Session) requiredNow(res []string, rf RequiredField) bool {
 		return false
 	}
 	got, ok := v.(string)
-	return ok && slices.Contains(rf.WhenIn, got)
+	return ok && engine.WhenIn(rf.WhenIn, got)
 }
 
 // branchIn reports whether the resource selected one of `in` at this path, by
@@ -768,6 +770,9 @@ func (s *Session) branchIn(res []string, at, in []string) bool {
 		return false
 	}
 
+	if len(in) == 0 {
+		return len(block) > 0
+	}
 	for _, want := range in {
 		if _, written := block[want]; written {
 			return true
