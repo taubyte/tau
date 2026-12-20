@@ -79,7 +79,7 @@ func judge(t *testing.T, runtime, kind string, r specs.Resource) (invoke.Spec, e
 // judgeRunning is judge for a workload whose package says something of its own.
 func judgeRunning(t *testing.T, runtime, kind string, r specs.Resource, pkg ranPackage) (invoke.Spec, error) {
 	t.Helper()
-	p, err := specs.Of(&pb.Compiled{Object: &pb.Root{Id: "Qmp"}})
+	p, err := specs.Of(&pb.Compiled{Object: &pb.Root{Id: "Qmp", Environments: map[string]*pb.RootEnvironmentsEntry{"prod": {Branches: []string{"main"}}}}})
 	require.NoError(t, err)
 	spec := invoke.Spec{Runtime: runtime}
 	return spec, appliedWith(&spec, Target{Kind: kind, Name: "x"}, p, r, pkg, specs.ReadWorkloadBlock(r))

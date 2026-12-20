@@ -15,6 +15,10 @@ import (
 // published is a compiled object as the bytes manifests holds, read back.
 func published(t *testing.T, doc *pb.Compiled) (*specs.Project, error) {
 	t.Helper()
+	// a compiled object always declares a deployment: the compile refuses one with none
+	if root := doc.GetObject(); root != nil && len(root.Environments) == 0 {
+		root.Environments = map[string]*pb.RootEnvironmentsEntry{"prod": {Branches: []string{"main"}}}
+	}
 	b, err := specs.Encode(doc)
 	require.NoError(t, err)
 	return specs.Load(b)
@@ -89,8 +93,8 @@ func TestAnIndexEntryWithNoLinks(t *testing.T) {
 
 func TestTheLastLinkIsTheCurrentOne(t *testing.T) {
 	p, err := published(t, indexed(&pb.Root{Id: "p1", Package: map[string]*pb.Package{
-		"old": {Name: "f", Type: "oci", Source: &pb.PackageSource{Image: "v1"}},
-		"new": {Name: "f", Type: "oci", Source: &pb.PackageSource{Image: "v2"}},
+		"old": {Name: "f", Type: "oci", Source: &pb.PackageSource{Kind: "image", Image: "v1"}},
+		"new": {Name: "f", Type: "oci", Source: &pb.PackageSource{Kind: "image", Image: "v2"}},
 	}}, map[string][]string{"projects/p1/package/f/links": {
 		"branches/main/projects/p1/package/old",
 		"branches/main/projects/p1/package/new",

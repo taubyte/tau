@@ -16,6 +16,24 @@ import (
 // with the mapper tests' fully written messages, so the walk into entries and held
 // resources runs.
 
+// requiredGroups is every group t, or a block of it, must hold an entry in.
+func requiredGroups(t *typeDef) []member {
+	var out []member
+	for _, mem := range t.members {
+		if mem.required {
+			out = append(out, mem)
+		}
+		if mem.sub != nil && mem.sub.role == "block" {
+			for _, bm := range mem.sub.members {
+				if bm.required {
+					out = append(out, bm)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // RenderKernelTests is the kernel's tests.
 func RenderKernelTests(root *engine.Node, wire Wire) ([]byte, error) {
 	k, err := newKernelWire(root, wire.Package)
@@ -49,6 +67,16 @@ func RenderKernelTests(root *engine.Node, wire Wire) ([]byte, error) {
 	}
 	b.WriteString("}\n\n")
 
+	b.WriteString("// TestARequiredGroupHoldsAnEntry leaves each required group empty, then fills it.\nfunc TestARequiredGroupHoldsAnEntry(t *testing.T) {\n")
+	for _, t := range k.checks() {
+		for _, mem := range requiredGroups(t) {
+			at := strings.Join(mem.key, "/")
+			fmt.Fprintf(&b, "\t{\n\t\tk := kernelAtX()\n\t\tcheck%s(k, &pb.%s{})\n\t\trequire.True(t, kernelReports(k.out, RulePresent, %q), \"%%v\", k.out)\n", t.name, t.name, "x/"+at)
+			fmt.Fprintf(&b, "\t\tk = kernelAtX()\n\t\tcheck%s(k, %s())\n\t\trequire.False(t, kernelReports(k.out, RulePresent, %q), \"%%v\", k.out)\n\t}\n", t.name, mapperWant(t.name), "x/"+at)
+		}
+	}
+	b.WriteString("}\n\n")
+
 	b.WriteString("// TestAResourceIsKeyedByItsIDAndNamed files resources under a key that is not\n// their id, and with no name.\nfunc TestAResourceIsKeyedByItsIDAndNamed(t *testing.T) {\n")
 	for _, t := range k.x.w.order {
 		if t.role != "kind" || !(t.key == rootKind || len(k.x.w.holds[t]) > 0) {
@@ -67,8 +95,8 @@ func RenderKernelTests(root *engine.Node, wire Wire) ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			fmt.Fprintf(&b, "\t{\n\t\tk := kernelAtX()\n\t\tcollect%s(k, &pb.%s{%s: map[string]*pb.%s{\"a\": {%s: \"b\", %s: \"n\"}, \"c\": {}, \"d\": {%s: \"n\"}}})\n", t.name, t.name, f.gname, held.name, id, name, name)
-			fmt.Fprintf(&b, "\t\trequire.True(t, kernelReports(k.out, RuleIdentity, \"x/%s/a\"), \"%%v\", k.out)\n\t\trequire.True(t, kernelReports(k.out, RuleIdentity, \"x/%s/c\"), \"%%v\", k.out)\n\t\trequire.False(t, kernelReports(k.out, RuleIdentity, \"x/%s/d\"), \"%%v\", k.out)\n\t}\n", f.held, f.held, f.held)
+			fmt.Fprintf(&b, "\t{\n\t\tk := kernelAtX()\n\t\tcollect%s(k, &pb.%s{%s: map[string]*pb.%s{\"a\": {%s: \"b\", %s: \"n\"}, \"c\": {}, \"d\": {%s: \"n\"}, \"\": {%s: \"n\"}}})\n", t.name, t.name, f.gname, held.name, id, name, name, name)
+			fmt.Fprintf(&b, "\t\trequire.True(t, kernelReports(k.out, RuleIdentity, \"x/%s/a\"), \"%%v\", k.out)\n\t\trequire.True(t, kernelReports(k.out, RuleIdentity, \"x/%s/c\"), \"%%v\", k.out)\n\t\trequire.True(t, kernelReports(k.out, RuleIdentity, \"x/%s/\"), \"%%v\", k.out)\n\t\trequire.False(t, kernelReports(k.out, RuleIdentity, \"x/%s/d\"), \"%%v\", k.out)\n\t}\n", f.held, f.held, f.held, f.held)
 		}
 	}
 	b.WriteString("}\n")

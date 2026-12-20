@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/pkg/fsys"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -21,8 +21,9 @@ import (
 
 func coherent() *pb.Compiled {
 	return &pb.Compiled{Object: &pb.Root{
-		Id:   "root",
-		Name: "shop",
+		Id:           "root",
+		Name:         "shop",
+		Environments: map[string]*pb.RootEnvironmentsEntry{"prod": {Branches: []string{"main"}}},
 		Package: map[string]*pb.Package{
 			"p1": {Name: "api", Type: "wasm"},
 		},
@@ -59,7 +60,32 @@ func TestAnIDHeldTwiceIsRefused(t *testing.T) {
 	got := specs.Check(doc)
 	require.Len(t, got, 1)
 	require.Equal(t, specs.RuleIdentity, got[0].Rule)
-	require.Contains(t, got[0].Detail, "is also a")
+	// the same report whichever holder the walk met first
+	require.Equal(t, "f1", got[0].At)
+	require.Equal(t, "is held 2 times, as a function, a package", got[0].Detail)
+}
+
+func TestAResourceFiledUnderNoIDIsRefused(t *testing.T) {
+	doc := coherent()
+	doc.Object.Package[""] = &pb.Package{Name: "api", Type: "wasm"}
+	got := specs.Check(doc)
+	require.Len(t, got, 1)
+	require.Equal(t, "package/", got[0].At)
+	require.Equal(t, "is filed under no id", got[0].Detail)
+}
+
+// `source: services/api` is the bare path, which takes no branch; a branch's own field
+// written with no branch taken is a source the compile could not have produced.
+func TestASourceTakesABranchOnlyWhenItWritesOne(t *testing.T) {
+	doc := coherent()
+	doc.Object.Package["p1"].Source = &pb.PackageSource{Value: "services/api"}
+	require.Empty(t, specs.Check(doc))
+
+	doc.Object.Package["p1"].Source = &pb.PackageSource{Git: "https://gitlab.com/acme/api"}
+	require.Equal(t, []specs.Violation{{Rule: specs.RulePresent, At: "package/p1/source/kind", Detail: "is required"}}, specs.Check(doc))
+
+	doc.Object.Package["p1"].Source.Kind = "git"
+	require.Empty(t, specs.Check(doc))
 }
 
 func TestAnIncoherentObjectIsAnError(t *testing.T) {
@@ -78,43 +104,30 @@ func TestAnIncoherentObjectIsAnError(t *testing.T) {
 	require.ErrorIs(t, err, specs.ErrIncoherent, "a node never runs it")
 }
 
-// largestCorpusObject is the biggest compiled object of the corpus's projects, every
-// one of which the kernel must accept.
-func largestCorpusObject(tb testing.TB) *pb.Compiled {
-	tb.Helper()
-	var largest *pb.Compiled
-	root := "../../instance/dream/projects/with"
-	require.NoError(tb, filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+// Every deployment every corpus project declares, compiled as plm compiles it: the
+// kernel accepts each, and none is skipped.
+func TestTheKernelAcceptsEveryCorpusObject(t *testing.T) {
+	compiled := 0
+	require.NoError(t, filepath.WalkDir("../../instance/dream/projects/with", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.Name() != "project.yaml" {
 			return err
 		}
-		c, err := schema.New(schema.WithLocal(filepath.Dir(path)), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
-		require.NoError(tb, err)
-		obj, _, err := c.Compile(context.Background())
-		if err != nil {
-			// a project with environments compiles per environment; plm's tests run those
-			return nil
-		}
-		msg, err := specs.Map(obj)
-		require.NoError(tb, err)
-		require.Empty(tb, specs.Check(msg), path)
-		if largest == nil || proto.Size(msg) > proto.Size(largest) {
-			largest = msg
+		dir := filepath.Dir(path)
+		envs, err := schema.EnvironmentsOf(fsys.Dir(dir), "/")
+		require.NoError(t, err)
+		names := schema.EnvironmentNames(envs)
+		for _, env := range names {
+			c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject),
+				schema.WithEnvironments(names...), schema.WithEnvironment(env))
+			require.NoError(t, err)
+			obj, _, err := c.Compile(context.Background())
+			require.NoError(t, err, "%s in %s", path, env)
+			msg, err := specs.Map(obj)
+			require.NoError(t, err)
+			require.Empty(t, specs.Check(msg), "%s in %s", path, env)
+			compiled++
 		}
 		return nil
 	}))
-	require.NotNil(tb, largest)
-	return largest
-}
-
-func TestTheKernelAcceptsEveryCorpusObject(t *testing.T) {
-	largestCorpusObject(t)
-}
-
-func BenchmarkCheckTheLargestCorpusObject(b *testing.B) {
-	doc := largestCorpusObject(b)
-	b.ReportAllocs()
-	for b.Loop() {
-		specs.Check(doc)
-	}
+	require.NotZero(t, compiled)
 }

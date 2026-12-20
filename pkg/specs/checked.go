@@ -60,6 +60,7 @@ func Check(c *pb.Compiled) []Violation {
 	}
 	k := checker{kinds: make(map[string]string, heldAtRoot(root))}
 	collectRoot(&k, root)
+	k.heldTwice()
 	checkRoot(&k, root)
 	slices.SortFunc(k.out, func(a, b Violation) int {
 		return cmp.Or(cmp.Compare(a.At, b.At), cmp.Compare(a.Rule, b.Rule), cmp.Compare(a.Detail, b.Detail))
@@ -79,6 +80,8 @@ func Checked(c *pb.Compiled) error {
 type checker struct {
 	// kinds is every id the object holds, and the kind holding it.
 	kinds map[string]string
+	// twice is the kinds holding an id after the first, made only when one does.
+	twice map[string][]string
 	// at is where the walk is, a segment at a time, joined only to report.
 	at  []string
 	out []Violation
@@ -107,17 +110,33 @@ func (k *checker) report(rule Rule, key, detail string) {
 // hold records the resource of kind filed at key, where the walk is, carrying id and
 // name. The compile files a resource under its id and leaves it its name.
 func (k *checker) hold(kind, key, id, name string) {
+	if key == "" {
+		k.report(RuleIdentity, "", "is filed under no id")
+	}
 	if id != "" && id != key {
 		k.report(RuleIdentity, "", "is filed under "+strconv.Quote(key)+" and carries the id "+strconv.Quote(id))
 	}
 	if name == "" {
 		k.report(RuleIdentity, "", "has no name")
 	}
-	if other, twice := k.kinds[key]; twice {
-		k.report(RuleIdentity, "", strconv.Quote(key)+" is also a "+other)
+	if _, twice := k.kinds[key]; twice {
+		if k.twice == nil {
+			k.twice = map[string][]string{}
+		}
+		k.twice[key] = append(k.twice[key], kind)
 		return
 	}
 	k.kinds[key] = kind
+}
+
+// heldTwice reports each id held more than once, with every kind holding it: once,
+// and the same whichever holder the walk met first.
+func (k *checker) heldTwice() {
+	for key, more := range k.twice {
+		all := append(more, k.kinds[key])
+		slices.Sort(all)
+		k.report(RuleIdentity, key, "is held "+strconv.Itoa(len(all))+" times, as a "+strings.Join(all, ", a "))
+	}
 }
 
 // ref checks the reference at key names a resource of kind; an empty one names nothing.
@@ -480,7 +499,10 @@ func collectNamespace(k *checker, m *pb.Namespace) {
 
 func checkRoot(k *checker, m *pb.Root) {
 	if m == nil {
-		return
+		m = &pb.Root{}
+	}
+	if len(m.GetEnvironments()) == 0 {
+		k.report(RulePresent, "environments", "must hold an entry")
 	}
 	if es := m.GetEnvironments(); len(es) > 0 {
 		for key, e := range es {
@@ -694,7 +716,7 @@ func checkRoot(k *checker, m *pb.Root) {
 
 func checkRootEnvironmentsEntry(k *checker, m *pb.RootEnvironmentsEntry) {
 	if m == nil {
-		return
+		m = &pb.RootEnvironmentsEntry{}
 	}
 	if !(len(m.GetBranches()) > 0) {
 		k.report(RulePresent, "branches", "is required")
@@ -710,7 +732,7 @@ func checkRootEnvironmentsEntry(k *checker, m *pb.RootEnvironmentsEntry) {
 
 func checkRootEnvironmentsEntryShadowsEntry(k *checker, m *pb.RootEnvironmentsEntryShadowsEntry) {
 	if m == nil {
-		return
+		m = &pb.RootEnvironmentsEntryShadowsEntry{}
 	}
 	if !(len(m.GetBranches()) > 0) {
 		k.report(RulePresent, "branches", "is required")
@@ -719,7 +741,7 @@ func checkRootEnvironmentsEntryShadowsEntry(k *checker, m *pb.RootEnvironmentsEn
 
 func checkService(k *checker, m *pb.Service) {
 	if m == nil {
-		return
+		m = &pb.Service{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -769,6 +791,9 @@ func checkService(k *checker, m *pb.Service) {
 	if !(m.GetLiveness() != nil && m.GetLiveness().Failures != nil) {
 		k.report(RulePresent, "liveness/failures", "has a default the compile writes, and is missing")
 	}
+	if (m.GetLiveness().GetFunction() != "" || m.GetLiveness().GetHttpPath() != "" || m.GetLiveness().GetHttpPort() != "") && !(m.GetLiveness().GetKind() != "") {
+		k.report(RulePresent, "liveness/kind", "is required")
+	}
 	switch v := m.GetLiveness().GetKind(); v {
 	case "", "http", "function":
 	default:
@@ -798,6 +823,9 @@ func checkService(k *checker, m *pb.Service) {
 			checkServicePortsEntry(k, e)
 			k.up(2)
 		}
+	}
+	if (m.GetReadiness().GetFunction() != "" || m.GetReadiness().GetHttpPath() != "" || m.GetReadiness().GetHttpPort() != "") && !(m.GetReadiness().GetKind() != "") {
+		k.report(RulePresent, "readiness/kind", "is required")
 	}
 	switch v := m.GetReadiness().GetKind(); v {
 	case "", "http", "function":
@@ -877,7 +905,7 @@ func checkService(k *checker, m *pb.Service) {
 
 func checkAgentEntry(k *checker, m *pb.AgentEntry) {
 	if m == nil {
-		return
+		m = &pb.AgentEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -893,7 +921,7 @@ func checkAgentEntry(k *checker, m *pb.AgentEntry) {
 
 func checkBusEntry(k *checker, m *pb.BusEntry) {
 	if m == nil {
-		return
+		m = &pb.BusEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -909,7 +937,7 @@ func checkBusEntry(k *checker, m *pb.BusEntry) {
 
 func checkCacheEntry(k *checker, m *pb.CacheEntry) {
 	if m == nil {
-		return
+		m = &pb.CacheEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -925,7 +953,7 @@ func checkCacheEntry(k *checker, m *pb.CacheEntry) {
 
 func checkChannelEntry(k *checker, m *pb.ChannelEntry) {
 	if m == nil {
-		return
+		m = &pb.ChannelEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -941,7 +969,7 @@ func checkChannelEntry(k *checker, m *pb.ChannelEntry) {
 
 func checkDatabaseEntry(k *checker, m *pb.DatabaseEntry) {
 	if m == nil {
-		return
+		m = &pb.DatabaseEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -957,7 +985,7 @@ func checkDatabaseEntry(k *checker, m *pb.DatabaseEntry) {
 
 func checkFunctionEntry(k *checker, m *pb.FunctionEntry) {
 	if m == nil {
-		return
+		m = &pb.FunctionEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -973,7 +1001,7 @@ func checkFunctionEntry(k *checker, m *pb.FunctionEntry) {
 
 func checkMcpEntry(k *checker, m *pb.McpEntry) {
 	if m == nil {
-		return
+		m = &pb.McpEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -989,7 +1017,7 @@ func checkMcpEntry(k *checker, m *pb.McpEntry) {
 
 func checkModelEntry(k *checker, m *pb.ModelEntry) {
 	if m == nil {
-		return
+		m = &pb.ModelEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1005,13 +1033,13 @@ func checkModelEntry(k *checker, m *pb.ModelEntry) {
 
 func checkServicePortsEntry(k *checker, m *pb.ServicePortsEntry) {
 	if m == nil {
-		return
+		m = &pb.ServicePortsEntry{}
 	}
 }
 
 func checkSandboxEntry(k *checker, m *pb.SandboxEntry) {
 	if m == nil {
-		return
+		m = &pb.SandboxEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1027,7 +1055,7 @@ func checkSandboxEntry(k *checker, m *pb.SandboxEntry) {
 
 func checkSecretEntry(k *checker, m *pb.SecretEntry) {
 	if m == nil {
-		return
+		m = &pb.SecretEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1043,7 +1071,7 @@ func checkSecretEntry(k *checker, m *pb.SecretEntry) {
 
 func checkStorageEntry(k *checker, m *pb.StorageEntry) {
 	if m == nil {
-		return
+		m = &pb.StorageEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1059,7 +1087,7 @@ func checkStorageEntry(k *checker, m *pb.StorageEntry) {
 
 func checkStreamEntry(k *checker, m *pb.StreamEntry) {
 	if m == nil {
-		return
+		m = &pb.StreamEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1075,7 +1103,7 @@ func checkStreamEntry(k *checker, m *pb.StreamEntry) {
 
 func checkSyncEntry(k *checker, m *pb.SyncEntry) {
 	if m == nil {
-		return
+		m = &pb.SyncEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1091,7 +1119,7 @@ func checkSyncEntry(k *checker, m *pb.SyncEntry) {
 
 func checkVariablesEntry(k *checker, m *pb.VariablesEntry) {
 	if m == nil {
-		return
+		m = &pb.VariablesEntry{}
 	}
 	if !(m.GetAs() != "") {
 		k.report(RulePresent, "as", "has a default the compile writes, and is missing")
@@ -1108,7 +1136,7 @@ func checkVariablesEntry(k *checker, m *pb.VariablesEntry) {
 
 func checkVolumeEntry(k *checker, m *pb.VolumeEntry) {
 	if m == nil {
-		return
+		m = &pb.VolumeEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1127,7 +1155,7 @@ func checkVolumeEntry(k *checker, m *pb.VolumeEntry) {
 
 func checkWorkerEntry(k *checker, m *pb.WorkerEntry) {
 	if m == nil {
-		return
+		m = &pb.WorkerEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1143,7 +1171,7 @@ func checkWorkerEntry(k *checker, m *pb.WorkerEntry) {
 
 func checkWorkflowEntry(k *checker, m *pb.WorkflowEntry) {
 	if m == nil {
-		return
+		m = &pb.WorkflowEntry{}
 	}
 	if !(len(m.GetOps()) > 0) {
 		k.report(RulePresent, "ops", "is required")
@@ -1159,7 +1187,7 @@ func checkWorkflowEntry(k *checker, m *pb.WorkflowEntry) {
 
 func checkFunction(k *checker, m *pb.Function) {
 	if m == nil {
-		return
+		m = &pb.Function{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -1302,7 +1330,7 @@ func checkFunction(k *checker, m *pb.Function) {
 
 func checkWorker(k *checker, m *pb.Worker) {
 	if m == nil {
-		return
+		m = &pb.Worker{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -1445,7 +1473,7 @@ func checkWorker(k *checker, m *pb.Worker) {
 
 func checkSandbox(k *checker, m *pb.Sandbox) {
 	if m == nil {
-		return
+		m = &pb.Sandbox{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -1577,7 +1605,7 @@ func checkSandbox(k *checker, m *pb.Sandbox) {
 
 func checkCron(k *checker, m *pb.Cron) {
 	if m == nil {
-		return
+		m = &pb.Cron{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -1709,7 +1737,7 @@ func checkCron(k *checker, m *pb.Cron) {
 
 func checkPackage(k *checker, m *pb.Package) {
 	if m == nil {
-		return
+		m = &pb.Package{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -1727,6 +1755,9 @@ func checkPackage(k *checker, m *pb.Package) {
 			checkPackageBuildInputsEntry(k, e)
 			k.up(3)
 		}
+	}
+	if m.GetBuild() != nil && !(m.GetBuild().GetKind() != "") {
+		k.report(RulePresent, "build/kind", "is required")
 	}
 	switch v := m.GetBuild().GetKind(); v {
 	case "", "steps", "dockerfile":
@@ -1802,6 +1833,9 @@ func checkPackage(k *checker, m *pb.Package) {
 		}
 	}
 	k.ref("source/image_pull_secret", "secret", m.GetSource().GetImagePullSecret())
+	if (m.GetSource().GetBranch() != "" || m.GetSource().GetBuiltin() != "" || m.GetSource().GetConfig() != "" || m.GetSource().GetGit() != "" || m.GetSource().GetImage() != "" || m.GetSource().GetImagePullSecret() != "" || m.GetSource().GetPath() != "") && !(m.GetSource().GetKind() != "") {
+		k.report(RulePresent, "source/kind", "is required")
+	}
 	switch v := m.GetSource().GetKind(); v {
 	case "", "git", "image", "builtin":
 	default:
@@ -1879,7 +1913,7 @@ func checkPackage(k *checker, m *pb.Package) {
 
 func checkPackageBuildInputsEntry(k *checker, m *pb.PackageBuildInputsEntry) {
 	if m == nil {
-		return
+		m = &pb.PackageBuildInputsEntry{}
 	}
 	if !(m.GetName() != "") {
 		k.report(RulePresent, "name", "is required")
@@ -1889,7 +1923,7 @@ func checkPackageBuildInputsEntry(k *checker, m *pb.PackageBuildInputsEntry) {
 
 func checkPackageBuildStepsEntry(k *checker, m *pb.PackageBuildStepsEntry) {
 	if m == nil {
-		return
+		m = &pb.PackageBuildStepsEntry{}
 	}
 	if !(len(m.GetCommands()) > 0) {
 		k.report(RulePresent, "commands", "is required")
@@ -1904,7 +1938,7 @@ func checkPackageBuildStepsEntry(k *checker, m *pb.PackageBuildStepsEntry) {
 
 func checkWebsite(k *checker, m *pb.Website) {
 	if m == nil {
-		return
+		m = &pb.Website{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2047,7 +2081,7 @@ func checkWebsite(k *checker, m *pb.Website) {
 
 func checkCache(k *checker, m *pb.Cache) {
 	if m == nil {
-		return
+		m = &pb.Cache{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2099,6 +2133,9 @@ func checkCache(k *checker, m *pb.Cache) {
 			checkFunctionEntry(k, e)
 			k.up(2)
 		}
+	}
+	if ((m.GetInstances() != nil && m.GetInstances().Limit != nil) || m.GetInstances().GetValidator() != "") && !(m.GetInstances().GetAdmission() != "") {
+		k.report(RulePresent, "instances/admission", "is required")
 	}
 	switch v := m.GetInstances().GetAdmission(); v {
 	case "", "validator":
@@ -2185,7 +2222,7 @@ func checkCache(k *checker, m *pb.Cache) {
 
 func checkDatabase(k *checker, m *pb.Database) {
 	if m == nil {
-		return
+		m = &pb.Database{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2234,6 +2271,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 		k.report(RulePresent, "document/credentials", "is required")
 	}
 	k.ref("document/credentials", "secret", m.GetDocument().GetCredentials())
+	if (m.GetDocument().GetConsensus() != "" || m.GetDocument().GetCredentials() != "" || m.GetDocument().GetDatabase() != "" || m.GetDocument().GetHost() != "" || (m.GetDocument() != nil && m.GetDocument().Size != nil) || m.GetDocument().GetTls() != "") && !(m.GetDocument().GetEngine() != "") {
+		k.report(RulePresent, "document/engine", "is required")
+	}
 	switch v := m.GetDocument().GetEngine(); v {
 	case "", "distributed", "mongo":
 	default:
@@ -2257,6 +2297,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 			k.up(2)
 		}
 	}
+	if ((m.GetInstances() != nil && m.GetInstances().Limit != nil) || m.GetInstances().GetValidator() != "") && !(m.GetInstances().GetAdmission() != "") {
+		k.report(RulePresent, "instances/admission", "is required")
+	}
 	switch v := m.GetInstances().GetAdmission(); v {
 	case "", "validator":
 	default:
@@ -2275,6 +2318,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 	case "", "crdt", "raft":
 	default:
 		k.report(RuleSet, "kv/consensus", strconv.Quote(v)+" "+"is not one of crdt, raft")
+	}
+	if (m.GetKv().GetConsensus() != "" || (m.GetKv() != nil && m.GetKv().Size != nil)) && !(m.GetKv().GetEngine() != "") {
+		k.report(RulePresent, "kv/engine", "is required")
 	}
 	switch v := m.GetKv().GetEngine(); v {
 	case "", "distributed":
@@ -2324,6 +2370,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 		k.report(RulePresent, "sql/credentials", "is required")
 	}
 	k.ref("sql/credentials", "secret", m.GetSql().GetCredentials())
+	if (m.GetSql().GetConsensus() != "" || m.GetSql().GetCredentials() != "" || m.GetSql().GetDatabase() != "" || m.GetSql().GetHost() != "" || (m.GetSql() != nil && m.GetSql().Size != nil) || m.GetSql().GetTls() != "") && !(m.GetSql().GetEngine() != "") {
+		k.report(RulePresent, "sql/engine", "is required")
+	}
 	switch v := m.GetSql().GetEngine(); v {
 	case "", "distributed", "postgres", "mysql":
 	default:
@@ -2361,6 +2410,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 			k.up(2)
 		}
 	}
+	if !(m.GetType() != "") {
+		k.report(RulePresent, "type", "is required")
+	}
 	switch v := m.GetType(); v {
 	case "", "kv", "document", "sql", "vector":
 	default:
@@ -2376,6 +2428,9 @@ func checkDatabase(k *checker, m *pb.Database) {
 	}
 	if oneOf(m.GetVector().GetEngine(), "distributed") && !(m.GetVector() != nil && m.GetVector().Dimensions != nil) {
 		k.report(RulePresent, "vector/dimensions", "is required")
+	}
+	if (m.GetVector().GetConsensus() != "" || (m.GetVector() != nil && m.GetVector().Dimensions != nil) || m.GetVector().GetMetric() != "" || (m.GetVector() != nil && m.GetVector().Size != nil)) && !(m.GetVector().GetEngine() != "") {
+		k.report(RulePresent, "vector/engine", "is required")
 	}
 	switch v := m.GetVector().GetEngine(); v {
 	case "", "distributed":
@@ -2415,7 +2470,7 @@ func checkDatabase(k *checker, m *pb.Database) {
 
 func checkStorage(k *checker, m *pb.Storage) {
 	if m == nil {
-		return
+		m = &pb.Storage{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2458,6 +2513,9 @@ func checkStorage(k *checker, m *pb.Storage) {
 			checkFunctionEntry(k, e)
 			k.up(2)
 		}
+	}
+	if ((m.GetInstances() != nil && m.GetInstances().Limit != nil) || m.GetInstances().GetValidator() != "") && !(m.GetInstances().GetAdmission() != "") {
+		k.report(RulePresent, "instances/admission", "is required")
 	}
 	switch v := m.GetInstances().GetAdmission(); v {
 	case "", "validator":
@@ -2519,6 +2577,9 @@ func checkStorage(k *checker, m *pb.Storage) {
 			k.up(2)
 		}
 	}
+	if !(m.GetType() != "") {
+		k.report(RulePresent, "type", "is required")
+	}
 	switch v := m.GetType(); v {
 	case "", "object", "streaming":
 	default:
@@ -2549,7 +2610,7 @@ func checkStorage(k *checker, m *pb.Storage) {
 
 func checkVolume(k *checker, m *pb.Volume) {
 	if m == nil {
-		return
+		m = &pb.Volume{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2678,7 +2739,7 @@ func checkVolume(k *checker, m *pb.Volume) {
 
 func checkSecret(k *checker, m *pb.Secret) {
 	if m == nil {
-		return
+		m = &pb.Secret{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2804,7 +2865,7 @@ func checkSecret(k *checker, m *pb.Secret) {
 
 func checkSync(k *checker, m *pb.Sync) {
 	if m == nil {
-		return
+		m = &pb.Sync{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -2926,6 +2987,9 @@ func checkSync(k *checker, m *pb.Sync) {
 			k.up(2)
 		}
 	}
+	if !(m.GetType() != "") {
+		k.report(RulePresent, "type", "is required")
+	}
 	switch v := m.GetType(); v {
 	case "", "queue", "log":
 	default:
@@ -2956,7 +3020,7 @@ func checkSync(k *checker, m *pb.Sync) {
 
 func checkZone(k *checker, m *pb.Zone) {
 	if m == nil {
-		return
+		m = &pb.Zone{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3093,12 +3157,12 @@ func checkZone(k *checker, m *pb.Zone) {
 
 func checkZoneInjectEntry(k *checker, m *pb.ZoneInjectEntry) {
 	if m == nil {
-		return
+		m = &pb.ZoneInjectEntry{}
 	}
 	if !(m.GetName() != "") {
 		k.report(RulePresent, "name", "is required")
 	}
-	if !(m.GetTo().GetKind() != "") {
+	if (m.GetTo().GetGateway() != "" || m.GetTo().GetProxy() != "" || m.GetTo().GetWebsite() != "") && !(m.GetTo().GetKind() != "") {
 		k.report(RulePresent, "to/kind", "is required")
 	}
 	switch v := m.GetTo().GetKind(); v {
@@ -3110,7 +3174,7 @@ func checkZoneInjectEntry(k *checker, m *pb.ZoneInjectEntry) {
 
 func checkCertificate(k *checker, m *pb.Certificate) {
 	if m == nil {
-		return
+		m = &pb.Certificate{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3239,7 +3303,7 @@ func checkCertificate(k *checker, m *pb.Certificate) {
 
 func checkGateway(k *checker, m *pb.Gateway) {
 	if m == nil {
-		return
+		m = &pb.Gateway{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3373,9 +3437,9 @@ func checkGateway(k *checker, m *pb.Gateway) {
 
 func checkGatewayRoutesEntry(k *checker, m *pb.GatewayRoutesEntry) {
 	if m == nil {
-		return
+		m = &pb.GatewayRoutesEntry{}
 	}
-	if !(m.GetHandler().GetKind() != "") {
+	if (m.GetHandler().GetIndex() != "" || m.GetHandler().GetMode() != "" || m.GetHandler().GetName() != "" || m.GetHandler().GetNotFound() != "" || m.GetHandler().GetPort() != "") && !(m.GetHandler().GetKind() != "") {
 		k.report(RulePresent, "handler/kind", "is required")
 	}
 	switch v := m.GetHandler().GetKind(); v {
@@ -3388,7 +3452,7 @@ func checkGatewayRoutesEntry(k *checker, m *pb.GatewayRoutesEntry) {
 	default:
 		k.report(RuleSet, "handler/mode", strconv.Quote(v)+" "+"is not one of static, spa")
 	}
-	if oneOf(m.GetHandler().GetKind(), "function", "service", "package", "gateway", "mcp", "agent", "bus") && !(m.GetHandler().GetName() != "") {
+	if !(m.GetHandler().GetName() != "") {
 		k.report(RulePresent, "handler/name", "is required")
 	}
 	if !(m.GetMatch() != "") {
@@ -3413,7 +3477,7 @@ func checkGatewayRoutesEntry(k *checker, m *pb.GatewayRoutesEntry) {
 
 func checkProxy(k *checker, m *pb.Proxy) {
 	if m == nil {
-		return
+		m = &pb.Proxy{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3450,12 +3514,15 @@ func checkProxy(k *checker, m *pb.Proxy) {
 			k.up(2)
 		}
 	}
+	if (m.GetForward().GetName() != "" || m.GetForward().GetPort() != "") && !(m.GetForward().GetKind() != "") {
+		k.report(RulePresent, "forward/kind", "is required")
+	}
 	switch v := m.GetForward().GetKind(); v {
 	case "", "service":
 	default:
 		k.report(RuleSet, "forward/kind", strconv.Quote(v)+" "+"is not one of service")
 	}
-	if oneOf(m.GetForward().GetKind(), "service") && oneOf(m.GetRouting(), "forward") && !(m.GetForward().GetName() != "") {
+	if oneOf(m.GetRouting(), "forward") && !(m.GetForward().GetName() != "") {
 		k.report(RulePresent, "forward/name", "is required")
 	}
 	if es := m.GetFunction(); len(es) > 0 {
@@ -3570,7 +3637,7 @@ func checkProxy(k *checker, m *pb.Proxy) {
 
 func checkSmtp(k *checker, m *pb.Smtp) {
 	if m == nil {
-		return
+		m = &pb.Smtp{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3696,7 +3763,7 @@ func checkSmtp(k *checker, m *pb.Smtp) {
 
 func checkSmtpRoutesEntry(k *checker, m *pb.SmtpRoutesEntry) {
 	if m == nil {
-		return
+		m = &pb.SmtpRoutesEntry{}
 	}
 	if !(m.GetTarget().GetKind() != "") {
 		k.report(RulePresent, "target/kind", "is required")
@@ -3706,7 +3773,7 @@ func checkSmtpRoutesEntry(k *checker, m *pb.SmtpRoutesEntry) {
 	default:
 		k.report(RuleSet, "target/kind", strconv.Quote(v)+" "+"is not one of function, worker, service, storage")
 	}
-	if oneOf(m.GetTarget().GetKind(), "function", "worker", "service", "storage") && !(m.GetTarget().GetName() != "") {
+	if !(m.GetTarget().GetName() != "") {
 		k.report(RulePresent, "target/name", "is required")
 	}
 	if !(m.GetTo() != "") {
@@ -3716,7 +3783,7 @@ func checkSmtpRoutesEntry(k *checker, m *pb.SmtpRoutesEntry) {
 
 func checkSsh(k *checker, m *pb.Ssh) {
 	if m == nil {
-		return
+		m = &pb.Ssh{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3839,7 +3906,7 @@ func checkSsh(k *checker, m *pb.Ssh) {
 
 func checkSshRoutesEntry(k *checker, m *pb.SshRoutesEntry) {
 	if m == nil {
-		return
+		m = &pb.SshRoutesEntry{}
 	}
 	if !(m.GetTarget().GetKind() != "") {
 		k.report(RulePresent, "target/kind", "is required")
@@ -3849,7 +3916,7 @@ func checkSshRoutesEntry(k *checker, m *pb.SshRoutesEntry) {
 	default:
 		k.report(RuleSet, "target/kind", strconv.Quote(v)+" "+"is not one of function, worker, service, storage")
 	}
-	if oneOf(m.GetTarget().GetKind(), "function", "worker", "service", "storage") && !(m.GetTarget().GetName() != "") {
+	if !(m.GetTarget().GetName() != "") {
 		k.report(RulePresent, "target/name", "is required")
 	}
 	if !(m.GetUser() != "") {
@@ -3859,7 +3926,7 @@ func checkSshRoutesEntry(k *checker, m *pb.SshRoutesEntry) {
 
 func checkReplication(k *checker, m *pb.Replication) {
 	if m == nil {
-		return
+		m = &pb.Replication{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -3920,7 +3987,7 @@ func checkReplication(k *checker, m *pb.Replication) {
 			k.up(2)
 		}
 	}
-	if !(m.GetOf().GetKind() != "") {
+	if (m.GetOf().GetName() != "") && !(m.GetOf().GetKind() != "") {
 		k.report(RulePresent, "of/kind", "is required")
 	}
 	switch v := m.GetOf().GetKind(); v {
@@ -3928,7 +3995,7 @@ func checkReplication(k *checker, m *pb.Replication) {
 	default:
 		k.report(RuleSet, "of/kind", strconv.Quote(v)+" "+"is not one of database, volume")
 	}
-	if oneOf(m.GetOf().GetKind(), "database", "volume") && !(m.GetOf().GetName() != "") {
+	if !(m.GetOf().GetName() != "") {
 		k.report(RulePresent, "of/name", "is required")
 	}
 	if es := m.GetSandbox(); len(es) > 0 {
@@ -3991,7 +4058,7 @@ func checkReplication(k *checker, m *pb.Replication) {
 
 func checkStream(k *checker, m *pb.Stream) {
 	if m == nil {
-		return
+		m = &pb.Stream{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4031,6 +4098,9 @@ func checkStream(k *checker, m *pb.Stream) {
 			checkDatabaseEntry(k, e)
 			k.up(2)
 		}
+	}
+	if !(m.GetEngine() != "") {
+		k.report(RulePresent, "engine", "is required")
 	}
 	switch v := m.GetEngine(); v {
 	case "", "distributed", "kafka", "nats":
@@ -4131,7 +4201,7 @@ func checkStream(k *checker, m *pb.Stream) {
 
 func checkBus(k *checker, m *pb.Bus) {
 	if m == nil {
-		return
+		m = &pb.Bus{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4174,6 +4244,9 @@ func checkBus(k *checker, m *pb.Bus) {
 			checkFunctionEntry(k, e)
 			k.up(2)
 		}
+	}
+	if ((m.GetInstances() != nil && m.GetInstances().Limit != nil) || m.GetInstances().GetValidator() != "") && !(m.GetInstances().GetAdmission() != "") {
+		k.report(RulePresent, "instances/admission", "is required")
 	}
 	switch v := m.GetInstances().GetAdmission(); v {
 	case "", "validator":
@@ -4260,7 +4333,7 @@ func checkBus(k *checker, m *pb.Bus) {
 
 func checkMcp(k *checker, m *pb.Mcp) {
 	if m == nil {
-		return
+		m = &pb.Mcp{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4386,7 +4459,7 @@ func checkMcp(k *checker, m *pb.Mcp) {
 
 func checkChannel(k *checker, m *pb.Channel) {
 	if m == nil {
-		return
+		m = &pb.Channel{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4461,12 +4534,15 @@ func checkChannel(k *checker, m *pb.Channel) {
 			k.up(2)
 		}
 	}
+	if (m.GetServe().GetName() != "" || m.GetServe().GetPort() != "") && !(m.GetServe().GetKind() != "") {
+		k.report(RulePresent, "serve/kind", "is required")
+	}
 	switch v := m.GetServe().GetKind(); v {
 	case "", "service", "function":
 	default:
 		k.report(RuleSet, "serve/kind", strconv.Quote(v)+" "+"is not one of service, function")
 	}
-	if oneOf(m.GetServe().GetKind(), "service", "function") && !(m.GetServe().GetName() != "") {
+	if !(m.GetServe().GetName() != "") {
 		k.report(RulePresent, "serve/name", "is required")
 	}
 	if es := m.GetStorage(); len(es) > 0 {
@@ -4515,7 +4591,7 @@ func checkChannel(k *checker, m *pb.Channel) {
 
 func checkModel(k *checker, m *pb.Model) {
 	if m == nil {
-		return
+		m = &pb.Model{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4569,6 +4645,9 @@ func checkModel(k *checker, m *pb.Model) {
 	}
 	if !(m.GetIdentifier() != "") {
 		k.report(RulePresent, "identifier", "is required")
+	}
+	if (m.GetInference().GetLocalName() != "" || m.GetInference().GetLocalPort() != "" || m.GetInference().GetRemoteCredentials() != "" || m.GetInference().GetRemoteEndpoint() != "") && !(m.GetInference().GetKind() != "") {
+		k.report(RulePresent, "inference/kind", "is required")
 	}
 	switch v := m.GetInference().GetKind(); v {
 	case "", "remote", "local":
@@ -4660,7 +4739,7 @@ func checkModel(k *checker, m *pb.Model) {
 
 func checkAgent(k *checker, m *pb.Agent) {
 	if m == nil {
-		return
+		m = &pb.Agent{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4745,6 +4824,9 @@ func checkAgent(k *checker, m *pb.Agent) {
 			k.up(2)
 		}
 	}
+	if (m.GetSource().GetBranch() != "" || m.GetSource().GetConfig() != "" || m.GetSource().GetGit() != "" || m.GetSource().GetPath() != "") && !(m.GetSource().GetKind() != "") {
+		k.report(RulePresent, "source/kind", "is required")
+	}
 	switch v := m.GetSource().GetKind(); v {
 	case "", "git":
 	default:
@@ -4824,7 +4906,7 @@ func checkAgent(k *checker, m *pb.Agent) {
 
 func checkWorkflow(k *checker, m *pb.Workflow) {
 	if m == nil {
-		return
+		m = &pb.Workflow{}
 	}
 	if es := m.GetAgent(); len(es) > 0 {
 		for key, e := range es {
@@ -4978,13 +5060,13 @@ func checkWorkflow(k *checker, m *pb.Workflow) {
 
 func checkWorkflowEntryEntry(k *checker, m *pb.WorkflowEntryEntry) {
 	if m == nil {
-		return
+		m = &pb.WorkflowEntryEntry{}
 	}
 }
 
 func checkWorkflowStepsEntry(k *checker, m *pb.WorkflowStepsEntry) {
 	if m == nil {
-		return
+		m = &pb.WorkflowStepsEntry{}
 	}
 	if !(m.Attempts != nil) {
 		k.report(RulePresent, "attempts", "has a default the compile writes, and is missing")
@@ -5007,7 +5089,7 @@ func checkWorkflowStepsEntry(k *checker, m *pb.WorkflowStepsEntry) {
 
 func checkNamespace(k *checker, m *pb.Namespace) {
 	if m == nil {
-		return
+		m = &pb.Namespace{}
 	}
 	switch v := m.GetRegions().GetTopology(); v {
 	case "", "single", "failover", "active":

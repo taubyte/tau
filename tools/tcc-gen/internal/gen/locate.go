@@ -3,6 +3,7 @@ package gen
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,10 +58,11 @@ type Located struct {
 	// Ref is what the field references, when it is a reference.
 	Ref *engine.RefSpec
 
-	// Discriminator is the key of the sibling that records which of Branch was
-	// taken, from the same holder as Key; nil when the field has no Branch, or is
-	// that sibling.
-	Discriminator []string
+	// Switch marks a captured branch the compile refuses untaken wherever Opens, the
+	// block it is written in, is: always, when Opens is empty and the block is the
+	// holder itself.
+	Switch bool
+	Opens  []string
 
 	// RequiredWhen and DefaultWhen are the conditions under which the field is
 	// required, or its default written.
@@ -80,14 +82,14 @@ type Condition struct {
 
 // locatedRules is everything about a field the kernel checks, but its set of values.
 type locatedRules struct {
-	Required, Written         bool
+	Required, Written, Switch bool
 	Ref                       *engine.RefSpec
-	Discriminator, Within     []string
+	Opens, Within             []string
 	RequiredWhen, DefaultWhen *Condition
 }
 
 func (l Located) rules() locatedRules {
-	return locatedRules{l.Required, l.Written, l.Ref, l.Discriminator, l.Within, l.RequiredWhen, l.DefaultWhen}
+	return locatedRules{l.Required, l.Written, l.Switch, l.Ref, l.Opens, l.Within, l.RequiredWhen, l.DefaultWhen}
 }
 
 // Path is the compiled key, joined — the attribute's own identity.
@@ -113,6 +115,9 @@ type Group struct {
 
 	// List marks a sequence: the entries are ordered and have no names.
 	List bool
+
+	// Required marks a group that must hold an entry.
+	Required bool
 
 	// At is the blocks the group sits under, from its owner: `build` for a package's
 	// `build: {steps: [...]}`. Empty for a group at the owner's own root.
@@ -205,7 +210,7 @@ func (s shapeLevels) groups(l *shapeLevel) []Group {
 	var out []Group
 	for _, e := range l.groups {
 		sub := s[e]
-		out = append(out, Group{Key: e.Name(), List: e.Group.Sequence, At: e.At, Fields: sortedFields(sub.fields), Groups: s.groups(sub)})
+		out = append(out, Group{Key: e.Name(), List: e.Group.Sequence, Required: e.Group.Required, At: e.At, Fields: sortedFields(sub.fields), Groups: s.groups(sub)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path() < out[j].Path() })
 	return out
@@ -298,34 +303,35 @@ func besides(l *Located, f engine.DocField) {
 		return &Condition{Key: at(sib), In: append([]string(nil), spec.In...)}
 	}
 	l.RequiredWhen, l.DefaultWhen = condition("requiredWhen"), condition("defaultWhen")
-	if len(l.Branch) == 0 || l.Captures {
+	// A FIELD UNDER A BRANCH IS NOT GATED BY IT: the compile reads it under whichever was
+	// taken, and refuses a required one absent whatever that was.
+	if !l.Captures {
 		return
 	}
-	// THE SIBLING RECORDING THE BRANCH is the captured one whose branches include all
-	// of this field's; of two, the one nearer in the key.
-	var best []string
-	bestShared, tied := -1, false
-	for _, sib := range f.Holder.Attributes {
-		if sib == nil || !sib.Captures {
-			continue
-		}
-		branches := locate(sib).Branch
-		if !subset(l.Branch, branches) {
-			continue
-		}
-		key := at(sib)
-		shared := sharedPrefix(key, l.Key)
-		switch {
-		case shared > bestShared:
-			best, bestShared, tied = key, shared, false
-		case shared == bestShared:
-			tied = true
-		}
+	// A CAPTURED BRANCH IS TAKEN wherever its block is written: the compile refuses one
+	// with no key. Its block is its plain segments, the last a branch.
+	path := f.Attribute.Path
+	if len(path) == 0 {
+		return
 	}
-	if best == nil || tied {
-		panic(fmt.Sprintf("tcc-gen: %s lives under %v and no one sibling records which was taken", f.Attribute.Name, l.Branch))
+	if _, ok := path[len(path)-1].(engine.FiniteMatcher); !ok {
+		return
 	}
-	l.Discriminator = best
+	block := make([]string, 0, len(path)-1)
+	for _, seg := range path[:len(path)-1] {
+		plain, ok := seg.(string)
+		if !ok {
+			return
+		}
+		block = append(block, plain)
+	}
+	// Written at the holder's own level, its block is the holder wherever it compiles to;
+	// written in a block, that block must be where it is kept.
+	key := keyOf(f.Attribute)
+	if len(block) > 0 && !slices.Equal(block, key[:len(key)-1]) {
+		panic(fmt.Sprintf("tcc-gen: %s captures the branch under %v and is kept at %v", f.Attribute.Name, block, key))
+	}
+	l.Switch, l.Opens = true, append(append([]string(nil), f.At...), block...)
 }
 
 func attributeNamed(n *engine.Node, name string) *engine.Attribute {
@@ -347,14 +353,6 @@ func subset(of, in []string) bool {
 		}
 	}
 	return true
-}
-
-func sharedPrefix(a, b []string) int {
-	n := 0
-	for n < len(a) && n < len(b) && a[n] == b[n] {
-		n++
-	}
-	return n
 }
 
 // readerFor is the Resource method that decodes this attribute.

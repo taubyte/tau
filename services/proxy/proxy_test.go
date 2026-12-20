@@ -344,8 +344,20 @@ func generatedName(t *testing.T, res *declared) string {
 func (c *cloud) deploy(t *testing.T, res *declared) {
 	t.Helper()
 	c.revision++
-	compiled := compiledBytes(t, res)
-	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiled, Hosts: hostsOf(t, compiled)})
+	// The names are the declaration's: a change no compile makes leaves an object Load
+	// refuses, so they cannot be read back from it.
+	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision,
+		Compiled: compiledBytes(t, res), Hosts: hostsOf(t, compiledBytes(t, res.compilable()))})
+}
+
+// compilable is d as a compile produces it, without the changes no compile makes.
+func (d *declared) compilable() *declared {
+	if d == nil {
+		return nil
+	}
+	c := *d
+	c.uncompilable = nil
+	return &c
 }
 
 // placing adds placement, which has each proxy carry what carry says.

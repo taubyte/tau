@@ -110,16 +110,13 @@ func (k *kernelWire) gate(t *typeDef, l Located, when *Condition) (string, []gat
 		parts = append(parts, p)
 		sets = append(sets, gateValue{key: l.Within, within: true})
 	}
-	if l.Discriminator != nil {
-		get, _, sib, err := k.read(t, l.Discriminator)
+	if l.Switch && len(l.Opens) > len(l.Within) {
+		p, set, err := k.written(t, l.Opens, l.Key)
 		if err != nil {
 			return "", nil, err
 		}
-		if sib.Read != "String" {
-			return "", nil, fmt.Errorf("tcc-gen: %s's branch is recorded in %s, which is not a string", l.Path(), strings.Join(l.Discriminator, "/"))
-		}
-		parts = append(parts, oneOf(get, l.Branch))
-		sets = append(sets, gateValue{key: l.Discriminator, values: l.Branch})
+		parts = append(parts, p)
+		sets = append(sets, set)
 	}
 	if when != nil {
 		get, present, sib, err := k.read(t, when.Key)
@@ -146,6 +143,37 @@ func (k *kernelWire) gate(t *typeDef, l Located, when *Condition) (string, []gat
 	return strings.Join(parts, " && "), sets, nil
 }
 
+// written is whether the author wrote the block of t at key: one of its fields that
+// no default fills, other than the one at but, is there. A block that also holds
+// defaults compiles whether or not anybody wrote it, so its message being there says
+// nothing. set is the sibling a test writes to write the block.
+func (k *kernelWire) written(t *typeDef, key, but []string) (string, gateValue, error) {
+	_, f, ok := k.x.find(t, key)
+	if !ok || f.mem.sub == nil || f.mem.sub.role != "block" {
+		return "", gateValue{}, fmt.Errorf("tcc-gen: %s has no block at %s", t.name, strings.Join(key, "/"))
+	}
+	var has []string
+	var set *gateValue
+	for _, d := range f.mem.sub.declared {
+		// a scalar under the block's own key is the form that writes no branch
+		if slices.Equal(d, but) || slices.Equal(d, key) {
+			continue
+		}
+		p, err := k.x.present(t, d)
+		if err != nil {
+			return "", gateValue{}, err
+		}
+		has = append(has, p)
+		if _, inner, ok := k.x.findValue(t, d); set == nil && ok && inner.mem.loc != nil {
+			set = &gateValue{key: d}
+		}
+	}
+	if len(has) == 0 || set == nil {
+		return "", gateValue{}, fmt.Errorf("tcc-gen: %s's block %s has no field that says it was written", t.name, strings.Join(key, "/"))
+	}
+	return "(" + strings.Join(has, " || ") + ")", *set, nil
+}
+
 func oneOf(v string, set []string) string {
 	return "oneOf(" + v + ", " + quoted(set) + ")"
 }
@@ -153,7 +181,8 @@ func oneOf(v string, set []string) string {
 // renderCheck is t's check: its own fields and its blocks', then the entries and the
 // resources it holds.
 func (k *kernelWire) renderCheck(b *bytes.Buffer, t *typeDef) error {
-	fmt.Fprintf(b, "func check%s(k *checker, m *pb.%s) {\n\tif m == nil {\n\t\treturn\n\t}\n", t.name, t.name)
+	// A nil entry is one written with nothing in it, so what it lacks is reported.
+	fmt.Fprintf(b, "func check%s(k *checker, m *pb.%s) {\n\tif m == nil {\n\t\tm = &pb.%s{}\n\t}\n", t.name, t.name, t.name)
 	for _, mem := range t.members {
 		switch {
 		case mem.loc != nil:
@@ -168,12 +197,12 @@ func (k *kernelWire) renderCheck(b *bytes.Buffer, t *typeDef) error {
 					}
 					continue
 				}
-				if err := k.renderEntries(b, t, bm.key, bm.sub); err != nil {
+				if err := k.renderEntries(b, t, bm); err != nil {
 					return err
 				}
 			}
 		default:
-			if err := k.renderEntries(b, t, mem.key, mem.sub); err != nil {
+			if err := k.renderEntries(b, t, mem); err != nil {
 				return err
 			}
 		}
@@ -188,8 +217,9 @@ func (k *kernelWire) renderCheck(b *bytes.Buffer, t *typeDef) error {
 	return nil
 }
 
-// renderEntries checks each entry of the group at key.
-func (k *kernelWire) renderEntries(b *bytes.Buffer, t *typeDef, key []string, e *typeDef) error {
+// renderEntries checks each entry of the group mem, and that a required one holds one.
+func (k *kernelWire) renderEntries(b *bytes.Buffer, t *typeDef, mem member) error {
+	key, e := mem.key, mem.sub
 	outer, inner, ok := k.x.find(t, key)
 	if !ok {
 		return fmt.Errorf("tcc-gen: %s has no group at %s", t.name, strings.Join(key, "/"))
@@ -197,6 +227,9 @@ func (k *kernelWire) renderEntries(b *bytes.Buffer, t *typeDef, key []string, e 
 	get := "m.Get" + inner.gname + "()"
 	if outer != nil {
 		get = "m.Get" + outer.gname + "().Get" + inner.gname + "()"
+	}
+	if mem.required {
+		fmt.Fprintf(b, "\tif len(%s) == 0 {\n\t\tk.report(RulePresent, %q, \"must hold an entry\")\n\t}\n", get, strings.Join(key, "/"))
 	}
 	if e.list {
 		fmt.Fprintf(b, "\tfor i, e := range %s {\n\t\tk.in(%s, strconv.Itoa(i))\n\t\tcheck%s(k, e)\n\t\tk.up(%d)\n\t}\n", get, quoted(key), e.name, len(key)+1)
@@ -214,7 +247,7 @@ func (k *kernelWire) renderField(b *bytes.Buffer, t *typeDef, l Located) error {
 		return err
 	}
 	path := strconv.Quote(l.Path())
-	required := l.Required || l.RequiredWhen != nil
+	required := l.Required || l.RequiredWhen != nil || l.Switch
 	// A HELD RESOURCE IS KEYED BY ITS ID, which the compile takes out of its fields:
 	// the key is checked where it is collected, and only the root carries its own.
 	identity := t.role == "kind" && t.key != rootKind && l.Path() == k.id
@@ -390,6 +423,7 @@ func Check(c *pb.Compiled) []Violation {
 	}
 	k := checker{kinds: make(map[string]string, heldAtRoot(root))}
 	collectRoot(&k, root)
+	k.heldTwice()
 	checkRoot(&k, root)
 	slices.SortFunc(k.out, func(a, b Violation) int {
 		return cmp.Or(cmp.Compare(a.At, b.At), cmp.Compare(a.Rule, b.Rule), cmp.Compare(a.Detail, b.Detail))
@@ -409,6 +443,8 @@ func Checked(c *pb.Compiled) error {
 type checker struct {
 	// kinds is every id the object holds, and the kind holding it.
 	kinds map[string]string
+	// twice is the kinds holding an id after the first, made only when one does.
+	twice map[string][]string
 	// at is where the walk is, a segment at a time, joined only to report.
 	at  []string
 	out []Violation
@@ -437,17 +473,33 @@ func (k *checker) report(rule Rule, key, detail string) {
 // hold records the resource of kind filed at key, where the walk is, carrying id and
 // name. The compile files a resource under its id and leaves it its name.
 func (k *checker) hold(kind, key, id, name string) {
+	if key == "" {
+		k.report(RuleIdentity, "", "is filed under no id")
+	}
 	if id != "" && id != key {
 		k.report(RuleIdentity, "", "is filed under "+strconv.Quote(key)+" and carries the id "+strconv.Quote(id))
 	}
 	if name == "" {
 		k.report(RuleIdentity, "", "has no name")
 	}
-	if other, twice := k.kinds[key]; twice {
-		k.report(RuleIdentity, "", strconv.Quote(key)+" is also a "+other)
+	if _, twice := k.kinds[key]; twice {
+		if k.twice == nil {
+			k.twice = map[string][]string{}
+		}
+		k.twice[key] = append(k.twice[key], kind)
 		return
 	}
 	k.kinds[key] = kind
+}
+
+// heldTwice reports each id held more than once, with every kind holding it: once,
+// and the same whichever holder the walk met first.
+func (k *checker) heldTwice() {
+	for key, more := range k.twice {
+		all := append(more, k.kinds[key])
+		slices.Sort(all)
+		k.report(RuleIdentity, key, "is held "+strconv.Itoa(len(all))+" times, as a "+strings.Join(all, ", a "))
+	}
 }
 
 // ref checks the reference at key names a resource of kind; an empty one names nothing.

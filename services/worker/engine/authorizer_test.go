@@ -38,8 +38,9 @@ func guardedProject(t *testing.T, guard string) *specs.Project {
 	}
 	proj, err := specs.Of(&pb.Compiled{
 		Object: &pb.Root{
-			Id:   guardProject,
-			Name: "shop",
+			Id:           guardProject,
+			Name:         "shop",
+			Environments: map[string]*pb.RootEnvironmentsEntry{"prod": {Branches: []string{"main"}}},
 			Function: map[string]*pb.Function{
 				guardFuncID: {
 					Name: "keeper", Implements: "authorizer",

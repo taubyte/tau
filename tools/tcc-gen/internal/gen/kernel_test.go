@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -91,14 +92,48 @@ func TestAConditionNamingNothingStopsTheGenerator(t *testing.T) {
 	}
 }
 
-func TestABranchNoSiblingRecordsStopsTheGenerator(t *testing.T) {
+func TestOwnersSharingATypeShareItsClosedSets(t *testing.T) {
+	shared := func(owner string, enum ...string) *typeDef {
+		return &typeDef{key: "config", owners: []*typeDef{{name: owner}},
+			members: []member{{name: "Mode", loc: &Located{Key: []string{"mode"}, Enum: enum}}}}
+	}
+	share(shared("A", "a", "b"), shared("B", "b", "a"))
+
 	defer func() {
 		if recover() == nil {
-			t.Fatal("a field under a branch nothing records generated a kernel")
+			t.Fatal("two owners allowing different values shared one check")
+		}
+	}()
+	share(shared("A", "a"), shared("B", "b"))
+}
+
+func TestACapturedBranchIsTakenWhereverItsBlockIsWritten(t *testing.T) {
+	iter := engine.DefineIter([]*engine.Attribute{
+		engine.String("type", engine.Path(engine.Either("a", "b")), engine.Captures()),
+		engine.String(engine.Key("probe", "kind"), engine.Path("probe", engine.Either("a", "b")), engine.Captures()),
+		engine.String(engine.Key("target", "kind"), engine.Path(engine.Either("a", "b")), engine.Captures()),
+		engine.String("size", engine.Path(engine.Either("a", "b"), "size")),
+	})
+	got := map[string]Located{}
+	for f := range engine.FieldsOf(iter, nil) {
+		l := locate(f.Attribute)
+		besides(&l, f)
+		got[l.Path()] = l
+	}
+	require.True(t, got["type"].Switch && len(got["type"].Opens) == 0, "the holder is always written")
+	require.Equal(t, []string{"probe"}, got["probe/kind"].Opens)
+	require.True(t, got["target/kind"].Switch && len(got["target/kind"].Opens) == 0, "written at the holder, kept under target")
+	require.False(t, got["size"].Switch, "a field under a branch is not gated by it")
+}
+
+func TestACapturedBranchKeptElsewhereThanItsBlockStopsTheGenerator(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a branch whose block the compiled object does not have generated a kernel")
 		}
 	}()
 	iter := engine.DefineIter([]*engine.Attribute{
-		engine.String("size", engine.Path(engine.Either("a", "b"), "size")),
+		engine.String(engine.Key("other", "kind"), engine.Path("probe", engine.Either("a", "b")), engine.Captures()),
 	})
 	for f := range engine.FieldsOf(iter, nil) {
 		l := locate(f.Attribute)

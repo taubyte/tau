@@ -57,6 +57,8 @@ type member struct {
 	loc  *Located // a scalar
 	sub  *typeDef // a block or a group's entry
 	note string
+	// required is a group that must hold an entry.
+	required bool
 }
 
 type model struct {
@@ -182,7 +184,7 @@ func (m *model) build(owners []owner, held engine.Holds) {
 			first.shared = true
 			for _, t := range group[1:] {
 				canonical[t] = first
-				mergeEnums(first, t)
+				share(first, t)
 			}
 		}
 	}
@@ -309,7 +311,7 @@ func shape(role, key string, list bool, depth int, fields []Located, groups []Gr
 			e := shape("entry", g.Key, g.List, depth+2, g.Fields, g.Groups, all)
 			e.owners = []*typeDef{b}
 			*all = append(*all, e)
-			b.members = append(b.members, member{name: goIdent(strings.Join(key[1:], "/")), key: key, sub: e})
+			b.members = append(b.members, member{name: goIdent(strings.Join(key[1:], "/")), key: key, sub: e, required: g.Required})
 			b.declared = append(b.declared, key)
 		}
 		b.hasDeclared = len(b.declared) > 0
@@ -325,7 +327,7 @@ func shape(role, key string, list bool, depth int, fields []Located, groups []Gr
 		e := shape("entry", g.Key, g.List, depth+1, g.Fields, g.Groups, all)
 		e.owners = []*typeDef{t}
 		*all = append(*all, e)
-		t.members = append(t.members, member{name: goIdent(g.Key), key: []string{g.Key}, sub: e})
+		t.members = append(t.members, member{name: goIdent(g.Key), key: []string{g.Key}, sub: e, required: g.Required})
 	}
 
 	t.finish()
@@ -347,15 +349,15 @@ func (t *typeDef) finish() {
 		if mem.loc != nil {
 			fmt.Fprintf(&sig, "%s,%v,%v;", mem.loc.Read, optional(*mem.loc), mem.loc.Defaulted)
 		} else {
-			sig.WriteString(mem.sub.sig + ";")
+			fmt.Fprintf(&sig, "%v,%s;", mem.required, mem.sub.sig)
 		}
 	}
 	sig.WriteString("}")
 	t.sig = sig.String()
 }
 
-// mergeEnums folds another declaration's legal values into a shared type's.
-func mergeEnums(into, from *typeDef) {
+// share makes from's owners owners of into, the type they share.
+func share(into, from *typeDef) {
 	into.owners = append(into.owners, from.owners...)
 	for i := range into.members {
 		a, b := into.members[i].loc, from.members[i].loc
@@ -364,15 +366,15 @@ func mergeEnums(into, from *typeDef) {
 		}
 		// ONE TYPE IS CHECKED ONE WAY: owners sharing it must agree on everything the
 		// kernel reads, or the check would be the first owner's for all of them.
-		if !reflect.DeepEqual(a.rules(), b.rules()) {
+		// Their closed sets too: a union would let each owner hold the other's values.
+		if !reflect.DeepEqual(a.rules(), b.rules()) || !sameSet(a.Enum, b.Enum) {
 			panic(fmt.Sprintf("tcc-gen: %s and %s share %s, and disagree on what %s must be", ownerNames(into), ownerNames(from), into.key, a.Path()))
 		}
-		for _, v := range b.Enum {
-			if !contains(a.Enum, v) {
-				a.Enum = append(a.Enum, v)
-			}
-		}
 	}
+}
+
+func sameSet(a, b []string) bool {
+	return len(a) == len(b) && subset(a, b)
 }
 
 func contains(list []string, v string) bool {

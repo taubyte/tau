@@ -93,6 +93,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkService(k, m)
 		require.False(t, kernelReports(k.out, RulePresent, "x/liveness/failures"), "%v", k.out)
 	})
+	t.Run("Service liveness/kind Present", func(t *testing.T) {
+		m := &pb.Service{}
+		if m.Liveness == nil {
+			m.Liveness = &pb.ServiceLiveness{}
+		}
+		m.Liveness.Function = "kernel-sample"
+		k := kernelAtX()
+		checkService(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/liveness/kind"), "%v", k.out)
+		if m.Liveness == nil {
+			m.Liveness = &pb.ServiceLiveness{}
+		}
+		m.Liveness.Kind = "http"
+		k = kernelAtX()
+		checkService(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/liveness/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkService(k, &pb.Service{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/liveness/kind"), "%v", k.out)
+	})
 	t.Run("Service liveness/kind Set", func(t *testing.T) {
 		m := &pb.Service{}
 		if m.Liveness == nil {
@@ -143,6 +163,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			checkService(k, m)
 			require.False(t, kernelReports(k.out, RuleReference, "x/package"), "%v", k.out)
 		}
+	})
+	t.Run("Service readiness/kind Present", func(t *testing.T) {
+		m := &pb.Service{}
+		if m.Readiness == nil {
+			m.Readiness = &pb.ServiceReadiness{}
+		}
+		m.Readiness.Function = "kernel-sample"
+		k := kernelAtX()
+		checkService(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/readiness/kind"), "%v", k.out)
+		if m.Readiness == nil {
+			m.Readiness = &pb.ServiceReadiness{}
+		}
+		m.Readiness.Kind = "http"
+		k = kernelAtX()
+		checkService(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/readiness/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkService(k, &pb.Service{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/readiness/kind"), "%v", k.out)
 	})
 	t.Run("Service readiness/kind Set", func(t *testing.T) {
 		m := &pb.Service{}
@@ -837,6 +877,25 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkPackage(k, &pb.Package{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/build/dockerfile/path"), "%v", k.out)
 	})
+	t.Run("Package build/kind Present", func(t *testing.T) {
+		m := &pb.Package{}
+		if m.Build == nil {
+			m.Build = &pb.PackageBuild{}
+		}
+		k := kernelAtX()
+		checkPackage(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/build/kind"), "%v", k.out)
+		if m.Build == nil {
+			m.Build = &pb.PackageBuild{}
+		}
+		m.Build.Kind = "steps"
+		k = kernelAtX()
+		checkPackage(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/build/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkPackage(k, &pb.Package{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/build/kind"), "%v", k.out)
+	})
 	t.Run("Package build/kind Set", func(t *testing.T) {
 		m := &pb.Package{}
 		if m.Build == nil {
@@ -886,6 +945,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			checkPackage(k, m)
 			require.False(t, kernelReports(k.out, RuleReference, "x/source/image_pull_secret"), "%v", k.out)
 		}
+	})
+	t.Run("Package source/kind Present", func(t *testing.T) {
+		m := &pb.Package{}
+		if m.Source == nil {
+			m.Source = &pb.PackageSource{}
+		}
+		m.Source.Branch = "kernel-sample"
+		k := kernelAtX()
+		checkPackage(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
+		if m.Source == nil {
+			m.Source = &pb.PackageSource{}
+		}
+		m.Source.Kind = "git"
+		k = kernelAtX()
+		checkPackage(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkPackage(k, &pb.Package{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
 	})
 	t.Run("Package source/kind Set", func(t *testing.T) {
 		m := &pb.Package{}
@@ -1181,6 +1260,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			require.False(t, kernelReports(k.out, RuleReference, "x/encryption/key"), "%v", k.out)
 		}
 	})
+	t.Run("Cache instances/admission Present", func(t *testing.T) {
+		m := &pb.Cache{}
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Limit = kernelInt(1)
+		k := kernelAtX()
+		checkCache(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Admission = "validator"
+		k = kernelAtX()
+		checkCache(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		k = kernelAtX()
+		checkCache(k, &pb.Cache{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+	})
 	t.Run("Cache instances/admission Set", func(t *testing.T) {
 		m := &pb.Cache{}
 		if m.Instances == nil {
@@ -1328,6 +1427,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			require.False(t, kernelReports(k.out, RuleReference, "x/document/credentials"), "%v", k.out)
 		}
 	})
+	t.Run("Database document/engine Present", func(t *testing.T) {
+		m := &pb.Database{}
+		if m.Document == nil {
+			m.Document = &pb.DatabaseDocument{}
+		}
+		m.Document.Consensus = "crdt"
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/document/engine"), "%v", k.out)
+		if m.Document == nil {
+			m.Document = &pb.DatabaseDocument{}
+		}
+		m.Document.Engine = "distributed"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/document/engine"), "%v", k.out)
+		k = kernelAtX()
+		checkDatabase(k, &pb.Database{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/document/engine"), "%v", k.out)
+	})
 	t.Run("Database document/engine Set", func(t *testing.T) {
 		m := &pb.Database{}
 		if m.Document == nil {
@@ -1401,6 +1520,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkDatabase(k, m)
 		require.False(t, kernelReports(k.out, RuleSet, "x/document/tls"), "%v", k.out)
+	})
+	t.Run("Database instances/admission Present", func(t *testing.T) {
+		m := &pb.Database{}
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Limit = kernelInt(1)
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Admission = "validator"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		k = kernelAtX()
+		checkDatabase(k, &pb.Database{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
 	})
 	t.Run("Database instances/admission Set", func(t *testing.T) {
 		m := &pb.Database{}
@@ -1495,6 +1634,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkDatabase(k, m)
 		require.False(t, kernelReports(k.out, RuleSet, "x/kv/consensus"), "%v", k.out)
+	})
+	t.Run("Database kv/engine Present", func(t *testing.T) {
+		m := &pb.Database{}
+		if m.Kv == nil {
+			m.Kv = &pb.DatabaseKv{}
+		}
+		m.Kv.Consensus = "crdt"
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/kv/engine"), "%v", k.out)
+		if m.Kv == nil {
+			m.Kv = &pb.DatabaseKv{}
+		}
+		m.Kv.Engine = "distributed"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/kv/engine"), "%v", k.out)
+		k = kernelAtX()
+		checkDatabase(k, &pb.Database{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/kv/engine"), "%v", k.out)
 	})
 	t.Run("Database kv/engine Set", func(t *testing.T) {
 		m := &pb.Database{}
@@ -1623,6 +1782,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			require.False(t, kernelReports(k.out, RuleReference, "x/sql/credentials"), "%v", k.out)
 		}
 	})
+	t.Run("Database sql/engine Present", func(t *testing.T) {
+		m := &pb.Database{}
+		if m.Sql == nil {
+			m.Sql = &pb.DatabaseSql{}
+		}
+		m.Sql.Consensus = "crdt"
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/sql/engine"), "%v", k.out)
+		if m.Sql == nil {
+			m.Sql = &pb.DatabaseSql{}
+		}
+		m.Sql.Engine = "distributed"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/sql/engine"), "%v", k.out)
+		k = kernelAtX()
+		checkDatabase(k, &pb.Database{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/sql/engine"), "%v", k.out)
+	})
 	t.Run("Database sql/engine Set", func(t *testing.T) {
 		m := &pb.Database{}
 		if m.Sql == nil {
@@ -1697,6 +1876,16 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkDatabase(k, m)
 		require.False(t, kernelReports(k.out, RuleSet, "x/sql/tls"), "%v", k.out)
 	})
+	t.Run("Database type Present", func(t *testing.T) {
+		m := &pb.Database{}
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
+		m.Type = "kv"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
+	})
 	t.Run("Database type Set", func(t *testing.T) {
 		m := &pb.Database{}
 		m.Type = "kernel-not-a-value"
@@ -1765,6 +1954,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkDatabase(k, &pb.Database{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/vector/dimensions"), "%v", k.out)
 	})
+	t.Run("Database vector/engine Present", func(t *testing.T) {
+		m := &pb.Database{}
+		if m.Vector == nil {
+			m.Vector = &pb.DatabaseVector{}
+		}
+		m.Vector.Consensus = "crdt"
+		k := kernelAtX()
+		checkDatabase(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/vector/engine"), "%v", k.out)
+		if m.Vector == nil {
+			m.Vector = &pb.DatabaseVector{}
+		}
+		m.Vector.Engine = "distributed"
+		k = kernelAtX()
+		checkDatabase(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/vector/engine"), "%v", k.out)
+		k = kernelAtX()
+		checkDatabase(k, &pb.Database{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/vector/engine"), "%v", k.out)
+	})
 	t.Run("Database vector/engine Set", func(t *testing.T) {
 		m := &pb.Database{}
 		if m.Vector == nil {
@@ -1818,6 +2027,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkDatabase(k, &pb.Database{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/vector/size"), "%v", k.out)
+	})
+	t.Run("Storage instances/admission Present", func(t *testing.T) {
+		m := &pb.Storage{}
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Limit = kernelInt(1)
+		k := kernelAtX()
+		checkStorage(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Admission = "validator"
+		k = kernelAtX()
+		checkStorage(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		k = kernelAtX()
+		checkStorage(k, &pb.Storage{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
 	})
 	t.Run("Storage instances/admission Set", func(t *testing.T) {
 		m := &pb.Storage{}
@@ -1875,6 +2104,16 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkStorage(k, &pb.Storage{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/instances/validator"), "%v", k.out)
+	})
+	t.Run("Storage type Present", func(t *testing.T) {
+		m := &pb.Storage{}
+		k := kernelAtX()
+		checkStorage(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
+		m.Type = "object"
+		k = kernelAtX()
+		checkStorage(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
 	})
 	t.Run("Storage type Set", func(t *testing.T) {
 		m := &pb.Storage{}
@@ -2120,6 +2359,16 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkSync(k, &pb.Sync{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/queue/visibility_timeout"), "%v", k.out)
 	})
+	t.Run("Sync type Present", func(t *testing.T) {
+		m := &pb.Sync{}
+		k := kernelAtX()
+		checkSync(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
+		m.Type = "queue"
+		k = kernelAtX()
+		checkSync(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/type"), "%v", k.out)
+	})
 	t.Run("Sync type Set", func(t *testing.T) {
 		m := &pb.Sync{}
 		m.Type = "kernel-not-a-value"
@@ -2188,6 +2437,10 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("ZoneInjectEntry to/kind Present", func(t *testing.T) {
 		m := &pb.ZoneInjectEntry{}
+		if m.To == nil {
+			m.To = &pb.ZoneInjectEntryTo{}
+		}
+		m.To.Gateway = "kernel-sample"
 		k := kernelAtX()
 		checkZoneInjectEntry(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/to/kind"), "%v", k.out)
@@ -2197,6 +2450,9 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.To.Kind = "gateway"
 		k = kernelAtX()
 		checkZoneInjectEntry(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/to/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkZoneInjectEntry(k, &pb.ZoneInjectEntry{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/to/kind"), "%v", k.out)
 	})
 	t.Run("ZoneInjectEntry to/kind Set", func(t *testing.T) {
@@ -2301,6 +2557,10 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("GatewayRoutesEntry handler/kind Present", func(t *testing.T) {
 		m := &pb.GatewayRoutesEntry{}
+		if m.Handler == nil {
+			m.Handler = &pb.GatewayRoutesEntryHandler{}
+		}
+		m.Handler.Index = "kernel-sample"
 		k := kernelAtX()
 		checkGatewayRoutesEntry(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/handler/kind"), "%v", k.out)
@@ -2310,6 +2570,9 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Handler.Kind = "function"
 		k = kernelAtX()
 		checkGatewayRoutesEntry(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/handler/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkGatewayRoutesEntry(k, &pb.GatewayRoutesEntry{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/handler/kind"), "%v", k.out)
 	})
 	t.Run("GatewayRoutesEntry handler/kind Set", func(t *testing.T) {
@@ -2348,10 +2611,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("GatewayRoutesEntry handler/name Present", func(t *testing.T) {
 		m := &pb.GatewayRoutesEntry{}
-		if m.Handler == nil {
-			m.Handler = &pb.GatewayRoutesEntryHandler{}
-		}
-		m.Handler.Kind = "function"
 		k := kernelAtX()
 		checkGatewayRoutesEntry(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/handler/name"), "%v", k.out)
@@ -2361,9 +2620,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Handler.Name = "kernel-sample"
 		k = kernelAtX()
 		checkGatewayRoutesEntry(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/handler/name"), "%v", k.out)
-		k = kernelAtX()
-		checkGatewayRoutesEntry(k, &pb.GatewayRoutesEntry{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/handler/name"), "%v", k.out)
 	})
 	t.Run("GatewayRoutesEntry match Present", func(t *testing.T) {
@@ -2408,6 +2664,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkGatewayRoutesEntry(k, m)
 		require.False(t, kernelReports(k.out, RulePresent, "x/path"), "%v", k.out)
 	})
+	t.Run("Proxy forward/kind Present", func(t *testing.T) {
+		m := &pb.Proxy{}
+		if m.Forward == nil {
+			m.Forward = &pb.ProxyForward{}
+		}
+		m.Forward.Name = "kernel-sample"
+		k := kernelAtX()
+		checkProxy(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/forward/kind"), "%v", k.out)
+		if m.Forward == nil {
+			m.Forward = &pb.ProxyForward{}
+		}
+		m.Forward.Kind = "service"
+		k = kernelAtX()
+		checkProxy(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/forward/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkProxy(k, &pb.Proxy{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/forward/kind"), "%v", k.out)
+	})
 	t.Run("Proxy forward/kind Set", func(t *testing.T) {
 		m := &pb.Proxy{}
 		if m.Forward == nil {
@@ -2427,10 +2703,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("Proxy forward/name Present", func(t *testing.T) {
 		m := &pb.Proxy{}
-		if m.Forward == nil {
-			m.Forward = &pb.ProxyForward{}
-		}
-		m.Forward.Kind = "service"
 		m.Routing = "forward"
 		k := kernelAtX()
 		checkProxy(k, m)
@@ -2636,10 +2908,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("SmtpRoutesEntry target/name Present", func(t *testing.T) {
 		m := &pb.SmtpRoutesEntry{}
-		if m.Target == nil {
-			m.Target = &pb.Target{}
-		}
-		m.Target.Kind = "function"
 		k := kernelAtX()
 		checkSmtpRoutesEntry(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
@@ -2649,9 +2917,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Target.Name = "kernel-sample"
 		k = kernelAtX()
 		checkSmtpRoutesEntry(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
-		k = kernelAtX()
-		checkSmtpRoutesEntry(k, &pb.SmtpRoutesEntry{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
 	})
 	t.Run("SmtpRoutesEntry to Present", func(t *testing.T) {
@@ -2696,10 +2961,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("SshRoutesEntry target/name Present", func(t *testing.T) {
 		m := &pb.SshRoutesEntry{}
-		if m.Target == nil {
-			m.Target = &pb.Target{}
-		}
-		m.Target.Kind = "function"
 		k := kernelAtX()
 		checkSshRoutesEntry(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
@@ -2709,9 +2970,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Target.Name = "kernel-sample"
 		k = kernelAtX()
 		checkSshRoutesEntry(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
-		k = kernelAtX()
-		checkSshRoutesEntry(k, &pb.SshRoutesEntry{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/target/name"), "%v", k.out)
 	})
 	t.Run("SshRoutesEntry user Present", func(t *testing.T) {
@@ -2736,6 +2994,10 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("Replication of/kind Present", func(t *testing.T) {
 		m := &pb.Replication{}
+		if m.Of == nil {
+			m.Of = &pb.ReplicationOf{}
+		}
+		m.Of.Name = "kernel-sample"
 		k := kernelAtX()
 		checkReplication(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/of/kind"), "%v", k.out)
@@ -2745,6 +3007,9 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Of.Kind = "database"
 		k = kernelAtX()
 		checkReplication(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/of/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkReplication(k, &pb.Replication{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/of/kind"), "%v", k.out)
 	})
 	t.Run("Replication of/kind Set", func(t *testing.T) {
@@ -2766,10 +3031,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("Replication of/name Present", func(t *testing.T) {
 		m := &pb.Replication{}
-		if m.Of == nil {
-			m.Of = &pb.ReplicationOf{}
-		}
-		m.Of.Kind = "database"
 		k := kernelAtX()
 		checkReplication(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/of/name"), "%v", k.out)
@@ -2779,9 +3040,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Of.Name = "kernel-sample"
 		k = kernelAtX()
 		checkReplication(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/of/name"), "%v", k.out)
-		k = kernelAtX()
-		checkReplication(k, &pb.Replication{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/of/name"), "%v", k.out)
 	})
 	t.Run("Stream credentials Present", func(t *testing.T) {
@@ -2821,6 +3079,16 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			checkStream(k, m)
 			require.False(t, kernelReports(k.out, RuleReference, "x/credentials"), "%v", k.out)
 		}
+	})
+	t.Run("Stream engine Present", func(t *testing.T) {
+		m := &pb.Stream{}
+		k := kernelAtX()
+		checkStream(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/engine"), "%v", k.out)
+		m.Engine = "distributed"
+		k = kernelAtX()
+		checkStream(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/engine"), "%v", k.out)
 	})
 	t.Run("Stream engine Set", func(t *testing.T) {
 		m := &pb.Stream{}
@@ -2868,6 +3136,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkStream(k, m)
 		require.False(t, kernelReports(k.out, RuleSet, "x/tls"), "%v", k.out)
+	})
+	t.Run("Bus instances/admission Present", func(t *testing.T) {
+		m := &pb.Bus{}
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Limit = kernelInt(1)
+		k := kernelAtX()
+		checkBus(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		if m.Instances == nil {
+			m.Instances = &pb.Instances{}
+		}
+		m.Instances.Admission = "validator"
+		k = kernelAtX()
+		checkBus(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
+		k = kernelAtX()
+		checkBus(k, &pb.Bus{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/instances/admission"), "%v", k.out)
 	})
 	t.Run("Bus instances/admission Set", func(t *testing.T) {
 		m := &pb.Bus{}
@@ -2966,6 +3254,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkChannel(k, m)
 		require.False(t, kernelReports(k.out, RulePresent, "x/protocol"), "%v", k.out)
 	})
+	t.Run("Channel serve/kind Present", func(t *testing.T) {
+		m := &pb.Channel{}
+		if m.Serve == nil {
+			m.Serve = &pb.ChannelServe{}
+		}
+		m.Serve.Name = "kernel-sample"
+		k := kernelAtX()
+		checkChannel(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/serve/kind"), "%v", k.out)
+		if m.Serve == nil {
+			m.Serve = &pb.ChannelServe{}
+		}
+		m.Serve.Kind = "service"
+		k = kernelAtX()
+		checkChannel(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/serve/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkChannel(k, &pb.Channel{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/serve/kind"), "%v", k.out)
+	})
 	t.Run("Channel serve/kind Set", func(t *testing.T) {
 		m := &pb.Channel{}
 		if m.Serve == nil {
@@ -2985,10 +3293,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 	})
 	t.Run("Channel serve/name Present", func(t *testing.T) {
 		m := &pb.Channel{}
-		if m.Serve == nil {
-			m.Serve = &pb.ChannelServe{}
-		}
-		m.Serve.Kind = "service"
 		k := kernelAtX()
 		checkChannel(k, m)
 		require.True(t, kernelReports(k.out, RulePresent, "x/serve/name"), "%v", k.out)
@@ -2998,9 +3302,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		m.Serve.Name = "kernel-sample"
 		k = kernelAtX()
 		checkChannel(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/serve/name"), "%v", k.out)
-		k = kernelAtX()
-		checkChannel(k, &pb.Channel{})
 		require.False(t, kernelReports(k.out, RulePresent, "x/serve/name"), "%v", k.out)
 	})
 	t.Run("Model format Present", func(t *testing.T) {
@@ -3033,6 +3334,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		k = kernelAtX()
 		checkModel(k, m)
 		require.False(t, kernelReports(k.out, RulePresent, "x/identifier"), "%v", k.out)
+	})
+	t.Run("Model inference/kind Present", func(t *testing.T) {
+		m := &pb.Model{}
+		if m.Inference == nil {
+			m.Inference = &pb.ModelInference{}
+		}
+		m.Inference.LocalName = "kernel-sample"
+		k := kernelAtX()
+		checkModel(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/inference/kind"), "%v", k.out)
+		if m.Inference == nil {
+			m.Inference = &pb.ModelInference{}
+		}
+		m.Inference.Kind = "remote"
+		k = kernelAtX()
+		checkModel(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/inference/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkModel(k, &pb.Model{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/inference/kind"), "%v", k.out)
 	})
 	t.Run("Model inference/kind Set", func(t *testing.T) {
 		m := &pb.Model{}
@@ -3323,6 +3644,26 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 			require.False(t, kernelReports(k.out, RuleReference, "x/model"), "%v", k.out)
 		}
 	})
+	t.Run("Agent source/kind Present", func(t *testing.T) {
+		m := &pb.Agent{}
+		if m.Source == nil {
+			m.Source = &pb.AgentSource{}
+		}
+		m.Source.Branch = "kernel-sample"
+		k := kernelAtX()
+		checkAgent(k, m)
+		require.True(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
+		if m.Source == nil {
+			m.Source = &pb.AgentSource{}
+		}
+		m.Source.Kind = "git"
+		k = kernelAtX()
+		checkAgent(k, m)
+		require.False(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
+		k = kernelAtX()
+		checkAgent(k, &pb.Agent{})
+		require.False(t, kernelReports(k.out, RulePresent, "x/source/kind"), "%v", k.out)
+	})
 	t.Run("Agent source/kind Set", func(t *testing.T) {
 		m := &pb.Agent{}
 		if m.Source == nil {
@@ -3487,448 +3828,523 @@ func TestTheKernelWalksEveryMessageWhole(t *testing.T) {
 	collectNamespace(kernelAtX(), mappedWantNamespace())
 }
 
+// TestARequiredGroupHoldsAnEntry leaves each required group empty, then fills it.
+func TestARequiredGroupHoldsAnEntry(t *testing.T) {
+	{
+		k := kernelAtX()
+		checkRoot(k, &pb.Root{})
+		require.True(t, kernelReports(k.out, RulePresent, "x/environments"), "%v", k.out)
+		k = kernelAtX()
+		checkRoot(k, mappedWantRoot())
+		require.False(t, kernelReports(k.out, RulePresent, "x/environments"), "%v", k.out)
+	}
+}
+
 // TestAResourceIsKeyedByItsIDAndNamed files resources under a key that is not
 // their id, and with no name.
 func TestAResourceIsKeyedByItsIDAndNamed(t *testing.T) {
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Agent: map[string]*pb.Agent{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Agent: map[string]*pb.Agent{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/agent/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Bus: map[string]*pb.Bus{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Bus: map[string]*pb.Bus{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/bus/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Cache: map[string]*pb.Cache{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Cache: map[string]*pb.Cache{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/cache/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Certificate: map[string]*pb.Certificate{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Certificate: map[string]*pb.Certificate{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/certificate/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Channel: map[string]*pb.Channel{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Channel: map[string]*pb.Channel{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/channel/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Cron: map[string]*pb.Cron{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Cron: map[string]*pb.Cron{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/cron/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Database: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Database: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/database/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Function: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Function: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/function/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/gateway/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Mcp: map[string]*pb.Mcp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Mcp: map[string]*pb.Mcp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/mcp/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Model: map[string]*pb.Model{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Model: map[string]*pb.Model{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/model/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Namespace: map[string]*pb.Namespace{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Namespace: map[string]*pb.Namespace{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/namespace/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/package/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Proxy: map[string]*pb.Proxy{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Proxy: map[string]*pb.Proxy{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/proxy/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Replication: map[string]*pb.Replication{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Replication: map[string]*pb.Replication{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/replication/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Sandbox: map[string]*pb.Sandbox{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Sandbox: map[string]*pb.Sandbox{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/sandbox/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Secret: map[string]*pb.Secret{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Secret: map[string]*pb.Secret{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/secret/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Service: map[string]*pb.Service{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Service: map[string]*pb.Service{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/service/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Smtp: map[string]*pb.Smtp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Smtp: map[string]*pb.Smtp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/smtp/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Ssh: map[string]*pb.Ssh{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Ssh: map[string]*pb.Ssh{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/ssh/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Storage: map[string]*pb.Storage{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Storage: map[string]*pb.Storage{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/storage/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Stream: map[string]*pb.Stream{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Stream: map[string]*pb.Stream{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/stream/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Sync: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Sync: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/sync/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Volume: map[string]*pb.Volume{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Volume: map[string]*pb.Volume{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/volume/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Website: map[string]*pb.Website{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Website: map[string]*pb.Website{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/website/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Worker: map[string]*pb.Worker{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Worker: map[string]*pb.Worker{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/worker/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Workflow: map[string]*pb.Workflow{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Workflow: map[string]*pb.Workflow{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/workflow/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectRoot(k, &pb.Root{Zone: map[string]*pb.Zone{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectRoot(k, &pb.Root{Zone: map[string]*pb.Zone{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/zone/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectWebsite(k, &pb.Website{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectWebsite(k, &pb.Website{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/gateway/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectAgent(k, &pb.Agent{DatabaseHeld: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectAgent(k, &pb.Agent{DatabaseHeld: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/database/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectAgent(k, &pb.Agent{FunctionHeld: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectAgent(k, &pb.Agent{FunctionHeld: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/function/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectAgent(k, &pb.Agent{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectAgent(k, &pb.Agent{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/package/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectWorkflow(k, &pb.Workflow{FunctionHeld: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectWorkflow(k, &pb.Workflow{FunctionHeld: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/function/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectWorkflow(k, &pb.Workflow{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectWorkflow(k, &pb.Workflow{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/package/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectWorkflow(k, &pb.Workflow{SyncHeld: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectWorkflow(k, &pb.Workflow{SyncHeld: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/sync/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Agent: map[string]*pb.Agent{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Agent: map[string]*pb.Agent{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/agent/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/agent/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Bus: map[string]*pb.Bus{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Bus: map[string]*pb.Bus{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/bus/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/bus/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Cache: map[string]*pb.Cache{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Cache: map[string]*pb.Cache{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/cache/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/cache/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Certificate: map[string]*pb.Certificate{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Certificate: map[string]*pb.Certificate{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/certificate/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/certificate/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Channel: map[string]*pb.Channel{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Channel: map[string]*pb.Channel{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/channel/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/channel/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Cron: map[string]*pb.Cron{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Cron: map[string]*pb.Cron{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/cron/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/cron/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Database: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Database: map[string]*pb.Database{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/database/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/database/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Function: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Function: map[string]*pb.Function{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/function/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/function/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Gateway: map[string]*pb.Gateway{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/gateway/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/gateway/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Mcp: map[string]*pb.Mcp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Mcp: map[string]*pb.Mcp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/mcp/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/mcp/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Model: map[string]*pb.Model{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Model: map[string]*pb.Model{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/model/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/model/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Namespace: map[string]*pb.Namespace{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Namespace: map[string]*pb.Namespace{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/namespace/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/namespace/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Package: map[string]*pb.Package{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/package/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/package/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Proxy: map[string]*pb.Proxy{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Proxy: map[string]*pb.Proxy{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/proxy/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/proxy/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Replication: map[string]*pb.Replication{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Replication: map[string]*pb.Replication{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/replication/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/replication/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Sandbox: map[string]*pb.Sandbox{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Sandbox: map[string]*pb.Sandbox{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/sandbox/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/sandbox/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Secret: map[string]*pb.Secret{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Secret: map[string]*pb.Secret{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/secret/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/secret/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Service: map[string]*pb.Service{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Service: map[string]*pb.Service{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/service/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/service/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Smtp: map[string]*pb.Smtp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Smtp: map[string]*pb.Smtp{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/smtp/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/smtp/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Ssh: map[string]*pb.Ssh{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Ssh: map[string]*pb.Ssh{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/ssh/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/ssh/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Storage: map[string]*pb.Storage{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Storage: map[string]*pb.Storage{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/storage/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/storage/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Stream: map[string]*pb.Stream{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Stream: map[string]*pb.Stream{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/stream/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/stream/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Sync: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Sync: map[string]*pb.Sync{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/sync/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/sync/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Volume: map[string]*pb.Volume{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Volume: map[string]*pb.Volume{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/volume/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/volume/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Website: map[string]*pb.Website{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Website: map[string]*pb.Website{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/website/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/website/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Worker: map[string]*pb.Worker{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Worker: map[string]*pb.Worker{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/worker/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/worker/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Workflow: map[string]*pb.Workflow{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Workflow: map[string]*pb.Workflow{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/workflow/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/workflow/d"), "%v", k.out)
 	}
 	{
 		k := kernelAtX()
-		collectNamespace(k, &pb.Namespace{Zone: map[string]*pb.Zone{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}}})
+		collectNamespace(k, &pb.Namespace{Zone: map[string]*pb.Zone{"a": {Id: "b", Name: "n"}, "c": {}, "d": {Name: "n"}, "": {Name: "n"}}})
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/a"), "%v", k.out)
 		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/c"), "%v", k.out)
+		require.True(t, kernelReports(k.out, RuleIdentity, "x/zone/"), "%v", k.out)
 		require.False(t, kernelReports(k.out, RuleIdentity, "x/zone/d"), "%v", k.out)
 	}
 }
