@@ -3,18 +3,23 @@ package placement
 import (
 	"context"
 	"crypto/sha256"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/fsys"
+	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -95,8 +100,52 @@ type deployment struct {
 }
 
 // scales is the resources of a deployment a test places in the region, by id, each
-// within the bounds its declaration gives it.
-type scales map[string]bounds
+// within the scale its declaration gives it.
+type scales map[string]scale
+
+// idsOf is every resource's id in a compiled project, read from its message: a
+// resource is a message declaring an id, kept in a map under that id.
+type idsOf []string
+
+func (ids *idsOf) walk(m protoreflect.Message) {
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsList() && fd.Message() != nil:
+			for i := range v.List().Len() {
+				ids.walk(v.List().Get(i).Message())
+			}
+		case fd.IsMap() && fd.MapValue().Message() != nil:
+			resource := fd.MapValue().Message().Fields().ByName("id") != nil
+			v.Map().Range(func(k protoreflect.MapKey, e protoreflect.Value) bool {
+				if resource {
+					*ids = append(*ids, k.String())
+				}
+				ids.walk(e.Message())
+				return true
+			})
+		case fd.Message() != nil && !fd.IsMap():
+			ids.walk(v.Message())
+		}
+		return true
+	})
+}
+
+func idsIn(t testing.TB, compiled []byte) []string {
+	t.Helper()
+	var doc projectv1.Compiled
+	require.NoError(t, proto.Unmarshal(compiled, &doc))
+	var ids idsOf
+	ids.walk(doc.GetObject().ProtoReflect())
+	return ids
+}
+
+// complete is resources naming every resource of compiled, and nothing else: whether
+// a resource is deployed here is the test's to say.
+func (c *cloud) complete(compiled []byte, resources scales) {
+	c.t.Helper()
+	require.ElementsMatch(c.t, idsIn(c.t, compiled), slices.Collect(maps.Keys(resources)),
+		"the test placed a project without the scale of each of its resources")
+}
 
 // lasting is a test whose context outlives its body, ending after the cleanups
 // registered once it is made: a test's own context ends before any cleanup, and the
@@ -144,6 +193,7 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 // test places there, as the kernel asks about them.
 func (c *cloud) publish(id string, compiled []byte, resources scales) {
 	c.t.Helper()
+	c.complete(compiled, resources)
 	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(c.t, err)
 	c.deployed(id, true, resources)
@@ -160,6 +210,7 @@ func (c *cloud) deployed(id string, here bool, resources scales) {
 // nowhere.
 func (c *cloud) place(id string, revision uint64, compiled []byte, resources scales) {
 	c.t.Helper()
+	c.complete(compiled, resources)
 	c.publishViews(id, revision, compiled, []manifests.View{{Destination: tcc.DefaultRegion, Compiled: compiled}})
 	c.deployed(id, true, resources)
 }

@@ -339,7 +339,7 @@ func TestCarriersFollowTheLoad(t *testing.T) {
 func carriersOf(t *testing.T, pol policy, cs []candidate, b bounds) int {
 	t.Helper()
 	n := pol.carriers(cs, b)
-	(&kernel{t: t}).carriers(sightsOf(cs), b, pol.load, n)
+	(&kernel{t: t}).carriers(sightsOf(cs), scale{least: b.least, most: b.most}, pol.load, n)
 	return n
 }
 

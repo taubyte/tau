@@ -18,34 +18,17 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // kernel rechecks placement's promises from outside it. It reads the rows of
 // placement's database as they are stored, the clock, the request a test made and
 // the answer placement gave, and decides nothing placement decides: the store and
 // the policy are the things checked, so the kernel shares none of their queries,
-// keys or helpers.
-//
-//   - advice is the stored state's: every node that reported and holds the resource,
-//     each socket of it, comes first, then nodes that reported and do not hold it, the
-//     best of them, each part in one total order; up to n nodes, and always one to grow
-//     onto when there is one; at one state, every placement node gives one answer;
-//     and none for a resource the test did not deploy in the region; n and the load
-//     are the region's, each its documented default where the region leaves it zero;
-//   - carriers are within the bounds and the nodes advised, and pass the first only
-//     while every node in use is past the load;
-//   - a grant never leaves more nodes holding a resource than its ceiling, and a
-//     refusal changes nothing;
-//   - a report leaves its node holding what it reported, and what it was granted
-//     within the policy's stale, and nothing else;
-//   - a forgotten service leaves no row behind;
-//   - after a sweep, no service has been silent longer than the policy keeps it; a
-//     stale node is advised until the sweep forgets it, so the kernel checks
-//     forgotten nodes only;
-//   - an operation on one service of one node changes no row of another.
+// keys or helpers. A stale node is advised until a sweep forgets it, so the kernel
+// checks forgotten nodes only.
 type kernel struct{ t testing.TB }
 
-// The rows of placement's database, as the kernel reads them.
 type (
 	reportRow struct {
 		peer, service string
@@ -78,7 +61,6 @@ func (r *placementRow) fields() []any {
 func (r *seenRow) fields() []any  { return []any{&r.peer, &r.service, &r.at} }
 func (r *grantRow) fields() []any { return []any{&r.service, &r.resource, &r.peer, &r.at} }
 
-// state is every row of placement's database.
 type state struct {
 	reports    []reportRow
 	placements []placementRow
@@ -91,7 +73,6 @@ func (s state) equal(o state) bool {
 		slices.Equal(s.seen, o.seen) && slices.Equal(s.granted, o.granted)
 }
 
-// scanned is a row type read through its fields.
 type scanned[R any] interface {
 	*R
 	fields() []any
@@ -114,7 +95,7 @@ func rowsOf[R any, P scanned[R]](ctx context.Context, db *raftsql.Database, made
 	return out, rows.Err()
 }
 
-// read is every row of placement's database; a table not made yet holds none.
+// read holds no rows of a table not made yet.
 func read(ctx context.Context, db *raftsql.Database) (state, error) {
 	var st state
 	rows, err := db.Reads().Query(ctx, `SELECT name FROM sqlite_master WHERE type = 'table'`)
@@ -188,7 +169,6 @@ func untouched[R row](k *kernel, op string, w whose, table string, before, after
 	}
 }
 
-// untouched is an operation about w that changed no row of anyone else.
 func (k *kernel) untouched(op string, w whose, before, after state) {
 	untouched(k, op, w, "reports", before.reports, after.reports)
 	untouched(k, op, w, "placements", before.placements, after.placements)
@@ -196,7 +176,7 @@ func (k *kernel) untouched(op string, w whose, before, after state) {
 	untouched(k, op, w, "granted", before.granted, after.granted)
 }
 
-// sighted is a candidate as the kernel compares it: as its rows store it.
+// sighted is a candidate as its rows store it.
 type sighted struct {
 	peer                                     string
 	holds                                    bool
@@ -237,8 +217,6 @@ func sightsIn(resource string, cs []*placementv1.Candidate) []sighted {
 	return out
 }
 
-// ranked orders candidates by room, most first, then by what they are handling,
-// least first, then by node and socket, so that no two are ever equal.
 func ranked(a, b sighted) int {
 	return cmp.Or(cmp.Compare(b.room, a.room), cmp.Compare(a.handling, b.handling),
 		cmp.Compare(a.peer, b.peer), cmp.Compare(a.protocol, b.protocol), cmp.Compare(a.transport, b.transport))
@@ -254,7 +232,9 @@ func (k *kernel) inOrder(what string, part []sighted) bool {
 	return true
 }
 
-// advice is got, the answer to advising service's resource up to n nodes, against st.
+// advice is seen, the answer to advising service's resource up to n nodes, against
+// st: holders first, then the best of the free, always one to grow onto when there is
+// one.
 func (k *kernel) advice(st state, service, resource string, n int, seen []sighted) {
 	what := service + "'s " + resource
 	reported := map[string]reportRow{}
@@ -328,11 +308,9 @@ func (k *kernel) advice(st state, service, resource string, n int, seen []sighte
 	}
 }
 
-// carriers is got, how many of cs to use now within b, against a node's load: no
-// more than the ceiling and the nodes, no fewer than the floor, and past the first
-// only while every node in use is past the load. With no load, every holder is
-// past it.
-func (k *kernel) carriers(cs []sighted, b bounds, load int, got int) {
+// carriers is got, how many of cs to use now within b: past the first only while
+// every node in use is past the load.
+func (k *kernel) carriers(cs []sighted, b scale, load int, got int) {
 	var nodes []sighted
 	for _, c := range cs {
 		if !slices.ContainsFunc(nodes, func(o sighted) bool { return o.peer == c.peer }) {
@@ -360,7 +338,6 @@ func (k *kernel) carriers(cs []sighted, b bounds, load int, got int) {
 	}
 }
 
-// within is a resource held by no more nodes than its ceiling.
 func (k *kernel) within(st state, service, resource string, most int) {
 	nodes := map[string]bool{}
 	for _, p := range st.placements {
@@ -373,8 +350,8 @@ func (k *kernel) within(st state, service, resource string, most int) {
 	}
 }
 
-// granted is a grant of service's resource to peer, up to most nodes, answered ok at
-// now.
+// granted is a grant answered ok at now: never past most, and a refusal changes
+// nothing.
 func (k *kernel) granted(before, after state, peer, service, resource string, most int, ok bool, now time.Time) {
 	w := whose{peer: peer, service: service, resource: resource}
 	k.untouched("a grant", w, before, after)
@@ -402,7 +379,8 @@ func (k *kernel) granted(before, after state, peer, service, resource string, mo
 	}
 }
 
-// kept is r, a report kept at now under a policy whose reports go stale after stale.
+// kept is r kept at now: its node holds what it reported and what it was granted
+// within stale, and nothing else.
 func (k *kernel) kept(before, after state, r report, stale time.Duration, now time.Time) {
 	w := whose{peer: r.peer, service: r.service}
 	k.untouched("a report", w, before, after)
@@ -468,7 +446,6 @@ func (k *kernel) kept(before, after state, r report, stale time.Duration, now ti
 	}
 }
 
-// heard is peer's service marked heard at now, which changes nothing else.
 func (k *kernel) heard(before, after state, peer, service string, now time.Time) {
 	w := whose{peer: peer, service: service}
 	want := before
@@ -483,7 +460,6 @@ func (k *kernel) heard(before, after state, peer, service string, now time.Time)
 	}
 }
 
-// forgot is peer's service forgotten.
 func (k *kernel) forgot(before, after state, peer, service string) {
 	w := whose{peer: peer, service: service}
 	k.untouched("forgetting", w, before, after)
@@ -492,8 +468,8 @@ func (k *kernel) forgot(before, after state, peer, service string) {
 	}
 }
 
-// swept is the database after a sweep begun at at, under a policy that forgets a
-// service silent for gone.
+// swept is the database after a sweep begun at at, forgetting a service silent for
+// gone.
 func (k *kernel) swept(after state, at time.Time, gone time.Duration) {
 	for _, s := range after.seen {
 		if s.at <= at.Add(-gone).UnixNano() {
@@ -502,8 +478,7 @@ func (k *kernel) swept(after state, at time.Time, gone time.Duration) {
 	}
 }
 
-// view is one placement node's advice on everything its database holds, and the
-// state it was read at.
+// view is one placement node's advice on everything its database holds.
 type view struct {
 	node   string
 	at     state
@@ -511,19 +486,18 @@ type view struct {
 }
 
 // answered is one resource asked of a service, whether the test deployed it here and
-// within what bounds, and the answer.
+// within what scale, and the answer.
 type answered struct {
 	service, resource string
 	here              bool
-	within            bounds
+	within            scale
 	candidates        []sighted
 	carriers          int
 }
 
-// agree is each view's advice rechecked against the state it was read at, for the
-// region's candidates, or a resource's floor when that is more, under load, and
-// empty for a resource not deployed here; and every two views read at one state
-// giving one answer.
+// agree is each view's advice rechecked against the state it was read at, up to the
+// region's candidates or a resource's floor when that is more, and every two views
+// read at one state giving one answer.
 func (k *kernel) agree(views []view, candidates, load int) {
 	for _, v := range views {
 		w := views[0]
@@ -581,44 +555,61 @@ func asked(st state, deployments map[string]*deployment) []answered {
 	return out
 }
 
+// scale is how few and how many nodes the test deployed a resource on; no most is no
+// ceiling.
+type scale struct{ least, most int }
+
 // deployedHere is whether the test deployed resource in the region, and within what
-// bounds, by the kernel's own reading of a handle: project/environment is a
+// scale, by the kernel's own reading of a handle: project/environment is a
 // deployment, and project/environment/id one of its resources, deployed while the
 // deployment is and the test placed it. Anything else is no project's, deployed
 // wherever it is held, on at least one node and with no ceiling.
-func deployedHere(resource string, deployments map[string]*deployment) (bool, bounds) {
+func deployedHere(resource string, deployments map[string]*deployment) (bool, scale) {
 	project, rest, _ := strings.Cut(resource, "/")
 	environment, id, _ := strings.Cut(rest, "/")
 	if project == "" || environment == "" {
-		return true, bounds{least: 1}
+		return true, scale{least: 1}
 	}
 	d, ok := deployments[project+"/"+environment]
 	switch {
 	case !ok || !d.here:
-		return false, bounds{}
+		return false, scale{}
 	case id == "":
-		return true, bounds{least: 1}
+		return true, scale{least: 1}
 	}
 	b, ok := d.resources[id]
 	return ok, b
 }
 
+// settle is how long placement's nodes have to hear of what the test last deployed
+// and of the region's settings: both reach them through caches, after the call that
+// changed them returned.
+const settle = 30 * time.Second
+
 // recheck is the kernel over every placement node still open once a test is done:
 // read at one state, each node's advice on everything it holds is that state's, and
-// every node gives the same.
+// every node gives the same. An answer refused is retried until settle has passed.
 func (c *cloud) recheck() {
-	k := &kernel{t: c.t}
 	candidates, load := regionsPolicy(c.region)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), settle)
 	defer cancel()
+	var last error
 	for {
+		refused := &refusal{TB: c.t}
+		k := &kernel{t: refused}
 		views, err := c.views(ctx, k)
 		if err == nil {
 			k.agree(views, candidates, load)
+		}
+		if said := refused.take(); said != "" {
+			err = errors.New(said)
+			last = err
+		}
+		if err == nil {
 			return
 		}
 		if ctx.Err() != nil {
-			c.t.Fatalf("kernel: placement's nodes never held one state to be asked at: %v", err)
+			c.t.Fatalf("kernel: placement's nodes never settled within %v of the test: %v", settle, cmp.Or(last, err))
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -626,8 +617,7 @@ func (c *cloud) recheck() {
 }
 
 // regionsPolicy is how many candidates a region's placement names and the load past
-// which a node is busy, as cm's settings document them: a field left zero is its
-// default, three candidates and a thousand things handled.
+// which a node is busy, a field left zero its default as cm's settings document it.
 func regionsPolicy(r settings.Region) (candidates, load int) {
 	candidates, load = r.PlacementCandidates, r.PlacementLoad
 	if candidates <= 0 {
@@ -641,9 +631,8 @@ func regionsPolicy(r settings.Region) (candidates, load int) {
 
 var errMoved = errors.New("the state moved while it was asked")
 
-// views is every open placement node's answers to Advise, or why they are not
-// settled: every node read at one state that did not move while it was asked. A node
-// whose database cannot be read, or that cannot answer, is not settled.
+// views is every open placement node's answers to Advise, each node read at one
+// state that did not move while it was asked.
 func (c *cloud) views(ctx context.Context, k *kernel) ([]view, error) {
 	var out []view
 	for _, p := range c.places {
@@ -779,7 +768,6 @@ func (r *refusal) Fatalf(format string, args ...any) {
 	}
 }
 
-// take is what the kernel refused since the last take.
 func (r *refusal) take() string {
 	said := r.said
 	r.said = ""
@@ -846,20 +834,20 @@ func TestTheKernelRefusesCarriersOutsideTheLoadAndTheBounds(t *testing.T) {
 	k, r := underKernel(t)
 	busy := []sighted{{peer: "a", holds: true, handling: 100}, {peer: "b"}, {peer: "c"}}
 	idle := []sighted{{peer: "a", holds: true, handling: 1}, {peer: "b"}, {peer: "c"}}
-	k.carriers(busy, unbounded, 100, 2)
-	k.carriers(idle, unbounded, 100, 1)
-	k.carriers(idle, bounds{least: 3}, 100, 3)
+	k.carriers(busy, scale{least: 1}, 100, 2)
+	k.carriers(idle, scale{least: 1}, 100, 1)
+	k.carriers(idle, scale{least: 3}, 100, 3)
 	require.Empty(t, r.take())
 
-	k.carriers(busy, bounds{least: 1, most: 1}, 100, 2)
+	k.carriers(busy, scale{least: 1, most: 1}, 100, 2)
 	require.Contains(t, r.take(), "at most 1")
-	k.carriers(idle, bounds{least: 2}, 100, 1)
+	k.carriers(idle, scale{least: 2}, 100, 1)
 	require.Contains(t, r.take(), "under the floor")
-	k.carriers(idle, unbounded, 100, 2)
+	k.carriers(idle, scale{least: 1}, 100, 2)
 	require.Contains(t, r.take(), "a, in use, is not past the load")
-	k.carriers(busy, unbounded, 100, 1)
+	k.carriers(busy, scale{least: 1}, 100, 1)
 	require.Contains(t, r.take(), "every one in use is past the load")
-	k.carriers(idle, unbounded, 0, 1)
+	k.carriers(idle, scale{least: 1}, 0, 1)
 	require.Contains(t, r.take(), "every one in use is past the load", "with no load, every holder is past it")
 }
 
@@ -973,13 +961,13 @@ func TestTheKernelRefusesWhatForgettingOrHearingLeaves(t *testing.T) {
 func TestTheKernelRefusesNodesThatAdviseDifferentlyAtOneState(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
-	one := view{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: true, within: bounds{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 1}}}
+	one := view{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: true, within: scale{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 1}}}
 	other := one
 	other.node = "p2"
 	k.agree([]view{one, other}, 3, 100)
 	require.Empty(t, r.take())
 
-	other.advice = []answered{{service: "worker", resource: "r", here: true, within: bounds{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 2}}
+	other.advice = []answered{{service: "worker", resource: "r", here: true, within: scale{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 2}}
 	k.agree([]view{one, other}, 3, 100)
 	require.Contains(t, r.take(), "p1 and p2 advise worker's r differently")
 	moved := other
@@ -988,23 +976,20 @@ func TestTheKernelRefusesNodesThatAdviseDifferentlyAtOneState(t *testing.T) {
 	require.NotContains(t, r.take(), "differently", "nodes at two states may answer two ways")
 }
 
-// A node's answer is rechecked within the bounds its resource was published with:
-// up to its floor of nodes when that is more than the region's candidates, and no
-// more carriers than its ceiling.
 func TestTheKernelRefusesAnAnswerOutsideTheResourcesBounds(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
-	answer := func(b bounds, carriers int, cs ...sighted) []view {
+	answer := func(b scale, carriers int, cs ...sighted) []view {
 		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: true, within: b, candidates: cs, carriers: carriers}}}}
 	}
-	k.agree(answer(bounds{least: 4}, 4, holdsA, holdsB, freeC, freeE), 3, 100)
+	k.agree(answer(scale{least: 4}, 4, holdsA, holdsB, freeC, freeE), 3, 100)
 	require.Empty(t, r.take())
-	k.agree(answer(bounds{least: 1, most: 1}, 1, holdsA, holdsB, freeC), 3, 100)
+	k.agree(answer(scale{least: 1, most: 1}, 1, holdsA, holdsB, freeC), 3, 100)
 	require.Empty(t, r.take())
 
-	k.agree(answer(bounds{least: 4}, 4, holdsA, holdsB, freeC), 3, 100)
+	k.agree(answer(scale{least: 4}, 4, holdsA, holdsB, freeC), 3, 100)
 	require.Contains(t, r.take(), "names 3 nodes of the 4 asked")
-	k.agree(answer(bounds{least: 1, most: 1}, 2, holdsA, holdsB, freeC), 3, 100)
+	k.agree(answer(scale{least: 1, most: 1}, 2, holdsA, holdsB, freeC), 3, 100)
 	require.Contains(t, r.take(), "at most 1")
 }
 
@@ -1015,7 +1000,7 @@ func TestTheKernelRefusesAnAnswerToWhatIsNotDeployedHere(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
 	answer := func(here bool, carriers int, cs ...sighted) []view {
-		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: here, within: bounds{least: 1}, candidates: cs, carriers: carriers}}}}
+		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: here, within: scale{least: 1}, candidates: cs, carriers: carriers}}}}
 	}
 	k.agree(answer(false, 0), 3, 100)
 	require.Empty(t, r.take())
@@ -1032,13 +1017,13 @@ func TestTheKernelRefusesAnAnswerToWhatIsNotDeployedHere(t *testing.T) {
 
 func TestTheKernelReadsWhatTheTestDeployed(t *testing.T) {
 	deployments := map[string]*deployment{
-		"p/prod": {here: true, resources: map[string]bounds{"r": {least: 2, most: 3}}},
-		"q/prod": {resources: map[string]bounds{"r": {least: 1}}},
+		"p/prod": {here: true, resources: map[string]scale{"r": {least: 2, most: 3}}},
+		"q/prod": {resources: map[string]scale{"r": {least: 1}}},
 	}
 	for resource, want := range map[string]answered{
-		"api.example.com": {here: true, within: bounds{least: 1}},
-		"p/prod":          {here: true, within: bounds{least: 1}},
-		"p/prod/r":        {here: true, within: bounds{least: 2, most: 3}},
+		"api.example.com": {here: true, within: scale{least: 1}},
+		"p/prod":          {here: true, within: scale{least: 1}},
+		"p/prod/r":        {here: true, within: scale{least: 2, most: 3}},
 		"p/prod/s":        {},
 		"p/dev/r":         {},
 		"q/prod":          {},
@@ -1049,4 +1034,49 @@ func TestTheKernelReadsWhatTheTestDeployed(t *testing.T) {
 		require.Equal(t, want.here, here, resource)
 		require.Equal(t, want.within, b, resource)
 	}
+}
+
+// A test ending as it withdraws what a node still holds is rechecked once placement's
+// nodes have heard of the withdrawal: they hear of it through a cache, after the test
+// knows it, here a second after.
+func TestTheKernelWaitsForAWithdrawalToReachEveryNode(t *testing.T) {
+	ctx := t.Context()
+	var withdrawn chan error
+	t.Cleanup(func() {
+		if withdrawn == nil {
+			return
+		}
+		if err := <-withdrawn; err != nil {
+			t.Errorf("withdrawing shop: %v", err)
+		}
+	})
+	c := newCloud(t, 3, settings.Defaults())
+	worker, _ := c.outside("worker")
+	handle := c.shop.handle()
+	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: handle}}}))
+	for _, p := range c.places {
+		require.Eventually(t, func() bool {
+			res, err := handler{srv: p}.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{handle}}))
+			return err == nil && len(res.Msg.GetAdvice()) == 1 && len(res.Msg.GetAdvice()[0].GetCandidates()) > 0
+		}, 10*time.Second, 20*time.Millisecond, "a placement node never advised the deployed log")
+	}
+	c.deployed(c.shop.id, false, nil)
+	withdrawal := manifests.Publication{Project: c.shop.id, Environment: "prod", Revision: 2, Compiled: c.shop.compiled(t), Views: []manifests.View{}}
+	lasting := context.WithoutCancel(ctx)
+	withdrawn = make(chan error, 1)
+	go func() {
+		time.Sleep(time.Second)
+		_, err := c.reg.Local().Publish(lasting, withdrawal)
+		withdrawn <- err
+	}()
+}
+
+func TestTheHarnessReadsEveryResourceOfACompiledProject(t *testing.T) {
+	s := shop(t)
+	require.Equal(t, []string{s.log}, idsIn(t, s.compiled(t)))
+	const project = "e46d8c9a-2003-8865-8cf1-2914b7621060"
+	require.ElementsMatch(t, []string{
+		"089306f1-2ae6-807d-9324-e9f01fd2a8a1", "6c30eb10-4634-8310-8e9c-8870a6c02bc2", "9ed83b3f-ee41-4d6d-94c7-1e63394a294c",
+		"2860b5e9-9323-8e6b-b892-a2aa5fcf1704", "3f6675a4-aec5-80fa-ac31-a2f916f384f8",
+	}, idsIn(t, corpus(t, project, "with/service")))
 }
