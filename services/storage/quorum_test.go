@@ -72,11 +72,11 @@ func TestAReadNeedsEnoughCopies(t *testing.T) {
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
 
-	require.NoError(t, c.nodes[0].Close())
+	c.down(t, 0, 2)
 	_, err = c.client(t, 2, 2).Current(t.Context(), at, "page")
 	require.NoError(t, err, "one copy of three down stopped a read")
 
-	require.NoError(t, c.nodes[1].Close())
+	c.down(t, 1, 2)
 	_, err = c.client(t, 2, 2).Current(t.Context(), at, "page")
 	require.Error(t, err, "a read answered from one copy of three")
 	require.NotErrorIs(t, err, ErrNotFound)

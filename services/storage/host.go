@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	ds "github.com/ipfs/go-datastore"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
@@ -20,6 +23,19 @@ type closer func()
 func (c closer) Close() error { c(); return nil }
 
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
+// build is a server on n, finding the other storage nodes by its discovery, not yet
+// serving.
+func build(n taupeer.Node, cfg Config, opts ...option) (*server, error) {
+	if n == nil {
+		return nil, errors.New("storage: no node")
+	}
+	s := &server{}
+	if err := s.assemble(n.Host(), discovery.Find(n, Protocol), cfg, opts...); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
 // Start runs this service on its node: its bytes in the peer's blockstore, its
 // node-local rows under the peer's datastore, its shards and catalog as replicated
@@ -50,7 +66,7 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	s.also = append(s.also, closer(db.Close))
 
-	err = s.assemble(p, cfg,
+	err = s.assemble(p.Host(), discovery.Find(p, Protocol), cfg,
 		withBytes(peerBytes{Node: p}),
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),

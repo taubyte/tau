@@ -120,13 +120,13 @@ func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToI
 	}
 	setDown(true)
 	joined := c.mn.Mock(t.Context())
-	servicetest.Gone(t, c.mn, c.nodes[0].node, joined, Protocol)
+	servicetest.Gone(t, c.mn, c.peers[0], joined, Protocol)
 	require.Error(t, c.nodes[0].repair(t.Context()))
 
 	// Every holder proved it and took every reference: node 0, which placement does
 	// not name, lets its copy go, and nothing of it is due on node 0 again.
 	setDown(false)
-	forget(t, c.nodes[0].node, joined.ID())
+	forget(t, c.peers[0], joined.ID())
 	require.NoError(t, c.nodes[0].repair(t.Context()))
 	refs, err := c.nodes[0].local.ReferencesTo(t.Context(), root)
 	require.NoError(t, err)

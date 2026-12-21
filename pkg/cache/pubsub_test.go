@@ -47,8 +47,10 @@ func newCluster(t *testing.T, n int) *cluster {
 		all = append(all, p.ID())
 	}
 	require.NoError(t, mn.LinkAll())
-	for _, p := range c.nodes[1:] {
-		require.NoError(t, p.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: c.nodes[0].ID(), Addrs: c.nodes[0].Host().Addrs()}))
+	for i, p := range c.nodes {
+		for _, o := range c.nodes[i+1:] {
+			require.NoError(t, p.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: o.ID(), Addrs: o.Host().Addrs()}))
+		}
 	}
 	for _, p := range c.nodes {
 		cs := NewCopies()

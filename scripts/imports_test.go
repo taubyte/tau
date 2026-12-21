@@ -207,5 +207,6 @@ var testCrossings = map[string]string{
 
 // pkgTestCrossings is every service a pkg's tests import, and why.
 var pkgTestCrossings = map[string]string{
-	"pkg/secrets -> keyring": "a test runs the real keyring server",
+	"pkg/secrets -> keyring":        "a test runs the real keyring server",
+	"pkg/secrets -> keyring/client": "and reaches it through its client",
 }

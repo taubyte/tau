@@ -256,8 +256,10 @@ func (w *withheld) Buckets(ctx context.Context) ([]Address, error) {
 // cluster is n storage nodes on one mocknet. They find each other by discovery once
 // they are connected: a node joins the region when it does.
 type cluster struct {
-	mn     *taupeer.Mocknet
-	nodes  []*server
+	mn    *taupeer.Mocknet
+	nodes []*server
+	// peers are the nodes the servers run on, in their order.
+	peers  []taupeer.Node
 	shards []*memShards
 	swarm  *swarm
 	ids    []libp2ppeer.ID
@@ -316,6 +318,7 @@ func apart(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 		t.Cleanup(nodes[i].Close)
 		c.ids = append(c.ids, nodes[i].ID())
 	}
+	c.peers = nodes
 	c.caller = mn.Mock(t.Context())
 	t.Cleanup(c.caller.Close)
 	require.NoError(t, mn.LinkAll())
@@ -371,7 +374,7 @@ func (c *cluster) join(t *testing.T, idx ...int) {
 	for _, i := range idx {
 		for _, j := range idx {
 			if i < j {
-				from, at := c.nodes[i].node, c.nodes[j].node
+				from, at := c.peers[i], c.peers[j]
 				servicetest.Meet(t, c.mn, from, at, Protocol)
 				servicetest.Finds(t, at, Protocol, from.ID())
 			}
@@ -379,11 +382,23 @@ func (c *cluster) join(t *testing.T, idx ...int) {
 	}
 }
 
+// down is node i gone while node by still names it, as a node that died is named until
+// its addresses age out: its peer closes before its server, so nobody hears it stop
+// serving.
+func (c *cluster) down(t *testing.T, i, by int) {
+	t.Helper()
+	c.peers[i].Close()
+	// Its host is gone, and what closing the server says about that does not matter.
+	c.nodes[i].Close()
+	servicetest.Finds(t, c.peers[by], Protocol, c.ids[i])
+}
+
 // forget is from's discovery no longer naming id: its addresses aged out, as a node's
 // do once it has been gone long enough.
 func forget(t *testing.T, from taupeer.Node, id libp2ppeer.ID) {
 	t.Helper()
 	from.Host().Peerstore().ClearAddrs(id)
+	from.Host().Peerstore().RemovePeer(id)
 	require.Eventually(t, func() bool { return !slices.Contains(discovery.Find(from, Protocol).Known(), id) },
 		10*time.Second, 10*time.Millisecond, "%s was never forgotten", id)
 }
@@ -404,7 +419,7 @@ func (c *cluster) client(t *testing.T, from, to int) *client.Remote {
 	t.Helper()
 	at := c.caller
 	if from != to {
-		at = c.nodes[from].node
+		at = c.peers[from]
 	}
 	cl, err := client.New(at).At(c.ids[to])
 	require.NoError(t, err)
@@ -701,7 +716,7 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 func TestAHolderDiscoveryNamesButNobodyReachesHoldsNothing(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 1, fixedCatalog{at})
-	servicetest.Gone(t, c.mn, c.nodes[0].node, c.mn.Mock(t.Context()), Protocol)
+	servicetest.Gone(t, c.mn, c.peers[0], c.mn.Mock(t.Context()), Protocol)
 
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, ErrUnderHeld, "a write one of two holders took was acknowledged")
