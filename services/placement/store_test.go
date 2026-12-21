@@ -229,6 +229,20 @@ func TestAServiceThatStopsReportingGoesStaleAndIsForgotten(t *testing.T) {
 	require.Len(t, stale, 1, "a forgotten service is still heard from")
 }
 
+// Hearing from one service of a node marks that one alone: another it runs is as
+// silent as it was.
+func TestHearingFromOneServiceLeavesTheNodesOthers(t *testing.T) {
+	ctx := t.Context()
+	s, _, clock := newStore(t)
+	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.5}, quiet))
+	require.NoError(t, s.keep(ctx, report{peer: "b", service: "gateway", room: 0.5}, quiet))
+	clock.advance(time.Minute)
+	require.NoError(t, s.seen(ctx, "b", "worker"))
+	stale, err := s.staleSince(ctx, clock.now())
+	require.NoError(t, err)
+	require.Equal(t, []heard{{peer: "b", service: "gateway", at: clock.now().Add(-time.Minute)}}, stale)
+}
+
 // A closed database is an error to every read and write, not an empty answer.
 func TestAClosedStoreIsAnError(t *testing.T) {
 	ctx := t.Context()
@@ -325,7 +339,7 @@ func TestCarriersFollowTheLoad(t *testing.T) {
 func carriersOf(t *testing.T, pol policy, cs []candidate, b bounds) int {
 	t.Helper()
 	n := pol.carriers(cs, b)
-	(&kernel{t: t}).carriers(cs, b, pol.load, n)
+	(&kernel{t: t}).carriers(sightsOf(cs), b, pol.load, n)
 	return n
 }
 

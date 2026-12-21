@@ -314,6 +314,9 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 	require.NoError(t, srv.db.Close())
 	srv.sweep(ctx)
 	require.Error(t, srv.check(ctx, heard{peer: at.ID().String(), service: "worker", at: time.Unix(0, 0)}, time.Now(), srv.policy(ctx)))
+	// Its database closed under it, the node answers nothing more; closed, the kernel
+	// asks it nothing.
+	srv.Close()
 }
 
 // Placement beside a reader answers it directly; closed, it says so.
@@ -451,6 +454,7 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
 	c.publish(project, corpus(t, project, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
+	c.scaled(handle, bounds{least: 1, most: 1})
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was
 	// granted once it starts it.

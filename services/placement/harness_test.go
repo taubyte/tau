@@ -1,6 +1,7 @@
 package placement
 
 import (
+	"context"
 	"crypto/sha256"
 	"path/filepath"
 	"testing"
@@ -81,25 +82,43 @@ type cloud struct {
 	shop   project
 	reg    manifests.Service
 	region settings.Region
+	scales map[string]bounds
+}
+
+// lasting is a test whose context outlives its body, ending after the cleanups
+// registered once it is made: a test's own context ends before any cleanup, and the
+// kernel asks the cloud's nodes, over the network, in one.
+type lasting struct {
+	testing.TB
+	ctx context.Context
+}
+
+func (l lasting) Context() context.Context { return l.ctx }
+
+func lastingOf(t *testing.T) lasting {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+	t.Cleanup(cancel)
+	return lasting{TB: t, ctx: ctx}
 }
 
 // newCloud is a cloud the kernel rechecks once the test is done.
 func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *cloud {
 	t.Helper()
-	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region}
+	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region, scales: map[string]bounds{}}
+	tb := lastingOf(t)
 	for i := range n {
-		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Start(t, service.CM, cmmock.New(region).On(in.For(t, service.CM)))
+		in := servicetest.New(tb, c.mn, c.nodes...)
+		in.Start(tb, service.CM, cmmock.New(region).On(in.For(tb, service.CM)))
 		if i == 0 {
-			reg, err := manifests.New(in.For(t, manifests.Descriptor.Name))
+			reg, err := manifests.New(in.For(tb, manifests.Descriptor.Name))
 			require.NoError(t, err)
 			c.reg = reg
-			in.Start(t, manifests.Descriptor.Name, c.reg)
+			in.Start(tb, manifests.Descriptor.Name, c.reg)
 			c.publish(c.shop.id, c.shop.compiled(t))
 		}
-		p, err := New(in.For(t, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
+		p, err := New(in.For(tb, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
 		require.NoError(t, err)
-		in.Start(t, Descriptor.Name, p)
+		in.Start(tb, Descriptor.Name, p)
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))
 	}
@@ -114,6 +133,9 @@ func (c *cloud) publish(id string, compiled []byte) {
 	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(c.t, err)
 }
+
+// scaled is the bounds a test published resource with, as the kernel asks about it.
+func (c *cloud) scaled(resource string, b bounds) { c.scales[resource] = b }
 
 // place publishes compiled as a revision of a project's prod placed in the region,
 // and withdraw as one placed nowhere.
