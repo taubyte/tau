@@ -1,4 +1,4 @@
-package cm
+package client
 
 import (
 	"context"
@@ -56,6 +56,10 @@ type Challenges struct {
 	also []io.Closer
 }
 
+// Wait is how long a reader holding no value waits for one to replicate to it, in
+// place of ChallengeWait.
+func (c *Challenges) Wait(d time.Duration) { c.wait = d }
+
 // Close closes what ChallengesOn opened for these challenges; the store a caller
 // handed ChallengesIn stays the caller's.
 func (c *Challenges) Close() error {
@@ -87,7 +91,7 @@ func ChallengesIn(ctx context.Context, st pkgcache.Store, now func() time.Time) 
 	return &Challenges{store: st, cache: c, wait: ChallengeWait, present: map[string]string{}}, nil
 }
 
-func namePrefix(fqdn string) string { return ChallengeDNS + "/" + normal(fqdn) + "/" }
+func namePrefix(fqdn string) string { return ChallengeDNS + "/" + Normal(fqdn) + "/" }
 
 // Present is acme.Presenter's.
 func (c *Challenges) Present(ctx context.Context, fqdn, value string) error {
@@ -98,7 +102,7 @@ func (c *Challenges) Present(ctx context.Context, fqdn, value string) error {
 		return err
 	}
 	c.mu.Lock()
-	c.present[normal(fqdn)+"\x00"+value] = key
+	c.present[Normal(fqdn)+"\x00"+value] = key
 	c.mu.Unlock()
 	return nil
 }
@@ -106,7 +110,7 @@ func (c *Challenges) Present(ctx context.Context, fqdn, value string) error {
 // CleanUp is acme.Presenter's: it withdraws this node's presentation only.
 func (c *Challenges) CleanUp(ctx context.Context, fqdn, value string) error {
 	c.mu.Lock()
-	id := normal(fqdn) + "\x00" + value
+	id := Normal(fqdn) + "\x00" + value
 	key, ok := c.present[id]
 	delete(c.present, id)
 	c.mu.Unlock()

@@ -13,7 +13,7 @@ import (
 // reportEvery is how often a gateway reports itself to placement.
 const reportEvery = 10 * time.Second
 
-// Held is the names a gateway holds a certificate for. *services/cm.Client is one.
+// Held is the names a gateway holds a certificate for. *services/cm/client.Client is one.
 type Held interface {
 	Held() []string
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // The sweep walks what this node holds, not what exists: O(held), no shared index,
@@ -31,7 +31,7 @@ func (s *server) pending() int {
 
 // regionSettings is where the floor is read: cm, through a client that keeps it.
 type regionSettings interface {
-	Settings(ctx context.Context) (settings.Region, error)
+	Settings(ctx context.Context) (cm.Region, error)
 }
 
 // floor is how many nodes hold each database, as the region's settings say, and
@@ -225,13 +225,13 @@ func (s *server) nudge(ctx context.Context, peer string, at address) (keeper, er
 		return keeper{}, err
 	}
 
-	client, err := NewClient(s.host, id)
+	other, err := dialRemote(s.host, id)
 	if err != nil {
 		return keeper{}, err
 	}
-	defer client.Close()
+	defer other.Close()
 
-	return client.Hold(ctx, at)
+	return other.Hold(ctx, at)
 }
 
 // mayGo is this node's own digest, compared against its replacements'.
@@ -255,11 +255,11 @@ func (s *server) ask(ctx context.Context, peer string, at address) (keeper, erro
 		return keeper{}, err
 	}
 
-	client, err := NewClient(s.host, id)
+	other, err := dialRemote(s.host, id)
 	if err != nil {
 		return keeper{}, err
 	}
-	defer client.Close()
+	defer other.Close()
 
-	return client.Digest(ctx, at)
+	return other.Digest(ctx, at)
 }

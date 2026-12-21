@@ -6,7 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/bus"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/placement"

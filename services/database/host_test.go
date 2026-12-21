@@ -16,8 +16,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -64,7 +64,7 @@ func newMachine(t *testing.T, mn *peer.Mocknet) *machine {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
-	cm := cmmock.New(settings.Defaults()).On(as{machine: m, name: service.CM})
+	cm := cmmock.New(cmclient.Defaults()).On(as{machine: m, name: service.CM})
 	require.NoError(t, cm.Start(t.Context()))
 	t.Cleanup(func() { cm.Close() })
 	return m
@@ -145,7 +145,7 @@ func TestAStoreThisNodeReleasesIsDestroyedAndReopened(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	m := newMachine(t, mn)
-	r := &replicas{Node: m.Node, region: settings.On(as{machine: m, name: Descriptor.Name}), open: map[string]kvdb.Instance{}}
+	r := &replicas{Node: m.Node, region: cmclient.SettingsOn(as{machine: m, name: Descriptor.Name}), open: map[string]kvdb.Instance{}}
 	t.Cleanup(func() { r.Close() })
 
 	store, err := r.Store("databases/shop/prod/kv/QmA")

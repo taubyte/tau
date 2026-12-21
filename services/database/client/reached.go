@@ -1,4 +1,4 @@
-package database
+package client
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func KVsOn(h service.Host) *Reached {
 
 // OpenKV opens nothing: each call reaches the service and names the handle.
 func (r *Reached) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	ref, err := handleRef(grant.Handle)
+	ref, err := HandleRef(grant.Handle)
 	if err != nil {
 		return nil, err
 	}

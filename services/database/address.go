@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // An address is parsed once, at the door, so every RPC applies the same check.
@@ -35,7 +36,7 @@ func (a address) valid() error {
 	case a.environment == "":
 		return ErrNoEnvironment
 	case a.id == "":
-		return ErrNoID
+		return dbclient.ErrNoID
 	}
 
 	for what, segment := range map[string]string{
@@ -43,7 +44,7 @@ func (a address) valid() error {
 		"id": a.id, "instance": a.instance,
 	} {
 		if strings.ContainsAny(segment, "/") {
-			return fmt.Errorf("%w: %s %q carries a separator", ErrNoID, what, segment)
+			return fmt.Errorf("%w: %s %q carries a separator", dbclient.ErrNoID, what, segment)
 		}
 	}
 	return nil

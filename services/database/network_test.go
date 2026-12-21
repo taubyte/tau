@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	dbclient "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -47,7 +48,7 @@ func finds(nodes []*server, nets []*network) {
 		ids = append(ids, s.host.ID())
 	}
 	for _, n := range nets {
-		n.set(Protocol, ids...)
+		n.set(dbclient.Protocol, ids...)
 	}
 }
 

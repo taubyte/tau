@@ -25,6 +25,7 @@ import (
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 	"github.com/taubyte/tau/tools/spore-drive/config/fixtures"
 )
@@ -74,7 +75,7 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 		assert.DeepEqual(t, signIn.Forges, []auth.ForgeApp{{Host: "github.com", ClientID: "gh-id"}})
 		assert.DeepEqual(t, signIn.OIDC, []auth.OIDCProvider{{Name: "corp", Issuer: "https://id.test.com", ClientID: "corp-id", Scopes: []string{"email"}}})
 		assert.DeepEqual(t, n.Forges, []drivers.Forge{{Host: "github.com", Driver: "github"}, {Host: "git.test.com", Driver: "gitea"}})
-		certs, err := instance.SectionAs[cm.Config](n, service.CM)
+		certs, err := instance.SectionAs[cmclient.Config](n, service.CM)
 		assert.NilError(t, err)
 		acme := certs.Certificate.ACME
 		assert.Assert(t, acme.Enabled)
@@ -233,7 +234,7 @@ func TestNoSignInOrCertificatesHandsOnlyTheGenesisKey(t *testing.T) {
 	assert.NilError(t, yaml.Unmarshal(raw, &handed))
 	assert.Assert(t, handed.Key != "")
 	assert.Equal(t, len(handed.Secrets), 0)
-	certs, err := instance.SectionAs[cm.Config](nodes.instances[0].file.Node, service.CM)
+	certs, err := instance.SectionAs[cmclient.Config](nodes.instances[0].file.Node, service.CM)
 	assert.NilError(t, err)
 	assert.Assert(t, !certs.Certificate.ACME.Enabled)
 	assert.Assert(t, nodes.instances[0].file.Node.Forges == nil)

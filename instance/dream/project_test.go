@@ -18,7 +18,7 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/taubyte/tau/core/service"
-	databaseService "github.com/taubyte/tau/services/database"
+	database "github.com/taubyte/tau/services/database/client"
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -31,7 +31,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // Authored projects, compiled by tcc, run in a cloud: from yaml through publish
@@ -839,7 +839,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 	require.NotEmpty(t, projects, "a cloud with nothing published in it proves nothing")
 
 	// THREE COPIES OF A LEDGER, so one can be lost and the rest still commit.
-	region := settings.Defaults()
+	region := cm.Defaults()
 	region.Replication = 3
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: services,
@@ -880,7 +880,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 					return false
 				}
 			}
-			for _, at := range []protocol.ID{databaseService.Protocol, storageService.Protocol} {
+			for _, at := range []protocol.ID{database.Protocol, storageService.Protocol} {
 				if len(service.Serving(n.HostOf(""), at)) != copies-1 {
 					waiting = "the others serving " + string(at)
 					return false

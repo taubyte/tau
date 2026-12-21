@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/sectls"
 	"github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 	"github.com/taubyte/tau/tools/spore-drive/config/fixtures"
 )

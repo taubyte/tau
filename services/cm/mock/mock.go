@@ -15,13 +15,13 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/services/cm/settings"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // CM answers the region's settings and the certificates it issues.
 type CM struct {
 	mu      sync.Mutex
-	region  settings.Region
+	region  cmclient.Region
 	failing error
 	certs   certs
 	claims  []string
@@ -29,11 +29,11 @@ type CM struct {
 
 var (
 	_ service.Service = (*Node)(nil)
-	_ settings.Source = (*CM)(nil)
+	_ cmclient.Source = (*CM)(nil)
 )
 
 // New is cm answering region.
-func New(region settings.Region) *CM {
+func New(region cmclient.Region) *CM {
 	return &CM{region: region, certs: certs{
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 		issued:  map[string]Issued{}, refused: map[string]string{},
@@ -41,7 +41,7 @@ func New(region settings.Region) *CM {
 }
 
 // Set changes the region's settings, as a cloud changing them at runtime would.
-func (c *CM) Set(region settings.Region) {
+func (c *CM) Set(region cmclient.Region) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.region = region
@@ -56,11 +56,11 @@ func (c *CM) Fail(err error) {
 	c.certs.watches.Reset()
 }
 
-func (c *CM) Settings(context.Context) (settings.Region, error) {
+func (c *CM) Settings(context.Context) (cmclient.Region, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.failing != nil {
-		return settings.Region{}, c.failing
+		return cmclient.Region{}, c.failing
 	}
 	return c.region, nil
 }
@@ -77,21 +77,21 @@ type Node struct {
 func (c *CM) On(h service.Host) *Node { return &Node{CM: c, h: h} }
 
 // Descriptor is the mock's, in cm's place: its settings and nothing else.
-var Descriptor = service.Descriptor{Name: service.CM, Protocol: settings.Protocol}
+var Descriptor = service.Descriptor{Name: service.CM, Protocol: cmclient.Protocol}
 
 func (n *Node) Descriptor() service.Descriptor { return Descriptor }
 
 func (n *Node) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
-	settings.Serve(mux, n.CM)
+	cmclient.Serve(mux, n.CM)
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(domains{c: n.CM}, codec.Option()))
-	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), settings.Protocol, mux)
+	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), cmclient.Protocol, mux)
 	if err != nil {
 		return err
 	}
 	n.listener = listener
-	n.h.Serve(settings.Protocol, n)
+	n.h.Serve(cmclient.Protocol, n)
 	return nil
 }
 

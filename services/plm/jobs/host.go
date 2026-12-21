@@ -14,7 +14,7 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
@@ -139,8 +139,8 @@ var Records = descriptor.PLM.Name + "/jobs"
 // its databases, so a node holds one whoever reads them, else one opened here and
 // closed with what opened it.
 func recordsOn(h service.Host) (kvdb.Instance, []io.Closer, error) {
-	region := settings.On(h)
-	retention := settings.Retention{Source: region, Service: service.PLM}
+	region := cm.SettingsOn(h)
+	retention := cm.Retention{Source: region, Service: service.PLM}
 	also := []io.Closer{region}
 	if dbs, ok := service.Get[service.Databases](h); ok {
 		db, err := dbs.Database(Records, retention)

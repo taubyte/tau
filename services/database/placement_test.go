@@ -3,7 +3,7 @@ package database
 import (
 	"testing"
 
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 
 	"github.com/stretchr/testify/require"
 
@@ -25,17 +25,17 @@ func at(project, id string) address {
 func TestADatabaseLandsOnTheReplicationFloor(t *testing.T) {
 	peers := peers("n1", "n2", "n3", "n4", "n5")
 
-	held := holders(at("shop", "QmSessions"), peers, settings.Defaults().Replication)
-	require.Len(t, held, settings.Defaults().Replication, "the default is two, because one is not replication")
+	held := holders(at("shop", "QmSessions"), peers, cm.Defaults().Replication)
+	require.Len(t, held, cm.Defaults().Replication, "the default is two, because one is not replication")
 
 	// Every node agrees without asking anybody.
 	for _, id := range []string{"n1", "n2", "n3", "n4", "n5"} {
-		require.Equal(t, held, holders(at("shop", "QmSessions"), peers, settings.Defaults().Replication),
+		require.Equal(t, held, holders(at("shop", "QmSessions"), peers, cm.Defaults().Replication),
 			"%s computed a different set", id)
 	}
 
 	for _, id := range held {
-		require.True(t, holds(at("shop", "QmSessions"), peers, settings.Defaults().Replication, id))
+		require.True(t, holds(at("shop", "QmSessions"), peers, cm.Defaults().Replication, id))
 	}
 }
 

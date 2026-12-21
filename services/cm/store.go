@@ -11,6 +11,7 @@ import (
 	"github.com/samyfodil/musql/boost"
 
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // store.go is the certificates table: one row per issuance, named by the secret
@@ -77,9 +78,9 @@ func (s *Store) newest(ctx context.Context, name string) (*kept, error) {
 // drops the name's expired issuances and their keys. A name outside the cloud's
 // zone is ordered only once proven, so it is checked to be under its zone here.
 func (s *Store) keep(ctx context.Context, rec *cmv1.Issued) error {
-	name := normal(rec.GetName())
-	if !s.cfg.inZone(name) && !under(normal(rec.GetZone()), name) {
-		return fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, s.cfg.Zone)
+	name := cmclient.Normal(rec.GetName())
+	if !s.cfg.InZone(name) && !cmclient.Under(cmclient.Normal(rec.GetZone()), name) {
+		return fmt.Errorf("%w: %s is not in %s", cmclient.ErrNotZone, name, s.cfg.Zone)
 	}
 	k, err := parseRecord(rec)
 	if err != nil {

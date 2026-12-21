@@ -28,7 +28,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/taubyte/tau/services/builder"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
 
 	"github.com/taubyte/tau/pkg/containers"

@@ -26,8 +26,7 @@ import (
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/auth/txn"
-	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")
@@ -46,7 +45,7 @@ type Service struct {
 	// named is the certificate its door answers its name with.
 	named *cm.Named
 	// region is the region's settings, which say the T auth's database keeps.
-	region *settings.Client
+	region *cm.Settings
 
 	identity Identity
 

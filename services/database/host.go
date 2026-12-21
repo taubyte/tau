@@ -19,8 +19,8 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/vault"
+	cm "github.com/taubyte/tau/services/cm/client"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // Service is the database service as an instance runs it.
@@ -72,7 +72,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
-	region := settings.On(h)
+	region := cm.SettingsOn(h)
 	s.region = region
 	replicas := &replicas{Node: h.Peer(), region: region, open: map[string]kvdb.Instance{}}
 	copies, err := NewCopies(replicas, ledgers, replicas)
@@ -130,7 +130,7 @@ func (s *server) Start(ctx context.Context) error {
 }
 
 // listenOnceHeard serves once the region's settings are heard, until Close.
-func (s *server) listenOnceHeard(ctx, waiting context.Context, region *settings.Client, h service.Host) {
+func (s *server) listenOnceHeard(ctx, waiting context.Context, region *cm.Settings, h service.Host) {
 	if _, err := region.Wait(waiting); err != nil {
 		return
 	}
@@ -140,7 +140,7 @@ func (s *server) listenOnceHeard(ctx, waiting context.Context, region *settings.
 		}
 		return
 	}
-	h.Serve(Protocol, s)
+	h.Serve(Descriptor.Protocol, s)
 }
 
 // cancelling ends a wait when closed.
@@ -152,7 +152,7 @@ func (c cancelling) Close() error { c(); return nil }
 // region's retention, and closed with the service.
 type replicas struct {
 	peer.Node
-	region *settings.Client
+	region *cm.Settings
 
 	mu   sync.Mutex
 	open map[string]kvdb.Instance
@@ -172,7 +172,7 @@ func (r *replicas) at(name string) (kvdb.Instance, error) {
 	var db kvdb.Instance
 	db, err := pkgkvdb.Open(r.Node, name,
 		pkgkvdb.WithLogger(logger),
-		pkgkvdb.WithRetentionFrom(settings.Retention{Source: r.region, Service: Descriptor.Name}, retentionPoll),
+		pkgkvdb.WithRetentionFrom(cm.Retention{Source: r.region, Service: Descriptor.Name}, retentionPoll),
 		pkgkvdb.WithOnClose(func() { r.forget(name, db) }))
 	if err != nil {
 		return nil, fmt.Errorf("database: opening the store for %s: %w", name, err)

@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // issuedOf is a certificate as cm keeps it: its chain and key in PEM.
@@ -38,7 +38,7 @@ type told struct {
 	challenge string
 }
 
-func tell(t *testing.T, c *Client, name string) told {
+func tell(t *testing.T, c *cmclient.Client, name string) told {
 	t.Helper()
 	got, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
@@ -52,7 +52,7 @@ func tell(t *testing.T, c *Client, name string) told {
 func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	real, err := NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
+	real, err := cmclient.NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { real.Close() })
 	const name = "m." + zone
@@ -62,7 +62,7 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	require.NoError(t, err)
 	want := tell(t, real, name)
 
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	m.Issue(name, issuedOf(t, cert))
 	m.Thumbprint(thumbprint)
 	mn := peertest.Net(t)
@@ -70,7 +70,7 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked, err := NewClient(reader.Host(), On(servicetest.As(reader, "reader")), f.cfg)
+	mocked, err := cmclient.NewClient(reader.Host(), cmclient.On(servicetest.As(reader, "reader")), f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { mocked.Close() })
 
@@ -98,13 +98,13 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	t.Cleanup(func() { real.Close() })
 	want := claimedBy(t, real, project, fqdn)
 
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked, err := NewDomains(reader.Host(), On(servicetest.As(reader, "reader")))
+	mocked, err := NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
 	require.NoError(t, err)
 	t.Cleanup(func() { mocked.Close() })
 	require.Equal(t, want, claimedBy(t, mocked, project, fqdn))

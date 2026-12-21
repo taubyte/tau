@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // order.go is cm ordering the cloud's certificates: a node asks a cm node for a
@@ -47,7 +48,7 @@ func (accountKind) Parse(raw []byte) (crypto.Signer, string, error) {
 // thumbprint is the cloud's ACME account key's, minted when there is none.
 func (s *Store) thumbprint(ctx context.Context) (string, error) {
 	if !s.cfg.ACME.Enabled {
-		return "", ErrDisabled
+		return "", cmclient.ErrDisabled
 	}
 	if err := s.settled(ctx); err != nil {
 		return "", err
@@ -59,13 +60,13 @@ func (s *Store) thumbprint(ctx context.Context) (string, error) {
 // served is the name a request's certificate is ordered and kept under, and the
 // project and zone it is proven for when it is outside the cloud's zone.
 func (s *Store) served(req *cmv1.ObtainRequest) (string, custom, error) {
-	name := normal(req.GetName())
-	if s.cfg.inZone(name) {
-		return s.cfg.served(name), custom{}, nil
+	name := cmclient.Normal(req.GetName())
+	if s.cfg.InZone(name) {
+		return s.cfg.Served(name), custom{}, nil
 	}
-	zone := normal(req.GetZone())
-	if !under(zone, name) {
-		return "", custom{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, zone)
+	zone := cmclient.Normal(req.GetZone())
+	if !cmclient.Under(zone, name) {
+		return "", custom{}, fmt.Errorf("%w: %s is not in %s", cmclient.ErrNotZone, name, zone)
 	}
 	return name, custom{project: req.GetProject(), zone: zone}, nil
 }
@@ -82,7 +83,7 @@ var errElsewhere = errors.New("cm: the node leading cm's database orders")
 func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, []byte, protocolcache.Depends, error) {
 	var d protocolcache.Depends
 	if !s.cfg.ACME.Enabled {
-		return nil, nil, d, ErrDisabled
+		return nil, nil, d, cmclient.ErrDisabled
 	}
 	k, key, err := s.newestWithKey(ctx, name, &d)
 	switch {
@@ -218,9 +219,9 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 		acme.WithClock(s.now),
 		acme.WithLogger(s.logf),
 	}
-	if s.cfg.Challenge == ChallengeDNS {
+	if s.cfg.Challenge == cmclient.ChallengeDNS {
 		if s.challenges == nil {
-			return nil, ErrNoChallenges
+			return nil, cmclient.ErrNoChallenges
 		}
 		opts = append(opts, acme.WithZone(s.cfg.Zone))
 	}

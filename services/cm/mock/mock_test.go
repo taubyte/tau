@@ -26,8 +26,8 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 type node struct {
@@ -44,12 +44,12 @@ func (node) Region() string             { return "" }
 func (node) Now() time.Time             { return time.Now() }
 
 func TestTheMockAnswersWhatItWasToldAndChangesWhenTold(t *testing.T) {
-	cm := mock.New(settings.Defaults())
+	cm := mock.New(cmclient.Defaults())
 	got, err := cm.Settings(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, settings.Defaults(), got)
+	require.Equal(t, cmclient.Defaults(), got)
 
-	changed := settings.Defaults()
+	changed := cmclient.Defaults()
 	changed.Replication = 5
 	cm.Set(changed)
 	got, err = cm.Settings(t.Context())
@@ -69,12 +69,12 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
-	cm := mock.New(settings.Defaults()).On(n)
+	cm := mock.New(cmclient.Defaults()).On(n)
 	require.Equal(t, mock.Descriptor, cm.Descriptor())
 	require.NoError(t, cm.Close(), "closing one never started")
 	require.NoError(t, cm.Start(t.Context()))
-	require.Contains(t, p.Host().Mux().Protocols(), settings.Protocol)
-	served, ok := n.Local(settings.Protocol)
+	require.Contains(t, p.Host().Mux().Protocols(), cmclient.Protocol)
+	served, ok := n.Local(cmclient.Protocol)
 	require.True(t, ok, "the node it started on does not serve cm's protocol with it")
 	require.Same(t, cm, served)
 	require.NoError(t, cm.Close())
@@ -82,12 +82,12 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 
 // read is the region's settings as a reader on mn finds them through the settings
 // client, with node the one serving them.
-func read(t *testing.T, mn *peer.Mocknet, node *servicetest.Instance) settings.Region {
+func read(t *testing.T, mn *peer.Mocknet, node *servicetest.Instance) cmclient.Region {
 	t.Helper()
 	reader := servicetest.New(t, mn, node)
-	c := settings.On(servicetest.As(reader, "reader"))
+	c := cmclient.SettingsOn(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { c.Close() })
-	var got settings.Region
+	var got cmclient.Region
 	require.Eventually(t, func() bool {
 		var err error
 		got, err = c.Settings(t.Context())
@@ -107,7 +107,7 @@ func TestTheMockAnswersAsCmDoes(t *testing.T) {
 
 	apart := peertest.Net(t)
 	mocked := servicetest.New(t, apart)
-	mocked.Start(t, service.CM, mock.New(settings.Defaults()).On(mocked.For(t, service.CM)))
+	mocked.Start(t, service.CM, mock.New(cmclient.Defaults()).On(mocked.For(t, service.CM)))
 
 	require.Equal(t, read(t, mn, real), read(t, apart, mocked))
 }
@@ -132,13 +132,13 @@ func selfSigned(t *testing.T, name string) mock.Issued {
 // What the mock issues: a name in the cloud's zone, one in a project's own, a name it
 // refuses, and nothing while it fails.
 func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(cm.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	c, err := cm.NewClient(reader.Host(), cm.On(servicetest.As(reader, "reader")), cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
+	c, err := cmclient.NewClient(reader.Host(), cmclient.On(servicetest.As(reader, "reader")), cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 
@@ -221,13 +221,13 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 // refuses one for no project, and fails as a test says.
 func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	const project = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13"
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	mn := peertest.Net(t)
 	in := servicetest.New(t, mn)
 	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
 	reader := servicetest.New(t, mn, in)
-	require.Eventually(t, func() bool { return len(reader.Find(settings.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	d, err := cm.NewDomains(reader.Host(), cm.On(servicetest.As(reader, "reader")))
+	require.Eventually(t, func() bool { return len(reader.Find(cmclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	d, err := cm.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 

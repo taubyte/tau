@@ -9,7 +9,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 var logger = logging.Logger("tau.manifests")
@@ -23,7 +23,7 @@ func (s *server) Descriptor() service.Descriptor { return Descriptor }
 // which follows the retention the region's settings give.
 func (s *server) Start(ctx context.Context) error {
 	h := s.h
-	region := settings.On(h)
+	region := cm.SettingsOn(h)
 	s.region = region
 	// The watches hear every change the database commits, merged from another
 	// manifests node as much as written here, so a reader is told either way.
@@ -31,7 +31,7 @@ func (s *server) Start(ctx context.Context) error {
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logger),
 		pkgkvdb.WithObserver(s.watches),
-		pkgkvdb.WithRetentionFrom(settings.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
+		pkgkvdb.WithRetentionFrom(cm.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func (s *server) Start(ctx context.Context) error {
 }
 
 // regionKept is the region's count of revisions to keep.
-type regionKept struct{ settings.Source }
+type regionKept struct{ cm.Source }
 
 func (k regionKept) Kept(ctx context.Context) (int, error) {
 	r, err := k.Settings(ctx)

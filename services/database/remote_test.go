@@ -12,12 +12,19 @@ import (
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
-// reaching is a real service on one host and this package's Client on another, the
-// seam a worker uses.
-func reaching(t *testing.T, holds *says) *Client {
+// reachedBy is the client a worker reaches a database service with, beside the remote
+// another database node asks it through.
+type reachedBy struct {
+	*dbclient.Client
+	remote *remote
+}
+
+// reaching is a real service on one host and the client and a remote on another.
+func reaching(t *testing.T, holds *says) reachedBy {
 	t.Helper()
 
 	mn := peertest.Net(t)
@@ -26,7 +33,7 @@ func reaching(t *testing.T, holds *says) *Client {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(holds),
 		withIdle(time.Hour))
@@ -34,10 +41,13 @@ func reaching(t *testing.T, holds *says) *Client {
 	caller := mn.Mock(t.Context())
 	t.Cleanup(caller.Close)
 	require.NoError(t, mn.LinkAll())
-	client, err := NewClient(caller.Host(), s.host.ID())
+	client, err := dbclient.NewClient(caller.Host(), s.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
-	return client
+	other, err := dialRemote(caller.Host(), s.host.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { other.Close() })
+	return reachedBy{Client: client, remote: other}
 }
 
 func sessionsGrant() invoke.Grant {
@@ -78,7 +88,7 @@ func TestAMalformedHandleOpensNothing(t *testing.T) {
 
 	for _, handle := range []string{"", "shop", "shop/prod", "shop/prod/id/inst/extra", "shop/prod//inst"} {
 		_, err := client.OpenKV(t.Context(), invoke.Grant{Handle: handle})
-		require.ErrorIs(t, err, ErrNoID, "%q", handle)
+		require.ErrorIs(t, err, dbclient.ErrNoID, "%q", handle)
 	}
 }
 
@@ -88,11 +98,11 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 
 	at := address{project: projectID, environment: "prod", id: kvID}
 
-	held, err := client.Hold(ctx, at)
+	held, err := client.remote.Hold(ctx, at)
 	require.NoError(t, err)
 	require.True(t, held.held)
 
-	first, err := client.Digest(ctx, at)
+	first, err := client.remote.Digest(ctx, at)
 	require.NoError(t, err)
 	require.True(t, first.held)
 
@@ -101,7 +111,7 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))
 
-	second, err := client.Digest(ctx, at)
+	second, err := client.remote.Digest(ctx, at)
 	require.NoError(t, err)
 	require.NotEqual(t, first.sum, second.sum, "a write did not move the digest")
 	require.Equal(t, first.keys+1, second.keys)
@@ -110,7 +120,7 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 func TestAClientHearsHeldFalse(t *testing.T) {
 	client := reaching(t, &says{held: false})
 
-	answer, err := client.Digest(t.Context(), address{project: projectID, environment: "prod", id: kvID})
+	answer, err := client.remote.Digest(t.Context(), address{project: projectID, environment: "prod", id: kvID})
 	require.NoError(t, err)
 	require.False(t, answer.held)
 	require.Empty(t, answer.sum)
@@ -143,7 +153,7 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	reg := registered(t, mn)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(ctx, &accounting{}))
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(&says{held: true}),
 		withIdle(time.Hour))
@@ -153,11 +163,11 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	t.Cleanup(p.Close)
 	require.NoError(t, mn.LinkAll())
 	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
-	kvs := KVsOn(as{machine: caller, name: "worker"})
+	kvs := dbclient.KVsOn(as{machine: caller, name: "worker"})
 	t.Cleanup(func() { kvs.Close() })
 
 	_, err := kvs.OpenKV(ctx, invoke.Grant{Handle: "shop/prod"})
-	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, err, dbclient.ErrNoID)
 	kv, err := kvs.OpenKV(ctx, sessionsGrant())
 	require.NoError(t, err)
 
@@ -166,7 +176,7 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
 
-	found.set(Protocol, s.host.ID())
+	found.set(dbclient.Protocol, s.host.ID())
 	_, err = kv.Get(ctx, "session:1")
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))

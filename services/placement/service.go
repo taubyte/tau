@@ -30,7 +30,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -84,7 +84,7 @@ type server struct {
 	cloud string
 
 	host     host.Host
-	region   *settings.Client
+	region   *cm.Settings
 	watches  *protocolcache.Server
 	db       *raftsql.Database
 	store    *store
@@ -112,7 +112,7 @@ func (srv *server) Start(ctx context.Context) error {
 	}
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
 	srv.host = h.Peer().Host()
-	srv.region = settings.On(h)
+	srv.region = cm.SettingsOn(h)
 	srv.watches = protocolcache.NewServer(o.limits, nil)
 	db, err := raftsql.Open(ctx, raftsql.Config{
 		Root: h.Root(), Name: Descriptor.Name, Protocol: Protocol,

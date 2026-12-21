@@ -20,8 +20,8 @@ import (
 	mh "github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
 
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // swarm is every node's blockstore, so a fetch takes from the peer it names, and a
@@ -280,7 +280,7 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	t.Helper()
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
-	c := &cluster{swarm: newSwarm(), cm: cmmock.New(settings.Defaults())}
+	c := &cluster{swarm: newSwarm(), cm: cmmock.New(cm.Defaults())}
 	for range n {
 		h, err := mn.GenPeer()
 		require.NoError(t, err)
@@ -371,9 +371,9 @@ func TestAPutIsHeldByItsHoldersAndReadFromAnyNode(t *testing.T) {
 
 	root, err := cid.Decode(v.Record.RootCID)
 	require.NoError(t, err)
-	holders, err := blockHolders(root.String(), c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders, err := blockHolders(root.String(), c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 	require.NoError(t, err)
-	require.Len(t, holders, settings.Defaults().StorageReplicas)
+	require.Len(t, holders, cm.Defaults().StorageReplicas)
 
 	// AS MANY AS THE CLOUD PROMISES HOLD IT DURABLY WHEN THE PUT RETURNS, and the
 	// rest once their asks land.
@@ -383,7 +383,7 @@ func TestAPutIsHeldByItsHoldersAndReadFromAnyNode(t *testing.T) {
 			durable++
 		}
 	}
-	require.GreaterOrEqual(t, durable, settings.Defaults().StorageBarrier, "the put returned before the cloud's promise was kept")
+	require.GreaterOrEqual(t, durable, cm.Defaults().StorageBarrier, "the put returned before the cloud's promise was kept")
 	for _, h := range holders {
 		require.Eventually(t, func() bool {
 			refs, err := c.node(h).local.ReferencesTo(t.Context(), root)
@@ -452,7 +452,7 @@ func TestAHolderThatStallsHoldsUpNoWrite(t *testing.T) {
 
 	root, err := cid.Decode(v.Record.RootCID)
 	require.NoError(t, err)
-	holders, err := blockHolders(root.String(), c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders, err := blockHolders(root.String(), c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 	require.NoError(t, err)
 	release()
 	if slices.Contains(holders, c.ids[1].String()) {
@@ -504,7 +504,7 @@ func TestANodeThatHoldsNoIndexAsksOneThatDoes(t *testing.T) {
 	c := newCluster(t, 5, fixedCatalog{at})
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
-	holders := indexHolders(shard, c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders := indexHolders(shard, c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 
 	outside := -1
 	for i, n := range c.nodes {
@@ -527,7 +527,7 @@ func TestAShardIsOpenedWhereThePlacementAndTheCatalogPutIt(t *testing.T) {
 	c := newCluster(t, 4, fixedCatalog{at})
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
-	holders := indexHolders(shard, c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders := indexHolders(shard, c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 
 	for i, n := range c.nodes {
 		require.NoError(t, n.reconcile(t.Context()))
@@ -610,12 +610,12 @@ func TestASettingChangedInCmIsReadWithNoRestart(t *testing.T) {
 
 	replicas, barrier, err := c.nodes[0].promise(ctx)
 	require.NoError(t, err)
-	require.Equal(t, settings.Defaults().StorageReplicas, replicas)
-	require.Equal(t, settings.Defaults().StorageBarrier, barrier)
+	require.Equal(t, cm.Defaults().StorageReplicas, replicas)
+	require.Equal(t, cm.Defaults().StorageBarrier, barrier)
 
-	// The client a node reads cm through keeps an answer for settings.Recheck (its
+	// The client a node reads cm through keeps an answer for cm.Recheck (its
 	// own tests); storage keeps none, so what cm says is what the next write uses.
-	changed := settings.Defaults()
+	changed := cm.Defaults()
 	changed.StorageReplicas, changed.StorageBarrier = 5, 3
 	c.cm.Set(changed)
 	replicas, barrier, err = c.nodes[0].promise(ctx)

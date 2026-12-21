@@ -1,7 +1,6 @@
-// Package settings is the region's settings as cm answers them and a service reads
-// them. It is cm's, in a package of its own so the services cm itself reads, such as
-// manifests, can read them too.
-package settings
+// Package client is how other services reach cm: the region's settings and the
+// cloud's certificates.
+package client
 
 import (
 	"context"
@@ -93,7 +92,8 @@ type Source interface {
 	Settings(ctx context.Context) (Region, error)
 }
 
-// Serve mounts the settings service over src.
+// Serve mounts the settings service over src: how cm, and a test's stand-in for it,
+// answer what Settings reads.
 func Serve(mux *http.ServeMux, src Source) {
 	mux.Handle(cmv1connect.NewSettingsServiceHandler(settingsHandler{src}, codec.Option()))
 }
@@ -183,11 +183,11 @@ func (a settingsAt) Close() error {
 	return nil
 }
 
-// Client is the region's settings as a service reads them: from the cm on
+// Settings is the region's settings as a service reads them: from the cm on
 // its node when there is one, else from one discovery names, kept for
 // Recheck. A failed ask keeps the last answer; with none it is an error, so
 // a reader that never heard from cm cannot compute with numbers it guessed.
-type Client struct {
+type Settings struct {
 	reach *rpc.Reacher[Source]
 	now   func() time.Time
 
@@ -197,13 +197,13 @@ type Client struct {
 	askedAt time.Time
 }
 
-// On is the region's settings as services on h read them.
-func On(h service.Host) *Client {
-	return &Client{reach: service.Reach(h, Protocol, dial), now: time.Now}
+// SettingsOn is the region's settings as services on h read them.
+func SettingsOn(h service.Host) *Settings {
+	return &Settings{reach: service.Reach(h, Protocol, dial), now: time.Now}
 }
 
 // Settings is the region's settings, kept for Recheck.
-func (c *Client) Settings(ctx context.Context) (Region, error) {
+func (c *Settings) Settings(ctx context.Context) (Region, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.heard && c.now().Sub(c.askedAt) < Recheck {
@@ -234,7 +234,7 @@ func (c *Client) Settings(ctx context.Context) (Region, error) {
 
 // Wait returns once cm has answered, asking again every second: a service does not
 // start until it has what it needs.
-func (c *Client) Wait(ctx context.Context) (Region, error) {
+func (c *Settings) Wait(ctx context.Context) (Region, error) {
 	for {
 		s, err := c.Settings(ctx)
 		if err == nil {
@@ -274,4 +274,4 @@ func (r Retention) Retention(ctx context.Context) (time.Duration, error) {
 }
 
 // Close releases the stream to cm on another node.
-func (c *Client) Close() error { return c.reach.Close() }
+func (c *Settings) Close() error { return c.reach.Close() }

@@ -41,12 +41,16 @@ import (
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/pkg/secrets"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -65,7 +69,7 @@ type fleet struct {
 	cms     []*servicetest.Instance
 	hosts   []host.Host
 	db      *raftsql.Database
-	cfg     Config
+	cfg     cmclient.Config
 	chStore *pkgcache.MemStore
 	nodes   []*Store
 	ca      *ca.CAImpl
@@ -122,9 +126,9 @@ func (f *fleet) host(t *testing.T) host.Host {
 	return h
 }
 
-func (f *fleet) challenges(t *testing.T) *Challenges {
+func (f *fleet) challenges(t *testing.T) *cmclient.Challenges {
 	t.Helper()
-	c, err := ChallengesIn(t.Context(), f.chStore, f.clock)
+	c, err := cmclient.ChallengesIn(t.Context(), f.chStore, f.clock)
 	require.NoError(t, err)
 	return c
 }
@@ -172,7 +176,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	f.ca = ca.New(logger, store, "", "ecdsa", 0, 1, map[string]ca.Profile{"default": {Description: "default"}})
 
 	reader := f.challenges(t)
-	reader.wait = 0
+	reader.Wait(0)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	answers := mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
@@ -180,7 +184,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 		m.SetReply(r)
 		q := r.Question[0]
 		name := strings.TrimSuffix(q.Name, ".")
-		if q.Qtype == mdns.TypeA && !under(zone, name) {
+		if q.Qtype == mdns.TypeA && !cmclient.Under(zone, name) {
 			m.Answer = append(m.Answer, &mdns.A{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeA, Class: mdns.ClassINET}, A: net.IPv4(127, 0, 0, 1)})
 		}
 		if values, err := f.txt.LookupTXT(context.Background(), name); err == nil && q.Qtype == mdns.TypeTXT {
@@ -226,7 +230,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	f.pebble = httptest.NewTLSServer(front.Handler())
 	t.Cleanup(f.pebble.Close)
 
-	f.cfg = Config{Certificate: CertificateConfig{
+	f.cfg = cmclient.Config{Certificate: cmclient.CertificateConfig{
 		ACME: pkgcertificate.ACME{
 			Enabled:   true,
 			Directory: f.pebble.URL + "/dir",
@@ -267,9 +271,9 @@ func (f *fleet) add(t *testing.T) *Store {
 }
 
 // client is a node that is not a cm node: it reaches the fleet's.
-func (f *fleet) client(t *testing.T, opts ...ClientOption) *Client {
+func (f *fleet) client(t *testing.T, opts ...cmclient.ClientOption) *cmclient.Client {
 	t.Helper()
-	c, err := NewClient(f.host(t), fleetAt{f}, f.cfg, append([]ClientOption{WithLogger(t.Logf)}, opts...)...)
+	c, err := cmclient.NewClient(f.host(t), fleetAt{f}, f.cfg, append([]cmclient.ClientOption{cmclient.WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
@@ -404,13 +408,14 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	require.Len(t, accounts, 1)
 
 	// NO TXT RECORD OUTLIVES ITS CHALLENGE.
-	values, err := f.challenges(t).values(t.Context(), "build.tau.example.io")
-	require.NoError(t, err)
-	require.Empty(t, values)
+	left := f.challenges(t)
+	left.Wait(50 * time.Millisecond)
+	_, err = left.Challenges(t.Context(), "build.tau.example.io")
+	require.ErrorIs(t, err, cmclient.ErrNoValue)
 
 	// A NAME OUTSIDE THE ZONE is refused before any node is asked.
 	_, err = c.Certificate(t.Context(), "shop.example.com")
-	require.ErrorIs(t, err, ErrNotZone)
+	require.ErrorIs(t, err, cmclient.ErrNotZone)
 	_, err = c.GetCertificate(&tls.ClientHelloInfo{})
 	require.Error(t, err)
 }
@@ -459,7 +464,7 @@ func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	f := newFleet(t, 2, false)
 	const name = "dup." + zone
 	a := f.client(t)
-	require.Eventually(t, func() bool { return a.w.Live() == 2 }, 30*time.Second, 20*time.Millisecond, "the client never held a session on each cm node")
+	require.Eventually(t, func() bool { return a.Sessions() == 2 }, 30*time.Second, 20*time.Millisecond, "the client never held a session on each cm node")
 	_, err := a.Certificate(t.Context(), name)
 	require.NoError(t, err)
 
@@ -567,14 +572,14 @@ func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 	f := newFleet(t, 1, false)
 	const name = "told." + zone
 	c := f.client(t)
-	require.Eventually(t, func() bool { return c.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the client never held a session")
+	require.Eventually(t, func() bool { return c.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the client never held a session")
 	_, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	require.Equal(t, 1, c.certs.Len(), "the answer to the order was not cached")
+	require.Equal(t, 1, c.Cached(), "the answer to the order was not cached")
 	require.Equal(t, []string{name}, c.Held(), "a gateway holding it does not say so")
 
 	f.nodes[0].Changed(certificateKey(name, "x"))
-	require.Eventually(t, func() bool { return c.certs.Len() == 0 }, 10*time.Second, 20*time.Millisecond,
+	require.Eventually(t, func() bool { return c.Cached() == 0 }, 10*time.Second, 20*time.Millisecond,
 		"a change kept the certificate it makes stale")
 }
 
@@ -582,13 +587,18 @@ func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 // database's changes, which reach the store once there is one.
 func TestCmsSessionsAreItsOwn(t *testing.T) {
 	f := newFleet(t, 1, false)
-	c := f.client(t)
-	n, err := peers{c}.Dial(f.nodes[0].host.ID())
+	reader := f.host(t)
+	conn, err := rpc.NewClient(reader, f.nodes[0].host.ID(), Protocol)
 	require.NoError(t, err)
-	t.Cleanup(func() { n.Close() })
-	require.NoError(t, n.Forget(t.Context(), "gone", []uint64{1}), "releasing on a session that is gone is nothing")
-	_, err = peers{&Client{host: c.host, locate: at{}}}.Found()
-	require.ErrorIs(t, err, ErrNoPeers)
+	t.Cleanup(func() { conn.Close() })
+	svc := cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	_, err = svc.Forget(t.Context(), connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
+	require.NoError(t, err, "releasing on a session that is gone is nothing")
+	lone, err := cmclient.NewClient(reader, at{}, f.cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { lone.Close() })
+	_, err = lone.Certificate(t.Context(), "x."+zone)
+	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 
 	var h heard
 	h.Changed(certificateKey("x", "1"))
@@ -605,7 +615,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	// A CLIENT ON THE CM NODE ITSELF calls it over the route the node keeps to itself.
-	c, err := NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
+	c, err := cmclient.NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
@@ -643,49 +653,49 @@ func TestWhatIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	h := cmOn(t, mn, keyringOn(t, mn))
 	db := database(t, h.Peer().Host(), nil)
-	cfg := func(c CertificateConfig) Config { return Config{Certificate: c} }
+	cfg := func(c cmclient.CertificateConfig) cmclient.Config { return cmclient.Config{Certificate: c} }
 	acmeOn := pkgcertificate.ACME{Enabled: true}
-	on := cfg(CertificateConfig{ACME: acmeOn, Zone: zone})
+	on := cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone})
 
 	_, err := Open(nil, db, on, nil)
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, cmclient.ErrNoHost)
 	_, err = Open(h, nil, on, nil)
 	require.ErrorIs(t, err, ErrNoDB)
-	open := func(c Config) (*Store, error) {
+	open := func(c cmclient.Config) (*Store, error) {
 		s, err := Open(h, db, c, nil)
 		if err == nil {
 			t.Cleanup(func() { s.Close() })
 		}
 		return s, err
 	}
-	_, err = open(cfg(CertificateConfig{Zone: zone}))
+	_, err = open(cfg(cmclient.CertificateConfig{Zone: zone}))
 	require.NoError(t, err, "a cloud that issues nothing still proves its domains")
-	_, err = open(cfg(CertificateConfig{}))
-	require.ErrorIs(t, err, ErrNoZone)
-	_, err = open(cfg(CertificateConfig{ACME: acmeOn}))
-	require.ErrorIs(t, err, ErrNoZone)
-	_, err = open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: "tls-alpn-01"}))
+	_, err = open(cfg(cmclient.CertificateConfig{}))
+	require.ErrorIs(t, err, cmclient.ErrNoZone)
+	_, err = open(cfg(cmclient.CertificateConfig{ACME: acmeOn}))
+	require.ErrorIs(t, err, cmclient.ErrNoZone)
+	_, err = open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: "tls-alpn-01"}))
 	require.ErrorContains(t, err, "neither")
-	_, err = open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP, Wildcard: true}))
+	_, err = open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: cmclient.ChallengeHTTP, Wildcard: true}))
 	require.ErrorContains(t, err, "dns-01 only")
 
 	// A CLOUD THAT ISSUES NOTHING orders nothing and has no account to answer from.
-	quiet, err := open(cfg(CertificateConfig{Zone: zone}))
+	quiet, err := open(cfg(cmclient.CertificateConfig{Zone: zone}))
 	require.NoError(t, err)
 	_, _, _, err = quiet.obtain(t.Context(), "a."+zone, custom{})
-	require.ErrorIs(t, err, ErrDisabled)
+	require.ErrorIs(t, err, cmclient.ErrDisabled)
 	_, err = quiet.thumbprint(t.Context())
-	require.ErrorIs(t, err, ErrDisabled)
-	require.ErrorIs(t, unwire(wire(ErrDisabled)), ErrDisabled)
-	require.ErrorIs(t, unwire(wire(ErrUnproven)), ErrUnproven)
+	require.ErrorIs(t, err, cmclient.ErrDisabled)
+	require.ErrorIs(t, cmclient.Unwire(wire(cmclient.ErrDisabled)), cmclient.ErrDisabled)
+	require.ErrorIs(t, cmclient.Unwire(wire(cmclient.ErrUnproven)), cmclient.ErrUnproven)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(errors.New("x"))))
 
 	// DNS-01 WITHOUT A STORE to present in is refused; HTTP-01 needs none.
-	dns, err := open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeDNS}))
+	dns, err := open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: cmclient.ChallengeDNS}))
 	require.NoError(t, err)
 	_, err = dns.acmeIssuer(t.Context())
-	require.ErrorIs(t, err, ErrNoChallenges)
-	http01, err := open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP}))
+	require.ErrorIs(t, err, cmclient.ErrNoChallenges)
+	http01, err := open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: cmclient.ChallengeHTTP}))
 	require.NoError(t, err)
 	_, err = http01.acmeIssuer(t.Context())
 	require.NoError(t, err)
@@ -708,18 +718,17 @@ func TestWhatIsRefused(t *testing.T) {
 
 	// CLIENTS.
 	none := at{}
-	_, err = NewClient(nil, none, on)
-	require.ErrorIs(t, err, ErrNoHost)
-	_, err = NewClient(h.Peer().Host(), none, cfg(CertificateConfig{ACME: acmeOn}))
-	require.ErrorIs(t, err, ErrNoZone)
-	c, err := NewClient(h.Peer().Host(), none, on)
+	_, err = cmclient.NewClient(nil, none, on)
+	require.ErrorIs(t, err, cmclient.ErrNoHost)
+	_, err = cmclient.NewClient(h.Peer().Host(), none, cfg(cmclient.CertificateConfig{ACME: acmeOn}))
+	require.ErrorIs(t, err, cmclient.ErrNoZone)
+	c, err := cmclient.NewClient(h.Peer().Host(), none, on)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	c.timeout = 20 * time.Millisecond
 	_, ok := c.Challenge("tok")
 	require.False(t, ok, "a client reaching no cm node answers no challenge")
 	_, err = c.Certificate(t.Context(), "a."+zone)
-	require.ErrorIs(t, err, ErrNoPeers)
+	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 }
 
 var errDown = errors.New("down")
@@ -767,7 +776,7 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	block, _ := pem.Decode(blob)
 	chain := pem.EncodeToMemory(block)
 	ref := &cmv1.SecretRef{Name: leafPrefix + "x"}
-	require.ErrorIs(t, keepErr(t, s, &cmv1.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
+	require.ErrorIs(t, keepErr(t, s, &cmv1.Issued{Name: "a.example.com", Chain: chain, Key: ref}), cmclient.ErrNotZone)
 	require.Error(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: []byte("x"), Key: ref}))
 	require.ErrorContains(t, keepErr(t, s, &cmv1.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
 	require.ErrorContains(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: &cmv1.SecretRef{}}), "names no secret")
@@ -795,7 +804,7 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
 	f := newFleet(t, 0, false)
 	a, b := f.challenges(t), f.challenges(t)
-	a.wait = 2 * time.Second
+	a.Wait(2 * time.Second)
 	const name = "c." + zone
 	require.NoError(t, a.Present(t.Context(), name, "v"))
 	require.NoError(t, b.Present(t.Context(), name, "v"))
@@ -809,13 +818,13 @@ func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
 	require.Equal(t, []string{"v"}, values, "b withdrew only its own")
 
 	// EXPIRED, nothing answers, after the wait.
-	f.advance(ChallengeTTL + time.Second)
-	a.wait = 50 * time.Millisecond
+	f.advance(cmclient.ChallengeTTL + time.Second)
+	a.Wait(50 * time.Millisecond)
 	_, err = a.Challenges(t.Context(), name)
-	require.ErrorIs(t, err, ErrNoValue)
+	require.ErrorIs(t, err, cmclient.ErrNoValue)
 
 	// A VALUE ARRIVING DURING THE WAIT is answered.
-	a.wait = 5 * time.Second
+	a.Wait(5 * time.Second)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
 		b.Present(context.Background(), "late."+zone, "w")
@@ -824,6 +833,6 @@ func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"w"}, values)
 
-	_, err = ChallengesIn(t.Context(), nil, f.clock)
-	require.ErrorIs(t, err, ErrNoChallenges)
+	_, err = cmclient.ChallengesIn(t.Context(), nil, f.clock)
+	require.ErrorIs(t, err, cmclient.ErrNoChallenges)
 }

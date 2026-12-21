@@ -22,8 +22,8 @@ import (
 	echov1 "github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1"
 	"github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1/echov1connect"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/storage"
 )
@@ -139,13 +139,13 @@ func TestANodeMakesOnlyTheServicesItRuns(t *testing.T) {
 func TestAServiceTheComposerServesFirstIsWhatTheNodeServes(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	mocked := settings.Defaults()
+	mocked := cmclient.Defaults()
 	mocked.Replication = 7
 	n, _, _ := makeNode(t, mn, Config{Services: []string{cm.Name}})
-	n.Serve(settings.Protocol, cmmock.New(mocked).On(n.HostOf(cm.Name)))
+	n.Serve(cmclient.Protocol, cmmock.New(mocked).On(n.HostOf(cm.Name)))
 	require.NoError(t, n.Start(ctx))
 
-	got, ok := service.Local[settings.Source](n.HostOf(cm.Name), settings.Protocol)
+	got, ok := service.Local[cmclient.Source](n.HostOf(cm.Name), cmclient.Protocol)
 	require.True(t, ok, "nothing on the node answers the region's settings")
 	region, err := got.Settings(ctx)
 	require.NoError(t, err)
@@ -153,11 +153,11 @@ func TestAServiceTheComposerServesFirstIsWhatTheNodeServes(t *testing.T) {
 
 	shipped, _, _ := makeNode(t, mn, Config{Services: []string{cm.Name}})
 	require.NoError(t, shipped.Start(ctx))
-	got, ok = service.Local[settings.Source](shipped.HostOf(cm.Name), settings.Protocol)
+	got, ok = service.Local[cmclient.Source](shipped.HostOf(cm.Name), cmclient.Protocol)
 	require.True(t, ok, "the cm a node runs does not say it serves cm's protocol")
 	region, err = got.Settings(ctx)
 	require.NoError(t, err)
-	require.Equal(t, settings.Defaults(), region)
+	require.Equal(t, cmclient.Defaults(), region)
 }
 
 func TestAnEmptyServiceListRunsAddedServicesToo(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 const (
@@ -62,19 +63,19 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 	f := newFleet(t, 2, false)
 	d := f.domains(t)
 
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "nothing is claimed yet")
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), cmclient.ErrUnproven, "nothing is claimed yet")
 
 	c, err := d.Claim(t.Context(), projectID, "Shop.Test.")
 	require.NoError(t, err)
 	require.Equal(t, claimEntry(projectID, customZone), c.GetEntry())
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "the record is not set")
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), cmclient.ErrUnproven, "the record is not set")
 
 	f.publish(t, c)
 	require.NoError(t, d.Prove(t.Context(), projectID, customZone))
-	require.ErrorIs(t, d.Prove(t.Context(), otherID, customZone), ErrUnproven, "another project's record is at another name")
+	require.ErrorIs(t, d.Prove(t.Context(), otherID, customZone), cmclient.ErrUnproven, "another project's record is at another name")
 	f.txt.set(otherID[:8]+"."+customZone, c.GetToken())
-	require.ErrorIs(t, d.Prove(t.Context(), otherID, customZone), ErrUnproven, "a claim is for one project")
-	require.ErrorIs(t, d.Prove(t.Context(), "not a cid", customZone), ErrUnproven)
+	require.ErrorIs(t, d.Prove(t.Context(), otherID, customZone), cmclient.ErrUnproven, "a claim is for one project")
+	require.ErrorIs(t, d.Prove(t.Context(), "not a cid", customZone), cmclient.ErrUnproven)
 
 	// EVERY NODE SIGNS WITH THE CLOUD'S KEY: a claim signed by the second node
 	// proves too, and there is one key to check it against.
@@ -99,21 +100,21 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 	require.NoError(t, err)
 	f.publish(t, child)
 	err = d.Prove(t.Context(), otherID, "eu."+customZone)
-	require.ErrorIs(t, err, ErrUnproven)
+	require.ErrorIs(t, err, cmclient.ErrUnproven)
 	require.ErrorContains(t, err, "is proven to be another project's")
 
 	// THE RECORD GONE IS THE ZONE LOST, for the child too, and the next
 	// owner's proof then takes it.
 	f.txt.set(c.GetEntry(), "garbage")
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, "eu."+customZone), ErrUnproven)
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven)
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, "eu."+customZone), cmclient.ErrUnproven)
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), cmclient.ErrUnproven)
 	_, held, err := f.nodes[0].provenOwner(t.Context(), customZone)
 	require.NoError(t, err)
 	require.False(t, held)
 	require.NoError(t, d.Prove(t.Context(), otherID, "eu."+customZone), "released, the child is the next owner's")
 
 	f.txt.set(claimEntry(projectID, "garbage.test"), "garbage")
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, "garbage.test"), ErrUnproven)
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, "garbage.test"), cmclient.ErrUnproven)
 }
 
 func TestTheFirstProofOfAZoneOwnsIt(t *testing.T) {
@@ -152,14 +153,14 @@ func TestTheFirstProofOfAZoneOwnsIt(t *testing.T) {
 	// A PROOF STANDS only while no other project stands proven on the zone or above
 	// it, decided in the commit that records it.
 	require.NoError(t, s.record(t.Context(), "c.test", projectID, outcomeProven))
-	require.ErrorIs(t, s.record(t.Context(), "c.test", otherID, outcomeProven), ErrUnproven)
-	require.ErrorIs(t, s.record(t.Context(), "eu.c.test", otherID, outcomeProven), ErrUnproven)
+	require.ErrorIs(t, s.record(t.Context(), "c.test", otherID, outcomeProven), cmclient.ErrUnproven)
+	require.ErrorIs(t, s.record(t.Context(), "eu.c.test", otherID, outcomeProven), cmclient.ErrUnproven)
 	require.NoError(t, s.record(t.Context(), "c.test", otherID, outcomeLost), "a loss is recorded whoever owns it")
 	o, _ = owner("c.test")
 	require.Equal(t, projectID, o)
 
 	require.Equal(t, []string{"test.example", "a.test.example"}, ancestors("a.test.example")[0:2])
-	require.ErrorIs(t, s.prove(t.Context(), "not a cid", "a.test"), ErrUnproven)
+	require.ErrorIs(t, s.prove(t.Context(), "not a cid", "a.test"), cmclient.ErrUnproven)
 }
 
 func TestWhatAClaimRefuses(t *testing.T) {
@@ -171,19 +172,19 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.ErrorIs(t, err, ErrBadClaim)
 
 	_, err = NewDomains(nil, at{})
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, cmclient.ErrNoHost)
 	h := f.host(t)
 	none, err := NewDomains(h, at{})
 	require.NoError(t, err)
 	_, err = none.Claim(t.Context(), projectID, customZone)
-	require.ErrorIs(t, err, ErrNoPeers)
-	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), ErrNoPeers)
+	require.ErrorIs(t, err, cmclient.ErrNoPeers)
+	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), cmclient.ErrNoPeers)
 
 	gone, err := NewDomains(h, at{peers: []peer.ID{"nobody"}})
 	require.NoError(t, err)
 	_, err = gone.Claim(t.Context(), projectID, customZone)
 	require.Error(t, err)
-	require.ErrorIs(t, gone.Prove(t.Context(), projectID, customZone), ErrUnproven)
+	require.ErrorIs(t, gone.Prove(t.Context(), projectID, customZone), cmclient.ErrUnproven)
 
 	// A DATABASE THAT FAILS signs nothing and checks against nothing.
 	on := cmOn(t, f.mn, f.ring)
@@ -235,9 +236,9 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 	f.http01.Store(&answer)
 
 	_, err := c.ForProject(t.Context(), projectID, customZone, "www.elsewhere.test")
-	require.ErrorIs(t, err, ErrNotZone)
+	require.ErrorIs(t, err, cmclient.ErrNotZone)
 	_, err = c.ForProject(t.Context(), projectID, customZone, name)
-	require.ErrorIs(t, err, ErrUnproven)
+	require.ErrorIs(t, err, cmclient.ErrUnproven)
 	require.Zero(t, f.kept(t, name), "nothing is ordered for an unproven domain")
 
 	claim, err := d.Claim(t.Context(), projectID, customZone)
@@ -273,11 +274,11 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 	// zone, which it proved before it ordered.
 	s := f.nodes[0]
 	rec := &cmv1.Issued{Name: name, Chain: []byte("x"), Key: &cmv1.SecretRef{Name: "k"}}
-	require.ErrorIs(t, keepErr(t, s, rec), ErrNotZone)
+	require.ErrorIs(t, keepErr(t, s, rec), cmclient.ErrNotZone)
 
 	// ANOTHER PROJECT'S ORDER under a zone proven to be this one's is refused.
 	_, err = c.ForProject(t.Context(), otherID, customZone, "api."+customZone)
-	require.ErrorIs(t, err, ErrUnproven)
+	require.ErrorIs(t, err, cmclient.ErrUnproven)
 }
 
 func TestAPairKeepsOnlyItsLatestOutcome(t *testing.T) {

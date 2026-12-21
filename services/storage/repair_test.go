@@ -23,7 +23,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // view is the discovery every node of a cluster asks for the storage nodes: the
@@ -60,7 +60,7 @@ func writtenAlone(t *testing.T, c *cluster, v *view, at Address) (root cid.Cid, 
 		require.NoError(t, err)
 		root, err = cid.Decode(v.Record.RootCID)
 		require.NoError(t, err)
-		holders, err = blockHolders(root.String(), all, settings.Defaults().StorageReplicas)
+		holders, err = blockHolders(root.String(), all, cm.Defaults().StorageReplicas)
 		require.NoError(t, err)
 		if !slices.Contains(holders, c.ids[0].String()) {
 			return root, content, holders
@@ -167,7 +167,7 @@ func heldBy(t *testing.T, c *cluster, at Address, content string) (cid.Cid, []st
 	require.NoError(t, err)
 	root, err := cid.Decode(v.Record.RootCID)
 	require.NoError(t, err)
-	holders, err := blockHolders(root.String(), c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders, err := blockHolders(root.String(), c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(holders), 3)
 	for _, h := range holders {
@@ -384,7 +384,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 	for _, a := range cands {
 		s, err := shardOf(a.Bucket())
 		require.NoError(t, err)
-		if h := indexHolders(s, all, settings.Defaults().StorageReplicas); !slices.Contains(h, c.ids[0].String()) {
+		if h := indexHolders(s, all, cm.Defaults().StorageReplicas); !slices.Contains(h, c.ids[0].String()) {
 			at, shard, holders = a, s, h
 			break
 		}

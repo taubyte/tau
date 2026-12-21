@@ -15,8 +15,9 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // Drives the service over a real libp2p stream: what a caller can reach and what it
@@ -71,7 +72,7 @@ func compiledFrom(t testing.TB, docs map[string]string) []byte {
 // floorOf is cm answering a region whose databases are each held by replication
 // nodes.
 func floorOf(replication int) *cmmock.CM {
-	region := settings.Defaults()
+	region := cm.Defaults()
 	region.Replication = replication
 	return cmmock.New(region)
 }
@@ -87,14 +88,14 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withIdle(time.Hour))
 
 	caller := mn.Mock(t.Context())
 	t.Cleanup(caller.Close)
 	require.NoError(t, mn.LinkAll())
-	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), Protocol)
+	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), dbclient.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 

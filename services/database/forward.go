@@ -74,7 +74,7 @@ func (s *server) voters(ctx context.Context, at address) []string {
 // peers it finds serving databases.
 func (s *server) discovered() []rendezvous.Peer {
 	out := []rendezvous.Peer{{ID: s.peer, Accepts: true}}
-	for _, id := range s.find.Find(Protocol).Known() {
+	for _, id := range s.find.Find(Descriptor.Protocol).Known() {
 		if id := id.String(); id != s.peer {
 			out = append(out, rendezvous.Peer{ID: id, Accepts: true})
 		}
@@ -245,13 +245,13 @@ func (r *routed) forward(ctx context.Context, peer string, op func(database.KVCo
 	if err != nil {
 		return fmt.Errorf("%w: %s is not a peer: %w", ErrUnreachable, peer, err)
 	}
-	client, err := NewClient(r.service.host, id)
+	other, err := dialRemote(r.service.host, id)
 	if err != nil {
 		return fmt.Errorf("%w: reaching %s: %w", ErrUnreachable, peer, err)
 	}
-	defer client.Close()
+	defer other.Close()
 
-	return op(client.kv(r.at, r.hops+1))
+	return op(other.kv(r.at, r.hops+1))
 }
 
 func (r *routed) Get(ctx context.Context, key string) ([]byte, error) {

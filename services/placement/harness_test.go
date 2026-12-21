@@ -22,8 +22,8 @@ import (
 	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -71,14 +71,14 @@ func (p project) handle() string { return specs.Handle(p.id, "prod", p.log) }
 
 // quick is a policy whose reports go stale and whose nodes are forgotten within a
 // test.
-func quick() settings.Region {
-	r := settings.Defaults()
+func quick() cm.Region {
+	r := cm.Defaults()
 	r.PlacementStale, r.PlacementGone = 300*time.Millisecond, 600*time.Millisecond
 	return r
 }
 
 // cloud is n nodes each running placement, the first manifests too with shop
-// published, beside a cm answering the region's settings.
+// published, beside a cm answering the region's cm.
 type cloud struct {
 	t      *testing.T
 	mn     *taupeer.Mocknet
@@ -86,7 +86,7 @@ type cloud struct {
 	places []*server
 	shop   project
 	reg    manifests.Service
-	region settings.Region
+	region cm.Region
 	// deployments is what the test deployed, by project/environment, as the kernel
 	// asks about it.
 	deployments map[string]*deployment
@@ -164,7 +164,7 @@ func lastingOf(t *testing.T) lasting {
 }
 
 // newCloud is a cloud the kernel rechecks once the test is done.
-func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *cloud {
+func newCloud(t *testing.T, n int, region cm.Region, opts ...Option) *cloud {
 	t.Helper()
 	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region, deployments: map[string]*deployment{}}
 	tb := lastingOf(t)

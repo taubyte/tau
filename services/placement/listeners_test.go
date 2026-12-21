@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // A proxy carries what placement has it carry: each proxy resource of the
@@ -17,7 +17,7 @@ import (
 // a proxy that cached the answer before it.
 func TestAProxyCarriesWhatPlacementHasItCarry(t *testing.T) {
 	ctx := t.Context()
-	region := settings.Defaults()
+	region := cm.Defaults()
 	region.PlacementLoad = 10
 	c := newCloud(t, 1, region)
 	const project = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"

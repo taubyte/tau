@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 )
 
@@ -19,7 +20,7 @@ import (
 // own services need before they make their own keys.
 type cloudServices struct {
 	auth    authService.Config
-	cm      cm.Config
+	cm      cmclient.Config
 	forges  []drivers.Forge
 	genesis genesis.File
 	// trusted serves every zone a project declares unproven: a builder's.

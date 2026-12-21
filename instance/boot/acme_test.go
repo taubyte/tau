@@ -30,7 +30,7 @@ import (
 	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/manifests"

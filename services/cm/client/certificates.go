@@ -1,4 +1,4 @@
-package cm
+package client
 
 import (
 	"context"
@@ -71,7 +71,7 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 	if h == nil {
 		return nil, ErrNoHost
 	}
-	cfg, err := whole.Certificate.normalised()
+	cfg, err := whole.Certificate.Normalised()
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +106,12 @@ func (c *Client) Held() []string {
 	sort.Strings(out)
 	return out
 }
+
+// Sessions is how many cm nodes this client holds a live session with.
+func (c *Client) Sessions() int { return c.w.Live() }
+
+// Cached is how many certificates this client holds.
+func (c *Client) Cached() int { return c.certs.Len() }
 
 func (c *Client) Close() error {
 	c.cancel()
@@ -173,7 +179,7 @@ func (r certRead) From(ctx context.Context, n *cmNode, b protocolcache.Bind) (*t
 	b.On(req.Header())
 	res, err := n.svc.Obtain(ctx, req)
 	if err != nil {
-		return nil, false, unwire(err)
+		return nil, false, Unwire(err)
 	}
 	cert, err := keyPair(res.Msg)
 	if err != nil {
@@ -241,7 +247,7 @@ func (c *Client) first(fn func(api unary) error) error {
 		}
 		switch connect.CodeOf(err) {
 		case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
-			return unwire(err)
+			return Unwire(err)
 		}
 		if err == nil {
 			return nil
@@ -251,9 +257,9 @@ func (c *Client) first(fn func(api unary) error) error {
 	return errors.Join(failures...)
 }
 
-// unwire is a cm node's refusal as this package's sentinel, so a caller tells a name
+// Unwire is a cm node's refusal as this package's sentinel, so a caller tells a name
 // outside its zone, an unproven domain and a cloud issuing nothing apart.
-func unwire(err error) error {
+func Unwire(err error) error {
 	var refused *connect.Error
 	if !errors.As(err, &refused) {
 		return err
@@ -271,21 +277,21 @@ func unwire(err error) error {
 
 // Certificate is the certificate for name, a name in the cloud's zone.
 func (c *Client) Certificate(ctx context.Context, name string) (tls.Certificate, error) {
-	name = normal(name)
-	if !c.cfg.inZone(name) {
+	name = Normal(name)
+	if !c.cfg.InZone(name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, c.cfg.Zone)
 	}
-	return c.certificate(ctx, certRead{name: c.cfg.served(name)})
+	return c.certificate(ctx, certRead{name: c.cfg.Served(name)})
 }
 
 // ForProject is the certificate for name in project's custom zone, ordered by cm
 // only while the zone is proven to be the project's.
 func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error) {
-	name, zone = normal(name), normal(zone)
-	if c.cfg.inZone(name) {
+	name, zone = Normal(name), Normal(zone)
+	if c.cfg.InZone(name) {
 		return c.Certificate(ctx, name)
 	}
-	if !under(zone, name) {
+	if !Under(zone, name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, zone)
 	}
 	return c.certificate(ctx, certRead{name: name, project: project, zone: zone})
@@ -326,7 +332,7 @@ func (c *Client) Challenge(token string) (string, bool) {
 
 // GetCertificate is a tls.Config's: the certificate for the handshake's name.
 func (c *Client) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-	name := normal(hello.ServerName)
+	name := Normal(hello.ServerName)
 	if name == "" {
 		return nil, errors.New("cm: the handshake names no server")
 	}
