@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // Who answers for a raft database: real routing over real services, with an engine
@@ -169,7 +170,7 @@ func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
 
 	// Discovery still names a node that outranks this one and has gone, which is
 	// what a view of the peers mid-change looks like.
-	nets[0].set(Protocol, alone.host.ID(), outranking(t, ledgerAt(), alone))
+	nets[0].set(dbclient.Protocol, alone.host.ID(), outranking(t, ledgerAt(), alone))
 
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
@@ -267,7 +268,7 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 
 	// And a node placement did not choose answers no without opening: it finds the
 	// one ranked above it.
-	nets[slices.Index(services, elsewhere)].set(Protocol, asked.host.ID(), elsewhere.host.ID())
+	nets[slices.Index(services, elsewhere)].set(dbclient.Protocol, asked.host.ID(), elsewhere.host.ID())
 
 	holding = elsewhere.voting(t.Context(), at, declaration)
 	require.False(t, holding.GetHeld())
@@ -438,7 +439,7 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	require.Equal(t, 1, opened, "the node placement chose never opened the group")
 
 	// AND THEN PLACEMENT NAMES SOMEBODY ELSE: discovery finds a node ranked above.
-	nets[slices.Index(services, leads)].set(Protocol, leads.host.ID(), elsewhere.host.ID())
+	nets[slices.Index(services, leads)].set(dbclient.Protocol, leads.host.ID(), elsewhere.host.ID())
 
 	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)

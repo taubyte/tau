@@ -14,11 +14,10 @@ var (
 	// ErrNoEngines is a service with no way to open anything.
 	ErrNoEngines = errors.New("database: no engines registered")
 
-	// ErrNoProject, ErrNoEnvironment and ErrNoID are an address with a hole in
-	// it. They are separate so a caller is told which part it left out.
+	// ErrNoProject, ErrNoEnvironment and the client's ErrNoID are an address with a
+	// hole in it. They are separate so a caller is told which part it left out.
 	ErrNoProject     = errors.New("database: no project")
 	ErrNoEnvironment = errors.New("database: no environment")
-	ErrNoID          = errors.New("database: no database id")
 
 	// ErrNotDeclared is an id this deployment does not name. It is NotFound and
 	// never an empty answer: a caller handed nothing for a database that does

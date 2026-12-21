@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 func (h *handler) SQLQuery(ctx context.Context, req *connect.Request[databasev1.SQLRequest]) (*connect.Response[databasev1.SQLRows], error) {
@@ -49,7 +49,7 @@ func encodeRows(rows database.Rows, width int) ([]*databasev1.SQLValue, error) {
 		}
 		block := make([]databasev1.SQLValue, width)
 		for i, cell := range cells {
-			valueInto(&block[i], cell)
+			dbclient.ValueInto(&block[i], cell)
 			out = append(out, &block[i])
 		}
 	}
@@ -80,62 +80,9 @@ func statement(err error) error {
 func argsOf(values []*databasev1.SQLValue) []any {
 	out := make([]any, len(values))
 	for i, v := range values {
-		out[i] = Cell(v)
+		out[i] = dbclient.Cell(v)
 	}
 	return out
-}
-
-// Cell is one wire value as Go holds it.
-func Cell(v *databasev1.SQLValue) any {
-	switch value := v.GetValue().(type) {
-	case *databasev1.SQLValue_Text:
-		return value.Text
-	case *databasev1.SQLValue_Integer:
-		return value.Integer
-	case *databasev1.SQLValue_Real:
-		return value.Real
-	case *databasev1.SQLValue_Boolean:
-		return value.Boolean
-	case *databasev1.SQLValue_Blob:
-		return value.Blob
-	default:
-		return nil
-	}
-}
-
-// ValueOf is one Go value on the wire. A type the wire has no case for travels as
-// its text, a time as RFC 3339.
-func ValueOf(v any) *databasev1.SQLValue {
-	out := &databasev1.SQLValue{}
-	valueInto(out, v)
-	return out
-}
-
-func valueInto(out *databasev1.SQLValue, v any) {
-	switch value := v.(type) {
-	case nil:
-		out.Value = &databasev1.SQLValue_Null{Null: true}
-	case string:
-		out.Value = &databasev1.SQLValue_Text{Text: value}
-	case []byte:
-		out.Value = &databasev1.SQLValue_Blob{Blob: value}
-	case bool:
-		out.Value = &databasev1.SQLValue_Boolean{Boolean: value}
-	case int64:
-		out.Value = &databasev1.SQLValue_Integer{Integer: value}
-	case int:
-		out.Value = &databasev1.SQLValue_Integer{Integer: int64(value)}
-	case int32:
-		out.Value = &databasev1.SQLValue_Integer{Integer: int64(value)}
-	case float64:
-		out.Value = &databasev1.SQLValue_Real{Real: value}
-	case float32:
-		out.Value = &databasev1.SQLValue_Real{Real: float64(value)}
-	case time.Time:
-		out.Value = &databasev1.SQLValue_Text{Text: value.Format(time.RFC3339Nano)}
-	default:
-		out.Value = &databasev1.SQLValue_Text{Text: fmt.Sprint(value)}
-	}
 }
 
 func (h *handler) DocumentGet(ctx context.Context, req *connect.Request[databasev1.DocumentRequest]) (*connect.Response[databasev1.Document], error) {

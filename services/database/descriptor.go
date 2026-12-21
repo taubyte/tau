@@ -2,17 +2,13 @@ package database
 
 import (
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
-
-// Protocol is the libp2p protocol id this service listens on, walked off the schema.
-var Protocol = rpc.Protocol(databasev1connect.DatabaseServiceName)
 
 // Descriptor states that the database service answers other tau nodes only: it holds
 // every project's data. Authorization is being a peer of the swarm, as for manifests and
 // secrets.
 var Descriptor = service.Descriptor{
 	Name:     service.Database,
-	Protocol: Protocol,
+	Protocol: dbclient.Protocol,
 }

@@ -18,7 +18,7 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/taubyte/tau/core/service"
-	databaseService "github.com/taubyte/tau/services/database"
+	database "github.com/taubyte/tau/services/database/client"
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -880,7 +880,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 					return false
 				}
 			}
-			for _, at := range []protocol.ID{databaseService.Protocol, storageService.Protocol} {
+			for _, at := range []protocol.ID{database.Protocol, storageService.Protocol} {
 				if len(service.Serving(n.HostOf(""), at)) != copies-1 {
 					waiting = "the others serving " + string(at)
 					return false

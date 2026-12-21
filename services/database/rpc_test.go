@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // Drives the service over a real libp2p stream: what a caller can reach and what it
@@ -94,7 +95,7 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	caller := mn.Mock(t.Context())
 	t.Cleanup(caller.Close)
 	require.NoError(t, mn.LinkAll())
-	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), Protocol)
+	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), dbclient.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 

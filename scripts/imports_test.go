@@ -147,7 +147,6 @@ var crossings = map[string]string{
 	"proxy -> manifests":              "client in its server package",
 	"proxy -> placement":              "client in its server package",
 	"proxy -> worker/placement":       "client in its server package",
-	"worker -> database":              "client in its server package",
 	"worker -> gateway":               "a contract bit from its server package",
 	"worker -> manifests":             "client in its server package",
 	"worker -> placement":             "client in its server package",

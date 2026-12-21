@@ -225,13 +225,13 @@ func (s *server) nudge(ctx context.Context, peer string, at address) (keeper, er
 		return keeper{}, err
 	}
 
-	client, err := NewClient(s.host, id)
+	other, err := dialRemote(s.host, id)
 	if err != nil {
 		return keeper{}, err
 	}
-	defer client.Close()
+	defer other.Close()
 
-	return client.Hold(ctx, at)
+	return other.Hold(ctx, at)
 }
 
 // mayGo is this node's own digest, compared against its replacements'.
@@ -255,11 +255,11 @@ func (s *server) ask(ctx context.Context, peer string, at address) (keeper, erro
 		return keeper{}, err
 	}
 
-	client, err := NewClient(s.host, id)
+	other, err := dialRemote(s.host, id)
 	if err != nil {
 		return keeper{}, err
 	}
-	defer client.Close()
+	defer other.Close()
 
-	return client.Digest(ctx, at)
+	return other.Digest(ctx, at)
 }

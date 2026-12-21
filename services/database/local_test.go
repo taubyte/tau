@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	cm "github.com/taubyte/tau/services/cm/client"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // local builds a service without starting a listener, because the whole point
@@ -63,7 +64,7 @@ func TestTheLocalSurfaceRefusesAMalformedHandle(t *testing.T) {
 
 	for _, handle := range []string{"", "shop", "shop/prod/id/inst/extra", "shop/prod//inst"} {
 		_, err := kvs.OpenKV(t.Context(), invoke.Grant{Handle: handle})
-		require.ErrorIs(t, err, ErrNoID, "%q", handle)
+		require.ErrorIs(t, err, dbclient.ErrNoID, "%q", handle)
 	}
 }
 
@@ -98,7 +99,7 @@ func TestTheWireCodeSaysWhatToDoAboutIt(t *testing.T) {
 	for _, c := range []testCase{
 		{ErrNoProject, connect.CodeInvalidArgument},
 		{ErrNoEnvironment, connect.CodeInvalidArgument},
-		{ErrNoID, connect.CodeInvalidArgument},
+		{dbclient.ErrNoID, connect.CodeInvalidArgument},
 		{ErrNoKey, connect.CodeInvalidArgument},
 		{ErrNotADatabase, connect.CodeFailedPrecondition},
 		{ErrWrongModel, connect.CodeFailedPrecondition},

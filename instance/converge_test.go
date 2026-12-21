@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/database"
+	database "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/storage"
 )

@@ -27,6 +27,7 @@ import (
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // memRows is one in-memory store for every database, for tau's own engines.
@@ -140,7 +141,7 @@ func (s secretsDouble) Secret(context.Context, string, string, string) (string, 
 
 // reachedModels is the service serving tau's own engines and a postgres double, and a
 // worker reaching it over discovery.
-func reachedModels(t *testing.T, secrets Secrets) (*Reached, *postgresDouble) {
+func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Reached, *postgresDouble) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -155,12 +156,12 @@ func reachedModels(t *testing.T, secrets Secrets) (*Reached, *postgresDouble) {
 	s.secrets = secrets
 
 	found := &network{}
-	found.set(Protocol, s.host.ID())
+	found.set(dbclient.Protocol, s.host.ID())
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
 	require.NoError(t, mn.LinkAll())
 	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
-	reached := KVsOn(as{machine: caller, name: "worker"})
+	reached := dbclient.KVsOn(as{machine: caller, name: "worker"})
 	t.Cleanup(func() { reached.Close() })
 	return reached, postgres
 }
@@ -203,9 +204,9 @@ func TestASQLStatementTravelsTypedToTheDatabaseService(t *testing.T) {
 	require.Error(t, err)
 
 	_, err = reached.Query(ctx, invoke.Grant{Handle: "shop"}, "select", nil)
-	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, err, dbclient.ErrNoID)
 	_, err = reached.Exec(ctx, invoke.Grant{Handle: "shop"}, "select", nil)
-	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, err, dbclient.ErrNoID)
 }
 
 func TestADeclaredCredentialNeedsItsSecret(t *testing.T) {
@@ -230,7 +231,7 @@ func TestADocumentRoundTripsThroughTheDatabaseService(t *testing.T) {
 	reached, _ := reachedModels(t, nil)
 
 	_, err := reached.OpenDocuments(ctx, invoke.Grant{Handle: "shop"})
-	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, err, dbclient.ErrNoID)
 	docs, err := reached.OpenDocuments(ctx, grantOf(documentID))
 	require.NoError(t, err)
 
@@ -273,7 +274,7 @@ func TestAVectorRoundTripsThroughTheDatabaseService(t *testing.T) {
 	reached, _ := reachedModels(t, nil)
 
 	_, err := reached.OpenVectors(ctx, invoke.Grant{Handle: "shop"})
-	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, err, dbclient.ErrNoID)
 	vectors, err := reached.OpenVectors(ctx, grantOf(vectorID))
 	require.NoError(t, err)
 
@@ -327,9 +328,9 @@ func TestAValueCrossesTheWireAsItself(t *testing.T) {
 		{when, when.Format(time.RFC3339Nano)},
 		{struct{ A int }{1}, "{1}"},
 	} {
-		require.Equal(t, c.out, Cell(ValueOf(c.in)), "%v", c.in)
+		require.Equal(t, c.out, dbclient.Cell(dbclient.ValueOf(c.in)), "%v", c.in)
 	}
-	require.Nil(t, Cell(&databasev1.SQLValue{}))
+	require.Nil(t, dbclient.Cell(&databasev1.SQLValue{}))
 }
 
 func TestTheModelsRefusalsHaveTheirOwnCodes(t *testing.T) {
@@ -345,9 +346,9 @@ func TestTheModelsRefusalsHaveTheirOwnCodes(t *testing.T) {
 	} {
 		require.Equal(t, c.want, connect.CodeOf(wire(c.err)), "%v", c.err)
 	}
-	require.NoError(t, modelError(nil))
+	require.NoError(t, dbclient.ModelError(nil))
 	plain := errors.New("plain")
-	require.Equal(t, plain, modelError(plain))
+	require.Equal(t, plain, dbclient.ModelError(plain))
 	require.ErrorIs(t, engineError(io.EOF), io.EOF)
 }
 
@@ -447,18 +448,18 @@ func TestTheExternalEnginesAreWrittenInTheSection(t *testing.T) {
 }
 
 func TestAHandleNamesItsInstance(t *testing.T) {
-	ref, err := handleRef(projectID + "/prod/" + documentID)
+	ref, err := dbclient.HandleRef(projectID + "/prod/" + documentID)
 	require.NoError(t, err)
 	require.Empty(t, ref.GetInstance())
 
-	ref, err = handleRef(projectID + "/prod/" + documentID + "/admission")
+	ref, err = dbclient.HandleRef(projectID + "/prod/" + documentID + "/admission")
 	require.NoError(t, err)
 	require.Equal(t, documentID, ref.GetId())
 	require.Equal(t, "admission", ref.GetInstance())
 
 	for _, handle := range []string{"", "shop/prod", "shop/prod/id/", "shop//id", "shop/prod/id/inst/extra"} {
-		_, err := handleRef(handle)
-		require.ErrorIs(t, err, ErrNoID, "%q", handle)
+		_, err := dbclient.HandleRef(handle)
+		require.ErrorIs(t, err, dbclient.ErrNoID, "%q", handle)
 	}
 }
 
@@ -498,8 +499,8 @@ func TestAServiceRefusalIsNotAMissOrAMalformedDocument(t *testing.T) {
 	require.ErrorContains(t, err, ErrNotDeclared.Error())
 	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
 
-	for _, own := range []error{ErrNoProject, ErrNoEnvironment, ErrNoID, ErrNoKey, ErrNotDeclared} {
-		back := modelError(wire(own))
+	for _, own := range []error{ErrNoProject, ErrNoEnvironment, dbclient.ErrNoID, ErrNoKey, ErrNotDeclared} {
+		back := dbclient.ModelError(wire(own))
 		require.NotErrorIs(t, back, wasmtier.ErrNotFound, "%v", own)
 		require.NotErrorIs(t, back, wasmtier.ErrMalformed, "%v", own)
 	}
@@ -510,7 +511,7 @@ func TestAServiceRefusalIsNotAMissOrAMalformedDocument(t *testing.T) {
 		{ErrStatementFailed, wasmtier.ErrStatementFailed},
 		{ErrWrongWidth, wasmtier.ErrWrongWidth},
 	} {
-		require.ErrorIs(t, modelError(wire(c.sent)), c.tier, "%v", c.sent)
+		require.ErrorIs(t, dbclient.ModelError(wire(c.sent)), c.tier, "%v", c.sent)
 	}
 }
 
@@ -527,9 +528,9 @@ func TestARowsValuesAreOneBlockEach(t *testing.T) {
 	values, err := encodeRows(wideRows(3), 10)
 	require.NoError(t, err)
 	require.Len(t, values, 30)
-	require.Equal(t, int64(1), Cell(values[10]))
-	require.Equal(t, int64(2), Cell(values[12]))
-	require.Equal(t, int64(9), Cell(values[29]))
+	require.Equal(t, int64(1), dbclient.Cell(values[10]))
+	require.Equal(t, int64(2), dbclient.Cell(values[12]))
+	require.Equal(t, int64(9), dbclient.Cell(values[29]))
 
 	// Per row: one block of values and one oneof wrapper per cell; the rest is the
 	// slice of results growing.

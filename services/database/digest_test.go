@@ -15,6 +15,7 @@ import (
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	cm "github.com/taubyte/tau/services/cm/client"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // says is a Holdings that answers whatever a test needs, and records nothing
@@ -98,7 +99,7 @@ func asking(t *testing.T, holds *says) (databasev1connect.DatabaseServiceClient,
 	caller := mn.Mock(t.Context())
 	t.Cleanup(caller.Close)
 	require.NoError(t, mn.LinkAll())
-	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), Protocol)
+	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), dbclient.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 

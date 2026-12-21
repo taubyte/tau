@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // The wire surface. No handler validates an address: address.valid() is the one
@@ -137,33 +138,21 @@ func wire(err error) error {
 	out := answered(code(err))
 	var status *connect.Error
 	if name := armOf(err); name != "" && errors.As(out, &status) {
-		status.Meta().Set(armHeader, name)
+		status.Meta().Set(dbclient.ArmHeader, name)
 	}
 	return out
 }
 
-// armHeader names the tier arm a refusal is, where its code also stands for a refusal
-// of the service's own: NotFound is a miss and an undeclared database, and
-// InvalidArgument a malformed document and a hole in the address.
-const armHeader = "Tau-Database-Arm"
-
-const (
-	armMiss      = "miss"
-	armMalformed = "malformed"
-	armStatement = "statement"
-	armWidth     = "width"
-)
-
 func armOf(err error) string {
 	switch {
 	case errors.Is(err, ErrNotSet), errors.Is(err, kvengine.ErrNotFound):
-		return armMiss
+		return dbclient.ArmMiss
 	case errors.Is(err, ErrMalformed):
-		return armMalformed
+		return dbclient.ArmMalformed
 	case errors.Is(err, ErrStatementFailed):
-		return armStatement
+		return dbclient.ArmStatement
 	case errors.Is(err, ErrWrongWidth):
-		return armWidth
+		return dbclient.ArmWidth
 	default:
 		return ""
 	}
@@ -188,7 +177,7 @@ func answered(err error) error {
 func code(err error) error {
 	switch {
 	case errors.Is(err, ErrNoProject), errors.Is(err, ErrNoEnvironment),
-		errors.Is(err, ErrNoID), errors.Is(err, ErrNoKey):
+		errors.Is(err, dbclient.ErrNoID), errors.Is(err, ErrNoKey):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
 	case errors.Is(err, ErrNotADatabase), errors.Is(err, ErrWrongModel), errors.Is(err, ErrNoSecrets):

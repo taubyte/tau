@@ -140,7 +140,7 @@ func (s *server) listenOnceHeard(ctx, waiting context.Context, region *cm.Settin
 		}
 		return
 	}
-	h.Serve(Protocol, s)
+	h.Serve(Descriptor.Protocol, s)
 }
 
 // cancelling ends a wait when closed.

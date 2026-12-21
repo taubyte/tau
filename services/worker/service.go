@@ -31,7 +31,7 @@ import (
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
-	databaseService "github.com/taubyte/tau/services/database"
+	database "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/storage"
@@ -247,7 +247,7 @@ func (n *Service) open() error {
 	}
 	// EVERY DATABASE MODEL IS THE DATABASE SERVICE'S, reached over its protocol: the
 	// worker opens no engine, no store and no group of its own.
-	databases := databaseService.KVsOn(n.host)
+	databases := database.KVsOn(n.host)
 	n.closers = append(n.closers, databases)
 
 	buckets, err := objects.New(n.store)

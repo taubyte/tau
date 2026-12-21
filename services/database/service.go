@@ -33,6 +33,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	dbclient "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -288,7 +289,7 @@ func (s *server) serve(ctx context.Context) error {
 		return errors.New("database: already started")
 	}
 
-	server, err := rpc.Listen(ctx, s.host, Protocol, s.mount(), s.serverOptions...)
+	server, err := rpc.Listen(ctx, s.host, Descriptor.Protocol, s.mount(), s.serverOptions...)
 	if err != nil {
 		return fmt.Errorf("database: listening: %w", err)
 	}
@@ -422,7 +423,7 @@ type localKV struct{ service *server }
 var _ wasmtier.KVs = (*localKV)(nil)
 
 func (l *localKV) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	ref, err := handleRef(grant.Handle)
+	ref, err := dbclient.HandleRef(grant.Handle)
 	if err != nil {
 		return nil, err
 	}

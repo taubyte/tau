@@ -1,4 +1,4 @@
-package database
+package client
 
 import (
 	"context"
@@ -21,7 +21,7 @@ var (
 	_ wasmtier.VectorStores   = (*Reached)(nil)
 )
 
-func refOf(grant invoke.Grant) (*databasev1.Ref, error) { return handleRef(grant.Handle) }
+func refOf(grant invoke.Grant) (*databasev1.Ref, error) { return HandleRef(grant.Handle) }
 
 // Query runs a statement that reads.
 func (r *Reached) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
@@ -39,7 +39,7 @@ func (r *Reached) Query(ctx context.Context, grant invoke.Grant, statement strin
 		return nil
 	})
 	if err != nil {
-		return wasmtier.Rows{}, modelError(err)
+		return wasmtier.Rows{}, ModelError(err)
 	}
 	rows := wasmtier.Rows{Columns: out.GetColumns(), Values: make([]any, len(out.GetValues()))}
 	for i, v := range out.GetValues() {
@@ -64,7 +64,7 @@ func (r *Reached) Exec(ctx context.Context, grant invoke.Grant, statement string
 		return nil
 	})
 	if err != nil {
-		return wasmtier.Outcome{}, modelError(err)
+		return wasmtier.Outcome{}, ModelError(err)
 	}
 	return wasmtier.Outcome{Affected: out.GetAffected(), LastInsertID: out.GetLastInsertId()}, nil
 }
@@ -103,18 +103,18 @@ func (d reachedDocuments) Get(ctx context.Context, id string) (out []byte, err e
 		}
 		return err
 	})
-	return out, modelError(err)
+	return out, ModelError(err)
 }
 
 func (d reachedDocuments) Put(ctx context.Context, id string, doc []byte) error {
-	return modelError(d.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(d.reach.reach.Do(ctx, func(c *Client) error {
 		_, err := c.svc.DocumentPut(ctx, connect.NewRequest(&databasev1.DocumentPutRequest{Ref: d.ref, Id: id, Document: doc}))
 		return err
 	}))
 }
 
 func (d reachedDocuments) Delete(ctx context.Context, id string) error {
-	return modelError(d.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(d.reach.reach.Do(ctx, func(c *Client) error {
 		_, err := c.svc.DocumentDelete(ctx, connect.NewRequest(&databasev1.DocumentRequest{Ref: d.ref, Id: id}))
 		return err
 	}))
@@ -128,7 +128,7 @@ func (d reachedDocuments) Find(ctx context.Context, filter []byte) (out []byte, 
 		}
 		return err
 	})
-	return out, modelError(err)
+	return out, ModelError(err)
 }
 
 // OpenVectors opens nothing: each call names the grant's database.
@@ -157,38 +157,38 @@ func (v reachedVectors) Search(ctx context.Context, query []float32, k int) (out
 		}
 		return nil
 	})
-	return out, modelError(err)
+	return out, ModelError(err)
 }
 
 func (v reachedVectors) Upsert(ctx context.Context, id string, embedding []float32, meta []byte) error {
-	return modelError(v.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(v.reach.reach.Do(ctx, func(c *Client) error {
 		_, err := c.svc.VectorUpsert(ctx, connect.NewRequest(&databasev1.VectorUpsertRequest{Ref: v.ref, Id: id, Embedding: embedding, Meta: meta}))
 		return err
 	}))
 }
 
 func (v reachedVectors) Delete(ctx context.Context, id string) error {
-	return modelError(v.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(v.reach.reach.Do(ctx, func(c *Client) error {
 		_, err := c.svc.VectorDelete(ctx, connect.NewRequest(&databasev1.VectorDeleteRequest{Ref: v.ref, Id: id}))
 		return err
 	}))
 }
 
-// modelError reads the arm the service named back into the tier's; a refusal naming
+// ModelError reads the arm the service named back into the tier's; a refusal naming
 // none passes through with the service's own sentence.
-func modelError(err error) error {
+func ModelError(err error) error {
 	var status *connect.Error
 	if !errors.As(err, &status) {
 		return err
 	}
-	switch status.Meta().Get(armHeader) {
-	case armMiss:
+	switch status.Meta().Get(ArmHeader) {
+	case ArmMiss:
 		return fmt.Errorf("%w: %s", wasmtier.ErrNotFound, err)
-	case armStatement:
+	case ArmStatement:
 		return fmt.Errorf("%w: %s", wasmtier.ErrStatementFailed, err)
-	case armMalformed:
+	case ArmMalformed:
 		return fmt.Errorf("%w: %s", wasmtier.ErrMalformed, err)
-	case armWidth:
+	case ArmWidth:
 		return fmt.Errorf("%w: %s", wasmtier.ErrWrongWidth, err)
 	default:
 		return err

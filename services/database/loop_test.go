@@ -11,6 +11,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
+	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // sweeping builds a service that holds one database, in a region whose databases
@@ -63,7 +64,7 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 	// The node discovery names above this one is desired and is not this node —
 	// and is not dialable either.
 	s, net := sweeping(t, holds, 1)
-	net.set(Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
+	net.set(dbclient.Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed,
@@ -77,7 +78,7 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 func TestASweepWalksOnlyWhatThisNodeHolds(t *testing.T) {
 	holds := &says{held: true}
 	s, net := sweeping(t, holds, 1)
-	net.set(Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
+	net.set(dbclient.Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed)
@@ -107,7 +108,7 @@ func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// Two desired at a floor of two, and the other one is not dialable.
 	s, net := sweeping(t, holds, 2)
-	net.set(Protocol, s.host.ID(), gone(t))
+	net.set(dbclient.Protocol, s.host.ID(), gone(t))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed, "repair deleted something")

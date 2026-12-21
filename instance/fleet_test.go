@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
-	databaseService "github.com/taubyte/tau/services/database"
+	database "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -252,7 +252,7 @@ func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	client, err := databaseService.NewClient(caller.Host(), holder.Host().ID())
+	client, err := database.NewClient(caller.Host(), holder.Host().ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 
