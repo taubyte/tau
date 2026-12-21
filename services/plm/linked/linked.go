@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // ErrNotLinked is a project or a repository no link names.
@@ -23,7 +23,7 @@ var ErrNotLinked = errors.New("linked: not linked")
 // and a link's credentials.
 type Links interface {
 	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
-	Role(ctx context.Context, project, user string) (orgs.Role, error)
+	Role(ctx context.Context, project, user string) (auth.Role, error)
 	Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
 	Named(ctx context.Context, project string) (org, name string, err error)
 }
@@ -157,7 +157,7 @@ func (p Projects) ProjectRecord(ctx context.Context, projectID string) (Record, 
 }
 
 // Role is a user's role on a project.
-func (p Projects) Role(ctx context.Context, projectID, user string) (orgs.Role, error) {
+func (p Projects) Role(ctx context.Context, projectID, user string) (auth.Role, error) {
 	return p.Links.Role(ctx, projectID, user)
 }
 
@@ -192,7 +192,7 @@ func (c Credentials) Of(ctx context.Context, project, repository string) (*authv
 	}
 	rec, err := c.Projects.Links.Of(ctx, project, repository)
 	switch {
-	case errors.Is(err, orgs.ErrNoCredentials):
+	case errors.Is(err, auth.ErrNoCredentials):
 		return nil, false, nil
 	case err != nil:
 		return nil, false, err

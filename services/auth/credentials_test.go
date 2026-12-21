@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/linkcreds"
+	authclient "github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
 
@@ -46,7 +47,7 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 	assert.Equal(t, []byte("hook-1"), rec.GetPreviousHookSecret(), "the hook secret a new one replaced was not kept")
 	assert.EqualValues(t, 2, rec.GetReplacedAt(), "keeping the same secret again moved when it was replaced")
 
-	beside := LinksOn(f.n)
+	beside := authclient.LinksOn(f.n)
 	t.Cleanup(func() { beside.Close() })
 	got, err := beside.Of(ctx, "QmShop", "GitHub.com/Acme/Shop")
 	require.NoError(t, err)
@@ -59,7 +60,7 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 	require.NoError(t, f.mn.LinkAll())
 	require.NoError(t, n.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: f.n.ID(), Addrs: f.n.Host().Addrs()}))
 	*n.finds = append(*n.finds, f.n.ID())
-	far := LinksOn(n)
+	far := authclient.LinksOn(n)
 	t.Cleanup(func() { far.Close() })
 	got, err = far.Of(ctx, "QmShop", shopRepo)
 	require.NoError(t, err)
@@ -80,7 +81,7 @@ func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
 	p, err := f.s.orgs.Import(ctx, "u1", "acme", "", "shop", shopRepo)
 	require.NoError(t, err)
 
-	links := LinksOn(f.n)
+	links := authclient.LinksOn(f.n)
 	t.Cleanup(func() { links.Close() })
 	ls, err := links.Linked(ctx, p.ID, "")
 	require.NoError(t, err)

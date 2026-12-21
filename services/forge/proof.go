@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // proof.go proves a link (D55, D90). A link counts once forge has seen its hook
@@ -30,7 +30,7 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 
 	creds, err := d.links.Of(ctx, project, repository)
 	switch {
-	case errors.Is(err, orgs.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
+	case errors.Is(err, auth.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
 		// Unlinked since the hook was read.
 		d.cached.drop(project)
 		d.log.Infof("hook %s: %s is no longer linked: %v", project, repository, err)

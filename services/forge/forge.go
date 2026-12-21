@@ -22,7 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/forge/v1/forgev1connect"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	authService "github.com/taubyte/tau/services/auth"
+	auth "github.com/taubyte/tau/services/auth/client"
 	cm "github.com/taubyte/tau/services/cm/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
@@ -110,7 +110,7 @@ func reach(h service.Host) (parts, []io.Closer, error) {
 	if err != nil {
 		return parts{}, also, err
 	}
-	links := authService.LinksOn(h)
+	links := auth.LinksOn(h)
 	also = append(also, links)
 	return parts{hooks: linkedHooks{links}, links: links, queue: queue, network: discovered{h}}, also, nil
 }

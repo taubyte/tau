@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 func linkedLinks() *authmock.Links {
 	l := authmock.NewLinks()
 	l.Link(linkedID, linkedCfg, linkedCode)
-	l.Grant(linkedID, "alice", orgs.Owner)
+	l.Grant(linkedID, "alice", auth.Owner)
 	return l
 }
 
@@ -107,7 +107,7 @@ func TestARoleIsTheOneAuthGives(t *testing.T) {
 
 	role, err := p.Role(ctx, linkedID, "alice")
 	require.NoError(t, err)
-	require.Equal(t, orgs.Owner, role)
+	require.Equal(t, auth.Owner, role)
 	_, err = p.Role(ctx, linkedID, "bob")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no role is no project")
 }

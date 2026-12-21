@@ -26,11 +26,11 @@ func TestNewPoolRefusesWhatItCannotDialWith(t *testing.T) {
 		call func() (*Pool, error)
 	}
 	for _, tc := range []testCase{
-		{"no host", func() (*Pool, error) { return NewPool(nil, r, AuthProtocol, 4) }},
-		{"no resolver", func() (*Pool, error) { return NewPool(h, nil, AuthProtocol, 4) }},
+		{"no host", func() (*Pool, error) { return NewPool(nil, r, anyProtocol, 4) }},
+		{"no resolver", func() (*Pool, error) { return NewPool(h, nil, anyProtocol, 4) }},
 		{"no protocol", func() (*Pool, error) { return NewPool(h, r, "", 4) }},
-		{"zero size", func() (*Pool, error) { return NewPool(h, r, AuthProtocol, 0) }},
-		{"negative size", func() (*Pool, error) { return NewPool(h, r, AuthProtocol, -1) }},
+		{"zero size", func() (*Pool, error) { return NewPool(h, r, anyProtocol, 0) }},
+		{"negative size", func() (*Pool, error) { return NewPool(h, r, anyProtocol, -1) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, err := tc.call()
@@ -45,7 +45,7 @@ func TestAPeerThatDoesNotServeTheProtocolIsUnavailable(t *testing.T) {
 	caller := newHost(t, mn)
 	silent := newHost(t, mn) // linked, alive, listening on nothing
 
-	p, err := NewPool(caller, discovery.Static(silent.ID()), AuthProtocol, 4)
+	p, err := NewPool(caller, discovery.Static(silent.ID()), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -68,7 +68,7 @@ func TestDoWalksPastUnavailableAndStopsOnAnAnswer(t *testing.T) {
 	unavailable := newHost(t, mn)
 	answering := newHost(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(unavailable.ID(), answering.ID()), AuthProtocol, 4)
+	p, err := NewPool(caller, discovery.Static(unavailable.ID(), answering.ID()), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -91,7 +91,7 @@ func TestDoReturnsAnyOtherCodeImmediately(t *testing.T) {
 	mn := newMocknet(t)
 	caller := newHost(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(newHost(t, mn).ID(), newHost(t, mn).ID()), AuthProtocol, 4)
+	p, err := NewPool(caller, discovery.Static(newHost(t, mn).ID(), newHost(t, mn).ID()), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -108,7 +108,7 @@ func TestDoReturnsAnyOtherCodeImmediately(t *testing.T) {
 
 func TestDoWithNoPeersIsErrNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), discovery.Static(), AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), discovery.Static(), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -132,7 +132,7 @@ func (f *failingResolver) Failed(id peer.ID) { f.failed = append(f.failed, id) }
 
 func TestDoReportsAResolverFailureAsNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), &failingResolver{}, AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), &failingResolver{}, anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -147,7 +147,7 @@ func TestAnUnavailablePeerIsReportedAndDropped(t *testing.T) {
 	dead := newHost(t, mn)
 
 	r := &recordingResolver{peers: []peer.ID{dead.ID()}}
-	p, err := NewPool(caller, r, AuthProtocol, 4)
+	p, err := NewPool(caller, r, anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -178,7 +178,7 @@ func (w *waitingResolver) Failed(peer.ID)   {}
 func TestAPoolLargerThanTheCloudDoesNotWaitToFillIt(t *testing.T) {
 	mn := newMocknet(t)
 	only := newHost(t, mn)
-	p, err := NewPool(newHost(t, mn), &waitingResolver{known: []peer.ID{only.ID()}}, AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), &waitingResolver{known: []peer.ID{only.ID()}}, anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -219,7 +219,7 @@ func TestThePoolNeverHoldsMoreThanItsBound(t *testing.T) {
 		ids = append(ids, newHost(t, mn).ID())
 	}
 
-	p, err := NewPool(caller, discovery.Static(ids...), AuthProtocol, 2)
+	p, err := NewPool(caller, discovery.Static(ids...), anyProtocol, 2)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -246,7 +246,7 @@ func TestAClientIsReusedBetweenCalls(t *testing.T) {
 	caller := newHost(t, mn)
 	server := serveAuth(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(server.ID()), AuthProtocol, 4)
+	p, err := NewPool(caller, discovery.Static(server.ID()), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -258,7 +258,7 @@ func TestAClientIsReusedBetweenCalls(t *testing.T) {
 
 func TestCloseIsIdempotentAndStopsDo(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), discovery.Static(newHost(t, mn).ID()), AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), discovery.Static(newHost(t, mn).ID()), anyProtocol, 4)
 	require.NoError(t, err)
 
 	require.NoError(t, p.Do(t.Context(), func(*rpc.Client) error { return nil }))
@@ -275,7 +275,7 @@ func TestADialThatCannotBeBuiltIsTriedPastRatherThanReturned(t *testing.T) {
 	good := serveAuth(t, mn)
 
 	// An empty peer id fails rpc.NewClient's Validate; the next peer answers.
-	p, err := NewPool(caller, discovery.Static(peer.ID(""), good.ID()), AuthProtocol, 4)
+	p, err := NewPool(caller, discovery.Static(peer.ID(""), good.ID()), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -293,14 +293,14 @@ func TestCloseDuringADoIsRefusedRatherThanRaced(t *testing.T) {
 		var p *Pool
 		r := &hookResolver{peers: []peer.ID{target}, onPeers: func() { p.Close() }}
 		var err error
-		p, err = NewPool(caller, r, AuthProtocol, 4)
+		p, err = NewPool(caller, r, anyProtocol, 4)
 		require.NoError(t, err)
 
 		require.ErrorIs(t, p.Do(t.Context(), func(*rpc.Client) error { return nil }), ErrClosed)
 	})
 
 	t.Run("between the call and the drop", func(t *testing.T) {
-		p, err := NewPool(caller, discovery.Static(target), AuthProtocol, 4)
+		p, err := NewPool(caller, discovery.Static(target), anyProtocol, 4)
 		require.NoError(t, err)
 
 		err = p.Do(t.Context(), func(*rpc.Client) error {
@@ -333,7 +333,7 @@ func (h *hookResolver) Failed(peer.ID) {}
 
 func TestNoPeersAndNoErrorIsStillNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), &hookResolver{}, AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), &hookResolver{}, anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -352,7 +352,7 @@ func TestTheOldestClientIsEvictedOnceTheBoundIsReached(t *testing.T) {
 	}
 
 	r := &hookResolver{peers: ids}
-	p, err := NewPool(caller, r, AuthProtocol, 2)
+	p, err := NewPool(caller, r, anyProtocol, 2)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 

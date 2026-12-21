@@ -9,28 +9,28 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 type route struct {
 	name   string
 	method string
 	path   string
-	want   orgs.Role
+	want   auth.Role
 }
 
 func guardedRoutes() []route {
 	return []route{
-		{"list", http.MethodGet, "/jobs/" + testProject, orgs.Viewer},
-		{"get", http.MethodGet, "/job/" + testJobID, orgs.Viewer},
-		{"cancel", http.MethodPost, "/cancel/" + testJobID, orgs.Contributor},
-		{"retry", http.MethodPost, "/retry/" + testJobID, orgs.Contributor},
-		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", orgs.Contributor},
+		{"list", http.MethodGet, "/jobs/" + testProject, auth.Viewer},
+		{"get", http.MethodGet, "/job/" + testJobID, auth.Viewer},
+		{"cancel", http.MethodPost, "/cancel/" + testJobID, auth.Contributor},
+		{"retry", http.MethodPost, "/retry/" + testJobID, auth.Contributor},
+		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", auth.Contributor},
 	}
 }
 
-var everyRole = []orgs.Role{orgs.None, orgs.Viewer, orgs.Contributor, orgs.Admin, orgs.Owner}
+var everyRole = []auth.Role{auth.None, auth.Viewer, auth.Contributor, auth.Admin, auth.Owner}
 
 func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 	for _, r := range guardedRoutes() {
@@ -105,7 +105,7 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 
 func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.links.Grant(testProject, testUser, orgs.Viewer)
+	h.links.Grant(testProject, testUser, auth.Viewer)
 	require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 	require.Equal(t, []string{testProject + " " + testUser}, h.links.RolesAsked())
 }
@@ -115,7 +115,7 @@ func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 func TestAJobIsAuthorizedOnItsOwnProjectNotItsRepositorys(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.links.Link(otherProject, testRepoKey)
-	h.links.Grant(testProject, testUser, orgs.Viewer)
+	h.links.Grant(testProject, testUser, auth.Viewer)
 	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, ProjectId: otherProject}, nil
 	}

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // linkedHooks is a project's webhook from auth's links: each repository with its
@@ -24,7 +24,7 @@ func (l linkedHooks) Hook(ctx context.Context, project string) (Hook, error) {
 	for _, link := range ls {
 		rec, err := l.links.Of(ctx, project, link.GetRepository())
 		switch {
-		case errors.Is(err, orgs.ErrNoCredentials):
+		case errors.Is(err, auth.ErrNoCredentials):
 			continue
 		case err != nil:
 			return Hook{}, err

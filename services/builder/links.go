@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	authService "github.com/taubyte/tau/services/auth"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // links is auth's links as a run reads them: a project's names, its main repository,
 // and the deploy key a link keeps.
 type links struct {
-	auth *authService.Links
+	auth *auth.Links
 }
 
 // Named is a project's name and its org's.
@@ -44,7 +44,7 @@ func (l links) MainRepository(ctx context.Context, projectID string) (string, er
 func (l links) DeployKey(ctx context.Context, projectID, repositoryKey string) (string, error) {
 	rec, err := l.auth.Of(ctx, projectID, repositoryKey)
 	switch {
-	case errors.Is(err, authService.ErrNoCredentials):
+	case errors.Is(err, auth.ErrNoCredentials):
 		return "", nil
 	case err != nil:
 		return "", err

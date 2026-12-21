@@ -227,7 +227,7 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
 	reader := servicetest.New(t, mn, in)
 	require.Eventually(t, func() bool { return len(reader.Find(cmclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	d, err := cm.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
+	d, err := cmclient.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 
@@ -238,9 +238,9 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	require.Equal(t, mock.TokenOf(project, "shop.example.com"), c.GetToken())
 
 	_, err = d.Claim(t.Context(), "not a project", "shop.example.com")
-	require.ErrorIs(t, err, cm.ErrBadClaim)
+	require.ErrorIs(t, err, cmclient.ErrBadClaim)
 	_, err = d.Claim(t.Context(), project, "")
-	require.ErrorIs(t, err, cm.ErrBadClaim)
+	require.ErrorIs(t, err, cmclient.ErrBadClaim)
 	m.Fail(errors.New("gone"))
 	_, err = d.Claim(t.Context(), project, "shop.example.com")
 	require.Error(t, err)

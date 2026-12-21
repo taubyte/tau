@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
@@ -22,7 +23,7 @@ import (
 // they read auth with: which links there are and what they say, proving one, a
 // deploy key found refused, a user's role, and a link's credentials, each with what
 // is not found.
-func told(t *testing.T, l *Links, project string) []string {
+func told(t *testing.T, l *authclient.Links, project string) []string {
 	t.Helper()
 	ctx := t.Context()
 	var out []string
@@ -64,7 +65,7 @@ func TestTheLinksMockAnswersAsAuthDoes(t *testing.T) {
 	p, err := f.s.orgs.Import(ctx, "u1", "acme", "", "shop", shopRepo)
 	require.NoError(t, err)
 	require.NoError(t, links{f.s.secrets}.Keep(ctx, p.ID, shopRepo, []byte("hook"), "deploy", 1))
-	real := LinksOn(f.n)
+	real := authclient.LinksOn(f.n)
 	t.Cleanup(func() { real.Close() })
 	want := told(t, real, p.ID)
 
@@ -77,7 +78,7 @@ func TestTheLinksMockAnswersAsAuthDoes(t *testing.T) {
 	node.Start(t, service.Auth, mock.On(node.For(t, service.Auth)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked := LinksOn(servicetest.As(reader, "reader"))
+	mocked := authclient.LinksOn(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { mocked.Close() })
 
 	require.Equal(t, want, told(t, mocked, p.ID))
@@ -93,7 +94,7 @@ func TestTheLinksMockFailsAndHolds(t *testing.T) {
 	node.Start(t, service.Auth, mock.On(node.For(t, service.Auth)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	l := LinksOn(servicetest.As(reader, "reader"))
+	l := authclient.LinksOn(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { l.Close() })
 
 	gate := mock.Hold()

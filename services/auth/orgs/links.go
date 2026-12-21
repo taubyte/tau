@@ -10,6 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/services/auth/client"
 )
 
 // A repository is linked to a project one at a time, the project's main repository
@@ -23,7 +24,7 @@ var (
 	ErrLinked     = errors.New("orgs: the repository is already linked to the project")
 	ErrMainLinked = errors.New("orgs: the main repository is unlinked last")
 	// ErrNoCredentials is a link no credentials are kept for.
-	ErrNoCredentials = errors.New("orgs: no credentials are kept for that link")
+	ErrNoCredentials = client.ErrNoCredentials
 )
 
 // Link is a repository linked to a project.

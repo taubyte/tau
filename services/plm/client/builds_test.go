@@ -40,7 +40,7 @@ func TestBuildsRefusesAPoolForTheWrongProtocol(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, c)
 
-	p, err := NewPool(newHost(t, mn), discovery.Static(), AuthProtocol, 4)
+	p, err := NewPool(newHost(t, mn), discovery.Static(), anyProtocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 

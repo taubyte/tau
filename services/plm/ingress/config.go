@@ -8,7 +8,7 @@ import (
 	"time"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
@@ -171,7 +171,7 @@ type Push struct {
 // Projects is auth's links, as authorization reads them.
 type Projects interface {
 	// Role is user's role on a project; one they hold none on is NotFound.
-	Role(ctx context.Context, projectID, user string) (orgs.Role, error)
+	Role(ctx context.Context, projectID, user string) (auth.Role, error)
 	// Projects is every project a repository belongs to; one no project owns
 	// is NotFound.
 	Projects(ctx context.Context, repositoryKey string) ([]string, error)

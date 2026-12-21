@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 func TestGetJobAnswersTheSchemasOwnShape(t *testing.T) {
@@ -119,7 +119,7 @@ func TestAMutationIsAuthorizedBeforeItHappens(t *testing.T) {
 	for _, route := range []string{"/cancel/", "/retry/"} {
 		t.Run(route, func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.links.Grant(testProject, testUser, orgs.Viewer)
+			h.links.Grant(testProject, testUser, auth.Viewer)
 
 			acted := false
 			h.jobs.cancel = func(string) error { acted = true; return nil }

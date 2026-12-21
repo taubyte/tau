@@ -25,7 +25,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	authService "github.com/taubyte/tau/services/auth"
+	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/plmtest"
@@ -195,7 +195,7 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links) *harness {
 	plm := servicetest.New(t, mn, auth)
 	queue := plmtest.Serve(t, plm)
 	in := servicetest.New(t, mn, auth, plm)
-	for _, id := range []protocol.ID{authService.Protocol, plmclient.Protocol} {
+	for _, id := range []protocol.ID{authclient.Protocol, plmclient.Protocol} {
 		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	p, also, err := reach(servicetest.As(in, Descriptor.Name))
@@ -356,6 +356,9 @@ func bodyOf(t *testing.T, w *httptest.ResponseRecorder) string {
 }
 
 var errDown = errors.New("down")
+
+// errUnlinked is auth's answer for a link it no longer holds.
+var errUnlinked = errors.New("orgs: not found")
 
 // authDown is auth out of reach, as its links client hands it back.
 var authDown = connect.NewError(connect.CodeUnavailable, errDown)

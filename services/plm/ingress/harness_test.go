@@ -21,9 +21,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	authService "github.com/taubyte/tau/services/auth"
+	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
 	settings "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -212,7 +211,7 @@ func newHarness(t *testing.T, cfg Config, opts ...Option) *harness {
 	t.Helper()
 	links := authmock.NewLinks()
 	links.Link(testProject, testRepoKey)
-	links.Grant(testProject, testUser, orgs.Owner)
+	links.Grant(testProject, testUser, authclient.Owner)
 	return newHarnessOver(t, cfg, links, opts...)
 }
 
@@ -239,7 +238,7 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links, opts ...Opt
 		in:    in,
 		nodes: []*servicetest.Instance{auth, in},
 	}
-	h.found(t, authService.Protocol)
+	h.found(t, authclient.Protocol)
 	svc, err := New(servicetest.As(in, plmclient.Descriptor.Name), cfg, h.jobs,
 		append([]Option{WithClock(h.clock.now), WithLogger(h.logs.write)}, opts...)...)
 	require.NoError(t, err)

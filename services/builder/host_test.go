@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	authService "github.com/taubyte/tau/services/auth"
+	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 )
@@ -94,7 +94,7 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 	auth := servicetest.New(t, mn)
 	auth.Start(t, service.Auth, kept.On(auth.For(t, service.Auth)))
 	in := instance(t, mn, nil, auth)
-	require.Eventually(t, func() bool { return len(in.Find(authService.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(in.Find(authclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
 	r, err := Open(in.For(t, builderclient.Descriptor.Name), Config{
 		Domains: Domains{Trusted: true},
 		Forges: []drivers.Forge{{

@@ -7,9 +7,10 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/rpc"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
@@ -25,27 +26,30 @@ func (fakeIdentity) Verify(_ context.Context, req *connect.Request[authv1.Verify
 	return connect.NewResponse(&authv1.Principal{User: &authv1.User{Id: "user-1"}}), nil
 }
 
-func TestIdentitiesCarriesAuthsAnswer(t *testing.T) {
-	mn := newMocknet(t)
-	caller := newHost(t, mn)
-	server := newHost(t, mn)
+func TestAnIdentityCarriesAuthsAnswer(t *testing.T) {
+	mn := mocknet.New()
+	t.Cleanup(func() { mn.Close() })
+	server, err := mn.GenPeer()
+	require.NoError(t, err)
+	caller, err := mn.GenPeer()
+	require.NoError(t, err)
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, mn.ConnectAllButSelf())
+
 	mux := http.NewServeMux()
 	mux.Handle(authv1connect.NewIdentityServiceHandler(fakeIdentity{}))
-	serve(t, server, AuthProtocol, mux)
-
-	p, err := NewPool(caller, discovery.Static(server.ID()), AuthProtocol, 2)
+	srv, err := rpc.Listen(t.Context(), server, Protocol, mux)
 	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	t.Cleanup(func() { srv.Close() })
 
-	c, err := Identities(p)
+	id, err := NewIdentity(caller, server.ID())
 	require.NoError(t, err)
+	t.Cleanup(id.Close)
 
-	user, err := c.Caller(t.Context(), "tok")
+	user, err := id.Caller(t.Context(), "tok")
 	require.NoError(t, err)
 	require.Equal(t, "user-1", user)
-	_, err = c.Caller(t.Context(), "bad")
+	_, err = id.Caller(t.Context(), "bad")
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
-
-	_, err = Identities(nil)
-	require.Error(t, err)
+	require.Equal(t, "viewer", Viewer.String())
 }

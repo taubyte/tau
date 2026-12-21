@@ -565,7 +565,7 @@ func lastOwner(ctx context.Context, q query, sc scope, user string, had Role) (b
 
 // SetRole changes a member's role in an org or a space.
 func (o *Orgs) SetRole(ctx context.Context, caller, orgName, spaceName, username string, role Role) (Member, error) {
-	if !role.valid() {
+	if !validRole(role) {
 		return Member{}, fmt.Errorf("%w: a role is viewer, contributor, admin or owner", ErrInvalid)
 	}
 	var out Member
@@ -654,7 +654,7 @@ func (o *Orgs) RemoveMember(ctx context.Context, caller, orgName, spaceName, use
 // again, the invitation takes the new role. A member of the org is invited to a
 // space only to a role above the one they hold there.
 func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username string, role Role) (Invitation, error) {
-	if !role.valid() {
+	if !validRole(role) {
 		return Invitation{}, fmt.Errorf("%w: a role is viewer, contributor, admin or owner", ErrInvalid)
 	}
 	var out Invitation

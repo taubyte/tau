@@ -10,7 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // authz.go decides whether a caller may do a thing, on the project: the tau user
@@ -21,10 +21,10 @@ const bearerPrefix = "Bearer "
 
 // The role each kind of route needs.
 const (
-	toSee         = orgs.Viewer
-	toBuild       = orgs.Contributor
-	toKeepSecrets = orgs.Contributor
-	toClaimDomain = orgs.Admin
+	toSee         = auth.Viewer
+	toBuild       = auth.Contributor
+	toKeepSecrets = auth.Contributor
+	toClaimDomain = auth.Admin
 )
 
 // maxIDLength bounds a caller-chosen path segment before it leaves this
@@ -73,7 +73,7 @@ func (s *Service) caller(ctx context.Context, token string) (string, error) {
 
 // mayTouchProject authorizes a project-scoped route for a caller holding at
 // least want, and hands back who they are.
-func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, want orgs.Role) (string, error) {
+func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, want auth.Role) (string, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
 		return "", err
@@ -91,7 +91,7 @@ func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, 
 // mayTouchJob authorizes a job-scoped route on the job's project, never its
 // repository's, which may belong to several, and hands back the job it had to read
 // to do it.
-func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want orgs.Role) (*plmv1.Job, error) {
+func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want auth.Role) (*plmv1.Job, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
 		return nil, err

@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // vaultKey is where the vault keeps one secret, as vaulttest.Vault.Held names it.
@@ -89,7 +89,7 @@ func TestThereIsNoRouteThatReadsASecretBack(t *testing.T) {
 func TestOnlySomebodyWhoMayPushMaySetASecret(t *testing.T) {
 	h := newHarness(t, Config{})
 	v := h.vaulted(t)
-	h.links.Grant(testProject, testUser, orgs.None)
+	h.links.Grant(testProject, testUser, auth.None)
 
 	for _, r := range []*http.Request{
 		authed(http.MethodGet, secretPath, testToken),

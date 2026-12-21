@@ -19,8 +19,8 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/uploads"
+	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
@@ -30,7 +30,7 @@ func manualBuild(token, project string, body any) *http.Request {
 }
 
 // building makes testUser a builder of testProject.
-func (h *harness) building() { h.links.Grant(testProject, testUser, orgs.Contributor) }
+func (h *harness) building() { h.links.Grant(testProject, testUser, auth.Contributor) }
 
 func TestABuilderQueuesABuildByHand(t *testing.T) {
 	h := newHarness(t, Config{})
@@ -70,14 +70,14 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 		token   string
 		project string
 		body    any
-		role    orgs.Role
+		role    auth.Role
 		links   func(*authmock.Links)
 		status  int
 		says    string
 	}
 	for name, c := range map[string]testCase{
 		"a viewer": {
-			role: orgs.Viewer,
+			role: auth.Viewer,
 			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusNotFound,
 		},
 		"no credential": {
@@ -113,7 +113,7 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, Config{})
 			h.building()
-			if c.role != orgs.None {
+			if c.role != auth.None {
 				h.links.Grant(testProject, testUser, c.role)
 			}
 			if c.links != nil {
@@ -203,7 +203,7 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "uploads")
 	h, l := registeredWith(t, Config{Uploads: dir}, WithCloudFqdn("tau.example"))
 	l.Link(testProject, testRepoKey)
-	l.Grant(testProject, testUser, orgs.Owner)
+	l.Grant(testProject, testUser, auth.Owner)
 
 	// A BUILDER reads the same directory.
 	held, err := uploads.Open(dir)
@@ -260,7 +260,7 @@ func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
 	// A LINK FORGE HAS NOT PROVEN is no link to build from, even for its owner.
 	h, l := registeredWith(t, Config{Uploads: t.TempDir()})
 	l.Pending(testProject, testRepoKey)
-	l.Grant(testProject, testUser, orgs.Owner)
+	l.Grant(testProject, testUser, auth.Owner)
 	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "x")))
 	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	require.Empty(t, h.jobs.enqueues())
@@ -286,7 +286,7 @@ func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
 	compiled, err := specs.Encode(&pb.Compiled{Object: &pb.Root{Id: testProject, Name: "shop"}})
 	require.NoError(t, err)
 	h.publishing(t, map[string]string{testProject + "/prod": string(compiled)})
-	h.links.Grant(testProject, testUser, orgs.Viewer)
+	h.links.Grant(testProject, testUser, auth.Viewer)
 
 	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -313,14 +313,14 @@ func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
 func TestTheDeploymentsOfAProjectWithNone(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.publishing(t, map[string]string{})
-	h.links.Grant(testProject, testUser, orgs.Viewer)
+	h.links.Grant(testProject, testUser, auth.Viewer)
 	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `[]`, w.Body.String())
 
 	// NO MANIFESTS ON THE NETWORK is no answer, and never an empty one.
 	none := newHarness(t, Config{})
-	none.links.Grant(testProject, testUser, orgs.Viewer)
+	none.links.Grant(testProject, testUser, auth.Viewer)
 	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))

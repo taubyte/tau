@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/tenancy"
-	authService "github.com/taubyte/tau/services/auth"
+	auth "github.com/taubyte/tau/services/auth/client"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
@@ -168,7 +168,7 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 
 	// WHO A PUSH BELONGS TO is auth's links; a repository no project links is refused
 	// before anything is queued.
-	links := authService.LinksOn(h)
+	links := auth.LinksOn(h)
 	builders := builderclient.BuildersOn(h)
 	s := &server{
 		host:          h.Peer().Host(),

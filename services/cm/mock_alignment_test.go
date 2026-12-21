@@ -80,7 +80,7 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 // claimedBy is what a service claiming a name for a project is told, through the
 // client it claims with: where the record goes and its type, that a token is given,
 // and that a claim for something that is no project's id is refused.
-func claimedBy(t *testing.T, d *Domains, project, fqdn string) []string {
+func claimedBy(t *testing.T, d *cmclient.Domains, project, fqdn string) []string {
 	t.Helper()
 	c, err := d.Claim(t.Context(), project, fqdn)
 	require.NoError(t, err)
@@ -93,7 +93,7 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	const project, fqdn = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13", "Shop.Example.COM."
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	real, err := NewDomains(s.host, at{peers: []peer.ID{s.host.ID()}})
+	real, err := cmclient.NewDomains(s.host, at{peers: []peer.ID{s.host.ID()}})
 	require.NoError(t, err)
 	t.Cleanup(func() { real.Close() })
 	want := claimedBy(t, real, project, fqdn)
@@ -104,7 +104,7 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked, err := NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
+	mocked, err := cmclient.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
 	require.NoError(t, err)
 	t.Cleanup(func() { mocked.Close() })
 	require.Equal(t, want, claimedBy(t, mocked, project, fqdn))

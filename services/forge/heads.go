@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // heads.go finds the pushes nothing delivered (D55, D71): each proven link's branch
@@ -120,7 +120,7 @@ func (d *door) readHeads(ctx context.Context, r due) {
 
 	creds, err := d.links.Of(ctx, r.project, r.repository)
 	switch {
-	case errors.Is(err, orgs.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
+	case errors.Is(err, auth.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
 		return
 	case err != nil:
 		d.log.Infof("heads: reading %s's deploy key in %s: %v", r.repository, r.project, err)

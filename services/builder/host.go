@@ -13,12 +13,11 @@ import (
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/uploads"
-	authService "github.com/taubyte/tau/services/auth"
+	auth "github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/deploy"
 	"github.com/taubyte/tau/services/builder/uploaded"
-	"github.com/taubyte/tau/services/cm"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	storage "github.com/taubyte/tau/services/storage/client"
@@ -124,7 +123,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, err
 	}
 	table := manifests.TableOn(h)
-	linkedTo := authService.LinksOn(h)
+	linkedTo := auth.LinksOn(h)
 	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
 	r := newRuns(nil, assets, h, logs)
@@ -244,5 +243,5 @@ func provers(h service.Host, cfg Config) (prover, error) {
 	if cfg.Domains.Trusted {
 		return trusted{}, nil
 	}
-	return cm.NewDomains(h.Peer().Host(), cmclient.On(h))
+	return cmclient.NewDomains(h.Peer().Host(), cmclient.On(h))
 }

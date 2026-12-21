@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/auth/orgs"
+	auth "github.com/taubyte/tau/services/auth/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
 
@@ -35,7 +35,7 @@ func TestTheOwnerGetsTheTXTRecordToSet(t *testing.T) {
 func TestOnlyAnAdminMayClaimADomain(t *testing.T) {
 	h := newHarness(t, Config{})
 	d := h.claiming(t)
-	h.links.Grant(testProject, testUser, orgs.Contributor)
+	h.links.Grant(testProject, testUser, auth.Contributor)
 	w := h.do(t, authed(http.MethodPost, domainPath, testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Empty(t, d.Claims())

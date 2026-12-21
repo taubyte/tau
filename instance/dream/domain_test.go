@@ -84,7 +84,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		require.NoError(t, err)
 		peers = append(peers, id)
 	}
-	domains, err := cm.NewDomains(u.Peers()[1].Host(), fleetOf(peers))
+	domains, err := cmclient.NewDomains(u.Peers()[1].Host(), fleetOf(peers))
 	require.NoError(t, err)
 	t.Cleanup(func() { domains.Close() })
 

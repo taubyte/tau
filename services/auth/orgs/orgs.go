@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/auth/txn"
 )
 
@@ -61,28 +62,23 @@ func name(kind, n string) (string, error) {
 	return n, nil
 }
 
-// Role is a member's role in an org or a space; a higher one allows all a lower
-// one does. Its values are OrgRole's on the wire.
-type Role int
+// Role is a member's role in an org or a space, as auth's client names it.
+type Role = client.Role
 
 const (
-	None Role = iota
-	Viewer
-	Contributor
-	Admin
-	Owner
+	None        = client.None
+	Viewer      = client.Viewer
+	Contributor = client.Contributor
+	Admin       = client.Admin
+	Owner       = client.Owner
 )
 
-var roleNames = []string{"", "viewer", "contributor", "admin", "owner"}
-
-func (r Role) String() string { return roleNames[r] }
-
-func (r Role) valid() bool { return r > None && r <= Owner }
+func validRole(r Role) bool { return r > None && r <= Owner }
 
 func roleOf(s string) Role {
-	for i, n := range roleNames {
-		if n == s && i > 0 {
-			return Role(i)
+	for r := Viewer; r <= Owner; r++ {
+		if r.String() == s {
+			return r
 		}
 	}
 	return None

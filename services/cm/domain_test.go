@@ -44,9 +44,9 @@ func (r *records) LookupTXT(_ context.Context, name string) ([]string, error) {
 	return v, nil
 }
 
-func (f *fleet) domains(t *testing.T) *Domains {
+func (f *fleet) domains(t *testing.T) *cmclient.Domains {
 	t.Helper()
-	d, err := NewDomains(f.host(t), fleetAt{f})
+	d, err := cmclient.NewDomains(f.host(t), fleetAt{f})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 	f.connect(t)
@@ -171,16 +171,16 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	_, err = d.Claim(t.Context(), projectID, "")
 	require.ErrorIs(t, err, ErrBadClaim)
 
-	_, err = NewDomains(nil, at{})
+	_, err = cmclient.NewDomains(nil, at{})
 	require.ErrorIs(t, err, cmclient.ErrNoHost)
 	h := f.host(t)
-	none, err := NewDomains(h, at{})
+	none, err := cmclient.NewDomains(h, at{})
 	require.NoError(t, err)
 	_, err = none.Claim(t.Context(), projectID, customZone)
 	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), cmclient.ErrNoPeers)
 
-	gone, err := NewDomains(h, at{peers: []peer.ID{"nobody"}})
+	gone, err := cmclient.NewDomains(h, at{peers: []peer.ID{"nobody"}})
 	require.NoError(t, err)
 	_, err = gone.Claim(t.Context(), projectID, customZone)
 	require.Error(t, err)
@@ -220,7 +220,7 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, held, 1)
 
-	local, err := NewDomains(f.nodes[0].host, at{peers: []peer.ID{f.nodes[0].host.ID()}})
+	local, err := cmclient.NewDomains(f.nodes[0].host, at{peers: []peer.ID{f.nodes[0].host.ID()}})
 	require.NoError(t, err)
 	_, err = local.Claim(t.Context(), projectID, customZone)
 	require.NoError(t, err, "a cm node answers its own")

@@ -20,7 +20,6 @@ import (
 	"github.com/taubyte/tau/pkg/githost/fake"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -81,7 +80,7 @@ func TestALinkWhoseDeployKeyDoesNotReadIsNotProven(t *testing.T) {
 			h.links.Keep(testProject, testRepoKey, &authv1.LinkCredentials{HookSecret: []byte(testSecret)})
 		}, http.StatusConflict},
 		{"unlinked since", func(h *harness) {
-			h.links.FailOn(authmock.AskProve, connect.NewError(connect.CodeNotFound, orgs.ErrNotFound))
+			h.links.FailOn(authmock.AskProve, connect.NewError(connect.CodeNotFound, errUnlinked))
 		}, http.StatusNotFound},
 		{"auth out of reach", func(h *harness) { h.links.FailOn(authmock.AskProve, authDown) }, http.StatusServiceUnavailable},
 	} {
@@ -102,7 +101,7 @@ func TestALinkWhoseDeployKeyDoesNotReadIsNotProven(t *testing.T) {
 func TestAProofAuthDoesNotKeepIsNoProof(t *testing.T) {
 	for err, status := range map[error]int{
 		connect.NewError(connect.CodeUnavailable, errDown):          http.StatusServiceUnavailable,
-		connect.NewError(connect.CodeNotFound, orgs.ErrNotFound):    http.StatusNotFound,
+		connect.NewError(connect.CodeNotFound, errUnlinked):         http.StatusNotFound,
 		connect.NewError(connect.CodeInternal, errors.New("broke")): http.StatusServiceUnavailable,
 	} {
 		h := newHarness(t, Config{})
