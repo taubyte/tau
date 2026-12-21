@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 func TestAQueueDeliversAnItemToExactlyOneConsumer(t *testing.T) {
@@ -215,7 +216,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	require.Equal(t, cursor, read[0].Cursor)
 
 	// OVER THE WIRE TOO, the follower sending it on once more.
-	client, err := NewClient(writer.host, follower.host.ID())
+	client, err := primitivesclient.NewClient(writer.host, follower.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	require.NoError(t, client.Send(ctx, jobs, "job-2", []byte("crop")))
@@ -224,7 +225,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	require.EqualValues(t, 1, depth.Ready)
 
 	// AND A WRITE THAT HAS COME AS FAR AS IT MAY is refused where it lands.
-	far := hopsIn(ctx, http.Header{hopHeader: []string{strconv.Itoa(maxHops)}})
+	far := hopsIn(ctx, http.Header{primitivesclient.HopHeader: []string{strconv.Itoa(maxHops)}})
 	err = follower.Local().Send(far, jobs, "job-3", []byte("crop"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	var named NotLeading

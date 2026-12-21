@@ -1,4 +1,4 @@
-package primitives
+package client
 
 import (
 	"errors"
@@ -127,9 +127,9 @@ func init() {
 	}
 }
 
-// wire is how a failure leaves this service: the table read forwards. Every
-// connect.NewError in this package goes through it.
-func wire(err error) error {
+// Wire is how a failure leaves the service: the table read forwards. Every
+// connect.NewError the service answers with goes through it.
+func Wire(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -158,9 +158,9 @@ func rowOf(err error) (refusal, bool) {
 	return refusal{}, false
 }
 
-// tierError puts the tier's arm on a refusal this process produced; anything without
-// an arm passes through with its own sentence.
-func tierError(err error) error {
+// TierError puts the tier's arm on a refusal the service produced in this process;
+// anything without an arm passes through with its own sentence.
+func TierError(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -187,8 +187,8 @@ func restored(err error) error {
 }
 
 // remoteError is what a caller of [Client] gets: the refusal restored, with the
-// tier's arm in front of it — the same two things tierError puts there for a
-// call that never left this process.
+// tier's arm in front of it — the same two things TierError puts there for a
+// call that never left the service's process.
 func remoteError(err error) error {
 	if err == nil {
 		return nil
@@ -214,4 +214,14 @@ func armed(arm, err error) error {
 		return err
 	}
 	return fmt.Errorf("%w: %w", arm, err)
+}
+
+// CacheArm is the cache's own arm for a value too large: a guest's cache has a
+// variant for a value larger than the whole cache, which the record ceiling's arm
+// is not.
+func CacheArm(err error) error {
+	if errors.Is(err, wasmtier.ErrRecordTooLarge) {
+		return armed(wasmtier.ErrTooLarge, err)
+	}
+	return err
 }

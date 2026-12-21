@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
@@ -29,34 +28,6 @@ type work struct {
 	// value is derived from the prefix, so a node that forgot would write the
 	// identical key again.
 	indexed map[string]bool
-}
-
-// Delivery is one handing-out of one item, in this service's vocabulary rather
-// than pkg/queue's — so a consumer reaching the service over the wire and one
-// reaching it in-process hold the same value.
-type Delivery struct {
-	ID       string
-	Data     []byte
-	Attempt  uint32
-	Deadline time.Time
-
-	// Token identifies THIS delivery and must round-trip verbatim. A settle
-	// carrying a token the queue no longer holds is refused, which is the only
-	// thing stopping a consumer whose claim expired from acknowledging work that
-	// has since been given to somebody else.
-	Token string
-}
-
-// Depth is what a queue holds. It is observability and never a decision: it
-// reads local state without a barrier, so on a follower it lags.
-type Depth struct {
-	Ready   uint64
-	Claimed uint64
-
-	// Dead is what the queue's dead letter holds. It is reported beside the
-	// other two because a dead letter is not a declared resource — nothing can
-	// name it — so this is the only way anybody sees one at all.
-	Dead uint64
 }
 
 // open answers the queue a declaration describes.

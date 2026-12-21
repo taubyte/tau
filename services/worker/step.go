@@ -8,7 +8,7 @@ import (
 	"strconv"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	primitivesService "github.com/taubyte/tau/services/primitives"
+	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

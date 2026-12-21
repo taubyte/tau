@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	primitivesService "github.com/taubyte/tau/services/primitives"
+	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

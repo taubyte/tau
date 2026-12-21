@@ -7,7 +7,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
-	primitivesService "github.com/taubyte/tau/services/primitives"
+	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/primitive"
 )
 

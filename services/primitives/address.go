@@ -2,10 +2,10 @@ package primitives
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	"github.com/taubyte/tau/services/primitives/client"
 )
 
 // An address is parsed once, at the door, so every RPC applies the same check.
@@ -27,45 +27,19 @@ func addressOf(ref *primitivesv1.Ref) address {
 	}
 }
 
-// addressFrom takes a grant's handle (project, environment, resource id, and the
-// instance the compute tier appended when the resource holds many) apart.
+// addressFrom takes a grant's handle apart, by the client's reading of one.
 func addressFrom(handle string) (address, error) {
-	parts := strings.Split(handle, "/")
-	if len(parts) != 3 && len(parts) != 4 {
-		return address{}, fmt.Errorf("%w: %q is not project/environment/id[/instance]", ErrNoID, handle)
+	ref, err := client.RefOf(invoke.Grant{Handle: handle})
+	if err != nil {
+		return address{}, err
 	}
-	at := address{project: parts[0], environment: parts[1], id: parts[2]}
-	if len(parts) == 4 {
-		if parts[3] == "" {
-			return address{}, fmt.Errorf("%w: %q names an empty instance", ErrNoInstance, handle)
-		}
-		at.instance = parts[3]
-	}
-	return at, at.valid()
+	return addressOf(ref), nil
 }
 
-// valid refuses an address with a hole in it, naming the missing part. A separator in
-// a segment is refused: Spec.Prefix builds raft keys and queue names from these, and a
-// cache's prefix carries the instance.
-func (a address) valid() error {
-	switch {
-	case a.project == "":
-		return ErrNoProject
-	case a.environment == "":
-		return ErrNoEnvironment
-	case a.id == "":
-		return ErrNoID
-	}
-
-	for what, segment := range map[string]string{
-		"project": a.project, "environment": a.environment, "id": a.id, "instance": a.instance,
-	} {
-		if strings.ContainsAny(segment, "/") {
-			return fmt.Errorf("%w: %s %q carries a separator", ErrNoID, what, segment)
-		}
-	}
-	return nil
-}
+// valid refuses an address with a hole in it, as the client refuses a Ref: Spec.Prefix
+// builds raft keys and queue names from these, and a cache's prefix carries the
+// instance.
+func (a address) valid() error { return client.Valid(a.ref()) }
 
 // single refuses an instance outright, for a `sync`: the kind carries no `instances:`
 // block, so an instance would mint undeclared, unbounded keyspaces.

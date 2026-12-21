@@ -13,6 +13,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 // holds reports whether h's node holds the cache called id.
@@ -107,7 +108,7 @@ func TestARaftCacheIsHeldByTheLeaderAlone(t *testing.T) {
 	require.False(t, holds(follower, hotID), "a follower holds nothing of a raft cache")
 
 	// OVER THE WIRE TOO, the follower sending each call on.
-	client, err := NewClient(writer.host, follower.host.ID())
+	client, err := primitivesclient.NewClient(writer.host, follower.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	require.NoError(t, client.CachePut(ctx, hot, "w", []byte("wire")))
@@ -156,7 +157,7 @@ func TestEachInstanceOfACacheIsAStoreOfItsOwn(t *testing.T) {
 	require.ErrorIs(t, writer.Local().CachePut(ctx, in(pagesID, "general"), "k", nil), ErrInstanceUndeclared)
 
 	// OVER THE WIRE, the instance travels on the Ref.
-	client, err := NewClient(writer.host, follower.host.ID())
+	client, err := primitivesclient.NewClient(writer.host, follower.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	require.Equal(t, "hi", value(t, client, lobby, "greeting"))

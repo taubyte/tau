@@ -20,6 +20,7 @@ import (
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/services/primitives/client"
 )
 
 // The clock is two acts on different nodes. Once a minute the raft leader hands one
@@ -271,7 +272,7 @@ func (c *crons) accept(ctx context.Context, since, upto time.Time) error {
 // forward sends one window on to the node that may write it, once and never back, so
 // two nodes with differing views cannot bounce it.
 func (c *crons) forward(ctx context.Context, cluster raft.Cluster, since, upto time.Time) error {
-	if hops := hopsOf(ctx); hops >= maxHops {
+	if hops := client.HopsOf(ctx); hops >= maxHops {
 		return fmt.Errorf("%w: and this tasking has already come %d nodes", ErrNotLeading, hops)
 	}
 
@@ -290,13 +291,13 @@ func (c *crons) forward(ctx context.Context, cluster raft.Cluster, since, upto t
 		return NotLeading{Leader: leader.String()}
 	}
 
-	client, err := NewClient(c.service.host, leader)
+	leading, err := client.NewClient(c.service.host, leader)
 	if err != nil {
 		return fmt.Errorf("%w: reaching %s: %w", ErrNotLeading, leader, err)
 	}
-	defer client.Close()
+	defer leading.Close()
 
-	if err := client.CronTask(ctx, since, upto); err != nil {
+	if err := leading.CronTask(ctx, since, upto); err != nil {
 		// THE NODE IT WENT TO IS NAMED AND ITS ANSWER IS KEPT IN THE CHAIN. A
 		// refusal from the node that leads is a different fact from one that
 		// never got there, and an operator reading the leader's log has only
@@ -306,20 +307,14 @@ func (c *crons) forward(ctx context.Context, cluster raft.Cluster, since, upto t
 	return nil
 }
 
-// hopHeader carries how many nodes a tasking has been sent through: the call's
-// route, not the window.
-const hopHeader = "Tau-Primitives-Hops"
-
 // maxHops: the leader hands the window to a primitives node, which hands it to the
 // writer. A third hop would be views disagreeing.
 const maxHops = 2
 
-type hopsKey struct{}
-
-// hopsIn reads how far a tasking has come. An unreadable or negative count is the
+// hopsIn reads how far a call has come. An unreadable or negative count is the
 // ceiling, so a garbled header cannot send a window round again.
 func hopsIn(ctx context.Context, header http.Header) context.Context {
-	raw := header.Get(hopHeader)
+	raw := header.Get(client.HopHeader)
 	if raw == "" {
 		return ctx
 	}
@@ -327,14 +322,7 @@ func hopsIn(ctx context.Context, header http.Header) context.Context {
 	if err != nil || hops < 0 {
 		hops = maxHops
 	}
-	return context.WithValue(ctx, hopsKey{}, hops)
-}
-
-// hopsOf is how far the tasking being served has come. Zero is the leader's own
-// turn, whether it tasked itself or is about to task somebody.
-func hopsOf(ctx context.Context) int {
-	hops, _ := ctx.Value(hopsKey{}).(int)
-	return hops
+	return client.WithHops(ctx, hops)
 }
 
 // generate is what a tasked node does with its window: work out which schedules owe

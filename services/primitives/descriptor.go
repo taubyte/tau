@@ -2,12 +2,11 @@ package primitives
 
 import (
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
+	"github.com/taubyte/tau/services/primitives/client"
 )
 
-// Protocol is the libp2p protocol id this service listens on, walked off the schema.
-var Protocol = rpc.Protocol(primitivesv1connect.PrimitivesServiceName)
+// Protocol is the libp2p protocol id this service listens on.
+var Protocol = client.Protocol
 
 // Descriptor states that the primitives service answers other tau nodes only: a
 // public ingress would let a stranger claim and acknowledge another project's jobs.

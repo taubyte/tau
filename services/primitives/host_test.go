@@ -9,6 +9,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
@@ -74,5 +75,5 @@ func TestTheClockIsDialledAsItsTasking(t *testing.T) {
 	a, b := servicetest.New(t, mn), servicetest.New(t, mn)
 	c, err := dialClocks(a.Host(), b.ID())
 	require.NoError(t, err)
-	c.(*Client).Close()
+	c.(*primitivesclient.Client).Close()
 }

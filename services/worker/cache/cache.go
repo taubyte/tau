@@ -10,7 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/services/primitives"
+	primitives "github.com/taubyte/tau/services/primitives/client"
 )
 
 // Caches is the adapter. Construct it with New.

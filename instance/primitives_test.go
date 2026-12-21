@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	primitivesService "github.com/taubyte/tau/services/primitives"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 // A node runs the primitives service when its config says, and its worker reaches one
@@ -126,7 +127,7 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	// DIALLED DIRECTLY rather than through the clock's reach, because the
 	// reach's whole job is to decide WHO gets the window and this test is about
 	// what happens once it has been handed over.
-	client, err := primitivesService.NewClient(clock.Host(), holder.Host().ID())
+	client, err := primitivesclient.NewClient(clock.Host(), holder.Host().ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 

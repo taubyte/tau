@@ -10,7 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	primitives "github.com/taubyte/tau/services/primitives"
+	primitives "github.com/taubyte/tau/services/primitives/client"
 )
 
 // Seam is every surface this node reaches the primitives service through: the

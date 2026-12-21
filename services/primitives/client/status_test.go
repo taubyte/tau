@@ -1,4 +1,4 @@
-package primitives
+package client
 
 import (
 	"context"
@@ -23,6 +23,11 @@ import (
 // Every refusal travels a real stream, since an in-process encode-decode would find
 // the sentinel still in the chain.
 
+// grantFor is a grant naming resource id in a project's prod environment.
+func grantFor(id string) invoke.Grant {
+	return invoke.Grant{Handle: "QmProject/prod/" + id, Label: id}
+}
+
 // refusingService answers every QueueSend with whatever refusal the case is
 // about, encoded the way a handler encodes one.
 type refusingService struct {
@@ -41,7 +46,7 @@ func (r *refusingService) refuse(err error) {
 func (r *refusingService) QueueSend(context.Context, *connect.Request[primitivesv1.QueueSendRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return nil, wire(r.err)
+	return nil, Wire(r.err)
 }
 
 // refusing is a node that serves nothing but refusals, and a real client onto
@@ -84,7 +89,7 @@ func TestEveryRefusalReachesARemoteCallerAsItReachesALocalOne(t *testing.T) {
 		t.Run(row.err.Error(), func(t *testing.T) {
 			svc.refuse(row.err)
 
-			local := tierError(row.err)
+			local := TierError(row.err)
 			remote := client.Send(t.Context(), grant, "1", []byte("x"))
 			require.Error(t, remote, "the handler answered a refusal with success")
 
@@ -144,50 +149,44 @@ func TestAnUnnamedFailureIsUnavailableAndNotInternal(t *testing.T) {
 func TestAForwardedRefusalKeepsItsStatus(t *testing.T) {
 	hop := remoteError(connect.NewError(connect.CodeNotFound, ErrNoEntry))
 	require.Equal(t, connect.CodeNotFound, codeOf(hop))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(wire(hop)))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(Wire(hop)))
 	require.Equal(t, connect.CodeUnavailable, codeOf(errors.New("the store fell over")))
 }
 
 func TestATaskingKeepsTheNameAndNotTheGuestsArm(t *testing.T) {
-	refused := taskError(wire(NotLeading{Leader: "12D3KooWSomebodyElse"}))
+	refused := taskError(Wire(NotLeading{Leader: "12D3KooWSomebodyElse"}))
 
 	require.ErrorIs(t, refused, ErrNotLeading)
 	assert.Equal(t, connect.CodeAborted, connect.CodeOf(refused))
 	assert.Nil(t, armIn(refused), "a tasking was handed a variant meant for a guest")
 }
 
-// A GRANT WITH NO ADDRESS IN IT is refused at the door, by the tier and the client
-// alike, before anything is asked of a store or a stream.
-func TestAGrantThatNamesNothingIsRefusedOnEitherArm(t *testing.T) {
+// A GRANT WITH NO ADDRESS IN IT is refused at the door, before anything is sent; the
+// service's own tests hold the tier to the same.
+func TestAGrantThatNamesNothingIsRefusedBeforeItIsSent(t *testing.T) {
 	ctx := t.Context()
 	client, _ := refusing(t)
-	h := starting(t)
 	bad := invoke.Grant{Handle: "not-a-handle"}
 
-	for name, arm := range map[string]interface {
-		Send(context.Context, invoke.Grant, string, []byte) error
-		Claim(context.Context, invoke.Grant, int) ([]Delivery, error)
-		Settle(context.Context, invoke.Grant, Delivery, bool) error
-		Depth(context.Context, invoke.Grant) (Depth, error)
-		Append(context.Context, invoke.Grant, []byte) (string, error)
-		Read(context.Context, invoke.Grant, string, uint32) ([]wasmtier.Record, error)
-	}{"tier": h.Local(), "client": client} {
-		require.Error(t, arm.Send(ctx, bad, "1", nil), name)
-		_, err := arm.Claim(ctx, bad, 1)
-		require.Error(t, err, name)
-		require.Error(t, arm.Settle(ctx, bad, Delivery{}, true), name)
-		_, err = arm.Depth(ctx, bad)
-		require.Error(t, err, name)
-		_, err = arm.Append(ctx, bad, nil)
-		require.Error(t, err, name)
-		_, err = arm.Read(ctx, bad, "", 1)
-		require.Error(t, err, name)
-	}
+	require.ErrorIs(t, client.Send(ctx, bad, "1", nil), ErrNoID)
+	_, err := client.Claim(ctx, bad, 1)
+	require.ErrorIs(t, err, ErrNoID)
+	require.ErrorIs(t, client.Settle(ctx, bad, Delivery{}, true), ErrNoID)
+	_, err = client.Depth(ctx, bad)
+	require.ErrorIs(t, err, ErrNoID)
+	_, err = client.Append(ctx, bad, nil)
+	require.ErrorIs(t, err, ErrNoID)
+	_, err = client.Read(ctx, bad, "", 1)
+	require.ErrorIs(t, err, ErrNoID)
+	_, err = RefOf(invoke.Grant{Handle: "p/e/id/"})
+	require.ErrorIs(t, err, ErrNoInstance)
+	_, err = RefOf(invoke.Grant{Handle: "p//id"})
+	require.ErrorIs(t, err, ErrNoEnvironment)
 
-	// AND A NODE THAT SERVES NONE OF IT says so through the client.
-	_, err := client.Depth(ctx, grantFor(jobsID))
+	// AND A NODE THAT SERVES NONE OF IT says so.
+	_, err = client.Depth(ctx, grantFor("QmJobs"))
 	require.Error(t, err)
-	require.Error(t, client.Settle(ctx, grantFor(jobsID), Delivery{ID: "1"}, true))
+	require.Error(t, client.Settle(ctx, grantFor("QmJobs"), Delivery{ID: "1"}, true))
 }
 
 func TestNoDeadlineTravelsAsNone(t *testing.T) {
@@ -195,26 +194,7 @@ func TestNoDeadlineTravelsAsNone(t *testing.T) {
 	require.Zero(t, unixNanos(time.Time{}))
 	at := time.Unix(0, 42)
 	require.True(t, at.Equal(nanos(unixNanos(at))))
-	require.NoError(t, wire(nil))
+	require.NoError(t, Wire(nil))
 	require.Contains(t, NotLeading{}.Error(), "no node leads it yet")
 	require.Contains(t, NotLeading{Leader: "QmLeader"}.Error(), "QmLeader does")
-}
-
-func TestAClosedServiceWaitsForNoLeader(t *testing.T) {
-	h := starting(t)
-	require.NoError(t, h.WaitForLeader(t.Context()))
-	require.NoError(t, h.Close())
-	require.ErrorIs(t, h.WaitForLeader(t.Context()), ErrClosed)
-
-	waiting := starting(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	waiting.formMu.Lock()
-	formed := waiting.forming
-	waiting.forming = make(chan struct{})
-	waiting.formMu.Unlock()
-	require.ErrorIs(t, waiting.WaitForLeader(ctx), context.Canceled, "a group still forming is waited for only as long as the caller waits")
-	waiting.formMu.Lock()
-	waiting.forming = formed
-	waiting.formMu.Unlock()
 }

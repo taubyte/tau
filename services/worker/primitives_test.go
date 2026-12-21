@@ -11,7 +11,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	primitivesService "github.com/taubyte/tau/services/primitives"
+	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

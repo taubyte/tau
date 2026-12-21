@@ -1,9 +1,13 @@
-package primitives
+// Package client is how other services reach the primitives service: its protocol,
+// its refusals and the statuses they travel as, the seams the compute tier holds,
+// and the client itself.
+package client
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -18,10 +22,13 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 )
 
-// Client and Tier answer the compute tier's Queues and Logs seams by asking this
-// service, so a worker no longer holds queues and logs; pkg/invoke/wasm is unchanged.
-// Only the grant's handle is sent; the service reads the declaration itself, so a
-// worker cannot describe a queue into something else.
+// Protocol is the libp2p protocol id the primitives service listens on.
+var Protocol = rpc.Protocol(primitivesv1connect.PrimitivesServiceName)
+
+// The client answers the compute tier's Queues and Logs seams by asking the service,
+// so a worker holds no queues and no logs. Only the grant's handle is sent; the
+// service reads the declaration itself, so a worker cannot describe a queue into
+// something else.
 
 // Consumers is the claim/settle seam a dispatcher uses. Not a host function: claiming
 // an item and invoking a workload with it is the worker's; this service defines the
@@ -50,163 +57,39 @@ type Caches interface {
 }
 
 // Clocks is the tasking seam: one window of the clock, handed to a node that
-// generates and distributes what it owes. *Tier and *Client both answer it.
+// generates and distributes what it owes.
 type Clocks interface {
 	// CronTask hands the window `(since, upto]` to this node. A refusal is a
 	// window nothing spent: the leader hands it out again, widened.
 	CronTask(ctx context.Context, since, upto time.Time) error
 }
 
-// Local is this service as the compute tier's seam, with no stream; a node not
-// running the service uses Client.
-func (s *server) Local() *Tier { return &Tier{service: s} }
+// Delivery is one handing-out of one item, in this service's vocabulary rather
+// than pkg/queue's — so a consumer reaching the service over the wire and one
+// reaching it in-process hold the same value.
+type Delivery struct {
+	ID       string
+	Data     []byte
+	Attempt  uint32
+	Deadline time.Time
 
-// Tier answers every seam a compute node needs, in this process.
-type Tier struct{ service *server }
-
-var (
-	_ wasmtier.Queues = (*Tier)(nil)
-	_ wasmtier.Logs   = (*Tier)(nil)
-	_ Consumers       = (*Tier)(nil)
-	_ Clocks          = (*Tier)(nil)
-	_ Caches          = (*Tier)(nil)
-)
-
-// CronTask takes one window of the clock in this process, through crons.accept with a
-// hop count of zero.
-func (t *Tier) CronTask(ctx context.Context, since, upto time.Time) error {
-	return t.service.crons.accept(ctx, since, upto)
+	// Token identifies THIS delivery and must round-trip verbatim. A settle
+	// carrying a token the queue no longer holds is refused, which is the only
+	// thing stopping a consumer whose claim expired from acknowledging work that
+	// has since been given to somebody else.
+	Token string
 }
 
-// Every method below adapts the grant to the one implementation in service.go, as
-// rpc.go's handlers adapt a Ref, so the local and remote arms agree by construction.
+// Depth is what a queue holds. It is observability and never a decision: it
+// reads local state without a barrier, so on a follower it lags.
+type Depth struct {
+	Ready   uint64
+	Claimed uint64
 
-func (t *Tier) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return tierError(err)
-	}
-	err = t.service.send(ctx, at, id, data)
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.Send(ctx, grant, id, data) }); sent {
-		return there
-	}
-	return tierError(err)
-}
-
-func (t *Tier) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Delivery, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return nil, tierError(err)
-	}
-	claimed, err := t.service.claim(ctx, at, max)
-	var leaders []Delivery
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.Claim(ctx, grant, max); return e }); sent {
-		return leaders, there
-	}
-	return claimed, tierError(err)
-}
-
-func (t *Tier) Settle(ctx context.Context, grant invoke.Grant, delivery Delivery, done bool) error {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return tierError(err)
-	}
-	err = t.service.settle(ctx, at, delivery, done)
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.Settle(ctx, grant, delivery, done) }); sent {
-		return there
-	}
-	return tierError(err)
-}
-
-func (t *Tier) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return Depth{}, tierError(err)
-	}
-	depth, err := t.service.depth(ctx, at)
-	return depth, tierError(err)
-}
-
-func (t *Tier) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return "", tierError(err)
-	}
-	cursor, err := t.service.appendRecord(ctx, at, data)
-	var leaders string
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.Append(ctx, grant, data); return e }); sent {
-		return leaders, there
-	}
-	return cursor, tierError(err)
-}
-
-func (t *Tier) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return nil, tierError(err)
-	}
-	read, err := t.service.readRecords(ctx, at, after, limit)
-	return read, tierError(err)
-}
-
-func (t *Tier) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return nil, cacheArm(tierError(err))
-	}
-	value, err := t.service.cacheGet(ctx, at, key)
-	var leaders []byte
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheGet(ctx, grant, key); return e }); sent {
-		return leaders, there
-	}
-	return value, cacheArm(tierError(err))
-}
-
-func (t *Tier) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return cacheArm(tierError(err))
-	}
-	err = t.service.cachePut(ctx, at, key, value)
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.CachePut(ctx, grant, key, value) }); sent {
-		return there
-	}
-	return cacheArm(tierError(err))
-}
-
-func (t *Tier) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return cacheArm(tierError(err))
-	}
-	err = t.service.cacheDelete(ctx, at, key)
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.CacheDelete(ctx, grant, key) }); sent {
-		return there
-	}
-	return cacheArm(tierError(err))
-}
-
-func (t *Tier) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return nil, cacheArm(tierError(err))
-	}
-	keys, err := t.service.cacheList(ctx, at, prefix)
-	var leaders []string
-	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheList(ctx, grant, prefix); return e }); sent {
-		return leaders, there
-	}
-	return keys, cacheArm(tierError(err))
-}
-
-// cacheArm is the cache's own arm for a value too large: a guest's cache has a
-// variant for a value larger than the whole cache, which the record ceiling's arm
-// is not.
-func cacheArm(err error) error {
-	if errors.Is(err, wasmtier.ErrRecordTooLarge) {
-		return armed(wasmtier.ErrTooLarge, err)
-	}
-	return err
+	// Dead is what the queue's dead letter holds. It is reported beside the
+	// other two because a dead letter is not a declared resource — nothing can
+	// name it — so this is the only way anybody sees one at all.
+	Dead uint64
 }
 
 // Client reaches a primitives service.
@@ -246,17 +129,35 @@ func (c *Client) CronTask(ctx context.Context, since, upto time.Time) error {
 	return taskError(err)
 }
 
+// HopHeader carries how many nodes a call has been sent through: the call's route,
+// not its content.
+const HopHeader = "Tau-Primitives-Hops"
+
+type hopsKey struct{}
+
+// WithHops is ctx carrying how far the call being served has come.
+func WithHops(ctx context.Context, hops int) context.Context {
+	return context.WithValue(ctx, hopsKey{}, hops)
+}
+
+// HopsOf is how far the call being served has come. Zero is a call that started on
+// this node.
+func HopsOf(ctx context.Context) int {
+	hops, _ := ctx.Value(hopsKey{}).(int)
+	return hops
+}
+
 // hopped is a request carrying how many nodes it has come through, read off the
 // context so a forwarding node cannot forget it: a tasking, and every write, which a
 // node not holding the namespace's writer sends on once.
 func hopped[T any](ctx context.Context, msg *T) *connect.Request[T] {
 	req := connect.NewRequest(msg)
-	req.Header().Set(hopHeader, strconv.Itoa(hopsOf(ctx)+1))
+	req.Header().Set(HopHeader, strconv.Itoa(HopsOf(ctx)+1))
 	return req
 }
 
 func (c *Client) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return err
 	}
@@ -267,7 +168,7 @@ func (c *Client) Send(ctx context.Context, grant invoke.Grant, id string, data [
 }
 
 func (c *Client) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Delivery, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
 	}
@@ -280,24 +181,24 @@ func (c *Client) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Deli
 
 	claimed := make([]Delivery, 0, len(out.Msg.GetDeliveries()))
 	for _, one := range out.Msg.GetDeliveries() {
-		claimed = append(claimed, deliveryFrom(one))
+		claimed = append(claimed, DeliveryFrom(one))
 	}
 	return claimed, nil
 }
 
 func (c *Client) Settle(ctx context.Context, grant invoke.Grant, delivery Delivery, done bool) error {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return err
 	}
 	_, err = c.svc.QueueSettle(ctx, hopped(ctx, &primitivesv1.QueueSettleRequest{
-		Ref: ref, Delivery: deliveryTo(delivery), Done: done,
+		Ref: ref, Delivery: DeliveryTo(delivery), Done: done,
 	}))
 	return remoteError(err)
 }
 
 func (c *Client) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return Depth{}, err
 	}
@@ -311,7 +212,7 @@ func (c *Client) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
 }
 
 func (c *Client) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return "", err
 	}
@@ -325,7 +226,7 @@ func (c *Client) Append(ctx context.Context, grant invoke.Grant, data []byte) (s
 }
 
 func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
 	}
@@ -346,55 +247,113 @@ func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, lim
 }
 
 func (c *Client) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
 	}
 	out, err := c.svc.CacheGet(ctx, hopped(ctx, &primitivesv1.CacheKey{Ref: ref, Key: key}))
 	if err != nil {
-		return nil, cacheArm(remoteError(err))
+		return nil, CacheArm(remoteError(err))
 	}
 	return out.Msg.GetValue(), nil
 }
 
 func (c *Client) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return err
 	}
 	_, err = c.svc.CachePut(ctx, hopped(ctx, &primitivesv1.CachePutRequest{Ref: ref, Key: key, Value: value}))
-	return cacheArm(remoteError(err))
+	return CacheArm(remoteError(err))
 }
 
 func (c *Client) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return err
 	}
 	_, err = c.svc.CacheDelete(ctx, hopped(ctx, &primitivesv1.CacheKey{Ref: ref, Key: key}))
-	return cacheArm(remoteError(err))
+	return CacheArm(remoteError(err))
 }
 
 func (c *Client) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
-	ref, err := refOf(grant)
+	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
 	}
 	out, err := c.svc.CacheList(ctx, hopped(ctx, &primitivesv1.CacheListRequest{Ref: ref, Prefix: prefix}))
 	if err != nil {
-		return nil, cacheArm(remoteError(err))
+		return nil, CacheArm(remoteError(err))
 	}
 	return out.Msg.GetKeys(), nil
 }
 
-// refOf is the grant's handle as a Ref, refused here rather than sent as three
-// empty strings for the service to reject.
-func refOf(grant invoke.Grant) (*primitivesv1.Ref, error) {
-	at, err := addressFrom(grant.Handle)
-	if err != nil {
-		return nil, err
+// RefOf takes a grant's handle (project, environment, resource id, and the instance
+// the compute tier appended when the resource holds many) apart, refused here rather
+// than sent as empty strings for the service to reject.
+func RefOf(grant invoke.Grant) (*primitivesv1.Ref, error) {
+	parts := strings.Split(grant.Handle, "/")
+	if len(parts) != 3 && len(parts) != 4 {
+		return nil, fmt.Errorf("%w: %q is not project/environment/id[/instance]", ErrNoID, grant.Handle)
 	}
-	return at.ref(), nil
+	ref := &primitivesv1.Ref{Project: parts[0], Environment: parts[1], Id: parts[2]}
+	if len(parts) == 4 {
+		if parts[3] == "" {
+			return nil, fmt.Errorf("%w: %q names an empty instance", ErrNoInstance, grant.Handle)
+		}
+		ref.Instance = parts[3]
+	}
+	return ref, Valid(ref)
+}
+
+// Valid refuses a Ref with a hole in it, naming the missing part. A separator in a
+// segment is refused: the service builds raft keys and queue names from these, and a
+// cache's prefix carries the instance.
+func Valid(ref *primitivesv1.Ref) error {
+	switch {
+	case ref.GetProject() == "":
+		return ErrNoProject
+	case ref.GetEnvironment() == "":
+		return ErrNoEnvironment
+	case ref.GetId() == "":
+		return ErrNoID
+	}
+
+	for what, segment := range map[string]string{
+		"project": ref.GetProject(), "environment": ref.GetEnvironment(), "id": ref.GetId(), "instance": ref.GetInstance(),
+	} {
+		if strings.ContainsAny(segment, "/") {
+			return fmt.Errorf("%w: %s %q carries a separator", ErrNoID, what, segment)
+		}
+	}
+	return nil
+}
+
+// DeliveryTo is d as it crosses the wire.
+func DeliveryTo(d Delivery) *primitivesv1.Delivery {
+	return &primitivesv1.Delivery{
+		Id: d.ID, Data: d.Data, Attempt: d.Attempt,
+		Deadline: unixNanos(d.Deadline), Token: d.Token,
+	}
+}
+
+// DeliveryFrom is the wire's delivery.
+func DeliveryFrom(d *primitivesv1.Delivery) Delivery {
+	return Delivery{
+		ID: d.GetId(), Data: d.GetData(), Attempt: d.GetAttempt(),
+		Deadline: nanos(d.GetDeadline()), Token: d.GetToken(),
+	}
+}
+
+// unixNanos is the half of the round trip [nanos] reads back. A delivery with
+// no deadline travels as ZERO, which is the value nanos has an arm for —
+// time.Time's own zero is year one, and UnixNano() on it is a large negative
+// number that comes back as a deadline decades in the wrong direction.
+func unixNanos(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
 }
 
 // nanos reads a deadline off the wire. Zero is a delivery with no deadline

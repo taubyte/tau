@@ -12,6 +12,7 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/primitives/client"
 )
 
 // Service is primitives as an instance runs it.
@@ -85,4 +86,4 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-func dialClocks(h host.Host, id libp2ppeer.ID) (Clocks, error) { return NewClient(h, id) }
+func dialClocks(h host.Host, id libp2ppeer.ID) (Clocks, error) { return client.NewClient(h, id) }

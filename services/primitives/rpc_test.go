@@ -12,21 +12,22 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 // wired is the service on one instance and a client on another, over the network.
-func wired(t *testing.T) (*Client, *harness) {
+func wired(t *testing.T) (*primitivesclient.Client, *harness) {
 	t.Helper()
 	return wiredOn(t, newNetwork(t))
 }
 
 // wiredOn is the same on a network the case composed: one with a worker on it, for
 // the tasking, which the queue and log cases have no use for.
-func wiredOn(t *testing.T, n *network) (*Client, *harness) {
+func wiredOn(t *testing.T, n *network) (*primitivesclient.Client, *harness) {
 	t.Helper()
 	h := startingIn(t, n, newCluster(), withRecords(mockRecords()))
 	caller := n.instance(t)
-	client, err := NewClient(caller.Host(), h.in.ID())
+	client, err := primitivesclient.NewClient(caller.Host(), h.in.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	return client, h
@@ -174,7 +175,7 @@ func TestATaskingSaysHowFarItHasCome(t *testing.T) {
 
 	// A tasking already at the ceiling arrives at the ceiling, so the node it
 	// reaches is the last one that may serve it. This one leads, so it does.
-	ctx := hopsIn(t.Context(), http.Header{hopHeader: []string{strconv.Itoa(maxHops - 1)}})
+	ctx := hopsIn(t.Context(), http.Header{primitivesclient.HopHeader: []string{strconv.Itoa(maxHops - 1)}})
 	require.NoError(t, client.CronTask(ctx, at(2, 59), at(3, 0)))
 	require.Eventually(t, func() bool { return len(fired.seen()) == 1 },
 		5*time.Second, 10*time.Millisecond)
@@ -198,6 +199,6 @@ func TestARefusalOnTheWireIsTheServicesOwn(t *testing.T) {
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.ErrorIs(t, client.Settle(ctx, nobody, Delivery{ID: "1"}, true), wasmtier.ErrNotFound)
 
-	_, err = NewClient(nil, "")
+	_, err = primitivesclient.NewClient(nil, "")
 	require.Error(t, err, "a client with no host to dial from")
 }

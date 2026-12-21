@@ -19,6 +19,7 @@ import (
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 	"github.com/taubyte/tau/pkg/queue"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -456,7 +457,7 @@ func TestATaskingThatHasComeFarEnoughIsRefusedRatherThanSentOnAgain(t *testing.T
 	h.clock.set(at(3, 0))
 	h.cluster.stepDown()
 
-	ctx := hopsIn(t.Context(), http.Header{hopHeader: []string{strconv.Itoa(maxHops)}})
+	ctx := hopsIn(t.Context(), http.Header{primitivesclient.HopHeader: []string{strconv.Itoa(maxHops)}})
 	require.ErrorIs(t, h.crons.accept(ctx, at(2, 59), at(3, 0)), ErrNotLeading)
 	require.Empty(t, fired.seen())
 }
@@ -464,12 +465,12 @@ func TestATaskingThatHasComeFarEnoughIsRefusedRatherThanSentOnAgain(t *testing.T
 func TestAnUnreadableHopCountIsReadAsTheCeiling(t *testing.T) {
 	for _, raw := range []string{"not a number", "-1"} {
 		require.Equal(t, maxHops,
-			hopsOf(hopsIn(t.Context(), http.Header{hopHeader: []string{raw}})), raw)
+			primitivesclient.HopsOf(hopsIn(t.Context(), http.Header{primitivesclient.HopHeader: []string{raw}})), raw)
 	}
 
 	// AND A TASKING THAT CARRIES NO COUNT HAS COME NOWHERE, which is the
 	// leader's own turn and the local arm both.
-	require.Equal(t, 0, hopsOf(hopsIn(t.Context(), http.Header{})))
+	require.Equal(t, 0, primitivesclient.HopsOf(hopsIn(t.Context(), http.Header{})))
 }
 
 func TestAWindowHandedToANodeThatRunsNoClockIsRefusedByName(t *testing.T) {
@@ -721,7 +722,7 @@ func (k *taskings) CronTask(_ context.Context, req *connect.Request[primitivesv1
 	defer k.mu.Unlock()
 	k.handed = append(k.handed, [2]time.Time{since, upto})
 	if k.refusal != nil {
-		return nil, wire(k.refusal)
+		return nil, primitivesclient.Wire(k.refusal)
 	}
 	return connect.NewResponse(&primitivesv1.Empty{}), nil
 }
