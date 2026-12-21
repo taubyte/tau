@@ -209,17 +209,13 @@ func (f *propFleet) setT(i int) {
 	f.log("r%d T=%s", i, t)
 }
 
+// values are the writes replica i holds at key, as the kernel reads its store.
 func (f *propFleet) values(i int, key string) []*propPut {
-	sr := f.reps[i]
-	els, err := sr.r.set.liveElems(context.Background(), newTxn(sr.r.store), key)
-	if err != nil {
-		f.t.Fatal(err)
-	}
 	var out []*propPut
 	seen := map[string]bool{}
-	for _, e := range els {
-		if p := f.puts[string(e.value)]; p != nil && !seen[p.value] {
-			seen[p.value] = true
+	for _, v := range f.kernel.at(f.reps[i].r, key) {
+		if p := f.puts[v]; p != nil && !seen[v] {
+			seen[v] = true
 			out = append(out, p)
 		}
 	}
@@ -543,14 +539,10 @@ func (f *propFleet) coveredElsewhere(i int, d dot) bool {
 func (f *propFleet) liveValues() map[int]map[string]bool {
 	out := map[int]map[string]bool{}
 	for _, i := range f.live() {
-		r := f.reps[i].r
 		vals := map[string]bool{}
-		scanStore(context.Background(), r.store, r.set.elemsPrefix(), func(k string, v []byte) error {
-			if el, err := r.set.parseElem(k, v); err == nil {
-				vals[string(el.value)] = true
-			}
-			return nil
-		})
+		for _, e := range f.kernel.elements(f.reps[i].r.store) {
+			vals[e.value] = true
+		}
 		out[i] = vals
 	}
 	return out
@@ -584,7 +576,7 @@ func (f *propFleet) observe() {
 		// Reached: merged elsewhere, or held there, as an element put back
 		// after a rebase is: under its own dot, as an ancient one.
 		for _, i := range correct {
-			if i != p.author && (f.reps[i].r.covered(p.dot) || lv[i][p.value]) {
+			if i != p.author && (kernelMerged(f.reps[i].r, p.dot) || lv[i][p.value]) {
 				p.reached[i] = true
 			}
 		}
@@ -609,7 +601,7 @@ func (f *propFleet) observe() {
 		// can still be known.
 		held := false
 		for _, i := range correct {
-			if lv[i][p.value] || (now.Sub(p.at) < simRetention && f.reps[i].r.covered(p.dot)) {
+			if lv[i][p.value] || (now.Sub(p.at) < simRetention && kernelMerged(f.reps[i].r, p.dot)) {
 				held = true
 				break
 			}
@@ -621,14 +613,14 @@ func (f *propFleet) observe() {
 	}
 	for _, r := range f.rems {
 		for _, i := range correct {
-			if f.reps[i].r.covered(r.dot) {
+			if kernelMerged(f.reps[i].r, r.dot) {
 				r.reached[i] = true
 			}
 		}
 		if !r.fragile && now.Sub(r.at) < r.ttl {
 			held := false
 			for _, i := range correct {
-				if f.reps[i].r.covered(r.dot) {
+				if kernelMerged(f.reps[i].r, r.dot) {
 					held = true
 					break
 				}

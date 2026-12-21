@@ -2,11 +2,15 @@ package kvdb
 
 import (
 	"context"
+	"encoding/base32"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,13 +20,17 @@ import (
 )
 
 // kernel rechecks kvdb's promises every step of a run. It reads what an outside
-// observer can: what each replica answers, the elements its store holds, decoded
-// here from the layout set.go documents, the dots it says it has merged, and the
-// run's record of the operations and of what each one is free to lose. It decides
-// nothing a replica decides: the store is the thing checked, so the kernel shares
-// none of its code.
+// observer can: what each replica answers; the bytes its store holds, decoded
+// here from the layout set.go, dots.go and heads.go document; the spans its
+// context holds, read straight from its entries; and the run's clock and record
+// of the operations and of what each one is free to lose. It decides nothing a
+// replica decides and shares none of its code. It borrows two things: the dot
+// type, a pair of plain fields the run's record names its operations by, and
+// the store's lock, held while it reads the context, which is a map the store
+// changes in place.
 //
-//   - a replica holds only values some replica put;
+//   - a replica holds only values some replica put, each at the key it was put
+//     at;
 //   - a replica answers, at each key, its live element of highest priority, ties
 //     to the greatest value, and nothing where it holds none;
 //   - a write nobody removed is live on a correct replica while one that held it
@@ -31,8 +39,9 @@ import (
 //     removal is within its time;
 //   - replicas that have merged the same dots hold the same values, but those the
 //     record frees;
-//   - after a quiesce every correct replica holds the same state, and what is live
-//     is what the operations say.
+//   - replicas that have merged everything there is hold the same state, but for
+//     what expires near the run's clock, and what is live is what the
+//     operations say.
 type kernel struct {
 	t testing.TB
 	h history
@@ -66,30 +75,125 @@ func (k *kernel) refuse(format string, args ...any) {
 	k.t.Fatalf("kernel: %s\ntrace:\n%s", fmt.Sprintf(format, args...), k.h.tail())
 }
 
-// kernelElems is where a store opened under the tests' namespace keeps its live
-// elements: /e/<key segment>/<dot segment>, a varint priority, at and ttl, then
-// the value.
-const kernelElems = "/crdttest/s/e"
+// A store opened under the tests' namespace keeps its set under kernelSet: live
+// elements at /e/<key segment>/<dot segment>, a varint priority, at and ttl,
+// then the value; pending removals at /t/<dot segment>/<key segment>, a varint
+// at and ttl; each key's answer under /k. Its heads are keyed under kernelHeads.
+// A key segment is "k" and the key in unpadded standard base32; a dot segment is
+// "r" and the incarnation in the same, a dot, and the counter in 20 digits.
+const (
+	kernelSet     = "/crdttest/s"
+	kernelElems   = kernelSet + "/e"
+	kernelPending = kernelSet + "/t"
+	kernelAnswers = kernelSet + "/k"
+	kernelHeads   = "/crdttest/h"
+)
+
+var kernelBase32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // kernelEdge is how far apart correct replicas may judge one instant: their
 // clocks differ by up to S, and a fleet time may be a delivery and two ticks stale.
 const kernelEdge = 2*simS + simD + 2*propTick
 
+func kernelSegment(seg string, tag byte) (string, error) {
+	if seg == "" || seg[0] != tag {
+		return "", fmt.Errorf("segment %q is not tagged %c", seg, tag)
+	}
+	b, err := kernelBase32.DecodeString(seg[1:])
+	if err != nil {
+		return "", fmt.Errorf("segment %q: %w", seg, err)
+	}
+	return string(b), nil
+}
+
+func kernelDot(seg string) (dot, error) {
+	rep, counter, ok := strings.Cut(seg, ".")
+	if !ok || len(counter) != 20 {
+		return dot{}, fmt.Errorf("dot segment %q", seg)
+	}
+	replica, err := kernelSegment(rep, 'r')
+	if err != nil {
+		return dot{}, err
+	}
+	c, err := strconv.ParseUint(counter, 10, 64)
+	if err != nil {
+		return dot{}, fmt.Errorf("dot segment %q: %w", seg, err)
+	}
+	return dot{replica: replica, counter: c}, nil
+}
+
+// kernelVarints reads n varints off the front of b.
+func kernelVarints(b []byte, n int) ([]uint64, []byte, error) {
+	out := make([]uint64, n)
+	for i := range out {
+		v, w := binary.Uvarint(b)
+		if w <= 0 {
+			return nil, nil, errors.New("a varint does not decode")
+		}
+		out[i], b = v, b[w:]
+	}
+	return out, b, nil
+}
+
 type heldElem struct {
+	key      string
+	dot      dot
 	priority uint64
 	value    string
 }
 
-// sight is a replica as the kernel saw it at one step.
-type sight struct {
-	name   string
-	held   map[string]bool
-	merged string
+func kernelElem(e query.Entry) (heldElem, error) {
+	kseg, dseg, ok := strings.Cut(strings.TrimPrefix(e.Key, kernelElems+"/"), "/")
+	if !ok {
+		return heldElem{}, errors.New("not /e/<key>/<dot>")
+	}
+	key, err := kernelSegment(kseg, 'k')
+	if err != nil {
+		return heldElem{}, err
+	}
+	d, err := kernelDot(dseg)
+	if err != nil {
+		return heldElem{}, err
+	}
+	stamps, value, err := kernelVarints(e.Value, 3)
+	if err != nil {
+		return heldElem{}, err
+	}
+	return heldElem{key: key, dot: d, priority: stamps[0], value: string(value)}, nil
 }
 
-func (k *kernel) elements(store ds.Datastore) []heldElem {
+type heldRemoval struct {
+	key     string
+	dot     dot
+	expires uint64
+}
+
+func kernelRemoval(e query.Entry) (heldRemoval, error) {
+	dseg, kseg, ok := strings.Cut(strings.TrimPrefix(e.Key, kernelPending+"/"), "/")
+	if !ok {
+		return heldRemoval{}, errors.New("not /t/<dot>/<key>")
+	}
+	d, err := kernelDot(dseg)
+	if err != nil {
+		return heldRemoval{}, err
+	}
+	key, err := kernelSegment(kseg, 'k')
+	if err != nil {
+		return heldRemoval{}, err
+	}
+	stamps, rest, err := kernelVarints(e.Value, 2)
+	if err != nil {
+		return heldRemoval{}, err
+	}
+	if len(rest) > 0 {
+		return heldRemoval{}, errors.New("bytes past the stamps")
+	}
+	return heldRemoval{key: key, dot: d, expires: stamps[0] + stamps[1]}, nil
+}
+
+func (k *kernel) entries(store ds.Datastore, prefix string) []query.Entry {
 	k.t.Helper()
-	res, err := store.Query(context.Background(), query.Query{Prefix: kernelElems})
+	res, err := store.Query(context.Background(), query.Query{Prefix: prefix})
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -97,21 +201,52 @@ func (k *kernel) elements(store ds.Datastore) []heldElem {
 	if err != nil {
 		k.t.Fatal(err)
 	}
+	return entries
+}
+
+func (k *kernel) elements(store ds.Datastore) []heldElem {
+	k.t.Helper()
+	entries := k.entries(store, kernelElems)
 	out := make([]heldElem, 0, len(entries))
 	for _, e := range entries {
-		var stamps [3]uint64
-		b := e.Value
-		for j := range stamps {
-			v, n := binary.Uvarint(b)
-			if n <= 0 {
-				k.refuse("the element at %s does not decode", e.Key)
-				return nil
-			}
-			stamps[j], b = v, b[n:]
+		el, err := kernelElem(e)
+		if err != nil {
+			k.refuse("the element at %s does not decode: %v", e.Key, err)
+			continue
 		}
-		out = append(out, heldElem{priority: stamps[0], value: string(b)})
+		out = append(out, el)
 	}
 	return out
+}
+
+// at is the values r holds at key, in order.
+func (k *kernel) at(r *Datastore, key string) []string {
+	k.t.Helper()
+	var out []string
+	for _, e := range k.elements(r.store) {
+		if e.key == key {
+			out = append(out, e.value)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// kernelMerged says r's context holds d: its entry for d's incarnation has a span
+// (lo, hi] with lo < counter <= hi.
+func kernelMerged(r *Datastore, d dot) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kn := r.cc.inc[d.replica]
+	if kn == nil {
+		return false
+	}
+	for _, s := range kn.spans {
+		if s.lo < d.counter && d.counter <= s.hi {
+			return true
+		}
+	}
+	return false
 }
 
 // merged is the dots r says it has merged, one line per incarnation.
@@ -126,6 +261,13 @@ func merged(r *Datastore) string {
 	return strings.Join(lines, "\n")
 }
 
+// sight is a replica as the kernel saw it at one step.
+type sight struct {
+	name   string
+	held   map[string]bool
+	merged string
+}
+
 // look reads r and checks what it answers against what it holds. keyOf is the key
 // each value written was put at.
 func (k *kernel) look(name string, r *Datastore, keyOf map[string]string) sight {
@@ -133,14 +275,18 @@ func (k *kernel) look(name string, r *Datastore, keyOf map[string]string) sight 
 	s := sight{name: name, held: map[string]bool{}, merged: merged(r)}
 	best := map[string]heldElem{}
 	for _, e := range k.elements(r.store) {
-		key, ok := keyOf[e.value]
-		if !ok {
+		put, ok := keyOf[e.value]
+		switch {
+		case !ok:
 			k.refuse("%s holds %q, which no replica put", name, e.value)
+			continue
+		case put != e.key:
+			k.refuse("%s holds %s at %s, where it was put at %s", name, e.value, e.key, put)
 			continue
 		}
 		s.held[e.value] = true
-		if b, ok := best[key]; !ok || e.priority > b.priority || (e.priority == b.priority && e.value > b.value) {
-			best[key] = e
+		if b, ok := best[e.key]; !ok || e.priority > b.priority || (e.priority == b.priority && e.value > b.value) {
+			best[e.key] = e
 		}
 	}
 	keys := map[string]bool{}
@@ -263,7 +409,7 @@ func (k *kernel) removed(f *propFleet, sights map[int]sight) {
 			continue
 		}
 		for _, i := range f.correct() {
-			if !f.reps[i].r.covered(rm.dot) {
+			if !kernelMerged(f.reps[i].r, rm.dot) {
 				continue
 			}
 			for _, p := range rm.removes {
@@ -275,6 +421,23 @@ func (k *kernel) removed(f *propFleet, sights map[int]sight) {
 	}
 }
 
+// A fate is what the record says became of a value by the quiesce: removed, or
+// free to be either live or gone, or else live.
+type fate struct {
+	key     string
+	removed bool
+	free    bool
+}
+
+// expiryEdge is the expiry times, from and to, that one replica may have passed
+// while another has not yet.
+type expiryEdge struct{ from, to uint64 }
+
+func (e expiryEdge) near(expires uint64) bool { return e.from <= expires && expires <= e.to }
+
+// nothingExpires is the edge of a run whose records all outlive it.
+var nothingExpires = expiryEdge{from: math.MaxUint64}
+
 // converged checks the fleet after a quiesce: every correct replica holds the same
 // state, and a value is live exactly when the operations say, but where the record
 // frees it.
@@ -284,105 +447,119 @@ func (k *kernel) converged(f *propFleet, when string) {
 	if len(correct) == 0 {
 		return
 	}
+	var names []string
+	var rs []*Datastore
 	for _, i := range correct {
 		if f.reps[i].rejoining() {
 			k.refuse("%s: r%d is still rejoining", when, i)
 		}
+		names = append(names, fmt.Sprintf("r%d", i))
+		rs = append(rs, f.reps[i].r)
 	}
-	// Each replica forgets by its own clock: whatever expires within kernelEdge
-	// of the drop clocks may be forgotten on one and not yet on another.
-	// Everything else must be identical.
-	edge := expiryEdge{lo: ^uint64(0), w: durationMillis(kernelEdge), margin: durationMillis(simMargin)}
-	for _, i := range correct {
-		d := f.reps[i].r.dropClockNow()
-		edge.lo, edge.hi = min(edge.lo, d), max(edge.hi, d)
-	}
-	ref := correct[0]
-	want := comparableState(k.t, f.reps[ref].r, edge)
-	for _, i := range correct[1:] {
-		if got := comparableState(k.t, f.reps[i].r, edge); got != want {
-			k.refuse("%s: r%d diverged from r%d:\n--- r%d\n%s\n--- r%d\n%s", when, i, ref, ref, want, i, got)
-		}
-	}
-	live := map[string]bool{}
-	for _, e := range k.elements(f.reps[ref].r.store) {
-		live[e.value] = true
-	}
+	fates := map[string]fate{}
 	for _, p := range f.puts {
-		free := p.fragile || p.byWrong
-		removed := false
+		fa := fate{key: p.key, free: p.fragile || p.byWrong}
 		for _, rm := range f.rems {
 			for _, q := range rm.removes {
 				if q != p {
 					continue
 				}
 				if rm.fragile || rm.byWrong || rm.mayReturn[p] {
-					free = true
+					fa.free = true
 				} else {
-					removed = true
+					fa.removed = true
 				}
 			}
 		}
+		fates[p.value] = fa
+	}
+	// A record is forgotten a margin past its expiry, by each replica's clock,
+	// and those are within kernelEdge of the fleet's: whatever is forgotten
+	// within kernelEdge of any of them may be gone on one and not yet on another.
+	now := uint64(f.now().UnixMilli())
+	w := uint64((2 * kernelEdge).Milliseconds())
+	margin := uint64(simMargin.Milliseconds())
+	k.quiesced(when, names, rs, expiryEdge{from: now - w - margin, to: now + w - margin}, fates)
+}
+
+// quiesced checks replicas that have merged everything there is: they hold the
+// same state, but for what expires within edge, and a value is live on them
+// exactly when its fate says.
+func (k *kernel) quiesced(when string, names []string, rs []*Datastore, edge expiryEdge, fates map[string]fate) {
+	k.t.Helper()
+	want := k.state(rs[0], edge)
+	for i, r := range rs[1:] {
+		if got := k.state(r, edge); got != want {
+			k.refuse("%s: %s diverged from %s:\n--- %s\n%s\n--- %s\n%s", when, names[i+1], names[0], names[0], want, names[i+1], got)
+		}
+	}
+	live := map[string]bool{}
+	for _, e := range k.elements(rs[0].store) {
+		live[e.value] = true
+	}
+	for _, v := range slices.Sorted(maps.Keys(fates)) {
+		fa := fates[v]
 		switch {
-		case removed && live[p.value]:
-			k.refuse("%s: %s=%s was removed and is live on every correct replica", when, p.key, p.value)
-		case !removed && !live[p.value] && !free:
-			k.refuse("%s: %s=%s was never removed and is lost", when, p.key, p.value)
+		case fa.removed && live[v]:
+			k.refuse("%s: %s=%s was removed and is live on every correct replica", when, fa.key, v)
+		case !fa.removed && !fa.free && !live[v]:
+			k.refuse("%s: %s=%s was never removed and is lost", when, fa.key, v)
 		}
 	}
 }
 
-// expiryEdge is the window around the replicas' drop clocks where a record may be
-// forgotten on one and not yet on another.
-type expiryEdge struct {
-	lo, hi, w, margin uint64
-}
-
-func (e expiryEdge) near(expires uint64) bool {
-	at := expires + e.margin
-	return at+e.w >= e.lo && at <= e.hi+e.w
-}
-
-// comparableState leaves out pending removals and context entries near enough
-// to expiry that replicas may differ on them.
-func comparableState(t testing.TB, r *Datastore, edge expiryEdge) string {
-	t.Helper()
-	ctx := context.Background()
-	var lines []string
-	add := func(prefix ds.Key, label string, keep func(k string, v []byte) bool) {
-		err := scanStore(ctx, r.store, prefix, func(k string, v []byte) error {
-			if keep(k, v) {
-				lines = append(lines, fmt.Sprintf("%s %s=%x", label, strings.TrimPrefix(k, prefix.String()), v))
-			}
-			return nil
-		})
+// nothingPending refuses a replica that keeps a removal pending once it has
+// merged everything there is and nothing expired: the element every removal
+// names has been merged.
+func (k *kernel) nothingPending(when, name string, r *Datastore) {
+	k.t.Helper()
+	for _, e := range k.entries(r.store, kernelPending) {
+		rm, err := kernelRemoval(e)
 		if err != nil {
-			t.Fatal(err)
+			k.refuse("the pending removal at %s does not decode: %v", e.Key, err)
+			continue
+		}
+		k.refuse("%s: %s keeps the removal of %s %s pending", when, name, rm.key, rm.dot)
+	}
+}
+
+// state is r's elements, pending removals, answers, context and heads as text,
+// leaving out the pending removals and context entries edge holds near expiry.
+func (k *kernel) state(r *Datastore, edge expiryEdge) string {
+	k.t.Helper()
+	var lines []string
+	for _, e := range k.entries(r.store, kernelElems) {
+		lines = append(lines, fmt.Sprintf("elem %s=%x", strings.TrimPrefix(e.Key, kernelElems), e.Value))
+	}
+	for _, e := range k.entries(r.store, kernelPending) {
+		rm, err := kernelRemoval(e)
+		if err != nil {
+			k.refuse("the pending removal at %s does not decode: %v", e.Key, err)
+			continue
+		}
+		if !edge.near(rm.expires) {
+			lines = append(lines, fmt.Sprintf("pending %s=%x", strings.TrimPrefix(e.Key, kernelPending), e.Value))
 		}
 	}
-	all := func(string, []byte) bool { return true }
-	add(r.set.elemsPrefix(), "elem", all)
-	add(r.set.pendingPrefix(), "pending", func(k string, v []byte) bool {
-		rm, err := r.set.parsePending(k, v)
-		return err != nil || !edge.near(rm.expires())
-	})
-	add(r.set.namespace.ChildString(keysNs), "value", all)
+	for _, e := range k.entries(r.store, kernelAnswers) {
+		lines = append(lines, fmt.Sprintf("answer %s=%x", strings.TrimPrefix(e.Key, kernelAnswers), e.Value))
+	}
 	sort.Strings(lines)
+	var entries []string
 	r.mu.Lock()
-	for _, rep := range r.cc.replicas() {
-		kn := r.cc.inc[rep]
+	for rep, kn := range r.cc.inc {
 		if !edge.near(kn.expires) {
-			lines = append(lines, fmt.Sprintf("entry %x %v changed %d expires %d", rep, kn.spans, kn.changed, kn.expires))
+			entries = append(entries, fmt.Sprintf("entry %x %v changed %d expires %d", rep, kn.spans, kn.changed, kn.expires))
 		}
 	}
 	r.mu.Unlock()
-	hs, _ := r.heads.List()
+	slices.Sort(entries)
 	var heads []string
-	for _, h := range hs {
-		heads = append(heads, h.Cid.String())
+	for _, e := range k.entries(r.store, kernelHeads) {
+		heads = append(heads, strings.TrimPrefix(e.Key, kernelHeads+"/"))
 	}
-	sort.Strings(heads)
-	lines = append(lines, "heads "+strings.Join(heads, " "))
+	slices.Sort(heads)
+	lines = append(append(lines, entries...), "heads "+strings.Join(heads, " "))
 	return strings.Join(lines, "\n")
 }
 
@@ -491,6 +668,21 @@ func TestTheKernelRefusesAValueNobodyPut(t *testing.T) {
 	storePut(t, b, b.set.elemKey("/k0", dot{replica: "x", counter: 1}), encodeMarker(element{priority: 1, value: []byte("forged")}))
 	f.observe()
 	require.Contains(t, r.said, `r1 holds "forged", which no replica put`)
+
+	// A value put at one key and held at another.
+	r.said = ""
+	storeDelete(t, b, b.set.elemKey("/k0", dot{replica: "x", counter: 1}))
+	k0 := f.putOf("/k0")
+	storePut(t, b, b.set.elemKey("/k1", dot{replica: "x", counter: 1}), encodeMarker(element{priority: 1, value: []byte(k0.value)}))
+	f.observe()
+	require.Contains(t, r.said, "r1 holds "+k0.value+" at /k1, where it was put at /k0")
+
+	// An element whose path does not decode.
+	r.said = ""
+	storeDelete(t, b, b.set.elemKey("/k1", dot{replica: "x", counter: 1}))
+	storePut(t, b, ds.RawKey(kernelElems+"/k!/r.1"), encodeMarker(element{priority: 1, value: []byte(k0.value)}))
+	f.observe()
+	require.Contains(t, r.said, "the element at "+kernelElems+"/k!/r.1 does not decode")
 }
 
 func TestTheKernelRefusesALostWrite(t *testing.T) {
@@ -526,7 +718,7 @@ func TestTheKernelRefusesARemovalNotHonoured(t *testing.T) {
 	require.Empty(t, r.said)
 	rm := f.rems[0]
 	for _, i := range f.live() {
-		require.True(t, f.reps[i].r.covered(rm.dot), "r%d has not merged the removal", i)
+		require.True(t, kernelMerged(f.reps[i].r, rm.dot), "r%d has not merged the removal", i)
 	}
 	b := f.reps[1].r
 	storePut(t, b, b.set.elemKey(p.key, p.dot), encodeMarker(element{priority: 1, value: []byte(p.value)}))
@@ -534,9 +726,20 @@ func TestTheKernelRefusesARemovalNotHonoured(t *testing.T) {
 	f.observe()
 	require.Contains(t, r.said, "r1 has merged the removal "+rm.dot.String()+" of /k0 and still holds "+p.value)
 
+	// A removal past the last counter merged holds nothing yet.
+	r.said = ""
+	b.mu.Lock()
+	spans := b.cc.inc[rm.dot.replica].spans
+	last := spans[len(spans)-1].hi
+	b.mu.Unlock()
+	was := rm.dot
+	rm.dot.counter = last + 1
+	f.observe()
+	require.Empty(t, r.said)
+	rm.dot = was
+
 	// Past its time a removal binds no more: the residue, a replica that never
 	// heard it bringing the value back.
-	r.said = ""
 	rm.at = f.now().Add(-rm.ttl)
 	rm.mayReturn[p] = true
 	f.observe()
@@ -564,8 +767,22 @@ func TestTheKernelRefusesAFleetThatDidNotConverge(t *testing.T) {
 	f.kernel.converged(f, "now")
 	require.Empty(t, r.said)
 
-	p := f.putOf("/k1")
+	// A pending removal on one replica alone diverges, but where it expires
+	// near the fleet's clock, which one replica may have passed and not another.
 	c := f.reps[2].r
+	at := uint64(f.now().UnixMilli())
+	pending := c.set.pendingKey("/k1", dot{replica: "x", counter: 1})
+	storePut(t, c, pending, encodeStamps(at, uint64(simRetention.Milliseconds())))
+	f.kernel.converged(f, "now")
+	require.Contains(t, r.said, "now: r2 diverged from r0")
+
+	r.said = ""
+	storePut(t, c, pending, encodeStamps(at-uint64(simMargin.Milliseconds()), 0))
+	f.kernel.converged(f, "now")
+	require.Empty(t, r.said)
+	storeDelete(t, c, pending)
+
+	p := f.putOf("/k1")
 	storeDelete(t, c, c.set.elemKey(p.key, p.dot))
 	f.kernel.converged(f, "now")
 	require.Contains(t, r.said, "now: r2 diverged from r0")
@@ -591,4 +808,16 @@ func TestTheKernelRefusesAFleetThatDidNotConverge(t *testing.T) {
 	}
 	f.kernel.converged(f, "now")
 	require.Contains(t, r.said, "now: /k0="+q.value+" was removed and is live on every correct replica")
+}
+
+func TestTheKernelRefusesARemovalLeftPending(t *testing.T) {
+	f, r := kernelUnder(t)
+	a := f.reps[0].r
+	f.kernel.nothingPending("now", "r0", a)
+	require.Empty(t, r.said)
+
+	d := dot{replica: "x", counter: 3}
+	storePut(t, a, a.set.pendingKey("/k1", d), encodeStamps(1, 2))
+	f.kernel.nothingPending("now", "r0", a)
+	require.Contains(t, r.said, "now: r0 keeps the removal of /k1 "+d.String()+" pending")
 }

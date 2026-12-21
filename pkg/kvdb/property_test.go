@@ -13,60 +13,6 @@ import (
 	ipld "github.com/ipfs/go-ipld-format"
 )
 
-// Once every replica has merged every delta, the live set is exactly the
-// elements no removal names, whatever the order, duplication, partitions and
-// compactions.
-type oracle struct {
-	elems map[string]struct{}
-	tombs map[string]struct{}
-}
-
-func elemID(key string, d dot) string { return key + "@" + d.String() }
-
-func (o *oracle) record(t testing.TB, r *Datastore) {
-	t.Helper()
-	_, delta, err := (&crdtNodeGetter{r.dagService}).GetDelta(context.Background(), onlyHead(t, r))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := new(internTable).dotFromPB(delta.GetDot())
-	for _, e := range delta.GetElements() {
-		o.elems[elemID(string(e.GetKey()), d)] = struct{}{}
-	}
-	for _, e := range delta.GetTombstones() {
-		o.tombs[elemID(string(e.GetKey()), new(internTable).dotFromPB(e.GetDot()))] = struct{}{}
-	}
-}
-
-func (o *oracle) live() []string {
-	var out []string
-	for e := range o.elems {
-		if _, gone := o.tombs[e]; !gone {
-			out = append(out, e)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func liveIDs(t testing.TB, r *Datastore) []string {
-	t.Helper()
-	var out []string
-	err := scanStore(context.Background(), r.store, r.set.elemsPrefix(), func(k string, v []byte) error {
-		el, err := r.set.parseElem(k, v)
-		if err != nil {
-			return err
-		}
-		out = append(out, elemID(el.key, el.dot))
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func indexedBlocks(t testing.TB, r *Datastore) []cid.Cid {
 	t.Helper()
 	var out []cid.Cid
@@ -114,7 +60,6 @@ func runInterleaving(t *testing.T, seed int64) {
 	opts.MaxBatchDeltaSize = 64 + rng.Intn(256)
 	replicas, dagsyncs, done := makeNReplicasSeparateStores(t, n, opts)
 	defer done()
-	o := &oracle{elems: map[string]struct{}{}, tombs: map[string]struct{}{}}
 	ctx := context.Background()
 
 	group := func(i int) int { return 0 }
@@ -153,6 +98,10 @@ func runInterleaving(t *testing.T, seed int64) {
 	var trace traceLines
 	kern := newKernel(t, &trace)
 	keyOf := map[string]string{}
+	// removed are the values a put or a delete removed: those its replica held
+	// at the key, which every replica drops once it has merged everything,
+	// whatever the order, duplication, partitions and compactions.
+	removed := map[string]bool{}
 	look := func(rs []*Datastore) {
 		var sights []sight
 		for j, r := range rs {
@@ -171,8 +120,13 @@ func runInterleaving(t *testing.T, seed int64) {
 		switch a := rng.Intn(10); {
 		case a < 4:
 			k := ds.NewKey(fmt.Sprintf("k%d", rng.Intn(4)))
+			seen := kern.at(r, k.String())
 			if rng.Intn(3) == 0 {
-				if has, _ := r.Has(ctx, k); !has {
+				has, err := r.Has(ctx, k)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !has {
 					continue
 				}
 				if err := r.Delete(ctx, k); err != nil {
@@ -187,7 +141,9 @@ func runInterleaving(t *testing.T, seed int64) {
 				keyOf[v] = k.String()
 				trace = append(trace, fmt.Sprintf("%d put %s=%s", i, k, v))
 			}
-			o.record(t, r)
+			for _, v := range seen {
+				removed[v] = true
+			}
 		case a < 6:
 			j := peer(i, healed)
 			if j < 0 {
@@ -255,14 +211,13 @@ func runInterleaving(t *testing.T, seed int64) {
 		names = append(names, fmt.Sprintf("r%d", i))
 	}
 	names = append(names, "fresh")
-	want := strings.Join(o.live(), "\n")
+	fates := map[string]fate{}
+	for v, key := range keyOf {
+		fates[v] = fate{key: key, removed: removed[v]}
+	}
+	kern.quiesced("after the heal", names, all, nothingExpires, fates)
 	for i, r := range all {
-		if got := strings.Join(liveIDs(t, r), "\n"); got != want {
-			t.Fatalf("seed %d: %s holds\n%s\nwant\n%s\ntrace:\n%s", seed, names[i], got, want, strings.Join(trace, "\n"))
-		}
-		if p := countEntries(t, r, r.set.pendingPrefix()); p != 0 {
-			t.Fatalf("seed %d: %s keeps %d pending removals after everything merged\n%s\ntrace:\n%s", seed, names[i], p, crdtState(t, r), strings.Join(trace, "\n"))
-		}
+		kern.nothingPending("after the heal", names[i], r)
 		if m := countEntries(t, r, r.missingPrefix()); m != 0 {
 			var diag []string
 			scanStore(ctx, r.store, r.missingPrefix(), func(k string, v []byte) error {
@@ -283,7 +238,6 @@ func runInterleaving(t *testing.T, seed int64) {
 			t.Fatalf("seed %d: %s still misses %d parents\n%s\nrepair errors: %v\ntrace:\n%s", seed, names[i], m, strings.Join(diag, "\n"), finalErrs, strings.Join(trace, "\n"))
 		}
 	}
-	assertSameState(t, names, all...)
 }
 
 func syncHeadsQuiet(dst, src *Datastore) {
