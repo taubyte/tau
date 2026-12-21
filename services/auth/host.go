@@ -6,6 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/genesis"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
@@ -13,7 +14,6 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
 // hostConfig is what auth reads off its node: its configuration and the forges

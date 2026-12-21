@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
+	forge "github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/tools/tau/internal/cli"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )

@@ -33,18 +33,18 @@ import (
 
 	"github.com/taubyte/tau/pkg/containers"
 
-	"github.com/taubyte/tau/services/forge/client/drivers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	forge "github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/auth"
-	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )

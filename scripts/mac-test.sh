@@ -18,7 +18,7 @@
 # binary and any testdata the package reads.
 #
 # WHAT CANNOT RUN HERE, and it is worth knowing before being surprised:
-#   - anything that reads THIS repo's source at runtime (services/forge/client/forgetest
+#   - anything that reads THIS repo's source at runtime (pkg/githost/forgetest
 #     type-checks the tree with packages.Load, so it needs the source and a
 #     toolchain);
 #   - anything linux-only or cgo-heavy (pkg/containers, pkg/netguard);

@@ -9,7 +9,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 
-	"github.com/taubyte/tau/services/forge/client/drivers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -19,11 +19,11 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/forge/client/fake"
 )
 
 func TestSignInAcrossAFleet(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/taubyte/tau/pkg/git/gittest"
-	forge "github.com/taubyte/tau/services/forge/client"
+	forge "github.com/taubyte/tau/pkg/githost"
 	"github.com/taubyte/tau/services/plm/deploy"
 )
 

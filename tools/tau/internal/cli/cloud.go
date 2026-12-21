@@ -14,8 +14,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/public"
+	forge "github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/public"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/project"

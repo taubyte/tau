@@ -16,10 +16,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/git/gittest"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/forge/client/drivers"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )

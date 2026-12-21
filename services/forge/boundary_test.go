@@ -12,7 +12,7 @@ import (
 )
 
 // forge asks the git hosts by host: which driver answers is the node's binding
-// (services/forge/client/drivers), never a driver or a provider SDK named here.
+// (pkg/githost/drivers), never a driver or a provider SDK named here.
 func TestForgeNamesNoGitHost(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool {
@@ -27,7 +27,7 @@ func TestForgeNamesNoGitHost(t *testing.T) {
 				path, err := strconv.Unquote(spec.Path.Value)
 				require.NoError(t, err)
 				require.NotContains(t, path, "go-github", name)
-				if rest, ok := strings.CutPrefix(path, "github.com/taubyte/tau/services/forge/client/"); ok {
+				if rest, ok := strings.CutPrefix(path, "github.com/taubyte/tau/pkg/githost/"); ok {
 					require.Equal(t, "drivers", rest, "%s imports the git host driver %s", name, path)
 				}
 				require.NotEqual(t, "github.com/taubyte/tau/services/plm/jobs", path, "%s reaches plm's queue other than over p2p", name)

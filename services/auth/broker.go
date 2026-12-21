@@ -17,9 +17,9 @@ import (
 	"connectrpc.com/connect"
 	"golang.org/x/oauth2"
 
+	forge "github.com/taubyte/tau/pkg/githost"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/oidc"
-	forge "github.com/taubyte/tau/services/forge/client"
 )
 
 // broker.go signs people in through a provider: a forge, through this cloud's own

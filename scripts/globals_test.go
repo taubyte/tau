@@ -93,25 +93,25 @@ var allowed = map[string]string{
 	"pkg/containers/backends/containerd.treeOnce": "the process's own cgroup, which preparing moves the process into: once per process",
 	"pkg/containers/backends/containerd.tree":     "the process's own cgroup, which preparing moves the process into: once per process",
 	"pkg/containers/backends/containerd.treeErr":  "the process's own cgroup, which preparing moves the process into: once per process",
+	"pkg/githost/bitbucket.routesMu":              "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/bitbucket.routeTable":            "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/bitbucket.enrolled":              "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitea.routesMu":                  "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitea.routeTable":                "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitea.enrolled":                  "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/github.routesMu":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/github.routeTable":               "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/github.enrolled":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitlab.routesMu":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitlab.routeTable":               "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gitlab.enrolled":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gogs.routesMu":                   "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gogs.routeTable":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/gogs.enrolled":                   "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/onedev.routesMu":                 "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/onedev.routeTable":               "routes enrol as the package's vars initialise, and are read-only once they have",
+	"pkg/githost/onedev.enrolled":                 "routes enrol as the package's vars initialise, and are read-only once they have",
 	"pkg/kvdb.contextGens":                        "a source of unique numbers, shared only in being unique",
-	"services/forge/client/bitbucket.routesMu":    "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/bitbucket.routeTable":  "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/bitbucket.enrolled":    "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitea.routesMu":        "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitea.routeTable":      "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitea.enrolled":        "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/github.routesMu":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/github.routeTable":     "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/github.enrolled":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitlab.routesMu":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitlab.routeTable":     "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gitlab.enrolled":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gogs.routesMu":         "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gogs.routeTable":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/gogs.enrolled":         "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/onedev.routesMu":       "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/onedev.routeTable":     "routes enrol as the package's vars initialise, and are read-only once they have",
-	"services/forge/client/onedev.enrolled":       "routes enrol as the package's vars initialise, and are read-only once they have",
 }
 
 // valueBuilders are constructors whose result is a value nothing changes.
@@ -320,7 +320,7 @@ func written(n ast.Node) []ast.Expr {
 
 // testSupport is the packages a test imports and no binary does, and what sits
 // under them. A name ending in "test" is not enough: latest is a word.
-var testSupport = []string{"p2p/peer/peertest", "services/forge/client/forgetest", "pkg/git/gittest", "services/cm/cmtest"}
+var testSupport = []string{"p2p/peer/peertest", "pkg/githost/forgetest", "pkg/git/gittest", "services/cm/cmtest"}
 
 func isTestSupport(dir string) bool {
 	dir = filepath.ToSlash(dir)
