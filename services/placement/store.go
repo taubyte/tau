@@ -275,9 +275,9 @@ func (s *store) grant(ctx context.Context, peer, service, resource string, most 
 }
 
 // advise is resource's candidates among service's nodes: every one holding it
-// first, then the others, each by room, then by what they are handling, up to n
-// and always one that does not hold it when there is one, to grow onto; d is what
-// the answer was read from.
+// first, each socket of it, then the others, each by room, then by what they are
+// handling, up to n nodes and always one that does not hold it when there is one,
+// to grow onto; d is what the answer was read from.
 func (s *store) advise(ctx context.Context, service, resource string, n int, d *protocolcache.Depends) ([]candidate, error) {
 	d.Read(placementKey(service, resource))
 	d.Listed(reportsOf(service))
@@ -305,22 +305,24 @@ func (s *store) advise(ctx context.Context, service, resource string, n int, d *
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	n = max(n, len(held)+1)
+	nodes := len(held)
+	n = max(n, nodes+1)
 	rows, err = db.Query(ctx, `SELECT peer, room, handling, addresses FROM reports WHERE service = ? ORDER BY room DESC, handling, peer`, service)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	for len(out) < n {
+	for nodes < n {
 		c = candidate{}
 		if !rows.Next(&c.peer, &c.room, &handling, &addresses) {
 			break
 		}
-		if slices.ContainsFunc(out, func(o candidate) bool { return o.peer == c.peer }) {
+		if held[c.peer] {
 			continue
 		}
 		c.handling, c.addresses = uint64(handling), split(addresses)
 		out = append(out, c)
+		nodes++
 	}
 	return out, rows.Err()
 }

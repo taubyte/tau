@@ -374,3 +374,20 @@ func TestGrantsAskedAtOnceStayWithinTheCeiling(t *testing.T) {
 	require.Equal(t, holders, yes, "the nodes granted it are not the nodes holding it")
 	require.Len(t, yes, 2)
 }
+
+// A proxy holding a socket per protocol on one name is one node of those advised:
+// another is still named beside it, to grow onto once it is busy.
+func TestANodeHoldingManySocketsLeavesANodeToGrowOnto(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newStore(t)
+	sockets := []placed{
+		{resource: "db.shop.example.com", protocol: "https", transport: "tcp", port: 40001},
+		{resource: "db.shop.example.com", protocol: "mysql", transport: "tcp", port: 40002},
+		{resource: "db.shop.example.com", protocol: "postgres", transport: "tcp", port: 40003},
+	}
+	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, handling: 50, placements: sockets}, quiet))
+	require.NoError(t, s.keep(ctx, report{peer: "q", service: "proxy", room: 0.5}, quiet))
+	cs, _ := advised(t, s, "proxy", "db.shop.example.com", 3)
+	require.Equal(t, []string{"p", "p", "p", "q"}, peersOf(cs))
+	require.Equal(t, 2, carriersOf(t, policy{load: 10}, cs, unbounded), "a busy proxy holding many sockets grew onto nobody")
+}
