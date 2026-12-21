@@ -29,6 +29,7 @@ import (
 //     each socket of it, comes first, then nodes that reported and do not hold it, the
 //     best of them, each part in one total order; up to n nodes, and always one to grow
 //     onto when there is one; at one state, every placement node gives one answer;
+//     and none for a resource the test did not deploy in the region;
 //   - carriers are within the bounds and the nodes advised, and pass the first only
 //     while every node in use is past the load;
 //   - a grant never leaves more nodes holding a resource than its ceiling, and a
@@ -507,17 +508,20 @@ type view struct {
 	advice []answered
 }
 
-// answered is one resource asked of a service within its bounds, and the answer.
+// answered is one resource asked of a service, whether the test deployed it here and
+// within what bounds, and the answer.
 type answered struct {
 	service, resource string
+	here              bool
 	within            bounds
 	candidates        []sighted
 	carriers          int
 }
 
 // agree is each view's advice rechecked against the state it was read at, for the
-// region's candidates, or a resource's floor when that is more, under load; and
-// every two views read at one state giving one answer.
+// region's candidates, or a resource's floor when that is more, under load, and
+// empty for a resource not deployed here; and every two views read at one state
+// giving one answer.
 func (k *kernel) agree(views []view, candidates, load int) {
 	for _, v := range views {
 		w := views[0]
@@ -537,6 +541,13 @@ func (k *kernel) agree(views []view, candidates, load int) {
 	}
 	for _, v := range views {
 		for _, a := range v.advice {
+			if !a.here {
+				if len(a.candidates) > 0 || a.carriers > 0 {
+					k.t.Fatalf("kernel: %s advises %s's %s, not deployed here, as %d carriers of %v",
+						v.node, a.service, a.resource, a.carriers, a.candidates)
+				}
+				continue
+			}
 			k.advice(v.at, a.service, a.resource, max(candidates, a.within.least), a.candidates)
 			k.carriers(a.candidates, a.within, load, a.carriers)
 		}
@@ -547,9 +558,8 @@ func (k *kernel) agree(views []view, candidates, load int) {
 const nobody = "a resource nobody holds"
 
 // asked is what the kernel asks of a state: for every service it knows, each
-// resource held by it and one held by nobody, within the bounds the test published
-// for it, or at least one node and no ceiling.
-func asked(st state, scales map[string]bounds) []answered {
+// resource held by it and one held by nobody, as the test deployed it.
+func asked(st state, deployments map[string]*deployment) []answered {
 	services := map[string][]string{}
 	for _, r := range st.reports {
 		services[r.service] = nil
@@ -562,14 +572,33 @@ func asked(st state, scales map[string]bounds) []answered {
 	var out []answered
 	for _, service := range slices.Sorted(maps.Keys(services)) {
 		for _, resource := range append(slices.Sorted(slices.Values(services[service])), nobody) {
-			b, ok := scales[resource]
-			if !ok {
-				b = bounds{least: 1}
-			}
-			out = append(out, answered{service: service, resource: resource, within: b})
+			here, b := deployedHere(resource, deployments)
+			out = append(out, answered{service: service, resource: resource, here: here, within: b})
 		}
 	}
 	return out
+}
+
+// deployedHere is whether the test deployed resource in the region, and within what
+// bounds, by the kernel's own reading of a handle: project/environment is a
+// deployment, and project/environment/id one of its resources, deployed while the
+// deployment is and the test placed it. Anything else is no project's, deployed
+// wherever it is held, on at least one node and with no ceiling.
+func deployedHere(resource string, deployments map[string]*deployment) (bool, bounds) {
+	project, rest, _ := strings.Cut(resource, "/")
+	environment, id, _ := strings.Cut(rest, "/")
+	if project == "" || environment == "" {
+		return true, bounds{least: 1}
+	}
+	d, ok := deployments[project+"/"+environment]
+	switch {
+	case !ok || !d.here:
+		return false, bounds{}
+	case id == "":
+		return true, bounds{least: 1}
+	}
+	b, ok := d.resources[id]
+	return ok, b
 }
 
 // recheck is the kernel over every placement node still open once a test is done:
@@ -609,7 +638,7 @@ func (c *cloud) views(ctx context.Context, k *kernel) ([]view, error) {
 			return nil, err
 		}
 		v := view{node: p.host.ID().String(), at: before}
-		for _, a := range asked(before, c.scales) {
+		for _, a := range asked(before, c.deployments) {
 			res, err := handler{srv: p}.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: a.service, Resources: []string{a.resource}}))
 			if err != nil {
 				return nil, err
@@ -927,13 +956,13 @@ func TestTheKernelRefusesWhatForgettingOrHearingLeaves(t *testing.T) {
 func TestTheKernelRefusesNodesThatAdviseDifferentlyAtOneState(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
-	one := view{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", candidates: []sighted{holdsA, holdsB, freeC}, carriers: 1}}}
+	one := view{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: true, within: bounds{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 1}}}
 	other := one
 	other.node = "p2"
 	k.agree([]view{one, other}, 3, 100)
 	require.Empty(t, r.take())
 
-	other.advice = []answered{{service: "worker", resource: "r", candidates: []sighted{holdsA, holdsB, freeC}, carriers: 2}}
+	other.advice = []answered{{service: "worker", resource: "r", here: true, within: bounds{least: 1}, candidates: []sighted{holdsA, holdsB, freeC}, carriers: 2}}
 	k.agree([]view{one, other}, 3, 100)
 	require.Contains(t, r.take(), "p1 and p2 advise worker's r differently")
 	moved := other
@@ -949,7 +978,7 @@ func TestTheKernelRefusesAnAnswerOutsideTheResourcesBounds(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
 	answer := func(b bounds, carriers int, cs ...sighted) []view {
-		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", within: b, candidates: cs, carriers: carriers}}}}
+		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: true, within: b, candidates: cs, carriers: carriers}}}}
 	}
 	k.agree(answer(bounds{least: 4}, 4, holdsA, holdsB, freeC, freeE), 3, 100)
 	require.Empty(t, r.take())
@@ -960,4 +989,47 @@ func TestTheKernelRefusesAnAnswerOutsideTheResourcesBounds(t *testing.T) {
 	require.Contains(t, r.take(), "names 3 nodes of the 4 asked")
 	k.agree(answer(bounds{least: 1, most: 1}, 2, holdsA, holdsB, freeC), 3, 100)
 	require.Contains(t, r.take(), "at most 1")
+}
+
+// Whether a resource is deployed here is the test's to say: one it did not deploy is
+// answered with nothing even while nodes hold it, and one it did is answered from
+// the state.
+func TestTheKernelRefusesAnAnswerToWhatIsNotDeployedHere(t *testing.T) {
+	k, r := underKernel(t)
+	st := held()
+	answer := func(here bool, carriers int, cs ...sighted) []view {
+		return []view{{node: "p1", at: st, advice: []answered{{service: "worker", resource: "r", here: here, within: bounds{least: 1}, candidates: cs, carriers: carriers}}}}
+	}
+	k.agree(answer(false, 0), 3, 100)
+	require.Empty(t, r.take())
+	k.agree(answer(true, 1, holdsA, holdsB, freeC), 3, 100)
+	require.Empty(t, r.take())
+
+	k.agree(answer(false, 1, holdsA, holdsB, freeC), 3, 100)
+	require.Contains(t, r.take(), "not deployed here")
+	k.agree(answer(false, 1), 3, 100)
+	require.Contains(t, r.take(), "not deployed here")
+	k.agree(answer(true, 0), 3, 100)
+	require.Contains(t, r.take(), "names holders [] where the database holds")
+}
+
+func TestTheKernelReadsWhatTheTestDeployed(t *testing.T) {
+	deployments := map[string]*deployment{
+		"p/prod": {here: true, resources: map[string]bounds{"r": {least: 2, most: 3}}},
+		"q/prod": {resources: map[string]bounds{"r": {least: 1}}},
+	}
+	for resource, want := range map[string]answered{
+		"api.example.com": {here: true, within: bounds{least: 1}},
+		"p/prod":          {here: true, within: bounds{least: 1}},
+		"p/prod/r":        {here: true, within: bounds{least: 2, most: 3}},
+		"p/prod/s":        {},
+		"p/dev/r":         {},
+		"q/prod":          {},
+		"q/prod/r":        {},
+		"u/prod":          {},
+	} {
+		here, b := deployedHere(resource, deployments)
+		require.Equal(t, want.here, here, resource)
+		require.Equal(t, want.within, b, resource)
+	}
 }

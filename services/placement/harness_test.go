@@ -82,7 +82,17 @@ type cloud struct {
 	shop   project
 	reg    manifests.Service
 	region settings.Region
-	scales map[string]bounds
+	// deployments is what the test deployed, by project/environment, as the kernel
+	// asks about it.
+	deployments map[string]*deployment
+}
+
+// deployment is what a test published of one deployment: whether it is placed in the
+// region, and the resources of it the test placed there, by id, each within its
+// bounds.
+type deployment struct {
+	here      bool
+	resources map[string]bounds
 }
 
 // lasting is a test whose context outlives its body, ending after the cleanups
@@ -104,7 +114,7 @@ func lastingOf(t *testing.T) lasting {
 // newCloud is a cloud the kernel rechecks once the test is done.
 func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *cloud {
 	t.Helper()
-	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region, scales: map[string]bounds{}}
+	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t), region: region, deployments: map[string]*deployment{}}
 	tb := lastingOf(t)
 	for i := range n {
 		in := servicetest.New(tb, c.mn, c.nodes...)
@@ -114,7 +124,7 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 			require.NoError(t, err)
 			c.reg = reg
 			in.Start(tb, manifests.Descriptor.Name, c.reg)
-			c.publish(c.shop.id, c.shop.compiled(t))
+			c.publish(c.shop.id, c.shop.compiled(t), c.shop.log)
 		}
 		p, err := New(in.For(tb, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
 		require.NoError(t, err)
@@ -127,26 +137,45 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 	return c
 }
 
-// publish publishes a compiled project in the region.
-func (c *cloud) publish(id string, compiled []byte) {
+// publish publishes a compiled project in the region, with the resources of it the
+// test places there.
+func (c *cloud) publish(id string, compiled []byte, resources ...string) {
 	c.t.Helper()
 	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(c.t, err)
+	d := c.deployed(id, true)
+	for _, r := range resources {
+		d.resources[r] = bounds{least: 1}
+	}
 }
 
-// scaled is the bounds a test published resource with, as the kernel asks about it.
-func (c *cloud) scaled(resource string, b bounds) { c.scales[resource] = b }
+// scaled is the bounds a project's resource was published with, as the kernel asks
+// about it.
+func (c *cloud) scaled(id, resource string, b bounds) { c.deployed(id, true).resources[resource] = b }
+
+// deployed is the deployment of a project's prod the test made, placed here or not.
+func (c *cloud) deployed(id string, here bool) *deployment {
+	d, ok := c.deployments[id+"/prod"]
+	if !ok {
+		d = &deployment{resources: map[string]bounds{}}
+		c.deployments[id+"/prod"] = d
+	}
+	d.here = here
+	return d
+}
 
 // place publishes compiled as a revision of a project's prod placed in the region,
 // and withdraw as one placed nowhere.
 func (c *cloud) place(id string, revision uint64, compiled []byte) {
 	c.t.Helper()
 	c.publishViews(id, revision, compiled, []manifests.View{{Destination: tcc.DefaultRegion, Compiled: compiled}})
+	c.deployed(id, true)
 }
 
 func (c *cloud) withdraw(id string, revision uint64, compiled []byte) {
 	c.t.Helper()
 	c.publishViews(id, revision, compiled, []manifests.View{})
+	c.deployed(id, false)
 }
 
 func (c *cloud) publishViews(id string, revision uint64, compiled []byte, views []manifests.View) {

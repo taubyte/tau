@@ -77,6 +77,13 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 	cs, err = beside.Advise(ctx, "worker", unknown.id+"/prod")
 	require.NoError(t, err)
 	require.Empty(t, cs, "a deployment never published was advised")
+
+	// A node still holding what is not deployed here, as one does between a withdrawal
+	// and unloading it, is advised to nobody.
+	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: elsewhere.handle()}}}))
+	cs, err = beside.Advise(ctx, "worker", elsewhere.handle())
+	require.NoError(t, err)
+	require.Empty(t, cs, "a resource held but not deployed here was advised")
 }
 
 // Provisioning is refused for a resource not deployed in the region and on a node
@@ -454,7 +461,7 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
 	c.publish(project, corpus(t, project, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
-	c.scaled(handle, bounds{least: 1, most: 1})
+	c.scaled(project, whoami, bounds{least: 1, most: 1})
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was
 	// granted once it starts it.
