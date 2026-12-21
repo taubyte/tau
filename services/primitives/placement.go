@@ -42,7 +42,7 @@ func (c counting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Advisor is placement as primitives asks it who takes the clock.
-// *services/placement.Client is one.
+// *services/placement/client.Client is one.
 type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
 }

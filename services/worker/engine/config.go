@@ -14,7 +14,7 @@ import (
 
 // Manifests is the slice of manifests this service needs: two reads and no
 // publish, since a worker that could move a pointer could deploy. Both
-// *manifests.State and *services/manifests.Client satisfy it.
+// *services/manifests.State and *services/manifests/client.Client satisfy it.
 type Manifests interface {
 	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
 	Object(ctx context.Context, id manifests.ObjectID) ([]byte, error)

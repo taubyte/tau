@@ -30,7 +30,7 @@ const (
 )
 
 // Carrier is placement as a worker asks it which services to carry.
-// *services/placement.Client is one.
+// *services/placement/client.Client is one.
 type Carrier interface {
 	Carrying(ctx context.Context, service, resource string, self libp2ppeer.ID) (bool, error)
 }
