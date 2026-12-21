@@ -317,18 +317,11 @@ func TestAConfiguredDeadLetterQueue(t *testing.T) {
 }
 
 func TestQueuesDoNotSeeEachOther(t *testing.T) {
-	group, err := NewGroup(newStore(), WithClock(newClock().now))
-	if err != nil {
-		t.Fatalf("NewGroup: %v", err)
-	}
-
 	names := []string{"build", "build/ready", "build/ready/00000000000000000001"}
-	queues := make([]*Queue, len(names))
+	h := newHarness(t, Config{Name: names[0]})
+	queues := make([]*watched, len(names))
 	for i, name := range names {
-		q, err := group.Open(Config{Name: name})
-		if err != nil {
-			t.Fatalf("Open(%q): %v", name, err)
-		}
+		q := h.open(t, Config{Name: name})
 		queues[i] = q
 		if err := q.Push("job", []byte(name)); err != nil {
 			t.Fatalf("Push: %v", err)
