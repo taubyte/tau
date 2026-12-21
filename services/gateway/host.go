@@ -7,6 +7,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/services/cm"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/placement"
 )
@@ -18,7 +19,7 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
-func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+func (s *Service) Descriptor() service.Descriptor { return gatewayclient.Descriptor }
 
 // Start builds the gateway's parts from its node and serves: names resolved and
 // projects read through manifests' client, requests placed, transformed, routed,

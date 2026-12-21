@@ -1,4 +1,6 @@
-package gateway
+// Package client is what a caller of the gateway needs of it: what it says
+// about itself, and the admission a worker answers for it.
+package client
 
 import "github.com/taubyte/tau/core/service"
 

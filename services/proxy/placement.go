@@ -10,6 +10,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	placements "github.com/taubyte/tau/services/placement"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 )
 
 // reportEvery is how often a proxy reports itself to placement.
@@ -69,7 +70,7 @@ func (s *Service) reportTo(h service.Host, client *placements.Client) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		client.Reporting(ctx, Name, reportEvery, reporting{s: s, h: h, ports: ports()})
+		client.Reporting(ctx, proxyclient.Name, reportEvery, reporting{s: s, h: h, ports: ports()})
 	}()
 	s.owned = append(s.owned, stopping{cancel: cancel, done: done})
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/placement/placementtest"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -385,7 +386,7 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 	if cfg.Sweep == 0 {
 		cfg.Sweep = 20 * time.Millisecond
 	}
-	in.Configure(Name, func(into any) error {
+	in.Configure(proxyclient.Name, func(into any) error {
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
@@ -396,11 +397,11 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 	for _, id := range found {
 		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
-	s, err := New(in.For(t, Name))
+	s, err := New(in.For(t, proxyclient.Name))
 	require.NoError(t, err)
 	said := &warnings{}
 	s.warn = said.add
-	in.Start(t, Name, s)
+	in.Start(t, proxyclient.Name, s)
 	return s, said
 }
 

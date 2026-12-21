@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
-	gateway "github.com/taubyte/tau/services/gateway"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -101,8 +101,8 @@ type Admissions struct {
 }
 
 var (
-	_ wasmtier.Admitter = (*Admissions)(nil)
-	_ gateway.Admits    = (*Admissions)(nil)
+	_ wasmtier.Admitter    = (*Admissions)(nil)
+	_ gatewayclient.Admits = (*Admissions)(nil)
 )
 
 // New wires the adapter. tier and functions are functions because the component tier

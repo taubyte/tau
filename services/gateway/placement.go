@@ -6,6 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	placements "github.com/taubyte/tau/services/placement"
 )
 
@@ -47,7 +48,7 @@ func (s *Service) reportTo(h service.Host, certs Held) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		client.Reporting(ctx, Descriptor.Name, reportEvery, reporting{s: s, h: h, certs: certs})
+		client.Reporting(ctx, gatewayclient.Descriptor.Name, reportEvery, reporting{s: s, h: h, certs: certs})
 	}()
 	s.owned = append(s.owned, stopping{cancel: cancel, done: done}, client)
 }

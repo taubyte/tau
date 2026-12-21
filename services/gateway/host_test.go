@@ -10,6 +10,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/services/cm"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -32,9 +33,9 @@ func TestAGatewayStartsFromItsNode(t *testing.T) {
 
 func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 	in := servicetest.New(t, peertest.Net(t))
-	s, err := New(in.For(t, Descriptor.Name))
+	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
 	require.NoError(t, err)
-	in.Start(t, Descriptor.Name, s)
+	in.Start(t, gatewayclient.Descriptor.Name, s)
 	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
 	require.NotNil(t, s.admits, "admission is a worker's over p2p, wherever one runs")
 	require.Nil(t, s.issuer, "a cloud that issues nothing")
@@ -44,8 +45,8 @@ func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 	start := func(section func(any) error) error {
 		in := servicetest.New(t, peertest.Net(t))
-		in.Configure(Descriptor.Name, section)
-		s, err := New(in.For(t, Descriptor.Name))
+		in.Configure(gatewayclient.Descriptor.Name, section)
+		s, err := New(in.For(t, gatewayclient.Descriptor.Name))
 		if err != nil {
 			return err
 		}
@@ -59,7 +60,7 @@ func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 }
 
 func TestAGatewayNeverStartedClosesCleanly(t *testing.T) {
-	s, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name))
+	s, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), gatewayclient.Descriptor.Name))
 	require.NoError(t, err)
 	require.NoError(t, s.Close())
 }

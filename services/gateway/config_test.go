@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
@@ -35,14 +36,14 @@ func TestTheCacheSettingsReachTheCache(t *testing.T) {
 }
 
 func TestThisIsThePublicService(t *testing.T) {
-	require.True(t, Descriptor.Public)
-	require.Equal(t, "gateway", Descriptor.Name)
+	require.True(t, gatewayclient.Descriptor.Public)
+	require.Equal(t, "gateway", gatewayclient.Descriptor.Name)
 }
 
 // What a gateway reaches is what the services it reaches answer.
 func TestWhatTheGatewayReachesIsWhatAnswersIt(t *testing.T) {
 	var _ Workers = (*placement.Workers)(nil)
-	var _ Admits = (*placement.Workers)(nil)
+	var _ gatewayclient.Admits = (*placement.Workers)(nil)
 	var _ Hosts = (*manifests.Views)(nil)
 	var _ manifests.Source = (*manifests.Views)(nil)
 	var _ engine.Answers = (*recordingWorkers)(nil)

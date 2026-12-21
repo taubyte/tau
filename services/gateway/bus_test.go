@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/specs"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 )
 
 // The browser half of messaging: a page attaches, receives what is published, and
@@ -104,7 +105,7 @@ func (h *harness) workload(t testing.TB, handle string) bus.Attachment {
 
 // attached is whether the gateway's node has joined the bus at handle.
 func (h *harness) attached(handle string) bool {
-	return slices.Contains(h.in.Messaging().GetTopics(), bus.Topic(servicetest.As(h.in, Descriptor.Name).Cloud(), handle))
+	return slices.Contains(h.in.Messaging().GetTopics(), bus.Topic(servicetest.As(h.in, gatewayclient.Descriptor.Name).Cloud(), handle))
 }
 
 // heard is what the next message at at is.

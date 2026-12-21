@@ -20,6 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -367,9 +368,9 @@ func TestTheGatewayKeepsNoHostTableOfItsOwn(t *testing.T) {
 // With no manifests to ask, a name is not missing: the host table is unreachable.
 func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
 	in := servicetest.New(t, peertest.Net(t))
-	s, err := New(in.For(t, Descriptor.Name))
+	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
 	require.NoError(t, err)
-	in.Start(t, Descriptor.Name, s)
+	in.Start(t, gatewayclient.Descriptor.Name, s)
 
 	w := recorder()
 	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
