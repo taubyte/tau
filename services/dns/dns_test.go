@@ -29,7 +29,7 @@ import (
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // cloud is what dns answers from in a test, as one table of nodes by name: the
@@ -165,7 +165,7 @@ func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, be
 	for _, b := range beside {
 		in.Carry(b)
 	}
-	for _, id := range []protocol.ID{placements.Protocol, manifests.Protocol, engine.Protocol} {
+	for _, id := range []protocol.ID{placements.Protocol, manifests.Protocol, worker.Protocol} {
 		if slices.ContainsFunc(l.nodes, func(n *servicetest.Instance) bool { return n != in && slices.Contains(n.Host().Mux().Protocols(), id) }) {
 			require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}

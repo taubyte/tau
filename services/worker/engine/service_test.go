@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
@@ -27,8 +27,7 @@ func newBits(t *testing.T) (*fakeRuntime, Pool) {
 }
 
 func TestNewOpensNothing(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
+	mn := peertest.Net(t)
 	_, pool := newBits(t)
 
 	s, err := New(newHost(t, mn), Config{},
@@ -39,8 +38,7 @@ func TestNewOpensNothing(t *testing.T) {
 }
 
 func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
+	mn := peertest.Net(t)
 	h := newHost(t, mn)
 	_, pool := newBits(t)
 
@@ -64,8 +62,7 @@ func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
 }
 
 func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
+	mn := peertest.Net(t)
 	h := newHost(t, mn)
 	_, pool := newBits(t)
 
@@ -86,8 +83,7 @@ func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
 }
 
 func TestServerOptionsReachListen(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
+	mn := peertest.Net(t)
 	_, pool := newBits(t)
 
 	s, err := New(newHost(t, mn), Config{},
@@ -146,12 +142,6 @@ func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	require.Equal(t, []string{"/checkout"}, res.Msg.GetHeaders()["X-Path"].GetValues())
-
-	require.Nil(t, fromWire(nil), "no headers is nil rather than an empty map")
-	require.Nil(t, toWire(nil))
-	require.Equal(t,
-		map[string][]string{"Accept": {"application/json", "text/plain"}},
-		fromWire(map[string]*workerv1.Headers{"Accept": {Values: []string{"application/json", "text/plain"}}}))
 }
 
 func TestOnlyEnvironmentVariablesAreHandedOverAsEnvironment(t *testing.T) {

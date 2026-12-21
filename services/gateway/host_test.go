@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	cm "github.com/taubyte/tau/services/cm/client"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 func TestAGatewayStartsFromItsNode(t *testing.T) {
@@ -21,7 +21,7 @@ func TestAGatewayStartsFromItsNode(t *testing.T) {
 	require.Equal(t, "tau.example.io", s.cfg.CloudFqdn, "the node's zone")
 	require.Equal(t, int64(1<<10), s.cfg.MaxBody, "and its own section")
 	require.NotNil(t, s.hosts)
-	require.IsType(t, &placement.Workers{}, s.workers, "requests are placed on placement's advice")
+	require.IsType(t, &worker.Client{}, s.workers, "requests are placed on placement's advice")
 	require.Same(t, s.workers, s.admits, "and so is who may attach or pass a guard; a package's files are a worker's too")
 	require.IsType(t, nodeBuses{}, s.buses, "the node's own bus, which a workload publishes to")
 	require.IsType(t, &cm.Client{}, s.issuer, "a generated name is ordered through its own cm client")

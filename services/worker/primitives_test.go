@@ -12,7 +12,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	primitivesService "github.com/taubyte/tau/services/primitives/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/client"
 )
 
 // A send and an append reach the primitives service and land in its namespace. That
@@ -130,10 +130,10 @@ func cronProject(t *testing.T) []byte {
 // for a primitives node to fire: one in a deployment nothing has asked for included.
 func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
-	c, err := engine.NewClient(h, h.ID())
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
+	c, err := client.New(n.host)
 	require.NoError(t, err)
-	t.Cleanup(c.Close)
+	t.Cleanup(func() { c.Close() })
 
 	crons, err := c.Crons(t.Context())
 	require.NoError(t, err)
@@ -150,5 +150,5 @@ func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, crons, 1, "the cron of a deployment no request has touched")
 	require.Equal(t, "nightly", crons[0].Name)
-	require.Equal(t, []engine.Target{{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"}}, crons[0].Fires)
+	require.Equal(t, []client.Target{{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"}}, crons[0].Fires)
 }

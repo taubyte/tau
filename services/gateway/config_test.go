@@ -8,8 +8,7 @@ import (
 
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/worker/engine"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
@@ -42,10 +41,10 @@ func TestThisIsThePublicService(t *testing.T) {
 
 // What a gateway reaches is what the services it reaches answer.
 func TestWhatTheGatewayReachesIsWhatAnswersIt(t *testing.T) {
-	var _ Workers = (*placement.Workers)(nil)
-	var _ gatewayclient.Admits = (*placement.Workers)(nil)
+	var _ Workers = (*worker.Client)(nil)
+	var _ gatewayclient.Admits = (*worker.Client)(nil)
 	var _ Hosts = (*manifests.Views)(nil)
 	var _ manifests.Source = (*manifests.Views)(nil)
-	var _ engine.Answers = (*recordingWorkers)(nil)
-	var _ engine.Admits = (*recordingWorkers)(nil)
+	var _ worker.Answers = (*recordingWorkers)(nil)
+	var _ worker.Admits = (*recordingWorkers)(nil)
 }

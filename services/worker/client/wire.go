@@ -1,0 +1,149 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/pkg/invoke"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
+	"github.com/taubyte/tau/pkg/specs"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+)
+
+// Wire is the one code table. A target naming nothing is the caller's mistake (no
+// other node answers differently); an unreachable manifests or a pool at capacity is
+// the answering node's problem. A caller must tell them apart to neither retry a typo
+// forever nor give up on a blip.
+func Wire(err error) error {
+	switch {
+	case errors.Is(err, ErrNoTarget):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+
+	case errors.Is(err, manifests.ErrNotPublished),
+		errors.Is(err, manifests.ErrNoObject),
+		errors.Is(err, specs.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, err)
+
+	// A deployment missing a piece (tier or artifact); another node will not fix it.
+	case errors.Is(err, ErrNoRuntime),
+		errors.Is(err, ErrAmbiguous),
+		errors.Is(err, ErrNoArtifact),
+		errors.Is(err, invoke.ErrNoRuntime):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+
+	case errors.Is(err, invoke.ErrAtCapacity):
+		return connect.NewError(connect.CodeResourceExhausted, err)
+
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+
+	// A malformed pointer or object says the store is broken, not the deployment.
+	case errors.Is(err, manifests.ErrMalformedPointer),
+		errors.Is(err, specs.ErrBadIndex),
+		errors.Is(err, specs.ErrNoObject),
+		errors.Is(err, specs.ErrNoID):
+		return connect.NewError(connect.CodeDataLoss, err)
+
+	default:
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+}
+
+// Unwire turns a status back into the sentinel a local worker would return. It
+// matches the message as well as the code, since several sentinels share a code.
+func Unwire(err error) error {
+	var cerr *connect.Error
+	if !errors.As(err, &cerr) {
+		return err
+	}
+
+	candidates := map[connect.Code][]error{
+		connect.CodeInvalidArgument:    {ErrNoTarget},
+		connect.CodeInternal:           {ErrNoOutcome},
+		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
+		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
+		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
+		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
+		connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
+	}
+
+	for _, c := range candidates[cerr.Code()] {
+		if strings.HasPrefix(cerr.Message(), c.Error()) {
+			return fmt.Errorf("%w: %s", c, cerr.Message())
+		}
+	}
+	return err
+}
+
+// TargetWire and TargetOf carry a target across the worker's protocol.
+func TargetWire(t Target) *workerv1.Target {
+	return &workerv1.Target{
+		Project: t.Project, Environment: t.Environment,
+		Scope: t.Scope, Kind: t.Kind, Name: t.Name,
+	}
+}
+
+func TargetOf(t *workerv1.Target) Target {
+	return Target{
+		Project:     t.GetProject(),
+		Environment: t.GetEnvironment(),
+		Scope:       t.GetScope(),
+		Kind:        t.GetKind(),
+		Name:        t.GetName(),
+	}
+}
+
+// ConnectionWire and ConnectionOf carry the connection every proxy call names.
+func ConnectionWire(c *invoke.Connection) *workerv1.Connection {
+	if c == nil {
+		c = &invoke.Connection{}
+	}
+	return &workerv1.Connection{
+		Source:     c.Source,
+		Host:       c.Host,
+		Protocol:   c.Protocol,
+		Transport:  c.Transport,
+		ServerName: c.ServerName,
+	}
+}
+
+func ConnectionOf(c *workerv1.Connection) *invoke.Connection {
+	return &invoke.Connection{
+		Source:     c.GetSource(),
+		Host:       c.GetHost(),
+		Protocol:   c.GetProtocol(),
+		Transport:  c.GetTransport(),
+		ServerName: c.GetServerName(),
+	}
+}
+
+// HeadersWire and HeadersOf carry a request's or a response's headers.
+func HeadersWire(in map[string][]string) map[string]*workerv1.Headers {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]*workerv1.Headers, len(in))
+	held := make([]workerv1.Headers, len(in))
+	i := 0
+	for name, values := range in {
+		held[i].Values = values
+		out[name] = &held[i]
+		i++
+	}
+	return out
+}
+
+func HeadersOf(in map[string]*workerv1.Headers) map[string][]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for name, v := range in {
+		out[name] = v.GetValues()
+	}
+	return out
+}

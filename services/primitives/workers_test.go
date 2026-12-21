@@ -9,14 +9,14 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // aCron is one schedule with EVERY FIELD SET, so the translation below is checked
 // against the shape rather than against the fields somebody remembered.
-func aCron() engine.Schedule {
-	return engine.Schedule{
+func aCron() worker.Schedule {
+	return worker.Schedule{
 		Handle:    "shop/prod/QmNightly",
 		ID:        "QmNightly",
 		Name:      "nightly",
@@ -26,7 +26,7 @@ func aCron() engine.Schedule {
 		Timezone:  "Europe/Paris",
 		OnOverlap: "skip",
 		Jitter:    30 * time.Second,
-		Fires: []engine.Target{{
+		Fires: []worker.Target{{
 			Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice",
 		}},
 		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps"}},
@@ -35,7 +35,7 @@ func aCron() engine.Schedule {
 }
 
 func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
-	got := schedulesOf([]engine.Schedule{aCron()})
+	got := schedulesOf([]worker.Schedule{aCron()})
 	require.Len(t, got, 1)
 
 	// THE ASSERTION IS OVER THE DESTINATION'S OWN FIELDS, so a field added to the
@@ -61,7 +61,7 @@ func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
 }
 
 func TestACronThatFiresNothingStillCrosses(t *testing.T) {
-	got := schedulesOf([]engine.Schedule{{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}})
+	got := schedulesOf([]worker.Schedule{{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}})
 	require.Len(t, got, 1)
 	require.Empty(t, got[0].Fires)
 	require.Empty(t, got[0].Starts)
@@ -87,7 +87,7 @@ func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
 	h := servicetest.As(n.instance(t), Descriptor.Name)
 	w := &workersOn{h: h}
-	require.Eventually(t, func() bool { return len(h.Find(engine.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(h.Find(worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	require.True(t, w.found())
 	got := w.Schedules(t.Context())
 	require.Len(t, got, 1)

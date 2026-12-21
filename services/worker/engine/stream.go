@@ -4,50 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 
 	"github.com/libp2p/go-libp2p/core/host"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"google.golang.org/protobuf/encoding/protodelim"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
+	"github.com/taubyte/tau/services/worker/client"
 )
 
-// The connect RPC is unary, which a proxy cannot use: it carries unparsed bytes both
-// ways for as long as the socket is open. So this is a second protocol on the same
-// host: a length-delimited `Open` header (worker.proto, via protodelim), an `Opened`
-// answer, then only the workload's bytes. `Opened` says whether another node is worth
-// trying, which a closed stream cannot.
-
-// StreamProtocol is the raw half of the worker, derived from Protocol with a suffix.
-var StreamProtocol = protocol.ID(string(Protocol) + "/stream")
-
-// ErrNoConnection is a target that could not be given a connection. It carries
-// what the far node said.
-var ErrNoConnection = errors.New("worker: that workload gave no connection")
-
-// newByteReader gives protodelim the ByteReader it needs. It must not buffer past the
-// header, or the splice's first bytes are swallowed.
-func newByteReader(r io.Reader) protodelim.Reader { return &byteReader{r: r} }
-
-type byteReader struct {
-	r   io.Reader
-	one [1]byte
-}
-
-func (b *byteReader) Read(p []byte) (int, error) { return b.r.Read(p) }
-
-func (b *byteReader) ReadByte() (byte, error) {
-	if _, err := io.ReadFull(b.r, b.one[:]); err != nil {
-		return 0, err
-	}
-	return b.one[0], nil
-}
+// The serving half of the worker's stream protocol; the client dials it.
 
 // serveStreams accepts raw connections for this node's workloads.
 func serveStreams(ctx context.Context, h host.Host, a Answers) (net.Listener, error) {
@@ -75,7 +44,7 @@ func carry(ctx context.Context, a Answers, from net.Conn) {
 	defer from.Close()
 
 	var open workerv1.Open
-	if err := protodelim.UnmarshalFrom(newByteReader(from), &open); err != nil {
+	if err := protodelim.UnmarshalFrom(client.ByteReader(from), &open); err != nil {
 		// Nothing is answered to a caller not speaking this protocol.
 		return
 	}
@@ -86,13 +55,7 @@ func carry(ctx context.Context, a Answers, from net.Conn) {
 		return
 	}
 
-	to, err := a.Conn(ctx, Target{
-		Project:     t.GetProject(),
-		Environment: t.GetEnvironment(),
-		Scope:       t.GetScope(),
-		Kind:        t.GetKind(),
-		Name:        t.GetName(),
-	}, open.GetPort())
+	to, err := a.Conn(ctx, client.TargetOf(t), open.GetPort())
 	if err != nil {
 		refuse(from, err.Error(), unreachable(err))
 		return
@@ -141,43 +104,3 @@ func (s *Service) Conn(ctx context.Context, t Target, port string) (net.Conn, er
 	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
 	return conn, nil
 }
-
-// DialWorkload opens a connection to a workload on the peer given. This protocol is
-// not connect, so there is no client to hang it on.
-func DialWorkload(ctx context.Context, h host.Host, at libp2ppeer.ID, t specs.Address, port string) (net.Conn, error) {
-	conn, err := rpc.DialConn(ctx, h, at, StreamProtocol)
-	if err != nil {
-		return nil, fmt.Errorf("worker: dialling %s: %w", at, err)
-	}
-
-	if _, err := protodelim.MarshalTo(conn, &workerv1.Open{
-		Target: &workerv1.Target{
-			Project: t.Project, Environment: t.Environment,
-			Scope: t.Scope, Kind: t.Kind, Name: t.Name,
-		},
-		Port: port,
-	}); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)
-	}
-
-	var opened workerv1.Opened
-	if err := protodelim.UnmarshalFrom(newByteReader(conn), &opened); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)
-	}
-	if !opened.GetOk() {
-		conn.Close()
-		err := fmt.Errorf("%w: %s", ErrNoConnection, opened.GetError())
-		if opened.GetUnreachable() {
-			// The shape placement already retries on.
-			return nil, fmt.Errorf("%w: %w", ErrUnreachableNode, err)
-		}
-		return nil, err
-	}
-	return conn, nil
-}
-
-// ErrUnreachableNode is a node that could not give this connection but another
-// might. It is the sentinel placement retries on.
-var ErrUnreachableNode = errors.New("worker: that node could not reach the workload")

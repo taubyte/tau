@@ -9,7 +9,7 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // hostConfig is what the gateway reads off its node: its own section and the
@@ -27,7 +27,7 @@ func (s *Service) Descriptor() service.Descriptor { return gatewayclient.Descrip
 // bus a browser attaches to; certificates are ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
-	workers, err := placement.On(h)
+	workers, err := worker.New(h)
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}

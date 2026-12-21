@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // Hosts maps a name somebody owns to the deployment that answers for it.
@@ -27,7 +27,7 @@ type Projects interface {
 
 // Lookups asks a zone's resolver function about one name, on a worker that runs it.
 type Lookups interface {
-	Lookup(ctx context.Context, t engine.Target, q invoke.Question) (*invoke.Resolution, error)
+	Lookup(ctx context.Context, t worker.Target, q invoke.Question) (*invoke.Resolution, error)
 }
 
 // Zones is the adapter. Construct it with New.
@@ -120,7 +120,7 @@ func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolut
 
 	// The path arrives from the root (pkg/specs), so the asker is nobody.
 	scope, name := specs.RefPath(nil, at.zone.Resolver)
-	out, err := z.lookups.Lookup(ctx, engine.Target{
+	out, err := z.lookups.Lookup(ctx, worker.Target{
 		Project:     at.project,
 		Environment: at.environment,
 		Scope:       scope,

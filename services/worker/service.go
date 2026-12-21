@@ -38,9 +38,9 @@ import (
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker/admit"
 	"github.com/taubyte/tau/services/worker/cache"
+	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/objects"
-	"github.com/taubyte/tau/services/worker/placement"
 	"github.com/taubyte/tau/services/worker/primitive"
 	"github.com/taubyte/tau/services/worker/stream"
 	"github.com/taubyte/tau/services/worker/volume"
@@ -70,7 +70,7 @@ type Service struct {
 	store     *storage.Reached
 	views     *manifests.Views
 	sends     *rpc.Reacher[primitive.Seam]
-	workers   *placement.Workers
+	workers   *client.Client
 	placement *placements.Client
 	bus       *bus.Handle
 	vault     *vault.Client
@@ -352,7 +352,7 @@ func (n *Service) open() error {
 
 	// WHERE A REQUEST GOES is placement's advice; this node's own worker is reached
 	// as any other, through its protocol.
-	workers, err := placement.On(n.host)
+	workers, err := client.New(n.host)
 	if err != nil {
 		return err
 	}

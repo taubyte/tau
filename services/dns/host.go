@@ -12,7 +12,7 @@ import (
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // Name is what a node's config runs dns under.
@@ -55,7 +55,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	workers, err := placement.On(h)
+	workers, err := worker.New(h)
 	if err != nil {
 		return err
 	}

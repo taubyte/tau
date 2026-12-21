@@ -29,7 +29,7 @@ import (
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
@@ -177,23 +177,23 @@ type workers struct {
 
 var errNotHere = errors.New("this worker runs no such workload")
 
-func (*workers) Invoke(context.Context, engine.Target, *invoke.Request) (*invoke.Response, error) {
+func (*workers) Invoke(context.Context, worker.Target, *invoke.Request) (*invoke.Response, error) {
 	return nil, errNotHere
 }
 
-func (*workers) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+func (*workers) Transform(context.Context, worker.Target, *invoke.Request) (*invoke.Outcome, error) {
 	return nil, errNotHere
 }
 
-func (*workers) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+func (*workers) Route(context.Context, worker.Target, *invoke.Request) (*invoke.Routing, error) {
 	return nil, errNotHere
 }
 
-func (*workers) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+func (*workers) Lookup(context.Context, worker.Target, invoke.Question) (*invoke.Resolution, error) {
 	return nil, errNotHere
 }
 
-func (w *workers) Direct(_ context.Context, _ engine.Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+func (w *workers) Direct(_ context.Context, _ worker.Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	w.mu.Lock()
 	f := w.direct
 	w.mu.Unlock()
@@ -204,7 +204,7 @@ func (w *workers) Direct(_ context.Context, _ engine.Target, conn *invoke.Connec
 	return f(conn, peeked)
 }
 
-func (w *workers) Authorize(_ context.Context, at engine.Target, conn *invoke.Connection) (*invoke.Verdict, error) {
+func (w *workers) Authorize(_ context.Context, at worker.Target, conn *invoke.Connection) (*invoke.Verdict, error) {
 	w.mu.Lock()
 	f := w.authorize
 	w.mu.Unlock()
@@ -222,7 +222,7 @@ func (w *workers) asked() (specs.Address, string) {
 	return w.at, w.port
 }
 
-func (w *workers) Conn(_ context.Context, at engine.Target, port string) (net.Conn, error) {
+func (w *workers) Conn(_ context.Context, at worker.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
 	w.at, w.port = at, port
 	err := w.err
@@ -390,7 +390,7 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
-	found := []protocol.ID{manifests.Protocol, engine.Protocol}
+	found := []protocol.ID{manifests.Protocol, worker.Protocol}
 	if c.placement != nil {
 		found = append(found, placements.Protocol)
 	}

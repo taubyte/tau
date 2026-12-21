@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -24,28 +23,11 @@ import (
 // The first step is projects.Cache, shared with the gateway, so deploy propagation
 // is one promise.
 
-// Target is what a caller names. It is pkg/project's Address under the name a
-// worker's callers use for it: a gateway names one too, and two spellings of
-// the same five fields is where a caller starts converting between them.
-type Target = specs.Address
-
 // HandleOf is the handle placement knows a resolved spec's resource by. A spec's
 // Name ends in the resource's id, as Resolve composes it.
 func HandleOf(spec invoke.Spec) string {
 	return specs.Handle(spec.Project, spec.Environment, path.Base(spec.Name))
 }
-
-var (
-	ErrNoTarget = errors.New("worker: a target with no project, environment, kind or name names nothing")
-
-	// ErrNoOutcome is a transformer that answered with neither arm. It is its
-	// own error because choosing one would be this service deciding whether
-	// traffic carries on, which is the transformer's decision and nobody else's.
-	ErrNoOutcome  = errors.New("worker: that transformer decided neither to forward nor to answer")
-	ErrNoRuntime  = errors.New("worker: nothing runs this kind")
-	ErrAmbiguous  = errors.New("worker: the kind runs on more than one tier and the resource does not say which")
-	ErrNoArtifact = errors.New("worker: the resource is built by the platform and nothing here resolves what it built")
-)
 
 // Artifacts answers what a built package currently is. A workload runs its package,
 // so it is always asked about under kind `package` with the package's own id. An image

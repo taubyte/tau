@@ -28,7 +28,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
@@ -424,7 +424,7 @@ func startingIn(t *testing.T, n *network, cluster leader, opts ...option) *harne
 // primitives node.
 func found(t *testing.T, in *servicetest.Instance, n *network) {
 	t.Helper()
-	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, Protocol} {
+	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, Protocol} {
 		if !slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool {
 			return o != in && slices.Contains(o.Host().Mux().Protocols(), id)
 		}) {

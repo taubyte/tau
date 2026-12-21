@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"time"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
@@ -15,49 +14,6 @@ import (
 // Schedules answers what this node should fire, the cron half of consume.go. A cron
 // runs nothing; its access block names what it fires. The schedule, zone, overlap
 // policy and jitter are carried as written; services/primitives/cron.go acts on them.
-
-// Schedule is one cron, resolved: when it fires and what it fires.
-type Schedule struct {
-	// Handle is the deployment and the cron's own id (specs.Handle), scoping the record
-	// of what has fired.
-	Handle string
-
-	// ID is the cron's own resource id, which survives a rename. Carried rather than cut
-	// back out of Handle.
-	ID string
-
-	// Name and Scope are where the cron itself lives, for a message that says
-	// which one.
-	Name  string
-	Scope []string
-
-	// Path is Name and Scope as the absolute namespace an author would type
-	// ("/billing/nightly"), rendered where the scope chain is in hand.
-	Path string
-
-	// Spec is the cron expression and Timezone is the IANA zone it is written
-	// in. A cron expression alone does not name a moment.
-	Spec     string
-	Timezone string
-
-	// OnOverlap is what to do when the clock comes round and the last run is
-	// still going: "skip", "queue" or "allow".
-	OnOverlap string
-
-	// Jitter spreads the start randomly across this window, so a fleet reading
-	// one schedule does not fire at the same instant.
-	Jitter time.Duration
-
-	// Fires is every target this cron edges to, in the form Invoke takes.
-	Fires []Target
-
-	// Starts is every workflow it begins a run of, as the first step's queue grant: a
-	// start is a send, not an invocation. The entry record remains on Settings.
-	Starts []invoke.Grant
-
-	// Refused, when set, is why this cloud will not fire it, naming the target.
-	Refused string
-}
 
 // cronKind is the vocabulary's name for a schedule.
 const cronKind = specs.KindCron

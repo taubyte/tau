@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/dns/zone"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // The adapter over maps and counters, including the index answering for an apex whose
@@ -56,11 +56,11 @@ func (h *held) At(_ context.Context, at manifests.Deployment) (*specs.Project, m
 type workers struct {
 	answer  *invoke.Resolution
 	err     error
-	targets []engine.Target
+	targets []worker.Target
 	asked   []invoke.Question
 }
 
-func (w *workers) Lookup(_ context.Context, t engine.Target, q invoke.Question) (*invoke.Resolution, error) {
+func (w *workers) Lookup(_ context.Context, t worker.Target, q invoke.Question) (*invoke.Resolution, error) {
 	w.targets = append(w.targets, t)
 	w.asked = append(w.asked, q)
 	return w.answer, w.err
@@ -220,7 +220,7 @@ func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"geo 60 IN A 203.0.113.9"}, got.Records)
 
-	require.Equal(t, []engine.Target{{
+	require.Equal(t, []worker.Target{{
 		Project: "shop", Environment: "prod",
 		Scope: []string{"billing", "dns"},
 		Kind:  "function", Name: "warren",

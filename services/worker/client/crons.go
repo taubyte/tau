@@ -1,4 +1,4 @@
-package engine
+package client
 
 import (
 	"time"
@@ -7,15 +7,15 @@ import (
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
-// cronWire and cronOf carry one Schedule across the worker's protocol.
-func cronWire(s Schedule) *workerv1.Cron {
+// CronWire and CronOf carry one Schedule across the worker's protocol.
+func CronWire(s Schedule) *workerv1.Cron {
 	out := &workerv1.Cron{
 		Handle: s.Handle, Id: s.ID, Name: s.Name, Scope: s.Scope, Path: s.Path,
 		Spec: s.Spec, Timezone: s.Timezone, OnOverlap: s.OnOverlap, JitterMs: s.Jitter.Milliseconds(),
 		Refused: s.Refused,
 	}
 	for _, t := range s.Fires {
-		out.Fires = append(out.Fires, targetWire(t))
+		out.Fires = append(out.Fires, TargetWire(t))
 	}
 	for _, g := range s.Starts {
 		out.Starts = append(out.Starts, &workerv1.Grant{
@@ -25,14 +25,14 @@ func cronWire(s Schedule) *workerv1.Cron {
 	return out
 }
 
-func cronOf(w *workerv1.Cron) Schedule {
+func CronOf(w *workerv1.Cron) Schedule {
 	out := Schedule{
 		Handle: w.GetHandle(), ID: w.GetId(), Name: w.GetName(), Scope: w.GetScope(), Path: w.GetPath(),
 		Spec: w.GetSpec(), Timezone: w.GetTimezone(), OnOverlap: w.GetOnOverlap(),
 		Jitter: time.Duration(w.GetJitterMs()) * time.Millisecond, Refused: w.GetRefused(),
 	}
 	for _, t := range w.GetFires() {
-		out.Fires = append(out.Fires, targetOf(t))
+		out.Fires = append(out.Fires, TargetOf(t))
 	}
 	for _, g := range w.GetStarts() {
 		out.Starts = append(out.Starts, invoke.Grant{

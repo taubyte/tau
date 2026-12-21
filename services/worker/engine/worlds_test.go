@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // The four worlds a gateway and a proxy reach a worker through: transformer, router,
@@ -97,7 +98,7 @@ func (i *fakeInstance) Authorize(_ context.Context, conn *invoke.Connection) (*i
 
 // worldsHarness is a worker over a project holding one function per world, and a
 // handler to name where a world was wanted.
-func worldsHarness(t *testing.T) (*harness, *Client) {
+func worldsHarness(t *testing.T) (*harness, *worker.Client) {
 	t.Helper()
 	fn := func(id, world, call string) string {
 		return "id: " + id + "\npackage: code\nimplements: " + world + "\nexecution:\n    call: " + call + "\n    timeout: 5s\n    memory: 16MB\n"
@@ -302,9 +303,7 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 	serving, err := Serve(t.Context(), server, g)
 	require.NoError(t, err)
 	t.Cleanup(func() { serving.Close() })
-	c, err := NewClient(h.CallerHost, server.ID())
-	require.NoError(t, err)
-	t.Cleanup(c.Close)
+	c := newWorkerClientTo(t, h, server.ID())
 
 	require.NoError(t, c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42"))
 	require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"))
@@ -356,9 +355,7 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 		serving, err := Serve(t.Context(), server, l)
 		require.NoError(t, err)
 		t.Cleanup(func() { serving.Close() })
-		c, err := NewClient(h.CallerHost, server.ID())
-		require.NoError(t, err)
-		t.Cleanup(c.Close)
+		c := newWorkerClientTo(t, h, server.ID())
 
 		got, err := c.Crons(t.Context())
 		if l.err != nil {
@@ -398,9 +395,7 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		running, err := Serve(t.Context(), server, s)
 		require.NoError(t, err)
 		t.Cleanup(func() { running.Close() })
-		c, err := NewClient(h.CallerHost, server.ID())
-		require.NoError(t, err)
-		t.Cleanup(c.Close)
+		c := newWorkerClientTo(t, h, server.ID())
 
 		at := specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}
 		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")

@@ -36,7 +36,7 @@ import (
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
@@ -110,7 +110,7 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 
 	h.in = h.instance(t)
 	h.in.Configure(gatewayclient.Descriptor.Name, section(cfg, set.issuing))
-	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, cm.Protocol} {
+	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol} {
 		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	s, err := New(h.in.For(t, gatewayclient.Descriptor.Name))
@@ -268,7 +268,7 @@ type recordingWorkers struct {
 
 // filed is one package route a worker was asked to answer.
 type filed struct {
-	at      engine.Target
+	at      worker.Target
 	serving site.Serving
 	method  string
 	path    string
@@ -276,7 +276,7 @@ type filed struct {
 
 // Files answers a package route from the files the worker holds, as a worker serving
 // a package's build does.
-func (w *recordingWorkers) Files(_ context.Context, at engine.Target, serving site.Serving, method, path string) (*invoke.Response, error) {
+func (w *recordingWorkers) Files(_ context.Context, at worker.Target, serving site.Serving, method, path string) (*invoke.Response, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.filed = append(w.filed, filed{at: at, serving: serving, method: method, path: path})
@@ -284,7 +284,7 @@ func (w *recordingWorkers) Files(_ context.Context, at engine.Target, serving si
 		return nil, w.filesErr
 	}
 	if w.site == nil {
-		return nil, fmt.Errorf("%w: package %s", engine.ErrNoArtifact, at.Name)
+		return nil, fmt.Errorf("%w: package %s", worker.ErrNoArtifact, at.Name)
 	}
 	return w.site.Serve(serving, method, path), nil
 }
@@ -323,7 +323,7 @@ func (w *recordingWorkers) asksRouted() []call {
 }
 
 // Transform stands in for the worker that runs the transformer.
-func (w *recordingWorkers) Transform(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Outcome, error) {
+func (w *recordingWorkers) Transform(_ context.Context, at worker.Target, req *invoke.Request) (*invoke.Outcome, error) {
 	w.mu.Lock()
 	w.transformed = append(w.transformed, call{at: at, req: cloneRequest(req)})
 	out, err := w.shaped[at.Name], w.shapeErr[at.Name]
@@ -341,7 +341,7 @@ func (w *recordingWorkers) Transform(_ context.Context, at engine.Target, req *i
 // Route stands in for the worker that runs the router. With no entry it sends
 // the request to `function/handled`, which is enough for a test that is about
 // something else to get past a router-routed name.
-func (w *recordingWorkers) Route(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Routing, error) {
+func (w *recordingWorkers) Route(_ context.Context, at worker.Target, req *invoke.Request) (*invoke.Routing, error) {
 	w.mu.Lock()
 	w.routed = append(w.routed, call{at: at, req: cloneRequest(req)})
 	out, err := w.routing[at.Name], w.routeErr[at.Name]
@@ -356,15 +356,15 @@ func (w *recordingWorkers) Route(_ context.Context, at engine.Target, req *invok
 	return &invoke.Routing{To: &invoke.Destination{Kind: "function", Name: "handled"}}, nil
 }
 
-func (*recordingWorkers) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+func (*recordingWorkers) Direct(context.Context, worker.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
 	return nil, errNotHere
 }
 
-func (*recordingWorkers) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
+func (*recordingWorkers) Authorize(context.Context, worker.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
 
-func (*recordingWorkers) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+func (*recordingWorkers) Lookup(context.Context, worker.Target, invoke.Question) (*invoke.Resolution, error) {
 	return nil, errNotHere
 }
 
@@ -376,7 +376,7 @@ func (w *recordingWorkers) AdmitInstance(_ context.Context, _ string, settings m
 	return w.refuse
 }
 
-func (w *recordingWorkers) AdmitRequest(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Admission, error) {
+func (w *recordingWorkers) AdmitRequest(_ context.Context, at worker.Target, req *invoke.Request) (*invoke.Admission, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.guarded = append(w.guarded, call{at: at, req: cloneRequest(req)})
@@ -435,7 +435,7 @@ type call struct {
 	port string
 }
 
-func (w *recordingWorkers) Invoke(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Response, error) {
+func (w *recordingWorkers) Invoke(_ context.Context, at worker.Target, req *invoke.Request) (*invoke.Response, error) {
 	return w.served(call{at: at, req: req})
 }
 
@@ -462,7 +462,7 @@ func (w *recordingWorkers) served(c call) (*invoke.Response, error) {
 // Conn stands in for a connection to a workload's named port: what is spoken
 // over it is HTTP, answered the way Invoke answers, and recorded with the
 // port it came in on.
-func (w *recordingWorkers) Conn(_ context.Context, at engine.Target, port string) (net.Conn, error) {
+func (w *recordingWorkers) Conn(_ context.Context, at worker.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
 	err := w.err
 	w.mu.Unlock()

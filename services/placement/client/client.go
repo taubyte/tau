@@ -90,7 +90,7 @@ type Reports interface {
 // to ends (pkg/protocolcache), so no request waits on placement. Placement on the
 // reader's own node is asked directly.
 type Client struct {
-	h         service.Host
+	h         service.Network
 	w         *protocolcache.Watcher[*node]
 	advice    *protocolcache.Cache[*node, adviceRead, Advice]
 	listeners *protocolcache.Cache[*node, listenersRead, []Listener]
@@ -100,7 +100,7 @@ type Client struct {
 }
 
 // NewClient is placement as h reaches it.
-func NewClient(h service.Host) *Client {
+func NewClient(h service.Network) *Client {
 	w := protocolcache.NewWatcher[*node](placements{h}, protocolcache.DefaultWatcherLimits)
 	return &Client{
 		h: h, w: w,
@@ -135,7 +135,7 @@ func (c *Client) Close() error {
 }
 
 // placements is where a reader finds the placement nodes it caches advice through.
-type placements struct{ h service.Host }
+type placements struct{ h service.Network }
 
 func (p placements) Found() ([]peer.ID, error) {
 	ids, err := service.Found(p.h, Protocol)

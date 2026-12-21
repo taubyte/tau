@@ -266,7 +266,7 @@ func Get[T any](h Host) (T, bool) {
 // Reach is the service serving id as h reaches it: a client dial opens to the node
 // discovery names first, which is this one when it serves id, reached in memory
 // (rpc.Self).
-func Reach[T any](h Host, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
+func Reach[T any](h Network, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
 	self := h.Peer().Host()
 	return rpc.Reach(h.Retry(),
 		func(context.Context) (libp2ppeer.ID, error) {
@@ -291,7 +291,7 @@ func Local[T any](h Host, id protocol.ID) (T, bool) {
 }
 
 // Serving is every node discovery finds serving id, h's own node left out.
-func Serving(h Host, id protocol.ID) []libp2ppeer.ID {
+func Serving(h Network, id protocol.ID) []libp2ppeer.ID {
 	found := h.Find(id).Known()
 	if len(found) == 0 {
 		return nil
@@ -301,7 +301,7 @@ func Serving(h Host, id protocol.ID) []libp2ppeer.ID {
 
 // Found is every node discovery finds serving id, this one first when it does, or
 // why there are none.
-func Found(h Host, id protocol.ID) ([]libp2ppeer.ID, error) {
+func Found(h Network, id protocol.ID) ([]libp2ppeer.ID, error) {
 	out := h.Find(id).Known()
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNoneRuns, id)

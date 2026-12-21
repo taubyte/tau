@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // resolver_test is about the arm of a zone that is neither a file nor routing:
@@ -30,7 +30,7 @@ type asked struct {
 
 var errNotHere = errors.New("this worker runs only a resolver")
 
-func (a *asked) Lookup(_ context.Context, _ engine.Target, q invoke.Question) (*invoke.Resolution, error) {
+func (a *asked) Lookup(_ context.Context, _ worker.Target, q invoke.Question) (*invoke.Resolution, error) {
 	a.mu.Lock()
 	a.question = append(a.question, q)
 	a.mu.Unlock()
@@ -47,22 +47,22 @@ func (a *asked) questions() []invoke.Question {
 	return slices.Clone(a.question)
 }
 
-func (*asked) Invoke(context.Context, engine.Target, *invoke.Request) (*invoke.Response, error) {
+func (*asked) Invoke(context.Context, worker.Target, *invoke.Request) (*invoke.Response, error) {
 	return nil, errNotHere
 }
-func (*asked) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+func (*asked) Transform(context.Context, worker.Target, *invoke.Request) (*invoke.Outcome, error) {
 	return nil, errNotHere
 }
-func (*asked) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+func (*asked) Route(context.Context, worker.Target, *invoke.Request) (*invoke.Routing, error) {
 	return nil, errNotHere
 }
-func (*asked) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+func (*asked) Direct(context.Context, worker.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
 	return nil, errNotHere
 }
-func (*asked) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
+func (*asked) Authorize(context.Context, worker.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
-func (*asked) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }
+func (*asked) Conn(context.Context, worker.Target, string) (net.Conn, error) { return nil, errNotHere }
 
 func resolving(t *testing.T, apex string, r *asked, lines ...string) *Service {
 	t.Helper()

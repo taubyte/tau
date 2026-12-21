@@ -24,7 +24,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/primitives/client"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 var logger = log.Logger("tau.v2.primitives")
@@ -214,7 +214,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 		views.Close()
 		return err
 	}
-	workers, err := placement.On(h)
+	workers, err := worker.New(h)
 	if err != nil {
 		views.Close()
 		return err

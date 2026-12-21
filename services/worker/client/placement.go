@@ -1,22 +1,21 @@
-// Package placement chooses which node runs a request, the one place that choice is
-// made. It routes on the placement service's advice for the deployment: the workers
-// holding it first, then the others, each by room (any worker can fetch the
-// project). Where placement cannot be asked, it falls back to every worker
-// discovery names. A failure to reach a node moves to the next candidate; a node
-// that answered is the answer, since retrying a 500 would run the workload twice.
-package placement
+// Client chooses which node runs a request, the one place that choice is made. It
+// routes on the placement service's advice for the deployment: the workers holding it
+// first, then the others, each by room (any worker can fetch the project). Where
+// placement cannot be asked, it falls back to every worker discovery names. A failure
+// to reach a node moves to the next candidate; a node that answered is the answer,
+// since retrying a 500 would run the workload twice.
+
+package client
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"slices"
 	"sync"
 	"sync/atomic"
 
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
@@ -24,25 +23,10 @@ import (
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement/client"
-	"github.com/taubyte/tau/services/worker/engine"
 )
-
-// Advisor is the placement service as this package reads it: which workers can
-// serve a deployment, those holding it first. *services/placement/client.Client satisfies
-// it; the interface is here so the choice can be tested against a table.
-type Advisor interface {
-	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
-}
-
-// Discovered is every worker discovery names, which a request falls back to when
-// placement cannot be asked.
-type Discovered interface {
-	Found() ([]libp2ppeer.ID, error)
-}
 
 var (
 	ErrNoHost    = errors.New("placement: no host to dial from")
-	ErrNoAdvisor = errors.New("placement: nothing to ask where a request goes")
 	ErrNoWorkers = errors.New("placement: no worker is ready to take this")
 )
 
@@ -70,53 +54,30 @@ func WithAttempts(n int) Option {
 	}
 }
 
-// Workers routes a request to a worker and runs it there.
-type Workers struct {
-	host       host.Host
-	advisor    Advisor
-	discovered Discovered
-	opts       options
+// Client is the workers as n reaches them: a request routed to a worker and run
+// there.
+type Client struct {
+	n      service.Network
+	advice *placements.Client
+	opts   options
 
-	// owned is what this made itself and closes with it.
-	owned io.Closer
-
-	// clients is a peer id's *worker.Client, read without a lock. A client is one
-	// libp2p stream multiplexing every call to that peer, so it is worth keeping and
-	// worth not opening twice; mu orders opening one against Close.
-	clients sync.Map
-	mu      sync.Mutex
-	closed  atomic.Bool
+	// nodes is a peer id's *node, read without a lock. A node is one libp2p stream
+	// multiplexing every call to that peer, so it is worth keeping and worth not
+	// opening twice; mu orders opening one against Close.
+	nodes  sync.Map
+	mu     sync.Mutex
+	closed atomic.Bool
 
 	// self is this node's id, which joins the candidates after the others.
-	self string
+	self libp2ppeer.ID
 }
 
-// On is the workers as a service on h reaches them, chosen on placement's advice,
-// each through a stream to it, the one on h's node included.
-func On(h service.Host, opts ...Option) (*Workers, error) {
-	advisor := placements.NewClient(h)
-	w, err := New(h.Peer().Host(), advisor, discovered{h}, opts...)
-	if err != nil {
-		advisor.Close()
-		return nil, err
-	}
-	w.owned = advisor
-	return w, nil
-}
-
-// discovered is the workers discovery names to h.
-type discovered struct{ h service.Host }
-
-func (d discovered) Found() ([]libp2ppeer.ID, error) { return service.Found(d.h, engine.Protocol) }
-
-// New builds a router over a host, placement's advice, and the workers it falls
-// back to.
-func New(h host.Host, advisor Advisor, workers Discovered, opts ...Option) (*Workers, error) {
-	if h == nil {
+// New is the workers as n reaches them: chosen on the advice of the placement n
+// finds, else among the workers n finds, each through a stream to it, the one on n's
+// own node included.
+func New(n service.Network, opts ...Option) (*Client, error) {
+	if n == nil {
 		return nil, ErrNoHost
-	}
-	if advisor == nil || workers == nil {
-		return nil, ErrNoAdvisor
 	}
 
 	o := options{attempts: DefaultAttempts}
@@ -126,13 +87,36 @@ func New(h host.Host, advisor Advisor, workers Discovered, opts ...Option) (*Wor
 		}
 	}
 
-	return &Workers{host: h, advisor: advisor, discovered: workers, opts: o, self: h.ID().String()}, nil
+	return &Client{n: n, advice: placements.NewClient(n), opts: o, self: n.Peer().ID()}, nil
+}
+
+// Crons is every cron in the deployments placed in this region, as the first worker
+// that answers lists them.
+func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
+	found, err := service.Found(w.n, Protocol)
+	if err != nil {
+		return nil, err
+	}
+	last := ErrNoWorkers
+	for _, id := range found {
+		c, err := w.nodeFor(id)
+		if err != nil {
+			last = err
+			continue
+		}
+		crons, err := c.Crons(ctx)
+		if err == nil {
+			return crons, nil
+		}
+		last = err
+	}
+	return nil, last
 }
 
 // Invoke runs one request on whichever node should take it.
-func (w *Workers) Invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
+func (w *Client) Invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
 	var out *invoke.Response
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Invoke(ctx, at, req)
 		return err
@@ -147,9 +131,9 @@ func (w *Workers) Invoke(ctx context.Context, at specs.Address, req *invoke.Requ
 // transformer is a workload of the same deployment, so the node that is warm for
 // the project is warm for its transformers too. A gateway that ran them itself
 // would need a component tier on every edge node and would lose the warmth.
-func (w *Workers) Transform(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
+func (w *Client) Transform(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
 	var out *invoke.Outcome
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Transform(ctx, at, req)
 		return err
@@ -159,9 +143,9 @@ func (w *Workers) Transform(ctx context.Context, at specs.Address, req *invoke.R
 
 // Route asks a router, on whichever node should take it, where one request
 // should go.
-func (w *Workers) Route(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error) {
+func (w *Client) Route(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error) {
 	var out *invoke.Routing
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Route(ctx, at, req)
 		return err
@@ -175,9 +159,9 @@ func (w *Workers) Route(ctx context.Context, at specs.Address, req *invoke.Reque
 // IT IS THE SAME PLACEMENT AS THE WORKLOAD'S, which is the point rather than an
 // economy: a router is a workload of the same deployment, so the node warm for
 // the project is warm for its router too.
-func (w *Workers) Direct(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+func (w *Client) Direct(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	var out *invoke.Direction
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Direct(ctx, at, conn, peeked)
 		return err
@@ -188,9 +172,9 @@ func (w *Workers) Direct(ctx context.Context, at specs.Address, conn *invoke.Con
 // Authorize asks a proxy authorizer, on whichever node should take it, whether one
 // connection may be carried: the same placement as the workload's, for the reason
 // Direct gives.
-func (w *Workers) Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
+func (w *Client) Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
 	var out *invoke.Verdict
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Authorize(ctx, at, conn)
 		return err
@@ -200,10 +184,10 @@ func (w *Workers) Authorize(ctx context.Context, at specs.Address, conn *invoke.
 
 // AdmitInstance asks the validator of the store at handle, on whichever node should
 // take its deployment, whether a caller may attach to one of its instances.
-func (w *Workers) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+func (w *Client) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	project, environment, _ := specs.SplitHandle(handle)
 	at := specs.Address{Project: project, Environment: environment}
-	return w.somewhere(ctx, at, func(c *engine.Client) error {
+	return w.somewhere(ctx, at, func(c *node) error {
 		return c.AdmitInstance(ctx, handle, settings, instance)
 	})
 }
@@ -211,9 +195,9 @@ func (w *Workers) AdmitInstance(ctx context.Context, handle string, settings map
 // Files answers one request out of a package's built files, on whichever node should
 // take the package: a gateway forwards a route serving files as it forwards any
 // other.
-func (w *Workers) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
+func (w *Client) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
 	var out *invoke.Response
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Files(ctx, at, serving, method, path)
 		return err
@@ -223,9 +207,9 @@ func (w *Workers) Files(ctx context.Context, at specs.Address, serving site.Serv
 
 // AdmitRequest asks the guard at at, on whichever node should take it, what req may
 // do.
-func (w *Workers) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+func (w *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
 	var out *invoke.Admission
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.AdmitRequest(ctx, at, req)
 		return err
@@ -235,9 +219,9 @@ func (w *Workers) AdmitRequest(ctx context.Context, at specs.Address, req *invok
 
 // Lookup asks a zone's dns resolver, on whichever node should take it, about one
 // name.
-func (w *Workers) Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error) {
+func (w *Client) Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error) {
 	var out *invoke.Resolution
-	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
 		out, err = c.Lookup(ctx, at, q)
 		return err
@@ -248,13 +232,13 @@ func (w *Workers) Lookup(ctx context.Context, at specs.Address, q invoke.Questio
 // Conn opens a connection to one of a workload's ports, on whichever node
 // should take it.
 //
-// IT DOES NOT GO THROUGH THE CLIENT, and that is the one place this package parts
-// from its own shape. The raw protocol is not connect, so there is no client to
-// hang a method on — what it needs is the PEER, which clientFor exists to hide.
-// Building an http.Client to reach something that is not HTTP would make the two
-// look alike and help nobody.
-func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
-	var held [16]string
+// IT DOES NOT GO THROUGH A NODE, and that is the one place this package parts from
+// its own shape. The raw protocol is not connect, so there is no node to hang a
+// method on — what it needs is the PEER, which nodeFor exists to hide. Building an
+// http.Client to reach something that is not HTTP would make the two look alike and
+// help nobody.
+func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
+	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return nil, ErrNoWorkers
@@ -266,7 +250,7 @@ func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.
 			break
 		}
 
-		conn, err := w.connectTo(ctx, peer, at, port)
+		conn, err := dialWorkload(ctx, w.n, peer, at, port)
 		if err == nil {
 			return conn, nil
 		}
@@ -274,7 +258,7 @@ func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.
 		// A NODE THAT ANSWERED IS THE ANSWER, and `Opened` is what makes that
 		// knowable: a target that resolves nowhere resolves nowhere on every
 		// node, so only a node that could not REACH it is worth another try.
-		if !unreachable(err) && !errors.Is(err, engine.ErrUnreachableNode) {
+		if !unreachable(err) && !errors.Is(err, ErrUnreachableNode) {
 			return nil, err
 		}
 		last = err
@@ -286,18 +270,10 @@ func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.
 	return nil, fmt.Errorf("placement: no worker took a connection for %s/%s: %w", at.Kind, at.Name, last)
 }
 
-func (w *Workers) connectTo(ctx context.Context, id string, at specs.Address, port string) (net.Conn, error) {
-	peerID, err := libp2ppeer.Decode(id)
-	if err != nil {
-		return nil, fmt.Errorf("placement: %q is not a peer: %w", id, err)
-	}
-	return engine.DialWorkload(ctx, w.host, peerID, at, port)
-}
-
 // somewhere runs call against the warmest node that will take this address,
 // trying the next one only when a node could not be REACHED.
-func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(*engine.Client) error) error {
-	var held [16]string
+func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*node) error) error {
+	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return ErrNoWorkers
@@ -309,7 +285,7 @@ func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(*en
 			break
 		}
 
-		c, err := w.clientFor(peer)
+		c, err := w.nodeFor(peer)
 		if err != nil {
 			last = err
 			continue
@@ -339,79 +315,72 @@ func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(*en
 // still the better choice than a cold one with more — the fetch it saves is a
 // whole compiled project over the wire. Where placement cannot be asked, every
 // worker discovery names, and this node's own.
-func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string) []string {
-	advice, err := w.advisor.Advise(ctx, engine.Descriptor.Name, placements.Deployment(at.Project, at.Environment))
+func (w *Client) candidates(ctx context.Context, at specs.Address, dst []libp2ppeer.ID) []libp2ppeer.ID {
+	advice, err := w.advice.Advise(ctx, service.Worker, placements.Deployment(at.Project, at.Environment))
 	if err == nil && len(advice) > 0 {
 		for _, c := range advice {
-			dst = append(dst, c.Peer.String())
+			dst = append(dst, c.Peer)
 		}
 		return dst
 	}
 	// This node's own worker, when it runs one, joins the others after them: a node
 	// does not favour itself.
-	found, _ := w.discovered.Found()
+	found, _ := service.Found(w.n, Protocol)
 	for _, id := range found {
-		if id.String() != w.self {
-			dst = append(dst, id.String())
+		if id != w.self {
+			dst = append(dst, id)
 		}
 	}
-	if slices.Contains(found, w.host.ID()) {
+	if slices.Contains(found, w.self) {
 		dst = append(dst, w.self)
 	}
 	return dst
 }
 
-// clientFor is how this node talks to that one: over one kept client, which the
+// nodeFor is how this node talks to that one: over one kept node client, which the
 // transport carries in memory when it is this node.
-func (w *Workers) clientFor(id string) (*engine.Client, error) {
+func (w *Client) nodeFor(id libp2ppeer.ID) (*node, error) {
 	if w.closed.Load() {
 		return nil, errClosed
 	}
-	if held, ok := w.clients.Load(id); ok {
-		return held.(*engine.Client), nil
+	if held, ok := w.nodes.Load(id); ok {
+		return held.(*node), nil
 	}
 
-	peerID, err := libp2ppeer.Decode(id)
-	if err != nil {
-		return nil, fmt.Errorf("placement: %q is not a peer: %w", id, err)
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	if w.closed.Load() {
 		return nil, errClosed
 	}
-	if held, ok := w.clients.Load(id); ok {
-		return held.(*engine.Client), nil
+	if held, ok := w.nodes.Load(id); ok {
+		return held.(*node), nil
 	}
 
-	c, err := engine.NewClient(w.host, peerID)
+	c, err := dial(w.n, id)
 	if err != nil {
 		return nil, err
 	}
-	w.clients.Store(id, c)
+	w.nodes.Store(id, c)
 	return c, nil
 }
 
 var errClosed = errors.New("placement: closed")
 
 // Close releases every stream this holds. It is idempotent.
-func (w *Workers) Close() error {
+func (w *Client) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	if w.closed.Swap(true) {
 		return nil
 	}
-	w.clients.Range(func(id, held any) bool {
-		held.(*engine.Client).Close()
-		w.clients.Delete(id)
+	w.nodes.Range(func(id, held any) bool {
+		held.(*node).Close()
+		w.nodes.Delete(id)
 		return true
 	})
-	if w.owned != nil {
-		return w.owned.Close()
-	}
-	return nil
+	return w.advice.Close()
 }
 
 // unreachable reports whether a failure was about getting to the node rather
@@ -423,10 +392,10 @@ func (w *Workers) Close() error {
 // second is worth another node.
 func unreachable(err error) bool {
 	switch {
-	case errors.Is(err, engine.ErrNoTarget),
-		errors.Is(err, engine.ErrNoRuntime),
-		errors.Is(err, engine.ErrAmbiguous),
-		errors.Is(err, engine.ErrNoArtifact),
+	case errors.Is(err, ErrNoTarget),
+		errors.Is(err, ErrNoRuntime),
+		errors.Is(err, ErrAmbiguous),
+		errors.Is(err, ErrNoArtifact),
 		errors.Is(err, invoke.ErrNoRuntime):
 		// The deployment is missing a piece. Every node is missing it.
 		return false

@@ -2,13 +2,11 @@ package engine
 
 import (
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
+	"github.com/taubyte/tau/services/worker/client"
 )
 
-// Protocol is the libp2p protocol id this service listens on, walked off the
-// schema rather than typed here.
-var Protocol = rpc.Protocol(workerv1connect.WorkerServiceName)
+// Protocol is the libp2p protocol id this service listens on.
+var Protocol = client.Protocol
 
 // Descriptor states that a worker answers other tau nodes only. Internet requests
 // arrive through a gateway, which matches routes and applies policy; a worker on

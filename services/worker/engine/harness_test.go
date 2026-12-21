@@ -14,9 +14,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/host"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -27,6 +32,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
@@ -41,8 +47,9 @@ type harness struct {
 
 	CallerHost host.Host
 	ServerHost host.Host
+	caller     peer.Node
 
-	mn    mocknet.Mocknet
+	mn    *peer.Mocknet
 	clock *fakeClock
 }
 
@@ -97,10 +104,10 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 
 	clock := newFakeClock(time.Unix(1_700_000_000, 0))
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	server := newHost(t, mn)
-	caller := newHost(t, mn)
+	mn := peertest.Net(t)
+	serverNode := newNode(t, mn)
+	callerNode := newNode(t, mn)
+	server, caller := serverNode.Host(), callerNode.Host()
 
 	s, err := New(server, cfg, append([]Option{
 		WithManifests(counting),
@@ -127,28 +134,50 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 
 		CallerHost: caller,
 		ServerHost: server,
+		caller:     callerNode,
 
 		mn:    mn,
 		clock: clock,
 	}
 }
 
-// newWorkerClient is the typed client this package vends, dialled over the same
-// mocknet as the raw one.
-func newWorkerClient(t testing.TB, h *harness) *Client {
+// newWorkerClient is the worker's client as the caller's node reaches this worker.
+func newWorkerClient(t testing.TB, h *harness) *worker.Client {
 	t.Helper()
-	c, err := NewClient(h.CallerHost, h.ServerHost.ID())
+	return newWorkerClientTo(t, h, h.ServerHost.ID())
+}
+
+// newWorkerClientTo is the worker's client as the caller's node reaches the worker on
+// at, the only one its discovery finds.
+func newWorkerClientTo(t testing.TB, h *harness, at libp2ppeer.ID) *worker.Client {
+	t.Helper()
+	c, err := worker.New(service.Calling(h.caller, finds{at}, rpc.Retry{}))
 	require.NoError(t, err)
-	t.Cleanup(c.Close)
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 
-func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
+// finds is discovery that finds one worker, and nothing serving anything else.
+type finds struct{ worker libp2ppeer.ID }
+
+func (f finds) Find(id protocol.ID) discovery.Resolver {
+	if id == Protocol {
+		return discovery.Static(f.worker)
+	}
+	return discovery.Static()
+}
+
+func newNode(t testing.TB, mn *peer.Mocknet) peer.Node {
 	t.Helper()
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
+	n := mn.Mock(t.Context())
+	t.Cleanup(n.Close)
 	require.NoError(t, mn.LinkAll())
-	return h
+	return n
+}
+
+func newHost(t testing.TB, mn *peer.Mocknet) host.Host {
+	t.Helper()
+	return newNode(t, mn).Host()
 }
 
 // compiled is tcc compiling the vocabulary's own fixture, marshalled the way

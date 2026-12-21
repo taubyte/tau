@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 var shopSite = map[string]string{
@@ -89,7 +89,7 @@ func TestWhatAWorkerSaysOfAPackageIsWhatTheCallerIsTold(t *testing.T) {
 		status int
 		says   string
 	}{
-		"not built":               {fmt.Errorf("%w: package shop-site", engine.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
+		"not built":               {fmt.Errorf("%w: package shop-site", worker.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
 		"not in this environment": {fmt.Errorf("%w: package/shop-site", specs.ErrNotFound), http.StatusNotFound, "no package"},
 		"unreadable":              {errors.New("no provider for that cid"), http.StatusBadGateway, "could not be read"},
 	} {

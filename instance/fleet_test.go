@@ -20,8 +20,7 @@ import (
 	database "github.com/taubyte/tau/services/database/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker"
-	"github.com/taubyte/tau/services/worker/engine"
-	"github.com/taubyte/tau/services/worker/placement"
+	workers "github.com/taubyte/tau/services/worker/client"
 )
 
 // Two nodes test the composition: a node finding what it does not run, over real
@@ -144,16 +143,16 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	finds(t, edge, engine.Protocol)
+	finds(t, edge, workers.Protocol)
 	finds(t, compute, manifests.Protocol)
 
 	// The gateway's node has no worker of its own, so this can only have gone over
 	// the swarm. It reaches the tier and stops there, which is what this test's tier
 	// does.
-	workers, err := placement.On(edge.HostOf(service.Gateway))
+	reached, err := workers.New(edge.HostOf(service.Gateway))
 	require.NoError(t, err)
-	t.Cleanup(func() { workers.Close() })
-	res, err := workers.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+	t.Cleanup(func() { reached.Close() })
+	res, err := reached.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
 	require.Error(t, err, "the tier starts nothing in this test")
 	require.Nil(t, res)
 	require.NotContains(t, err.Error(), "no worker is ready", "a worker was found and asked")
@@ -180,7 +179,7 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	advice := placementService.NewClient(registry.HostOf("test"))
 	t.Cleanup(func() { advice.Close() })
 	require.Eventually(t, func() bool {
-		cs, err := advice.Advise(t.Context(), engine.Descriptor.Name, placementService.Deployment("shop", "prod"))
+		cs, err := advice.Advise(t.Context(), service.Worker, placementService.Deployment("shop", "prod"))
 		return err == nil && len(cs) > 0 && cs[0].Holds && cs[0].Peer == compute.ID()
 	}, 30*time.Second, 100*time.Millisecond, "placement never heard the worker holds the deployment")
 }

@@ -11,7 +11,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
-	"github.com/taubyte/tau/services/worker/placement"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 var log = logging.Logger("tau.proxy")
@@ -29,7 +29,7 @@ func (s *Service) Descriptor() service.Descriptor { return proxyclient.Descripto
 // worker placement advises.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
-	workers, err := placement.On(h)
+	workers, err := worker.New(h)
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}

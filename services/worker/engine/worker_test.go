@@ -233,32 +233,6 @@ func TestWhatIsMissingSaysWhichKindOfMissing(t *testing.T) {
 	}
 }
 
-func TestTheCodeTable(t *testing.T) {
-	type testCase struct {
-		err  error
-		want connect.Code
-	}
-	for _, c := range []testCase{
-		{ErrNoTarget, connect.CodeInvalidArgument},
-		{manifests.ErrNotPublished, connect.CodeNotFound},
-		{manifests.ErrNoObject, connect.CodeNotFound},
-		{specs.ErrNotFound, connect.CodeNotFound},
-		{ErrNoRuntime, connect.CodeFailedPrecondition},
-		{ErrAmbiguous, connect.CodeFailedPrecondition},
-		{ErrNoArtifact, connect.CodeFailedPrecondition},
-		{invoke.ErrNoRuntime, connect.CodeFailedPrecondition},
-		{invoke.ErrAtCapacity, connect.CodeResourceExhausted},
-		{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
-		{manifests.ErrMalformedPointer, connect.CodeDataLoss},
-		{specs.ErrBadIndex, connect.CodeDataLoss},
-		{specs.ErrNoObject, connect.CodeDataLoss},
-		{specs.ErrNoID, connect.CodeDataLoss},
-		{context.Canceled, connect.CodeUnavailable},
-	} {
-		require.Equal(t, c.want, connect.CodeOf(wire(c.err)), "%v", c.err)
-	}
-}
-
 // withAPIMemory is one deploy's worth of change: the same project with a
 // different number on one resource, which is what makes it a different object.
 func withAPIMemory(t *testing.T, base []byte, memory int64) []byte {
@@ -345,13 +319,6 @@ func TestEverySentinelSurvivesTheWireToTheClient(t *testing.T) {
 
 	_, err = c.Invoke(t.Context(), at("service", "worker-pool"), nil)
 	require.ErrorIs(t, err, ErrNoArtifact)
-
-	// A status this package did not build passes through rather than being
-	// forced into a sentinel it does not mean.
-	plain := errors.New("no route to peer")
-	require.Equal(t, plain, unwire(plain))
-	require.Equal(t, connect.CodeUnavailable,
-		connect.CodeOf(unwire(connect.NewError(connect.CodeUnavailable, errors.New("something else")))))
 }
 
 func TestAWebsiteIsServedAtItsGatewayAndNeverRun(t *testing.T) {

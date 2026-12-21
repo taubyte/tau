@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 	"github.com/taubyte/tau/pkg/queue"
 	primitivesclient "github.com/taubyte/tau/services/primitives/client"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // Drives the clock rather than waiting for it. Most tests keep both acts (the
@@ -816,14 +816,14 @@ type firing struct {
 
 var errNotHere = errors.New("this worker runs only what a cron fires")
 
-func (f *firing) Crons(ctx context.Context) ([]engine.Schedule, error) {
-	var out []engine.Schedule
+func (f *firing) Crons(ctx context.Context) ([]worker.Schedule, error) {
+	var out []worker.Schedule
 	for _, s := range f.held.of(ctx) {
-		var fires []engine.Target
+		var fires []worker.Target
 		for _, at := range s.Fires {
-			fires = append(fires, engine.Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name})
+			fires = append(fires, worker.Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name})
 		}
-		out = append(out, engine.Schedule{
+		out = append(out, worker.Schedule{
 			Handle: s.Handle, ID: s.ID, Name: s.Name, Path: s.Path, Spec: s.Spec, Timezone: s.Timezone,
 			OnOverlap: s.OnOverlap, Jitter: s.Jitter, Fires: fires, Starts: s.Starts, Refused: s.Refused,
 		})
@@ -831,26 +831,26 @@ func (f *firing) Crons(ctx context.Context) ([]engine.Schedule, error) {
 	return out, nil
 }
 
-func (f *firing) Invoke(ctx context.Context, at engine.Target, req *invoke.Request) (*invoke.Response, error) {
+func (f *firing) Invoke(ctx context.Context, at worker.Target, req *invoke.Request) (*invoke.Response, error) {
 	return f.fired.serve(ctx, Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name}, req)
 }
 
-func (*firing) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+func (*firing) Transform(context.Context, worker.Target, *invoke.Request) (*invoke.Outcome, error) {
 	return nil, errNotHere
 }
-func (*firing) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+func (*firing) Route(context.Context, worker.Target, *invoke.Request) (*invoke.Routing, error) {
 	return nil, errNotHere
 }
-func (*firing) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+func (*firing) Direct(context.Context, worker.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
 	return nil, errNotHere
 }
-func (*firing) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
+func (*firing) Authorize(context.Context, worker.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
-func (*firing) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+func (*firing) Lookup(context.Context, worker.Target, invoke.Question) (*invoke.Resolution, error) {
 	return nil, errNotHere
 }
-func (*firing) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }
+func (*firing) Conn(context.Context, worker.Target, string) (net.Conn, error) { return nil, errNotHere }
 
 // depthReader is a queue, as a test reads its depth.
 type depthReader interface {

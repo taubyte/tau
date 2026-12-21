@@ -11,8 +11,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
-	"github.com/taubyte/tau/services/worker/placement"
 )
 
 // Backs `taubyte:channel/dialer`, the `channel` kind (v1's p2p). A dial resolves the
@@ -145,7 +145,7 @@ func (c *channels) conn(ctx context.Context, at specs.Address, port string) (net
 	if c.node.worker != nil {
 		return c.node.worker.Conn(ctx, at, port)
 	}
-	return nil, placement.ErrNoWorkers
+	return nil, client.ErrNoWorkers
 }
 
 func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
@@ -155,13 +155,13 @@ func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Req
 	if c.node.worker != nil {
 		return c.node.worker.Invoke(ctx, at, req)
 	}
-	return nil, placement.ErrNoWorkers
+	return nil, client.ErrNoWorkers
 }
 
 // unanswered is "the far end is not there", as against "the far end said no".
 // A deployment that holds no such resource is the far end not being there too:
 // the dialer can do nothing about it but ask again once something serves it.
 func unanswered(err error) bool {
-	return errors.Is(err, placement.ErrNoWorkers) || errors.Is(err, engine.ErrNoTarget) ||
+	return errors.Is(err, client.ErrNoWorkers) || errors.Is(err, engine.ErrNoTarget) ||
 		errors.Is(err, specs.ErrNotFound)
 }

@@ -1,0 +1,57 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+)
+
+func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
+	type testCase struct {
+		name    string
+		err     error
+		retried bool
+	}
+	for _, c := range []testCase{
+		{"no route", errors.New("no route to peer"), true},
+		{"stream reset", errors.New("stream reset"), true},
+
+		{"the deployment is missing a tier", ErrNoRuntime, false},
+		{"missing an artifact", ErrNoArtifact, false},
+		{"a target that names nothing", ErrNoTarget, false},
+		{"the tier is not registered", invoke.ErrNoRuntime, false},
+		{"the caller gave up", context.Canceled, false},
+		{"the budget is spent", context.DeadlineExceeded, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.retried, unreachable(c.err))
+		})
+	}
+}
+
+// A peer is asked over one node client, kept and reused, and Close lets go of it:
+// after it, nobody is reached, not even through a client already held.
+func TestAPeersNodeIsKeptAndCloseLetsGoOfIt(t *testing.T) {
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	other := servicetest.New(t, mn, in)
+	w, err := New(servicetest.As(in, service.Gateway))
+	require.NoError(t, err)
+
+	first, err := w.nodeFor(other.ID())
+	require.NoError(t, err)
+	again, err := w.nodeFor(other.ID())
+	require.NoError(t, err)
+	require.Same(t, first, again)
+
+	require.NoError(t, w.Close())
+	_, err = w.nodeFor(other.ID())
+	require.ErrorIs(t, err, errClosed)
+}

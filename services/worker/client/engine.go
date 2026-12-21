@@ -1,52 +1,45 @@
-package engine
+package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	manifests "github.com/taubyte/tau/services/manifests/client"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
 
-// Client is the other side of rpc.go, so a caller holds one interface and one error
-// path whether the worker is local or remote. A gateway must tell "this deployment
-// is missing a piece" (an answer for the client) from "this node cannot do it now"
-// (a reason to ask another node).
-
-// Client calls a worker on another peer.
-type Client struct {
+// node is the worker on one peer, the other side of the engine's rpc.go, mapping
+// every status back to its sentinel: a caller must tell "this deployment is missing
+// a piece" (an answer) from "this node cannot do it now" (a reason to ask another).
+type node struct {
 	conn *rpc.Client
 	svc  workerv1connect.WorkerServiceClient
 }
 
-// NewClient prepares calls to the worker on p. Nothing is dialled until the
-// first call, and that call's context governs the dial.
-func NewClient(h host.Host, p libp2ppeer.ID) (*Client, error) {
-	conn, err := rpc.NewClient(h, p, Protocol)
+// dial prepares calls to the worker on p. Nothing is dialled until the first call,
+// and that call's context governs the dial.
+func dial(n service.Network, p libp2ppeer.ID) (*node, error) {
+	conn, err := rpc.NewClient(n.Peer().Host(), p, Protocol)
 	if err != nil {
 		return nil, fmt.Errorf("worker: dialling %s: %w", p, err)
 	}
-	return &Client{conn: conn, svc: workerv1connect.NewWorkerServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &node{conn: conn, svc: workerv1connect.NewWorkerServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
-// Close releases the stream. Calls after it fail.
-func (c *Client) Close() { c.conn.Close() }
+func (c *node) Close() { c.conn.Close() }
 
 // Invoke runs one request against one resource.
-func (c *Client) Invoke(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Response, error) {
+func (c *node) Invoke(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Response, error) {
 	if req == nil {
 		req = &invoke.Request{}
 	}
@@ -58,23 +51,23 @@ func (c *Client) Invoke(ctx context.Context, t specs.Address, req *invoke.Reques
 		},
 		Method:  req.Method,
 		Path:    req.Path,
-		Headers: toWire(req.Headers),
+		Headers: HeadersWire(req.Headers),
 		Body:    req.Body,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 
 	return &invoke.Response{
 		Status:  int(res.Msg.GetStatus()),
-		Headers: fromWire(res.Msg.GetHeaders()),
+		Headers: HeadersOf(res.Msg.GetHeaders()),
 		Body:    res.Msg.GetBody(),
 	}, nil
 }
 
 // Transform runs one request through a transformer on whichever node holds the
 // deployment, and answers with what it decided.
-func (c *Client) Transform(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
+func (c *node) Transform(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
 	if req == nil {
 		req = &invoke.Request{}
 	}
@@ -86,18 +79,18 @@ func (c *Client) Transform(ctx context.Context, t specs.Address, req *invoke.Req
 		},
 		Method:  req.Method,
 		Path:    req.Path,
-		Headers: toWire(req.Headers),
+		Headers: HeadersWire(req.Headers),
 		Body:    req.Body,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 
 	switch out := res.Msg.GetOutcome().(type) {
 	case *workerv1.TransformResponse_Answer:
 		return &invoke.Outcome{Answer: &invoke.Response{
 			Status:  int(out.Answer.GetStatus()),
-			Headers: fromWire(out.Answer.GetHeaders()),
+			Headers: HeadersOf(out.Answer.GetHeaders()),
 			Body:    out.Answer.GetBody(),
 		}}, nil
 
@@ -105,7 +98,7 @@ func (c *Client) Transform(ctx context.Context, t specs.Address, req *invoke.Req
 		return &invoke.Outcome{Forward: &invoke.Request{
 			Method:  out.Forward.GetMethod(),
 			Path:    out.Forward.GetPath(),
-			Headers: fromWire(out.Forward.GetHeaders()),
+			Headers: HeadersOf(out.Forward.GetHeaders()),
 			Body:    out.Forward.GetBody(),
 		}}, nil
 	}
@@ -115,7 +108,7 @@ func (c *Client) Transform(ctx context.Context, t specs.Address, req *invoke.Req
 
 // Route asks a router, on whichever node holds the deployment, where one
 // request should go.
-func (c *Client) Route(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Routing, error) {
+func (c *node) Route(ctx context.Context, t specs.Address, req *invoke.Request) (*invoke.Routing, error) {
 	if req == nil {
 		req = &invoke.Request{}
 	}
@@ -127,11 +120,11 @@ func (c *Client) Route(ctx context.Context, t specs.Address, req *invoke.Request
 		},
 		Method:  req.Method,
 		Path:    req.Path,
-		Headers: toWire(req.Headers),
+		Headers: HeadersWire(req.Headers),
 		Body:    req.Body,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 
 	switch d := res.Msg.GetDecision().(type) {
@@ -143,7 +136,7 @@ func (c *Client) Route(ctx context.Context, t specs.Address, req *invoke.Request
 	case *workerv1.RouteResponse_Answer:
 		return &invoke.Routing{Answer: &invoke.Response{
 			Status:  int(d.Answer.GetStatus()),
-			Headers: fromWire(d.Answer.GetHeaders()),
+			Headers: HeadersOf(d.Answer.GetHeaders()),
 			Body:    d.Answer.GetBody(),
 		}}, nil
 
@@ -156,14 +149,14 @@ func (c *Client) Route(ctx context.Context, t specs.Address, req *invoke.Request
 
 // Direct asks a proxy router, on whichever node holds the deployment, where one
 // connection should go.
-func (c *Client) Direct(ctx context.Context, t specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+func (c *node) Direct(ctx context.Context, t specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	res, err := c.svc.Direct(ctx, connect.NewRequest(&workerv1.DirectRequest{
-		Target:     targetWire(t),
-		Connection: connectionWire(conn),
+		Target:     TargetWire(t),
+		Connection: ConnectionWire(conn),
 		Peeked:     peeked,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 
 	switch d := res.Msg.GetDecision().(type) {
@@ -184,13 +177,13 @@ func (c *Client) Direct(ctx context.Context, t specs.Address, conn *invoke.Conne
 
 // Authorize asks a proxy authorizer whether one connection may be carried, on
 // whichever node holds the deployment.
-func (c *Client) Authorize(ctx context.Context, t specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
+func (c *node) Authorize(ctx context.Context, t specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
 	res, err := c.svc.Authorize(ctx, connect.NewRequest(&workerv1.AuthorizeRequest{
-		Target:     targetWire(t),
-		Connection: connectionWire(conn),
+		Target:     TargetWire(t),
+		Connection: ConnectionWire(conn),
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 
 	switch v := res.Msg.GetVerdict().(type) {
@@ -203,103 +196,57 @@ func (c *Client) Authorize(ctx context.Context, t specs.Address, conn *invoke.Co
 }
 
 // Lookup asks a zone's resolver on that node about one name.
-func (c *Client) Lookup(ctx context.Context, t specs.Address, q invoke.Question) (*invoke.Resolution, error) {
-	res, err := c.svc.Lookup(ctx, connect.NewRequest(&workerv1.LookupRequest{Target: targetWire(t), Name: q.Name, Type: q.Type}))
+func (c *node) Lookup(ctx context.Context, t specs.Address, q invoke.Question) (*invoke.Resolution, error) {
+	res, err := c.svc.Lookup(ctx, connect.NewRequest(&workerv1.LookupRequest{Target: TargetWire(t), Name: q.Name, Type: q.Type}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 	return &invoke.Resolution{Exists: res.Msg.GetExists(), Records: res.Msg.GetRecords()}, nil
 }
 
 // AdmitInstance asks that node's worker whether a caller may attach to one instance of
 // the store at handle.
-func (c *Client) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+func (c *node) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	_, err := c.svc.AdmitInstance(ctx, connect.NewRequest(&workerv1.AdmitInstanceRequest{Handle: handle, Settings: settings, Instance: instance}))
-	return unwire(err)
+	return Unwire(err)
 }
 
 // AdmitRequest asks that node's worker what the guard at at lets req do.
-func (c *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+func (c *node) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
 	if req == nil {
 		req = &invoke.Request{}
 	}
 	res, err := c.svc.AdmitRequest(ctx, connect.NewRequest(&workerv1.AdmitRequestRequest{
-		Target: targetWire(at), Method: req.Method, Path: req.Path, Headers: toWire(req.Headers), Body: req.Body,
+		Target: TargetWire(at), Method: req.Method, Path: req.Path, Headers: HeadersWire(req.Headers), Body: req.Body,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 	return &invoke.Admission{Granted: res.Msg.GetGranted(), Denied: res.Msg.GetDenied()}, nil
 }
 
 // Files is the answer to one request out of the files a package's build made, served
 // as a route says.
-func (c *Client) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
+func (c *node) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
 	res, err := c.svc.Files(ctx, connect.NewRequest(&workerv1.FilesRequest{
-		Target: targetWire(at), Method: method, Path: path,
+		Target: TargetWire(at), Method: method, Path: path,
 		Mode: serving.Mode, Index: serving.Index, NotFound: serving.NotFound,
 	}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
-	return &invoke.Response{Status: int(res.Msg.GetStatus()), Headers: fromWire(res.Msg.GetHeaders()), Body: res.Msg.GetBody()}, nil
+	return &invoke.Response{Status: int(res.Msg.GetStatus()), Headers: HeadersOf(res.Msg.GetHeaders()), Body: res.Msg.GetBody()}, nil
 }
 
 // Crons is every cron in the deployments placed in that node's region.
-func (c *Client) Crons(ctx context.Context) ([]Schedule, error) {
+func (c *node) Crons(ctx context.Context) ([]Schedule, error) {
 	res, err := c.svc.Crons(ctx, connect.NewRequest(&workerv1.CronsRequest{}))
 	if err != nil {
-		return nil, unwire(err)
+		return nil, Unwire(err)
 	}
 	out := make([]Schedule, 0, len(res.Msg.GetCrons()))
 	for _, w := range res.Msg.GetCrons() {
-		out = append(out, cronOf(w))
+		out = append(out, CronOf(w))
 	}
 	return out, nil
-}
-
-func targetWire(t specs.Address) *workerv1.Target {
-	return &workerv1.Target{
-		Project: t.Project, Environment: t.Environment,
-		Scope: t.Scope, Kind: t.Kind, Name: t.Name,
-	}
-}
-
-func connectionWire(c *invoke.Connection) *workerv1.Connection {
-	if c == nil {
-		c = &invoke.Connection{}
-	}
-	return &workerv1.Connection{
-		Source:     c.Source,
-		Host:       c.Host,
-		Protocol:   c.Protocol,
-		Transport:  c.Transport,
-		ServerName: c.ServerName,
-	}
-}
-
-// unwire turns a status back into the sentinel a local worker would return. It
-// matches the message as well as the code, since several sentinels share a code.
-func unwire(err error) error {
-	var cerr *connect.Error
-	if !errors.As(err, &cerr) {
-		return err
-	}
-
-	candidates := map[connect.Code][]error{
-		connect.CodeInvalidArgument:    {ErrNoTarget},
-		connect.CodeInternal:           {ErrNoOutcome},
-		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
-		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
-		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
-		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
-		connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
-	}
-
-	for _, c := range candidates[cerr.Code()] {
-		if strings.HasPrefix(cerr.Message(), c.Error()) {
-			return fmt.Errorf("%w: %s", c, cerr.Message())
-		}
-	}
-	return err
 }

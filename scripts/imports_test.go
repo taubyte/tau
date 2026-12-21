@@ -182,14 +182,7 @@ func double(sub string) bool {
 // crossings is every import from one service into another that is not its client,
 // and why it is there.
 var crossings = map[string]string{
-	"dns -> worker/engine":           "a contract bit from its server package",
-	"dns -> worker/placement":        "client in its server package",
-	"gateway -> worker/engine":       "a contract bit from its server package",
-	"gateway -> worker/placement":    "client in its server package",
-	"primitives -> worker/engine":    "client in its server package",
-	"primitives -> worker/placement": "client in its server package",
-	"proxy -> worker/placement":      "client in its server package",
-	"worker -> plm/jobs":             "reads plm's job database",
+	"worker -> plm/jobs": "reads plm's job database",
 }
 
 // testCrossings is the same, imported only by tests.
@@ -204,7 +197,6 @@ var testCrossings = map[string]string{
 	"plm -> keyring":         "a test reaches into it",
 	"plm -> manifests":       "a test reaches into it",
 	"plm -> storage":         "a test runs the real storage server",
-	"proxy -> worker/engine": "a test reaches into it",
 	"vault -> keyring":       "a test reaches into it",
 	"worker -> keyring":      "a test reaches into it",
 	"worker -> manifests":    "a test reaches into it",

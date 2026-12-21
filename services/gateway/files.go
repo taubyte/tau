@@ -8,7 +8,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker/engine"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // files.go is a route whose handler is a package: its built files, which a worker
@@ -29,7 +29,7 @@ func (s *Service) serveFiles(ctx context.Context, m match, projectName, environm
 		return res, 0, ""
 	case errors.Is(err, specs.ErrNotFound):
 		return nil, http.StatusNotFound, "no package " + at.Name + " in this environment"
-	case errors.Is(err, engine.ErrNoArtifact):
+	case errors.Is(err, worker.ErrNoArtifact):
 		return nil, statusFor(err), "this package has not been built"
 	}
 	s.logger.Warnf("%s/%s package %s: %v", projectName, environment, at.Name, err)

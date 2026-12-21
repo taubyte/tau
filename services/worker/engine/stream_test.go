@@ -18,7 +18,7 @@ func dbTarget() specs.Address {
 func TestAConnectionReachesAWorkload(t *testing.T) {
 	h := newHarness(t)
 
-	conn, err := DialWorkload(t.Context(), h.CallerHost, h.ServerHost.ID(), dbTarget(), "pg")
+	conn, err := newWorkerClient(t, h).Conn(t.Context(), dbTarget(), "pg")
 	require.NoError(t, err)
 	defer conn.Close()
 
@@ -38,7 +38,7 @@ func TestAConnectionReachesAWorkload(t *testing.T) {
 func TestTheNamedPortTravels(t *testing.T) {
 	h := newHarness(t)
 
-	conn, err := DialWorkload(t.Context(), h.CallerHost, h.ServerHost.ID(), dbTarget(), "admin")
+	conn, err := newWorkerClient(t, h).Conn(t.Context(), dbTarget(), "admin")
 	require.NoError(t, err)
 	defer conn.Close()
 
@@ -51,7 +51,7 @@ func TestTheNamedPortTravels(t *testing.T) {
 func TestAMissingTargetIsNotWorthAnotherNode(t *testing.T) {
 	h := newHarness(t)
 
-	_, err := DialWorkload(t.Context(), h.CallerHost, h.ServerHost.ID(),
+	_, err := newWorkerClient(t, h).Conn(t.Context(),
 		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "ghost"}, "pg")
 	require.Error(t, err)
 	require.ErrorIs(t, err, ErrNoConnection)
@@ -61,7 +61,7 @@ func TestAMissingTargetIsNotWorthAnotherNode(t *testing.T) {
 func TestAFailedDialIsWorthAnotherNode(t *testing.T) {
 	h := newHarness(t)
 
-	_, err := DialWorkload(t.Context(), h.CallerHost, h.ServerHost.ID(), dbTarget(), "nope")
+	_, err := newWorkerClient(t, h).Conn(t.Context(), dbTarget(), "nope")
 	require.Error(t, err)
 	require.ErrorIs(t, err, ErrUnreachableNode)
 }
