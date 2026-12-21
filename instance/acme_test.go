@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {

@@ -1,4 +1,4 @@
-package cm
+package client
 
 import (
 	"testing"
@@ -20,11 +20,11 @@ func TestTheServicesZoneIsCertifiedNameByName(t *testing.T) {
 		"example.com":          false,
 		"auth.example.com":     false,
 	} {
-		require.Equal(t, in, c.inZone(name), name)
+		require.Equal(t, in, c.InZone(name), name)
 	}
-	require.Equal(t, "auth.tau.example.com", c.served("auth.tau.example.com"), "a service's name is its own certificate")
-	require.Equal(t, "*.g.example.io", c.served("x.g.example.io"), "the generated zone keeps its wildcard")
+	require.Equal(t, "auth.tau.example.com", c.Served("auth.tau.example.com"), "a service's name is its own certificate")
+	require.Equal(t, "*.g.example.io", c.Served("x.g.example.io"), "the generated zone keeps its wildcard")
 
 	none := CertificateConfig{Zone: "g.example.io"}
-	require.False(t, none.inZone("auth.tau.example.com"), "a node naming no cloud certifies no service name")
+	require.False(t, none.InZone("auth.tau.example.com"), "a node naming no cloud certifies no service name")
 }

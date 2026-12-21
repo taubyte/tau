@@ -47,6 +47,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // DomainSecret is the name the cloud's domain key's versions are kept under, an EC
@@ -54,10 +55,6 @@ import (
 const DomainSecret = "domain-key"
 
 var (
-	// ErrUnproven is a custom domain whose TXT record carries no claim this
-	// cloud signed for the project.
-	ErrUnproven = errors.New("cm: the domain is not proven to be the project's")
-
 	// ErrBadClaim is a claim asked for something that cannot be claimed.
 	ErrBadClaim = errors.New("cm: a claim needs an fqdn and a project id")
 )
@@ -123,7 +120,7 @@ func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
 
 // claim signs (fqdn, project) with the cloud's key.
 func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv1.DomainClaim, error) {
-	fqdn = normal(fqdn)
+	fqdn = cmclient.Normal(fqdn)
 	id, err := asProject(project)
 	if fqdn == "" || err != nil {
 		return nil, ErrBadClaim
@@ -158,18 +155,18 @@ func (s *Store) keys(ctx context.Context) ([][]byte, error) {
 // Prove is nil when fqdn's TXT record carries a claim for project signed by
 // one of keys.
 func Prove(ctx context.Context, r Resolver, keys [][]byte, project, fqdn string) error {
-	fqdn = normal(fqdn)
+	fqdn = cmclient.Normal(fqdn)
 	id, err := asProject(project)
 	if err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, err)
+		return fmt.Errorf("%w: %s: %w", cmclient.ErrUnproven, fqdn, err)
 	}
 	entry := claimEntry(id, fqdn)
 	if len(keys) == 0 {
-		return fmt.Errorf("%w: %s: this cloud holds no key to check %s against", ErrUnproven, fqdn, entry)
+		return fmt.Errorf("%w: %s: this cloud holds no key to check %s against", cmclient.ErrUnproven, fqdn, entry)
 	}
 	records, err := r.LookupTXT(ctx, entry)
 	if err != nil {
-		return fmt.Errorf("%w: %s: no TXT record at %s: %w", ErrUnproven, fqdn, entry, err)
+		return fmt.Errorf("%w: %s: no TXT record at %s: %w", cmclient.ErrUnproven, fqdn, entry, err)
 	}
 	address := claimAddress(id, fqdn)
 	for _, token := range records {
@@ -179,7 +176,7 @@ func Prove(ctx context.Context, r Resolver, keys [][]byte, project, fqdn string)
 			}
 		}
 	}
-	return fmt.Errorf("%w: %s: the TXT record at %s carries no claim this cloud signed", ErrUnproven, fqdn, entry)
+	return fmt.Errorf("%w: %s: the TXT record at %s carries no claim this cloud signed", cmclient.ErrUnproven, fqdn, entry)
 }
 
 // The outcomes a check records.
@@ -218,7 +215,7 @@ func (s *Store) record(ctx context.Context, zone, project, outcome string) error
 				err := tx.QueryRow(ctx, `SELECT project FROM proofs WHERE zone = ? AND outcome = ? AND project != ? LIMIT 1`, z, outcomeProven, project).Scan(&other)
 				switch {
 				case err == nil:
-					return nil, fmt.Errorf("%w: %s: %s is proven to be another project's", ErrUnproven, zone, z)
+					return nil, fmt.Errorf("%w: %s: %s is proven to be another project's", cmclient.ErrUnproven, zone, z)
 				case !errors.Is(err, sql.ErrNoRows):
 					return nil, err
 				}
@@ -247,9 +244,9 @@ func ancestors(fqdn string) []string {
 // project's own is the record checked, and with none fqdn's own record is.
 // Every outcome is recorded, so a record gone is the zone lost.
 func (s *Store) prove(ctx context.Context, project, fqdn string) error {
-	fqdn = normal(fqdn)
+	fqdn = cmclient.Normal(fqdn)
 	if _, err := asProject(project); err != nil || fqdn == "" {
-		return fmt.Errorf("%w: %s: project %q", ErrUnproven, fqdn, project)
+		return fmt.Errorf("%w: %s: project %q", cmclient.ErrUnproven, fqdn, project)
 	}
 	zone, held := fqdn, false
 	for _, z := range ancestors(fqdn) {
@@ -259,7 +256,7 @@ func (s *Store) prove(ctx context.Context, project, fqdn string) error {
 		}
 		if ok {
 			if owner != project {
-				return fmt.Errorf("%w: %s: %s is proven to be another project's", ErrUnproven, fqdn, z)
+				return fmt.Errorf("%w: %s: %s is proven to be another project's", cmclient.ErrUnproven, fqdn, z)
 			}
 			zone, held = z, true
 			break
@@ -303,16 +300,16 @@ func (h handler) Prove(ctx context.Context, req *connect.Request[cmv1.ClaimReque
 // Domains issues claims and proves them, against whichever cm nodes answer.
 type Domains struct {
 	host   host.Host
-	locate Locator
+	locate cmclient.Locator
 
 	mu    sync.Mutex
 	conns map[peer.ID]*rpc.Client
 }
 
 // NewDomains builds the domain client over the cm at finds, asked at call time.
-func NewDomains(h host.Host, at Locator) (*Domains, error) {
+func NewDomains(h host.Host, at cmclient.Locator) (*Domains, error) {
 	if h == nil {
-		return nil, ErrNoHost
+		return nil, cmclient.ErrNoHost
 	}
 	return &Domains{host: h, locate: at, conns: map[peer.ID]*rpc.Client{}}, nil
 }
@@ -346,7 +343,7 @@ func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
 func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.DomainClaim, error) {
 	targets := d.locate.Peers()
 	if len(targets) == 0 {
-		return nil, ErrNoPeers
+		return nil, cmclient.ErrNoPeers
 	}
 	var errs []error
 	for _, p := range targets {
@@ -370,7 +367,7 @@ func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.Domain
 func (d *Domains) Prove(ctx context.Context, project, fqdn string) error {
 	targets := d.locate.Peers()
 	if len(targets) == 0 {
-		return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, ErrNoPeers)
+		return fmt.Errorf("%w: %s: %w", cmclient.ErrUnproven, fqdn, cmclient.ErrNoPeers)
 	}
 	var errs []error
 	for _, p := range targets {
@@ -381,18 +378,13 @@ func (d *Domains) Prove(ctx context.Context, project, fqdn string) error {
 			}
 			var refused *connect.Error
 			if errors.As(err, &refused) && refused.Code() == connect.CodeFailedPrecondition {
-				return fmt.Errorf("%w%s", ErrUnproven, strings.TrimPrefix(refused.Message(), ErrUnproven.Error()))
+				return fmt.Errorf("%w%s", cmclient.ErrUnproven, strings.TrimPrefix(refused.Message(), cmclient.ErrUnproven.Error()))
 			}
 		}
-		if errors.Is(err, ErrUnproven) {
+		if errors.Is(err, cmclient.ErrUnproven) {
 			return err
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 	}
-	return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, errors.Join(errs...))
-}
-
-// under is name, or a name below zone.
-func under(zone, name string) bool {
-	return zone != "" && (name == zone || strings.HasSuffix(name, "."+zone))
+	return fmt.Errorf("%w: %s: %w", cmclient.ErrUnproven, fqdn, errors.Join(errs...))
 }

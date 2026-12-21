@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 var (
@@ -46,7 +47,7 @@ var (
 )
 
 func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
-	k, err := h.s.newest(ctx, normal(req.Msg.GetName()))
+	k, err := h.s.newest(ctx, cmclient.Normal(req.Msg.GetName()))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -123,11 +124,11 @@ func wire(err error) error {
 	switch {
 	case errors.Is(err, ErrNotKept):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrNotZone), errors.Is(err, ErrBadClaim):
+	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, ErrUnproven):
+	case errors.Is(err, cmclient.ErrUnproven):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, ErrDisabled):
+	case errors.Is(err, cmclient.ErrDisabled):
 		return connect.NewError(connect.CodeUnimplemented, err)
 	}
 	return connect.NewError(connect.CodeUnavailable, err)

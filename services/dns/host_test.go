@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // cloudWide is what a node decodes into every section before the section's own.

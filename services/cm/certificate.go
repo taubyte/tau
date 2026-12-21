@@ -35,7 +35,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 
 	"crypto"
@@ -47,12 +46,12 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/pkg/secrets"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 const (
@@ -68,41 +67,13 @@ const (
 	leafPrefix = "leaf/"
 )
 
-// The challenge types a zone can be proved by.
-const (
-	ChallengeDNS  = "dns-01"
-	ChallengeHTTP = "http-01"
-)
-
-// ChallengeTTL is how long a DNS-01 value lives unless withdrawn first.
-const ChallengeTTL = 10 * time.Minute
-
 var (
-	ErrNoHost       = errors.New("cm: a service needs a host")
-	ErrNoDB         = errors.New("cm: a service needs a database")
-	ErrNoChallenges = errors.New("cm: DNS-01 needs a store to hold its values in")
-	ErrNoZone       = errors.New("cm: issuance needs the cloud's zone")
-	ErrNotZone      = errors.New("cm: only names in the cloud's zone are issued")
-	ErrNotKept      = errors.New("cm: nothing is kept for that name")
-	ErrDisabled     = acme.ErrDisabled
+	ErrNoDB    = errors.New("cm: a service needs a database")
+	ErrNotKept = errors.New("cm: nothing is kept for that name")
 )
 
-// Config is what an operator writes under the node's `cm:`.
-type Config struct {
-	// Certificate is how the cloud issues its TLS certificates.
-	Certificate CertificateConfig `yaml:"certificate"`
-
-	// Resolver is the DNS server, as host:port, a custom domain's proof is looked
-	// up at. Empty is the machine's own resolver.
-	Resolver string `yaml:"resolver,omitempty"`
-
-	// Revisions is how many of a deployment's revisions the region keeps, set
-	// when the region is made. Zero is settings.DefaultRevisions.
-	Revisions int `yaml:"revisions,omitempty"`
-}
-
-// resolver is what a custom domain's TXT proof is looked up through.
-func (c Config) resolver() (Resolver, error) {
+// resolverOf is what a custom domain's TXT proof is looked up through.
+func resolverOf(c cmclient.Config) (Resolver, error) {
 	if c.Resolver == "" {
 		return net.DefaultResolver, nil
 	}
@@ -113,77 +84,6 @@ func (c Config) resolver() (Resolver, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, network, c.Resolver)
 	}}, nil
-}
-
-// CertificateConfig is the ACME CA and what is issued from it.
-type CertificateConfig struct {
-	// ACME is the CA issued from: Let's Encrypt unless a directory is named,
-	// with an external account binding when the CA wants one.
-	ACME pkgcertificate.ACME `yaml:"acme"`
-
-	// Wildcard issues `*.<zone>` by DNS-01 and answers every one-label name
-	// under the zone — the cloud's services — with it.
-	Wildcard bool `yaml:"wildcard"`
-
-	// Challenge is how a name in the zone is proved: ChallengeDNS, the
-	// default, for a cloud whose dns nodes answer its zone, or ChallengeHTTP
-	// for one whose zone is served elsewhere and points at its gateways. A
-	// wildcard is DNS-01 or nothing.
-	Challenge string `yaml:"challenge"`
-
-	// Zone is the cloud's fqdn: the node's cloudfqdn, filled by whoever builds a client.
-	Zone string `yaml:"-"`
-
-	// Services is tau.<cloud>, the zone the cloud's own services are named under
-	// (D108): each name under it is certified on its own. Filled as Zone is.
-	Services string `yaml:"-"`
-}
-
-// normalised checks c and fills its defaults.
-func (c CertificateConfig) normalised() (CertificateConfig, error) {
-	if err := acme.Check(c.ACME); err != nil {
-		return c, fmt.Errorf("cm: %w", err)
-	}
-	c.Zone = strings.ToLower(strings.Trim(c.Zone, "."))
-	c.Services = strings.ToLower(strings.Trim(c.Services, "."))
-	if c.Zone == "" {
-		return c, ErrNoZone
-	}
-	switch c.Challenge {
-	case "":
-		c.Challenge = ChallengeDNS
-	case ChallengeDNS:
-	case ChallengeHTTP:
-		if c.Wildcard {
-			return c, errors.New("cm: a wildcard is proved by dns-01 only")
-		}
-	default:
-		return c, fmt.Errorf("cm: challenge %q is neither %s nor %s", c.Challenge, ChallengeDNS, ChallengeHTTP)
-	}
-	return c, nil
-}
-
-// normal spells a name the way every key and order does.
-func normal(name string) string {
-	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
-}
-
-// inZone is the zone, a name under it, or its wildcard; or a name under the
-// services' zone.
-func (c CertificateConfig) inZone(name string) bool {
-	bare := strings.TrimPrefix(name, "*.")
-	return bare == c.Zone || strings.HasSuffix(bare, "."+c.Zone) || c.Services != "" && strings.HasSuffix(name, "."+c.Services)
-}
-
-// served is the certificate that answers name: the wildcard, when there is
-// one and name is one label under the zone, and name's own otherwise.
-func (c CertificateConfig) served(name string) string {
-	if c.Wildcard {
-		if label, ok := strings.CutSuffix(name, "."+c.Zone); ok && label != "" && !strings.Contains(label, ".") {
-			return "*." + c.Zone
-		}
-	}
-	return name
 }
 
 // Option configures a Store.
@@ -197,7 +97,7 @@ func WithStoreLogger(logf func(string, ...any)) Option { return func(s *Store) {
 
 // Store hosts the certificate store, and orders what it keeps.
 type Store struct {
-	cfg  CertificateConfig
+	cfg  cmclient.CertificateConfig
 	host host.Host
 	db   *raftsql.Database
 	// group is who writes: the database's group.
@@ -212,7 +112,7 @@ type Store struct {
 	secrets    *secrets.Secrets
 	domain     *secrets.Minted[domainKey]
 	account    *secrets.Minted[crypto.Signer]
-	challenges *Challenges
+	challenges *cmclient.Challenges
 
 	issueMu sync.Mutex
 	issuer  *acme.Issuer
@@ -247,10 +147,10 @@ type custom struct{ project, zone string }
 // presented in challenges (nil where nothing is proved by DNS-01). The nodes caching
 // a certificate are told of a newer one through the database's changes, which the
 // opener hands the store (Changed, Reset).
-func Open(h service.Host, db *raftsql.Database, whole Config, challenges *Challenges, opts ...Option) (*Store, error) {
+func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenges *cmclient.Challenges, opts ...Option) (*Store, error) {
 	switch {
 	case h == nil:
-		return nil, ErrNoHost
+		return nil, cmclient.ErrNoHost
 	case db == nil:
 		return nil, ErrNoDB
 	}
@@ -259,13 +159,13 @@ func Open(h service.Host, db *raftsql.Database, whole Config, challenges *Challe
 	cfg := whole.Certificate
 	if cfg.ACME.Enabled {
 		var err error
-		if cfg, err = cfg.normalised(); err != nil {
+		if cfg, err = cfg.Normalised(); err != nil {
 			return nil, err
 		}
-	} else if cfg.Zone = normal(cfg.Zone); cfg.Zone == "" {
-		return nil, ErrNoZone
+	} else if cfg.Zone = cmclient.Normal(cfg.Zone); cfg.Zone == "" {
+		return nil, cmclient.ErrNoZone
 	}
-	resolver, err := whole.resolver()
+	resolver, err := resolverOf(whole)
 	if err != nil {
 		return nil, err
 	}

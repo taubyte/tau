@@ -10,6 +10,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // sectioned is a host whose config is the section a node hands a service, decoded
@@ -38,24 +39,24 @@ func issuingCM(extra map[string]any) map[string]any {
 func TestACloudIssuingNothingGivesAServiceNoCertificates(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example"})
-	c, err := ClientOn(h)
+	c, err := cmclient.ClientOn(h)
 	require.NoError(t, err)
 	require.Nil(t, c)
-	challenges, err := ChallengesOn(t.Context(), h)
+	challenges, err := cmclient.ChallengesOn(t.Context(), h)
 	require.NoError(t, err)
 	require.Nil(t, challenges)
 }
 
 func TestAServiceTakingCertificatesNeedsTheZone(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := ClientOn(sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
-	require.ErrorIs(t, err, ErrNoZone)
+	_, err := cmclient.ClientOn(sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
+	require.ErrorIs(t, err, cmclient.ErrNoZone)
 }
 
 func TestAServiceBuildsItsOwnClient(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(nil)})
-	c, err := ClientOn(h)
+	c, err := cmclient.ClientOn(h)
 	require.NoError(t, err)
 	require.NotNil(t, c.TLSConfig().GetCertificate)
 	require.NoError(t, c.Close())
@@ -64,23 +65,23 @@ func TestAServiceBuildsItsOwnClient(t *testing.T) {
 func TestAClientWhoseConfigFailsIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	half := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(map[string]any{"eab": map[string]any{"kid": "half"}})})
-	_, err := ClientOn(half)
+	_, err := cmclient.ClientOn(half)
 	require.ErrorContains(t, err, "external account binding")
 }
 
 func TestTheResolverAProofIsLookedUpThroughIsConfig(t *testing.T) {
 	mn := peertest.Net(t)
-	r, err := Config{}.resolver()
+	r, err := resolverOf(cmclient.Config{})
 	require.NoError(t, err)
 	require.Same(t, net.DefaultResolver, r, "empty is the machine's own")
 
-	r, err = Config{Resolver: "127.0.0.1:5353"}.resolver()
+	r, err = resolverOf(cmclient.Config{Resolver: "127.0.0.1:5353"})
 	require.NoError(t, err)
 	require.IsType(t, &net.Resolver{}, r)
 
-	_, err = Config{Resolver: "no port"}.resolver()
+	_, err = resolverOf(cmclient.Config{Resolver: "no port"})
 	require.ErrorContains(t, err, "not a host:port")
 
-	refused := hosting{instance: zoned(t, mn, Config{Resolver: "no port"})}
+	refused := hosting{instance: zoned(t, mn, cmclient.Config{Resolver: "no port"})}
 	require.ErrorContains(t, refusal(t, refused), "not a host:port")
 }

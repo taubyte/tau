@@ -59,14 +59,14 @@ func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.Store(), "nothing to keep certificates for")
-	require.Nil(t, On(instance{}).Peers(), "nor any node, with no directory to ask")
+	require.Nil(t, cmclient.On(instance{}).Peers(), "nor any node, with no directory to ask")
 
 	i := newInstance(t, mn, t.TempDir())
 	i.config = func(into any) error {
-		*into.(*hostConfig) = hostConfig{CM: Config{Certificate: CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
+		*into.(*cmclient.HostConfig) = cmclient.HostConfig{CM: cmclient.Config{Certificate: cmclient.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
 		return nil
 	}
-	require.ErrorIs(t, refusal(t, i), ErrNoZone, "a cloud issuing certificates issues them for its zone")
+	require.ErrorIs(t, refusal(t, i), cmclient.ErrNoZone, "a cloud issuing certificates issues them for its zone")
 }
 
 // hosting is an instance with services beside cm.
@@ -82,11 +82,11 @@ func grouped(i instance, also ...service.Running) hosting {
 	return hosting{instance: i, running: append([]service.Running{{Service: raft.MockGroups{}}}, also...)}
 }
 
-func zoned(t *testing.T, mn *peer.Mocknet, cfg Config) instance {
+func zoned(t *testing.T, mn *peer.Mocknet, cfg cmclient.Config) instance {
 	t.Helper()
 	i := newInstance(t, mn, t.TempDir())
 	i.config = func(into any) error {
-		*into.(*hostConfig) = hostConfig{CloudFqdn: "tau.example", CM: cfg}
+		*into.(*cmclient.HostConfig) = cmclient.HostConfig{CloudFqdn: "tau.example", CM: cfg}
 		return nil
 	}
 	return i
@@ -94,21 +94,21 @@ func zoned(t *testing.T, mn *peer.Mocknet, cfg Config) instance {
 
 func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	mn := peertest.Net(t)
-	alone := grouped(zoned(t, mn, Config{}))
+	alone := grouped(zoned(t, mn, cmclient.Config{}))
 	s, err := New(alone)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()), "its database on the node's raft groups")
 	require.NotNil(t, s.Store())
-	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Peers(), "the node itself, which runs cm")
+	require.Equal(t, []libp2ppeer.ID{alone.ID()}, cmclient.On(alone).Peers(), "the node itself, which runs cm")
 
-	require.ErrorContains(t, refusal(t, hosting{instance: zoned(t, mn, Config{})}), "no raft groups")
-	rootless := zoned(t, mn, Config{})
+	require.ErrorContains(t, refusal(t, hosting{instance: zoned(t, mn, cmclient.Config{})}), "no raft groups")
+	rootless := zoned(t, mn, cmclient.Config{})
 	rootless.root = ""
 	require.ErrorContains(t, refusal(t, grouped(rootless)), "no root")
 
 	acme := pkgcertificate.ACME{Enabled: true}
-	refused := grouped(zoned(t, mn, Config{Certificate: CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}}))
+	refused := grouped(zoned(t, mn, cmclient.Config{Certificate: cmclient.CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}}))
 	require.Error(t, refusal(t, refused), "a challenge it does not answer")
 }
 
@@ -130,7 +130,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	brought, broughtID, err := domainKind{}.Parse(domain)
 	require.NoError(t, err)
 
-	i := zoned(t, mn, Config{})
+	i := zoned(t, mn, cmclient.Config{})
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
 	i.Served = service.NewServed(i.Host(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
@@ -154,7 +154,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 func TestCMMintsNoKeyBeforeWhatGenesisYamlGaveItIsKept(t *testing.T) {
 	mn := peertest.Net(t)
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: "key"}}}
-	h := grouped(zoned(t, mn, Config{}), service.Running{Service: file})
+	h := grouped(zoned(t, mn, cmclient.Config{}), service.Running{Service: file})
 	s, err := New(h)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
@@ -181,7 +181,7 @@ func TestARegionKeepsTheRevisionsItsCMIsConfiguredWith(t *testing.T) {
 	for _, c := range []struct {
 		configured, kept int
 	}{{0, cmclient.DefaultRevisions}, {5, 5}} {
-		s, err := New(zoned(t, mn, Config{Revisions: c.configured}))
+		s, err := New(zoned(t, mn, cmclient.Config{Revisions: c.configured}))
 		require.NoError(t, err)
 		region, err := s.(*server).Settings(t.Context())
 		require.NoError(t, err)

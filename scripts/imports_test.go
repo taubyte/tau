@@ -98,7 +98,6 @@ func double(sub string) bool {
 // crossings is every import from one service into another that is not its client,
 // and why it is there.
 var crossings = map[string]string{
-	"auth -> cm":                      "client in its server package",
 	"auth -> forge/client/drivers":    "runs forge's git-host drivers",
 	"builder -> auth":                 "client in its server package",
 	"builder -> cm":                   "client in its server package",
@@ -115,7 +114,6 @@ var crossings = map[string]string{
 	"builder -> storage":              "client in its server package",
 	"builder -> vault":                "client in its server package",
 	"database -> manifests":           "client in its server package",
-	"dns -> cm":                       "client in its server package",
 	"dns -> gateway":                  "a contract bit from its server package",
 	"dns -> manifests":                "client in its server package",
 	"dns -> placement":                "client in its server package",
@@ -127,7 +125,6 @@ var crossings = map[string]string{
 	"forge -> cm":                     "client in its server package",
 	"forge -> plm/clients":            "client in its server package",
 	"forge -> plm/descriptor":         "a contract bit from its server package",
-	"gateway -> cm":                   "client in its server package",
 	"gateway -> manifests":            "client in its server package",
 	"gateway -> placement":            "client in its server package",
 	"gateway -> worker/engine":        "a contract bit from its server package",

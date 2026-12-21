@@ -1,4 +1,4 @@
-package cm
+package client
 
 import (
 	"context"
@@ -15,8 +15,9 @@ import (
 
 var clientLog = logging.Logger("tau.cm.client")
 
-func hostConfigOn(h service.Host) (hostConfig, error) {
-	var at hostConfig
+// HostConfigOn is what h's instance says of the cloud's zone and its `cm:` keys.
+func HostConfigOn(h service.Host) (HostConfig, error) {
+	var at HostConfig
 	err := h.Config(&at)
 	return at, err
 }
@@ -25,7 +26,7 @@ func hostConfigOn(h service.Host) (hostConfig, error) {
 // client of the cm nodes h's discovery finds, its own first. Nil in a cloud that
 // issues none.
 func ClientOn(h service.Host) (*Client, error) {
-	at, err := hostConfigOn(h)
+	at, err := HostConfigOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}
@@ -76,7 +77,7 @@ func (n *Named) Close() error {
 // holding one over cm's topic and pulled from cm's nodes (pkg/cache.Replicated);
 // a cm node serves the others its copy (Challenges.Serve).
 func ChallengesOn(ctx context.Context, h service.Host) (*Challenges, error) {
-	at, err := hostConfigOn(h)
+	at, err := HostConfigOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}

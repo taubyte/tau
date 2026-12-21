@@ -22,6 +22,7 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
 	"github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
@@ -72,7 +73,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		Services: []string{service.Keyring, service.CM},
 		Configure: func(_ int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
-			c.SetSection(service.CM, cm.Config{Resolver: zone.Addr})
+			c.SetSection(service.CM, cmclient.Config{Resolver: zone.Addr})
 		},
 	})
 	require.NoError(t, err)

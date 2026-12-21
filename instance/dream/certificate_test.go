@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // TWO CM NODES ASKED AT ONCE MAY BOTH ORDER: cm runs no consensus, so the fleet

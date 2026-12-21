@@ -31,8 +31,7 @@ import (
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/cm"
-	cmclient "github.com/taubyte/tau/services/cm/client"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
@@ -100,7 +99,7 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	t.Helper()
 	h := &harness{
 		mn: peertest.Net(t), Workers: &recordingWorkers{},
-		CM: cmmock.New(cmclient.Defaults()), clock: &fakeClock{at: time.Unix(1_700_000_000, 0)},
+		CM: cmmock.New(cm.Defaults()), clock: &fakeClock{at: time.Unix(1_700_000_000, 0)},
 	}
 	h.Reg = manifeststest.Serve(t, h.instance(t))
 	workertest.Serve(t, h.instance(t), h.Workers)

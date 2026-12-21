@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
@@ -28,25 +26,18 @@ type Service interface {
 	Store() *Store
 }
 
-// hostConfig is what cm, and a service using it, reads off its instance: the
-// cloud's zone and the cloud-wide `cm:` keys.
-type hostConfig struct {
-	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
-	CM        Config `yaml:"cm,omitempty"`
-}
-
 // New makes cm on its node, refusing a cloud that issues certificates and names no
 // zone to issue them for, or a resolver that is not one.
 func New(h service.Host) (Service, error) {
-	cfg, err := hostConfigOn(h)
+	cfg, err := cmclient.HostConfigOn(h)
 	if err != nil {
 		return nil, err
 	}
 	if cfg.CloudFqdn == "" && cfg.CM.Certificate.ACME.Enabled {
 		// A cloud that issues certificates issues them for its zone.
-		return nil, fmt.Errorf("%w, and this node names none (cloudfqdn)", ErrNoZone)
+		return nil, fmt.Errorf("%w, and this node names none (cloudfqdn)", cmclient.ErrNoZone)
 	}
-	if _, err := cfg.CM.resolver(); err != nil {
+	if _, err := resolverOf(cfg.CM); err != nil {
 		return nil, err
 	}
 	return &server{h: h, cfg: cfg}, nil
@@ -54,7 +45,7 @@ func New(h service.Host) (Service, error) {
 
 type server struct {
 	h        service.Host
-	cfg      hostConfig
+	cfg      cmclient.HostConfig
 	store    *Store
 	listener *rpc.Server
 	also     []io.Closer
@@ -105,7 +96,7 @@ func (h *heard) Reset() {
 
 // keep opens the certificate store beside the settings, over cm's database on a
 // raft group of cm's nodes, whose every commit its readers' sessions hear.
-func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *http.ServeMux) error {
+func (s *server) keep(ctx context.Context, h service.Host, cfg cmclient.HostConfig, mux *http.ServeMux) error {
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return errors.New("cm: its node opens no raft groups")
@@ -119,7 +110,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 		return fmt.Errorf("cm: %w", err)
 	}
 	s.also = append(s.also, db)
-	challenges, err := ChallengesOn(ctx, h)
+	challenges, err := cmclient.ChallengesOn(ctx, h)
 	if err != nil {
 		return err
 	}
@@ -201,20 +192,6 @@ func (s *server) Settings(context.Context) (cmclient.Region, error) {
 	return r, nil
 }
 
-// Locator is where a caller finds cm: the nodes running it, the caller's own first
-// when it runs cm.
-type Locator interface {
-	Peers() []libp2ppeer.ID
-}
-
-// On is cm as the instance h finds it, asked at call time: the nodes its finder
-// names.
-func On(h service.Host) Locator { return located{h} }
-
-type located struct{ h service.Host }
-
-func (l located) Peers() []libp2ppeer.ID { return l.h.Find(Protocol).Known() }
-
 // Close stops the listener and the store, then what Start opened.
 func (s *server) Close() error {
 	var errs []error
@@ -230,7 +207,3 @@ func (s *server) Close() error {
 	s.also = nil
 	return errors.Join(errs...)
 }
-
-type closer func() error
-
-func (c closer) Close() error { return c() }

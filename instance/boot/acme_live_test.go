@@ -45,7 +45,7 @@ import (
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/manifests"
 )

@@ -11,8 +11,7 @@ import (
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
-	"github.com/taubyte/tau/services/cm"
-	cmclient "github.com/taubyte/tau/services/cm/client"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
@@ -68,8 +67,8 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node shares no databases")
 	}
-	s.region = cmclient.SettingsOn(h)
-	db, err := dbs.Database(Descriptor.Name, cmclient.Retention{Source: s.region, Service: Descriptor.Name})
+	s.region = cm.SettingsOn(h)
+	db, err := dbs.Database(Descriptor.Name, cm.Retention{Source: s.region, Service: Descriptor.Name})
 	if err != nil {
 		return err
 	}

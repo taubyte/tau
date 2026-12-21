@@ -138,7 +138,7 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
 	require.Eventually(t, func() bool { return len(reader.Find(cm.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	c, err := cm.NewClient(reader.Host(), cm.On(servicetest.As(reader, "reader")), cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
+	c, err := cmclient.NewClient(reader.Host(), cmclient.On(servicetest.As(reader, "reader")), cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 
@@ -227,7 +227,7 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
 	reader := servicetest.New(t, mn, in)
 	require.Eventually(t, func() bool { return len(reader.Find(cmclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	d, err := cm.NewDomains(reader.Host(), cm.On(servicetest.As(reader, "reader")))
+	d, err := cm.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 
