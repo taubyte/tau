@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -28,18 +28,18 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 	for _, shape := range []fake.Shape{fake.GitHubLike, fake.GitLabLike, fake.GiteaLike, fake.BitbucketLike} {
 		t.Run(shape.Host, func(t *testing.T) {
 			f := fake.New(shape)
-			reg, err := f.Registry(client.Policy{})
+			reg, err := f.Registry(githost.Policy{})
 			require.NoError(t, err)
 
-			secret, err := client.NewSecret()
+			secret, err := githost.NewSecret()
 			require.NoError(t, err)
-			sig, ok := f.Driver().(client.Signatures)
+			sig, ok := f.Driver().(githost.Signatures)
 			require.True(t, ok)
 			key := f.Keys().Writable
-			hook := client.Hook{Key: key, Handle: "7", Scheme: sig.Scheme(), Secret: secret}
-			adminSecret, err := client.NewSecret()
+			hook := githost.Hook{Key: key, Handle: "7", Scheme: sig.Scheme(), Secret: secret}
+			adminSecret, err := githost.NewSecret()
 			require.NoError(t, err)
-			adminHook := client.Hook{Key: f.Keys().Admin, Handle: "8", Scheme: sig.Scheme(), Secret: adminSecret}
+			adminHook := githost.Hook{Key: f.Keys().Admin, Handle: "8", Scheme: sig.Scheme(), Secret: adminSecret}
 
 			h := newHarness(t, Config{})
 			// TWO REPOSITORIES, each under its own secret, the pushed one second, so
@@ -50,7 +50,7 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 			h.links.Keep(testProject, key.String(), &authv1.LinkCredentials{HookSecret: secret.Expose(), DeployKey: testKey})
 			h.door.deliveries = registry{reg}
 
-			post := func(d client.Delivery, tamper bool) *httptest.ResponseRecorder {
+			post := func(d githost.Delivery, tamper bool) *httptest.ResponseRecorder {
 				body := d.Body
 				if tamper {
 					body = bytes.Replace(body, []byte(commit), []byte(strings.Repeat("2", 40)), 1)
@@ -110,12 +110,12 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 // ping proves its link.
 func TestAGenuineDeliveryNamesTheRepositoryItWasSignedFor(t *testing.T) {
 	f := fake.New(fake.GitHubLike)
-	reg, err := f.Registry(client.Policy{})
+	reg, err := f.Registry(githost.Policy{})
 	require.NoError(t, err)
-	secret, err := client.NewSecret()
+	secret, err := githost.NewSecret()
 	require.NoError(t, err)
 	key := f.Keys().Writable
-	hook := client.Hook{Key: key, Handle: "7", Scheme: client.SchemeHubSHA256, Secret: secret}
+	hook := githost.Hook{Key: key, Handle: "7", Scheme: githost.SchemeHubSHA256, Secret: secret}
 	ping, err := f.NonPushDelivery(hook)
 	require.NoError(t, err)
 
@@ -125,7 +125,7 @@ func TestAGenuineDeliveryNamesTheRepositoryItWasSignedFor(t *testing.T) {
 }
 
 func TestAHookThisCloudCannotCheckIsNotAnUnverifiedDelivery(t *testing.T) {
-	reg, err := fake.New(fake.GitHubLike).Registry(client.Policy{})
+	reg, err := fake.New(fake.GitHubLike).Registry(githost.Policy{})
 	require.NoError(t, err)
 	hosts := registry{reg}
 
@@ -145,13 +145,13 @@ func TestAHookThisCloudCannotCheckIsNotAnUnverifiedDelivery(t *testing.T) {
 
 func TestAGenuineButUnreadableDeliveryIsMalformed(t *testing.T) {
 	f := fake.New(fake.GitHubLike)
-	reg, err := f.Registry(client.Policy{})
+	reg, err := f.Registry(githost.Policy{})
 	require.NoError(t, err)
 
-	secret, err := client.NewSecret()
+	secret, err := githost.NewSecret()
 	require.NoError(t, err)
 	body := []byte("{not json")
-	header, err := client.Sign(client.SchemeHubSHA256, secret, body, "delivery-1", time.Now())
+	header, err := githost.Sign(githost.SchemeHubSHA256, secret, body, "delivery-1", time.Now())
 	require.NoError(t, err)
 	header.Set("X-GitHub-Event", "push")
 
@@ -165,18 +165,18 @@ func TestAGenuineButUnreadableDeliveryIsMalformed(t *testing.T) {
 // feed is a driver whose only interesting face is its push feed.
 type feed struct {
 	host     string
-	claims   []client.PushClaim
-	heads    []client.PushClaim
+	claims   []githost.PushClaim
+	heads    []githost.PushClaim
 	headsErr error
 }
 
 func (f *feed) Host() string                  { return f.host }
 func (f *feed) Addressable(repokey.Key) error { return nil }
-func (f *feed) Bind(client.Credential) (client.Client, error) {
+func (f *feed) Bind(githost.Credential) (githost.Client, error) {
 	return nil, errors.New("no client")
 }
 
-func (f *feed) StreamPushes(_ context.Context, ready func(), emit func(client.PushClaim)) error {
+func (f *feed) StreamPushes(_ context.Context, ready func(), emit func(githost.PushClaim)) error {
 	ready()
 	for _, c := range f.claims {
 		emit(c)
@@ -184,7 +184,7 @@ func (f *feed) StreamPushes(_ context.Context, ready func(), emit func(client.Pu
 	return errors.New("ended")
 }
 
-func (f *feed) Heads(context.Context, repokey.Key) ([]client.PushClaim, error) {
+func (f *feed) Heads(context.Context, repokey.Key) ([]githost.PushClaim, error) {
 	return f.heads, f.headsErr
 }
 
@@ -194,13 +194,13 @@ func TestStreamsAreTheRegistrysFeedsAsPushes(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	f := &feed{
 		host: host,
-		claims: []client.PushClaim{
+		claims: []githost.PushClaim{
 			{Repository: key, Ref: "refs/heads/main", Commit: sha},
 			{Repository: key, Ref: "main", Commit: sha},
 		},
-		heads: []client.PushClaim{{Repository: key, Ref: "refs/heads/main", Commit: sha}},
+		heads: []githost.PushClaim{{Repository: key, Ref: "refs/heads/main", Commit: sha}},
 	}
-	reg, err := client.New(client.Policy{}, client.Binding{Host: host, Driver: f})
+	reg, err := githost.New(githost.Policy{}, githost.Binding{Host: host, Driver: f})
 	require.NoError(t, err)
 	hosts := registry{reg}
 	require.Equal(t, []string{host}, hosts.Hosts())

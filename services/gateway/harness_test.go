@@ -34,6 +34,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
+	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -109,11 +110,11 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	h.publish(t, bytes, cfg.CloudFqdn)
 
 	h.in = h.instance(t)
-	h.in.Configure(Descriptor.Name, section(cfg, set.issuing))
+	h.in.Configure(gatewayclient.Descriptor.Name, section(cfg, set.issuing))
 	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, cm.Protocol} {
 		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
-	s, err := New(h.in.For(t, Descriptor.Name))
+	s, err := New(h.in.For(t, gatewayclient.Descriptor.Name))
 	require.NoError(t, err)
 	s.now = h.clock.Now
 	if set.meter != nil {
@@ -122,7 +123,7 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	if set.logger != nil {
 		s.logger = set.logger
 	}
-	h.in.Start(t, Descriptor.Name, s)
+	h.in.Start(t, gatewayclient.Descriptor.Name, s)
 	h.Gateway = s
 	return h
 }

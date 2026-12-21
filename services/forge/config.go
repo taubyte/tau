@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
 // Defaults, each a Config field, never a shared package global.

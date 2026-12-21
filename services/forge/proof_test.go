@@ -16,11 +16,11 @@ import (
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -130,7 +130,7 @@ func TestADeployKeyReadsTheRepositoryItWasInstalledOn(t *testing.T) {
 	f, err := fake.Serve(fake.GitHubLike)
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
-	registry, err := f.Registry(client.Policy{AllowInsecureCallback: true})
+	registry, err := f.Registry(githost.Policy{AllowInsecureCallback: true})
 	require.NoError(t, err)
 	hostKey, _, _, _, err := gossh.ParseAuthorizedKey([]byte(f.HostKey()))
 	require.NoError(t, err)
@@ -138,7 +138,7 @@ func TestADeployKeyReadsTheRepositoryItWasInstalledOn(t *testing.T) {
 	repo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: "shop"}
 	s, err := registry.For(repo, f.Token())
 	require.NoError(t, err)
-	_, err = s.Create(t.Context(), repo, client.CreateOptions{Private: true})
+	_, err = s.Create(t.Context(), repo, githost.CreateOptions{Private: true})
 	require.NoError(t, err)
 	priv, pub := gittest.KeyPair(t)
 	_, err = s.InstallDeployKey(t.Context(), repo, "tau", strings.TrimSpace(string(gossh.MarshalAuthorizedKey(pub))))
@@ -150,7 +150,7 @@ func TestADeployKeyReadsTheRepositoryItWasInstalledOn(t *testing.T) {
 	require.Empty(t, heads)
 
 	// Once pushed to, its branch heads are what the key reads.
-	https, err := s.CloneAddress(repo, client.HTTPS)
+	https, err := s.CloneAddress(repo, githost.HTTPS)
 	require.NoError(t, err)
 	st, commit := gittest.Repository(t, map[string]string{"README": "hi"})
 	local, err := gogit.Open(st, nil)

@@ -28,7 +28,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/placement/placementtest"
-	"github.com/taubyte/tau/services/proxy"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -141,7 +141,7 @@ func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (*Servi
 	for key, rows := range c.nodes {
 		rows = named(key, rows)
 		if strings.Contains(key, ".") {
-			c.placement.Set(proxy.Name, key, advice(t, rows, key))
+			c.placement.Set(proxyclient.Name, key, advice(t, rows, key))
 		} else {
 			c.placement.SetEvery(key, advice(t, rows, ""))
 		}

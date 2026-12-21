@@ -206,12 +206,12 @@ test-external-databases:
 
 # test-forges runs the forge drivers against real servers in docker: Gitea and
 # Forgejo for the gitea driver, GitLab CE for the gitlab driver, at the images
-# pinned in services/forge/client/live. Each walks one repository through identity,
+# pinned in services/forge/live. Each walks one repository through identity,
 # access, membership, create, list, a deploy key, a hook, a real push whose
-# signed delivery services/forge/client verifies, and a clone with the deploy key. It needs
+# signed delivery pkg/githost verifies, and a clone with the deploy key. It needs
 # a docker daemon and no sudo; GitLab alone takes minutes to boot.
 test-forges: forge-images
-	go test -exec $(LEAKCHECK) -tags docker_integration -run '^TestAReal' -count=1 -v -p 1 -timeout 30m $(FLAGS) ./services/forge/client/live/
+	go test -exec $(LEAKCHECK) -tags docker_integration -run '^TestAReal' -count=1 -v -p 1 -timeout 30m $(FLAGS) ./services/forge/live/
 
 # forge-images pulls every image test-forges starts, before its timed suite.
 # A pull is bound by the network, not the machine: a cold GitLab is 1.7 GiB,
@@ -221,7 +221,7 @@ test-forges: forge-images
 # fails here, naming its image, before any forge starts. The two hours are the
 # 2.7 GiB of images at under 400 KB/s.
 forge-images:
-	go test -exec $(LEAKCHECK) -tags docker_integration -run '^TestPullEveryForgeImage$$' -count=1 -v -timeout 2h ./services/forge/client/live/
+	go test -exec $(LEAKCHECK) -tags docker_integration -run '^TestPullEveryForgeImage$$' -count=1 -v -timeout 2h ./services/forge/live/
 
 # test-taucorder runs tools/taucorder, which is its own module (the root never
 # imports it, so `make test` does not sweep it). It includes the end-to-end

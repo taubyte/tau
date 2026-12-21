@@ -7,8 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	forge "github.com/taubyte/tau/pkg/githost"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	forge "github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )

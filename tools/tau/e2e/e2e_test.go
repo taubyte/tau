@@ -27,7 +27,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/plm/descriptor"
 
-	"github.com/taubyte/tau/services/forge/client/drivers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
@@ -35,9 +35,9 @@ import (
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	forge "github.com/taubyte/tau/pkg/githost"
+	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/services/auth"
-	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/tools/tau/internal/cli"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )

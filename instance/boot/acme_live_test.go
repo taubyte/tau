@@ -532,7 +532,7 @@ func selfSigned(t *testing.T, dir string) string {
 }
 
 // liveOwner names the test process that started a container, as
-// services/forge/client/live does: a run killed by -timeout runs no Cleanup, and the next
+// services/forge/live does: a run killed by -timeout runs no Cleanup, and the next
 // run removes what it left only once its owner is gone.
 const liveOwner = "taubyte.acme-live.owner"
 

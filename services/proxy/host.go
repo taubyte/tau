@@ -10,14 +10,9 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 	"github.com/taubyte/tau/services/worker/placement"
 )
-
-// Name is what a node's config runs the proxy under.
-const Name = service.Proxy
-
-// Descriptor is what it says about itself.
-var Descriptor = service.Descriptor{Name: Name}
 
 var log = logging.Logger("tau.proxy")
 
@@ -27,7 +22,7 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
-func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+func (s *Service) Descriptor() service.Descriptor { return proxyclient.Descriptor }
 
 // Start serves its proxies the way a gateway serves its routes: those placement has
 // it carry, their projects read from manifests, each connection forwarded to the

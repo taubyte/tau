@@ -10,6 +10,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 )
 
 func TestAProxyStartsFromItsNodeAndServesWhatPlacementSays(t *testing.T) {
@@ -32,13 +33,13 @@ func TestAProxyStartsFromItsNodeAndServesWhatPlacementSays(t *testing.T) {
 // for. It refuses only a section it cannot read.
 func TestAProxyStartsWithNothingElseOnTheNetwork(t *testing.T) {
 	in := servicetest.New(t, peertest.Net(t))
-	s, err := New(in.For(t, Name))
+	s, err := New(in.For(t, proxyclient.Name))
 	require.NoError(t, err)
-	in.Start(t, Name, s)
+	in.Start(t, proxyclient.Name, s)
 	require.Zero(t, s.Sweep(t.Context()), "with no placement to ask, it serves nothing")
 
 	broken := servicetest.New(t, peertest.Net(t))
-	broken.Configure(Name, func(any) error { return errors.New("no such key") })
-	_, err = New(broken.For(t, Name))
+	broken.Configure(proxyclient.Name, func(any) error { return errors.New("no such key") })
+	_, err = New(broken.For(t, proxyclient.Name))
 	require.ErrorContains(t, err, "no such key")
 }

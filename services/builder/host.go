@@ -10,10 +10,10 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/containers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/forge/client/drivers"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"

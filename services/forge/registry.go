@@ -7,14 +7,14 @@ import (
 	"net/http"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/pkg/githost"
 )
 
-// registry answers forge's git-host questions through services/forge/client: whether a
+// registry answers forge's git-host questions through pkg/githost: whether a
 // delivery is genuine and what it means, and the hosts' push feeds. The git host
 // is the repository key's host in the registry, so none is named here.
 // Verification uses only the repository's scheme and secret, never a credential.
-type registry struct{ forges *client.Registry }
+type registry struct{ forges *githost.Registry }
 
 var (
 	_ Deliveries = registry{}
@@ -57,23 +57,23 @@ func (r registry) Verify(hook Hook, header http.Header, body []byte) (Push, erro
 
 func (r registry) verifyOne(key repokey.Key, secret []byte, header http.Header, body []byte) (Push, error) {
 	// The scheme is the forge driver's, the same one RegisterPushHook stamped.
-	var scheme client.Scheme
+	var scheme githost.Scheme
 	if driver, err := r.forges.Driver(key.Host); err == nil {
-		if sig, ok := driver.(client.Signatures); ok {
+		if sig, ok := driver.(githost.Signatures); ok {
 			scheme = sig.Scheme()
 		}
 	}
-	push, err := r.forges.VerifyPush(client.Hook{
+	push, err := r.forges.VerifyPush(githost.Hook{
 		Key:    key,
 		Scheme: scheme,
-		Secret: client.SecretFrom(secret),
-	}, client.Delivery{Header: header, Body: body})
+		Secret: githost.SecretFrom(secret),
+	}, githost.Delivery{Header: header, Body: body})
 
 	var (
-		unverified    *client.VerificationError
-		noDriver      *client.NoDriverError
-		unsupported   *client.UnsupportedError
-		unaddressable *client.UnaddressableError
+		unverified    *githost.VerificationError
+		noDriver      *githost.NoDriverError
+		unsupported   *githost.UnsupportedError
+		unaddressable *githost.UnaddressableError
 	)
 	signed := Push{Repository: key.String()}
 	switch {
@@ -81,9 +81,9 @@ func (r registry) verifyOne(key repokey.Key, secret []byte, header http.Header, 
 		return Push{Repository: push.Key.String(), Ref: push.Ref, Commit: push.Commit}, nil
 	case errors.As(err, &unverified):
 		return Push{}, fmt.Errorf("%w: %v", ErrUnverified, err)
-	case errors.Is(err, client.ErrNotAPush):
+	case errors.Is(err, githost.ErrNotAPush):
 		return signed, ErrNotAPush
-	case errors.Is(err, client.ErrRefDeleted):
+	case errors.Is(err, githost.ErrRefDeleted):
 		return signed, ErrRefDeleted
 	case errors.As(err, &noDriver), errors.As(err, &unsupported), errors.As(err, &unaddressable):
 		return Push{}, fmt.Errorf("forge: %w", err)
@@ -95,9 +95,9 @@ func (r registry) verifyOne(key repokey.Key, secret []byte, header http.Header, 
 func (r registry) Hosts() []string { return r.forges.EventHosts() }
 
 // Stream holds one subscription to host's feed. Each push has already been checked
-// by services/forge/client the way a verified delivery's is.
+// by pkg/githost the way a verified delivery's is.
 func (r registry) Stream(ctx context.Context, host string, ready func(), emit func(Push, error)) error {
-	return r.forges.StreamPushes(ctx, host, ready, func(p client.Push, err error) {
+	return r.forges.StreamPushes(ctx, host, ready, func(p githost.Push, err error) {
 		emit(toPush(p), err)
 	})
 }
@@ -119,7 +119,7 @@ func (r registry) Heads(ctx context.Context, repository string) ([]Push, error) 
 	return out, nil
 }
 
-func toPush(p client.Push) Push {
+func toPush(p githost.Push) Push {
 	if p.Key.Host == "" {
 		return Push{}
 	}

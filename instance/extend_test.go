@@ -11,7 +11,7 @@ import (
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/taubyte/tau/pkg/containers"
-	"github.com/taubyte/tau/services/forge/client/drivers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"

@@ -10,14 +10,14 @@ import (
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/proxy"
+	proxyclient "github.com/taubyte/tau/services/proxy/client"
 )
 
 // served is the nodes a client is sent to for name: of the proxies holding a socket
 // for it, those placement says to use now (D9, D34); none when placement cannot be
 // asked. Any proxy holding it serves a connection that reaches it.
 func (s *Service) served(ctx context.Context, name string) []node {
-	cs, err := s.from.advice.Carried(ctx, proxy.Name, name)
+	cs, err := s.from.advice.Carried(ctx, proxyclient.Name, name)
 	if err != nil {
 		return nil
 	}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 
-	"github.com/taubyte/tau/services/forge/client/drivers"
+	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
