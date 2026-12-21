@@ -389,6 +389,11 @@ func (k *kernel) arrive(s slot, a stored, after view, when span) {
 		return
 	}
 	if k.pushing[pushed{s, string(a.data)}] > 0 {
+		delay := k.configs[s.queue].Delay
+		if from, to := later(when.from, delay), later(when.to, delay); a.at < from || a.at > to {
+			k.refuse("%v was pushed ready at %d, not after its delay at %d to %d", s, a.at, from, to)
+			return
+		}
 		k.created[s] = k.writes
 		k.moves[movePushed]++
 		return

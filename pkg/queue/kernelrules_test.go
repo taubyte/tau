@@ -112,6 +112,14 @@ func TestTheKernelRefusesAnItemNobodyPushed(t *testing.T) {
 	r.saw(t, `{build job} arrived with no push of it in flight`)
 }
 
+func TestTheKernelRefusesAPushReadyBeforeItsDelay(t *testing.T) {
+	h, r := kernelUnder(t, Config{Delay: time.Minute})
+	now := h.clock.now()
+	h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("one")}})
+	h.place(t, readyKey(now), record{ID: "job", Data: []byte("one"), DeliverAt: now.UnixNano()}, 3)
+	r.saw(t, `{build job} was pushed ready at `+strconv.FormatInt(now.UnixNano(), 10)+`, not after its delay`)
+}
+
 func TestTheKernelRefusesAnItemHeldTwice(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
