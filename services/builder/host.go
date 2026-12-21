@@ -14,7 +14,7 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/forge/client/drivers"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/linked"

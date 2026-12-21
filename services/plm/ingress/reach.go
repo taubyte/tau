@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/storage"

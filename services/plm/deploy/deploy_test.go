@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -102,9 +103,9 @@ func copyInto(t *testing.T, src, dst string) {
 	}))
 }
 
-func registry(t *testing.T) *manifests.State {
+func registry(t *testing.T) *manifestsService.State {
 	t.Helper()
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	return r
 }

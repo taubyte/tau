@@ -18,7 +18,8 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/vault"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -204,10 +205,10 @@ func perEnvironment(t *testing.T) string {
 
 // deployed compiles a configuration for each environment and publishes it,
 // which is exactly what a configuration repository's deploy leaves behind.
-func deployed(t *testing.T, dir string, environments ...string) *manifests.State {
+func deployed(t *testing.T, dir string, environments ...string) *manifestsService.State {
 	t.Helper()
 
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 
 	if len(environments) == 0 {
@@ -433,7 +434,7 @@ func keysOf(m map[string]string) []string {
 }
 
 func TestAProjectThatWasNeverDeployed(t *testing.T) {
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 
 	err = planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), work(mainRepo), newOut())
