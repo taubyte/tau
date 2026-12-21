@@ -27,9 +27,10 @@ var (
 
 // A REPOSITORY TWO PROJECTS LINK has the same resource ids in both, so what tells
 // one project's build from the other's is the project alone. Each push builds some
-// of its resources and sometimes fails, and after every step the kernel rechecks
-// every resource of every environment of both projects, and of a project nothing
-// built; then retention runs, and one more push.
+// of its resources and sometimes fails, each failed job is retried, building its own
+// pick of resources again, and after every step the kernel rechecks every resource
+// of every environment of both projects, and of a project nothing built; then
+// retention runs, and one more push.
 func TestWhatADeploymentRunsIsItsOwnNewestSuccess(t *testing.T) {
 	for _, seed := range []uint64{1, 2, 3} {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) { livePopulation(t, seed) })
@@ -45,7 +46,7 @@ func livePopulation(t *testing.T, seed uint64) {
 		return liveEnvironments, nil
 	}
 	rng := rand.New(rand.NewPCG(seed, 0))
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	build := func(ctx context.Context, w run.Work, out run.Output) error {
 		for _, resource := range liveResources {
 			if rng.IntN(3) == 0 {
 				continue
@@ -58,6 +59,15 @@ func livePopulation(t *testing.T, seed uint64) {
 			return errors.New("the toolchain fell over")
 		}
 		return nil
+	}
+	var failed []string
+	retries := 0
+	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+		err := k.returned(w, build(ctx, w, out))
+		if err != nil {
+			failed = append(failed, w.JobID)
+		}
+		return err
 	}
 
 	view := harnessView{h}
@@ -81,6 +91,22 @@ func livePopulation(t *testing.T, seed uint64) {
 			observe(fmt.Sprintf("push %d, step %d", n, steps))
 		}
 		require.Equal(t, 2+2*len(liveEnvironments), steps, "each project's plan, then a build of each environment")
+
+		// Each retry settles at an instant of its own, so no two successes of one
+		// resource share one.
+		retried := failed
+		failed = nil
+		for _, id := range retried {
+			h.clock.advance(time.Second)
+			require.NoError(t, h.retry(id))
+			steps = 0
+			for h.mustStep(t) {
+				steps++
+				observe(fmt.Sprintf("push %d, retry of %s", n, id))
+			}
+			require.Equal(t, 1, steps, "the retried job's next attempt")
+			retries++
+		}
 	}
 
 	for n := range 6 {
@@ -89,8 +115,10 @@ func livePopulation(t *testing.T, seed uint64) {
 	h.pastRetention()
 	require.NoError(t, h.reconcile())
 	observe("past retention")
+	failed = nil // retention dropped the jobs whose retry failed too
 	push(6)
 	require.NotEmpty(t, k.succeeded, "no build succeeded, so nothing was rechecked")
+	require.NotZero(t, retries, "no job was retried, so no attempt but the first was rechecked")
 }
 
 // A ROW A PROJECT NEVER WROTE, carrying another project's build, is refused once Live
@@ -101,7 +129,7 @@ func TestTheLiveKernelRefusesAnotherProjectsRow(t *testing.T) {
 	const resource = "website/home"
 	k := newLiveKernel([]string{testProject, secondProject}, []string{testEnvironment}, []string{resource})
 	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
-		return out.Asset(ctx, resource, strings.NewReader(k.built(w, resource)))
+		return k.returned(w, out.Asset(ctx, resource, strings.NewReader(k.built(w, resource))))
 	}
 	_, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)
@@ -127,15 +155,25 @@ func TestTheLiveKernelRefusesAnotherProjectsRow(t *testing.T) {
 }
 
 // staticView is a state the kernel is shown: what Live answers, what the asset store
-// holds, and which jobs succeeded.
+// holds, and what Get reports of each job.
 type staticView struct {
 	answers map[deployedResource]string
 	stored  map[string][]byte
-	done    map[string]bool
+	reports map[string]jobReport
 }
 
 func newStaticView() *staticView {
-	return &staticView{answers: map[deployedResource]string{}, stored: map[string][]byte{}, done: map[string]bool{}}
+	return &staticView{answers: map[deployedResource]string{}, stored: map[string][]byte{}, reports: map[string]jobReport{}}
+}
+
+// reported is Get reporting job at attempt, with status.
+func (v *staticView) reported(job string, attempt uint32, status plmv1.JobStatus) {
+	v.reports[job] = jobReport{attempt: attempt, status: status}
+}
+
+// succeed is Get reporting job's first attempt a success.
+func (v *staticView) succeed(job string) {
+	v.reported(job, 1, plmv1.JobStatus_JobStatusSuccess)
 }
 
 func (v *staticView) live(_ context.Context, d deployedResource) (string, error) {
@@ -151,7 +189,19 @@ func (v *staticView) held(cid string) ([]byte, bool) {
 	return raw, ok
 }
 
-func (v *staticView) succeeded(id string) (bool, error) { return v.done[id], nil }
+func (v *staticView) report(id string) (jobReport, error) { return v.reports[id], nil }
+
+// settlingView is a state in which a job settles between the kernel's read of Get and
+// its read of Live: Live's answer is read after the job succeeded.
+type settlingView struct {
+	*staticView
+	settles string
+}
+
+func (v settlingView) live(ctx context.Context, d deployedResource) (string, error) {
+	v.succeed(v.settles)
+	return v.staticView.live(ctx, d)
+}
 
 // keep is content in the asset store, and the name it is kept under: any name will
 // do, since the kernel reads the bytes behind it and never derives one.
@@ -175,14 +225,34 @@ func homeOf(project string) deployedResource {
 	return deployedResource{project: project, environment: "prod", resource: "home"}
 }
 
-// ran is a run of job for project's resource, its bytes kept, and their cid.
+// ran is job's first attempt building project's resource and returning nil, its
+// bytes kept, and their cid.
 func (c liveCase) ran(project, job string) string {
-	return c.view.keep(c.k.built(run.Work{ProjectID: project, Environment: "prod", JobID: job}, "home"))
+	return c.attempted(project, job, 1, nil)
+}
+
+// attempted is job's attempt building project's resource and returning err, its
+// bytes kept, and their cid.
+func (c liveCase) attempted(project, job string, attempt uint32, err error) string {
+	w := run.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}
+	cid := c.view.keep(c.k.built(w, "home"))
+	c.k.returned(w, err)
+	return cid
+}
+
+// handedNothing is job's attempt building nothing and returning err.
+func (c liveCase) handedNothing(project, job string, attempt uint32, err error) {
+	c.k.returned(run.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}, err)
 }
 
 func (c liveCase) rules(t *testing.T) map[string]liveRule {
 	t.Helper()
-	violations, err := c.k.observe(t.Context(), c.view)
+	return c.rulesOver(t, c.view)
+}
+
+func (c liveCase) rulesOver(t *testing.T, v liveView) map[string]liveRule {
+	t.Helper()
+	violations, err := c.k.observe(t.Context(), v)
 	require.NoError(t, err)
 	return rulesOf(violations)
 }
@@ -190,7 +260,7 @@ func (c liveCase) rules(t *testing.T) map[string]liveRule {
 func rulesOf(violations []liveViolation) map[string]liveRule {
 	out := map[string]liveRule{}
 	for _, v := range violations {
-		out[v.at.String()] = v.rule
+		out[v.about] = v.rule
 	}
 	return out
 }
@@ -198,14 +268,72 @@ func rulesOf(violations []liveViolation) map[string]liveRule {
 func TestTheLiveKernelPassesWhatRunsTheNewestSuccessOfItsOwn(t *testing.T) {
 	c := newLiveCase()
 	first := c.ran("a", "job-1")
-	c.view.done["job-1"] = true
+	c.view.succeed("job-1")
 	c.view.answers[homeOf("a")] = first
 	require.Empty(t, c.rules(t))
 
 	second := c.ran("a", "job-2")
-	c.view.done["job-2"] = true
+	c.view.succeed("job-2")
 	c.view.answers[homeOf("a")] = second
 	require.Empty(t, c.rules(t))
+}
+
+// A JOB SETTLING BETWEEN THE READS of Get and of Live is answered by the time Live is
+// read: the kernel asks Get once more before refusing its build.
+func TestTheLiveKernelPassesASuccessSettledBetweenItsReads(t *testing.T) {
+	c := newLiveCase()
+	c.view.answers[homeOf("a")] = c.ran("a", "job-1")
+	require.Empty(t, c.rulesOver(t, settlingView{staticView: c.view, settles: "job-1"}))
+	require.Empty(t, c.rules(t), "and the success stays recorded at the round it was found in")
+}
+
+// A RETRIED JOB'S FAILED ATTEMPT handed over a build its next, successful, attempt did
+// not: the job succeeded, and still built nothing the resource runs.
+func TestTheLiveKernelPassesARetryThatBuiltLessThanItsFailedAttempt(t *testing.T) {
+	c := newLiveCase()
+	first := c.ran("a", "job-1")
+	c.view.succeed("job-1")
+	c.view.answers[homeOf("a")] = first
+	require.Empty(t, c.rules(t))
+
+	c.attempted("a", "job-2", 1, errors.New("the toolchain fell over"))
+	c.view.reported("job-2", 1, plmv1.JobStatus_JobStatusFailed)
+	require.Empty(t, c.rules(t))
+
+	c.handedNothing("a", "job-2", 2, nil)
+	c.view.reported("job-2", 2, plmv1.JobStatus_JobStatusSuccess)
+	require.Empty(t, c.rules(t), "what job-1 built is still the newest success building it")
+
+	delete(c.view.answers, homeOf("a"))
+	c.view.answers[homeOf("b")] = c.ran("b", "job-3")
+	c.view.succeed("job-3")
+	require.Equal(t, map[string]liveRule{"a/prod/home": livePresence}, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesWhatAFailedAttemptOfASucceededJobBuilt(t *testing.T) {
+	c := newLiveCase()
+	c.view.answers[homeOf("a")] = c.attempted("a", "job-1", 1, errors.New("the toolchain fell over"))
+	c.handedNothing("a", "job-1", 2, nil)
+	c.view.reported("job-1", 2, plmv1.JobStatus_JobStatusSuccess)
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveProvenance}, c.rules(t))
+}
+
+// GET'S REPORT AND THE RUN'S RETURN DISAGREEING is a settle the records got wrong,
+// whatever Live answers.
+func TestTheLiveKernelRefusesASuccessItsRunDidNotReturn(t *testing.T) {
+	c := newLiveCase()
+	c.attempted("a", "job-1", 1, errors.New("the toolchain fell over"))
+	c.view.succeed("job-1")
+	c.handedNothing("b", "job-2", 1, nil)
+	c.view.reported("job-2", 2, plmv1.JobStatus_JobStatusSuccess)
+	require.Equal(t, map[string]liveRule{"job job-1": liveSettled, "job job-2": liveSettled}, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesAFailureItsRunDidNotReturn(t *testing.T) {
+	c := newLiveCase()
+	c.handedNothing("a", "job-1", 1, nil)
+	c.view.reported("job-1", 1, plmv1.JobStatus_JobStatusFailed)
+	require.Equal(t, map[string]liveRule{"job job-1": liveSettled}, c.rules(t))
 }
 
 func TestTheLiveKernelRefusesBytesNoStoreHolds(t *testing.T) {
@@ -219,7 +347,8 @@ func TestTheLiveKernelRefusesAnotherProjectsBuild(t *testing.T) {
 	c := newLiveCase()
 	c.ran("a", "job-1")
 	theirs := c.ran("b", "job-2")
-	c.view.done["job-1"], c.view.done["job-2"] = true, true
+	c.view.succeed("job-1")
+	c.view.succeed("job-2")
 	c.view.answers[homeOf("a")] = theirs
 	c.view.answers[homeOf("b")] = theirs
 	require.Equal(t, map[string]liveRule{"a/prod/home": liveIdentity}, c.rules(t))
@@ -234,18 +363,18 @@ func TestTheLiveKernelRefusesWhatAJobThatDidNotSucceedBuilt(t *testing.T) {
 func TestTheLiveKernelRefusesAnOlderSuccess(t *testing.T) {
 	c := newLiveCase()
 	first := c.ran("a", "job-1")
-	c.view.done["job-1"] = true
+	c.view.succeed("job-1")
 	c.view.answers[homeOf("a")] = first
 	require.Empty(t, c.rules(t))
 
 	c.ran("a", "job-2")
-	c.view.done["job-2"] = true
+	c.view.succeed("job-2")
 	require.Equal(t, map[string]liveRule{"a/prod/home": liveRecency}, c.rules(t))
 }
 
 func TestTheLiveKernelRefusesASuccessNothingAnswers(t *testing.T) {
 	c := newLiveCase()
 	c.ran("a", "job-1")
-	c.view.done["job-1"] = true
+	c.view.succeed("job-1")
 	require.Equal(t, map[string]liveRule{"a/prod/home": livePresence}, c.rules(t))
 }
