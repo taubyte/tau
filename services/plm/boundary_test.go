@@ -20,7 +20,7 @@ const (
 	buildPkg   = "github.com/taubyte/tau/services/plm"
 	jobsPkg    = buildPkg + "/jobs"
 	ingressPkg = buildPkg + "/ingress"
-	clientsPkg = buildPkg + "/clients"
+	clientPkg  = buildPkg + "/client"
 )
 
 // imports returns the import paths of the non-test files in dir, and whether dir
@@ -91,14 +91,19 @@ func requireNoImport(t *testing.T, paths []string, banned, why string) {
 	}
 }
 
-func TestTheSharedPackageImportsOnlyTheProtocols(t *testing.T) {
-	got, ok := imports(t, "descriptor")
-	require.True(t, ok)
+func TestTheDescriptorImportsOnlyTheProtocol(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("client", "descriptor.go"), nil, parser.ImportsOnly)
+	require.NoError(t, err)
+	var got []string
+	for _, spec := range f.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		require.NoError(t, err)
+		got = append(got, path)
+	}
 	require.ElementsMatch(t, []string{
 		"github.com/taubyte/tau/core/service",
 		"github.com/taubyte/tau/p2p/rpc",
 		"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect",
-		"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect",
 	}, got)
 }
 
@@ -120,8 +125,8 @@ func TestThePrivateRoleHasNoIngress(t *testing.T) {
 }
 
 func TestTheDialAdaptersImportNeitherRole(t *testing.T) {
-	paths, ok := imports(t, "clients")
-	require.True(t, ok, "the clients package must exist")
+	paths, ok := imports(t, "client")
+	require.True(t, ok, "the client package must exist")
 
 	requireNoImport(t, paths, jobsPkg, "an adapter must not depend on the role that consumes it")
 	requireNoImport(t, paths, ingressPkg, "an adapter must not depend on the role that consumes it")
@@ -136,7 +141,7 @@ func TestThePublicRoleServesNoP2PRPC(t *testing.T) {
 	requireNoImport(t, paths, jobsPkg,
 		"the public role must not import the private one: it would hold the queue's writer")
 	requireNoImport(t, paths, "github.com/taubyte/tau/p2p/rpc",
-		"the public role dials through the interfaces it declares; the pool that speaks p2p lives in clients")
+		"the public role dials through the interfaces it declares; the pool that speaks p2p lives in client")
 	requireNoImport(t, paths, "github.com/libp2p/go-libp2p/core/host",
 		"a host is what a p2p listener is mounted on, and this role has none")
 	requireNoImport(t, paths, "github.com/taubyte/tau/legacy",

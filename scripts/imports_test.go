@@ -156,13 +156,12 @@ var crossings = map[string]string{
 	"worker -> vault":                 "client in its server package",
 
 	// Only in tests.
-	"auth -> keyring":          "a test reaches into it",
-	"cm -> keyring":            "a test reaches into it",
-	"gateway -> cm/settings":   "a test reaches into it",
-	"plm -> auth/projects":     "a test reaches into it",
-	"plm -> forge/client/fake": "a test reaches into it",
-	"plm -> keyring":           "a test reaches into it",
-	"proxy -> worker/engine":   "a test reaches into it",
-	"vault -> keyring":         "a test reaches into it",
-	"worker -> keyring":        "a test reaches into it",
+	"auth -> keyring":        "a test reaches into it",
+	"cm -> keyring":          "a test reaches into it",
+	"gateway -> cm/settings": "a test reaches into it",
+	"plm -> auth/projects":   "a test reaches into it",
+	"plm -> keyring":         "a test reaches into it",
+	"proxy -> worker/engine": "a test reaches into it",
+	"vault -> keyring":       "a test reaches into it",
+	"worker -> keyring":      "a test reaches into it",
 }

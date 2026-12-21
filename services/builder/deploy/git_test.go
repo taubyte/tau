@@ -17,7 +17,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/builder/deploy"
 	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/forge/client/fake"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
 // at is one address for every repository, over either protocol.
@@ -190,22 +190,21 @@ func TestHowACloudReachesARepository(t *testing.T) {
 	_, err = deploy.HTTPS{}.Address("github.com/acme/shop", forge.SSH)
 	require.ErrorContains(t, err, "no forge is bound", "a bare https address has no ssh answer to give")
 
-	f := fake.New(fake.GitHubLike)
-	forges, err := f.Registry(forge.Policy{})
+	forges, err := drivers.Registry(nil)
 	require.NoError(t, err)
 	forged := deploy.Forged{Forges: forges}
 
-	address, err = forged.Address(f.Keys().Writable.String(), forge.SSH)
+	address, err = forged.Address("github.com/acme/shop", forge.SSH)
 	require.NoError(t, err)
-	require.NotEmpty(t, address.SSHAccount, "an ssh address says which account a key authenticates as")
-	require.NotEmpty(t, address.URL)
+	require.Equal(t, "git", address.SSHAccount, "an ssh address says which account a key authenticates as")
+	require.Equal(t, "ssh://git@github.com/acme/shop.git", address.URL)
 
-	anonymous, err := forged.Address(f.Keys().Writable.String(), forge.HTTPS)
+	anonymous, err := forged.Address("github.com/acme/shop", forge.HTTPS)
 	require.NoError(t, err)
 	require.Empty(t, anonymous.SSHAccount, "an https address authenticates as nobody")
 	require.True(t, strings.HasPrefix(anonymous.URL, "https://"), "the forge's own https clone url, got %q", anonymous.URL)
 
-	_, err = forged.Address("codeberg.org/acme/shop", forge.SSH)
+	_, err = forged.Address("forge.invalid/acme/shop", forge.SSH)
 	var none *forge.NoDriverError
 	require.ErrorAs(t, err, &none, "a host no forge is bound to is not reached by guessing")
 
