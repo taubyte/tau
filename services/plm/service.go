@@ -11,7 +11,7 @@ import (
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"

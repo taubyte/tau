@@ -10,11 +10,12 @@ import (
 	"github.com/taubyte/tau/core/service"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/storage"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // maxConnections bounds the streams the routes keep to auth.
@@ -46,7 +47,7 @@ func reach(h service.Host) (reached, []io.Closer, error) {
 	if err != nil {
 		return reached{}, also, err
 	}
-	domains, err := cm.NewDomains(self, cm.On(h))
+	domains, err := cm.NewDomains(self, cmclient.On(h))
 	if err != nil {
 		return reached{}, also, err
 	}

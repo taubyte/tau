@@ -9,8 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/services/vault"
-	vaultService "github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // The vault's write half, the methods `tau secret set` reaches; fleet_test covers
@@ -61,7 +60,7 @@ func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	)
 	holder, frontend := nodes[0], nodes[1]
 
-	finds(t, frontend, vaultService.Protocol)
+	finds(t, frontend, vault.Protocol)
 
 	setOnceARing(t, vaultOf(t, frontend), "shop", "prod", secretID, []byte("sk_live"))
 
@@ -92,12 +91,12 @@ func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 	// forgot the vault produces.
 	v := vaultOf(t, n)
 
-	require.ErrorIs(t, v.Set(t.Context(), "shop", "prod", secretID, []byte("x")), vaultService.ErrNoVault)
-	require.ErrorIs(t, v.Delete(t.Context(), "shop", "prod", secretID), vaultService.ErrNoVault)
+	require.ErrorIs(t, v.Set(t.Context(), "shop", "prod", secretID, []byte("x")), vault.ErrNoVault)
+	require.ErrorIs(t, v.Delete(t.Context(), "shop", "prod", secretID), vault.ErrNoVault)
 
 	_, err := v.List(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, vaultService.ErrNoVault)
+	require.ErrorIs(t, err, vault.ErrNoVault)
 
 	_, err = v.Secret(t.Context(), "shop", "prod", secretID)
-	require.ErrorIs(t, err, vaultService.ErrNoVault)
+	require.ErrorIs(t, err, vault.ErrNoVault)
 }

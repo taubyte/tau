@@ -24,13 +24,13 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
+	settings "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/storage"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 )
 

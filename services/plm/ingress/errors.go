@@ -10,9 +10,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // errors.go is this role's one code table: everything answered to the internet

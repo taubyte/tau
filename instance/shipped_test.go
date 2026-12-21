@@ -27,6 +27,7 @@ import (
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
+	vaultclient "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -144,8 +145,8 @@ func (a as) New(h Host) (service.Service, error) {
 func (a as) Start(ctx context.Context) error { return a.Service.Start(ctx) }
 func (a as) Close() error                    { return a.Service.Close() }
 
-func vaultOf(t testing.TB, n *Instance) *vault.Client {
-	v := vault.NewClient(n.HostOf(""))
+func vaultOf(t testing.TB, n *Instance) *vaultclient.Client {
+	v := vaultclient.NewClient(n.HostOf(""))
 	t.Cleanup(func() { v.Close() })
 	return v
 }

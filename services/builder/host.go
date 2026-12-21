@@ -19,9 +19,10 @@ import (
 	"github.com/taubyte/tau/services/builder/deploy"
 	"github.com/taubyte/tau/services/builder/uploaded"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/storage"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // Config is the builder's section, and the cloud-wide keys it reads.
@@ -243,5 +244,5 @@ func provers(h service.Host, cfg Config) (prover, error) {
 	if cfg.Domains.Trusted {
 		return trusted{}, nil
 	}
-	return cm.NewDomains(h.Peer().Host(), cm.On(h))
+	return cm.NewDomains(h.Peer().Host(), cmclient.On(h))
 }

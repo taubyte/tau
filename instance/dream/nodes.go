@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/services/database"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

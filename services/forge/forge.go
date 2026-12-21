@@ -23,7 +23,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/forge/v1/forgev1connect"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	authService "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/cm"
+	cm "github.com/taubyte/tau/services/cm/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 

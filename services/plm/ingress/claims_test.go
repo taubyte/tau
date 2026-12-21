@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -29,7 +30,7 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: cm.Name, Protocol: cm.Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil, rpc.Retry{})})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, nil)
+	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example"}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })
 	require.NoError(t, svc.Start(t.Context()))
@@ -54,7 +55,7 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	none, err := cm.NewDomains(h, peers{})
 	require.NoError(t, err)
 	_, err = claims{none}.Claim(t.Context(), claimingProject, "shop.test")
-	require.ErrorIs(t, err, cm.ErrNoPeers)
+	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 }
 
 // claimingProject is a project as auth issues its id.
