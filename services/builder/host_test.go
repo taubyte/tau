@@ -20,8 +20,7 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // instance is a node on mn connected to others, its builder section written as
@@ -29,7 +28,7 @@ import (
 func instance(t *testing.T, mn *peer.Mocknet, section map[string]any, others ...*servicetest.Instance) *servicetest.Instance {
 	t.Helper()
 	in := servicetest.New(t, mn, others...)
-	in.Configure(descriptor.Builder.Name, func(into any) error {
+	in.Configure(builderclient.Descriptor.Name, func(into any) error {
 		raw, err := yaml.Marshal(section)
 		if err != nil {
 			return err
@@ -42,7 +41,7 @@ func instance(t *testing.T, mn *peer.Mocknet, section map[string]any, others ...
 // lone is a node on mn alone, as its builder is made on it.
 func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) service.Host {
 	t.Helper()
-	return instance(t, mn, section).For(t, descriptor.Builder.Name)
+	return instance(t, mn, section).For(t, builderclient.Descriptor.Name)
 }
 
 func TestABuilderRefusesWhatItCannotBuildWith(t *testing.T) {
@@ -96,7 +95,7 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 	auth.Start(t, service.Auth, kept.On(auth.For(t, service.Auth)))
 	in := instance(t, mn, nil, auth)
 	require.Eventually(t, func() bool { return len(in.Find(authService.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	r, err := Open(in.For(t, descriptor.Builder.Name), Config{
+	r, err := Open(in.For(t, builderclient.Descriptor.Name), Config{
 		Domains: Domains{Trusted: true},
 		Forges: []drivers.Forge{{
 			Host: host.Addr, Driver: drivers.GitHub,
@@ -107,7 +106,7 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 	t.Cleanup(func() { r.Close() })
 	exec := r.exec
 	plan := func(commit string) ([]string, error) {
-		return exec.Plan(t.Context(), run.Work{JobID: "j", RepositoryKey: repository, Ref: "refs/heads/main", CommitSHA: commit, ProjectID: "private"}, io.Discard)
+		return exec.Plan(t.Context(), builderclient.Work{JobID: "j", RepositoryKey: repository, Ref: "refs/heads/main", CommitSHA: commit, ProjectID: "private", Configures: true}, io.Discard)
 	}
 
 	// Nothing stored: read with no key, and refused.

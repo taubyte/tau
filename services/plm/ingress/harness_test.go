@@ -28,7 +28,7 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/vault/vaulttest"
@@ -239,7 +239,7 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links, opts ...Opt
 		nodes: []*servicetest.Instance{auth, in},
 	}
 	h.found(t, authService.Protocol)
-	svc, err := New(servicetest.As(in, descriptor.PLM.Name), cfg, h.jobs,
+	svc, err := New(servicetest.As(in, plmclient.Descriptor.Name), cfg, h.jobs,
 		append([]Option{WithClock(h.clock.now), WithLogger(h.logs.write)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })

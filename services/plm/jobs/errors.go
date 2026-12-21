@@ -38,7 +38,7 @@ func errInternal(format string, args ...any) error {
 }
 
 // errUnavailable is "ask somebody else" — the answer a follower gives to every
-// RPC in this service (leader.go), and the one code services/plm/clients'
+// RPC in this service (leader.go), and the one code services/plm/client's
 // Pool.Do walks past to the next peer.
 func errUnavailable(format string, args ...any) error {
 	return connect.NewError(connect.CodeUnavailable, fmt.Errorf(format, args...))

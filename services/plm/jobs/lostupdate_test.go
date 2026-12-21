@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // One test per pair of transitions that can be in flight at once: each reads the
@@ -206,7 +206,7 @@ func TestACancelIsNotLostToTheClaimThatOverlapsIt(t *testing.T) {
 	// cancel was supposed to end this build and instead left it to its own
 	// deadline an hour away.
 	stopped := make(chan error, 1)
-	h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 		select {
 		case <-ctx.Done():
 			stopped <- ctx.Err()

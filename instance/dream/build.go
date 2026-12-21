@@ -19,11 +19,12 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/builder/artifact"
+	"github.com/taubyte/tau/services/builder/uploaded"
 	manifestsService "github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm/artifact"
-	"github.com/taubyte/tau/services/plm/uploads"
 )
 
 // Push is what a cloud builds: a commit of a repository its mirror holds
@@ -163,7 +164,7 @@ func (u *Cloud) Upload(repository, branch, dir string, built map[string]string) 
 		return Push{}, err
 	}
 	var bundle bytes.Buffer
-	if err := artifact.PackBundle(&bundle, dir, files, products); err != nil {
+	if err := uploads.PackBundle(&bundle, dir, files, products); err != nil {
 		return Push{}, err
 	}
 	held, err := uploads.Open(u.uploads)
@@ -184,7 +185,7 @@ func (u *Cloud) Upload(repository, branch, dir string, built map[string]string) 
 // either.
 func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]string, error) {
 	if _, err := os.Stat(filepath.Join(dir, "project.yaml")); err == nil {
-		return uploads.Recipes(dir, branch)
+		return uploaded.Recipes(dir, branch)
 	}
 	reg, err := u.manifests()
 	if err != nil {
@@ -231,7 +232,7 @@ func codeRecipes(ctx context.Context, reg *manifestsService.State, project, repo
 		}
 		deployments = append(deployments, artifact.Deployment{Environment: environment, Project: p})
 	}
-	return uploads.CodeRecipes(deployments, repository, dir)
+	return uploaded.CodeRecipes(deployments, repository, dir)
 }
 
 // nodes is the cloud's nodes, in the order they started.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // queueHandler is the connect adapter for QueueService: authorize, lead,
@@ -55,27 +56,28 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) ([]*plmv1.Queu
 
 	// An unregistered repository is refused before anything is queued, and a
 	// redelivery asks too: a project linked since the first delivery is owed its job.
-	projects, err := s.repos.Projects(ctx, key.String())
+	projects, err := s.repos.Linking(ctx, key.String())
 	if err != nil {
 		return nil, s.projectError(key.String(), err)
 	}
 	if named := p.GetProjectId(); named != "" {
-		if !slices.Contains(projects, named) {
+		i := slices.IndexFunc(projects, func(l linked.Project) bool { return l.ID == named })
+		if i < 0 {
 			return nil, errFailedPrecondition("repository %q is not linked to project %q", key, named)
 		}
-		projects = []string{named}
+		projects = projects[i : i+1]
 	}
 
 	jobs := make([]*plmv1.QueuedJob, len(projects))
-	var fresh []*plmv1.QueuedJob
+	var fresh []linked.Project
 	for i, project := range projects {
-		jobs[i] = &plmv1.QueuedJob{Id: jobID(project, key, p.GetRef(), p.GetCommitSha()), ProjectId: project}
+		jobs[i] = &plmv1.QueuedJob{Id: jobID(project.ID, key, p.GetRef(), p.GetCommitSha()), ProjectId: project.ID}
 		found, err := s.resume(jobs[i].GetId())
 		if err != nil {
 			return nil, err
 		}
 		if !found {
-			fresh = append(fresh, jobs[i])
+			fresh = append(fresh, project)
 		}
 	}
 
@@ -85,8 +87,8 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) ([]*plmv1.Queu
 			return nil, err
 		}
 	}
-	for _, job := range fresh {
-		if err := s.create(job.GetId(), key.String(), p.GetRef(), p.GetCommitSha(), job.GetProjectId()); err != nil {
+	for _, project := range fresh {
+		if err := s.create(jobID(project.ID, key, p.GetRef(), p.GetCommitSha()), key.String(), p.GetRef(), p.GetCommitSha(), project); err != nil {
 			return nil, err
 		}
 	}
@@ -125,7 +127,7 @@ func (s *server) resume(id string) (bool, error) {
 // create writes a new job's created event, project row and open row in one delta,
 // then its item. The read is taken here behind the queue's barrier, after the auth
 // round trip, so a delivery finding the job already there requeues it.
-func (s *server) create(id, repositoryKey, ref, commitSHA, projectID string) error {
+func (s *server) create(id, repositoryKey, ref, commitSHA string, project linked.Project) error {
 	return s.withJob(id, func(j *held) error {
 		if j.found() {
 			return j.requeue()
@@ -138,7 +140,8 @@ func (s *server) create(id, repositoryKey, ref, commitSHA, projectID string) err
 			RepositoryKey: repositoryKey,
 			Ref:           ref,
 			CommitSHA:     commitSHA,
-			ProjectID:     projectID,
+			ProjectID:     project.ID,
+			Configures:    project.Configures,
 			CreatedAt:     now.Unix(),
 			UpdatedAt:     now.Unix(),
 		}
@@ -182,6 +185,7 @@ func (s *server) createEnvironment(plan jobRecord, environment, prelude string) 
 			ProjectID:     plan.ProjectID,
 			Environment:   environment,
 			Prelude:       prelude,
+			Configures:    plan.Configures,
 			CreatedAt:     now.Unix(),
 			UpdatedAt:     now.Unix(),
 		}

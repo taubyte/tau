@@ -22,7 +22,7 @@ import (
 	"golang.org/x/term"
 
 	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/services/plm/artifact"
+	"github.com/taubyte/tau/services/builder/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/ui"

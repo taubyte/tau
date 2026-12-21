@@ -11,8 +11,9 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 
 	"github.com/taubyte/tau/services/builder"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -52,8 +53,8 @@ func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	require.NoError(t, n.Start(t.Context()))
 
 	found(t, n, authService.Protocol)
-	found(t, n, descriptor.BuilderProtocol)
-	require.NotContains(t, n.HostOf("test").Find(descriptor.Protocol).Known(), n.ID(), "it runs no plm")
+	found(t, n, builderclient.Protocol)
+	require.NotContains(t, n.HostOf("test").Find(plmclient.Protocol).Known(), n.ID(), "it runs no plm")
 
 	_, ok := service.Local[*authService.Service](n.HostOf(service.Auth), authService.Protocol)
 	require.True(t, ok, "the node does not serve auth's protocol with the auth it runs")
@@ -129,7 +130,7 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	)
 	compute := nodes[1]
 
-	finds(t, compute, descriptor.Protocol)
+	finds(t, compute, plmclient.Protocol)
 
 	// NOTHING HAS BUILT THIS, read from the records this node holds, with no plm node
 	// asked.

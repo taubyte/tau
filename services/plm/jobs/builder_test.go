@@ -16,9 +16,8 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
@@ -26,7 +25,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	var during plmv1.JobStatus
-	h.builder.run = func(_ context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
 		during = h.status(t, w.JobID)
 		fmt.Fprintf(out, "building %s\n", w.CommitSHA)
 		return out.Asset(context.Background(), "website/home", strings.NewReader("the artifact"))
@@ -51,11 +50,11 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 
 	work := h.builder.seen()
 	require.Len(t, work, 1)
-	require.Equal(t, run.Work{
+	require.Equal(t, builderclient.Work{
 		JobID: id, RepositoryKey: testRepo, Ref: testRef, CommitSHA: testCommit,
 		Before: "", ProjectID: "project-of-" + testRepo, Attempt: 1, Environment: testEnvironment,
-		Within: h.cfg.BuildTimeout,
-	}, work[0], "bounded by the build timeout, the lease being that and its margin")
+		Within: h.cfg.BuildTimeout, Configures: true,
+	}, work[0], "bounded by the build timeout, the lease being that and its margin, and told the repository is the project's configuration")
 
 	job, err := h.job(id)
 	require.NoError(t, err)
@@ -99,7 +98,9 @@ func TestBeforeIsWhatThisServiceItselfLastFinished(t *testing.T) {
 func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	h.builder.run = func(context.Context, run.Work, run.Output) error { return errors.New("compile error") }
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
+		return errors.New("compile error")
+	}
 
 	require.True(t, h.mustStep(t))
 
@@ -119,7 +120,7 @@ func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
 func TestABuilderThatPanicsIsAFailedBuild(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	h.builder.run = func(context.Context, run.Work, run.Output) error { panic("nil map write") }
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error { panic("nil map write") }
 
 	require.True(t, h.mustStep(t))
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, id))
@@ -131,7 +132,7 @@ func TestCancelWhileRunningStopsTheRunAndKeepsTheCancelledStatus(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	var ctxErr error
-	h.builder.run = func(ctx context.Context, w run.Work, _ run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, _ builderclient.Output) error {
 		require.NoError(t, h.cancel(w.JobID))
 		<-ctx.Done()
 		ctxErr = ctx.Err()
@@ -155,7 +156,7 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 		h.planned(t, testRef, testCommit)
 
 		var left time.Duration
-		h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 			deadline, ok := ctx.Deadline()
 			require.True(t, ok, "a run must always be bounded")
 			left = time.Until(deadline)
@@ -177,7 +178,7 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 		h.planned(t, testRef, testCommit)
 
 		var left time.Duration
-		h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 			deadline, ok := ctx.Deadline()
 			require.True(t, ok, "a run must always be bounded")
 			left = time.Until(deadline)
@@ -193,7 +194,7 @@ func TestARunWhoseClaimExpiredMidRunPublishesNothing(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "a build whose claim went\n")
 		// Somebody else takes the job while this run is going: the lease
 		// elapses and the queue redelivers it.
@@ -219,7 +220,7 @@ func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "a build whose node stopped leading\n")
 		h.store.stepDown()
 		return nil
@@ -227,7 +228,7 @@ func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
 
 	err := h.runNext(t)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.ErrorContains(t, err, "not the leader of "+descriptor.QueueDomain)
+	require.ErrorContains(t, err, "not the leader of "+plmclient.QueueDomain)
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
 	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 
@@ -404,7 +405,7 @@ func TestTheStartedLoopEventuallyRunsAQueuedJob(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	done := make(chan struct{})
-	h.builder.run = func(context.Context, run.Work, run.Output) error { close(done); return nil }
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error { close(done); return nil }
 
 	require.NoError(t, h.serve(t.Context()))
 	select {
@@ -465,7 +466,7 @@ func TestSettleReportsARecordItCannotRead(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(context.Context, run.Work, run.Output) error {
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		h.records.garble(t, id)
 		return nil
 	}
@@ -516,7 +517,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		h.store.onBatch(func() { h.store.failBarrier(errors.New("timed out")) })
 
 		err := h.runNext(t)
-		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+plmclient.QueueDomain)
 		require.Empty(t, h.builder.seen(), "a job whose section could not barrier must not run")
 		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 			"and its record must not have moved")
@@ -527,13 +528,13 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		id := h.planned(t, testRef, testCommit)
 
 		// begin's barrier is taken and the build runs; settle's is refused.
-		h.builder.run = func(context.Context, run.Work, run.Output) error {
+		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 			h.store.failBarrier(errors.New("timed out"))
 			return nil
 		}
 
 		err := h.runNext(t)
-		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+plmclient.QueueDomain)
 
 		h.store.failBarrier(nil)
 		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
@@ -551,7 +552,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		h.store.onBatch(func() { h.store.failBarrier(errors.New("timed out")) })
 
 		_, err := h.step(t.Context())
-		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+plmclient.QueueDomain)
 
 		h.store.failBarrier(nil)
 		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
@@ -607,7 +608,7 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	store := h.assets
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		fmt.Fprintln(out, "building")
 		h.clock.advance(90 * time.Second)
 		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
@@ -647,7 +648,7 @@ func TestAFailedBuildIsAccounted(t *testing.T) {
 	h.meter = m
 	h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(context.Context, run.Work, run.Output) error {
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		h.clock.advance(30 * time.Second)
 		return errors.New("the toolchain fell over")
 	}
@@ -663,7 +664,7 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
@@ -740,7 +741,7 @@ func logBytes(t testing.TB, evs []*plmv1.Job_Event) uint64 {
 	for _, ev := range evs {
 		written := proto.Clone(ev).(*plmv1.Job_Event)
 		written.Offset = 0
-		require.NoError(t, joblog.Write(&log, written))
+		require.NoError(t, builderclient.WriteLog(&log, written))
 	}
 	return uint64(log.Len())
 }

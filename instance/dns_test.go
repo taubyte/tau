@@ -38,7 +38,7 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 	require.NoError(t, n.Start(t.Context()))
 
 	// THE HOSTS ARE WHAT TURNS A QUERY INTO A PROJECT. A deploy publishes
-	// them beside the object — see services/plm/deploy — and a zone's apex
+	// them beside the object — see services/builder/deploy — and a zone's apex
 	// is one of them, which is the only reason dns can find the records an
 	// author wrote.
 	// AND THE GENERATED ONES, completed exactly as a deploy completes them.

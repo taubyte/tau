@@ -50,7 +50,11 @@ type Work struct {
 	Prelude string `protobuf:"bytes,9,opt,name=prelude,proto3" json:"prelude,omitempty"`
 	// within is how long the run may take, in nanoseconds from when it is handed: its
 	// claim's deadline less the claim's margin. Zero is unbounded.
-	Within        int64 `protobuf:"varint,10,opt,name=within,proto3" json:"within,omitempty"`
+	Within int64 `protobuf:"varint,10,opt,name=within,proto3" json:"within,omitempty"`
+	// configures is whether the repository is the project's configuration, its main
+	// repository, whose pushes are deploys: plm read it off the project's links when it
+	// queued the push.
+	Configures    bool `protobuf:"varint,11,opt,name=configures,proto3" json:"configures,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -153,6 +157,13 @@ func (x *Work) GetWithin() int64 {
 		return x.Within
 	}
 	return 0
+}
+
+func (x *Work) GetConfigures() bool {
+	if x != nil {
+		return x.Configures
+	}
+	return false
 }
 
 // Run names one run of a job.
@@ -517,7 +528,7 @@ var File_tau_builder_v1_builder_proto protoreflect.FileDescriptor
 
 const file_tau_builder_v1_builder_proto_rawDesc = "" +
 	"\n" +
-	"\x1ctau/builder/v1/builder.proto\x12\x0etau.builder.v1\x1a\x14tau/plm/v1/plm.proto\"\x9a\x02\n" +
+	"\x1ctau/builder/v1/builder.proto\x12\x0etau.builder.v1\x1a\x14tau/plm/v1/plm.proto\"\xba\x02\n" +
 	"\x04Work\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12%\n" +
 	"\x0erepository_key\x18\x02 \x01(\tR\rrepositoryKey\x12\x10\n" +
@@ -531,7 +542,10 @@ const file_tau_builder_v1_builder_proto_rawDesc = "" +
 	"\venvironment\x18\b \x01(\tR\venvironment\x12\x18\n" +
 	"\aprelude\x18\t \x01(\tR\aprelude\x12\x16\n" +
 	"\x06within\x18\n" +
-	" \x01(\x03R\x06within\"6\n" +
+	" \x01(\x03R\x06within\x12\x1e\n" +
+	"\n" +
+	"configures\x18\v \x01(\bR\n" +
+	"configures\"6\n" +
 	"\x03Run\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
 	"\aattempt\x18\x02 \x01(\rR\aattempt\"W\n" +

@@ -18,9 +18,8 @@ import (
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/livelog"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	"github.com/taubyte/tau/services/builder/livelog"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -31,12 +30,12 @@ type says struct {
 	environments []string
 }
 
-func (s says) Plan(_ context.Context, _ run.Work, out io.Writer) ([]string, error) {
+func (s says) Plan(_ context.Context, _ builderclient.Work, out io.Writer) ([]string, error) {
 	io.WriteString(out, s.lines)
 	return s.environments, nil
 }
 
-func (s says) Run(_ context.Context, _ run.Work, out run.Output) error {
+func (s says) Run(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 	io.WriteString(out, s.lines)
 	return nil
 }
@@ -47,12 +46,12 @@ type fails struct {
 	err   error
 }
 
-func (f fails) Plan(_ context.Context, _ run.Work, out io.Writer) ([]string, error) {
+func (f fails) Plan(_ context.Context, _ builderclient.Work, out io.Writer) ([]string, error) {
 	io.WriteString(out, f.lines)
 	return nil, f.err
 }
 
-func (f fails) Run(_ context.Context, _ run.Work, out run.Output) error {
+func (f fails) Run(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 	io.WriteString(out, f.lines)
 	return f.err
 }
@@ -60,8 +59,13 @@ func (f fails) Run(_ context.Context, _ run.Work, out run.Output) error {
 // panics is a build that panics.
 type panics struct{}
 
-func (panics) Plan(context.Context, run.Work, io.Writer) ([]string, error) { panic("nil map write") }
-func (panics) Run(context.Context, run.Work, run.Output) error             { panic("nil map write") }
+func (panics) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) {
+	panic("nil map write")
+}
+
+func (panics) Run(context.Context, builderclient.Work, builderclient.Output) error {
+	panic("nil map write")
+}
 
 // keeps is a build that keeps one artifact.
 type keeps struct {
@@ -69,25 +73,27 @@ type keeps struct {
 	content  io.Reader
 }
 
-func (keeps) Plan(context.Context, run.Work, io.Writer) ([]string, error) { return nil, nil }
+func (keeps) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) { return nil, nil }
 
-func (k keeps) Run(ctx context.Context, _ run.Work, out run.Output) error {
+func (k keeps) Run(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 	return out.Asset(ctx, k.resource, k.content)
 }
 
 // waits is a build that says it started, then waits for its context or its release.
 type waits struct {
-	started chan run.Work
+	started chan builderclient.Work
 	release chan struct{}
 }
 
-func newWaits() waits { return waits{started: make(chan run.Work, 1), release: make(chan struct{})} }
+func newWaits() waits {
+	return waits{started: make(chan builderclient.Work, 1), release: make(chan struct{})}
+}
 
-func (w waits) Plan(ctx context.Context, work run.Work, out io.Writer) ([]string, error) {
+func (w waits) Plan(ctx context.Context, work builderclient.Work, out io.Writer) ([]string, error) {
 	return []string{"prod"}, w.Run(ctx, work, nil)
 }
 
-func (w waits) Run(ctx context.Context, work run.Work, _ run.Output) error {
+func (w waits) Run(ctx context.Context, work builderclient.Work, _ builderclient.Output) error {
 	w.started <- work
 	select {
 	case <-ctx.Done():
@@ -136,13 +142,13 @@ func (k *keeper) log(t *testing.T, cid string) ([]string, []plmv1.JobStatus) {
 	encoding := k.meta[cid]["encoding"]
 	k.mu.Unlock()
 	require.True(t, ok, "nothing was kept at %s", cid)
-	require.Equal(t, livelog.Encoding, encoding, "a log is kept compressed, and says how")
-	plain, err := io.ReadAll(livelog.Decompressed(io.NopCloser(bytes.NewReader(raw))))
+	require.Equal(t, builderclient.LogEncoding, encoding, "a log is kept compressed, and says how")
+	plain, err := io.ReadAll(builderclient.Decompressed(io.NopCloser(bytes.NewReader(raw))))
 	require.NoError(t, err)
-	return eventsOf(t, joblog.Read(bytes.NewReader(plain), 0))
+	return eventsOf(t, builderclient.ReadLog(bytes.NewReader(plain), 0))
 }
 
-func eventsOf(t *testing.T, events *joblog.Events) ([]string, []plmv1.JobStatus) {
+func eventsOf(t *testing.T, events *builderclient.LogReader) ([]string, []plmv1.JobStatus) {
 	t.Helper()
 	var (
 		lines    []string
@@ -168,7 +174,7 @@ type now struct{}
 
 func (now) Now() time.Time { return time.Now() }
 
-func newTestRuns(t *testing.T, exec run.Executor, assets Assets, logs Logs) *Runs {
+func newTestRuns(t *testing.T, exec builderclient.Executor, assets Assets, logs Logs) *Runs {
 	t.Helper()
 	if logs.Dir == "" {
 		logs.Dir = t.TempDir()
@@ -179,8 +185,8 @@ func newTestRuns(t *testing.T, exec run.Executor, assets Assets, logs Logs) *Run
 	return r
 }
 
-func work(job, environment string) run.Work {
-	return run.Work{JobID: job, RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main",
+func work(job, environment string) builderclient.Work {
+	return builderclient.Work{JobID: job, RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main",
 		CommitSHA: strings.Repeat("c", 40), ProjectID: "QmProject", Attempt: 1, Environment: environment}
 }
 
@@ -315,7 +321,7 @@ func TestABuilderRunsOneRunAtATimeAndACancelStopsIt(t *testing.T) {
 
 	_, err := r.Plan(t.Context(), work("plan", ""))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.ErrorIs(t, err, ErrBusy)
+	require.ErrorIs(t, err, builderclient.ErrBusy)
 	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a run still going is not sealed")
 
@@ -442,9 +448,11 @@ func TestAStoreThatStoppedReadingDoesNotGetToNameTheLog(t *testing.T) {
 // log's own size measurement is against.
 type truncates struct{ dir string }
 
-func (truncates) Plan(context.Context, run.Work, io.Writer) ([]string, error) { return nil, nil }
+func (truncates) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) {
+	return nil, nil
+}
 
-func (t truncates) Run(_ context.Context, _ run.Work, out run.Output) error {
+func (t truncates) Run(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 	io.WriteString(out, "cloning\n")
 	files, err := filepath.Glob(filepath.Join(t.dir, "*.log"))
 	if err != nil || len(files) != 1 {
@@ -600,9 +608,11 @@ type speaks struct {
 	started chan struct{}
 }
 
-func (*speaks) Plan(context.Context, run.Work, io.Writer) ([]string, error) { return nil, nil }
+func (*speaks) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) {
+	return nil, nil
+}
 
-func (s *speaks) Run(_ context.Context, _ run.Work, out run.Output) error {
+func (s *speaks) Run(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 	close(s.started)
 	for line := range s.lines {
 		io.WriteString(out, line)

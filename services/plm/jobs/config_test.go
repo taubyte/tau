@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
@@ -22,9 +22,9 @@ func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
 	require.Equal(t, DefaultMaxQueueDepth, c.MaxQueueDepth)
 	require.Equal(t, DefaultMaxOpenPerRepo, c.MaxOpenPerRepo)
 	require.Equal(t, DefaultMaxMessageBytes, c.MaxMessageBytes)
-	require.Equal(t, descriptor.QueueDomain, c.Queue.Name)
+	require.Equal(t, plmclient.QueueDomain, c.Queue.Name)
 	require.Equal(t, DefaultBuildTimeout+DefaultClaimMargin, c.Queue.VisibilityTimeout)
-	require.Equal(t, descriptor.DefaultEligibleRefs(), c.EligibleRefs)
+	require.Equal(t, plmclient.DefaultEligibleRefs(), c.EligibleRefs)
 }
 
 func TestAnEmptyEligibleRefIsRefused(t *testing.T) {
@@ -40,7 +40,7 @@ func TestATenancyThatIsNoneIsRefused(t *testing.T) {
 func TestTheQueueNameIsForcedToTheConsistencyDomain(t *testing.T) {
 	c, err := Config{Queue: queue.Config{Name: "something-else"}}.withDefaults()
 	require.NoError(t, err)
-	require.Equal(t, descriptor.QueueDomain, c.Queue.Name)
+	require.Equal(t, plmclient.QueueDomain, c.Queue.Name)
 }
 
 func TestALeaseThatDoesNotOutlastABuildIsRefused(t *testing.T) {

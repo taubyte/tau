@@ -12,8 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
 )
@@ -66,7 +65,7 @@ func (c closer) Close() error { c(); return nil }
 // in-process and the other plm nodes over p2p when it does not lead; auth
 // reached by discovery, a project's links and their credentials from auth, logs and
 // artifacts in storage, domain claims and its certificate from cm.
-func (f *server) Descriptor() service.Descriptor { return descriptor.PLM }
+func (f *server) Descriptor() service.Descriptor { return plmclient.Descriptor }
 
 func (f *server) Start(ctx context.Context) error {
 	if f.Service != nil {
@@ -98,12 +97,12 @@ func (f *server) Start(ctx context.Context) error {
 // jobs is the routes' jobs: this node's control in-process, and the other plm nodes
 // over p2p when it does not lead.
 func (f *server) jobs(h service.Host) (ingress.Jobs, error) {
-	others, err := clients.NewPool(h.Peer().Host(), clients.Others(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
+	others, err := plmclient.NewPool(h.Peer().Host(), plmclient.Others(h, plmclient.Protocol), plmclient.Protocol, maxConnections)
 	if err != nil {
 		return nil, err
 	}
 	f.also = append(f.also, closer(others.Close))
-	elsewhere, err := clients.Builds(others)
+	elsewhere, err := plmclient.Builds(others)
 	if err != nil {
 		return nil, err
 	}

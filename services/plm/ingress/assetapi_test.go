@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/livelog"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // keeping is testJobID's record naming its log and its resource's artifact by the
@@ -31,7 +31,7 @@ func keeping(log, asset string) func(string) (*plmv1.Job, error) {
 // lzwOf is the log of a run that said text, as plm stores it.
 func lzwOf(t *testing.T, text string) string {
 	t.Helper()
-	stored, err := io.ReadAll(livelog.Compressed(bytes.NewReader(logSaying(text))))
+	stored, err := io.ReadAll(builderclient.Compressed(bytes.NewReader(logSaying(text))))
 	require.NoError(t, err)
 	return string(stored)
 }

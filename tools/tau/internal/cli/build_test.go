@@ -18,8 +18,9 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	projectpb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/pkg/vault"
-	"github.com/taubyte/tau/services/plm/artifact"
+	"github.com/taubyte/tau/services/builder/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
@@ -285,7 +286,7 @@ func TestABuildIsHandedOnlyToACloudThatTakesOne(t *testing.T) {
 	require.NotEmpty(t, out.Pushed)
 	require.Equal(t, []string{issued + " upload refs/heads/main"}, x.f.queued)
 
-	b, err := artifact.UnpackBundle(bytes.NewReader(x.f.uploaded), t.TempDir())
+	b, err := uploads.UnpackBundle(bytes.NewReader(x.f.uploaded), t.TempDir())
 	require.NoError(t, err)
 	require.FileExists(t, filepath.Join(b.Tree, "project.yaml"))
 	require.FileExists(t, filepath.Join(b.Tree, "services", "shared", "greeting"))

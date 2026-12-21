@@ -160,8 +160,8 @@ var readers = map[string][]string{
 	// Placement keeps a service's instances between its floor and its ceiling.
 	"services/placement/query.go": {"service"},
 
-	// The build service makes a package's artifact, the only kind that builds.
-	"services/plm/artifact/artifact.go": {"package"},
+	// The builder makes a package's artifact, the only kind that builds.
+	"services/builder/artifact/artifact.go": {"package"},
 
 	// The two services that read a DECLARATION rather than the grant, each for
 	// its own kind - see the file docs, which say why.
@@ -199,9 +199,9 @@ var everyKind = []string{"*"}
 var exposed = map[string][]string{
 	// Project.Zones() is the one accessor in pkg/specs that hands a generated
 	// struct out, and these two are what read it.
-	"zone": {"services/dns/zone/zone.go", "services/plm/deploy/deploy.go"},
+	"zone": {"services/dns/zone/zone.go", "services/builder/deploy/deploy.go"},
 	// A workload runs its package, which the worker reads by its generated reader.
-	"package": {"services/worker/engine/resolve.go", "services/worker/engine/unserved.go", "services/plm/artifact/artifact.go"},
+	"package": {"services/worker/engine/resolve.go", "services/worker/engine/unserved.go", "services/builder/artifact/artifact.go"},
 }
 
 func TestEveryDeclaredAttributeIsReadBySomething(t *testing.T) {

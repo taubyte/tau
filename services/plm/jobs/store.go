@@ -109,6 +109,9 @@ type jobRecord struct {
 	Environment string
 	// Prelude is what the plan said, written first into this job's log.
 	Prelude string
+	// Configures is whether RepositoryKey is the project's configuration, as its
+	// links said when the push was queued.
+	Configures bool
 	// Children is the environment jobs a plan enqueued.
 	Children []string
 

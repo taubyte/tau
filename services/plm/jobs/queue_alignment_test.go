@@ -14,8 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -24,10 +23,10 @@ import (
 // refused, naming the ref.
 func queued(t *testing.T, h host.Host, at libp2ppeer.ID) []string {
 	t.Helper()
-	pool, err := clients.NewPool(h, discovery.Static(at), descriptor.Protocol, 1)
+	pool, err := plmclient.NewPool(h, discovery.Static(at), plmclient.Protocol, 1)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	q, err := clients.Builds(pool)
+	q, err := plmclient.Builds(pool)
 	require.NoError(t, err)
 
 	jobs, err := q.Enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})

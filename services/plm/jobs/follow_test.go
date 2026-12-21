@@ -20,7 +20,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/builder/buildertest"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // collector is a ServerStream's Send, which is all the handler uses. Each event it
@@ -145,7 +145,7 @@ func hold(t *testing.T, h *harness, first string) *heldBuild {
 	t.Helper()
 	b := &heldBuild{lines: make(chan string), ended: make(chan error, 1)}
 	started := make(chan struct{})
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, first)
 		close(started)
 		for line := range b.lines {
@@ -346,12 +346,12 @@ func TestAFollowOfABuilderThatCannotBeReachedIsUnavailable(t *testing.T) {
 // stalls is a builder whose Follow is refused with err, or streams events that end
 // with err.
 type stalls struct {
-	run.Builder
+	builderclient.Builder
 	refuse error
 	end    error
 }
 
-func (s stalls) Follow(context.Context, *plmv1.FollowRequest) (run.Events, error) {
+func (s stalls) Follow(context.Context, *plmv1.FollowRequest) (builderclient.Events, error) {
 	if s.refuse != nil {
 		return nil, s.refuse
 	}
@@ -419,7 +419,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "first run, line one\nfirst run, line two\n")
 		return errors.New("the node went away")
 	}
@@ -458,7 +458,7 @@ func TestARunWhoseBuilderHasNotOpenedItsLogIsWaitedFor(t *testing.T) {
 	}()
 	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
 
-	_, err := h.onBuilder.Build(t.Context(), run.Work{JobID: id, Attempt: 1, Environment: testEnvironment, ProjectID: "shop"})
+	_, err := h.onBuilder.Build(t.Context(), builderclient.Work{JobID: id, Attempt: 1, Environment: testEnvironment, ProjectID: "shop"})
 	require.NoError(t, err)
 	out.waitStatus(plmv1.JobStatus_JobStatusClaimed)
 	_, err = h.onBuilder.Seal(t.Context(), &builderv1.Sealing{Run: &builderv1.Run{JobId: id, Attempt: 1}, Status: plmv1.JobStatus_JobStatusSuccess})
@@ -483,7 +483,7 @@ func storing(t *testing.T, h *harness) (reached chan struct{}, release func()) {
 func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "cloning\ncompiling\n")
 		return nil
 	}
@@ -515,7 +515,7 @@ func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
 func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "the first run\n")
 		return errors.New("flaky")
 	}
@@ -523,7 +523,7 @@ func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
 	require.NoError(t, h.retry(id))
 
 	started := make(chan struct{})
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "the second run\n")
 		close(started)
 		<-ctx.Done()

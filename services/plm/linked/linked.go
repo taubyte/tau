@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -50,35 +51,49 @@ func notLinked(what string) error {
 	return connect.NewError(connect.CodeNotFound, errors.Join(ErrNotLinked, errors.New(what)))
 }
 
-// Projects is every project a repository belongs to, in the order of their ids:
+// Project is a project a repository is linked to, and whether the repository is its
+// configuration: its main repository, whose pushes are deploys.
+type Project struct {
+	ID         string
+	Configures bool
+}
+
+// Linking is every project a repository belongs to, in the order of their ids:
 // build's admission check on a push, which is queued for each of them.
-func (p Projects) Projects(ctx context.Context, repositoryKey string) ([]string, error) {
+func (p Projects) Linking(ctx context.Context, repositoryKey string) ([]Project, error) {
 	ls, err := p.proven(ctx, "", repositoryKey)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []Project
 	for _, l := range ls {
-		if l.GetProject() != "" {
-			out = append(out, l.GetProject())
+		if l.GetProject() == "" {
+			continue
 		}
+		if i := slices.IndexFunc(out, func(o Project) bool { return o.ID == l.GetProject() }); i >= 0 {
+			out[i].Configures = out[i].Configures || l.GetMain()
+			continue
+		}
+		out = append(out, Project{ID: l.GetProject(), Configures: l.GetMain()})
 	}
-	slices.Sort(out)
-	out = slices.Compact(out)
+	slices.SortFunc(out, func(a, b Project) int { return strings.Compare(a.ID, b.ID) })
 	if len(out) == 0 {
 		return nil, notLinked(repositoryKey + " is linked to no project")
 	}
 	return out, nil
 }
 
-// Configures says whether a repository is a project's configuration: its main
-// repository, whose pushes are deploys.
-func (p Projects) Configures(ctx context.Context, projectID, repositoryKey string) (bool, error) {
-	ls, err := p.proven(ctx, projectID, repositoryKey)
+// Projects is the ids of every project a repository belongs to, in order.
+func (p Projects) Projects(ctx context.Context, repositoryKey string) ([]string, error) {
+	linking, err := p.Linking(ctx, repositoryKey)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(ls, func(l *authv1.RepositoryLink) bool { return l.GetMain() }), nil
+	out := make([]string, len(linking))
+	for i, l := range linking {
+		out[i] = l.ID
+	}
+	return out, nil
 }
 
 // Named is a project's name and its org's.

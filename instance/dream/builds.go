@@ -17,10 +17,9 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/joblog"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // builds.go is how a cloud builds a push: through plm, which records what was built
@@ -164,8 +163,8 @@ func (u *Cloud) guest() (peer.Node, error) {
 
 // queued is pushes enqueued at build, over its protocol, and awaited there.
 type queued struct {
-	jobs *clients.BuildClient
-	pool *clients.Pool
+	jobs *plmclient.BuildClient
+	pool *plmclient.Pool
 }
 
 func (u *Cloud) queued(plms []libp2ppeer.ID) (builds, error) {
@@ -173,11 +172,11 @@ func (u *Cloud) queued(plms []libp2ppeer.ID) (builds, error) {
 	if err != nil {
 		return nil, err
 	}
-	pool, err := clients.NewPool(g.Host(), discovery.Static(plms...), descriptor.Protocol, len(plms))
+	pool, err := plmclient.NewPool(g.Host(), discovery.Static(plms...), plmclient.Protocol, len(plms))
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := clients.Builds(pool)
+	jobs, err := plmclient.Builds(pool)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -231,7 +230,7 @@ func (q *queued) await(ctx context.Context, id string) (*plmv1.Job, error) {
 		case connect.CodeOf(err) == connect.CodeUnavailable:
 		case err != nil:
 			return nil, err
-		case joblog.Terminal(job.GetStatus()):
+		case builderclient.Terminal(job.GetStatus()):
 			return job, nil
 		}
 		if err := pause(ctx); err != nil {

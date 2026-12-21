@@ -27,7 +27,7 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -195,7 +195,7 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links) *harness {
 	plm := servicetest.New(t, mn, auth)
 	queue := plmtest.Serve(t, plm)
 	in := servicetest.New(t, mn, auth, plm)
-	for _, id := range []protocol.ID{authService.Protocol, descriptor.Protocol} {
+	for _, id := range []protocol.ID{authService.Protocol, plmclient.Protocol} {
 		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	p, also, err := reach(servicetest.As(in, Descriptor.Name))

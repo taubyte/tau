@@ -15,16 +15,14 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 const viewsID = "2ab6378e-7b4a-81ac-b7dd-1eee3b5c1b73"
 
 type configRepo struct{}
-
-func (configRepo) Configures(context.Context, string, string) (bool, error) { return true, nil }
 
 func (configRepo) Named(context.Context, string) (string, string, error) { return "acme", "views", nil }
 
@@ -54,8 +52,8 @@ func deployAs(t *testing.T, n *nodeDream.Node, regions schema.Regions) string {
 	)
 	require.NoError(t, err)
 	var log deployLog
-	require.NoError(t, planThenRun(t.Context(), d, run.Work{
-		JobID: "job", RepositoryKey: "github.com/acme/views-config", Ref: "refs/heads/main",
+	require.NoError(t, planThenRun(t.Context(), d, builderclient.Work{
+		Configures: true, JobID: "job", RepositoryKey: "github.com/acme/views-config", Ref: "refs/heads/main",
 		CommitSHA: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", ProjectID: viewsID, Attempt: 1,
 	}, &log))
 	return log.String()

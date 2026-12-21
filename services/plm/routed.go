@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/clients"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/jobs"
 )
 
@@ -54,7 +54,7 @@ type jobAPI interface {
 
 var (
 	_ jobAPI = jobs.Local{}
-	_ jobAPI = (*clients.BuildClient)(nil)
+	_ jobAPI = (*plmclient.BuildClient)(nil)
 )
 
 func elsewhere(err error) bool { return connect.CodeOf(err) == connect.CodeUnavailable }

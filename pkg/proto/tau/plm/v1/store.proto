@@ -33,6 +33,9 @@ message JobCreated {
   string environment = 5;
   string prelude = 6;
   int64 created_at = 7;
+  // configures is whether the repository is the project's configuration, read off
+  // the project's links when the push was queued: what the builder is told.
+  bool configures = 8;
 }
 
 // JobClaimed is a plm node taking one attempt, run on builder, a peer id.

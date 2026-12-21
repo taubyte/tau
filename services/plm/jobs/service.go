@@ -17,8 +17,8 @@ import (
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/tenancy"
 	authService "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
@@ -169,7 +169,7 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 	// WHO A PUSH BELONGS TO is auth's links; a repository no project links is refused
 	// before anything is queued.
 	links := authService.LinksOn(h)
-	builders := clients.BuildersOn(h)
+	builders := builderclient.BuildersOn(h)
 	s := &server{
 		host:          h.Peer().Host(),
 		store:         o.store,
@@ -248,9 +248,9 @@ func (s *server) listen(ctx context.Context) error {
 		return errors.New("build: already started")
 	}
 
-	listener, err := rpc.Listen(ctx, s.host, descriptor.Protocol, s.mount(), s.serverOptions...)
+	listener, err := rpc.Listen(ctx, s.host, plmclient.Protocol, s.mount(), s.serverOptions...)
 	if err != nil {
-		return fmt.Errorf("build: listen on %s: %w", descriptor.Protocol, err)
+		return fmt.Errorf("build: listen on %s: %w", plmclient.Protocol, err)
 	}
 	s.server = listener
 	return nil

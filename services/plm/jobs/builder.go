@@ -12,7 +12,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // step performs one cycle of the claim loop, which Start calls on a ticker; tests
@@ -49,7 +49,7 @@ func (s *server) step(ctx context.Context) (bool, error) {
 // run executes one claimed delivery on the builder id, r. A cancel, or the claim's
 // deadline, stops the run at its builder, and the run is still awaited, so what it
 // built and said comes back to be settled.
-func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Builder) error {
+func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builderclient.Builder) error {
 	deadline := s.claimDeadline(d)
 
 	// The run's context exists before the record is claimed, since begin registers its
@@ -66,7 +66,7 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Bu
 	}
 	defer s.forget(d.ID)
 
-	work := run.Work{
+	work := builderclient.Work{
 		JobID:         rec.ID,
 		RepositoryKey: rec.RepositoryKey,
 		Ref:           rec.Ref,
@@ -77,11 +77,12 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Bu
 		Environment:   rec.Environment,
 		Prelude:       rec.Prelude,
 		Within:        deadline.Sub(s.now()),
+		Configures:    rec.Configures,
 	}
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	defer context.AfterFunc(runCtx, func() { r.Cancel(context.WithoutCancel(ctx), which) })()
 
-	// The build minute starts after the claim, before the run.
+	// The build minute starts after the claim, before the builderclient.
 	started := s.now()
 
 	if rec.Environment == "" {
@@ -219,7 +220,7 @@ func (s *server) forget(id string) {
 // the job it read. Creating one is idempotent, so a plan run twice makes them once.
 // What the plan said opens each environment job's log; the plan's own is sealed
 // with how it ended, and kept by nobody.
-func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work run.Work, started time.Time, r run.Builder) error {
+func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work builderclient.Work, started time.Time, r builderclient.Builder) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	planned, err := r.Plan(ctx, work)
 	if err := s.abandoned(ctx, r, which, err, planned.GetError() != ""); err != nil {
@@ -312,7 +313,7 @@ func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 // abandoned rather than the job failed: left unacked, the claim expires and the
 // queue redelivers. A run that succeeded is settled even on the way out. Nothing will
 // name what an abandoned run wrote, so its log is discarded.
-func (s *server) abandoned(ctx context.Context, r run.Builder, which *builderv1.Run, err error, failed bool) error {
+func (s *server) abandoned(ctx context.Context, r builderclient.Builder, which *builderv1.Run, err error, failed bool) error {
 	shutdown := errors.Is(context.Cause(ctx), errShuttingDown)
 	switch {
 	case shutdown && (err != nil || failed):
@@ -327,7 +328,7 @@ func (s *server) abandoned(ctx context.Context, r run.Builder, which *builderv1.
 }
 
 // discard ends a run's log at its builder without keeping it.
-func (s *server) discard(ctx context.Context, r run.Builder, which *builderv1.Run) {
+func (s *server) discard(ctx context.Context, r builderclient.Builder, which *builderv1.Run) {
 	s.seal(ctx, r, &builderv1.Sealing{Run: which, Discard: true})
 }
 
@@ -335,7 +336,7 @@ func (s *server) discard(ctx context.Context, r run.Builder, which *builderv1.Ru
 // in. It is bounded by PublishTimeout off a context the run's cancellation cannot
 // reach. A store that would not take the log costs the log, never the job; a log
 // the builder could not hand over whole is an error, and named by nothing.
-func (s *server) seal(ctx context.Context, r run.Builder, sealing *builderv1.Sealing) (*builderv1.Sealed, error) {
+func (s *server) seal(ctx context.Context, r builderclient.Builder, sealing *builderv1.Sealing) (*builderv1.Sealed, error) {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.PublishTimeout)
 	defer stop()
 	sealed, err := r.Seal(ctx, sealing)
@@ -359,7 +360,7 @@ func (s *server) seal(ctx context.Context, r run.Builder, sealing *builderv1.Sea
 // a slow builder or asset store would stall every claim, Enqueue and Cancel on the
 // node; the third section files the log's cid. A log that could not be kept is lost
 // and says so; the job's status does not hang on it.
-func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, rec jobRecord, p produced, runErr error) error {
+func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.Builder, rec jobRecord, p produced, runErr error) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	wanted, err := s.taken(d)
 	if err != nil || !wanted {

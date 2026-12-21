@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/plm/jobs/row"
 	"github.com/taubyte/tau/services/plm/jobs/section"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // The runtime half population_test.go cannot be: a handle that outlives withJob
@@ -333,7 +333,7 @@ func TestACancelStopsTheRunTheClaimRegistered(t *testing.T) {
 
 	// Reaching the fallback is the failure: the cancel should have ended the build.
 	building, stopped := make(chan struct{}), make(chan error, 1)
-	h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 		close(building)
 		select {
 		case <-ctx.Done():

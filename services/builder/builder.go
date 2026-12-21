@@ -19,8 +19,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -43,28 +42,28 @@ func New(h service.Host) (service.Service, error) {
 }
 
 // server is the builder service: its runs, served on BuilderProtocol, and reached as
-// a run.Builder by a plm beside it on the same instance, which does not dial itself.
+// a builderclient.Builder by a plm beside it on the same instance, which does not dial itself.
 type server struct {
 	*Runs
 	h      service.Host
 	listen *rpc.Server
 }
 
-var _ run.Builder = (*server)(nil)
+var _ builderclient.Builder = (*server)(nil)
 
-func (s *server) Descriptor() service.Descriptor { return descriptor.Builder }
+func (s *server) Descriptor() service.Descriptor { return builderclient.Descriptor }
 
 // Start serves the builder's runs on BuilderProtocol.
 func (s *server) Start(ctx context.Context) error {
 	if s.listen != nil {
 		return errors.New("builder: already started")
 	}
-	listen, err := rpc.Listen(ctx, s.h.Peer().Host(), descriptor.BuilderProtocol, Handler(s.Runs))
+	listen, err := rpc.Listen(ctx, s.h.Peer().Host(), builderclient.Protocol, Handler(s.Runs))
 	if err != nil {
 		return err
 	}
 	s.listen = listen
-	s.h.Serve(descriptor.BuilderProtocol, s)
+	s.h.Serve(builderclient.Protocol, s)
 	return nil
 }
 
@@ -85,18 +84,18 @@ func (s *server) Close() error {
 const maxRequest = 1 << 20
 
 // Handler is runs served as builder.proto.
-func Handler(runs run.Builder) http.Handler {
+func Handler(runs builderclient.Builder) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(builderv1connect.NewBuilderServiceHandler(handler{runs}, connect.WithReadMaxBytes(maxRequest), codec.Option()))
 	return mux
 }
 
-type handler struct{ runs run.Builder }
+type handler struct{ runs builderclient.Builder }
 
 var _ builderv1connect.BuilderServiceHandler = handler{}
 
 func (h handler) Plan(ctx context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Planned], error) {
-	out, err := h.runs.Plan(ctx, run.WorkOf(req.Msg))
+	out, err := h.runs.Plan(ctx, builderclient.WorkOf(req.Msg))
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +103,7 @@ func (h handler) Plan(ctx context.Context, req *connect.Request[builderv1.Work])
 }
 
 func (h handler) Build(ctx context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Built], error) {
-	out, err := h.runs.Build(ctx, run.WorkOf(req.Msg))
+	out, err := h.runs.Build(ctx, builderclient.WorkOf(req.Msg))
 	if err != nil {
 		return nil, err
 	}

@@ -197,7 +197,7 @@ func (e *entry) created(rec jobRecord) stated {
 	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 		RepositoryKey: rec.RepositoryKey, Ref: rec.Ref, CommitSha: rec.CommitSHA,
 		ProjectId: rec.ProjectID, Environment: rec.Environment, Prelude: rec.Prelude,
-		CreatedAt: rec.CreatedAt,
+		CreatedAt: rec.CreatedAt, Configures: rec.Configures,
 	}}}, rec)
 }
 

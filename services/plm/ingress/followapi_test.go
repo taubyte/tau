@@ -23,7 +23,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/plm/joblog"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // read is Jobs.Follow or Jobs.Snapshot.
@@ -36,7 +36,7 @@ func logSaying(text string) []byte {
 		if line == "" {
 			continue
 		}
-		joblog.Write(&log, &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: strings.TrimSuffix(line, "\n")}})
+		builderclient.WriteLog(&log, &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: strings.TrimSuffix(line, "\n")}})
 	}
 	return log.Bytes()
 }
@@ -52,7 +52,7 @@ func emitFrom(text string, from int64, emit func(*plmv1.Job_Event) error) (int64
 	if from > int64(len(log)) {
 		return from, connect.NewError(connect.CodeInvalidArgument, errors.New("offset past the end"))
 	}
-	events := joblog.Read(bytes.NewReader(log[from:]), from)
+	events := builderclient.ReadLog(bytes.NewReader(log[from:]), from)
 	for {
 		ev, err := events.Next()
 		if errors.Is(err, io.EOF) {

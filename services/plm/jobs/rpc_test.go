@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // recordingAuthorizer captures what the handler resolved the caller to, which
@@ -72,7 +72,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	t.Cleanup(func() { s.Close() })
 
 	caller := n.instance(t)
-	c, err := rpc.NewClient(caller.Host(), in.ID(), descriptor.Protocol)
+	c, err := rpc.NewClient(caller.Host(), in.ID(), plmclient.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 
@@ -218,7 +218,7 @@ func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {
 	h := newWireHarness(t)
 	started, lines := make(chan struct{}), make(chan string)
 	h.builder.mu.Lock()
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "cloning\n")
 		close(started)
 		for {

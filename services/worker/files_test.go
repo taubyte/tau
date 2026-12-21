@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
-// tarball is what services/plm/artifact stores for a directory output.
+// tarball is what services/builder/artifact stores for a directory output.
 func tarball(t testing.TB, files map[string]string) []byte {
 	t.Helper()
 	var out bytes.Buffer

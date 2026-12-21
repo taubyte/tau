@@ -12,14 +12,14 @@ import (
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/pkg/uploads"
 	authService "github.com/taubyte/tau/services/auth"
+	"github.com/taubyte/tau/services/builder/artifact"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	"github.com/taubyte/tau/services/builder/deploy"
+	"github.com/taubyte/tau/services/builder/uploaded"
 	"github.com/taubyte/tau/services/cm"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/plm/artifact"
-	"github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/plm/run"
-	"github.com/taubyte/tau/services/plm/uploads"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 )
@@ -27,7 +27,7 @@ import (
 // Config is the builder's section, and the cloud-wide keys it reads.
 type Config struct {
 	// Uploads is the directory a development cloud keeps a developer's build in
-	// (services/plm/uploads): a push of an uploaded commit is checked out and built
+	// (pkg/uploads): a push of an uploaded commit is checked out and built
 	// from it. Empty is a cloud with no uploads.
 	Uploads string `yaml:"uploads"`
 
@@ -133,7 +133,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table, projectSecrets, domains)
+	r.exec, err = compose(h.Region(), cfg, links{auth: linkedTo}, table, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
@@ -142,8 +142,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, credentials linked.Credentials, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains) (run.Executor, error) {
-	projects := credentials.Projects
+func compose(region string, cfg Config, projects links, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains) (builderclient.Executor, error) {
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
 		return nil, err
@@ -155,7 +154,7 @@ func compose(region string, cfg Config, credentials linked.Credentials, table ma
 	// SSH WHERE A DEPLOY KEY IS, HTTPS WHERE NONE IS: a deploy key is an ssh key, and a
 	// repository without one is read anonymously or not at all. Both addresses, and the
 	// ssh account, are the forge's; an ssh host is pinned.
-	clone := deploy.NewClone(credentials,
+	clone := deploy.NewClone(projects,
 		deploy.WithAddress(deploy.Forged{Forges: forges}),
 		deploy.WithHostKeys(deploy.Pinned(pinned)))
 
@@ -186,7 +185,7 @@ func compose(region string, cfg Config, credentials linked.Credentials, table ma
 		if err != nil {
 			return nil, fmt.Errorf("builder: uploads: %w", err)
 		}
-		checkout, engine = held.Checkout(checkout), held.Engine(engine)
+		checkout, engine = uploaded.Checkout(held, checkout), uploaded.Engine(held, engine)
 	}
 
 	// THE CLOUD HAS THE ONE REGION ITS NODES SERVE, so a deploy places everything there.

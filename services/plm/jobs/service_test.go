@@ -15,8 +15,8 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func TestServiceNeedsOnlyAHostAMockClusterAndItsRecords(t *testing.T) {
@@ -71,7 +71,7 @@ func TestNewServerBindsNothing(t *testing.T) {
 
 	// The protocol is free until Start takes it, which is what a second
 	// listener on the same host proves.
-	srv, err := rpc.Listen(t.Context(), h.host, descriptor.Protocol, http.NotFoundHandler())
+	srv, err := rpc.Listen(t.Context(), h.host, plmclient.Protocol, http.NotFoundHandler())
 	require.NoError(t, err)
 	require.NoError(t, srv.Close())
 }
@@ -91,7 +91,7 @@ func TestASecondListenerOnTheProtocolIsRefused(t *testing.T) {
 	h := newHarness(t)
 	require.NoError(t, h.serve(t.Context()))
 
-	other, err := newServer(servicetest.As(h.in, descriptor.PLM.Name), Config{}, withStore(newStore()), withRecords(newRecords(t)))
+	other, err := newServer(servicetest.As(h.in, plmclient.Descriptor.Name), Config{}, withStore(newStore()), withRecords(newRecords(t)))
 	require.NoError(t, err)
 	t.Cleanup(func() { other.Close() })
 
@@ -125,7 +125,7 @@ func TestCloseLeavesTheStoreAlone(t *testing.T) {
 
 func TestTheQueueAndItsDeadLetterAreNamedFromTheDomain(t *testing.T) {
 	h := newHarness(t)
-	require.Equal(t, descriptor.QueueDomain, h.cfg.Queue.Name)
+	require.Equal(t, plmclient.QueueDomain, h.cfg.Queue.Name)
 	require.Equal(t, "plm/queue/dead", h.cfg.Queue.DeadLetter)
 	require.NotNil(t, h.dead)
 }
@@ -147,7 +147,7 @@ func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	started := make(chan struct{})
-	h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -189,7 +189,7 @@ func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 
 	ctx, cancel := context.WithCancelCause(t.Context())
 	var shutdown atomic.Bool
-	h.builder.run = func(context.Context, run.Work, run.Output) error {
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		h.records.onBatch(func() {
 			shutdown.Store(true)
 			cancel(errShuttingDown)

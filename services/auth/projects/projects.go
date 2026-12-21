@@ -20,7 +20,7 @@ import (
 //
 // Every key sits under recordsPrefix ("/projects/") in auth's store, beside its
 // users. A deploy reads this table to check the compiled id is claimed by the
-// repository pushed to (services/plm/deploy). Each value is a ProjectClaimRow
+// repository pushed to (services/builder/deploy). Each value is a ProjectClaimRow
 // (store.proto):
 //
 //	/projects/claim/<project>/<config>          {at, claimant}  one per (project, config repository)

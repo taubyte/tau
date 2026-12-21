@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 func TestReconcileReQueuesARecordWhosePushWasLost(t *testing.T) {
@@ -26,7 +26,7 @@ func TestReconcileReQueuesARecordWhosePushWasLost(t *testing.T) {
 	require.Equal(t, 0, ready)
 
 	// Not yet: the age gate is what keeps this pass from issuing a barrier per
-	// open job on every run.
+	// open job on every builderclient.
 	require.NoError(t, h.reconcile())
 	ready, _ = depthOf(t, h.work)
 	require.Equal(t, 0, ready)
@@ -232,7 +232,7 @@ func TestAJobWhoseBuildStillRunsIsKept(t *testing.T) {
 	build := func(ref, content string) string {
 		t.Helper()
 		id := h.planned(t, ref, testCommit)
-		h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 			return out.Asset(ctx, "website/home", strings.NewReader(content))
 		}
 		require.True(t, h.mustStep(t))

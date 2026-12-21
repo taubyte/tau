@@ -33,10 +33,10 @@ import (
 
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
+	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/services/plm/deploy"
 )
 
 // instance is one booted forge, set up the way the scenario needs it: an admin
@@ -228,19 +228,18 @@ func walk(t *testing.T, in *instance) {
 	t.Log("clone with the deploy key")
 	repo, err := s.Repository(ctx, key)
 	require.NoError(t, err)
+	// THE ADDRESS IS THE FORGE'S, NOT THE DRIVER'S OFFLINE GUESS. This forge's ssh
+	// and http listen on different ports of one host, and CloneAddress can only
+	// derive the ssh one from the key's host — which carries the HTTP port.
+	// Repository() is the forge naming its own ssh address, which is the
+	// documented answer on a ported host.
 	address := sshAddress(t, repo.SSH)
-	clone := deploy.NewClone(deployKey(private),
-		// THE ADDRESS IS THE FORGE'S, NOT THE DRIVER'S OFFLINE GUESS. This
-		// forge's ssh and http listen on different ports of one host, and
-		// CloneAddress can only derive the ssh one from the key's host — which
-		// carries the HTTP port. Repository() is the forge naming its own ssh
-		// address, which is the documented answer on a ported host.
-		deploy.WithAddress(fixed(address)),
-		deploy.WithHostKeys(deploy.Pinned{in.host: in.hostKeys}))
-	dir, release, err := clone.Checkout(ctx, "project", key.String(), "main", pushed)
+	cloned, err := git.New(ctx, git.URL(address.URL), git.SSHKeyAs(address.SSHAccount, private, in.hostKeys), git.Root(t.TempDir()))
 	require.NoError(t, err)
-	readme, err := os.ReadFile(filepath.Join(dir, "README"))
-	release()
+	head, err := cloned.Repo().Head()
+	require.NoError(t, err)
+	require.Equal(t, pushed, head.Hash().String())
+	readme, err := os.ReadFile(filepath.Join(cloned.Dir(), "README"))
 	require.NoError(t, err)
 	require.Equal(t, pushContent, string(readme))
 
@@ -314,10 +313,6 @@ func sshAddress(t *testing.T, raw string) forge.Address {
 	require.NotEmpty(t, u.User.Username(), "the forge's ssh address %q names no account", raw)
 	return forge.Address{URL: raw, SSHAccount: u.User.Username()}
 }
-
-type deployKey string
-
-func (k deployKey) DeployKey(context.Context, string, string) (string, error) { return string(k), nil }
 
 func push(t *testing.T, remote string, auth transport.AuthMethod) string {
 	t.Helper()
@@ -646,8 +641,3 @@ func status(t *testing.T, url string, header http.Header) int {
 	resp.Body.Close()
 	return resp.StatusCode
 }
-
-// fixed is the one address a test's forge serves its repository at.
-type fixed forge.Address
-
-func (f fixed) Address(string, forge.Protocol) (forge.Address, error) { return forge.Address(f), nil }

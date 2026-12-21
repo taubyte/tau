@@ -16,7 +16,7 @@ import (
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // What a run writes is its builder's to keep (services/builder); these are what
@@ -26,7 +26,7 @@ func TestAFailedBuildKeepsWhatItPrintedBeforeItFailed(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "undefined: Frobnicate\n")
 		return errors.New("compile error")
 	}
@@ -44,7 +44,7 @@ func TestAPanickingBuildKeepsWhatItPrinted(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "step 3 of 4\n")
 		panic("nil map write")
 	}
@@ -60,7 +60,7 @@ func TestACancelledBuildStillGetsItsLog(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "installing dependencies\n")
 		require.NoError(t, h.cancel(w.JobID))
 		<-ctx.Done()
@@ -80,7 +80,7 @@ func TestAnAbandonedRunKeepsNothing(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "half a build\n")
 		return ctx.Err()
 	}
@@ -104,7 +104,7 @@ func TestABuilderThatTurnsTheRunDownCostsTheRun(t *testing.T) {
 	require.NoError(t, os.RemoveAll(h.logDir))
 	require.NoError(t, os.WriteFile(h.logDir, nil, 0o600), "a file where the builder's log directory goes")
 
-	h.builder.run = func(context.Context, run.Work, run.Output) error {
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		t.Error("the run must not start without somewhere to write its log")
 		return nil
 	}
@@ -119,7 +119,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	var assetErr error
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "building\n")
 		assetErr = out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
 		return nil
@@ -140,7 +140,7 @@ func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		require.NoError(t, out.Asset(ctx, "website/home", strings.NewReader("the artifact")))
 		fmt.Fprint(out, "built\n")
 		h.assets.fail(errors.New("storage is down"))
@@ -170,7 +170,7 @@ func TestASealThatOutlastsItsDeadlineCostsTheLogAndNotTheJob(t *testing.T) {
 }
 
 // slowSeal is a builder whose seal answers only once the caller gives up.
-type slowSeal struct{ run.Builder }
+type slowSeal struct{ builderclient.Builder }
 
 func (slowSeal) Seal(ctx context.Context, _ *builderv1.Sealing) (*builderv1.Sealed, error) {
 	<-ctx.Done()
@@ -183,12 +183,12 @@ func TestALogTheBuilderCannotHandOverWholeIsNamedByNothing(t *testing.T) {
 	// The plan's log let go, so the build's is the one file there.
 	h.letGo(t)
 
-	h.builder.run = func(context.Context, run.Work, run.Output) error {
+	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		files, err := filepath.Glob(filepath.Join(h.logDir, "*.log"))
 		if err != nil || len(files) != 1 {
 			return errors.New("no log file")
 		}
-		// Not the builder's doing: the file is shortened under the run.
+		// Not the builder's doing: the file is shortened under the builderclient.
 		return os.Truncate(files[0], 0)
 	}
 	require.ErrorContains(t, h.runNext(t), "sealing its log")
@@ -204,7 +204,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.assets.fail(errors.New("storage is down"))
-	h.builder.run = func(ctx context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
@@ -228,15 +228,17 @@ func TestNothingIsLeftOnTheBuilderAfterARun(t *testing.T) {
 	type testCase struct {
 		name   string
 		commit string
-		run    func(context.Context, run.Work, run.Output) error
+		run    func(context.Context, builderclient.Work, builderclient.Output) error
 	}
 	for _, tc := range []testCase{
 		{"a build that succeeded", "1111111111111111111111111111111111111111",
-			func(context.Context, run.Work, run.Output) error { return nil }},
+			func(context.Context, builderclient.Work, builderclient.Output) error { return nil }},
 		{"a build that failed", "2222222222222222222222222222222222222222",
-			func(context.Context, run.Work, run.Output) error { return errors.New("compile error") }},
+			func(context.Context, builderclient.Work, builderclient.Output) error {
+				return errors.New("compile error")
+			}},
 		{"a build that panicked", "3333333333333333333333333333333333333333",
-			func(context.Context, run.Work, run.Output) error { panic("nil map write") }},
+			func(context.Context, builderclient.Work, builderclient.Output) error { panic("nil map write") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h.planned(t, testRef, tc.commit)
@@ -251,7 +253,7 @@ func TestSettleKeepsNothingForARecordThatIsGone(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "built\n")
 		h.records.erase(t, id)
 		return nil
@@ -273,11 +275,11 @@ func TestSettleKeepsNothingForARecordThatIsGone(t *testing.T) {
 // for its seal, having printed said.
 func ranOnTheBuilder(t *testing.T, h *harness, id string, attempt uint32, said string) jobRecord {
 	t.Helper()
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, said)
 		return nil
 	}
-	_, err := h.onBuilder.Build(t.Context(), run.Work{JobID: id, Attempt: attempt, Environment: testEnvironment, ProjectID: "shop"})
+	_, err := h.onBuilder.Build(t.Context(), builderclient.Work{JobID: id, Attempt: attempt, Environment: testEnvironment, ProjectID: "shop"})
 	require.NoError(t, err)
 	return jobRecord{ID: id, Attempt: attempt, Environment: testEnvironment, ProjectID: "shop"}
 }
@@ -352,7 +354,7 @@ func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
 	h.assets.block = release
 	h.assets.onPut = func() { close(storing) }
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "a build whose log is going to a store that has stopped\n")
 		return nil
 	}
@@ -388,7 +390,7 @@ func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
 
 	// ONCE: the flap is this run's.
 	h.assets.onStored = sync.OnceFunc(func() { h.store.stepDown() })
-	h.builder.run = func(_ context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
 		fmt.Fprintf(out, "attempt %d printed this\n", w.Attempt)
 		return nil
 	}
@@ -422,7 +424,7 @@ func TestAJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) {
 	h.assets.block = release
 	h.assets.onPut = func() { close(storing) }
 
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "what the cancelled attempt printed\n")
 		return nil
 	}
@@ -458,7 +460,7 @@ func TestARecordThatWentWhileItsLogWasStoredIsNotWrittenBack(t *testing.T) {
 	release := make(chan struct{})
 	h.assets.block = release
 	h.assets.onPut = func() { close(storing) }
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "built\n")
 		return nil
 	}
@@ -485,7 +487,7 @@ func TestAReopenedJobsLogReportsAStoreThatRefusedIt(t *testing.T) {
 	release := make(chan struct{})
 	h.assets.block = release
 	h.assets.onPut = func() { close(storing) }
-	h.builder.run = func(_ context.Context, _ run.Work, out run.Output) error {
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "built\n")
 		return nil
 	}

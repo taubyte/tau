@@ -201,6 +201,9 @@ type JobCreated struct {
 	Environment   string                 `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`
 	Prelude       string                 `protobuf:"bytes,6,opt,name=prelude,proto3" json:"prelude,omitempty"`
 	CreatedAt     int64                  `protobuf:"varint,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// configures is whether the repository is the project's configuration, read off
+	// the project's links when the push was queued: what the builder is told.
+	Configures    bool `protobuf:"varint,8,opt,name=configures,proto3" json:"configures,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -282,6 +285,13 @@ func (x *JobCreated) GetCreatedAt() int64 {
 		return x.CreatedAt
 	}
 	return 0
+}
+
+func (x *JobCreated) GetConfigures() bool {
+	if x != nil {
+		return x.Configures
+	}
+	return false
 }
 
 // JobClaimed is a plm node taking one attempt, run on builder, a peer id.
@@ -638,7 +648,7 @@ const file_tau_plm_v1_store_proto_rawDesc = "" +
 	"\x06logged\x18\r \x01(\v2\x15.tau.plm.v1.JobLoggedH\x00R\x06logged\x128\n" +
 	"\tcancelled\x18\x0e \x01(\v2\x18.tau.plm.v1.JobCancelledH\x00R\tcancelled\x122\n" +
 	"\aretried\x18\x0f \x01(\v2\x16.tau.plm.v1.JobRetriedH\x00R\aretriedB\x06\n" +
-	"\x04kind\"\xde\x01\n" +
+	"\x04kind\"\xfe\x01\n" +
 	"\n" +
 	"JobCreated\x12%\n" +
 	"\x0erepository_key\x18\x01 \x01(\tR\rrepositoryKey\x12\x10\n" +
@@ -650,7 +660,10 @@ const file_tau_plm_v1_store_proto_rawDesc = "" +
 	"\venvironment\x18\x05 \x01(\tR\venvironment\x12\x18\n" +
 	"\aprelude\x18\x06 \x01(\tR\aprelude\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\a \x01(\x03R\tcreatedAt\"}\n" +
+	"created_at\x18\a \x01(\x03R\tcreatedAt\x12\x1e\n" +
+	"\n" +
+	"configures\x18\b \x01(\bR\n" +
+	"configures\"}\n" +
 	"\n" +
 	"JobClaimed\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\rR\aattempt\x12\x16\n" +

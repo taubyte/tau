@@ -18,9 +18,8 @@ import (
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/livelog"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	"github.com/taubyte/tau/services/builder/livelog"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -49,7 +48,7 @@ type Clock interface {
 // Runs is a builder's runs: one at a time, each one's log kept until it is sealed
 // or, unsealed, until SealWithin has passed.
 type Runs struct {
-	exec   run.Executor
+	exec   builderclient.Executor
 	assets Assets
 	clock  Clock
 	cfg    Logs
@@ -61,7 +60,7 @@ type Runs struct {
 	also []io.Closer
 }
 
-var _ run.Builder = (*Runs)(nil)
+var _ builderclient.Builder = (*Runs)(nil)
 
 // inHand is the run going on.
 type inHand struct {
@@ -72,7 +71,7 @@ type inHand struct {
 
 // runLog is one run's log and what sealing it needs.
 type runLog struct {
-	work  run.Work
+	work  builderclient.Work
 	log   *livelog.Log
 	lines lineWriter
 	size  int64
@@ -88,7 +87,7 @@ type runLog struct {
 
 // NewRuns is runs executed by exec, artifacts and logs kept in assets when there is
 // one, events stamped by clock.
-func NewRuns(exec run.Executor, assets Assets, clock Clock, logs Logs) (*Runs, error) {
+func NewRuns(exec builderclient.Executor, assets Assets, clock Clock, logs Logs) (*Runs, error) {
 	if exec == nil || clock == nil {
 		return nil, errors.New("builder: runs need something to run with and a clock")
 	}
@@ -99,20 +98,17 @@ func NewRuns(exec run.Executor, assets Assets, clock Clock, logs Logs) (*Runs, e
 	return newRuns(exec, assets, clock, logs), nil
 }
 
-func newRuns(exec run.Executor, assets Assets, clock Clock, logs Logs) *Runs {
+func newRuns(exec builderclient.Executor, assets Assets, clock Clock, logs Logs) *Runs {
 	return &Runs{exec: exec, assets: assets, clock: clock, cfg: logs, logs: map[string]*runLog{}}
 }
 
-// ErrBusy is a builder asked to run while it runs something.
-var ErrBusy = errors.New("builder: already running a job")
-
 // take is w in hand: its log opened, and a context its Cancel ends, as does the
 // end of the call that asked for it.
-func (r *Runs) take(ctx context.Context, w run.Work) (context.Context, *runLog, func(), error) {
+func (r *Runs) take(ctx context.Context, w builderclient.Work) (context.Context, *runLog, func(), error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.running != nil {
-		return nil, nil, nil, connect.NewError(connect.CodeUnavailable, ErrBusy)
+		return nil, nil, nil, connect.NewError(connect.CodeUnavailable, builderclient.ErrBusy)
 	}
 	// THE SAME RUN AGAIN replaces the log it left, whose file has the same name.
 	key := runKey(w.JobID, w.Attempt)
@@ -147,7 +143,7 @@ func runKey(job string, attempt uint32) string {
 // open creates a run's log, named for its job and attempt so a retry gets its own.
 // The name is computable by anyone who knows the job, which is why livelog.OwnDir
 // and Create refuse a directory or file someone else planted.
-func (r *Runs) open(w run.Work) (*runLog, error) {
+func (r *Runs) open(w builderclient.Work) (*runLog, error) {
 	if err := livelog.OwnDir(r.cfg.Dir); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("builder: log directory %s: %w", r.cfg.Dir, err))
 	}
@@ -171,7 +167,7 @@ func (r *Runs) open(w run.Work) (*runLog, error) {
 
 // Plan reads which environments the pushed commit feeds, from a checkout of that
 // commit: one the repository does not hold fails there.
-func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv1.Planned, error) {
+func (r *Runs) Plan(ctx context.Context, w builderclient.Work) (*builderv1.Planned, error) {
 	ctx, l, done, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
@@ -187,7 +183,7 @@ func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv1.Planned, error)
 	return out, nil
 }
 
-func (r *Runs) plan(ctx context.Context, w run.Work, out io.Writer) (environments []string, err error) {
+func (r *Runs) plan(ctx context.Context, w builderclient.Work, out io.Writer) (environments []string, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("builder panicked: %v", p)
@@ -198,7 +194,7 @@ func (r *Runs) plan(ctx context.Context, w run.Work, out io.Writer) (environment
 
 // Build builds one environment, and returns once the run has ended, what it
 // stored kept either way.
-func (r *Runs) Build(ctx context.Context, w run.Work) (*builderv1.Built, error) {
+func (r *Runs) Build(ctx context.Context, w builderclient.Work) (*builderv1.Built, error) {
 	ctx, l, done, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
@@ -220,7 +216,7 @@ func (r *Runs) Build(ctx context.Context, w run.Work) (*builderv1.Built, error) 
 }
 
 // build runs the job; a panic is a failed build, not a dead builder.
-func (r *Runs) build(ctx context.Context, w run.Work, out run.Output) (err error) {
+func (r *Runs) build(ctx context.Context, w builderclient.Work, out builderclient.Output) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("builder panicked: %v", p)
@@ -305,9 +301,9 @@ func (r *Runs) keepLog(ctx context.Context, l *runLog) (*builderv1.Sealed, error
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("builder: job %s: %w", l.work.JobID, err))
 	}
 	source := &counting{from: whole}
-	stream := livelog.Compressed(source)
+	stream := builderclient.Compressed(source)
 	v, err := r.assets.Put(ctx, at, l.work.JobID+"/"+fmt.Sprintf("%020d", l.work.Attempt),
-		storage.Object{ContentType: "text/plain", Metadata: map[string]string{"encoding": livelog.Encoding}},
+		storage.Object{ContentType: "text/plain", Metadata: map[string]string{"encoding": builderclient.LogEncoding}},
 		stream)
 	// A store that stopped reading early leaves the compressor writing into the pipe;
 	// closing it ends that.
@@ -328,7 +324,7 @@ func (r *Runs) keepLog(ctx context.Context, l *runLog) (*builderv1.Sealed, error
 // Follow reads a run's log from req's offset: to its seal, or with snapshot to what
 // it holds now. The read ends with ctx, which a read waiting at the log's end does
 // not see on its own.
-func (r *Runs) Follow(ctx context.Context, req *plmv1.FollowRequest) (run.Events, error) {
+func (r *Runs) Follow(ctx context.Context, req *plmv1.FollowRequest) (builderclient.Events, error) {
 	if req.GetAttempt() < 1 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("builder: attempt %d is not a run", req.GetAttempt()))
 	}
@@ -350,12 +346,12 @@ func (r *Runs) Follow(ctx context.Context, req *plmv1.FollowRequest) (run.Events
 	if req.GetSnapshot() {
 		read = io.LimitReader(fork, l.log.Size()-from)
 	}
-	return &events{read: joblog.Read(read, from), fork: fork, stop: context.AfterFunc(ctx, func() { fork.Close() })}, nil
+	return &events{read: builderclient.ReadLog(read, from), fork: fork, stop: context.AfterFunc(ctx, func() { fork.Close() })}, nil
 }
 
 // events is a fork of a log, read as its events.
 type events struct {
-	read *joblog.Events
+	read *builderclient.LogReader
 	fork *livelog.Reader
 	stop func() bool
 }
@@ -423,7 +419,7 @@ func (r *Runs) status(l *runLog, st plmv1.JobStatus) error {
 func (r *Runs) record(l *runLog, ev *plmv1.Job_Event) error {
 	ev.At = r.clock.Now().UnixNano()
 	before := l.log.Size()
-	if err := joblog.Write(l.log, ev); err != nil {
+	if err := builderclient.WriteLog(l.log, ev); err != nil {
 		return err
 	}
 	l.size += l.log.Size() - before
@@ -534,12 +530,12 @@ func (c *capped) Write(p []byte) (int, error) {
 
 func (c *capped) String() string { return c.buf.String() }
 
-// output is a build's run.Output: its log, and its artifacts kept in the storage
+// output is a build's builderclient.Output: its log, and its artifacts kept in the storage
 // service by this builder, so their bytes never cross build.
 type output struct {
 	writer
 	runs *Runs
-	work run.Work
+	work builderclient.Work
 
 	mu     sync.Mutex
 	stored []*builderv1.Stored
