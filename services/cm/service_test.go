@@ -25,7 +25,6 @@ import (
 	"github.com/letsencrypt/pebble/v2/db"
 	"github.com/letsencrypt/pebble/v2/va"
 	"github.com/letsencrypt/pebble/v2/wfe"
-	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	mdns "github.com/miekg/dns"
 	"github.com/samyfodil/musql/boost"
@@ -52,6 +51,7 @@ import (
 	"github.com/taubyte/tau/pkg/secrets"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 )
 
 const zone = "tau.example.io"
@@ -63,11 +63,11 @@ const zone = "tau.example.io"
 
 type fleet struct {
 	mn *taupeer.Mocknet
-	// ring runs the keyring cm nodes find by discovery; hosts are every other node
+	// ring runs the keyring cm nodes find by discovery; others are every other node
 	// of the test, which a cm node started later is connected to.
 	ring    *servicetest.Instance
 	cms     []*servicetest.Instance
-	hosts   []host.Host
+	others  []*servicetest.Instance
 	db      *raftsql.Database
 	cfg     cmclient.Config
 	chStore *pkgcache.MemStore
@@ -93,16 +93,6 @@ func (f *fleet) advance(d time.Duration) {
 	f.nowMu.Unlock()
 }
 
-// at is cm found where a test says: these peers.
-type at struct{ peers []peer.ID }
-
-func (a at) Peers() []peer.ID { return a.peers }
-
-// fleetAt is the fleet's cm nodes, as they are when asked.
-type fleetAt struct{ f *fleet }
-
-func (a fleetAt) Peers() []peer.ID { return a.f.peers() }
-
 func (f *fleet) peers() []peer.ID {
 	f.nodesMu.Lock()
 	defer f.nodesMu.Unlock()
@@ -113,17 +103,19 @@ func (f *fleet) peers() []peer.ID {
 	return out
 }
 
-// host is a node of the test that runs no cm, connected to every cm node.
-func (f *fleet) host(t *testing.T) host.Host {
+// node is a node of the test that runs no cm, once its discovery finds every cm
+// node.
+func (f *fleet) node(t *testing.T) *servicetest.Instance {
 	t.Helper()
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	h := servicetest.New(t, f.mn, cms...).Host()
+	n := servicetest.New(t, f.mn, cms...)
 	f.nodesMu.Lock()
-	f.hosts = append(f.hosts, h)
+	f.others = append(f.others, n)
 	f.nodesMu.Unlock()
-	return h
+	servicetest.Finds(t, n, Protocol, f.peers()...)
+	return n
 }
 
 func (f *fleet) challenges(t *testing.T) *cmclient.Challenges {
@@ -141,7 +133,7 @@ func keyringOn(t *testing.T, mn *taupeer.Mocknet) *servicetest.Instance {
 	k, err := keyring.New(ring.For(t, keyring.Descriptor.Name))
 	require.NoError(t, err)
 	ring.Start(t, keyring.Descriptor.Name, k)
-	nodes := secrets.OnHost(servicetest.As(ring, "test"))
+	nodes := keyringclient.New(ring)
 	t.Cleanup(func() { nodes.Close() })
 	require.Eventually(t, func() bool {
 		api, err := nodes.At(ring.ID())
@@ -169,7 +161,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Setenv("PEBBLE_AUTHZREUSE", "0")
 	mn := peertest.Net(t)
 	f := &fleet{mn: mn, ring: keyringOn(t, mn), now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
-	f.db = database(t, f.ring.Host(), replicated{f})
+	f.db = database(t, f.ring, replicated{f})
 
 	logger := log.New(io.Discard, "", 0)
 	store := db.NewMemoryStore()
@@ -271,25 +263,29 @@ func (f *fleet) add(t *testing.T) *Store {
 }
 
 // client is a node that is not a cm node: it reaches the fleet's.
-func (f *fleet) client(t *testing.T, opts ...cmclient.ClientOption) *cmclient.Client {
+func (f *fleet) client(t *testing.T, opts ...cmclient.CertificatesOption) *cmclient.Certificates {
 	t.Helper()
-	c, err := cmclient.NewClient(f.host(t), fleetAt{f}, f.cfg, append([]cmclient.ClientOption{cmclient.WithLogger(t.Logf)}, opts...)...)
+	c, err := cmclient.New(f.node(t)).Certificates(f.cfg, append([]cmclient.CertificatesOption{cmclient.WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
 }
 
-// connect connects every node of the test to every cm node, so one started after a
-// client is reached by it too.
+// connect connects every node of the test to every cm node, and waits until each
+// finds them all, so one started after a client is reached by it too.
 func (f *fleet) connect(t *testing.T) {
 	t.Helper()
 	require.NoError(t, f.mn.LinkAll())
 	f.nodesMu.Lock()
-	defer f.nodesMu.Unlock()
-	for _, cm := range f.cms {
-		for _, h := range f.hosts {
-			require.NoError(t, h.Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID())))
+	cms, others := slices.Clone(f.cms), slices.Clone(f.others)
+	f.nodesMu.Unlock()
+	for _, cm := range cms {
+		for _, n := range others {
+			require.NoError(t, n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID())))
 		}
+	}
+	for _, n := range others {
+		servicetest.Finds(t, n, Protocol, f.peers()...)
 	}
 }
 
@@ -329,9 +325,9 @@ func (following) IsLeader() bool             { return false }
 func (f following) Leader() (peer.ID, error) { return f.leader, nil }
 
 // database is a cm database on a group of one, which leads it.
-func database(t *testing.T, h host.Host, changes raftsql.Changes) *raftsql.Database {
+func database(t *testing.T, n taupeer.Node, changes raftsql.Changes) *raftsql.Database {
 	t.Helper()
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: Name, Protocol: Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil), Changes: changes})
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: Name, Protocol: Protocol, Groups: raft.MockGroups{}, Node: n, Changes: changes})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db
@@ -587,14 +583,14 @@ func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 // database's changes, which reach the store once there is one.
 func TestCmsSessionsAreItsOwn(t *testing.T) {
 	f := newFleet(t, 1, false)
-	reader := f.host(t)
-	conn, err := rpc.NewClient(reader, f.nodes[0].host.ID(), Protocol)
+	reader := f.node(t)
+	conn, err := rpc.NewClient(reader.Host(), f.nodes[0].host.ID(), Protocol)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	svc := cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())
 	_, err = svc.Forget(t.Context(), connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
 	require.NoError(t, err, "releasing on a session that is gone is nothing")
-	lone, err := cmclient.NewClient(reader, at{}, f.cfg)
+	lone, err := cmclient.New(servicetest.New(t, f.mn)).Certificates(f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { lone.Close() })
 	_, err = lone.Certificate(t.Context(), "x."+zone)
@@ -615,7 +611,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	// A CLIENT ON THE CM NODE ITSELF calls it over the route the node keeps to itself.
-	c, err := cmclient.NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
+	c, err := cmclient.New(f.cms[0]).Certificates(f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
@@ -652,7 +648,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 func TestWhatIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	h := cmOn(t, mn, keyringOn(t, mn))
-	db := database(t, h.Peer().Host(), nil)
+	db := database(t, h.Peer(), nil)
 	cfg := func(c cmclient.CertificateConfig) cmclient.Config { return cmclient.Config{Certificate: c} }
 	acmeOn := pkgcertificate.ACME{Enabled: true}
 	on := cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone})
@@ -703,7 +699,7 @@ func TestWhatIsRefused(t *testing.T) {
 	// WHAT AN ISSUER HANDS OVER is kept only whole, its key first: a key that cannot
 	// be kept keeps no chain, and a chain that cannot be kept takes its key back out.
 	require.ErrorContains(t, keeper{http01}.Keep(t.Context(), "a."+zone, []byte("no pem")), "no chain")
-	keyless, err := Open(h, database(t, h.Peer().Host(), nil), on, nil)
+	keyless, err := Open(h, database(t, h.Peer(), nil), on, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { keyless.Close() })
 	keyless.group = lostLeader{keyless.group}
@@ -717,12 +713,12 @@ func TestWhatIsRefused(t *testing.T) {
 	require.NoError(t, keeper{http01}.Keep(t.Context(), "a."+zone, pemOf(t)))
 
 	// CLIENTS.
-	none := at{}
-	_, err = cmclient.NewClient(nil, none, on)
+	_, err = cmclient.New(nil).Certificates(on)
 	require.ErrorIs(t, err, cmclient.ErrNoHost)
-	_, err = cmclient.NewClient(h.Peer().Host(), none, cfg(cmclient.CertificateConfig{ACME: acmeOn}))
+	none := cmclient.New(servicetest.New(t, mn))
+	_, err = none.Certificates(cfg(cmclient.CertificateConfig{ACME: acmeOn}))
 	require.ErrorIs(t, err, cmclient.ErrNoZone)
-	c, err := cmclient.NewClient(h.Peer().Host(), none, on)
+	c, err := none.Certificates(on)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	_, ok := c.Challenge("tok")

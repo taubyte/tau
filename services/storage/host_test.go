@@ -12,11 +12,10 @@ import (
 	blocks "github.com/ipfs/go-block-format"
 	"github.com/ipfs/go-cid"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -35,7 +34,6 @@ type storageNode struct {
 	mu      sync.Mutex
 	running []service.Running
 	started *server
-	finding finding
 	config  func(into any) error
 	cm      *cmmock.Node
 }
@@ -56,8 +54,7 @@ func bareNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	i := &storageNode{Node: p, t: t}
-	i.Served = service.NewServed(p.Host(), &i.finding)
+	i := &storageNode{Node: p, Served: &service.Served{}, t: t}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	return i
 }
@@ -83,11 +80,6 @@ func (*storageNode) Now() time.Time  { return time.Now() }
 func (i *storageNode) Root() string  { return i.t.TempDir() }
 
 var _ service.Host = (*storageNode)(nil)
-
-// finding is discovery naming the storage nodes it is given.
-type finding []libp2ppeer.ID
-
-func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(*f...) }
 
 // start runs storage on this instance, as the instance would, and waits until it
 // serves.
@@ -154,13 +146,11 @@ func TestTwoStorageNodesHoldOneWrite(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	a, b := newStorageNode(t, mn), newStorageNode(t, mn)
-	a.finding, b.finding = finding{b.ID()}, finding{a.ID()}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, a.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}))
-
 	for _, i := range []*storageNode{a, b} {
 		i.start(t)
 	}
+	servicetest.Meet(t, mn, a, b, Protocol)
+	servicetest.Finds(t, b, Protocol, a.ID())
 
 	// TWO NODES ARE BOTH THE HOLDERS AND THE BARRIER: the write returns only once
 	// b fetched the blocks from a over bitswap and appended the row.
@@ -285,10 +275,10 @@ func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 	i := newStorageNode(t, mn)
 	i.start(t)
 
-	r := client.StoreOn(i)
+	r := client.New(i)
 	t.Cleanup(func() { r.Close() })
 	defer func() {
-		at, held := r.At()
+		at, held := r.Held()
 		require.True(t, held)
 		require.Equal(t, i.ID(), at, "the storage on this node was not the one reached")
 	}()
@@ -314,7 +304,7 @@ func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 	require.NoError(t, err)
 
 	// NOWHERE TO REACH, and every call says so.
-	none := client.StoreOn(newStorageNode(t, mn))
+	none := client.New(newStorageNode(t, mn))
 	_, err = none.Put(ctx, at, "o", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	_, err = none.Current(ctx, at, "o")
@@ -353,11 +343,9 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	ctx := t.Context()
 	at, from := newStorageNode(t, mn), newStorageNode(t, mn)
 	at.start(t)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, from.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: at.ID(), Addrs: at.Host().Addrs()}))
-	from.finding = finding{at.ID()}
+	servicetest.Meet(t, mn, from, at, Protocol)
 
-	r := client.StoreOn(from)
+	r := client.New(from)
 	t.Cleanup(func() { r.Close() })
 	where := assetsOf(t, "objects")
 	v, err := r.Put(ctx, where, "o", Object{}, strings.NewReader("far"))
@@ -365,7 +353,7 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	got, err := at.service().Current(ctx, where, "o")
 	require.NoError(t, err)
 	require.Equal(t, v.Stamp, got.Stamp, "the write landed on the node discovery named")
-	dialled, held := r.At()
+	dialled, held := r.Held()
 	require.True(t, held)
 	require.Equal(t, at.ID(), dialled)
 }

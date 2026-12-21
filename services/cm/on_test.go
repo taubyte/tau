@@ -28,6 +28,20 @@ func sectioned(t *testing.T, mn *taupeer.Mocknet, section map[string]any, runnin
 	return hosting{instance: i, running: running}
 }
 
+// configured is the section h's config gives cm's helpers.
+func configured(t *testing.T, h hosting) cmclient.HostConfig {
+	t.Helper()
+	var at cmclient.HostConfig
+	require.NoError(t, h.Config(&at))
+	return at
+}
+
+// issued is the certificates a public service on h serves with.
+func issued(t *testing.T, h hosting) (*cmclient.Certificates, error) {
+	t.Helper()
+	return cmclient.New(h.Peer()).Issued(configured(t, h), h.Cloud())
+}
+
 func issuingCM(extra map[string]any) map[string]any {
 	acme := map[string]any{"enabled": true}
 	for k, v := range extra {
@@ -39,24 +53,24 @@ func issuingCM(extra map[string]any) map[string]any {
 func TestACloudIssuingNothingGivesAServiceNoCertificates(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example"})
-	c, err := cmclient.ClientOn(h)
+	c, err := issued(t, h)
 	require.NoError(t, err)
 	require.Nil(t, c)
-	challenges, err := cmclient.ChallengesOn(t.Context(), h)
+	challenges, err := cmclient.New(h.Peer()).Challenges(t.Context(), configured(t, h), h)
 	require.NoError(t, err)
 	require.Nil(t, challenges)
 }
 
 func TestAServiceTakingCertificatesNeedsTheZone(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := cmclient.ClientOn(sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
+	_, err := issued(t, sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
 	require.ErrorIs(t, err, cmclient.ErrNoZone)
 }
 
 func TestAServiceBuildsItsOwnClient(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(nil)})
-	c, err := cmclient.ClientOn(h)
+	c, err := issued(t, h)
 	require.NoError(t, err)
 	require.NotNil(t, c.TLSConfig().GetCertificate)
 	require.NoError(t, c.Close())
@@ -65,7 +79,7 @@ func TestAServiceBuildsItsOwnClient(t *testing.T) {
 func TestAClientWhoseConfigFailsIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	half := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(map[string]any{"eab": map[string]any{"kid": "half"}})})
-	_, err := cmclient.ClientOn(half)
+	_, err := issued(t, half)
 	require.ErrorContains(t, err, "external account binding")
 }
 

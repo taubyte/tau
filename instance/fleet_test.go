@@ -12,6 +12,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -80,13 +81,12 @@ func fleet(t *testing.T, mn *peer.Mocknet, configs ...Config) ([]*Instance, []*h
 	return out, held
 }
 
-// sees waits until one node's view has another serving a name.
-// finds waits until a node's finder knows another node serving id: how a lookup
+// finds waits until a node's discovery knows another node serving id: how a lookup
 // finds a service, which never reads stats.
 func finds(t *testing.T, watcher *Instance, id protocol.ID) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		return len(watcher.finder.Find(id).Known()) > 0
+		return len(discovery.Find(watcher.Node, id).Known()) > 0
 	}, 30*time.Second, 100*time.Millisecond, "nothing serving %s was ever found", id)
 }
 
@@ -251,7 +251,7 @@ func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	client, err := database.NewClient(caller.Host(), holder.Host().ID())
+	client, err := database.New(caller.Node).At(holder.Host().ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 

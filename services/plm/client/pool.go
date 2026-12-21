@@ -39,35 +39,18 @@ type Pool struct {
 	closed  bool
 }
 
-// NewPool prepares calls to whichever peers r names as serving p. It dials
+// newPool prepares calls to whichever peers r names as serving p. It dials
 // nothing: the first Do is what opens a stream, and that call's context
 // governs it.
-func NewPool(h host.Host, r discovery.Resolver, p protocol.ID, max int) (*Pool, error) {
-	if h == nil {
-		return nil, errors.New("build: no host to dial from")
-	}
-	if r == nil {
-		return nil, errors.New("build: no resolver to name peers with")
-	}
-	if p == "" {
-		return nil, errors.New("build: no protocol to dial")
-	}
-	if max <= 0 {
-		return nil, fmt.Errorf("build: pool size must be positive, got %d", max)
-	}
+func newPool(h host.Host, r discovery.Resolver, p protocol.ID, max int) *Pool {
 	return &Pool{
 		host:     h,
 		resolver: r,
 		protocol: p,
 		max:      max,
 		clients:  make(map[peer.ID]*rpc.Client, max),
-	}, nil
+	}
 }
-
-// Protocol is the protocol id this pool dials. An adapter built on a pool
-// checks it, so a pool made for plm's protocol cannot be handed to something
-// that means to call auth.
-func (p *Pool) Protocol() protocol.ID { return p.protocol }
 
 // Do calls fn against peers one at a time until one answers other than
 // Unavailable, which covers a peer that is down, does not serve the protocol, or

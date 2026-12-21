@@ -318,9 +318,10 @@ func TestABuilderRunningSomethingTurnsAnotherRunDown(t *testing.T) {
 	h.push(t, testRef, testCommit)
 	planning := h.next(t, r)
 
-	c, err := builderclient.Dial(h.host, r.host.ID())
+	builders := builderclient.New(h.in)
+	t.Cleanup(func() { builders.Close() })
+	c, err := builders.At(r.host.ID())
 	require.NoError(t, err)
-	t.Cleanup(func() { c.Close() })
 	_, err = c.Build(t.Context(), builderclient.Work{JobID: "another", Attempt: 1, Environment: testEnvironment})
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "one run at a time")
 	require.ErrorContains(t, err, builderclient.ErrBusy.Error())

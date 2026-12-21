@@ -251,12 +251,12 @@ func mockRaft() Option {
 // mockPeer is a peer for one test, on the process's mocknet.
 // callerOf is a host of another peer, linked and connected to p, to call what p
 // serves.
-func callerOf(t testing.TB, mn *peer.Mocknet, p peer.Node) host.Host {
+func callerOf(t testing.TB, mn *peer.Mocknet, p peer.Node) peer.Node {
 	t.Helper()
 	caller := mockPeer(t, mn)
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, caller.Host().Connect(t.Context(), libp2ppeer.AddrInfo{ID: p.ID(), Addrs: p.Host().Addrs()}))
-	return caller.Host()
+	return caller
 }
 
 func mockPeer(t testing.TB, mn *peer.Mocknet) peer.Node {

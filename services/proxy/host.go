@@ -33,7 +33,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}
-	views := manifests.ViewsOn(h)
+	views := manifests.New(h.Peer()).Views(h.Region())
 	s.owned = append(s.owned, workers, views)
 	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {

@@ -45,7 +45,10 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 
 	// A DNS-01 VALUE PRESENTED IN THE NODE'S COPY OF THE CHALLENGE STORE, as a cm
 	// client on the node presents one, is what dns answers.
-	presenting, err := cm.ChallengesOn(t.Context(), servicetest.As(in, Name))
+	h := servicetest.As(in, Name)
+	var at cm.HostConfig
+	require.NoError(t, h.Config(&at))
+	presenting, err := cm.New(in).Challenges(t.Context(), at, h)
 	require.NoError(t, err)
 	t.Cleanup(func() { presenting.Close() })
 	require.NoError(t, presenting.Present(t.Context(), "build.tau.servicetest", "proof"))

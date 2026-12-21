@@ -15,6 +15,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -200,7 +201,7 @@ func (c *cloud) reaching(t *testing.T, local worker.Answers, opts ...worker.Opti
 // finds waits for in's discovery to find a node serving id.
 func finds(t *testing.T, in *servicetest.Instance, id protocol.ID) {
 	t.Helper()
-	require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
 }
 
 // advise has placement advise peers, in order, for at()'s deployment.
@@ -284,7 +285,7 @@ func TestANodeDoesNotFavourItself(t *testing.T) {
 	c.worker(t, far)
 	w, in := c.reaching(t, local)
 	finds(t, in, worker.Protocol)
-	require.Eventually(t, func() bool { return len(in.Find(worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.NoError(t, err)

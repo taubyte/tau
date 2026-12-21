@@ -35,7 +35,7 @@ func (s *server) Start(ctx context.Context) error {
 	// many copies to place or wait for. It listens once it has them, so discovery
 	// names it only then.
 	waiting, stop := context.WithCancel(ctx)
-	region := cm.SettingsOn(h)
+	region := cm.New(h.Peer()).Settings()
 	s.also = append(s.also, closer(stop), region)
 	s.region = region
 
@@ -50,7 +50,7 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	s.also = append(s.also, closer(db.Close))
 
-	err = s.assemble(p.Host(), h, cfg,
+	err = s.assemble(p, cfg,
 		withBytes(peerBytes{Node: p}),
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),

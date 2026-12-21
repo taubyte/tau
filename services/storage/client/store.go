@@ -11,6 +11,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
@@ -28,7 +29,7 @@ const UnderHeldMeta = "storage-under-held"
 const chunkSize = 256 << 10
 
 // Store is the store as a caller asks it: the service answers it in its own process,
-// *Client over the wire, and *Reached picks a node.
+// *Remote over the wire, and *Client picks a node.
 type Store interface {
 	// Put stores content as the next version of name, and returns once the
 	// cloud's barrier of nodes hold it.
@@ -56,34 +57,32 @@ type Store interface {
 }
 
 var (
+	_ Store = (*Remote)(nil)
 	_ Store = (*Client)(nil)
-	_ Store = (*Reached)(nil)
 )
 
-// Client reaches one storage node. Any storage node takes any write; which one is the
+// Remote is one storage node. Any storage node takes any write; which one is the
 // caller's routing question.
-type Client struct {
+type Remote struct {
 	conn *rpc.Client
 	svc  storagev1connect.StorageServiceClient
 }
 
-// NewClient dials one.
-func NewClient(h host.Host, at libp2ppeer.ID) (*Client, error) {
+func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{conn: conn, svc: storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &Remote{conn: conn, svc: storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
-// Dial is a client of the storage node at id, as the store.
-func Dial(h host.Host, id libp2ppeer.ID) (Store, error) { return NewClient(h, id) }
+func dialStore(h host.Host, id libp2ppeer.ID) (Store, error) { return dial(h, id) }
 
-func (c *Client) Close() error { c.conn.Close(); return nil }
+func (c *Remote) Close() error { c.conn.Close(); return nil }
 
 // Put stores content as the next version of name, and returns once the cloud's
 // barrier of nodes hold it.
-func (c *Client) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error) {
+func (c *Remote) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error) {
 	stream := c.svc.Put(ctx)
 	head := &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{
 		At: WireAddress(at), Name: []byte(name), ContentType: o.ContentType, Metadata: o.Metadata,
@@ -124,7 +123,7 @@ func (c *Client) Put(ctx context.Context, at Address, name string, o Object, con
 
 // closed is the server's answer to a stream that stopped taking sends, which is why
 // it stopped.
-func (c *Client) closed(stream *connect.ClientStreamForClient[storagev1.PutRequest, storagev1.PutResponse], sent error) error {
+func (c *Remote) closed(stream *connect.ClientStreamForClient[storagev1.PutRequest, storagev1.PutResponse], sent error) error {
 	if _, err := stream.CloseAndReceive(); err != nil {
 		return Unwire(err)
 	}
@@ -132,7 +131,7 @@ func (c *Client) closed(stream *connect.ClientStreamForClient[storagev1.PutReque
 }
 
 // Current is the newest version of name.
-func (c *Client) Current(ctx context.Context, at Address, name string) (Version, error) {
+func (c *Remote) Current(ctx context.Context, at Address, name string) (Version, error) {
 	res, err := c.svc.Current(ctx, connect.NewRequest(&storagev1.CurrentRequest{At: WireAddress(at), Name: []byte(name)}))
 	if err != nil {
 		return Version{}, Unwire(err)
@@ -141,7 +140,7 @@ func (c *Client) Current(ctx context.Context, at Address, name string) (Version,
 }
 
 // Versions is name's versions, newest first; a limit of zero is all of them.
-func (c *Client) Versions(ctx context.Context, at Address, name string, limit int) ([]Version, error) {
+func (c *Remote) Versions(ctx context.Context, at Address, name string, limit int) ([]Version, error) {
 	res, err := c.svc.Versions(ctx, connect.NewRequest(&storagev1.VersionsRequest{At: WireAddress(at), Name: []byte(name), Limit: uint32(limit)}))
 	if err != nil {
 		return nil, Unwire(err)
@@ -158,7 +157,7 @@ func (c *Client) Versions(ctx context.Context, at Address, name string, limit in
 }
 
 // Delete writes a tombstone over name.
-func (c *Client) Delete(ctx context.Context, at Address, name string) (Version, error) {
+func (c *Remote) Delete(ctx context.Context, at Address, name string) (Version, error) {
 	res, err := c.svc.Delete(ctx, connect.NewRequest(&storagev1.DeleteRequest{At: WireAddress(at), Name: []byte(name)}))
 	if err != nil {
 		return Version{}, Unwire(err)
@@ -167,7 +166,7 @@ func (c *Client) Delete(ctx context.Context, at Address, name string) (Version, 
 }
 
 // Size is the bytes the instance holds, every version its bucket keeps counted.
-func (c *Client) Size(ctx context.Context, at Address) (uint64, error) {
+func (c *Remote) Size(ctx context.Context, at Address) (uint64, error) {
 	res, err := c.svc.Size(ctx, connect.NewRequest(&storagev1.SizeRequest{At: WireAddress(at)}))
 	if err != nil {
 		return 0, Unwire(err)
@@ -177,7 +176,7 @@ func (c *Client) Size(ctx context.Context, at Address) (uint64, error) {
 
 // List is the current version of every live name beginning with prefix that sorts
 // after after, in name order.
-func (c *Client) List(ctx context.Context, at Address, prefix, after string, limit int) ([]Version, error) {
+func (c *Remote) List(ctx context.Context, at Address, prefix, after string, limit int) ([]Version, error) {
 	res, err := c.svc.List(ctx, connect.NewRequest(&storagev1.ListRequest{
 		At: WireAddress(at), Prefix: []byte(prefix), After: []byte(after), Limit: uint32(limit),
 	}))
@@ -196,7 +195,7 @@ func (c *Client) List(ctx context.Context, at Address, prefix, after string, lim
 }
 
 // Read is the bytes under root, from whichever node holds them.
-func (c *Client) Read(ctx context.Context, root string) (io.ReadCloser, error) {
+func (c *Remote) Read(ctx context.Context, root string) (io.ReadCloser, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stream, err := c.svc.Read(ctx, connect.NewRequest(&storagev1.ReadRequest{RootCid: root}))
 	if err != nil {
@@ -288,16 +287,22 @@ func VersionFromWire(a Address, name string, w *storagev1.Version) (Version, err
 	})
 }
 
-// Reached is the storage service as the services of an instance reach it: the one
-// beside them, else a node discovery names.
-type Reached struct{ reach *rpc.Reacher[Store] }
-
-// StoreOn is the storage service as services on h reach it.
-func StoreOn(h service.Host) *Reached {
-	return &Reached{reach: service.Reach(h, Protocol, Dial)}
+// Client is the storage service as a client on a node reaches it: the node itself
+// when it runs storage, else a node its discovery finds.
+type Client struct {
+	node  taupeer.Node
+	reach *rpc.Reacher[Store]
 }
 
-func (r *Reached) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (out Version, err error) {
+// New is the storage service as a client on n reaches it.
+func New(n taupeer.Node) *Client {
+	return &Client{node: n, reach: service.Reach(n, Protocol, dialStore)}
+}
+
+// At is the storage node id.
+func (r *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(r.node.Host(), id) }
+
+func (r *Client) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (out Version, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Put(ctx, at, name, o, content)
 		return err
@@ -305,7 +310,7 @@ func (r *Reached) Put(ctx context.Context, at Address, name string, o Object, co
 	return out, err
 }
 
-func (r *Reached) Current(ctx context.Context, at Address, name string) (out Version, err error) {
+func (r *Client) Current(ctx context.Context, at Address, name string) (out Version, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Current(ctx, at, name)
 		return err
@@ -313,7 +318,7 @@ func (r *Reached) Current(ctx context.Context, at Address, name string) (out Ver
 	return out, err
 }
 
-func (r *Reached) Versions(ctx context.Context, at Address, name string, limit int) (out []Version, err error) {
+func (r *Client) Versions(ctx context.Context, at Address, name string, limit int) (out []Version, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Versions(ctx, at, name, limit)
 		return err
@@ -321,7 +326,7 @@ func (r *Reached) Versions(ctx context.Context, at Address, name string, limit i
 	return out, err
 }
 
-func (r *Reached) List(ctx context.Context, at Address, prefix, after string, limit int) (out []Version, err error) {
+func (r *Client) List(ctx context.Context, at Address, prefix, after string, limit int) (out []Version, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.List(ctx, at, prefix, after, limit)
 		return err
@@ -329,7 +334,7 @@ func (r *Reached) List(ctx context.Context, at Address, prefix, after string, li
 	return out, err
 }
 
-func (r *Reached) Delete(ctx context.Context, at Address, name string) (out Version, err error) {
+func (r *Client) Delete(ctx context.Context, at Address, name string) (out Version, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Delete(ctx, at, name)
 		return err
@@ -337,7 +342,7 @@ func (r *Reached) Delete(ctx context.Context, at Address, name string) (out Vers
 	return out, err
 }
 
-func (r *Reached) Size(ctx context.Context, at Address) (out uint64, err error) {
+func (r *Client) Size(ctx context.Context, at Address) (out uint64, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Size(ctx, at)
 		return err
@@ -345,7 +350,7 @@ func (r *Reached) Size(ctx context.Context, at Address) (out uint64, err error) 
 	return out, err
 }
 
-func (r *Reached) Read(ctx context.Context, root string) (out io.ReadCloser, err error) {
+func (r *Client) Read(ctx context.Context, root string) (out io.ReadCloser, err error) {
 	err = r.reach.Do(ctx, func(s Store) error {
 		out, err = s.Read(ctx, root)
 		return err
@@ -353,8 +358,8 @@ func (r *Reached) Read(ctx context.Context, root string) (out io.ReadCloser, err
 	return out, err
 }
 
-// At is the storage node calls go to, and whether one is held.
-func (r *Reached) At() (libp2ppeer.ID, bool) { return r.reach.At() }
+// Held is the storage node calls go to, and whether one is held.
+func (r *Client) Held() (libp2ppeer.ID, bool) { return r.reach.At() }
 
 // Close releases the stream to a storage node elsewhere, if one was opened.
-func (r *Reached) Close() error { return r.reach.Close() }
+func (r *Client) Close() error { return r.reach.Close() }

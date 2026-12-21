@@ -16,21 +16,21 @@ import (
 // grant's database and goes to whichever node answers for the service.
 
 var (
-	_ wasmtier.SQL            = (*Reached)(nil)
-	_ wasmtier.DocumentStores = (*Reached)(nil)
-	_ wasmtier.VectorStores   = (*Reached)(nil)
+	_ wasmtier.SQL            = (*Client)(nil)
+	_ wasmtier.DocumentStores = (*Client)(nil)
+	_ wasmtier.VectorStores   = (*Client)(nil)
 )
 
 func refOf(grant invoke.Grant) (*databasev1.Ref, error) { return HandleRef(grant.Handle) }
 
 // Query runs a statement that reads.
-func (r *Reached) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
+func (r *Client) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
 	req, err := sqlRequest(grant, statement, args)
 	if err != nil {
 		return wasmtier.Rows{}, err
 	}
 	var out *databasev1.SQLRows
-	err = r.reach.Do(ctx, func(c *Client) error {
+	err = r.reach.Do(ctx, func(c *Remote) error {
 		res, err := c.svc.SQLQuery(ctx, connect.NewRequest(req))
 		if err != nil {
 			return err
@@ -49,13 +49,13 @@ func (r *Reached) Query(ctx context.Context, grant invoke.Grant, statement strin
 }
 
 // Exec runs a statement that writes and answers what it changed.
-func (r *Reached) Exec(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Outcome, error) {
+func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Outcome, error) {
 	req, err := sqlRequest(grant, statement, args)
 	if err != nil {
 		return wasmtier.Outcome{}, err
 	}
 	var out *databasev1.SQLOutcome
-	err = r.reach.Do(ctx, func(c *Client) error {
+	err = r.reach.Do(ctx, func(c *Remote) error {
 		res, err := c.svc.SQLExec(ctx, connect.NewRequest(req))
 		if err != nil {
 			return err
@@ -82,7 +82,7 @@ func sqlRequest(grant invoke.Grant, statement string, args []any) (*databasev1.S
 }
 
 // OpenDocuments opens nothing: each call names the grant's database.
-func (r *Reached) OpenDocuments(_ context.Context, grant invoke.Grant) (wasmtier.Documents, error) {
+func (r *Client) OpenDocuments(_ context.Context, grant invoke.Grant) (wasmtier.Documents, error) {
 	ref, err := refOf(grant)
 	if err != nil {
 		return nil, err
@@ -91,12 +91,12 @@ func (r *Reached) OpenDocuments(_ context.Context, grant invoke.Grant) (wasmtier
 }
 
 type reachedDocuments struct {
-	reach *Reached
+	reach *Client
 	ref   *databasev1.Ref
 }
 
 func (d reachedDocuments) Get(ctx context.Context, id string) (out []byte, err error) {
-	err = d.reach.reach.Do(ctx, func(c *Client) error {
+	err = d.reach.reach.Do(ctx, func(c *Remote) error {
 		res, err := c.svc.DocumentGet(ctx, connect.NewRequest(&databasev1.DocumentRequest{Ref: d.ref, Id: id}))
 		if err == nil {
 			out = res.Msg.GetDocument()
@@ -107,21 +107,21 @@ func (d reachedDocuments) Get(ctx context.Context, id string) (out []byte, err e
 }
 
 func (d reachedDocuments) Put(ctx context.Context, id string, doc []byte) error {
-	return ModelError(d.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(d.reach.reach.Do(ctx, func(c *Remote) error {
 		_, err := c.svc.DocumentPut(ctx, connect.NewRequest(&databasev1.DocumentPutRequest{Ref: d.ref, Id: id, Document: doc}))
 		return err
 	}))
 }
 
 func (d reachedDocuments) Delete(ctx context.Context, id string) error {
-	return ModelError(d.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(d.reach.reach.Do(ctx, func(c *Remote) error {
 		_, err := c.svc.DocumentDelete(ctx, connect.NewRequest(&databasev1.DocumentRequest{Ref: d.ref, Id: id}))
 		return err
 	}))
 }
 
 func (d reachedDocuments) Find(ctx context.Context, filter []byte) (out []byte, err error) {
-	err = d.reach.reach.Do(ctx, func(c *Client) error {
+	err = d.reach.reach.Do(ctx, func(c *Remote) error {
 		res, err := c.svc.DocumentFind(ctx, connect.NewRequest(&databasev1.DocumentFindRequest{Ref: d.ref, Filter: filter}))
 		if err == nil {
 			out = res.Msg.GetDocument()
@@ -132,7 +132,7 @@ func (d reachedDocuments) Find(ctx context.Context, filter []byte) (out []byte, 
 }
 
 // OpenVectors opens nothing: each call names the grant's database.
-func (r *Reached) OpenVectors(_ context.Context, grant invoke.Grant) (wasmtier.Vectors, error) {
+func (r *Client) OpenVectors(_ context.Context, grant invoke.Grant) (wasmtier.Vectors, error) {
 	ref, err := refOf(grant)
 	if err != nil {
 		return nil, err
@@ -141,12 +141,12 @@ func (r *Reached) OpenVectors(_ context.Context, grant invoke.Grant) (wasmtier.V
 }
 
 type reachedVectors struct {
-	reach *Reached
+	reach *Client
 	ref   *databasev1.Ref
 }
 
 func (v reachedVectors) Search(ctx context.Context, query []float32, k int) (out []wasmtier.Match, err error) {
-	err = v.reach.reach.Do(ctx, func(c *Client) error {
+	err = v.reach.reach.Do(ctx, func(c *Remote) error {
 		res, err := c.svc.VectorSearch(ctx, connect.NewRequest(&databasev1.VectorSearchRequest{Ref: v.ref, Query: query, K: uint32(k)}))
 		if err != nil {
 			return err
@@ -161,14 +161,14 @@ func (v reachedVectors) Search(ctx context.Context, query []float32, k int) (out
 }
 
 func (v reachedVectors) Upsert(ctx context.Context, id string, embedding []float32, meta []byte) error {
-	return ModelError(v.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(v.reach.reach.Do(ctx, func(c *Remote) error {
 		_, err := c.svc.VectorUpsert(ctx, connect.NewRequest(&databasev1.VectorUpsertRequest{Ref: v.ref, Id: id, Embedding: embedding, Meta: meta}))
 		return err
 	}))
 }
 
 func (v reachedVectors) Delete(ctx context.Context, id string) error {
-	return ModelError(v.reach.reach.Do(ctx, func(c *Client) error {
+	return ModelError(v.reach.reach.Do(ctx, func(c *Remote) error {
 		_, err := c.svc.VectorDelete(ctx, connect.NewRequest(&databasev1.VectorDeleteRequest{Ref: v.ref, Id: id}))
 		return err
 	}))

@@ -56,7 +56,7 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	require.NoError(t, n.Start(t.Context()))
 	require.Equal(t, p.Host(), builds.handed.Peer().Host(), "handed the instance it runs on")
 
-	client, err := rpc.NewClient(callerOf(t, mn, p), p.ID(), authService.Protocol)
+	client, err := rpc.NewClient(callerOf(t, mn, p).Host(), p.ID(), authService.Protocol)
 	require.NoError(t, err)
 	defer client.Close()
 	identities := authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL())

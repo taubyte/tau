@@ -52,6 +52,7 @@ import (
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/pkg/secrets"
 	cmclient "github.com/taubyte/tau/services/cm/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 const (
@@ -178,7 +179,7 @@ func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenge
 	for _, opt := range opts {
 		opt(s)
 	}
-	kept, err := secrets.New(secrets.OnHost(h), sealed{s}, Name, secrets.WithGenesisFallback())
+	kept, err := secrets.New(keyring.New(h.Peer()), sealed{s}, Name, secrets.WithGenesisFallback())
 	if err != nil {
 		return nil, err
 	}

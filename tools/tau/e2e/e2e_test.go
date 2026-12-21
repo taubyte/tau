@@ -182,7 +182,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 	require.Eventually(t, func() bool {
 		for _, pid := range u.Pids()[1:] {
 			n, found := u.Node(pid)
-			if !found || len(service.Serving(n.HostOf(service.PLM), plmclient.Protocol)) != len(u.Pids())-2 {
+			if !found || len(service.Serving(n.Node, plmclient.Protocol)) != len(u.Pids())-2 {
 				return false
 			}
 		}

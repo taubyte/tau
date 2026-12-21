@@ -64,7 +64,7 @@ func newMachine(t *testing.T, mn *peer.Mocknet) *machine {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil), root: t.TempDir(), sections: map[string]func(any) error{}}
+	m := &machine{Node: p, Served: &service.Served{}, root: t.TempDir(), sections: map[string]func(any) error{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	cm := cmmock.New(cmclient.Defaults()).On(as{machine: m, name: service.CM})
 	require.NoError(t, cm.Start(t.Context()))
@@ -147,7 +147,7 @@ func TestAStoreThisNodeReleasesIsDestroyedAndReopened(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	m := newMachine(t, mn)
-	r := &replicas{Node: m.Node, region: cmclient.SettingsOn(as{machine: m, name: Descriptor.Name}), open: map[string]kvdb.Instance{}}
+	r := &replicas{Node: m.Node, region: cmclient.New(m.Node).Settings(), open: map[string]kvdb.Instance{}}
 	t.Cleanup(func() { r.Close() })
 
 	store, err := r.Store("databases/shop/prod/kv/QmA")

@@ -15,6 +15,8 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
@@ -82,8 +84,8 @@ type server struct {
 	local   *Local
 	shards  *shardSet
 	catalog Catalog
-	// find is the discovery placement asks for the other storage nodes.
-	find  service.Finder
+	// node is whose discovery placement asks for the other storage nodes.
+	node  taupeer.Node
 	clock *Clock
 	now   func() time.Time
 	sweep time.Duration
@@ -241,23 +243,20 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 	}
 }
 
-// build is a server over what it is given, finding the other storage nodes by find,
-// not yet serving.
-func build(h host.Host, find service.Finder, cfg Config, opts ...option) (*server, error) {
+// build is a server on n, finding the other storage nodes by its discovery, not yet
+// serving.
+func build(n taupeer.Node, cfg Config, opts ...option) (*server, error) {
 	s := &server{}
-	if err := s.assemble(h, find, cfg, opts...); err != nil {
+	if err := s.assemble(n, cfg, opts...); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
 // assemble validates and allocates; serve serves.
-func (s *server) assemble(h host.Host, find service.Finder, cfg Config, opts ...option) error {
-	if h == nil {
-		return errors.New("storage: no host")
-	}
-	if find == nil {
-		return errors.New("storage: no discovery to find the other storage nodes by")
+func (s *server) assemble(n taupeer.Node, cfg Config, opts ...option) error {
+	if n == nil {
+		return errors.New("storage: no node")
 	}
 	cfg, err := cfg.withDefaults()
 	if err != nil {
@@ -294,8 +293,8 @@ func (s *server) assemble(h host.Host, find service.Finder, cfg Config, opts ...
 	}
 	s.sweeper = sweeper
 	s.owed.Store(true)
-	s.host, s.self, s.cfg = h, h.ID().String(), cfg
-	s.bytes, s.local, s.shards, s.catalog, s.find = o.bytes, local, shards, o.catalog, find
+	s.node, s.host, s.self, s.cfg = n, n.Host(), n.ID().String(), cfg
+	s.bytes, s.local, s.shards, s.catalog = o.bytes, local, shards, o.catalog
 	s.clock, s.now, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.sweep, o.logf
 	s.serverOptions = o.serverOptions
 	s.peers = map[libp2ppeer.ID]*storagePeer{}
@@ -449,7 +448,7 @@ func (s *server) reconcile(ctx context.Context) error {
 // moves the copies (repair.go).
 func (s *server) placement() []rendezvous.Peer {
 	out := []rendezvous.Peer{{ID: s.self, Accepts: true}}
-	for _, id := range s.find.Find(Protocol).Known() {
+	for _, id := range discovery.Find(s.node, Protocol).Known() {
 		if id := id.String(); id != s.self {
 			out = append(out, rendezvous.Peer{ID: id, Accepts: true})
 		}

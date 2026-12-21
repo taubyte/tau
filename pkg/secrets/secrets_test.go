@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 )
 
 func TestASecretOpensWithTheKeyItWasSealedUnder(t *testing.T) {
@@ -290,17 +290,13 @@ func TestRotationRunsOnItsOwn(t *testing.T) {
 	assert.Equal(t, "v", string(got))
 }
 
-func TestAServiceBesideAKeyringNodeCallsItDirectly(t *testing.T) {
+func TestAServiceBesideAKeyringNodeFindsItFirst(t *testing.T) {
 	c := newCloud(t, 1)
-	beside := OnHost(servicetest.As(c.keyed[0], "beside"))
+	beside := keyringclient.New(c.keyed[0])
 	t.Cleanup(func() { beside.Close() })
 	known := beside.Known()
 	require.NotEmpty(t, known)
 	require.Equal(t, c.keyed[0].ID(), known[0], "a node serving the keyring finds itself first")
-	api, err := beside.At(known[0])
-	require.NoError(t, err)
-	_, isRPC := api.(interface{ Close() error })
-	assert.False(t, isRPC)
 
 	s, err := New(beside, newMemory(), "cm")
 	require.NoError(t, err)

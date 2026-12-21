@@ -16,18 +16,18 @@ import (
 )
 
 // wired is the service on one instance and a client on another, over the network.
-func wired(t *testing.T) (*primitivesclient.Client, *harness) {
+func wired(t *testing.T) (*primitivesclient.Remote, *harness) {
 	t.Helper()
 	return wiredOn(t, newNetwork(t))
 }
 
 // wiredOn is the same on a network the case composed: one with a worker on it, for
 // the tasking, which the queue and log cases have no use for.
-func wiredOn(t *testing.T, n *network) (*primitivesclient.Client, *harness) {
+func wiredOn(t *testing.T, n *network) (*primitivesclient.Remote, *harness) {
 	t.Helper()
 	h := startingIn(t, n, newCluster(), withRecords(mockRecords()))
 	caller := n.instance(t)
-	client, err := primitivesclient.NewClient(caller.Host(), h.in.ID())
+	client, err := primitivesclient.New(caller).At(h.in.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	return client, h
@@ -198,7 +198,4 @@ func TestARefusalOnTheWireIsTheServicesOwn(t *testing.T) {
 	_, err := client.Depth(ctx, nobody)
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.ErrorIs(t, client.Settle(ctx, nobody, Delivery{ID: "1"}, true), wasmtier.ErrNotFound)
-
-	_, err = primitivesclient.NewClient(nil, "")
-	require.Error(t, err, "a client with no host to dial from")
 }

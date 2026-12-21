@@ -291,7 +291,7 @@ func (c *crons) forward(ctx context.Context, cluster raft.Cluster, since, upto t
 		return NotLeading{Leader: leader.String()}
 	}
 
-	leading, err := client.NewClient(c.service.host, leader)
+	leading, err := c.service.others.At(leader)
 	if err != nil {
 		return fmt.Errorf("%w: reaching %s: %w", ErrNotLeading, leader, err)
 	}

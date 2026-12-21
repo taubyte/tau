@@ -10,7 +10,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
@@ -69,7 +68,7 @@ func newStore(t *testing.T) (*checked, *told, *testClock) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
 	var keys told
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: client.Descriptor.Name, Protocol: client.Protocol, Groups: raft.MockGroups{}, Host: p.Host(), Peers: service.NewServed(p.Host(), nil), Changes: &keys})
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: client.Descriptor.Name, Protocol: client.Protocol, Groups: raft.MockGroups{}, Node: p, Changes: &keys})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	clock := &testClock{at: time.Unix(1_800_000_000, 0)}

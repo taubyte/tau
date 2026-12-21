@@ -25,7 +25,7 @@ func one(t *testing.T, ciphertext string) []byte {
 func TestCmsSealedSecretsAreRowsOfItsDatabase(t *testing.T) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
-	db := database(t, p.Host(), nil)
+	db := database(t, p, nil)
 	ctx := t.Context()
 	s := sealed{&Store{host: p.Host(), db: db, group: db.Group()}}
 

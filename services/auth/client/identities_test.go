@@ -42,7 +42,7 @@ func TestAnIdentityCarriesAuthsAnswer(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
 
-	id, err := NewIdentity(caller, server.ID())
+	id, err := dialIdentity(caller, server.ID())
 	require.NoError(t, err)
 	t.Cleanup(id.Close)
 

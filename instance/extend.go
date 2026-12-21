@@ -9,7 +9,6 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 )
 
@@ -121,13 +120,12 @@ func (a *added) Cloud() string              { return a.node.cfg.Cloud }
 func (a *added) Region() string             { return a.node.cfg.Region }
 func (a *added) Now() time.Time             { return time.Now() }
 
-// HostOf is this instance as the service named sees it: its peer, its finder, the
-// services running beside it, and that service's section.
+// HostOf is this instance as the service named sees it: its peer, the services
+// running beside it, and that service's section.
 func (n *Instance) HostOf(name string) service.Host { return &added{node: n, name: name} }
 
 func (a *added) Config(into any) error { return a.node.cfg.Section(a.name, into) }
 
-func (a *added) Find(id protocol.ID) discovery.Resolver       { return a.node.served.Find(id) }
 func (a *added) Local(id protocol.ID) (service.Service, bool) { return a.node.served.Local(id) }
 func (a *added) Serve(id protocol.ID, s service.Service)      { a.node.served.Serve(id, s) }
 

@@ -8,20 +8,18 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/samyfodil/musql/boost"
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -36,11 +34,6 @@ const (
 	schema   = `CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
 	insertTo = `INSERT INTO things (id, n) VALUES (?, ?)`
 )
-
-// finding is discovery naming the peers it is given.
-type finding []libp2ppeer.ID
-
-func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
 
 // heard is Changes, kept.
 type heard struct {
@@ -67,9 +60,9 @@ func (h *heard) told() ([]string, int) {
 	return slices.Clone(h.keys), h.resets
 }
 
-func open(t *testing.T, h host.Host, peers finding, changes Changes) *Database {
+func open(t *testing.T, n taupeer.Node, changes Changes) *Database {
 	t.Helper()
-	db, err := Open(t.Context(), Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers, Changes: changes})
+	db, err := Open(t.Context(), Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Node: n, Changes: changes})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db
@@ -104,7 +97,7 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	ctx := t.Context()
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
-	db := open(t, p.Host(), nil, nil)
+	db := open(t, p, nil)
 	require.NoError(t, db.Write(ctx, insert("a", 1)))
 
 	mark, err := db.quorum.Mark()
@@ -130,7 +123,7 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
 	var h heard
-	db := open(t, p.Host(), nil, &h)
+	db := open(t, p, &h)
 
 	require.NoError(t, db.Write(ctx, insert("a", 1, "things/a", "things")))
 	keys, resets := h.told()
@@ -166,62 +159,58 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 	require.Error(t, db.Write(ctx, insert("d", 4)), "a write whose caller left was made")
 }
 
-// apart finds no other node until the sides meet.
-type apart struct {
-	met *atomic.Bool
-	all finding
-}
-
-func (a apart) Find(p protocol.ID) discovery.Resolver {
-	if a.met.Load() {
-		return a.all.Find(p)
-	}
-	return discovery.Static()
-}
-
 // sidesOf is n nodes' databases, each a raft group of one leading and writing
-// alone, their sync served on the test protocol and each finding all once met is
-// set.
-func sidesOf(t *testing.T, n int, met *atomic.Bool) ([]*Database, []host.Host) {
+// alone, their sync served on the test protocol, the nodes not yet connected.
+func sidesOf(t *testing.T, n int) ([]*Database, []taupeer.Node) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
-	var hosts []host.Host
-	var all finding
+	var nodes []taupeer.Node
+	var dbs []*Database
 	for range n {
 		p := mn.Mock(ctx)
 		t.Cleanup(p.Close)
-		hosts = append(hosts, p.Host())
-		all = append(all, p.ID())
-	}
-	require.NoError(t, mn.LinkAll())
-	for _, h := range hosts[1:] {
-		require.NoError(t, h.Connect(ctx, libp2ppeer.AddrInfo{ID: hosts[0].ID(), Addrs: hosts[0].Addrs()}))
-	}
-	var dbs []*Database
-	for _, h := range hosts {
-		db, err := Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: apart{met: met, all: all}})
+		nodes = append(nodes, p)
+		db, err := Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Node: p})
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
 		mux := http.NewServeMux()
 		db.Mount(mux)
-		srv, err := rpc.Listen(ctx, h, proto, mux)
+		srv, err := rpc.Listen(ctx, p.Host(), proto, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
 		dbs = append(dbs, db)
 	}
-	return dbs, hosts
+	require.NoError(t, mn.LinkAll())
+	return dbs, nodes
+}
+
+// meet connects every node to the first, and waits until each finds the others
+// serving the test protocol.
+func meet(t *testing.T, nodes []taupeer.Node) {
+	t.Helper()
+	for _, n := range nodes[1:] {
+		require.NoError(t, n.Host().Connect(t.Context(), nodes[0].Host().Peerstore().PeerInfo(nodes[0].ID())))
+	}
+	for _, n := range nodes {
+		var others []libp2ppeer.ID
+		for _, o := range nodes {
+			if o.ID() != n.ID() {
+				others = append(others, o.ID())
+			}
+		}
+		servicetest.Finds(t, n, proto, others...)
+	}
 }
 
 // Two groups that wrote apart converge once they meet, through musql's
 // anti-entropy on the service's protocol.
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
-	var met atomic.Bool
-	dbs, _ := sidesOf(t, 2, &met)
+	dbs, nodes := sidesOf(t, 2)
 	require.NoError(t, dbs[0].Write(ctx, insert("a", 1)))
 	require.NoError(t, dbs[1].Write(ctx, insert("b", 2)))
-	met.Store(true)
+	meet(t, nodes)
 	require.Eventually(t, func() bool { return count(t, dbs[0]) == 2 && count(t, dbs[1]) == 2 },
 		30*time.Second, 50*time.Millisecond, "the sides never converged")
 }
@@ -230,11 +219,10 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 // and refused for any other database or peer.
 func TestNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	ctx := t.Context()
-	var met atomic.Bool
-	met.Store(true)
-	dbs, hosts := sidesOf(t, 2, &met)
+	dbs, nodes := sidesOf(t, 2)
+	meet(t, nodes)
 	require.NoError(t, dbs[0].Write(ctx, insert("a", 1)))
-	a := replication.PeerID(hosts[0].ID().String())
+	a := replication.PeerID(nodes[0].ID().String())
 	b := dbs[1].sync
 
 	vv, err := b.ExchangeVV(ctx, a, nil)
@@ -278,7 +266,7 @@ func TestNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	_, err = b.GetSnapshot(ctx, bad, replication.SnapshotOps, nil)
 	require.Error(t, err)
 
-	conn, err := rpc.NewClient(hosts[1], hosts[0].ID(), proto)
+	conn, err := rpc.NewClient(nodes[1].Host(), nodes[0].ID(), proto)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	elsewhere := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
@@ -305,18 +293,16 @@ func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	ctx := t.Context()
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
-	h := p.Host()
-	peers := service.NewServed(h, nil)
-	_, err := Open(ctx, Config{Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers})
+	_, err := Open(ctx, Config{Name: name, Protocol: proto, Groups: raft.MockGroups{}, Node: p})
 	require.ErrorContains(t, err, "no root")
-	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})
-	require.ErrorContains(t, err, "no discovery", "a database that could never sync is refused, not left to fail in its sync loop")
-	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: refusing{}, Host: h, Peers: peers})
+	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}})
+	require.ErrorContains(t, err, "no node", "a database that could never sync is refused, not left to fail in its sync loop")
+	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: refusing{}, Node: p})
 	require.ErrorContains(t, err, "no group opens here")
 
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = Open(ctx, Config{Root: file, Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers})
+	_, err = Open(ctx, Config{Root: file, Name: name, Protocol: proto, Groups: raft.MockGroups{}, Node: p})
 	require.ErrorContains(t, err, "directory")
 }
 

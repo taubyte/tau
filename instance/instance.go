@@ -48,9 +48,7 @@ type Instance struct {
 	closersMu sync.Mutex
 	closers   []io.Closer
 
-	// finder is how a service here finds a peer: p2p discovery by protocol. served
-	// is the node's whole answer, itself first for what it runs.
-	finder finder
+	// served is the services this node answers in its own process, by protocol.
 	served *service.Served
 
 	// loopsStop ends the node's own loops, and loops is done once they have.
@@ -103,9 +101,7 @@ func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Ins
 	n.provide("", catalog{n})
 	// Closed last: every service closes the databases it opened before them.
 	n.closers = append(n.closers, n.dbs)
-	// How every service here finds a peer serving a protocol.
-	n.finder = finder{node: p}
-	n.served = service.NewServed(p.Host(), n.finder)
+	n.served = &service.Served{}
 	rpc.SetRetry(p, cfg.Clients.Retry)
 	if err := n.openProvided(); err != nil {
 		n.Close()

@@ -113,11 +113,11 @@ func (srv *server) Start(ctx context.Context) error {
 	}
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
 	srv.host = h.Peer().Host()
-	srv.region = cm.SettingsOn(h)
+	srv.region = cm.New(h.Peer()).Settings()
 	srv.watches = protocolcache.NewServer(o.limits, nil)
 	db, err := raftsql.Open(ctx, raftsql.Config{
 		Root: h.Root(), Name: client.Descriptor.Name, Protocol: client.Protocol,
-		Groups: groups, Host: srv.host, Peers: h, Changes: srv.watches,
+		Groups: groups, Node: h.Peer(), Changes: srv.watches,
 	})
 	if err != nil {
 		srv.Close()
@@ -125,7 +125,7 @@ func (srv *server) Start(ctx context.Context) error {
 	}
 	srv.db = db
 	srv.store = &store{db: db, now: h.Now}
-	srv.views = manifests.ViewsOn(h)
+	srv.views = manifests.New(h.Peer()).Views(h.Region())
 	srv.views.Tell(relayed{srv.watches})
 	if srv.projects, err = manifests.NewCache(srv.views, specs.Load); err != nil {
 		srv.Close()

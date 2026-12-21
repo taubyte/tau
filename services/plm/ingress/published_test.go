@@ -38,4 +38,4 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 }
 
 // Another plm node's jobs are what the routes ask when this one does not lead.
-var _ Jobs = (*plmclient.BuildClient)(nil)
+var _ Jobs = (*plmclient.Builds)(nil)

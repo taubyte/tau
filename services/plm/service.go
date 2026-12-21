@@ -17,11 +17,6 @@ import (
 	"github.com/taubyte/tau/services/plm/jobs"
 )
 
-// maxConnections bounds the streams plm keeps to the other build
-// nodes. It is small because everything it carries is once per job or per
-// request.
-const maxConnections = 4
-
 // Service is the plm service as an instance runs it: the queue and the job
 // records, and the routes in front of them, attached to the node's HTTP at
 // plm.tau.<cloud> (D111).
@@ -55,10 +50,6 @@ type server struct {
 
 var _ Service = (*server)(nil)
 
-type closer func()
-
-func (c closer) Close() error { c(); return nil }
-
 // Start builds the service from its instance: the queue a raft group the
 // instance opens and the job records a database on the peer (the control,
 // services/plm/jobs), then the routes in front of them, asking that control
@@ -75,11 +66,13 @@ func (f *server) Start(ctx context.Context) error {
 	if err := f.control.Start(ctx); err != nil {
 		return err
 	}
-	jobs, err := f.jobs(h)
-	if err != nil {
-		return err
+	jobs := f.jobs(h)
+	var at cm.HostConfig
+	if err := h.Config(&at); err != nil {
+		return fmt.Errorf("plm: %w", err)
 	}
-	if f.named, err = cm.NamedOn(h); err != nil {
+	var err error
+	if f.named, err = cm.New(h.Peer()).Named(at, h.Cloud()); err != nil {
 		return fmt.Errorf("plm: %w", err)
 	}
 	f.also = append(f.also, f.named)
@@ -96,17 +89,10 @@ func (f *server) Start(ctx context.Context) error {
 
 // jobs is the routes' jobs: this node's control in-process, and the other plm nodes
 // over p2p when it does not lead.
-func (f *server) jobs(h service.Host) (ingress.Jobs, error) {
-	others, err := plmclient.NewPool(h.Peer().Host(), plmclient.Others(h, plmclient.Protocol), plmclient.Protocol, maxConnections)
-	if err != nil {
-		return nil, err
-	}
-	f.also = append(f.also, closer(others.Close))
-	elsewhere, err := plmclient.Builds(others)
-	if err != nil {
-		return nil, err
-	}
-	return routed{here: f.control.Local(), elsewhere: elsewhere, queue: f.control}, nil
+func (f *server) jobs(h service.Host) ingress.Jobs {
+	elsewhere := plmclient.New(h.Peer()).Others()
+	f.also = append(f.also, elsewhere)
+	return routed{here: f.control.Local(), elsewhere: elsewhere, queue: f.control}
 }
 
 // Close stops the control, then what Start opened for them.

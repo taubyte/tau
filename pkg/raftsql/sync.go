@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/samyfodil/musql/replication"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
@@ -27,8 +27,7 @@ import (
 type musqlSync struct {
 	name     string
 	protocol protocol.ID
-	host     host.Host
-	peers    service.Finder
+	node     taupeer.Node
 
 	store atomic.Pointer[replication.Store]
 
@@ -50,8 +49,8 @@ func (m *musqlSync) Mount(mux *http.ServeMux) {
 
 func (m *musqlSync) Peers() []replication.PeerID {
 	var out []replication.PeerID
-	for _, p := range m.peers.Find(m.protocol).Known() {
-		if p != m.host.ID() {
+	for _, p := range discovery.Find(m.node, m.protocol).Known() {
+		if p != m.node.ID() {
 			out = append(out, replication.PeerID(p.String()))
 		}
 	}
@@ -68,7 +67,7 @@ func (m *musqlSync) client(p replication.PeerID) (sqlsyncv1connect.SQLSyncServic
 	if c, ok := m.clients[id]; ok {
 		return c, nil
 	}
-	conn, err := rpc.NewClient(m.host, id, m.protocol)
+	conn, err := rpc.NewClient(m.node.Host(), id, m.protocol)
 	if err != nil {
 		return nil, err
 	}

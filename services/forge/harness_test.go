@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -195,11 +194,9 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links) *harness {
 	plm := servicetest.New(t, mn, auth)
 	queue := plmtest.Serve(t, plm)
 	in := servicetest.New(t, mn, auth, plm)
-	for _, id := range []protocol.ID{authclient.Protocol, plmclient.Protocol} {
-		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
-	}
-	p, also, err := reach(servicetest.As(in, Descriptor.Name))
-	require.NoError(t, err)
+	servicetest.Finds(t, in, authclient.Protocol, auth.ID())
+	servicetest.Finds(t, in, plmclient.Protocol, plm.ID())
+	p, also := reach(servicetest.As(in, Descriptor.Name))
 	t.Cleanup(func() {
 		for i := len(also) - 1; i >= 0; i-- {
 			also[i].Close()

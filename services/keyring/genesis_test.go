@@ -85,7 +85,7 @@ func TestStartKeepsTheGenesisKeyItsNodeFoundForEveryLaterBoot(t *testing.T) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
 	ctx := t.Context()
-	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil)}
+	m := &machine{Node: p, root: t.TempDir(), Served: &service.Served{}}
 	m.running = []service.Running{{Service: groupsOn{p}}, {Service: &genesis.File{Key: "garbage"}}}
 	require.ErrorIs(t, refusal(t, m), ErrNotGenesis)
 

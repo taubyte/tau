@@ -1,25 +1,22 @@
 package client
 
 import (
-	"fmt"
-
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 )
 
 // watcher.go is where a reader finds the manifests nodes it caches answers through.
 
-// ErrNoManifests is a reader that finds no manifests node to read through.
-var ErrNoManifests = fmt.Errorf("%w: %s", service.ErrNoneRuns, Descriptor.Name)
-
-// discovered is the manifests nodes a node's finder knows of, other than the node.
-type discovered struct{ h service.Host }
+// discovered is the manifests nodes a node's discovery finds, the node first when
+// it runs manifests.
+type discovered struct{ node taupeer.Node }
 
 func (d discovered) Found() ([]libp2ppeer.ID, error) {
-	return service.Found(d.h, Protocol)
+	return service.Found(d.node, Protocol)
 }
 
-func (d discovered) Dial(id libp2ppeer.ID) (*Client, error) {
-	return NewClient(d.h.Peer().Host(), id)
+func (d discovered) Dial(id libp2ppeer.ID) (*Remote, error) {
+	return dial(d.node.Host(), id)
 }

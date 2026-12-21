@@ -5,11 +5,13 @@
 package servicetest
 
 import (
+	"net/http"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
@@ -55,11 +57,47 @@ func New(t testing.TB, mn *taupeer.Mocknet, others ...*Instance) *Instance {
 	for _, o := range others {
 		require.NoError(t, p.Host().Connect(t.Context(), o.Host().Peerstore().PeerInfo(o.ID())))
 	}
-	in := &Instance{Node: p, root: t.TempDir(), config: map[string]func(any) error{}}
-	in.Served = service.NewServed(p.Host(), finder{p})
+	in := &Instance{Node: p, Served: &service.Served{}, root: t.TempDir(), config: map[string]func(any) error{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	in.running = []service.Running{{Service: groups{p}}}
 	return in
+}
+
+// Finds waits until from's discovery finds each of at serving id.
+func Finds(t testing.TB, from taupeer.Node, id protocol.ID, at ...libp2ppeer.ID) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		known := discovery.Find(from, id).Known()
+		for _, p := range at {
+			if !slices.Contains(known, p) {
+				return false
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "%s never found %v serving %s", from.ID(), at, id)
+}
+
+// Meet connects from to at on mn, and waits until from's discovery finds at
+// serving id.
+func Meet(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.ID) {
+	t.Helper()
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, from.Host().Connect(t.Context(), at.Host().Peerstore().PeerInfo(at.ID())))
+	Finds(t, from, id, at.ID())
+}
+
+// Gone serves id on at, waits until from finds it, then closes at. from's discovery
+// names it again once the doubt its disconnect raised has passed, as discovery names
+// any node it heard from until the node's addresses age out, and nothing answers
+// there.
+func Gone(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.ID) {
+	t.Helper()
+	srv, err := rpc.Listen(t.Context(), at.Host(), id, http.NotFoundHandler())
+	require.NoError(t, err)
+	Meet(t, mn, from, at, id)
+	at.Close()
+	srv.Close()
+	Finds(t, from, id, at.ID())
 }
 
 // Configure gives the service called name its config section.
@@ -150,8 +188,3 @@ type groups struct{ node taupeer.Node }
 func (g groups) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
 	return raft.New(g.node, namespace, append(raftTiming.Options(), opts...)...)
 }
-
-// finder finds what other instances serve by the node's own libp2p discovery.
-type finder struct{ node taupeer.Node }
-
-func (f finder) Find(id protocol.ID) discovery.Resolver { return discovery.Find(f.node, id) }

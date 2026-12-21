@@ -430,7 +430,7 @@ func found(t *testing.T, in *servicetest.Instance, n *network) {
 		}) {
 			continue
 		}
-		require.Eventually(t, func() bool { return len(service.Serving(servicetest.As(in, Descriptor.Name), id)) > 0 },
+		require.Eventually(t, func() bool { return len(service.Serving(in, id)) > 0 },
 			10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 }

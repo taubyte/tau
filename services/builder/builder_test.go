@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -20,21 +19,21 @@ import (
 
 // served is runs served on their own peer of a mocknet, and a builder client to them
 // from another.
-func served(t *testing.T, runs *Runs) *builderclient.Remote {
+func served(t *testing.T, runs *Runs) builderclient.Builder {
 	t.Helper()
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	at, err := mn.GenPeer()
-	require.NoError(t, err)
-	from, err := mn.GenPeer()
-	require.NoError(t, err)
+	mn := peertest.Net(t)
+	at := mn.Mock(t.Context())
+	t.Cleanup(at.Close)
+	from := mn.Mock(t.Context())
+	t.Cleanup(from.Close)
 	require.NoError(t, mn.LinkAll())
-	listen, err := rpc.Listen(t.Context(), at, builderclient.Protocol, Handler(runs))
+	listen, err := rpc.Listen(t.Context(), at.Host(), builderclient.Protocol, Handler(runs))
 	require.NoError(t, err)
 	t.Cleanup(func() { listen.Close() })
-	c, err := builderclient.Dial(from, at.ID())
+	builders := builderclient.New(from)
+	t.Cleanup(func() { builders.Close() })
+	c, err := builders.At(at.ID())
 	require.NoError(t, err)
-	t.Cleanup(func() { c.Close() })
 	return c
 }
 
@@ -108,7 +107,7 @@ func TestWhatABuilderRefusesComesBackWithItsCode(t *testing.T) {
 }
 
 // logSize is how far the run's log goes, read off its last event.
-func logSize(t *testing.T, c *builderclient.Remote, job string) int64 {
+func logSize(t *testing.T, c builderclient.Builder, job string) int64 {
 	t.Helper()
 	snapshot, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: job, Attempt: 1, Snapshot: true})
 	require.NoError(t, err)

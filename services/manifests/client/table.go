@@ -6,7 +6,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 )
 
@@ -20,21 +19,15 @@ type Table interface {
 	Manifest(ctx context.Context, project, environment string) (Manifest, ObjectID, error)
 }
 
-var _ Table = (*Client)(nil)
+var _ Table = (*Remote)(nil)
 
-// DialTable is a client of manifests at id, as its table.
-func DialTable(h host.Host, id libp2ppeer.ID) (Table, error) { return NewClient(h, id) }
+func dialTable(h host.Host, id libp2ppeer.ID) (Table, error) { return dial(h, id) }
 
-// Reached is manifests' table as the services of an instance reach it: the node
-// discovery names for each call, this one when it runs manifests.
+// Reached is manifests' table on the node discovery names for each call, this one
+// when it runs manifests.
 type Reached struct{ reach *rpc.Reacher[Table] }
 
 var _ Table = (*Reached)(nil)
-
-// TableOn is manifests' table as services on h reach it.
-func TableOn(h service.Host) *Reached {
-	return &Reached{reach: service.Reach(h, Protocol, DialTable)}
-}
 
 func (r *Reached) Publish(ctx context.Context, p Publication) (out ObjectID, err error) {
 	err = r.reach.Do(ctx, func(t Table) error {

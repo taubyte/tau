@@ -9,17 +9,15 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	libp2ptest "github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
-	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // Who answers for a raft database: real routing over real services, with an engine
@@ -34,49 +32,34 @@ func ledgers(t *testing.T, n int) ([]*server, []*accounting) {
 }
 
 // ledgersAt is ledgers in a region whose databases are each held by floor nodes,
-// with each node's discovery.
-func ledgersAt(t *testing.T, n, floor int) ([]*server, []*accounting, []*network) {
+// on the network they share.
+func ledgersAt(t *testing.T, n, floor int) ([]*server, []*accounting, *peer.Mocknet) {
 	t.Helper()
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
 	services := make([]*server, 0, n)
 	engines := make([]*accounting, 0, n)
-	nets := make([]*network, 0, n)
 	for range n {
 		engine := &accounting{}
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 		engine.forgetProbe()
 
-		s, net := serveOn(t, mn, reg, floor,
+		s := serveOn(t, mn, reg, floor,
 			withEngines(registry),
 			withConsensus(database.CRDT, database.Raft),
 			withIdle(time.Hour))
 		services = append(services, s)
 		engines = append(engines, engine)
-		nets = append(nets, net)
 	}
 	require.NoError(t, mn.LinkAll())
-	return services, engines, nets
+	return services, engines, mn
 }
 
 // engineOf is the engine of s among services.
 func engineOf(services []*server, engines []*accounting, s *server) *accounting {
 	return engines[slices.Index(services, s)]
-}
-
-// outranking is a peer that placement ranks above s for at, and that nobody runs.
-func outranking(t *testing.T, at address, s *server) libp2ppeer.ID {
-	t.Helper()
-	for {
-		id, err := libp2ptest.RandPeerID()
-		require.NoError(t, err)
-		ranked := rendezvous.Rank(resourceOf(at), []rendezvous.Peer{{ID: s.peer, Accepts: true}, {ID: id.String(), Accepts: true}})
-		if ranked[0].ID == id.String() {
-			return id
-		}
-	}
 }
 
 // ledgerGrant names the raft database the fixture declares, and ledgerAt is the
@@ -145,8 +128,8 @@ func TestACallAlreadyForwardedTwiceIsRefusedRatherThanSentOnAgain(t *testing.T) 
 func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
 	// One node holds each database, and each finds the other: the one ranked
 	// second is not chosen.
-	services, engines, nets := ledgersAt(t, 2, 1)
-	finds(services, nets)
+	services, engines, mn := ledgersAt(t, 2, 1)
+	finds(t, mn, services)
 	ranked := byRank(ledgerAt(), services)
 	chosen, outsider := ranked[0], ranked[1]
 
@@ -165,12 +148,12 @@ func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
 }
 
 func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 1, 1)
+	services, engines, mn := ledgersAt(t, 1, 1)
 	alone := services[0]
 
 	// Discovery still names a node that outranks this one and has gone, which is
 	// what a view of the peers mid-change looks like.
-	nets[0].set(dbclient.Protocol, alone.host.ID(), outranking(t, ledgerAt(), alone))
+	gone(t, mn, alone, ledgerAt())
 
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
@@ -243,14 +226,14 @@ func TestAnUnnamedConsensusIsRefusedAtConstruction(t *testing.T) {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	_, _, err := databaseOn(t, mn, "",
+	_, err := databaseOn(t, mn, nil,
 		withEngines(registry),
 		withConsensus(database.CRDT, ""))
 	require.ErrorContains(t, err, "unnamed consensus")
 }
 
 func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, 1)
+	services, engines, mn := ledgersAt(t, 2, 1)
 	ranked := byRank(ledgerAt(), services)
 	asked, elsewhere := ranked[0], ranked[1]
 
@@ -268,7 +251,7 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 
 	// And a node placement did not choose answers no without opening: it finds the
 	// one ranked above it.
-	nets[slices.Index(services, elsewhere)].set(dbclient.Protocol, asked.host.ID(), elsewhere.host.ID())
+	finds(t, mn, services)
 
 	holding = elsewhere.voting(t.Context(), at, declaration)
 	require.False(t, holding.GetHeld())
@@ -281,9 +264,9 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 }
 
 func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
+	services, engines, mn := ledgersAt(t, 2, cm.Defaults().Replication)
 	asking := services[0]
-	finds(services, nets)
+	finds(t, mn, services)
 
 	// This node's own group has not formed, which is what a node that has just
 	// opened one looks like for as long as raft looks for peers.
@@ -426,7 +409,7 @@ func TestALedgerThatCannotBeOpenedIsNotHeld(t *testing.T) {
 }
 
 func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, 1)
+	services, engines, mn := ledgersAt(t, 2, 1)
 	ranked := byRank(ledgerAt(), services)
 	elsewhere, leads := ranked[0], ranked[1]
 
@@ -439,7 +422,7 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	require.Equal(t, 1, opened, "the node placement chose never opened the group")
 
 	// AND THEN PLACEMENT NAMES SOMEBODY ELSE: discovery finds a node ranked above.
-	nets[slices.Index(services, leads)].set(dbclient.Protocol, leads.host.ID(), elsewhere.host.ID())
+	finds(t, mn, services)
 
 	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
@@ -464,9 +447,9 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 }
 
 func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
+	services, engines, mn := ledgersAt(t, 2, cm.Defaults().Replication)
 	opened := services[0]
-	finds(services, nets)
+	finds(t, mn, services)
 
 	// THE REQUEST PATH SUCCEEDS, which is the condition under test: a group
 	// with a leader never asks anybody anything.
@@ -505,9 +488,9 @@ func TestAnAnswerAndASilenceAreNotTheSameUnavailable(t *testing.T) {
 }
 
 func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
+	services, engines, mn := ledgersAt(t, 2, cm.Defaults().Replication)
 	leaving, other := services[0], services[1]
-	finds(services, nets)
+	finds(t, mn, services)
 
 	engines[0].refusing(ErrGroupClosed)
 

@@ -6,9 +6,6 @@ import (
 	"strings"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-
-	"github.com/taubyte/tau/core/service"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 )
@@ -127,20 +124,6 @@ func (c CertificateConfig) Served(name string) string {
 func Under(zone, name string) bool {
 	return zone != "" && (name == zone || strings.HasSuffix(name, "."+zone))
 }
-
-// Locator is where a caller finds cm: the nodes running it, the caller's own first
-// when it runs cm.
-type Locator interface {
-	Peers() []libp2ppeer.ID
-}
-
-// On is cm as the instance h finds it, asked at call time: the nodes its finder
-// names.
-func On(h service.Host) Locator { return located{h} }
-
-type located struct{ h service.Host }
-
-func (l located) Peers() []libp2ppeer.ID { return l.h.Find(Protocol).Known() }
 
 type closer func() error
 

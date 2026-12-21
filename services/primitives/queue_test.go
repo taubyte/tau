@@ -216,7 +216,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	require.Equal(t, cursor, read[0].Cursor)
 
 	// OVER THE WIRE TOO, the follower sending it on once more.
-	client, err := primitivesclient.NewClient(writer.host, follower.host.ID())
+	client, err := primitivesclient.New(writer.in).At(follower.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	require.NoError(t, client.Send(ctx, jobs, "job-2", []byte("crop")))

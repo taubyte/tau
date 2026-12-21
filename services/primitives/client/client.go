@@ -14,6 +14,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -92,37 +94,57 @@ type Depth struct {
 	Dead uint64
 }
 
-// Client reaches a primitives service.
+// Client is the primitives service as a client on a node reaches it: the node itself
+// when it runs primitives, else a node its discovery finds.
 type Client struct {
+	node  taupeer.Node
+	reach *rpc.Reacher[*Remote]
+}
+
+// New is the primitives service as a client on n reaches it.
+func New(n taupeer.Node) *Client {
+	return &Client{node: n, reach: service.Reach(n, Protocol, dial)}
+}
+
+// At is the primitives node id.
+func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host(), id) }
+
+// Now is the primitives node reached now, waited for while none answers.
+func (c *Client) Now(ctx context.Context) (*Remote, error) { return c.reach.Now(ctx) }
+
+// Close releases the stream to the node reached.
+func (c *Client) Close() error { return c.reach.Close() }
+
+// Remote is one primitives node. Which node holds the namespace is the caller's
+// routing question.
+type Remote struct {
 	conn *rpc.Client
 	svc  primitivesv1connect.PrimitivesServiceClient
 }
 
-// NewClient dials one. Which node holds the namespace is the caller's routing
-// question.
-func NewClient(h host.Host, at libp2ppeer.ID) (*Client, error) {
+func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{
+	return &Remote{
 		conn: conn,
 		svc:  primitivesv1connect.NewPrimitivesServiceClient(conn.HTTP(), conn.URL(), codec.Option()),
 	}, nil
 }
 
-func (c *Client) Close() error { c.conn.Close(); return nil }
+func (c *Remote) Close() error { c.conn.Close(); return nil }
 
 var (
-	_ wasmtier.Queues = (*Client)(nil)
-	_ wasmtier.Logs   = (*Client)(nil)
-	_ Consumers       = (*Client)(nil)
-	_ Clocks          = (*Client)(nil)
-	_ Caches          = (*Client)(nil)
+	_ wasmtier.Queues = (*Remote)(nil)
+	_ wasmtier.Logs   = (*Remote)(nil)
+	_ Consumers       = (*Remote)(nil)
+	_ Clocks          = (*Remote)(nil)
+	_ Caches          = (*Remote)(nil)
 )
 
 // CronTask hands one window to the node this client reaches.
-func (c *Client) CronTask(ctx context.Context, since, upto time.Time) error {
+func (c *Remote) CronTask(ctx context.Context, since, upto time.Time) error {
 	_, err := c.svc.CronTask(ctx, hopped(ctx, &primitivesv1.CronTaskRequest{
 		Since: since.Unix(), Upto: upto.Unix(),
 	}))
@@ -156,7 +178,7 @@ func hopped[T any](ctx context.Context, msg *T) *connect.Request[T] {
 	return req
 }
 
-func (c *Client) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
+func (c *Remote) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return err
@@ -167,7 +189,7 @@ func (c *Client) Send(ctx context.Context, grant invoke.Grant, id string, data [
 	return remoteError(err)
 }
 
-func (c *Client) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Delivery, error) {
+func (c *Remote) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Delivery, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
@@ -186,7 +208,7 @@ func (c *Client) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Deli
 	return claimed, nil
 }
 
-func (c *Client) Settle(ctx context.Context, grant invoke.Grant, delivery Delivery, done bool) error {
+func (c *Remote) Settle(ctx context.Context, grant invoke.Grant, delivery Delivery, done bool) error {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return err
@@ -197,7 +219,7 @@ func (c *Client) Settle(ctx context.Context, grant invoke.Grant, delivery Delive
 	return remoteError(err)
 }
 
-func (c *Client) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
+func (c *Remote) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return Depth{}, err
@@ -211,7 +233,7 @@ func (c *Client) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
 	}, nil
 }
 
-func (c *Client) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
+func (c *Remote) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return "", err
@@ -225,7 +247,7 @@ func (c *Client) Append(ctx context.Context, grant invoke.Grant, data []byte) (s
 	return out.Msg.GetCursor(), nil
 }
 
-func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
+func (c *Remote) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
@@ -246,7 +268,7 @@ func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, lim
 	return records, nil
 }
 
-func (c *Client) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
+func (c *Remote) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err
@@ -258,7 +280,7 @@ func (c *Client) CacheGet(ctx context.Context, grant invoke.Grant, key string) (
 	return out.Msg.GetValue(), nil
 }
 
-func (c *Client) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
+func (c *Remote) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return err
@@ -267,7 +289,7 @@ func (c *Client) CachePut(ctx context.Context, grant invoke.Grant, key string, v
 	return CacheArm(remoteError(err))
 }
 
-func (c *Client) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
+func (c *Remote) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return err
@@ -276,7 +298,7 @@ func (c *Client) CacheDelete(ctx context.Context, grant invoke.Grant, key string
 	return CacheArm(remoteError(err))
 }
 
-func (c *Client) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
+func (c *Remote) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return nil, err

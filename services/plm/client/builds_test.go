@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
@@ -14,7 +15,15 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
-func newBuilds(t *testing.T, nodes ...*fakeBuild) *BuildClient {
+// buildsOver is plm's jobs on peers, in that order, as caller reaches them.
+func buildsOver(t *testing.T, caller host.Host, peers ...peer.ID) *Builds {
+	t.Helper()
+	c := &Builds{pool: newPool(caller, discovery.Static(peers...), Protocol, 8)}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func newBuilds(t *testing.T, nodes ...*fakeBuild) *Builds {
 	t.Helper()
 	mn := newMocknet(t)
 	caller := newHost(t, mn)
@@ -23,30 +32,7 @@ func newBuilds(t *testing.T, nodes ...*fakeBuild) *BuildClient {
 	for _, b := range nodes {
 		peers = append(peers, serveBuild(t, mn, b).ID())
 	}
-
-	p, err := NewPool(caller, discovery.Static(peers...), Protocol, 8)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
-
-	c, err := Builds(p)
-	require.NoError(t, err)
-	return c
-}
-
-func TestBuildsRefusesAPoolForTheWrongProtocol(t *testing.T) {
-	mn := newMocknet(t)
-
-	c, err := Builds(nil)
-	require.Error(t, err)
-	require.Nil(t, c)
-
-	p, err := NewPool(newHost(t, mn), discovery.Static(), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
-
-	c, err = Builds(p)
-	require.ErrorContains(t, err, "/tau/plm/v1")
-	require.Nil(t, c)
+	return buildsOver(t, caller, peers...)
 }
 
 func TestEnqueueCarriesThePushAndReturnsEveryProjectsJob(t *testing.T) {
@@ -312,12 +298,7 @@ func TestFollowWalksToTheWriterAndResumes(t *testing.T) {
 	writer := &fakeBuild{follow: lines("cloning\ncompiling\n")}
 	whole := serveBuild(t, mn, writer)
 
-	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), Protocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
-
-	c, err := Builds(p)
-	require.NoError(t, err)
+	c := buildsOver(t, caller, partial.ID(), whole.ID())
 
 	var got string
 	end, err := c.Follow(t.Context(), "job", 3, 0, said(&got))
@@ -438,12 +419,7 @@ func TestSnapshotWalksToTheWriterAndResumes(t *testing.T) {
 	writer := &fakeBuild{snapshot: lines("cloning\ncompiling\n")}
 	whole := serveBuild(t, mn, writer)
 
-	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), Protocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
-
-	c, err := Builds(p)
-	require.NoError(t, err)
+	c := buildsOver(t, caller, partial.ID(), whole.ID())
 
 	var got string
 	end, err := c.Snapshot(t.Context(), "job", 2, 0, said(&got))

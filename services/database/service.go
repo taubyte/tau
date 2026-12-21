@@ -27,6 +27,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
@@ -54,8 +55,8 @@ type server struct {
 	// secrets reads the credentials an external database declares.
 	secrets Secrets
 
-	// find is the discovery this node asks for the other database nodes.
-	find service.Finder
+	// node is whose discovery this node asks for the other database nodes.
+	node taupeer.Node
 
 	// peer is who this node is among them.
 	peer string
@@ -245,7 +246,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 
 	// THE REGISTER IS THE WHOLE OF WHY A CALLER CANNOT DESCRIBE A DATABASE (see
 	// declarations.go): it is read through manifests, wherever discovery finds it.
-	views := manifests.ViewsOn(h)
+	views := manifests.New(h.Peer()).Views(h.Region())
 	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {
 		views.Close()
@@ -267,7 +268,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	s.engines = newEngines(o.registry, o.now, o.max, o.idle)
 	s.declare = &declarations{projects: projects}
 	s.holdings = o.holdings
-	s.find = h
+	s.node = h.Peer()
 	s.peer = h.Peer().ID().String()
 	s.consensus = consensus
 	s.sweep = sweep

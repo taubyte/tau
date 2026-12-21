@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
@@ -19,7 +19,7 @@ import (
 // reachedBy is the client a worker reaches a database service with, beside the remote
 // another database node asks it through.
 type reachedBy struct {
-	*dbclient.Client
+	*dbclient.Remote
 	remote *remote
 }
 
@@ -33,7 +33,7 @@ func reaching(t *testing.T, holds *says) reachedBy {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
+	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(holds),
 		withIdle(time.Hour))
@@ -41,13 +41,15 @@ func reaching(t *testing.T, holds *says) reachedBy {
 	caller := mn.Mock(t.Context())
 	t.Cleanup(caller.Close)
 	require.NoError(t, mn.LinkAll())
-	client, err := dbclient.NewClient(caller.Host(), s.host.ID())
+	reached := dbclient.New(caller)
+	t.Cleanup(func() { reached.Close() })
+	client, err := reached.At(s.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	other, err := dialRemote(caller.Host(), s.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { other.Close() })
-	return reachedBy{Client: client, remote: other}
+	return reachedBy{Remote: client, remote: other}
 }
 
 func sessionsGrant() invoke.Grant {
@@ -153,18 +155,16 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	reg := registered(t, mn)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(ctx, &accounting{}))
-	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
+	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(&says{held: true}),
 		withIdle(time.Hour))
 
-	found := &network{}
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
 	require.NoError(t, mn.LinkAll())
-	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found), root: t.TempDir(), sections: map[string]func(any) error{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	kvs := dbclient.KVsOn(as{machine: caller, name: "worker"})
+	kvs := dbclient.New(p)
 	t.Cleanup(func() { kvs.Close() })
 
 	_, err := kvs.OpenKV(ctx, invoke.Grant{Handle: "shop/prod"})
@@ -177,7 +177,7 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
 
-	found.set(dbclient.Protocol, s.host.ID())
+	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
 	_, err = kv.Get(ctx, "session:1")
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))

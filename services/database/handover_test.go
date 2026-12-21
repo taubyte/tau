@@ -35,14 +35,13 @@ func pairOf(t *testing.T, floor int) *pair {
 	out := &pair{at: at, nodes: map[string]*server{},
 		holds: map[string]*says{}, engines: map[string]*accounting{}}
 	var nodes []*server
-	var nets []*network
 	for range 2 {
 		holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 		engine := &accounting{}
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 
-		s, net := serveOn(t, mn, reg, floor,
+		s := serveOn(t, mn, reg, floor,
 			withEngines(registry),
 			withHoldings(holds),
 			withIdle(time.Hour),
@@ -50,12 +49,11 @@ func pairOf(t *testing.T, floor int) *pair {
 			// A ticking one would be a second actor racing the assertion.
 			withSweep(time.Hour))
 		out.nodes[s.peer], out.holds[s.peer], out.engines[s.peer] = s, holds, engine
-		nodes, nets = append(nodes, s), append(nets, net)
+		nodes = append(nodes, s)
 	}
-	require.NoError(t, mn.LinkAll())
 	// EACH FINDS THE OTHER, and whichever placement wants, the other is the one that
 	// leaves. Asserting about a fixed one of the two would be asserting about a hash.
-	finds(nodes, nets)
+	finds(t, mn, nodes)
 	out.fleet = nodes[0].discovered()
 	keeping := map[string]bool{}
 	for _, id := range rendezvous.Desired(resourceOf(at), out.fleet, floor) {
@@ -129,26 +127,24 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 	reg := registered(t, mn)
 
 	var nodes []*server
-	var nets []*network
 	start := func(holds *says) *server {
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 		// FLOOR TWO OVER TWO NODES, so both are desired and neither is leaving.
-		s, net := serveOn(t, mn, reg, 2,
+		s := serveOn(t, mn, reg, 2,
 			withEngines(registry),
 			withHoldings(holds),
 			withIdle(time.Hour),
 			withSweep(time.Hour))
-		nodes, nets = append(nodes, s), append(nets, net)
+		nodes = append(nodes, s)
 		return s
 	}
 
 	mine := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	start(&says{held: otherHolds})
 	s := start(mine)
-	require.NoError(t, mn.LinkAll())
-	finds(nodes, nets)
+	finds(t, mn, nodes)
 	return s, mine
 }
 

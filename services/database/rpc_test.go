@@ -88,7 +88,7 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
-	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
+	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withIdle(time.Hour))
 

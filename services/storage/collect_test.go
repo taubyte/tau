@@ -10,7 +10,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -443,11 +442,8 @@ func TestASweepIsOwedByADropOrResweep(t *testing.T) {
 
 // A COLLECTION NEEDS THE REGION'S SETTINGS: without them it knows no holders to ask.
 func TestCollectionRefusesWithoutTheRegionsSettings(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
-	s, err := build(h, &view{}, Config{}, withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
+	p := lone(t)
+	s, err := build(p, Config{}, withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: p.ID()}),
 		withLocal(newOrderedMem()), withShards(&memShards{}), withCatalog(fixedCatalog{}))
 	require.NoError(t, err)
 	require.ErrorIs(t, s.collect(t.Context()), ErrNoSettings)

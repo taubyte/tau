@@ -19,15 +19,14 @@ import (
 )
 
 // node is what auth starts on: a peer, its root, its clock, the databases it
-// shares and the raft groups it opens, what runs beside it, the nodes discovery
-// names, and auth's section of the config an operator wrote.
+// shares and the raft groups it opens, what runs beside it, and auth's section of
+// the config an operator wrote.
 type node struct {
 	peer.Node
 	*service.Served
 	root    string
 	now     func() time.Time
 	auth    hostConfig
-	finds   *finding
 	running []service.Running
 	// config, when set, is how reading any config goes instead.
 	config func(into any) error
@@ -75,8 +74,7 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, root: t.TempDir(), finds: &finding{}}
-	n.Served = service.NewServed(p.Host(), n.finds)
+	n := &node{Node: p, Served: &service.Served{}, root: t.TempDir()}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	for _, r := range append(running, raft.MockGroups{}) {
 		n.running = append(n.running, service.Running{Service: r})
@@ -109,7 +107,7 @@ func TestTheProjectTableIsAuthsOwnBesideIt(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
 
-	table := projects.On(n)
+	table := projects.NewClient(n)
 	t.Cleanup(func() { table.Close() })
 	rec, err := table.LinkProject(t.Context(), projects.Link{Project: "QmShop", Config: "github.com/acme/shop", Claimant: "alice"})
 	require.NoError(t, err)

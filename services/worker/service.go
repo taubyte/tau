@@ -22,7 +22,6 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -34,6 +33,7 @@ import (
 	database "github.com/taubyte/tau/services/database/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
+	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker/admit"
@@ -67,9 +67,9 @@ type Service struct {
 	given  []invoke.Runtime
 	lookup engine.Artifacts
 
-	store     *storage.Reached
+	store     *storage.Client
 	views     *manifests.Views
-	sends     *rpc.Reacher[primitive.Seam]
+	sends     *primitivesService.Client
 	workers   *client.Client
 	placement *placements.Client
 	bus       *bus.Handle
@@ -147,7 +147,7 @@ func (n *Service) Start(ctx context.Context) error {
 		return ErrNoDatabases
 	}
 	n.dbs = dbs
-	n.region = cm.SettingsOn(h)
+	n.region = cm.New(h.Peer()).Settings()
 	n.closers = append(n.closers, n.region)
 	// THE NODE'S ONE BUS: a workload's publish and a browser's attach reach the same
 	// topic, and a second join of it would be a second mesh.
@@ -156,8 +156,8 @@ func (n *Service) Start(ctx context.Context) error {
 		n.closers = append(n.closers, n.bus)
 	}
 
-	n.store = storage.StoreOn(h)
-	n.views = manifests.ViewsOn(h)
+	n.store = storage.New(h.Peer())
+	n.views = manifests.New(h.Peer()).Views(h.Region())
 	n.vault = vault.New(h.Peer())
 	n.placement = placements.New(h.Peer())
 	n.closers = append(n.closers, n.store, n.views, n.vault, n.placement)
@@ -247,7 +247,7 @@ func (n *Service) open() error {
 	}
 	// EVERY DATABASE MODEL IS THE DATABASE SERVICE'S, reached over its protocol: the
 	// worker opens no engine, no store and no group of its own.
-	databases := database.KVsOn(n.host)
+	databases := database.New(n.host.Peer())
 	n.closers = append(n.closers, databases)
 
 	buckets, err := objects.New(n.store)

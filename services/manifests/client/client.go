@@ -12,6 +12,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/protocolcache"
 
@@ -34,29 +36,54 @@ import (
 // worker can be composed against a local *State in a unit test
 // and against a Client in production with no second code path.
 
-// Client calls a manifests node on another peer, and holds a reader's sessions there.
-type Client struct {
+// Client is manifests as a client on a node reaches it: wherever the node's
+// discovery finds it, the node itself first when it runs manifests.
+type Client struct{ node taupeer.Node }
+
+// New is manifests as a client on n reaches it.
+func New(n taupeer.Node) *Client { return &Client{node: n} }
+
+// At is the manifests node at id.
+func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host(), id) }
+
+// Table is manifests' table, each call made on the node discovery names first.
+func (c *Client) Table() *Reached {
+	return &Reached{reach: service.Reach(c.node, Protocol, dialTable)}
+}
+
+// Views is manifests read in region through what this node keeps, within
+// ViewsLimits. A cloud with no regions is read as schema.DefaultRegion, the one
+// destination of a build with none.
+func (c *Client) Views(region string) *Views { return c.ViewsWithin(region, ViewsLimits) }
+
+// ViewsWithin is Views keeping its answers within kl.
+func (c *Client) ViewsWithin(region string, kl protocolcache.CacheLimits) *Views {
+	return newViews(c.node, region, kl)
+}
+
+// Remote calls the manifests node on one peer, and holds a reader's sessions there.
+type Remote struct {
 	conn *rpc.Client
 	svc  manifestsv1connect.ManifestsServiceClient
 }
 
-// NewClient prepares calls to manifests on p. Nothing is dialled until the
-// first call, and that call's context governs the dial.
-func NewClient(h host.Host, p libp2ppeer.ID) (*Client, error) {
+// dial prepares calls to manifests on p. Nothing is dialled until the first call,
+// and that call's context governs the dial.
+func dial(h host.Host, p libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, p, Protocol)
 	if err != nil {
 		return nil, fmt.Errorf("manifests: dialling %s: %w", p, err)
 	}
-	return &Client{conn: conn, svc: manifestsv1connect.NewManifestsServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &Remote{conn: conn, svc: manifestsv1connect.NewManifestsServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 // Close releases the stream. Calls after it fail.
-func (c *Client) Close() error {
+func (c *Remote) Close() error {
 	c.conn.Close()
 	return nil
 }
 
-func (c *Client) Publish(ctx context.Context, p Publication) (ObjectID, error) {
+func (c *Remote) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	res, err := c.svc.Publish(ctx, connect.NewRequest(&manifestsv1.PublishRequest{
 		Project: p.Project, Environment: p.Environment, Revision: p.Revision,
 		Compiled: p.Compiled, Hosts: p.Hosts,
@@ -68,7 +95,7 @@ func (c *Client) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	return ObjectID(res.Msg.GetObject()), nil
 }
 
-func (c *Client) Resolve(ctx context.Context, project, environment string) (Pointer, error) {
+func (c *Remote) Resolve(ctx context.Context, project, environment string) (Pointer, error) {
 	res, err := c.svc.Resolve(ctx, connect.NewRequest(&manifestsv1.ResolveRequest{
 		Project: project, Environment: environment,
 	}))
@@ -83,12 +110,12 @@ func (c *Client) Resolve(ctx context.Context, project, environment string) (Poin
 }
 
 // Watch opens a reader's session on this manifests.
-func (c *Client) Watch(ctx context.Context) (protocolcache.Stream, error) {
+func (c *Remote) Watch(ctx context.Context) (protocolcache.Stream, error) {
 	return c.svc.Watch(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
 }
 
 // Forget releases entries this reader no longer caches on session.
-func (c *Client) Forget(ctx context.Context, session string, entries []uint64) error {
+func (c *Remote) Forget(ctx context.Context, session string, entries []uint64) error {
 	_, err := c.svc.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: session, Entries: entries}))
 	return err
 }
@@ -96,7 +123,7 @@ func (c *Client) Forget(ctx context.Context, session string, entries []uint64) e
 // hostAnswer is whose environment answers on a name.
 type hostAnswer struct{ project, environment string }
 
-func (c *Client) resolveHostAs(ctx context.Context, fqdn string, b protocolcache.Bind) (hostAnswer, bool, error) {
+func (c *Remote) resolveHostAs(ctx context.Context, fqdn string, b protocolcache.Bind) (hostAnswer, bool, error) {
 	req := connect.NewRequest(&manifestsv1.HostRequest{Fqdn: fqdn})
 	b.On(req.Header())
 	res, err := c.svc.ResolveHost(ctx, req)
@@ -106,7 +133,7 @@ func (c *Client) resolveHostAs(ctx context.Context, fqdn string, b protocolcache
 	return hostAnswer{project: res.Msg.GetProject(), environment: res.Msg.GetEnvironment()}, protocolcache.WasBound(res.Header(), nil), nil
 }
 
-func (c *Client) resolveViewAs(ctx context.Context, project, environment, destination string, b protocolcache.Bind) (ViewPointer, bool, error) {
+func (c *Remote) resolveViewAs(ctx context.Context, project, environment, destination string, b protocolcache.Bind) (ViewPointer, bool, error) {
 	req := connect.NewRequest(&manifestsv1.ViewRequest{Project: project, Environment: environment, Destination: destination})
 	b.On(req.Header())
 	res, err := c.svc.ResolveView(ctx, req)
@@ -118,7 +145,7 @@ func (c *Client) resolveViewAs(ctx context.Context, project, environment, destin
 
 // ResolveHost says whose environment answers on a name.
 // Environments is which deployments a project has, sorted.
-func (c *Client) Environments(ctx context.Context, project string) ([]string, error) {
+func (c *Remote) Environments(ctx context.Context, project string) ([]string, error) {
 	res, err := c.svc.Environments(ctx, connect.NewRequest(&manifestsv1.ProjectRequest{Project: project}))
 	if err != nil {
 		return nil, unwire(err)
@@ -126,12 +153,12 @@ func (c *Client) Environments(ctx context.Context, project string) ([]string, er
 	return res.Msg.GetEnvironments(), nil
 }
 
-func (c *Client) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
+func (c *Remote) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
 	a, _, err := c.resolveHostAs(ctx, fqdn, protocolcache.Bind{})
 	return a.project, a.environment, err
 }
 
-func (c *Client) Object(ctx context.Context, id ObjectID) ([]byte, error) {
+func (c *Remote) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 	res, err := c.svc.Object(ctx, connect.NewRequest(&manifestsv1.ObjectRequest{Object: string(id)}))
 	if err != nil {
 		return nil, unwire(err)
@@ -164,18 +191,18 @@ func viewFromWire(p *manifestsv1.ViewPointer) ViewPointer {
 }
 
 // ResolveView is which object a destination holds of a deployment.
-func (c *Client) ResolveView(ctx context.Context, project, environment, destination string) (ViewPointer, error) {
+func (c *Remote) ResolveView(ctx context.Context, project, environment, destination string) (ViewPointer, error) {
 	p, _, err := c.resolveViewAs(ctx, project, environment, destination, protocolcache.Bind{})
 	return p, err
 }
 
 // Assigned is every deployment a destination holds a view of now.
-func (c *Client) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
+func (c *Remote) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
 	as, _, err := c.assignedAs(ctx, destination, protocolcache.Bind{})
 	return as, err
 }
 
-func (c *Client) assignedAs(ctx context.Context, destination string, b protocolcache.Bind) ([]Assignment, bool, error) {
+func (c *Remote) assignedAs(ctx context.Context, destination string, b protocolcache.Bind) ([]Assignment, bool, error) {
 	req := connect.NewRequest(&manifestsv1.DestinationRequest{Destination: destination})
 	b.On(req.Header())
 	res, err := c.svc.Assigned(ctx, req)
@@ -230,7 +257,7 @@ func matching(message string, candidates ...error) error {
 }
 
 // Manifest is a deployment's current revision and every destination it lists.
-func (c *Client) Manifest(ctx context.Context, project, environment string) (Manifest, ObjectID, error) {
+func (c *Remote) Manifest(ctx context.Context, project, environment string) (Manifest, ObjectID, error) {
 	res, err := c.svc.Manifest(ctx, connect.NewRequest(&manifestsv1.ResolveRequest{
 		Project: project, Environment: environment,
 	}))

@@ -1,12 +1,9 @@
 package worker
 
 import (
+	"context"
 	"errors"
 
-	"github.com/libp2p/go-libp2p/core/host"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-
-	"github.com/taubyte/tau/core/service"
 	primitivesService "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/worker/primitive"
 )
@@ -25,21 +22,25 @@ var ErrNoPrimitives = errors.New("worker: no primitives service is reachable")
 
 // openPrimitivesReach wires the send reach into the primitives service.
 func (n *Service) openPrimitivesReach() {
-	n.sends = service.Reach(n.host, primitivesService.Protocol,
-		func(h host.Host, id libp2ppeer.ID) (primitive.Seam, error) {
-			c, err := primitivesService.NewClient(h, id)
-			if err != nil {
-				return nil, err
-			}
-			return c, nil
-		})
+	n.sends = primitivesService.New(n.host.Peer())
+}
+
+// reachedPrimitives is the primitives service as the worker's seam reaches it.
+type reachedPrimitives struct{ *primitivesService.Client }
+
+func (r reachedPrimitives) Now(ctx context.Context) (primitive.Seam, error) {
+	remote, err := r.Client.Now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return remote, nil
 }
 
 // syncBacking is this node's one reach into the primitives service, built during
 // construction only: once Start spawns the dispatcher the field is read concurrently.
 func (n *Service) syncBacking() (*primitive.Backing, error) {
 	if n.syncs == nil {
-		backing, err := primitive.New(n.sends)
+		backing, err := primitive.New(reachedPrimitives{n.sends})
 		if err != nil {
 			return nil, err
 		}

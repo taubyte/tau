@@ -127,7 +127,7 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	// DIALLED DIRECTLY rather than through the clock's reach, because the
 	// reach's whole job is to decide WHO gets the window and this test is about
 	// what happens once it has been handed over.
-	client, err := primitivesclient.NewClient(clock.Host(), holder.Host().ID())
+	client, err := primitivesclient.New(clock.Node).At(holder.Host().ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 

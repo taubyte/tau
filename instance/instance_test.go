@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
@@ -115,7 +116,7 @@ func TestANodeIsFoundByWhatItRuns(t *testing.T) {
 	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol} {
 		found(t, n, id)
 	}
-	require.NotContains(t, n.HostOf("test").Find(placements.Protocol).Known(), n.ID(), "it does not run placement")
+	require.NotContains(t, discovery.Find(n.Node, placements.Protocol).Known(), n.ID(), "it does not run placement")
 }
 
 func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
@@ -249,7 +250,7 @@ func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 	ctx := t.Context()
 	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Keyring}})
 	require.NoError(t, without.Start(ctx))
-	s := manifests.ViewsOn(without.HostOf(""))
+	s := manifests.New(without.HostOf("").Peer()).Views("")
 	t.Cleanup(func() { s.Close() })
 	_, err := s.Object(ctx, manifests.ObjectID("x"))
 	require.ErrorIs(t, err, service.ErrNoneRuns)
@@ -269,6 +270,6 @@ func TestAGatewayServedOverTLSSaysSoInItsSection(t *testing.T) {
 func found(t *testing.T, n *Instance, id protocol.ID) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		return slices.Contains(n.HostOf("test").Find(id).Known(), n.ID())
+		return slices.Contains(discovery.Find(n.Node, id).Known(), n.ID())
 	}, 20*time.Second, 20*time.Millisecond, "nothing found %s served here", id)
 }

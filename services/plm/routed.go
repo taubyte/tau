@@ -54,7 +54,7 @@ type jobAPI interface {
 
 var (
 	_ jobAPI = jobs.Local{}
-	_ jobAPI = (*plmclient.BuildClient)(nil)
+	_ jobAPI = (*plmclient.Builds)(nil)
 )
 
 func elsewhere(err error) bool { return connect.CodeOf(err) == connect.CodeUnavailable }

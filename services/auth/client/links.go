@@ -8,7 +8,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -33,12 +32,6 @@ func (c linkClient) Close() {
 	if c.conn != nil {
 		c.conn.Close()
 	}
-}
-
-// LinksOn is the links as services on h reach them: from the auth node discovery
-// names, this one when it runs auth.
-func LinksOn(h service.Host) *Links {
-	return &Links{reach: service.Reach(h, Protocol, dialLinks)}
 }
 
 func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {

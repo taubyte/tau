@@ -74,9 +74,9 @@ func TestAStoreFailureIsNotASentinel(t *testing.T) {
 	require.NotErrorIs(t, err, client.ErrMalformedPointer)
 }
 
-func TestNewClientRefusesNonsense(t *testing.T) {
+func TestANodeWithNoIDIsRefused(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	_, err := client.NewClient(h.CallerHost, "")
+	_, err := client.New(h.Caller).At("")
 	require.Error(t, err)
 }
 
@@ -170,9 +170,7 @@ func TestTheRegisterIsDialledAsItsReader(t *testing.T) {
 		Views: []client.View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
 	require.NoError(t, err)
 
-	f, err := client.DialReader(h.CallerHost, h.ServerHost.ID())
-	require.NoError(t, err)
-	t.Cleanup(func() { f.(*client.Client).Close() })
+	f := newClient(t, h)
 	p, err := f.ResolveView(t.Context(), "shop", "prod", "region-1")
 	require.NoError(t, err)
 	doc, err := f.Object(t.Context(), p.Object)

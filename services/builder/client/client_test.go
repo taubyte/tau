@@ -11,6 +11,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
@@ -62,7 +63,7 @@ func servedBuilder(t *testing.T, b *aBuilder) (*Remote, libp2ppeer.ID) {
 	mux := http.NewServeMux()
 	mux.Handle(builderv1connect.NewBuilderServiceHandler(b, codec.Option()))
 	serve(t, at, Protocol, mux)
-	c, err := Dial(newHost(t, mn), at.ID())
+	c, err := dial(newHost(t, mn), at.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c, at.ID()
@@ -124,7 +125,7 @@ func TestAFollowSaysHowItEnded(t *testing.T) {
 
 func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 	mn := newMocknet(t)
-	c, err := Dial(newHost(t, mn), newHost(t, mn).ID())
+	c, err := dial(newHost(t, mn), newHost(t, mn).ID())
 	require.NoError(t, err, "a client is made before anything is dialled")
 	t.Cleanup(func() { c.Close() })
 	ctx := t.Context()
@@ -138,7 +139,7 @@ func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 	_, err = c.Follow(ctx, &plmv1.FollowRequest{})
 	require.Error(t, err)
 
-	_, err = Dial(newHost(t, mn), "")
+	_, err = dial(newHost(t, mn), "")
 	require.Error(t, err, "nobody is no builder")
 }
 
@@ -146,17 +147,17 @@ func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 // reached over the route the node keeps to itself.
 func TestTheBuildersAreWhomDiscoveryFindsThisNodeFirst(t *testing.T) {
 	mn := peertest.Net(t)
-	_, far := servedBuilder(t, &aBuilder{})
-	h := newInstance(t, mn)
-	p := h.Node
-	builders := BuildersOn(h)
+	p := newNode(t, mn)
+	builders := New(p)
 	t.Cleanup(func() { builders.Close() })
 	require.Empty(t, builders.Peers(), "nothing found and none here is no builder")
 
-	h.finding = named{far}
-	mux := http.NewServeMux()
-	mux.Handle(builderv1connect.NewBuilderServiceHandler(&aBuilder{}, codec.Option()))
-	serve(t, p.Host(), Protocol, mux)
+	elsewhere := newNode(t, mn)
+	serveBuilder(t, elsewhere, &aBuilder{})
+	servicetest.Meet(t, mn, p, elsewhere, Protocol)
+	far := elsewhere.ID()
+	serveBuilder(t, p, &aBuilder{})
+	servicetest.Finds(t, p, Protocol, p.ID())
 	require.Equal(t, []libp2ppeer.ID{p.ID(), far}, builders.Peers())
 
 	here, err := builders.At(p.ID())
@@ -172,10 +173,10 @@ func TestTheBuildersAreWhomDiscoveryFindsThisNodeFirst(t *testing.T) {
 	require.Same(t, first, again, "a builder is dialled once")
 	require.NoError(t, builders.Close())
 
-	none := newInstance(t, mn, far)
-	elsewhere := BuildersOn(none)
-	t.Cleanup(func() { elsewhere.Close() })
-	_, err = elsewhere.At(none.ID())
+	none := newNode(t, mn)
+	alone := New(none)
+	t.Cleanup(func() { alone.Close() })
+	_, err = alone.At(none.ID())
 	require.NoError(t, err, "with none beside it, this node's id is dialled like any other")
 	_, err = builders.At("")
 	require.Error(t, err)

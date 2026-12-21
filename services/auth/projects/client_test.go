@@ -4,12 +4,10 @@ import (
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -17,22 +15,18 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
-// node is an instance running the mocked auth a test gives it, and finding the peers
-// its finding names.
+// node is an instance running the mocked auth a test gives it.
 type node struct {
 	peer.Node
 	*service.Served
-	finding finding
 }
 
 func newNode(t *testing.T, mn *peer.Mocknet) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p}
-	n.Served = service.NewServed(p.Host(), &n.finding)
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	return n
+	return &node{Node: p, Served: &service.Served{}}
 }
 
 // authOn is auth's mocked table, made and started on n.
@@ -54,11 +48,6 @@ func (*node) Now() time.Time             { return time.Now() }
 
 var _ service.Host = (*node)(nil)
 
-// finding is discovery naming the peers it is given.
-type finding []libp2ppeer.ID
-
-func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(*f...) }
-
 const (
 	shop   = "QmShop"
 	config = "github.com/acme/shop"
@@ -70,7 +59,7 @@ func TestAuthOnTheSameNodeIsReached(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn)
 	auth := authOn(t, n)
-	c := projects.On(n)
+	c := projects.NewClient(n)
 	t.Cleanup(func() { c.Close() })
 
 	rec, err := c.LinkProject(t.Context(), projects.Link{Project: shop, Config: config, Claimant: alice})
@@ -83,16 +72,13 @@ func TestAuthOnTheSameNodeIsReached(t *testing.T) {
 // remote is a client on one node of the table auth keeps on another.
 func remote(t *testing.T, mn *peer.Mocknet) *projects.Client {
 	t.Helper()
-	ctx := t.Context()
 	far := newNode(t, mn)
 	authOn(t, far)
 
 	near := newNode(t, mn)
-	near.finding = finding{far.ID()}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, near.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: far.ID(), Addrs: far.Host().Addrs()}))
+	servicetest.Meet(t, mn, near, far, projects.Protocol)
 
-	c := projects.On(near)
+	c := projects.NewClient(near)
 	t.Cleanup(func() { c.Close() })
 	return c
 }
@@ -158,7 +144,7 @@ func TestARefusalCrossesTheWireAsItsSentinel(t *testing.T) {
 
 func TestNoAuthInReachIsAnError(t *testing.T) {
 	mn := peertest.Net(t)
-	c := projects.On(newNode(t, mn))
+	c := projects.NewClient(newNode(t, mn))
 	t.Cleanup(func() { c.Close() })
 	_, err := c.Project(t.Context(), shop)
 	require.ErrorIs(t, err, service.ErrNoneRuns)

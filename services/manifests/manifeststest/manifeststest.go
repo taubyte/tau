@@ -14,7 +14,7 @@ import (
 
 // Register is a manifests node a test publishes to.
 type Register struct {
-	client *client.Client
+	table *client.Reached
 }
 
 // Serve runs manifests on in until the test ends.
@@ -25,12 +25,9 @@ func Serve(t testing.TB, in *servicetest.Instance) *Register {
 		t.Fatal(err)
 	}
 	in.Start(t, client.Descriptor.Name, reg)
-	c, err := client.NewClient(in.Host(), in.ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
-	return &Register{client: c}
+	table := client.New(in).Table()
+	t.Cleanup(func() { table.Close() })
+	return &Register{table: table}
 }
 
 // Publish is p published, as a build publishes one.
@@ -38,7 +35,7 @@ func (r *Register) Publish(t testing.TB, p client.Publication) client.ObjectID {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		id, err := r.client.Publish(t.Context(), p)
+		id, err := r.table.Publish(t.Context(), p)
 		if err == nil {
 			return id
 		}

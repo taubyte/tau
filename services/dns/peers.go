@@ -5,6 +5,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 )
 
@@ -31,7 +32,7 @@ type discovered struct{ h service.Host }
 
 func (d discovered) Serving(id protocol.ID) []node {
 	var out []node
-	for _, p := range d.h.Find(id).Known() {
+	for _, p := range discovery.Find(d.h.Peer(), id).Known() {
 		if n, ok := d.of(p); ok {
 			out = append(out, n)
 		}

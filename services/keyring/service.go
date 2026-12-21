@@ -399,7 +399,7 @@ func (srv *server) watchRoster() {
 // included, sorted, at most maxPeers.
 func (srv *server) roster() []string {
 	peers := []string{srv.self()}
-	for _, p := range service.Serving(srv.instance, Protocol) {
+	for _, p := range service.Serving(srv.instance.Peer(), Protocol) {
 		if s := p.String(); !slices.Contains(peers, s) && len(peers) < maxPeers {
 			peers = append(peers, s)
 		}

@@ -8,6 +8,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -21,57 +22,46 @@ type Reader interface {
 	Assigned(ctx context.Context, destination string) ([]Assignment, error)
 }
 
-var _ Reader = (*Client)(nil)
+var _ Reader = (*Remote)(nil)
 
-// DialReader is a client of manifests at id, as a reader.
-func DialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return NewClient(h, id) }
+func dialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return dial(h, id) }
 
-// Views is manifests as the services of an instance read it: the manifests nodes
-// discovery names, this one first when it runs manifests, and every deployment as
-// the view placed in the instance's region, so nothing placed elsewhere reaches it.
+// Views is manifests as a node reads it: the manifests nodes discovery names, this
+// one first when it runs manifests, and every deployment as the view placed in one
+// region, so nothing placed elsewhere reaches it.
 //
 // MANIFESTS IS READ THROUGH WHAT THIS NODE KEEPS. A name, a view and which
 // deployments are placed in the region are cached until a manifests node watching
 // them says they changed (see pkg/protocolcache), so a request reads none of them
 // over the wire, a name nobody claims included.
 type Views struct {
-	h      service.Host
 	reach  *rpc.Reacher[Reader]
 	region string
 
-	w        *protocolcache.Watcher[*Client]
-	hosts    *protocolcache.Cache[*Client, hostRead, hostAnswer]
-	views    *protocolcache.Cache[*Client, viewRead, ViewPointer]
-	assigned *protocolcache.Cache[*Client, assignedRead, []Assignment]
+	w        *protocolcache.Watcher[*Remote]
+	hosts    *protocolcache.Cache[*Remote, hostRead, hostAnswer]
+	views    *protocolcache.Cache[*Remote, viewRead, ViewPointer]
+	assigned *protocolcache.Cache[*Remote, assignedRead, []Assignment]
 }
 
 var (
 	_ Source = (*Views)(nil)
 )
 
-// ViewsOn is manifests as services on h read it. A cloud with no regions is read
-// as schema.DefaultRegion, the one destination of a build with none.
-func ViewsOn(h service.Host) *Views {
-	return NewViews(h, discovered{h}, protocolcache.DefaultWatcherLimits, ViewsLimits)
-}
-
-// ViewsLimits are the bounds of the answers ViewsOn caches: an answer no session
+// ViewsLimits are the bounds of the answers Views caches: an answer no session
 // watches lasts the deploy budget.
 var ViewsLimits = protocolcache.CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: DefaultTTL}
 
-// NewViews is manifests as services on h read it, reaching the nodes from names,
-// within these bounds.
-func NewViews(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache.WatcherLimits, kl protocolcache.CacheLimits) *Views {
-	region := h.Region()
+func newViews(n taupeer.Node, region string, kl protocolcache.CacheLimits) *Views {
 	if region == "" {
 		region = schema.DefaultRegion
 	}
-	w := protocolcache.NewWatcher(from, wl)
+	w := protocolcache.NewWatcher(discovered{n}, protocolcache.DefaultWatcherLimits)
 	return &Views{
-		h: h, reach: service.Reach(h, Protocol, DialReader), region: region, w: w,
-		hosts:    protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, Answers{}),
-		views:    protocolcache.NewCache[*Client, viewRead, ViewPointer](w, kl, Answers{}),
-		assigned: protocolcache.NewCache[*Client, assignedRead, []Assignment](w, kl, Answers{}),
+		reach: service.Reach(n, Protocol, dialReader), region: region, w: w,
+		hosts:    protocolcache.NewCache[*Remote, hostRead, hostAnswer](w, kl, Answers{}),
+		views:    protocolcache.NewCache[*Remote, viewRead, ViewPointer](w, kl, Answers{}),
+		assigned: protocolcache.NewCache[*Remote, assignedRead, []Assignment](w, kl, Answers{}),
 	}
 }
 

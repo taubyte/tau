@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/kvdb"
@@ -56,7 +55,7 @@ func (s *server) Start(ctx context.Context) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	region := cm.SettingsOn(h)
+	region := cm.New(h.Peer()).Settings()
 	s.owned = append(s.owned, region)
 	dead := DefaultDeadLetterRetention
 	if cfg.DeadLetter.Age != 0 {
@@ -86,4 +85,10 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-func dialClocks(h host.Host, id libp2ppeer.ID) (Clocks, error) { return client.NewClient(h, id) }
+func clocksAt(c *client.Client, id libp2ppeer.ID) (Clocks, error) {
+	remote, err := c.At(id)
+	if err != nil {
+		return nil, err
+	}
+	return remote, nil
+}

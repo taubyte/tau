@@ -15,28 +15,20 @@ import (
 
 var clientLog = logging.Logger("tau.cm.client")
 
-// HostConfigOn is what h's instance says of the cloud's zone and its `cm:` keys.
-func HostConfigOn(h service.Host) (HostConfig, error) {
-	var at HostConfig
-	err := h.Config(&at)
-	return at, err
-}
-
-// ClientOn is the certificates a service on h serves its public listener with: a
-// client of the cm nodes h's discovery finds, its own first. Nil in a cloud that
-// issues none.
-func ClientOn(h service.Host) (*Client, error) {
-	at, err := HostConfigOn(h)
-	if err != nil || !at.CM.Certificate.ACME.Enabled {
-		return nil, err
+// Issued is the certificates a public service serves its listener with, in the
+// cloud at says, named cloud: from the cm nodes discovery finds, this node first.
+// Nil in a cloud that issues none.
+func (c *Client) Issued(at HostConfig, cloud string) (*Certificates, error) {
+	if !at.CM.Certificate.ACME.Enabled {
+		return nil, nil
 	}
 	if at.CloudFqdn == "" {
 		return nil, ErrNoZone
 	}
 	cfg := at.CM
 	cfg.Certificate.Zone = at.CloudFqdn
-	cfg.Certificate.Services = service.Zone(h.Cloud())
-	return NewClient(h.Peer().Host(), On(h), cfg, WithLogger(clientLog.Warnf))
+	cfg.Certificate.Services = service.Zone(cloud)
+	return c.Certificates(cfg, WithLogger(clientLog.Warnf))
 }
 
 // ErrIssuesNone is a handshake for a public service's name in a cloud that issues no
@@ -44,13 +36,14 @@ func ClientOn(h service.Host) (*Client, error) {
 var ErrIssuesNone = errors.New("cm: this cloud issues no certificate")
 
 // Named is the certificate a public service answers a handshake for its own name
-// with, <name>.tau.<cloud>: the cloud's, from a cm client of its own, or none in a
-// cloud that issues none.
-type Named struct{ certs *Client }
+// with, <name>.tau.<cloud>: the cloud's, from cm, or none in a cloud that issues
+// none.
+type Named struct{ certs *Certificates }
 
-// NamedOn is the certificates for the public service on h.
-func NamedOn(h service.Host) (*Named, error) {
-	certs, err := ClientOn(h)
+// Named is the certificates for a public service in the cloud at says, named
+// cloud.
+func (c *Client) Named(at HostConfig, cloud string) (*Named, error) {
+	certs, err := c.Issued(at, cloud)
 	if err != nil {
 		return nil, err
 	}
@@ -71,36 +64,36 @@ func (n *Named) Close() error {
 	return n.certs.Close()
 }
 
-// ChallengesOn is h's node's copy of the cloud's DNS-01 values: what its dns server
-// answers while a certificate is proved, and where a client presents them. Nil in a
-// cloud that issues none. The copy is in memory, replicated between the nodes
-// holding one over cm's topic and pulled from cm's nodes (pkg/cache.Replicated);
-// a cm node serves the others its copy (Challenges.Serve).
-func ChallengesOn(ctx context.Context, h service.Host) (*Challenges, error) {
-	at, err := HostConfigOn(h)
-	if err != nil || !at.CM.Certificate.ACME.Enabled {
-		return nil, err
+// Challenges is this node's copy of the DNS-01 values of the cloud at says: what
+// its dns server answers while a certificate is proved, and where a client
+// presents them, stamped by clock. Nil in a cloud that issues none. The copy is in
+// memory, replicated between the nodes holding one over cm's topic and pulled from
+// cm's nodes (pkg/cache.Replicated); a cm node serves the others its copy
+// (Challenges.Copies).
+func (c *Client) Challenges(ctx context.Context, at HostConfig, clock pkgcache.Clock) (*Challenges, error) {
+	if !at.CM.Certificate.ACME.Enabled {
+		return nil, nil
 	}
 	life, cancel := context.WithCancel(context.Background())
 	copies := pkgcache.NewCopies()
-	links, err := pkgcache.Linked(life, h.Peer(), Protocol, h, copies)
+	links, err := pkgcache.Linked(life, c.node, Protocol, copies)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	replica, err := pkgcache.Replicate(ctx, pkgcache.Replica{Name: ChallengeCache, Self: h.Peer().ID().String(), Links: links, Clock: h})
+	replica, err := pkgcache.Replicate(ctx, pkgcache.Replica{Name: ChallengeCache, Self: c.node.ID().String(), Links: links, Clock: clock})
 	if err != nil {
 		cancel()
 		return nil, err
 	}
 	copies.Hold(replica)
-	c, err := ChallengesIn(ctx, replica, h.Now)
+	ch, err := ChallengesIn(ctx, replica, clock.Now)
 	if err != nil {
 		replica.Close()
 		cancel()
 		return nil, err
 	}
-	c.copies = copies
-	c.also = []io.Closer{replica, closer(func() error { cancel(); return nil })}
-	return c, nil
+	ch.copies = copies
+	ch.also = []io.Closer{replica, closer(func() error { cancel(); return nil })}
+	return ch, nil
 }

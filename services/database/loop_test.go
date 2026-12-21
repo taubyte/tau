@@ -5,18 +5,16 @@ import (
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	libp2ptest "github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
-	dbclient "github.com/taubyte/tau/services/database/client"
 )
 
 // sweeping builds a service that holds one database, in a region whose databases
-// are each held by floor nodes, alone until a test says what its discovery finds.
-func sweeping(t *testing.T, holds *says, floor int) (*server, *network) {
+// are each held by floor nodes, alone until it finds another on the network.
+func sweeping(t *testing.T, holds *says, floor int) (*server, *peer.Mocknet) {
 	t.Helper()
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
@@ -25,22 +23,14 @@ func sweeping(t *testing.T, holds *says, floor int) (*server, *network) {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
-	s, net, err := databaseOn(t, mn, reg,
+	s, err := databaseOn(t, mn, reg,
 		withEngines(registry),
 		withHoldings(holds),
 		withIdle(time.Hour))
 	require.NoError(t, err)
 	s.region = floorOf(floor)
 	t.Cleanup(func() { s.Close() })
-	return s, net
-}
-
-// gone is a peer discovery names that nobody runs.
-func gone(t *testing.T) libp2ppeer.ID {
-	t.Helper()
-	id, err := libp2ptest.RandPeerID()
-	require.NoError(t, err)
-	return id
+	return s, mn
 }
 
 func sessionsSpec() database.Spec {
@@ -63,8 +53,8 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// The node discovery names above this one is desired and is not this node —
 	// and is not dialable either.
-	s, net := sweeping(t, holds, 1)
-	net.set(dbclient.Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
+	s, mn := sweeping(t, holds, 1)
+	gone(t, mn, s, address{project: projectID, environment: "prod", id: kvID})
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed,
@@ -77,8 +67,8 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 
 func TestASweepWalksOnlyWhatThisNodeHolds(t *testing.T) {
 	holds := &says{held: true}
-	s, net := sweeping(t, holds, 1)
-	net.set(dbclient.Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
+	s, mn := sweeping(t, holds, 1)
+	gone(t, mn, s, address{project: projectID, environment: "prod", id: kvID})
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed)
@@ -91,7 +81,7 @@ func TestASweepOfANodeHoldingNothingOfItsOwnDoesNothing(t *testing.T) {
 	reg := registered(t, mn)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
-	s, _, err := databaseOn(t, mn, reg, withEngines(registry), withIdle(time.Hour))
+	s, err := databaseOn(t, mn, reg, withEngines(registry), withIdle(time.Hour))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 
@@ -107,8 +97,8 @@ func TestASweepOfANodeHoldingNothingOfItsOwnDoesNothing(t *testing.T) {
 func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// Two desired at a floor of two, and the other one is not dialable.
-	s, net := sweeping(t, holds, 2)
-	net.set(dbclient.Protocol, s.host.ID(), gone(t))
+	s, mn := sweeping(t, holds, 2)
+	gone(t, mn, s)
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed, "repair deleted something")

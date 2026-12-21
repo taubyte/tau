@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/invoke"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
@@ -96,7 +97,7 @@ func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
 	in := n.instance(t)
 	w := workersAt(t, in)
-	require.Eventually(t, func() bool { return len(in.Find(worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	require.True(t, w.found())
 	got := w.Schedules(t.Context())
 	require.Len(t, got, 1)

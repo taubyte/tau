@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 )
 
 // memory is a Store in a map, its Replace a compare-and-swap.
@@ -110,7 +111,7 @@ func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *clou
 		c.rings = append(c.rings, s)
 	}
 	c.client = servicetest.New(t, mn, c.keyed...)
-	c.nodes = OnHost(servicetest.As(c.client, "client"))
+	c.nodes = keyringclient.New(c.client)
 	t.Cleanup(func() { c.nodes.Close() })
 	c.awaitRing(n)
 	return c

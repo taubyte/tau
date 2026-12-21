@@ -11,6 +11,8 @@ import (
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
@@ -26,45 +28,45 @@ import (
 // that a failure arrives as the right status code — neither of which a direct
 // handler call would show.
 type harness struct {
-	Service    *server
-	Store      Store
-	Client     manifestsv1connect.ManifestsServiceClient
-	CallerHost host.Host
-	ServerHost host.Host
+	Service *server
+	Store   Store
+	Client  manifestsv1connect.ManifestsServiceClient
+	Caller  taupeer.Node
+	Server  taupeer.Node
 }
 
 func newHarness(t testing.TB, store Store, opts ...option) *harness {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
+	mn := peertest.Net(t)
+	server, caller := mn.Mock(t.Context()), mn.Mock(t.Context())
+	t.Cleanup(server.Close)
+	t.Cleanup(caller.Close)
+	require.NoError(t, mn.LinkAll())
 
-	serverHost := newHost(t, mn)
-	caller := newHost(t, mn)
-
-	s, err := build(serverHost, append([]option{withStore(store)}, opts...)...)
+	s, err := build(server.Host(), append([]option{withStore(store)}, opts...)...)
 	require.NoError(t, err)
 	require.NoError(t, s.serve(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
-	c, err := rpc.NewClient(caller, serverHost.ID(), client.Protocol)
+	c, err := rpc.NewClient(caller.Host(), server.ID(), client.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 
 	return &harness{
-		Service:    s,
-		Store:      store,
-		Client:     manifestsv1connect.NewManifestsServiceClient(c.HTTP(), c.URL()),
-		CallerHost: caller,
-		ServerHost: serverHost,
+		Service: s,
+		Store:   store,
+		Client:  manifestsv1connect.NewManifestsServiceClient(c.HTTP(), c.URL()),
+		Caller:  caller,
+		Server:  server,
 	}
 }
 
-// newClient is the typed client this package vends, dialled over the same
-// mocknet as the raw one.
-func newClient(t testing.TB, h *harness) *client.Client {
+// newClient is the typed client this package vends, at the same manifests node
+// as the raw one.
+func newClient(t testing.TB, h *harness) *client.Remote {
 	t.Helper()
-	c, err := client.NewClient(h.CallerHost, h.ServerHost.ID())
+	c, err := client.New(h.Caller).At(h.Server.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -50,7 +49,7 @@ func newInstance(t *testing.T, mn *peer.Mocknet, root string) instance {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	return instance{Node: p, Served: service.NewServed(p.Host(), nil), root: root}
+	return instance{Node: p, Served: &service.Served{}, root: root}
 }
 
 func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
@@ -60,7 +59,6 @@ func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.Store(), "nothing to keep certificates for")
-	require.Nil(t, cmclient.On(instance{}).Peers(), "nor any node, with no directory to ask")
 
 	i := newInstance(t, mn, t.TempDir())
 	i.config = func(into any) error {
@@ -101,7 +99,7 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()), "its database on the node's raft groups")
 	require.NotNil(t, s.Store())
-	require.Equal(t, []libp2ppeer.ID{alone.ID()}, cmclient.On(alone).Peers(), "the node itself, which runs cm")
+	require.Equal(t, []libp2ppeer.ID{alone.ID()}, discovery.Find(alone, Protocol).Known(), "the node itself, which runs cm")
 
 	require.ErrorContains(t, refusal(t, hosting{instance: zoned(t, mn, cmclient.Config{})}), "no raft groups")
 	rootless := zoned(t, mn, cmclient.Config{})
@@ -112,11 +110,6 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	refused := grouped(zoned(t, mn, cmclient.Config{Certificate: cmclient.CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}}))
 	require.Error(t, refusal(t, refused), "a challenge it does not answer")
 }
-
-// finding finds the peers it is given serving any protocol.
-type finding []libp2ppeer.ID
-
-func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
 
 // On the boot its node finds a genesis.yaml, cm keeps the domain key an operator
 // brought, as the cloud's key, and says how many of its secrets are on genesis.
@@ -132,9 +125,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	require.NoError(t, err)
 
 	i := zoned(t, mn, cmclient.Config{})
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
-	i.Served = service.NewServed(i.Host(), finding{kr.ID()})
+	servicetest.Meet(t, mn, i, kr, keyring.Protocol)
 	rpc.SetRetry(i.Node, rpc.Retry{For: 30 * time.Second})
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
 	h := grouped(i, service.Running{Service: file})

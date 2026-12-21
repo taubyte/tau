@@ -40,7 +40,7 @@ func (c *cluster) lagging(storage behind) *server {
 	for _, other := range c.nodes {
 		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
 	}
-	m := &machine{Node: p, root: c.t.TempDir(), Served: service.NewServed(p.Host(), nil)}
+	m := &machine{Node: p, root: c.t.TempDir(), Served: &service.Served{}}
 	atRest, err := newAtRest(p.Host(), "")
 	require.NoError(c.t, err)
 	local, err := openShares(m.root, atRest, systemClock{})

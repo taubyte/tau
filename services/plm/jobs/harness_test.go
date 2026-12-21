@@ -25,6 +25,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -764,7 +765,7 @@ func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *se
 	in := n.instance(t)
 	for _, id := range []protocol.ID{projects.Protocol, builderclient.Protocol} {
 		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
-			require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}
 	}
 	s, err := newServer(servicetest.As(in, plmclient.Descriptor.Name), cfg, opts...)

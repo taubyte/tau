@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 
 	"github.com/stretchr/testify/require"
@@ -150,7 +151,7 @@ func TestANodeStartsAndServes(t *testing.T) {
 	// It is found by what it runs, at the addresses a client is given.
 	require.NotEmpty(t, taupeer.ClientAddresses(running.Host()))
 	require.Eventually(t, func() bool {
-		return slices.Contains(running.HostOf("test").Find(manifests.Protocol).Known(), running.Host().ID())
+		return slices.Contains(discovery.Find(running.Node, manifests.Protocol).Known(), running.Host().ID())
 	}, 10*time.Second, 20*time.Millisecond, "nothing found manifests served here")
 
 	require.NoError(t, running.Close())

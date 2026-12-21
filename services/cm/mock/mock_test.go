@@ -68,7 +68,7 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := node{Node: p, Served: service.NewServed(p.Host(), nil)}
+	n := node{Node: p, Served: &service.Served{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	cm := mock.New(cmclient.Defaults()).On(n)
 	require.Equal(t, mock.Descriptor, cm.Descriptor())
@@ -86,7 +86,7 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 func read(t *testing.T, mn *peer.Mocknet, node *servicetest.Instance) cmclient.Region {
 	t.Helper()
 	reader := servicetest.New(t, mn, node)
-	c := cmclient.SettingsOn(servicetest.As(reader, "reader"))
+	c := cmclient.New(reader).Settings()
 	t.Cleanup(func() { c.Close() })
 	var got cmclient.Region
 	require.Eventually(t, func() bool {
@@ -138,8 +138,8 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
-	require.Eventually(t, func() bool { return len(reader.Find(cm.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	c, err := cmclient.NewClient(reader.Host(), cmclient.On(servicetest.As(reader, "reader")), cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
+	servicetest.Finds(t, reader, cm.Protocol, node.ID())
+	c, err := cmclient.New(reader).Certificates(cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 
@@ -227,9 +227,8 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	in := servicetest.New(t, mn)
 	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
 	reader := servicetest.New(t, mn, in)
-	require.Eventually(t, func() bool { return len(reader.Find(cmclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	d, err := cmclient.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
-	require.NoError(t, err)
+	servicetest.Finds(t, reader, cmclient.Protocol, in.ID())
+	d := cmclient.New(reader).Domains()
 	t.Cleanup(func() { d.Close() })
 
 	c, err := d.Claim(t.Context(), project, "Shop.Example.COM.")

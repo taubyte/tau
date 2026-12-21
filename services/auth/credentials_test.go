@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/linkcreds"
@@ -47,7 +47,7 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 	assert.Equal(t, []byte("hook-1"), rec.GetPreviousHookSecret(), "the hook secret a new one replaced was not kept")
 	assert.EqualValues(t, 2, rec.GetReplacedAt(), "keeping the same secret again moved when it was replaced")
 
-	beside := authclient.LinksOn(f.n)
+	beside := authclient.New(f.n).Links()
 	t.Cleanup(func() { beside.Close() })
 	got, err := beside.Of(ctx, "QmShop", "GitHub.com/Acme/Shop")
 	require.NoError(t, err)
@@ -57,10 +57,8 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 
 	// A node running no auth reads them from one discovery names.
 	n := newNode(t, f.mn, shared{})
-	require.NoError(t, f.mn.LinkAll())
-	require.NoError(t, n.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: f.n.ID(), Addrs: f.n.Host().Addrs()}))
-	*n.finds = append(*n.finds, f.n.ID())
-	far := authclient.LinksOn(n)
+	servicetest.Meet(t, f.mn, n, f.n, Protocol)
+	far := authclient.New(n).Links()
 	t.Cleanup(func() { far.Close() })
 	got, err = far.Of(ctx, "QmShop", shopRepo)
 	require.NoError(t, err)
@@ -81,7 +79,7 @@ func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
 	p, err := f.s.orgs.Import(ctx, "u1", "acme", "", "shop", shopRepo)
 	require.NoError(t, err)
 
-	links := authclient.LinksOn(f.n)
+	links := authclient.New(f.n).Links()
 	t.Cleanup(func() { links.Close() })
 	ls, err := links.Linked(ctx, p.ID, "")
 	require.NoError(t, err)

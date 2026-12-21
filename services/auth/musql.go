@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/libp2p/go-libp2p/core/host"
-
-	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/auth/orgs"
@@ -29,11 +27,11 @@ type authDB struct {
 }
 
 // openDB opens auth's database under root, its group on groups.
-func openDB(ctx context.Context, root string, groups raft.Groups, h host.Host, peers service.Finder) (*authDB, error) {
+func openDB(ctx context.Context, root string, groups raft.Groups, n taupeer.Node) (*authDB, error) {
 	if root == "" {
 		return nil, errors.New("auth: its node has no root to keep its database in")
 	}
-	db, err := raftsql.Open(ctx, raftsql.Config{Root: root, Name: Database, Protocol: Protocol, Groups: groups, Host: h, Peers: peers})
+	db, err := raftsql.Open(ctx, raftsql.Config{Root: root, Name: Database, Protocol: Protocol, Groups: groups, Node: n})
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
 	}

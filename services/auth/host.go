@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 	cm "github.com/taubyte/tau/services/cm/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // hostConfig is what auth reads off its node: its configuration and the forges
@@ -68,7 +69,7 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node shares no databases")
 	}
-	s.region = cm.SettingsOn(h)
+	s.region = cm.New(h.Peer()).Settings()
 	db, err := dbs.Database(Descriptor.Name, cm.Retention{Source: s.region, Service: Descriptor.Name})
 	if err != nil {
 		return err
@@ -77,7 +78,7 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node opens no raft groups")
 	}
-	if s.secrets, err = secrets.New(secrets.OnHost(h), newSealed(db), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
+	if s.secrets, err = secrets.New(keyring.New(h.Peer()), newSealed(db), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
 		return err
 	}
 
@@ -95,7 +96,7 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if identity, ok := service.Get[Identity](h); ok {
 		s.identity = identity
 	}
-	if s.db, err = openDB(ctx, h.Root(), groups, s.host, h); err != nil {
+	if s.db, err = openDB(ctx, h.Root(), groups, h.Peer()); err != nil {
 		return err
 	}
 	s.tables = s.db.tables
@@ -104,7 +105,11 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
-	if s.named, err = cm.NamedOn(h); err != nil {
+	var at cm.HostConfig
+	if err := h.Config(&at); err != nil {
+		return fmt.Errorf("auth: %w", err)
+	}
+	if s.named, err = cm.New(h.Peer()).Named(at, h.Cloud()); err != nil {
 		return fmt.Errorf("auth: %w", err)
 	}
 	s.door = s.public()

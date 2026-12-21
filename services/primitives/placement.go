@@ -61,10 +61,10 @@ func clockFor(ctx context.Context, h service.Host, advice Advisor) (libp2ppeer.I
 		}
 		return self, nil
 	}
-	if others := service.Serving(h, Protocol); len(others) > 0 {
+	if others := service.Serving(h.Peer(), Protocol); len(others) > 0 {
 		return others[0], nil
 	}
-	found, err := service.Found(h, Protocol)
+	found, err := service.Found(h.Peer(), Protocol)
 	if err != nil {
 		return "", err
 	}

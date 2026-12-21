@@ -26,8 +26,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	vaultService "github.com/taubyte/tau/services/vault"
@@ -138,7 +138,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	t.Cleanup(p.Close)
 	h := &testHost{
 		Node: p, root: cfg.Root, now: o.now, cfg: cfg,
-		Served: service.NewServed(p.Host(), nil),
+		Served: &service.Served{},
 	}
 	rpc.SetRetry(p, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond})
 	h.provide("", databases{o.factory})
@@ -200,7 +200,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 // awaitRing waits for the keyring on h to offer a ring, before a test seals anything.
 func awaitRing(t *testing.T, h *testHost) {
 	t.Helper()
-	nodes := secrets.OnHost(h.as("ring"))
+	nodes := keyringclient.New(h.as("ring").Peer())
 	t.Cleanup(func() { nodes.Close() })
 	require.Eventually(t, func() bool {
 		api, err := nodes.At(h.ID())
@@ -491,7 +491,7 @@ func overDouble(t *testing.T, f opensDatabases) *node {
 func findsItself(t *testing.T, n *node) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		found, err := service.Found(n.host.as(Worker), engine.Protocol)
+		found, err := service.Found(n.host.Node, engine.Protocol)
 		return err == nil && slices.Contains(found, n.host.ID())
 	}, 30*time.Second, 100*time.Millisecond, "discovery never named the node's own worker")
 }

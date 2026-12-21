@@ -8,7 +8,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,40 +16,19 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/storage/client"
 )
 
-// view is the discovery every node of a cluster asks for the storage nodes: the
-// ones a test says, changed as it goes.
-type view struct {
-	mu  sync.Mutex
-	ids []libp2ppeer.ID
-}
-
-func (v *view) set(ids ...libp2ppeer.ID) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.ids = slices.Clone(ids)
-}
-
-func (v *view) Find(protocol.ID) discovery.Resolver {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	return discovery.Static(v.ids...)
-}
-
-// writtenAlone is a root node 0 wrote while it was the region's only storage node,
-// drawn until the holders placement names once the others join leave node 0 out.
-func writtenAlone(t *testing.T, c *cluster, v *view, at Address) (root cid.Cid, content string, holders []string) {
+// writtenAlone is a root node 0 of a cluster still apart wrote while it was the
+// region's only storage node, drawn until the holders placement names once the others
+// join leave node 0 out.
+func writtenAlone(t *testing.T, c *cluster, at Address) (root cid.Cid, content string, holders []string) {
 	t.Helper()
-	v.set(c.ids[0])
 	all := make([]rendezvous.Peer, 0, len(c.ids))
 	for _, id := range c.ids {
 		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
@@ -84,11 +62,10 @@ func readOn(t *testing.T, c *cluster, i int, root cid.Cid) (string, error) {
 
 func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *testing.T) {
 	at := assetsOf(t, "site-code")
-	c := newCluster(t, 4, fixedCatalog{at})
-	v := c.view
+	c := apart(t, 4, fixedCatalog{at})
 
-	root, content, holders := writtenAlone(t, c, v, at)
-	v.set(c.ids...)
+	root, content, holders := writtenAlone(t, c, at)
+	c.join(t, c.every()...)
 
 	_, err := readOn(t, c, 1, root)
 	require.ErrorContains(t, err, "no holder has", "the holders a reader asks do not include the writer")
@@ -112,11 +89,10 @@ func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *te
 
 func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToItsHolders(t *testing.T) {
 	at := assetsOf(t, "site-code")
-	c := newCluster(t, 4, fixedCatalog{at})
-	v := c.view
+	c := apart(t, 4, fixedCatalog{at})
 
-	root, _, holders := writtenAlone(t, c, v, at)
-	v.set(c.ids...)
+	root, _, holders := writtenAlone(t, c, at)
+	c.join(t, c.every()...)
 
 	unreachable, err := libp2ppeer.Decode(holders[0])
 	require.NoError(t, err)
@@ -143,16 +119,14 @@ func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToI
 		}
 	}
 	setDown(true)
-	joined, err := mocknet.New().GenPeer()
-	require.NoError(t, err)
-	joined.Close()
-	v.set(append(slices.Clone(c.ids), joined.ID())...)
+	joined := c.mn.Mock(t.Context())
+	servicetest.Gone(t, c.mn, c.nodes[0].node, joined, Protocol)
 	require.Error(t, c.nodes[0].repair(t.Context()))
 
 	// Every holder proved it and took every reference: node 0, which placement does
 	// not name, lets its copy go, and nothing of it is due on node 0 again.
 	setDown(false)
-	v.set(c.ids...)
+	forget(t, c.nodes[0].node, joined.ID())
 	require.NoError(t, c.nodes[0].repair(t.Context()))
 	refs, err := c.nodes[0].local.ReferencesTo(t.Context(), root)
 	require.NoError(t, err)
@@ -349,11 +323,10 @@ func (unlistable) Query(context.Context, query.Query) (query.Results, error) {
 
 func TestReferencesThatCannotBeListedAreAnError(t *testing.T) {
 	at := assetsOf(t, "site-code")
-	c := newCluster(t, 4, fixedCatalog{at})
-	v := c.view
+	c := apart(t, 4, fixedCatalog{at})
 
-	writtenAlone(t, c, v, at)
-	v.set(c.ids...)
+	writtenAlone(t, c, at)
+	c.join(t, c.every()...)
 	local, err := NewLocal(unlistable{newOrderedMem()}, time.Now)
 	require.NoError(t, err)
 	c.nodes[0].local = local
@@ -373,8 +346,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 		require.NoError(t, err)
 		cands = append(cands, a)
 	}
-	c := newCluster(t, 4, fixedCatalog(cands))
-	v := c.view
+	c := apart(t, 4, fixedCatalog(cands))
 	all := make([]rendezvous.Peer, 0, len(c.ids))
 	for _, id := range c.ids {
 		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
@@ -392,13 +364,12 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 	}
 	require.NotEmpty(t, holders, "every candidate's shard placed node 0 among its holders")
 
-	v.set(c.ids[0])
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("written alone"))
 	require.NoError(t, err)
 	written := c.shards[0].open[shard]
 	require.NotNil(t, written)
 
-	v.set(c.ids...)
+	c.join(t, c.every()...)
 	kept := func(why string) {
 		t.Helper()
 		require.NoError(t, c.nodes[0].reconcile(t.Context()))
@@ -431,8 +402,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 // through a new holder finds nothing.
 func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) {
 	at := assetsOf(t, "site-code")
-	c := newCluster(t, 9, fixedCatalog{})
-	v := c.view
+	c := apart(t, 9, fixedCatalog{})
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
 
@@ -452,17 +422,8 @@ func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) 
 		return out
 	}
 	old, adopters, last := index(0, 3), index(3, 6), index(6, 9)
-	ids := func(nodes ...[]int) []libp2ppeer.ID {
-		var out []libp2ppeer.ID
-		for _, group := range nodes {
-			for _, i := range group {
-				out = append(out, c.ids[i])
-			}
-		}
-		return out
-	}
 
-	v.set(ids(old)...)
+	c.join(t, old...)
 	_, err = c.client(t, old[0], old[0]).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
 	written := shardOn(t, c, old[0], at)
@@ -487,14 +448,14 @@ func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) 
 		}
 	}
 
-	v.set(ids(old, adopters)...)
+	c.join(t, slices.Concat(old, adopters)...)
 	handOver(old, adopters)
 	got, err := c.client(t, adopters[0], adopters[0]).Current(t.Context(), at, "page")
 	require.NoError(t, err)
 	require.Equal(t, "page", got.Name)
 
 	// Placement moves it off again: once handed off, it is closed and forgotten.
-	v.set(ids(old, adopters, last)...)
+	c.join(t, c.every()...)
 	handOver(adopters, last)
 	for _, i := range adopters {
 		adopted, err := c.nodes[i].local.Adopted(t.Context())

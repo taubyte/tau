@@ -8,13 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 )
 
 // saying is cm answering whatever a test sets.
@@ -36,32 +39,34 @@ func (s *saying) Settings(context.Context) (Region, error) {
 	return s.region, s.err
 }
 
-// beside is an instance running cm, answering with src.
-type beside struct {
-	peer.Node
-	*service.Served
+// answering is cm's settings service over src.
+type answering struct{ src Source }
+
+func (a answering) Current(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.Settings], error) {
+	r, err := a.src.Settings(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(r.Wire()), nil
 }
 
-func (b beside) Peer() peer.Node          { return b.Node }
-func (beside) Running() []service.Running { return nil }
-func (beside) Config(any) error           { return nil }
-func (beside) Root() string               { return "" }
-func (beside) Cloud() string              { return "keep-test" }
-func (beside) Region() string             { return "" }
-func (beside) Now() time.Time             { return time.Now() }
+// serveSettings answers cm's settings from src on p.
+func serveSettings(t *testing.T, p peer.Node, src Source) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.Handle(cmv1connect.NewSettingsServiceHandler(answering{src}, codec.Option()))
+	srv, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+}
 
 func reading(t *testing.T, mn *peer.Mocknet, src *saying, now *time.Time) (*Settings, libp2ppeer.ID) {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	h := beside{Node: p, Served: service.NewServed(p.Host(), nil)}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	mux := http.NewServeMux()
-	Serve(mux, src)
-	srv, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)
-	require.NoError(t, err)
-	t.Cleanup(func() { srv.Close() })
-	c := SettingsOn(h)
+	serveSettings(t, p, src)
+	c := New(p).Settings()
 	c.now = func() time.Time { return *now }
 	t.Cleanup(func() { c.Close() })
 	return c, p.ID()

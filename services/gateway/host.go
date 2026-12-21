@@ -31,7 +31,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}
-	views := manifests.ViewsOn(h)
+	views := manifests.New(h.Peer()).Views(h.Region())
 	s.owned = append(s.owned, workers, views)
 	p := parts{hosts: views, source: views, workers: workers, admits: workers}
 
@@ -42,7 +42,11 @@ func (s *Service) Start(ctx context.Context) error {
 		s.owned = append(s.owned, buses)
 		p.buses = nodeBuses{buses}
 	}
-	certs, err := cm.ClientOn(h)
+	var at cm.HostConfig
+	if err := h.Config(&at); err != nil {
+		return fmt.Errorf("gateway: %w", err)
+	}
+	certs, err := cm.New(h.Peer()).Issued(at, h.Cloud())
 	if err != nil {
 		return fmt.Errorf("gateway: %w", err)
 	}

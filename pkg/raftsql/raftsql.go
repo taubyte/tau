@@ -23,14 +23,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/samyfodil/musql/boost"
 	"github.com/samyfodil/musql/engine"
 	"github.com/samyfodil/musql/replication"
 
-	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1/sqlsyncv1connect"
@@ -58,11 +57,10 @@ type Config struct {
 	// under.
 	Name string
 	// Protocol is the service's own: its anti-entropy runs between the nodes
-	// discovery finds on it.
+	// Node's discovery finds on it.
 	Protocol protocol.ID
 	Groups   raft.Groups
-	Host     host.Host
-	Peers    service.Finder
+	Node     taupeer.Node
 	// Changes is told what each applied commit changed; nil tells nothing.
 	Changes Changes
 }
@@ -84,15 +82,15 @@ func Open(ctx context.Context, c Config) (*Database, error) {
 	if c.Root == "" {
 		return nil, fmt.Errorf("raftsql: %s has no root to be kept in", c.Name)
 	}
-	if c.Peers == nil {
-		return nil, fmt.Errorf("raftsql: %s has no discovery to find the nodes it syncs with", c.Name)
+	if c.Node == nil {
+		return nil, fmt.Errorf("raftsql: %s has no node to find the nodes it syncs with from", c.Name)
 	}
 	dir := filepath.Join(c.Root, c.Name)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("raftsql: making %s's directory: %w", c.Name, err)
 	}
 	q := newQuorum(c.Changes)
-	ms := &musqlSync{name: c.Name, protocol: c.Protocol, host: c.Host, peers: c.Peers, clients: map[peer.ID]sqlsyncv1connect.SQLSyncServiceClient{}}
+	ms := &musqlSync{name: c.Name, protocol: c.Protocol, node: c.Node, clients: map[peer.ID]sqlsyncv1connect.SQLSyncServiceClient{}}
 	opts := []replication.Option{replication.Leader(q.writes, q.musql), replication.WithTransport(ms.attach)}
 	if c.Changes != nil {
 		opts = append(opts, replication.WithChanges(elsewhere{q}))

@@ -18,6 +18,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
@@ -270,7 +271,7 @@ func (h *harness) instance(t *testing.T) *servicetest.Instance {
 // found is once the routes' instance finds what serves id.
 func (h *harness) found(t *testing.T, id protocol.ID) {
 	t.Helper()
-	require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	require.Eventually(t, func() bool { return len(discovery.Find(h.in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 }
 
 // vaulted is a vault on the network, found by the routes.
@@ -302,7 +303,7 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 	in.Start(t, storage.Descriptor.Name, st)
 	h.found(t, storage.Protocol)
 
-	assets := storageclient.StoreOn(servicetest.As(h.instance(t), "builder"))
+	assets := storageclient.New(h.instance(t))
 	t.Cleanup(func() { assets.Close() })
 	at, err := storageclient.NewAddress("shop", "prod", storageclient.AssetsBucket, "build")
 	require.NoError(t, err)

@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	cm "github.com/taubyte/tau/services/cm/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // retentionPoll is how often the vault's database rereads the region's retention.
@@ -104,7 +105,7 @@ func (srv *server) Descriptor() service.Descriptor { return Descriptor }
 func (srv *server) Start(ctx context.Context) error {
 	h, o := srv.h, srv.o
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
-	srv.region = cm.SettingsOn(h)
+	srv.region = cm.New(h.Peer()).Settings()
 	srv.watches = protocolcache.NewServer(o.limits, storeAnswers{})
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
@@ -116,7 +117,7 @@ func (srv *server) Start(ctx context.Context) error {
 	}
 	srv.db = db
 	srv.store = newStore(db)
-	srv.nodes = secrets.OnHost(h)
+	srv.nodes = keyring.New(h.Peer())
 	if srv.secrets, err = secrets.New(srv.nodes, srv.store, Descriptor.Name, o.secrets...); err != nil {
 		srv.Close()
 		return err

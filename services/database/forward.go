@@ -10,6 +10,7 @@ import (
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
@@ -74,7 +75,7 @@ func (s *server) voters(ctx context.Context, at address) []string {
 // peers it finds serving databases.
 func (s *server) discovered() []rendezvous.Peer {
 	out := []rendezvous.Peer{{ID: s.peer, Accepts: true}}
-	for _, id := range s.find.Find(Descriptor.Protocol).Known() {
+	for _, id := range discovery.Find(s.node, Descriptor.Protocol).Known() {
 		if id := id.String(); id != s.peer {
 			out = append(out, rendezvous.Peer{ID: id, Accepts: true})
 		}

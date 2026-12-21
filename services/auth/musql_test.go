@@ -6,19 +6,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/samyfodil/musql/boost"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -29,11 +27,6 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
-
-// finding is discovery naming the peers it is given.
-type finding []libp2ppeer.ID
-
-func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
 
 type wallClock struct{}
 
@@ -83,51 +76,30 @@ func TestAnOrgsCallerIsTheUserItsTokenNames(t *testing.T) {
 	require.Equal(t, f.now, clock{f.s}.Now(), "the orgs read another clock than the service's")
 }
 
-// apart finds no other auth node until the sides meet.
-type apart struct {
-	met *atomic.Bool
-	all finding
-}
-
-func (a apart) Find(p protocol.ID) discovery.Resolver {
-	if a.met.Load() {
-		return a.all.Find(p)
-	}
-	return discovery.Static()
-}
-
 // sidesOf is n auth nodes' orgs databases, each a raft group of one leading and
-// writing alone, their sync served on auth's protocol and each finding all once
-// met is set.
-func sidesOf(t *testing.T, n int, met *atomic.Bool) ([]*authDB, []host.Host) {
+// writing alone, their sync served on auth's protocol, the nodes linked and not yet
+// connected.
+func sidesOf(t *testing.T, n int) ([]*authDB, *taupeer.Mocknet, []taupeer.Node) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
-	var hosts []host.Host
-	var all finding
+	var nodes []taupeer.Node
+	var dbs []*authDB
 	for range n {
 		p := mn.Mock(ctx)
 		t.Cleanup(p.Close)
-		hosts = append(hosts, p.Host())
-		all = append(all, p.ID())
-	}
-	require.NoError(t, mn.LinkAll())
-	for _, h := range hosts[1:] {
-		require.NoError(t, h.Connect(ctx, libp2ppeer.AddrInfo{ID: hosts[0].ID(), Addrs: hosts[0].Addrs()}))
-	}
-	var dbs []*authDB
-	for _, h := range hosts {
-		db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, h, apart{met: met, all: all})
+		nodes = append(nodes, p)
+		db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, p)
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
 		mux := http.NewServeMux()
 		db.Mount(mux)
-		srv, err := rpc.Listen(ctx, h, Protocol, mux)
+		srv, err := rpc.Listen(ctx, p.Host(), Protocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
 		dbs = append(dbs, db)
 	}
-	return dbs, hosts
+	return dbs, mn, nodes
 }
 
 // Two groups of auth nodes that wrote apart converge once they meet, through
@@ -135,8 +107,7 @@ func sidesOf(t *testing.T, n int, met *atomic.Bool) ([]*authDB, []host.Host) {
 // name both took ends up one org, the same on each.
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
-	var met atomic.Bool
-	dbs, _ := sidesOf(t, 2, &met)
+	dbs, mn, nodes := sidesOf(t, 2)
 	sides := []*orgs.Orgs{orgs.New(dbs[0].tables, wallClock{}, nil), orgs.New(dbs[1].tables, wallClock{}, nil)}
 
 	err := personal(ctx, dbs[0], "u1", "alice")
@@ -147,7 +118,8 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	require.NoError(t, err)
 	_, err = sides[1].CreateOrg(ctx, "u2", "acme")
 	require.NoError(t, err, "the other side took the same name while apart")
-	met.Store(true)
+	servicetest.Meet(t, mn, nodes[1], nodes[0], Protocol)
+	servicetest.Finds(t, nodes[0], Protocol, nodes[1].ID())
 
 	names := func(o *orgs.Orgs, user string) string {
 		gs, err := o.Orgs(ctx, user)
@@ -178,13 +150,12 @@ func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	ctx := t.Context()
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
-	h := p.Host()
-	_, err := openDB(ctx, t.TempDir(), refusing{}, h, finding{})
+	_, err := openDB(ctx, t.TempDir(), refusing{}, p)
 	require.ErrorContains(t, err, "no group opens here")
 
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = openDB(ctx, file, raft.MockGroups{}, h, finding{})
+	_, err = openDB(ctx, file, raft.MockGroups{}, p)
 	require.ErrorContains(t, err, "directory")
 }
 

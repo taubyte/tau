@@ -34,10 +34,6 @@ var Protocol = rpc.Protocol(forgev1connect.ForgeServiceName)
 // Descriptor is forge's: public, and, like plm, run only where a node names it.
 var Descriptor = service.Descriptor{Name: service.Forge, Protocol: Protocol, Public: true, OnlyNamed: true}
 
-// maxConnections bounds the streams forge keeps to plm nodes; one push is one
-// call.
-const maxConnections = 4
-
 // server is forge as an instance runs it: its door, and what New and Start opened
 // for it, closed with it.
 type server struct {
@@ -49,10 +45,6 @@ type server struct {
 }
 
 var _ service.Public = (*server)(nil)
-
-type closer func()
-
-func (c closer) Close() error { c(); return nil }
 
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
@@ -78,11 +70,8 @@ func New(h service.Host) (service.Service, error) {
 	}
 
 	s := &server{h: h}
-	p, also, err := reach(h)
+	p, also := reach(h)
 	s.also = also
-	if err != nil {
-		return nil, errors.Join(err, s.Close())
-	}
 	hosts := registry{forges}
 	p.deliveries = hosts
 	p.reader = keyReader{forges: forges, pinned: pinned}
@@ -100,19 +89,11 @@ func New(h service.Host) (service.Service, error) {
 // reach is what forge asks the rest of the cloud, each found by discovery: auth's
 // links and the hooks kept with them, plm's queue, and the other forge nodes; and
 // what closes with forge.
-func reach(h service.Host) (parts, []io.Closer, error) {
-	pool, err := plmclient.NewPool(h.Peer().Host(), plmclient.Discovered(h, plmclient.Protocol), plmclient.Protocol, maxConnections)
-	if err != nil {
-		return parts{}, nil, err
-	}
-	also := []io.Closer{closer(pool.Close)}
-	queue, err := plmclient.Builds(pool)
-	if err != nil {
-		return parts{}, also, err
-	}
-	links := auth.LinksOn(h)
-	also = append(also, links)
-	return parts{hooks: linkedHooks{links}, links: links, queue: queue, network: discovered{h}}, also, nil
+func reach(h service.Host) (parts, []io.Closer) {
+	queue := plmclient.New(h.Peer()).Builds()
+	links := auth.New(h.Peer()).Links()
+	also := []io.Closer{queue, links}
+	return parts{hooks: linkedHooks{links}, links: links, queue: queue, network: discovered{h}}, also
 }
 
 // Start takes its certificate from cm, listens, reads the links' heads and follows
@@ -121,8 +102,12 @@ func (s *server) Start(ctx context.Context) error {
 	if s.listen != nil {
 		return errors.New("forge: already started")
 	}
+	var at cm.HostConfig
+	if err := s.h.Config(&at); err != nil {
+		return err
+	}
 	var err error
-	if s.named, err = cm.NamedOn(s.h); err != nil {
+	if s.named, err = cm.New(s.h.Peer()).Named(at, s.h.Cloud()); err != nil {
 		return err
 	}
 	s.also = append(s.also, s.named)
@@ -159,7 +144,7 @@ func (f discovered) Self() string { return f.h.Peer().ID().String() }
 
 func (f discovered) Peers() []rendezvous.Peer {
 	out := []rendezvous.Peer{{ID: f.Self(), Accepts: true}}
-	for _, id := range service.Serving(f.h, Protocol) {
+	for _, id := range service.Serving(f.h.Peer(), Protocol) {
 		out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
 	}
 	return out

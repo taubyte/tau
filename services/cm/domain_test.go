@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/samyfodil/musql/boost"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 )
@@ -46,8 +46,7 @@ func (r *records) LookupTXT(_ context.Context, name string) ([]string, error) {
 
 func (f *fleet) domains(t *testing.T) *cmclient.Domains {
 	t.Helper()
-	d, err := cmclient.NewDomains(f.host(t), fleetAt{f})
-	require.NoError(t, err)
+	d := cmclient.New(f.node(t)).Domains()
 	t.Cleanup(func() { d.Close() })
 	f.connect(t)
 	return d
@@ -171,24 +170,24 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	_, err = d.Claim(t.Context(), projectID, "")
 	require.ErrorIs(t, err, ErrBadClaim)
 
-	_, err = cmclient.NewDomains(nil, at{})
-	require.ErrorIs(t, err, cmclient.ErrNoHost)
-	h := f.host(t)
-	none, err := cmclient.NewDomains(h, at{})
-	require.NoError(t, err)
+	none := cmclient.New(servicetest.New(t, f.mn)).Domains()
+	t.Cleanup(func() { none.Close() })
 	_, err = none.Claim(t.Context(), projectID, customZone)
 	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), cmclient.ErrNoPeers)
 
-	gone, err := cmclient.NewDomains(h, at{peers: []peer.ID{"nobody"}})
-	require.NoError(t, err)
+	// A CM NODE DISCOVERY STILL NAMES AND THAT HAS GONE answers nothing.
+	alone := servicetest.New(t, f.mn)
+	servicetest.Gone(t, f.mn, alone, f.mn.Mock(t.Context()), Protocol)
+	gone := cmclient.New(alone).Domains()
+	t.Cleanup(func() { gone.Close() })
 	_, err = gone.Claim(t.Context(), projectID, customZone)
 	require.Error(t, err)
 	require.ErrorIs(t, gone.Prove(t.Context(), projectID, customZone), cmclient.ErrUnproven)
 
 	// A DATABASE THAT FAILS signs nothing and checks against nothing.
 	on := cmOn(t, f.mn, f.ring)
-	closed := database(t, on.Peer().Host(), nil)
+	closed := database(t, on.Peer(), nil)
 	broken, err := Open(on, closed, f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { broken.Close() })
@@ -201,14 +200,14 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	// A KEPT VERSION THAT IS NOT A KEY is refused, not signed past; and a cloud with
 	// no key kept yet has nothing to check a claim against until one is minted.
 	fresh := cmOn(t, f.mn, f.ring)
-	garbled, err := Open(fresh, database(t, fresh.Peer().Host(), nil), f.cfg, nil)
+	garbled, err := Open(fresh, database(t, fresh.Peer(), nil), f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { garbled.Close() })
 	require.NoError(t, garbled.secrets.Set(t.Context(), cloudKey, DomainSecret+"/00000000000000000001-bad", []byte("not a key")))
 	_, err = garbled.claim(t.Context(), customZone, projectID)
 	require.ErrorContains(t, err, "not PEM")
 	other := cmOn(t, f.mn, f.ring)
-	keyless, err := Open(other, database(t, other.Peer().Host(), nil), f.cfg, nil)
+	keyless, err := Open(other, database(t, other.Peer(), nil), f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { keyless.Close() })
 	held, err := keyless.keys(t.Context())
@@ -220,8 +219,8 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, held, 1)
 
-	local, err := cmclient.NewDomains(f.nodes[0].host, at{peers: []peer.ID{f.nodes[0].host.ID()}})
-	require.NoError(t, err)
+	local := cmclient.New(f.cms[0]).Domains()
+	t.Cleanup(func() { local.Close() })
 	_, err = local.Claim(t.Context(), projectID, customZone)
 	require.NoError(t, err, "a cm node answers its own")
 }

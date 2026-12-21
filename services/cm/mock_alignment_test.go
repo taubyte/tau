@@ -7,9 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -38,7 +36,7 @@ type told struct {
 	challenge string
 }
 
-func tell(t *testing.T, c *cmclient.Client, name string) told {
+func tell(t *testing.T, c *cmclient.Certificates, name string) told {
 	t.Helper()
 	got, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
@@ -52,7 +50,7 @@ func tell(t *testing.T, c *cmclient.Client, name string) told {
 func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	real, err := cmclient.NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
+	real, err := cmclient.New(f.cms[0]).Certificates(f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { real.Close() })
 	const name = "m." + zone
@@ -69,8 +67,8 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
-	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked, err := cmclient.NewClient(reader.Host(), cmclient.On(servicetest.As(reader, "reader")), f.cfg)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked, err := cmclient.New(reader).Certificates(f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { mocked.Close() })
 
@@ -92,9 +90,7 @@ func claimedBy(t *testing.T, d *cmclient.Domains, project, fqdn string) []string
 func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	const project, fqdn = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13", "Shop.Example.COM."
 	f := newFleet(t, 1, false)
-	s := f.nodes[0]
-	real, err := cmclient.NewDomains(s.host, at{peers: []peer.ID{s.host.ID()}})
-	require.NoError(t, err)
+	real := cmclient.New(f.cms[0]).Domains()
 	t.Cleanup(func() { real.Close() })
 	want := claimedBy(t, real, project, fqdn)
 
@@ -103,14 +99,13 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
 	reader := servicetest.New(t, mn, node)
-	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked, err := cmclient.NewDomains(reader.Host(), cmclient.On(servicetest.As(reader, "reader")))
-	require.NoError(t, err)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := cmclient.New(reader).Domains()
 	t.Cleanup(func() { mocked.Close() })
 	require.Equal(t, want, claimedBy(t, mocked, project, fqdn))
 	require.Equal(t, []string{project + " shop.example.com", "proj-1 shop.example.com"}, m.Claims())
 
 	m.Fail(errors.New("cm is down"))
-	_, err = mocked.Claim(t.Context(), project, fqdn)
+	_, err := mocked.Claim(t.Context(), project, fqdn)
 	require.Error(t, err)
 }

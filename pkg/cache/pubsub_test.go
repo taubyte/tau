@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/network"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -21,16 +22,12 @@ import (
 
 const testProtocol = protocol.ID("/tau/cachetest/v2")
 
-// finding finds the same nodes for every protocol.
-type finding []libp2ppeer.ID
-
-func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
-
 type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
 
-// cluster is n nodes linked in one mock network, each serving testProtocol.
+// cluster is n nodes linked in one mock network, each serving testProtocol and
+// finding the others serving it.
 type cluster struct {
 	nodes  []peer.Node
 	copies []*Copies
@@ -41,7 +38,7 @@ func newCluster(t *testing.T, n int) *cluster {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
-	var all finding
+	var all []libp2ppeer.ID
 	c := &cluster{}
 	for range n {
 		p := mn.Mock(ctx)
@@ -60,9 +57,12 @@ func newCluster(t *testing.T, n int) *cluster {
 		srv, err := rpc.Listen(ctx, p.Host(), testProtocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
-		l, err := Linked(ctx, p, testProtocol, all, cs)
+		l, err := Linked(ctx, p, testProtocol, cs)
 		require.NoError(t, err)
 		c.copies, c.links = append(c.copies, cs), append(c.links, l)
+	}
+	for _, p := range c.nodes {
+		servicetest.Finds(t, p, testProtocol, all...)
 	}
 	return c
 }
@@ -110,7 +110,7 @@ func TestCopiesOnOneNodeReachEachOther(t *testing.T) {
 	c := newCluster(t, 1)
 	a := c.replica(t, 0, "keys")
 	beside := NewCopies()
-	links, err := Linked(ctx, c.nodes[0], testProtocol, finding{}, beside)
+	links, err := Linked(ctx, c.nodes[0], testProtocol, beside)
 	require.NoError(t, err)
 	b, err := Replicate(ctx, Replica{Name: "keys", Self: c.nodes[0].ID().String() + "/beside", Links: links, Clock: wallClock{}, Resync: time.Hour})
 	require.NoError(t, err)
@@ -149,10 +149,13 @@ func TestACopyIsAskedOfTheNodesHoldingIt(t *testing.T) {
 	require.Empty(t, ws)
 
 	// Nodes found but none answering is an error; none found is not.
-	gone := &Pubsub{node: c.nodes[1], protocol: "/tau/nobody/v2", find: finding{c.nodes[0].ID()}, topic: Topic("/tau/nobody/v2")}
+	const silent = protocol.ID("/tau/silent/v2")
+	c.nodes[0].Host().SetStreamHandler(silent, func(s network.Stream) { s.Reset() })
+	servicetest.Finds(t, c.nodes[1], silent, c.nodes[0].ID())
+	gone := &Pubsub{node: c.nodes[1], protocol: silent, topic: Topic(silent)}
 	_, err = gone.Pull(ctx, "keys")
 	require.Error(t, err)
-	alone := &Pubsub{node: c.nodes[1], protocol: testProtocol, find: finding{c.nodes[1].ID()}, topic: Topic(testProtocol)}
+	alone := &Pubsub{node: c.nodes[1], protocol: "/tau/nobody/v2", topic: Topic("/tau/nobody/v2")}
 	ws, err = alone.Pull(ctx, "keys")
 	require.NoError(t, err)
 	require.Empty(t, ws)

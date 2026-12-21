@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	echov1 "github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1"
@@ -200,11 +201,11 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	require.True(t, ok, "and so does the service itself, once started")
 
 	// Its node answers who serves a protocol: itself once a service here listens on it.
-	require.Empty(t, host.Find("/tau/added/v2").Known())
+	require.Empty(t, discovery.Find(host.Peer(), "/tau/added/v2").Known())
 	srv, err := rpc.Listen(t.Context(), host.Peer().Host(), "/tau/added/v2", http.NewServeMux())
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
-	require.Equal(t, []libp2ppeer.ID{h.ID()}, host.Find("/tau/added/v2").Known())
+	require.Equal(t, []libp2ppeer.ID{h.ID()}, discovery.Find(host.Peer(), "/tau/added/v2").Known())
 
 	require.NoError(t, n.Close())
 	select {
@@ -234,7 +235,7 @@ func TestAServiceListensOnItsInstancesPeer(t *testing.T) {
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
 
-	client, err := rpc.NewClient(callerOf(t, mn, p), p.ID(), echoProtocol)
+	client, err := rpc.NewClient(callerOf(t, mn, p).Host(), p.ID(), echoProtocol)
 	require.NoError(t, err)
 	defer client.Close()
 	echo := echov1connect.NewEchoServiceClient(client.HTTP(), client.URL())
@@ -382,7 +383,7 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	// FROM ANOTHER PEER, the way any service reaches it, once it serves: storage listens
 	// once it has heard the region's settings from the cm this cloud runs, here on the
 	// same node, which is why a write can be acknowledged at all.
-	client, err := storageclient.NewClient(callerOf(t, mn, p), p.ID())
+	client, err := storageclient.New(callerOf(t, mn, p)).At(p.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	at, err := storageclient.NewAddress("shop", "prod", storageclient.AssetsBucket, "QmPackage")

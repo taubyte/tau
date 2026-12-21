@@ -10,9 +10,12 @@ import (
 	"net/http"
 	"sync"
 
+	"connectrpc.com/connect"
+
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	cmclient "github.com/taubyte/tau/services/cm/client"
@@ -65,6 +68,17 @@ func (c *CM) Settings(context.Context) (cmclient.Region, error) {
 	return c.region, nil
 }
 
+// settings is cm's settings service, answering what c holds.
+type settings struct{ c *CM }
+
+func (s settings) Current(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.Settings], error) {
+	r, err := s.c.Settings(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(r.Wire()), nil
+}
+
 // Node is the settings c answers as a service of one node: once started, they
 // answer on cm's protocol, for readers on other nodes.
 type Node struct {
@@ -83,7 +97,7 @@ func (n *Node) Descriptor() service.Descriptor { return Descriptor }
 
 func (n *Node) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
-	cmclient.Serve(mux, n.CM)
+	mux.Handle(cmv1connect.NewSettingsServiceHandler(settings{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(domains{c: n.CM}, codec.Option()))
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), cmclient.Protocol, mux)

@@ -31,16 +31,14 @@ type reached struct {
 }
 
 // reach builds them from h, and answers what closes with them.
-func reach(h service.Host) (reached, []io.Closer, error) {
-	identities := auth.IdentitiesOn(h)
-	domains, err := cmclient.NewDomains(h.Peer().Host(), cmclient.On(h))
-	if err != nil {
-		return reached{}, []io.Closer{identities}, err
-	}
-	links := auth.LinksOn(h)
+func reach(h service.Host) (reached, []io.Closer) {
+	authority := auth.New(h.Peer())
+	identities := authority.Identities()
+	domains := cmclient.New(h.Peer()).Domains()
+	links := authority.Links()
 	secrets := vault.New(h.Peer())
-	assets := storage.StoreOn(h)
-	table := manifests.TableOn(h)
+	assets := storage.New(h.Peer())
+	table := manifests.New(h.Peer()).Table()
 	also := []io.Closer{identities, domains, links, secrets, assets, table}
 	projects := linked.Projects{Links: links}
 	return reached{
@@ -56,7 +54,7 @@ func reach(h service.Host) (reached, []io.Closer, error) {
 		assets:    assets,
 		domains:   claims{domains},
 		published: published{table},
-	}, also, nil
+	}, also
 }
 
 // published is what a deployment runs, read back for a developer's build against

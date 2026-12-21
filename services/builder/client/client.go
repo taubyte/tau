@@ -9,7 +9,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
@@ -25,8 +26,7 @@ type Remote struct {
 
 var _ Builder = (*Remote)(nil)
 
-// Dial is the builder id is, dialled from h.
-func Dial(h host.Host, id peer.ID) (*Remote, error) {
+func dial(h host.Host, id peer.ID) (*Remote, error) {
 	c, err := rpc.NewClient(h, id, Protocol)
 	if err != nil {
 		return nil, err
@@ -119,30 +119,30 @@ func (f *followed) Close() error {
 	return f.stream.Close()
 }
 
-// Builders is the builders discovery names beside a plm node, each dialled once and
-// kept until Close.
-type Builders struct {
-	h       service.Host
+// Client is the builders a node's discovery finds, each dialled once and kept until
+// Close.
+type Client struct {
+	node    taupeer.Node
 	mu      sync.Mutex
 	dialled map[peer.ID]*Remote
 }
 
-// BuildersOn is the builders the finder beside h finds.
-func BuildersOn(h service.Host) *Builders {
-	return &Builders{h: h, dialled: map[peer.ID]*Remote{}}
+// New is the builders as a client on n reaches them.
+func New(n taupeer.Node) *Client {
+	return &Client{node: n, dialled: map[peer.ID]*Remote{}}
 }
 
 // Peers is every builder known now, this node's own first when it runs one.
-func (r *Builders) Peers() []peer.ID { return r.h.Find(Protocol).Known() }
+func (r *Client) Peers() []peer.ID { return discovery.Find(r.node, Protocol).Known() }
 
 // At is the builder on id, dialled once.
-func (r *Builders) At(id peer.ID) (Builder, error) {
+func (r *Client) At(id peer.ID) (Builder, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if c, ok := r.dialled[id]; ok {
 		return c, nil
 	}
-	c, err := Dial(r.h.Peer().Host(), id)
+	c, err := dial(r.node.Host(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func (r *Builders) At(id peer.ID) (Builder, error) {
 }
 
 // Close lets go of every builder dialled.
-func (r *Builders) Close() error {
+func (r *Client) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for id, c := range r.dialled {

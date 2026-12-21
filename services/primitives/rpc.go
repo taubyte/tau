@@ -35,7 +35,7 @@ func (h *handler) QueueSend(ctx context.Context, req *connect.Request[primitives
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.send(ctx, at, req.Msg.GetId(), req.Msg.GetData())
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) error { return c.Send(ctx, at.grant(), req.Msg.GetId(), req.Msg.GetData()) }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error { return c.Send(ctx, at.grant(), req.Msg.GetId(), req.Msg.GetData()) }); sent {
 		err = there
 	}
 	if err != nil {
@@ -52,7 +52,7 @@ func (h *handler) QueueClaim(ctx context.Context, req *connect.Request[primitive
 	at := addressOf(req.Msg.GetRef())
 	claimed, err := h.s.claim(ctx, at, int(req.Msg.GetMax()))
 	var leaders []Delivery
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) (e error) {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) {
 		leaders, e = c.Claim(ctx, at.grant(), int(req.Msg.GetMax()))
 		return e
 	}); sent {
@@ -73,7 +73,7 @@ func (h *handler) QueueSettle(ctx context.Context, req *connect.Request[primitiv
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.settle(ctx, at, client.DeliveryFrom(req.Msg.GetDelivery()), req.Msg.GetDone())
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) error {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error {
 		return c.Settle(ctx, at.grant(), client.DeliveryFrom(req.Msg.GetDelivery()), req.Msg.GetDone())
 	}); sent {
 		err = there
@@ -99,7 +99,7 @@ func (h *handler) LogAppend(ctx context.Context, req *connect.Request[primitives
 	at := addressOf(req.Msg.GetRef())
 	cursor, err := h.s.appendRecord(ctx, at, req.Msg.GetData())
 	var leaders string
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.Append(ctx, at.grant(), req.Msg.GetData()); return e }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, at.grant(), req.Msg.GetData()); return e }); sent {
 		cursor, err = leaders, there
 	}
 	if err != nil {
@@ -128,7 +128,7 @@ func (h *handler) CacheGet(ctx context.Context, req *connect.Request[primitivesv
 	at := addressOf(req.Msg.GetRef())
 	value, err := h.s.cacheGet(ctx, at, req.Msg.GetKey())
 	var leaders []byte
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.CacheGet(ctx, at.grant(), req.Msg.GetKey()); return e }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.CacheGet(ctx, at.grant(), req.Msg.GetKey()); return e }); sent {
 		value, err = leaders, there
 	}
 	if err != nil {
@@ -141,7 +141,7 @@ func (h *handler) CachePut(ctx context.Context, req *connect.Request[primitivesv
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.cachePut(ctx, at, req.Msg.GetKey(), req.Msg.GetValue())
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) error { return c.CachePut(ctx, at.grant(), req.Msg.GetKey(), req.Msg.GetValue()) }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error { return c.CachePut(ctx, at.grant(), req.Msg.GetKey(), req.Msg.GetValue()) }); sent {
 		err = there
 	}
 	if err != nil {
@@ -154,7 +154,7 @@ func (h *handler) CacheDelete(ctx context.Context, req *connect.Request[primitiv
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.cacheDelete(ctx, at, req.Msg.GetKey())
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) error { return c.CacheDelete(ctx, at.grant(), req.Msg.GetKey()) }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error { return c.CacheDelete(ctx, at.grant(), req.Msg.GetKey()) }); sent {
 		err = there
 	}
 	if err != nil {
@@ -168,7 +168,7 @@ func (h *handler) CacheList(ctx context.Context, req *connect.Request[primitives
 	at := addressOf(req.Msg.GetRef())
 	keys, err := h.s.cacheList(ctx, at, req.Msg.GetPrefix())
 	var leaders []string
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Client) (e error) {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) {
 		leaders, e = c.CacheList(ctx, at.grant(), req.Msg.GetPrefix())
 		return e
 	}); sent {

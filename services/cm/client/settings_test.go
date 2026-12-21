@@ -6,56 +6,33 @@ import (
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
 
-// node is an instance running the mocked cm a test gives it, and finding the peers
-// its finding names.
-type node struct {
-	peer.Node
-	*service.Served
-	finding finding
-}
-
-func newNode(t *testing.T, mn *peer.Mocknet, cm ...*cmmock.CM) *node {
+// newNode is an instance running the mocked cm a test gives it.
+func newNode(t *testing.T, mn *peer.Mocknet, cm ...*cmmock.CM) *servicetest.Instance {
 	t.Helper()
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	n := &node{Node: p}
-	n.Served = service.NewServed(p.Host(), &n.finding)
-	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
+	n := servicetest.New(t, mn)
 	for _, c := range cm {
-		on := c.On(n)
-		require.NoError(t, on.Start(t.Context()))
-		t.Cleanup(func() { on.Close() })
+		n.Start(t, service.CM, c.On(n.For(t, service.CM)))
 	}
 	return n
 }
 
-func (n *node) Peer() peer.Node          { return n.Node }
-func (*node) Running() []service.Running { return nil }
-func (*node) Config(any) error           { return nil }
-func (*node) Root() string               { return "" }
-func (*node) Cloud() string              { return "settings-test" }
-func (*node) Region() string             { return "" }
-func (*node) Now() time.Time             { return time.Now() }
-
-var _ service.Host = (*node)(nil)
-
-// finding is discovery naming the peers it is given.
-type finding []libp2ppeer.ID
-
-func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(*f...) }
+// beside is a node running no cm, once its discovery finds far's.
+func beside(t *testing.T, mn *peer.Mocknet, far *servicetest.Instance) *servicetest.Instance {
+	t.Helper()
+	near := servicetest.New(t, mn, far)
+	servicetest.Finds(t, near, client.Protocol, far.ID())
+	return near
+}
 
 func region(r, k int) client.Region {
 	s := client.Defaults()
@@ -76,7 +53,7 @@ func TestTheDefaultsAreWhatARegionNobodySetComputesWith(t *testing.T) {
 func TestCmOnTheSameNodeIsRead(t *testing.T) {
 	mn := peertest.Net(t)
 	cm := cmmock.New(region(5, 3))
-	c := client.SettingsOn(newNode(t, mn, cm))
+	c := client.New(newNode(t, mn, cm)).Settings()
 	t.Cleanup(func() { c.Close() })
 
 	got, err := c.Settings(t.Context())
@@ -90,12 +67,7 @@ func TestCmOnAnotherNodeIsReadOverItsProtocol(t *testing.T) {
 	cm := cmmock.New(region(4, 2))
 	far := newNode(t, mn, cm)
 
-	near := newNode(t, mn)
-	near.finding = finding{far.ID()}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, near.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: far.ID(), Addrs: far.Host().Addrs()}))
-
-	c := client.SettingsOn(near)
+	c := client.New(beside(t, mn, far)).Settings()
 	t.Cleanup(func() { c.Close() })
 	got, err := c.Settings(ctx)
 	require.NoError(t, err)
@@ -115,12 +87,7 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 	cm := cmmock.New(set)
 	far := newNode(t, mn, cm)
 
-	near := newNode(t, mn)
-	near.finding = finding{far.ID()}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, near.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: far.ID(), Addrs: far.Host().Addrs()}))
-
-	c := client.SettingsOn(near)
+	c := client.New(beside(t, mn, far)).Settings()
 	t.Cleanup(func() { c.Close() })
 	got, err := client.Retention{Source: c, Service: "vault"}.Retention(ctx)
 	require.NoError(t, err)
@@ -135,9 +102,7 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 
 func TestNoCmInReachIsAnErrorAndNeverTheDefaults(t *testing.T) {
 	mn := peertest.Net(t)
-	near := newNode(t, mn)
-	near.finding = finding{}
-	c := client.SettingsOn(near)
+	c := client.New(newNode(t, mn)).Settings()
 	t.Cleanup(func() { c.Close() })
 
 	_, err := client.Retention{Source: c, Service: "vault"}.Retention(t.Context())
@@ -150,7 +115,7 @@ func TestWaitReturnsOnceCmAnswers(t *testing.T) {
 	mn := peertest.Net(t)
 	cm := cmmock.New(region(3, 2))
 	cm.Fail(errors.New("not up yet"))
-	c := client.SettingsOn(newNode(t, mn, cm))
+	c := client.New(newNode(t, mn, cm)).Settings()
 	t.Cleanup(func() { c.Close() })
 
 	go func() {
@@ -166,7 +131,7 @@ func TestWaitGivesUpWithItsContext(t *testing.T) {
 	mn := peertest.Net(t)
 	cm := cmmock.New(region(3, 2))
 	cm.Fail(errors.New("never up"))
-	c := client.SettingsOn(newNode(t, mn, cm))
+	c := client.New(newNode(t, mn, cm)).Settings()
 	t.Cleanup(func() { c.Close() })
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
@@ -182,12 +147,7 @@ func TestACmThatCannotAnswerIsUnavailableOnTheWire(t *testing.T) {
 	cm.Fail(errors.New("its store is gone"))
 	far := newNode(t, mn, cm)
 
-	near := newNode(t, mn)
-	near.finding = finding{far.ID()}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, near.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: far.ID(), Addrs: far.Host().Addrs()}))
-
-	c := client.SettingsOn(near)
+	c := client.New(beside(t, mn, far)).Settings()
 	t.Cleanup(func() { c.Close() })
 	_, err := c.Settings(ctx)
 	require.ErrorContains(t, err, "its store is gone")

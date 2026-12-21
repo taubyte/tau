@@ -6,12 +6,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
-	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	plmclient "github.com/taubyte/tau/services/plm/client"
@@ -21,13 +20,10 @@ import (
 // queued is what a service handing plm a push is told, through the client it reaches
 // plm with: a push of a ref plm builds is a job, and one of a ref it does not is
 // refused, naming the ref.
-func queued(t *testing.T, h host.Host, at libp2ppeer.ID) []string {
+func queued(t *testing.T, n taupeer.Node, at libp2ppeer.ID) []string {
 	t.Helper()
-	pool, err := plmclient.NewPool(h, discovery.Static(at), plmclient.Protocol, 1)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-	q, err := plmclient.Builds(pool)
-	require.NoError(t, err)
+	q := plmclient.New(n).At(at)
+	t.Cleanup(func() { q.Close() })
 
 	jobs, err := q.Enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)
@@ -49,6 +45,6 @@ func TestTheQueueMockAnswersAsPLMDoes(t *testing.T) {
 	q := plmtest.Serve(t, node)
 	q.Builds(testRef)
 	caller := servicetest.New(t, mn, node)
-	require.Equal(t, want, queued(t, caller.Host(), node.ID()))
+	require.Equal(t, want, queued(t, caller, node.ID()))
 	require.Equal(t, []plmtest.Push{{Repository: testRepo, Ref: testRef, Commit: testCommit}, {Repository: testRepo, Ref: "refs/heads/elsewhere", Commit: testCommit}}, q.Pushes())
 }

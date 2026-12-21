@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
@@ -141,7 +141,7 @@ func (s secretsDouble) Secret(context.Context, string, string, string) (string, 
 
 // reachedModels is the service serving tau's own engines and a postgres double, and a
 // worker reaching it over discovery.
-func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Reached, *postgresDouble) {
+func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Client, *postgresDouble) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -151,18 +151,15 @@ func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Reached, *postgresD
 	require.NoError(t, registerOwn(ctx, registry, database.OneStore(&memRows{})))
 	postgres := &postgresDouble{}
 	require.NoError(t, registry.Register(ctx, postgres))
-	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
+	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry), withHoldings(&says{held: true}), withIdle(time.Hour))
 	s.secrets = secrets
 
-	found := &network{}
-	found.set(dbclient.Protocol, s.host.ID())
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
-	require.NoError(t, mn.LinkAll())
-	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found), root: t.TempDir(), sections: map[string]func(any) error{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	reached := dbclient.KVsOn(as{machine: caller, name: "worker"})
+	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
+	reached := dbclient.New(p)
 	t.Cleanup(func() { reached.Close() })
 	return reached, postgres
 }

@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/discovery"
@@ -16,28 +18,12 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-func TestNewPoolRefusesWhatItCannotDialWith(t *testing.T) {
-	mn := newMocknet(t)
-	h := newHost(t, mn)
-	r := discovery.Static()
-
-	type testCase struct {
-		name string
-		call func() (*Pool, error)
-	}
-	for _, tc := range []testCase{
-		{"no host", func() (*Pool, error) { return NewPool(nil, r, anyProtocol, 4) }},
-		{"no resolver", func() (*Pool, error) { return NewPool(h, nil, anyProtocol, 4) }},
-		{"no protocol", func() (*Pool, error) { return NewPool(h, r, "", 4) }},
-		{"zero size", func() (*Pool, error) { return NewPool(h, r, anyProtocol, 0) }},
-		{"negative size", func() (*Pool, error) { return NewPool(h, r, anyProtocol, -1) }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, err := tc.call()
-			require.Error(t, err)
-			require.Nil(t, p)
-		})
-	}
+// pooled is a pool over r, closed with the test.
+func pooled(t *testing.T, h host.Host, r discovery.Resolver, p protocol.ID, max int) *Pool {
+	t.Helper()
+	pool := newPool(h, r, p, max)
+	t.Cleanup(pool.Close)
+	return pool
 }
 
 func TestAPeerThatDoesNotServeTheProtocolIsUnavailable(t *testing.T) {
@@ -45,12 +31,10 @@ func TestAPeerThatDoesNotServeTheProtocolIsUnavailable(t *testing.T) {
 	caller := newHost(t, mn)
 	silent := newHost(t, mn) // linked, alive, listening on nothing
 
-	p, err := NewPool(caller, discovery.Static(silent.ID()), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(silent.ID()), anyProtocol, 4)
 
 	var seen error
-	err = p.Do(t.Context(), func(c *rpc.Client) error {
+	err := p.Do(t.Context(), func(c *rpc.Client) error {
 		identities := authv1connect.NewIdentityServiceClient(c.HTTP(), c.URL())
 		_, seen = identities.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "1"}))
 		return seen
@@ -68,12 +52,10 @@ func TestDoWalksPastUnavailableAndStopsOnAnAnswer(t *testing.T) {
 	unavailable := newHost(t, mn)
 	answering := newHost(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(unavailable.ID(), answering.ID()), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(unavailable.ID(), answering.ID()), anyProtocol, 4)
 
 	var tried []peer.ID
-	err = p.Do(t.Context(), func(c *rpc.Client) error {
+	err := p.Do(t.Context(), func(c *rpc.Client) error {
 		// The URL's authority is the peer id, which is how a caller knows
 		// which peer a client reaches without asking the transport.
 		tried = append(tried, peer.ID(""))
@@ -91,12 +73,10 @@ func TestDoReturnsAnyOtherCodeImmediately(t *testing.T) {
 	mn := newMocknet(t)
 	caller := newHost(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(newHost(t, mn).ID(), newHost(t, mn).ID()), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(newHost(t, mn).ID(), newHost(t, mn).ID()), anyProtocol, 4)
 
 	calls := 0
-	err = p.Do(t.Context(), func(c *rpc.Client) error {
+	err := p.Do(t.Context(), func(c *rpc.Client) error {
 		calls++
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("job is not terminal"))
 	})
@@ -108,12 +88,10 @@ func TestDoReturnsAnyOtherCodeImmediately(t *testing.T) {
 
 func TestDoWithNoPeersIsErrNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), discovery.Static(), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, newHost(t, mn), discovery.Static(), anyProtocol, 4)
 
 	called := false
-	err = p.Do(t.Context(), func(*rpc.Client) error { called = true; return nil })
+	err := p.Do(t.Context(), func(*rpc.Client) error { called = true; return nil })
 	require.ErrorIs(t, err, ErrNoBackend)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "nobody to ask is come back, as everybody deferring is")
 	require.False(t, called)
@@ -132,11 +110,9 @@ func (f *failingResolver) Failed(id peer.ID) { f.failed = append(f.failed, id) }
 
 func TestDoReportsAResolverFailureAsNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), &failingResolver{}, anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, newHost(t, mn), &failingResolver{}, anyProtocol, 4)
 
-	err = p.Do(t.Context(), func(*rpc.Client) error { return nil })
+	err := p.Do(t.Context(), func(*rpc.Client) error { return nil })
 	require.ErrorIs(t, err, ErrNoBackend)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
@@ -147,11 +123,9 @@ func TestAnUnavailablePeerIsReportedAndDropped(t *testing.T) {
 	dead := newHost(t, mn)
 
 	r := &recordingResolver{peers: []peer.ID{dead.ID()}}
-	p, err := NewPool(caller, r, anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, r, anyProtocol, 4)
 
-	err = p.Do(t.Context(), func(*rpc.Client) error {
+	err := p.Do(t.Context(), func(*rpc.Client) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("down"))
 	})
 	require.ErrorIs(t, err, ErrNoBackend)
@@ -178,9 +152,7 @@ func (w *waitingResolver) Failed(peer.ID)   {}
 func TestAPoolLargerThanTheCloudDoesNotWaitToFillIt(t *testing.T) {
 	mn := newMocknet(t)
 	only := newHost(t, mn)
-	p, err := NewPool(newHost(t, mn), &waitingResolver{known: []peer.ID{only.ID()}}, anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, newHost(t, mn), &waitingResolver{known: []peer.ID{only.ID()}}, anyProtocol, 4)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -219,9 +191,7 @@ func TestThePoolNeverHoldsMoreThanItsBound(t *testing.T) {
 		ids = append(ids, newHost(t, mn).ID())
 	}
 
-	p, err := NewPool(caller, discovery.Static(ids...), anyProtocol, 2)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(ids...), anyProtocol, 2)
 
 	// Every peer answers Unavailable, so Do walks all the ones it asked for.
 	// It asks for max, so at most max clients are ever built — and the drop on
@@ -246,9 +216,7 @@ func TestAClientIsReusedBetweenCalls(t *testing.T) {
 	caller := newHost(t, mn)
 	server := serveAuth(t, mn)
 
-	p, err := NewPool(caller, discovery.Static(server.ID()), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(server.ID()), anyProtocol, 4)
 
 	var first, second *rpc.Client
 	require.NoError(t, p.Do(t.Context(), func(c *rpc.Client) error { first = c; return nil }))
@@ -258,8 +226,7 @@ func TestAClientIsReusedBetweenCalls(t *testing.T) {
 
 func TestCloseIsIdempotentAndStopsDo(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), discovery.Static(newHost(t, mn).ID()), anyProtocol, 4)
-	require.NoError(t, err)
+	p := newPool(newHost(t, mn), discovery.Static(newHost(t, mn).ID()), anyProtocol, 4)
 
 	require.NoError(t, p.Do(t.Context(), func(*rpc.Client) error { return nil }))
 	p.Close()
@@ -275,9 +242,7 @@ func TestADialThatCannotBeBuiltIsTriedPastRatherThanReturned(t *testing.T) {
 	good := serveAuth(t, mn)
 
 	// An empty peer id fails rpc.NewClient's Validate; the next peer answers.
-	p, err := NewPool(caller, discovery.Static(peer.ID(""), good.ID()), anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, discovery.Static(peer.ID(""), good.ID()), anyProtocol, 4)
 
 	calls := 0
 	require.NoError(t, p.Do(t.Context(), func(*rpc.Client) error { calls++; return nil }))
@@ -292,18 +257,15 @@ func TestCloseDuringADoIsRefusedRatherThanRaced(t *testing.T) {
 	t.Run("between resolving and dialling", func(t *testing.T) {
 		var p *Pool
 		r := &hookResolver{peers: []peer.ID{target}, onPeers: func() { p.Close() }}
-		var err error
-		p, err = NewPool(caller, r, anyProtocol, 4)
-		require.NoError(t, err)
+		p = newPool(caller, r, anyProtocol, 4)
 
 		require.ErrorIs(t, p.Do(t.Context(), func(*rpc.Client) error { return nil }), ErrClosed)
 	})
 
 	t.Run("between the call and the drop", func(t *testing.T) {
-		p, err := NewPool(caller, discovery.Static(target), anyProtocol, 4)
-		require.NoError(t, err)
+		p := newPool(caller, discovery.Static(target), anyProtocol, 4)
 
-		err = p.Do(t.Context(), func(*rpc.Client) error {
+		err := p.Do(t.Context(), func(*rpc.Client) error {
 			p.Close()
 			return connect.NewError(connect.CodeUnavailable, errors.New("down"))
 		})
@@ -333,11 +295,9 @@ func (h *hookResolver) Failed(peer.ID) {}
 
 func TestNoPeersAndNoErrorIsStillNoBackend(t *testing.T) {
 	mn := newMocknet(t)
-	p, err := NewPool(newHost(t, mn), &hookResolver{}, anyProtocol, 4)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, newHost(t, mn), &hookResolver{}, anyProtocol, 4)
 
-	err = p.Do(t.Context(), func(*rpc.Client) error { return nil })
+	err := p.Do(t.Context(), func(*rpc.Client) error { return nil })
 	require.ErrorIs(t, err, ErrNoBackend)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
@@ -352,9 +312,7 @@ func TestTheOldestClientIsEvictedOnceTheBoundIsReached(t *testing.T) {
 	}
 
 	r := &hookResolver{peers: ids}
-	p, err := NewPool(caller, r, anyProtocol, 2)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+	p := pooled(t, caller, r, anyProtocol, 2)
 
 	for i := range ids {
 		r.peers = append(ids[i:], ids[:i]...) // a different peer leads each time

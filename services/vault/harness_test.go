@@ -12,10 +12,10 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 	vaultclient "github.com/taubyte/tau/services/vault/client"
 )
 
@@ -56,7 +56,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, o
 		c.vaults = append(c.vaults, v.(*server))
 	}
 	// The keyring has a ring over every node before anything is sealed.
-	peek := secrets.OnHost(servicetest.As(c.nodes[0], "peek"))
+	peek := keyringclient.New(c.nodes[0])
 	t.Cleanup(func() { peek.Close() })
 	require.Eventually(t, func() bool {
 		for _, id := range peek.Known() {

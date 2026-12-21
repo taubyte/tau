@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
@@ -28,7 +29,7 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, n.TLSConfig(), "the node serves its gateway's names with the cloud's certificates")
-	require.Equal(t, n.ID(), cm.On(&added{node: n}).Peers()[0], "a cm node is its own first cm")
+	require.Equal(t, n.ID(), discovery.Find(n.Node, cm.Protocol).Known()[0], "a cm node is its own first cm")
 
 	on.Certificate.ACME.EAB.KeyID = "half"
 	cfg.SetSection(service.CM, on)

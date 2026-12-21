@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -65,7 +64,7 @@ func TestTheLinksMockAnswersAsAuthDoes(t *testing.T) {
 	p, err := f.s.orgs.Import(ctx, "u1", "acme", "", "shop", shopRepo)
 	require.NoError(t, err)
 	require.NoError(t, links{f.s.secrets}.Keep(ctx, p.ID, shopRepo, []byte("hook"), "deploy", 1))
-	real := authclient.LinksOn(f.n)
+	real := authclient.New(f.n).Links()
 	t.Cleanup(func() { real.Close() })
 	want := told(t, real, p.ID)
 
@@ -77,8 +76,8 @@ func TestTheLinksMockAnswersAsAuthDoes(t *testing.T) {
 	node := servicetest.New(t, mn)
 	node.Start(t, service.Auth, mock.On(node.For(t, service.Auth)))
 	reader := servicetest.New(t, mn, node)
-	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	mocked := authclient.LinksOn(servicetest.As(reader, "reader"))
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := authclient.New(reader).Links()
 	t.Cleanup(func() { mocked.Close() })
 
 	require.Equal(t, want, told(t, mocked, p.ID))
@@ -93,8 +92,8 @@ func TestTheLinksMockFailsAndHolds(t *testing.T) {
 	node := servicetest.New(t, mn)
 	node.Start(t, service.Auth, mock.On(node.For(t, service.Auth)))
 	reader := servicetest.New(t, mn, node)
-	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	l := authclient.LinksOn(servicetest.As(reader, "reader"))
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	l := authclient.New(reader).Links()
 	t.Cleanup(func() { l.Close() })
 
 	gate := mock.Hold()

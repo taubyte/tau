@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
-	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	plmclient "github.com/taubyte/tau/services/plm/client"
@@ -23,11 +22,8 @@ func TestTheQueueTakesRefusesAndFails(t *testing.T) {
 	node := servicetest.New(t, mn)
 	q := Serve(t, node)
 	caller := servicetest.New(t, mn, node)
-	pool, err := plmclient.NewPool(caller.Host(), discovery.Static(node.ID()), plmclient.Protocol, 1)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-	builds, err := plmclient.Builds(pool)
-	require.NoError(t, err)
+	builds := plmclient.New(caller).At(node.ID())
+	t.Cleanup(func() { builds.Close() })
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()

@@ -43,7 +43,7 @@ func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	advice := placements.New(h.Peer())
-	views := manifests.ViewsOn(h)
+	views := manifests.New(h.Peer()).Views(h.Region())
 	s.owned = append(s.owned, advice, views)
 	p := parts{peers: discovered{h}, advice: advice}
 
@@ -71,7 +71,11 @@ func (s *Service) Start(ctx context.Context) error {
 		p.services = servicesIn(service.Zone(h.Cloud()), catalog.ServiceProtocols())
 	}
 
-	challenges, err := cm.ChallengesOn(ctx, h)
+	var at cm.HostConfig
+	if err := h.Config(&at); err != nil {
+		return err
+	}
+	challenges, err := cm.New(h.Peer()).Challenges(ctx, at, h)
 	if err != nil {
 		return err
 	}

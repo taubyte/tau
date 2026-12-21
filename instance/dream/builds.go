@@ -11,9 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 
 	"connectrpc.com/connect"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -131,16 +129,10 @@ func (u *Cloud) builder() (builds, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("dream: a cloud with no node builds nothing")
 	}
-	var plms []libp2ppeer.ID
-	for _, n := range nodes {
-		if slices.Contains(n.Services(), service.PLM) {
-			plms = append(plms, n.Host().ID())
-		}
-	}
-	if len(plms) == 0 {
+	if !slices.ContainsFunc(nodes, func(n *Node) bool { return slices.Contains(n.Services(), service.PLM) }) {
 		return nil, fmt.Errorf("dream: no node runs %s, so nothing builds a push", service.PLM)
 	}
-	b, err := u.queued(plms)
+	b, err := u.queued()
 	if err != nil {
 		return nil, err
 	}
@@ -161,27 +153,16 @@ func (u *Cloud) guest() (peer.Node, error) {
 	return u.visitor, nil
 }
 
-// queued is pushes enqueued at build, over its protocol, and awaited there.
-type queued struct {
-	jobs *plmclient.BuildClient
-	pool *plmclient.Pool
-}
+// queued is pushes enqueued at plm, found by the guest's discovery, and awaited
+// there.
+type queued struct{ jobs *plmclient.Builds }
 
-func (u *Cloud) queued(plms []libp2ppeer.ID) (builds, error) {
+func (u *Cloud) queued() (builds, error) {
 	g, err := u.guest()
 	if err != nil {
 		return nil, err
 	}
-	pool, err := plmclient.NewPool(g.Host(), discovery.Static(plms...), plmclient.Protocol, len(plms))
-	if err != nil {
-		return nil, err
-	}
-	jobs, err := plmclient.Builds(pool)
-	if err != nil {
-		pool.Close()
-		return nil, err
-	}
-	return &queued{jobs: jobs, pool: pool}, nil
+	return &queued{jobs: plmclient.New(g).Builds()}, nil
 }
 
 func (q *queued) build(ctx context.Context, p Push) ([]Outcome, error) {
@@ -249,7 +230,4 @@ func pause(ctx context.Context) error {
 	}
 }
 
-func (q *queued) Close() error {
-	q.pool.Close()
-	return nil
-}
+func (q *queued) Close() error { return q.jobs.Close() }

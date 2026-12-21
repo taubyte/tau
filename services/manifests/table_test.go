@@ -3,11 +3,11 @@ package manifests
 import (
 	"testing"
 
-	"github.com/taubyte/tau/services/manifests/client"
-
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // The table on manifests' own node is reached over the route the node keeps to
@@ -17,7 +17,7 @@ func TestTheTableOnTheSameNodeIsReached(t *testing.T) {
 	n := mockNode(t, mn)
 	startRegister(t, n)
 
-	table := client.TableOn(n)
+	table := client.New(n).Table()
 	t.Cleanup(func() { table.Close() })
 	envs, err := table.Environments(t.Context(), "shop")
 	require.NoError(t, err)
@@ -32,11 +32,9 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 	ctx := t.Context()
 	at, from := mockNode(t, mn), mockNode(t, mn)
 	startRegister(t, at)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, from.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: at.ID(), Addrs: at.Host().Addrs()}))
-	from.finding = finding{at.ID()}
+	servicetest.Meet(t, mn, from, at, client.Protocol)
 
-	table := client.TableOn(from)
+	table := client.New(from).Table()
 	t.Cleanup(func() { table.Close() })
 	envs, err := table.Environments(ctx, "shop")
 	require.NoError(t, err)
@@ -63,7 +61,7 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 // With no manifests on the network, each call says so once the retry runs out.
 func TestTheTableWithNoRegisterFails(t *testing.T) {
 	ctx := t.Context()
-	table := client.TableOn(mockNode(t, peertest.Net(t)))
+	table := client.New(mockNode(t, peertest.Net(t))).Table()
 	t.Cleanup(func() { table.Close() })
 	_, err := table.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x")})
 	require.Error(t, err)

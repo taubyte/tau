@@ -110,10 +110,7 @@ func New(h service.Host, cfg Config, jobs Jobs, opts ...Option) (*Service, error
 		}
 	}
 
-	r, also, err := reach(h)
-	if err != nil {
-		return nil, errors.Join(err, closeAll(also))
-	}
+	r, also := reach(h)
 	s := &Service{
 		uploads:   held,
 		projects:  r.projects,

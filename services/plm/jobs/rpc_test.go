@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
@@ -45,7 +45,7 @@ func (r *recordingAuthorizer) Allow(_ context.Context, caller peer.ID, act Actio
 type wireHarness struct {
 	*harness
 	authorizer *recordingAuthorizer
-	caller     host.Host
+	caller     taupeer.Node
 	Queue      plmv1connect.QueueServiceClient
 	Jobs       plmv1connect.JobServiceClient
 }
@@ -82,7 +82,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 			builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir,
 		},
 		authorizer: authorizer,
-		caller:     caller.Host(),
+		caller:     caller,
 		Queue:      plmv1connect.NewQueueServiceClient(c.HTTP(), c.URL()),
 		Jobs:       plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 	}

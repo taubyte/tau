@@ -23,6 +23,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
@@ -111,7 +112,7 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	h.in = h.instance(t)
 	h.in.Configure(gatewayclient.Descriptor.Name, section(cfg, set.issuing))
 	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol} {
-		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+		require.Eventually(t, func() bool { return len(discovery.Find(h.in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	s, err := New(h.in.For(t, gatewayclient.Descriptor.Name))
 	require.NoError(t, err)

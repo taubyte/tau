@@ -87,19 +87,16 @@ type Host interface {
 	// Now is the instance's clock, so a test that moves time moves everything on it.
 	Now() time.Time
 
-	// The instance answers who serves a protocol, since it knows what it runs.
-	Discovery
+	// What the instance serves itself.
+	Locals
 }
 
-// Discovery is who serves a protocol, as the node a service runs on answers it: the
-// node itself first, for what it serves, then whoever p2p discovery finds.
-type Discovery interface {
-	// Find is the nodes serving id, this one first when it serves id.
-	Find(id protocol.ID) discovery.Resolver
-
+// Locals is what the node a service runs on serves itself. Who serves a protocol
+// anywhere is the node's p2p discovery (discovery.Find), not this.
+type Locals interface {
 	// Local is the service this node serves id with, when it does. A client reaches a
-	// service through Find, this node included; a service read through Local is one
-	// assumed to be on this node (scripts/locality_test.go).
+	// service through discovery, this node included; a service read through Local is
+	// one assumed to be on this node (scripts/locality_test.go).
 	Local(id protocol.ID) (Service, bool)
 
 	// Serve says this node serves id with s. The first to say so is what the node
@@ -141,25 +138,10 @@ type Databases interface {
 	Database(name string, retention kvdb.Retention) (kvdb.Instance, error)
 }
 
-// Finder finds the nodes serving a protocol over p2p: libp2p identify for the peers
-// this node is connected to, then routing for the ones it has not met.
-type Finder interface {
-	Find(id protocol.ID) discovery.Resolver
-}
-
-// Served is a node's Discovery: what it serves, and a Finder for the rest. With no
-// Finder it finds nothing beyond this node, which is a node with no p2p discovery,
-// and a nil one finds nothing at all.
+// Served is a node's Locals; its zero value serves nothing.
 type Served struct {
-	host  host.Host
-	p2p   Finder
 	mu    sync.Mutex
 	local map[protocol.ID]Service
-}
-
-// NewServed is the discovery of the node on h, finding others with p2p.
-func NewServed(h host.Host, p2p Finder) *Served {
-	return &Served{host: h, p2p: p2p}
 }
 
 func (s *Served) Serve(id protocol.ID, svc Service) {
@@ -184,44 +166,6 @@ func (s *Served) Local(id protocol.ID) (Service, bool) {
 	defer s.mu.Unlock()
 	v, ok := s.local[id]
 	return v, ok
-}
-
-func (s *Served) Find(id protocol.ID) discovery.Resolver {
-	var found discovery.Resolver = discovery.Static()
-	if s == nil {
-		return found
-	}
-	if s.p2p != nil {
-		found = s.p2p.Find(id)
-	}
-	if s.host != nil && rpc.Serves(s.host, id) {
-		return selfFirst{self: s.host.ID(), Resolver: found}
-	}
-	return found
-}
-
-// selfFirst is a node's answer for a protocol it serves itself, which its host
-// reaches in memory (rpc.Self): itself, then the others.
-type selfFirst struct {
-	discovery.Resolver
-	self libp2ppeer.ID
-}
-
-func (s selfFirst) Known() []libp2ppeer.ID {
-	return append([]libp2ppeer.ID{s.self}, without(s.Resolver.Known(), s.self)...)
-}
-
-func (s selfFirst) Any(context.Context) (libp2ppeer.ID, error) { return s.self, nil }
-
-func (s selfFirst) Peers(ctx context.Context, want int) ([]libp2ppeer.ID, error) {
-	out := []libp2ppeer.ID{s.self}
-	if want <= 1 {
-		return out, nil
-	}
-	if others, err := s.Resolver.Peers(ctx, want); err == nil {
-		out = append(out, without(others, s.self)...)
-	}
-	return out[:min(len(out), want)], nil
 }
 
 func without(ids []libp2ppeer.ID, self libp2ppeer.ID) []libp2ppeer.ID {
@@ -249,14 +193,14 @@ func Get[T any](h Host) (T, bool) {
 	return zero, false
 }
 
-// Reach is the service serving id as h reaches it: a client dial opens to the node
-// discovery names first, which is this one when it serves id, reached in memory
-// (rpc.Self).
-func Reach[T any](h Host, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	self := h.Peer().Host()
-	return rpc.Reach(rpc.RetryOf(h.Peer()),
+// Reach is the service serving id as a client on node reaches it: a client dial
+// opens to the node discovery names first, which is this one when it serves id,
+// reached in memory (rpc.Self).
+func Reach[T any](node peer.Node, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
+	self := node.Host()
+	return rpc.Reach(rpc.RetryOf(node),
 		func(context.Context) (libp2ppeer.ID, error) {
-			found, err := Found(h, id)
+			found, err := Found(node, id)
 			if err != nil {
 				return "", err
 			}
@@ -276,19 +220,19 @@ func Local[T any](h Host, id protocol.ID) (T, bool) {
 	return t, ok
 }
 
-// Serving is every node discovery finds serving id, h's own node left out.
-func Serving(h Host, id protocol.ID) []libp2ppeer.ID {
-	found := h.Find(id).Known()
+// Serving is every node discovery finds serving id, node itself left out.
+func Serving(node peer.Node, id protocol.ID) []libp2ppeer.ID {
+	found := discovery.Find(node, id).Known()
 	if len(found) == 0 {
 		return nil
 	}
-	return without(found, h.Peer().ID())
+	return without(found, node.ID())
 }
 
-// Found is every node discovery finds serving id, this one first when it does, or
-// why there are none.
-func Found(h Host, id protocol.ID) ([]libp2ppeer.ID, error) {
-	out := h.Find(id).Known()
+// Found is every node discovery finds serving id, node first when it does, or why
+// there are none.
+func Found(node peer.Node, id protocol.ID) ([]libp2ppeer.ID, error) {
+	out := discovery.Find(node, id).Known()
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNoneRuns, id)
 	}
@@ -309,7 +253,7 @@ type Lone struct {
 
 // On is a Lone over p, in cloud.
 func On(p peer.Node, cloud string) *Lone {
-	return &Lone{node: p, cloud: cloud, Served: NewServed(p.Host(), nil)}
+	return &Lone{node: p, cloud: cloud, Served: &Served{}}
 }
 
 // Host is the peer as a service made on it sees it: no configuration and no
@@ -329,9 +273,8 @@ func (l *Lone) Start(ctx context.Context, name string, s Service) error {
 
 type loneHost struct{ l *Lone }
 
-func (h loneHost) Find(id protocol.ID) discovery.Resolver { return h.l.Find(id) }
-func (h loneHost) Local(id protocol.ID) (Service, bool)   { return h.l.Local(id) }
-func (h loneHost) Serve(id protocol.ID, svc Service)      { h.l.Serve(id, svc) }
+func (h loneHost) Local(id protocol.ID) (Service, bool) { return h.l.Local(id) }
+func (h loneHost) Serve(id protocol.ID, svc Service)    { h.l.Serve(id, svc) }
 
 func (h loneHost) Peer() peer.Node { return h.l.node }
 func (h loneHost) Running() []Running {

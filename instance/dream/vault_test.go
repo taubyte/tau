@@ -15,9 +15,9 @@ import (
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/vault"
+	keyring "github.com/taubyte/tau/services/keyring/client"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // setSecret sets a project's secret through n's vault, once the vault can seal one:
@@ -55,7 +55,7 @@ func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 	for _, pid := range pids {
 		n, ok := u.Node(pid)
 		require.True(t, ok)
-		nodes := secrets.OnHost(n.HostOf("dream-test"))
+		nodes := keyring.New(n.Node)
 		t.Cleanup(func() { nodes.Close() })
 		api, err := nodes.At(n.ID())
 		require.NoError(t, err)

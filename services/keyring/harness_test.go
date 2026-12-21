@@ -7,11 +7,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -64,36 +62,6 @@ func (m *machine) Config(into any) error {
 
 var _ service.Host = (*machine)(nil)
 
-// p2pFinder finds the nodes serving a protocol by libp2p discovery, as an instance
-// does: identify for the peers a node is connected to.
-type p2pFinder struct {
-	node taupeer.Node
-	mu   sync.Mutex
-	by   map[protocol.ID]*discovery.Discovery
-}
-
-func (f *p2pFinder) Find(id protocol.ID) discovery.Resolver {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if d, ok := f.by[id]; ok {
-		return d
-	}
-	d, err := discovery.New(f.node.Context(), f.node.Host(), id)
-	if err != nil {
-		return discovery.Static()
-	}
-	f.by[id] = d
-	return d
-}
-
-func (f *p2pFinder) Close() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.by {
-		d.Close()
-	}
-}
-
 // fakeClock is a clock a test moves by hand.
 type fakeClock struct {
 	mu sync.Mutex
@@ -141,10 +109,7 @@ func (c *cluster) grow() *server {
 	for _, other := range c.nodes {
 		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
 	}
-	finder := &p2pFinder{node: p, by: map[protocol.ID]*discovery.Discovery{}}
-	c.t.Cleanup(finder.Close)
-	m := &machine{Node: p, root: c.t.TempDir()}
-	m.Served = service.NewServed(p.Host(), finder)
+	m := &machine{Node: p, root: c.t.TempDir(), Served: &service.Served{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	m.running = []service.Running{{Service: groupsOn{p}}}
 	opts := append([]Option{WithReconcileEvery(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
@@ -235,7 +200,7 @@ func idle(t *testing.T, storage Storage) *server {
 	t.Helper()
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil)}
+	m := &machine{Node: p, root: t.TempDir(), Served: &service.Served{}}
 	atRest, err := newAtRest(p.Host(), "")
 	require.NoError(t, err)
 	local, err := openShares(m.root, atRest, systemClock{})

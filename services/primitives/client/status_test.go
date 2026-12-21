@@ -53,7 +53,7 @@ func (r *refusingService) QueueSend(context.Context, *connect.Request[primitives
 // it. No store, no consensus and no declarations: what is under test is the
 // table, and a service that had to resolve a resource first could only ever be
 // made to produce a handful of the rows.
-func refusing(t *testing.T) (*Client, *refusingService) {
+func refusing(t *testing.T) (*Remote, *refusingService) {
 	t.Helper()
 
 	mn := mocknet.New()
@@ -74,7 +74,7 @@ func refusing(t *testing.T) (*Client, *refusingService) {
 	require.NoError(t, err)
 	t.Cleanup(func() { listener.Close() })
 
-	client, err := NewClient(caller, server.ID())
+	client, err := dial(caller, server.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 

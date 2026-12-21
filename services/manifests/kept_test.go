@@ -5,36 +5,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/services/manifests/client"
 )
 
-// fixed is a reader's manifests nodes, named.
-type fixed struct {
-	h   host.Host
-	ids []libp2ppeer.ID
-}
-
-func (f fixed) Found() ([]libp2ppeer.ID, error) {
-	if len(f.ids) == 0 {
-		return nil, client.ErrNoManifests
-	}
-	return f.ids, nil
-}
-
-func (f fixed) Dial(id libp2ppeer.ID) (*client.Client, error) { return client.NewClient(f.h, id) }
-
-// connected starts a manifests node on each of n nodes, links them and a reader, and
-// connects every pair.
-func connected(t testing.TB, mn *taupeer.Mocknet, n int) (registers []*node, services []Service, reader *node) {
+// connected starts a manifests node on each of n nodes, links them and a reader,
+// connects every pair, and waits until the reader's discovery finds them all.
+func connected(t testing.TB, mn *taupeer.Mocknet, n int) (services []Service, reader *node) {
 	t.Helper()
+	var registers []*node
 	for range n {
 		at := mockNode(t, mn)
 		registers = append(registers, at)
@@ -54,16 +40,20 @@ func connected(t testing.TB, mn *taupeer.Mocknet, n int) (registers []*node, ser
 		require.NoError(t, s.Start(t.Context()))
 		services = append(services, s)
 	}
-	return registers, services, reader
+	var ids []libp2ppeer.ID
+	for _, at := range registers {
+		ids = append(ids, at.ID())
+	}
+	servicetest.Finds(t, reader, client.Protocol, ids...)
+	return services, reader
 }
 
-// ids is the manifests nodes reader reads through.
-func ids(reader *node, nodes []*node) fixed {
-	out := fixed{h: reader.Host()}
-	for _, n := range nodes {
-		out.ids = append(out.ids, n.ID())
-	}
-	return out
+// viewsOf is manifests as reader reads it in region, keeping what no session
+// watches for an hour, so only manifests' word changes what it keeps.
+func viewsOf(t testing.TB, reader *node, region string) *client.Views {
+	v := client.New(reader).ViewsWithin(region, watchedOnly)
+	t.Cleanup(func() { v.Close() })
+	return v
 }
 
 // live waits for the reader to hold n sessions.
@@ -85,9 +75,8 @@ func claim(t *testing.T, s Service, project string, revision uint64, hosts ...st
 
 func TestANameNobodyClaimedIsKeptUntilItIsClaimed(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 1)
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 1)
+	v := viewsOf(t, reader, "")
 	live(t, v, 1)
 
 	_, _, err := v.ResolveHost(t.Context(), "new.example.com")
@@ -104,9 +93,8 @@ func TestANameNobodyClaimedIsKeptUntilItIsClaimed(t *testing.T) {
 
 func TestTwoRegisterNodesKeepAReaderWhenOneGoes(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 2)
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 2)
+	v := viewsOf(t, reader, "")
 	live(t, v, 2)
 
 	names := []string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}
@@ -138,10 +126,8 @@ func TestTwoRegisterNodesKeepAReaderWhenOneGoes(t *testing.T) {
 
 func TestAViewAndTheFleetAreKeptUntilTheyMove(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 1)
-	reader.region = "region-1"
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 1)
+	v := viewsOf(t, reader, "region-1")
 	live(t, v, 1)
 
 	publish := func(revision uint64, body string) {
@@ -162,9 +148,8 @@ func TestAViewAndTheFleetAreKeptUntilTheyMove(t *testing.T) {
 
 func TestAReadThatCouldNotLookKeepsNothing(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 1)
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 1)
+	v := viewsOf(t, reader, "")
 	live(t, v, 1)
 	require.NoError(t, services[0].Close())
 
@@ -176,7 +161,7 @@ func TestAReadThatCouldNotLookKeepsNothing(t *testing.T) {
 
 func TestAReaderWithNoRegisterAnywhereIsRefusedByName(t *testing.T) {
 	mn := peertest.Net(t)
-	v := client.NewViews(mockNode(t, mn), fixed{}, protocolcache.DefaultWatcherLimits, client.ViewsLimits)
+	v := client.New(mockNode(t, mn)).Views("")
 	t.Cleanup(func() { v.Close() })
 	_, _, err := v.ResolveHost(t.Context(), "shop.example.com")
 	require.ErrorIs(t, err, service.ErrNoneRuns)
@@ -184,9 +169,8 @@ func TestAReaderWithNoRegisterAnywhereIsRefusedByName(t *testing.T) {
 
 func TestAnAnswerKeptBeforeAnySessionIsReadAgainOnceOneIsLive(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 1)
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 1)
+	v := viewsOf(t, reader, "")
 
 	// The first read opens the watcher and does not wait for it.
 	_, _, err := v.ResolveHost(t.Context(), "early.example.com")
@@ -214,10 +198,8 @@ func (t told) Changed() {
 // that asked is told when it does: a deployment placed there, and one withdrawn.
 func TestTheRegionsDeploymentsAreKeptAndAReaderIsToldTheyChanged(t *testing.T) {
 	mn := peertest.Net(t)
-	registers, services, reader := connected(t, mn, 1)
-	reader.region = "region-1"
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	t.Cleanup(func() { v.Close() })
+	services, reader := connected(t, mn, 1)
+	v := viewsOf(t, reader, "region-1")
 	changes := make(told, 1)
 	v.Tell(changes)
 	live(t, v, 1)

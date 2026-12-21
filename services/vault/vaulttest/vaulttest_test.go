@@ -14,11 +14,11 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 	"github.com/taubyte/tau/services/vault"
 	vaultclient "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
@@ -136,7 +136,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	m := servicetest.New(t, apart)
 	mock := vaulttest.Serve(t, m)
 	reader = servicetest.New(t, apart, m)
-	require.Eventually(t, func() bool { return len(reader.Find(vaultclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	servicetest.Finds(t, reader, vaultclient.Protocol, m.ID())
 	c = vaultclient.New(reader.Node)
 	t.Cleanup(func() { c.Close() })
 	require.Equal(t, want, reads(t, mocked{mock}, c))
@@ -155,7 +155,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 // ringed waits until the keyring on node has a ring to seal under.
 func ringed(t *testing.T, node *servicetest.Instance) {
 	t.Helper()
-	peek := secrets.OnHost(servicetest.As(node, "peek"))
+	peek := keyringclient.New(node)
 	t.Cleanup(func() { peek.Close() })
 	require.Eventually(t, func() bool {
 		for _, id := range peek.Known() {

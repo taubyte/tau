@@ -27,7 +27,7 @@ func local(t *testing.T, opts ...option) *server {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, _, err := databaseOn(t, mn, reg, append([]option{withEngines(registry)}, opts...)...)
+	s, err := databaseOn(t, mn, reg, append([]option{withEngines(registry)}, opts...)...)
 	require.NoError(t, err)
 	s.region = floorOf(cm.Defaults().Replication)
 	t.Cleanup(func() { s.Close() })
@@ -132,13 +132,13 @@ func TestTheServiceRefusesOptionsItCannotHonour(t *testing.T) {
 		withIdle(-time.Second),
 		withClock(nil),
 	} {
-		_, _, err := databaseOn(t, mn, "", withEngines(registry), bad)
+		_, err := databaseOn(t, mn, nil, withEngines(registry), bad)
 		require.Error(t, err)
 	}
 
 	// A service with no engines can answer nothing, and says so here rather
 	// than answering every call with the same refusal.
-	_, _, err := databaseOn(t, mn, "")
+	_, err := databaseOn(t, mn, nil)
 	require.ErrorIs(t, err, ErrNoEngines)
 
 	// And one with no host has nothing to answer on.

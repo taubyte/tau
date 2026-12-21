@@ -11,7 +11,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -77,11 +77,10 @@ func (cs *Copies) Copy(_ context.Context, req *connect.Request[cachev1.CopyReque
 
 // Pubsub is Links between one service's nodes. A write is published on the
 // service's topic, and a copy is pulled from each node that serves the service's
-// protocol, as discovery knows them.
+// protocol, as the node's discovery knows them.
 type Pubsub struct {
 	node     peer.Node
 	protocol protocol.ID
-	find     service.Finder
 	topic    string
 }
 
@@ -94,8 +93,8 @@ func Topic(p protocol.ID) string { return string(p) + "/caches" }
 // copies until ctx ends. A write published on this node is handed to them too:
 // two services on one node each hold a copy, and a copy's own write handed back is
 // nothing, as it orders after nothing it holds.
-func Linked(ctx context.Context, node peer.Node, p protocol.ID, find service.Finder, copies *Copies) (*Pubsub, error) {
-	l := &Pubsub{node: node, protocol: p, find: find, topic: Topic(p)}
+func Linked(ctx context.Context, node peer.Node, p protocol.ID, copies *Copies) (*Pubsub, error) {
+	l := &Pubsub{node: node, protocol: p, topic: Topic(p)}
 	err := node.PubSubSubscribeContext(ctx, l.topic, func(msg *pubsub.Message) {
 		w := new(cachev1.Write)
 		if codec.Decode(msg.GetData(), w) == nil {
@@ -125,7 +124,7 @@ func (l *Pubsub) Pull(ctx context.Context, cache string) ([]*cachev1.Write, erro
 		failed   []error
 		answered bool
 	)
-	for _, id := range l.find.Find(l.protocol).Known() {
+	for _, id := range discovery.Find(l.node, l.protocol).Known() {
 		if id == l.node.ID() {
 			continue
 		}

@@ -139,7 +139,7 @@ var Records = plmclient.Descriptor.Name + "/jobs"
 // its databases, so a node holds one whoever reads them, else one opened here and
 // closed with what opened it.
 func recordsOn(h service.Host) (kvdb.Instance, []io.Closer, error) {
-	region := cm.SettingsOn(h)
+	region := cm.New(h.Peer()).Settings()
 	retention := cm.Retention{Source: region, Service: service.PLM}
 	also := []io.Closer{region}
 	if dbs, ok := service.Get[service.Databases](h); ok {

@@ -24,6 +24,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/worker"
@@ -54,7 +55,7 @@ func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 
 	found(t, n, authService.Protocol)
 	found(t, n, builderclient.Protocol)
-	require.NotContains(t, n.HostOf("test").Find(plmclient.Protocol).Known(), n.ID(), "it runs no plm")
+	require.NotContains(t, discovery.Find(n.Node, plmclient.Protocol).Known(), n.ID(), "it runs no plm")
 
 	_, ok := service.Local[*authService.Service](n.HostOf(service.Auth), authService.Protocol)
 	require.True(t, ok, "the node does not serve auth's protocol with the auth it runs")
@@ -87,11 +88,11 @@ func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	from := seeker.finder.Find(manifests.Protocol)
+	from := discovery.Find(seeker.Node, manifests.Protocol)
 	peers, err := from.Peers(ctx, 4)
 	require.NoError(t, err)
 	require.Equal(t, []libp2ppeer.ID{holder.Host().ID()}, peers)
-	require.Same(t, from, seeker.finder.Find(manifests.Protocol), "one discovery per protocol")
+	require.Same(t, from, discovery.Find(seeker.Node, manifests.Protocol), "one discovery per protocol")
 }
 
 func TestTheFinderGivesUp(t *testing.T) {
@@ -102,7 +103,7 @@ func TestTheFinderGivesUp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 
-	_, err := n.finder.Find(manifests.Protocol).Any(ctx)
+	_, err := discovery.Find(n.Node, manifests.Protocol).Any(ctx)
 	require.Error(t, err)
 }
 
@@ -148,7 +149,8 @@ func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
 	_, err := nHas.manifests.Local().Publish(ctx, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
 		Views: []manifests.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: schema.DefaultRegion, Compiled: []byte("default")}}})
 	require.NoError(t, err)
-	views := manifests.ViewsOn(n.HostOf(""))
+	h := n.HostOf("")
+	views := manifests.New(h.Peer()).Views(h.Region())
 	t.Cleanup(func() { views.Close() })
 	p, err := views.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)

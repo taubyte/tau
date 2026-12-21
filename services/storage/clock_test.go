@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -279,15 +278,12 @@ func TestTwoNodesInOneMillisecondMintOneStampAndStillProduceTwoRows(t *testing.T
 // mint rather than write a version every replica would order before one this node
 // already wrote; one a second behind, inside the skew budget, mints above it.
 func TestANodeBackFromARestartMintsNothingBelowWhatItMinted(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
 	local := newOrderedMem()
 	start := func(behind time.Duration) *server {
 		t.Helper()
-		h, err := mn.GenPeer()
-		require.NoError(t, err)
-		s, err := build(h, &view{}, Config{},
-			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
+		p := lone(t)
+		s, err := build(p, Config{},
+			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: p.ID()}),
 			withLocal(local), withShards(&memShards{}), withCatalog(fixedCatalog{}),
 			withClock(func() time.Time { return time.Now().Add(-behind) }))
 		require.NoError(t, err)

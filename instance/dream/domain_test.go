@@ -8,12 +8,12 @@ import (
 	"encoding/hex"
 	"io"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
@@ -23,7 +23,6 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
-	"github.com/taubyte/tau/services/cm"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
 	manifestsService "github.com/taubyte/tau/services/manifests"
@@ -84,8 +83,9 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		require.NoError(t, err)
 		peers = append(peers, id)
 	}
-	domains, err := cmclient.NewDomains(u.Peers()[1].Host(), fleetOf(peers))
-	require.NoError(t, err)
+	caller := u.Peers()[1]
+	servicetest.Finds(t, caller, cmclient.Protocol, peers...)
+	domains := cmclient.New(caller).Domains()
 	t.Cleanup(func() { domains.Close() })
 
 	deployed := func(project, id string) (*manifestsService.State, error) {
@@ -151,9 +151,3 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	_, err = deployed("with/domain/child", customDomainID)
 	require.ErrorIs(t, err, buildDeploy.ErrUnproven)
 }
-
-// fleetOf is the cm nodes named, none of them beside the caller.
-type fleetOf []libp2ppeer.ID
-
-func (f fleetOf) Peers() []libp2ppeer.ID { return slices.Clone(f) }
-func (fleetOf) Store() *cm.Store         { return nil }

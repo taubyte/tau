@@ -14,12 +14,14 @@ import (
 	"time"
 
 	"github.com/ipfs/go-cid"
-	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	mh "github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/storage/client"
@@ -237,21 +239,34 @@ type fixedCatalog []Address
 
 func (c fixedCatalog) Buckets(context.Context) ([]Address, error) { return c, nil }
 
-// cluster is n storage nodes on one mocknet, each the others' peer.
+// withheld is a catalog that lists nothing until it is opened, so a node opens no
+// shard before it knows the region it is in.
+type withheld struct {
+	of     Catalog
+	opened atomic.Bool
+}
+
+func (w *withheld) Buckets(ctx context.Context) ([]Address, error) {
+	if !w.opened.Load() {
+		return nil, nil
+	}
+	return w.of.Buckets(ctx)
+}
+
+// cluster is n storage nodes on one mocknet. They find each other by discovery once
+// they are connected: a node joins the region when it does.
 type cluster struct {
+	mn     *taupeer.Mocknet
 	nodes  []*server
 	shards []*memShards
 	swarm  *swarm
 	ids    []libp2ppeer.ID
 	// caller runs no storage: a build backend asking.
-	caller host.Host
+	caller taupeer.Node
 	// cm is the region's settings every node reads.
 	cm *cmmock.CM
 	// clocks are the nodes' own, each the wall clock until a test moves it.
 	clocks []*movable
-	// view is the discovery every node finds the storage nodes by: all of them
-	// until a test says otherwise.
-	view *view
 }
 
 // movable is a node's clock: the wall clock until a test sets it, read as safely
@@ -277,34 +292,44 @@ func (c *cluster) clockOf(id string) *movable {
 	return nil
 }
 
+// newCluster is n storage nodes that have found each other, each holding the shards
+// placement among them all gives it.
 func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	t.Helper()
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	c := &cluster{swarm: newSwarm(), cm: cmmock.New(cm.Defaults())}
-	for range n {
-		h, err := mn.GenPeer()
-		require.NoError(t, err)
-		c.ids = append(c.ids, h.ID())
+	c := apart(t, n, catalog, opts...)
+	c.join(t, c.every()...)
+	for _, s := range c.nodes {
+		require.NoError(t, s.reconcile(t.Context()))
 	}
-	caller, err := mn.GenPeer()
-	require.NoError(t, err)
-	c.caller = caller
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
+	return c
+}
 
-	c.view = &view{}
-	c.view.set(c.ids...)
-	for _, id := range c.ids {
-		h := mn.Host(id)
+// apart is n storage nodes that have found nobody: each is a region of one until it
+// joins others. Their first passes are done, the catalog withheld from them.
+func apart(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
+	t.Helper()
+	mn := peertest.Net(t)
+	c := &cluster{mn: mn, swarm: newSwarm(), cm: cmmock.New(cm.Defaults())}
+	nodes := make([]taupeer.Node, n)
+	for i := range nodes {
+		nodes[i] = mn.Mock(t.Context())
+		t.Cleanup(nodes[i].Close)
+		c.ids = append(c.ids, nodes[i].ID())
+	}
+	c.caller = mn.Mock(t.Context())
+	t.Cleanup(c.caller.Close)
+	require.NoError(t, mn.LinkAll())
+
+	listed := &withheld{of: catalog}
+	for _, p := range nodes {
 		shards := &memShards{}
 		clock := &movable{}
-		s, err := build(h, c.view, Config{}, append([]option{
+		s, err := build(p, Config{}, append([]option{
 			withClock(clock.now),
-			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: c.swarm, self: h.ID()}),
+			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: c.swarm, self: p.ID()}),
 			withLocal(newOrderedMem()),
 			withShards(shards),
-			withCatalog(catalog),
+			withCatalog(listed),
 			withSweep(time.Hour),
 		}, opts...)...)
 		require.NoError(t, err)
@@ -327,7 +352,40 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 			return !s.owed.Load()
 		}, 10*time.Second, 5*time.Millisecond, "a first pass never finished")
 	}
+	listed.opened.Store(true)
 	return c
+}
+
+// every is the index of each of the cluster's nodes.
+func (c *cluster) every() []int {
+	out := make([]int, len(c.nodes))
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// join connects the nodes at idx to each other, and waits until each finds the rest.
+func (c *cluster) join(t *testing.T, idx ...int) {
+	t.Helper()
+	for _, i := range idx {
+		for _, j := range idx {
+			if i < j {
+				from, at := c.nodes[i].node, c.nodes[j].node
+				servicetest.Meet(t, c.mn, from, at, Protocol)
+				servicetest.Finds(t, at, Protocol, from.ID())
+			}
+		}
+	}
+}
+
+// forget is from's discovery no longer naming id: its addresses aged out, as a node's
+// do once it has been gone long enough.
+func forget(t *testing.T, from taupeer.Node, id libp2ppeer.ID) {
+	t.Helper()
+	from.Host().Peerstore().ClearAddrs(id)
+	require.Eventually(t, func() bool { return !slices.Contains(discovery.Find(from, Protocol).Known(), id) },
+		10*time.Second, 10*time.Millisecond, "%s was never forgotten", id)
 }
 
 // node is the cluster's peer with this id.
@@ -342,16 +400,24 @@ func (c *cluster) node(id string) *server {
 
 // client is node from asking node to; a node never dials itself, so asking itself is
 // the caller asking it.
-func (c *cluster) client(t *testing.T, from, to int) *client.Client {
+func (c *cluster) client(t *testing.T, from, to int) *client.Remote {
 	t.Helper()
 	at := c.caller
 	if from != to {
-		at = c.nodes[from].host
+		at = c.nodes[from].node
 	}
-	cl, err := client.NewClient(at, c.ids[to])
+	cl, err := client.New(at).At(c.ids[to])
 	require.NoError(t, err)
 	t.Cleanup(func() { cl.Close() })
 	return cl
+}
+
+// lone is a node on a network of its own.
+func lone(t *testing.T) taupeer.Node {
+	t.Helper()
+	p := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(p.Close)
+	return p
 }
 
 func assetsOf(t *testing.T, instance string) Address {
@@ -559,13 +625,10 @@ func TestABucketTheCatalogHasNotHeardOfStaysOpenOnceWritten(t *testing.T) {
 }
 
 func TestWhatNewRefuses(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
+	p := lone(t)
 
 	full := []option{
-		withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
+		withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: p.ID()}),
 		withLocal(newOrderedMem()), withShards(&memShards{}), withCatalog(fixedCatalog{}),
 	}
 	type testCase struct {
@@ -574,19 +637,17 @@ func TestWhatNewRefuses(t *testing.T) {
 	}
 	for _, tc := range []testCase{{0, ErrNoBytes}, {2, ErrNoShards}, {3, ErrNoCatalog}} {
 		opts := slices.Delete(slices.Clone(full), tc.drop, tc.drop+1)
-		_, err := build(h, &view{}, Config{}, opts...)
+		_, err := build(p, Config{}, opts...)
 		require.ErrorIs(t, err, tc.want)
 	}
-	_, err = build(h, &view{}, Config{}, slices.Delete(slices.Clone(full), 1, 2)...)
+	_, err := build(p, Config{}, slices.Delete(slices.Clone(full), 1, 2)...)
 	require.ErrorContains(t, err, "no local store")
-	_, err = build(nil, &view{}, Config{}, full...)
-	require.Error(t, err)
-	_, err = build(h, nil, Config{}, full...)
-	require.ErrorContains(t, err, "no discovery")
-	_, err = build(h, &view{}, Config{}, append(full, withSweep(0))...)
+	_, err = build(nil, Config{}, full...)
+	require.ErrorContains(t, err, "no node")
+	_, err = build(p, Config{}, append(full, withSweep(0))...)
 	require.Error(t, err)
 
-	s, err := build(h, &view{}, Config{}, full...)
+	s, err := build(p, Config{}, full...)
 	require.NoError(t, err)
 	require.NoError(t, s.serve(t.Context()))
 	require.Error(t, s.serve(t.Context()), "started twice")
@@ -640,11 +701,8 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 func TestAHolderDiscoveryNamesButNobodyReachesHoldsNothing(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 1, fixedCatalog{at})
-	gone, err := mocknet.New().GenPeer()
-	require.NoError(t, err)
-	c.view.set(c.ids[0], gone.ID())
-	gone.Close()
+	servicetest.Gone(t, c.mn, c.nodes[0].node, c.mn.Mock(t.Context()), Protocol)
 
-	_, err = c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
+	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, ErrUnderHeld, "a write one of two holders took was acknowledged")
 }

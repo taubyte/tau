@@ -16,9 +16,8 @@ import (
 
 func BenchmarkAKeptAnswer(b *testing.B) {
 	mn := peertest.Net(b)
-	registers, _, reader := connected(b, mn, 1)
-	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
-	b.Cleanup(func() { v.Close() })
+	_, reader := connected(b, mn, 1)
+	v := viewsOf(b, reader, "")
 	require.Eventually(b, func() bool { return v.Live() == 1 }, 30*time.Second, 10*time.Millisecond)
 	ctx := context.Background()
 	_, _, err := v.ResolveHost(ctx, "shop.example.com")

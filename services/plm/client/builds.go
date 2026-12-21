@@ -13,24 +13,22 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 )
 
-// BuildClient is ingress's view of another plm node's jobs: plm.proto's five RPCs
-// through the pool. A follower answers Unavailable and Pool.Do walks to the next
-// peer; only when every peer says so does ErrNoBackend come back.
-type BuildClient struct {
+// Builds is plm's jobs on other nodes: plm.proto's RPCs through a pool. A follower
+// answers Unavailable and Pool.Do walks to the next peer; only when every peer says
+// so does ErrNoBackend come back.
+type Builds struct {
 	pool *Pool
 }
 
-// Builds adapts a pool dialling plm nodes.
-func Builds(p *Pool) (*BuildClient, error) {
-	if err := requireProtocol(p, Protocol, "builds"); err != nil {
-		return nil, err
-	}
-	return &BuildClient{pool: p}, nil
+// Close drops every stream held.
+func (c *Builds) Close() error {
+	c.pool.Close()
+	return nil
 }
 
 // Enqueue records a verified push and returns the job of each project it was queued
 // for, for operators; webhook.go keeps them out of the response body.
-func (c *BuildClient) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+func (c *Builds) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 	var jobs []*plmv1.QueuedJob
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
 		queue := plmv1connect.NewQueueServiceClient(client.HTTP(), client.URL(), codec.Option())
@@ -56,7 +54,7 @@ func (c *BuildClient) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*pl
 }
 
 // Get reads one job record.
-func (c *BuildClient) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {
+func (c *Builds) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {
 	var job *plmv1.Job
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
 		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
@@ -76,7 +74,7 @@ func (c *BuildClient) Get(ctx context.Context, jobID string) (*plmv1.Job, error)
 // List hands each of a project's job ids to emit. A consumed stream cannot be
 // retried on another peer without repeating ids, so once anything was emitted a
 // failure loses its Unavailable code and stops the walk.
-func (c *BuildClient) List(ctx context.Context, projectID string, emit func(jobID string) error) error {
+func (c *Builds) List(ctx context.Context, projectID string, emit func(jobID string) error) error {
 	if emit == nil {
 		return connect.NewError(connect.CodeInternal, errors.New("build: list needs somewhere to put the ids"))
 	}
@@ -105,7 +103,7 @@ func (c *BuildClient) List(ctx context.Context, projectID string, emit func(jobI
 
 // resumable keeps err's connect code while nothing was handed onwards, and strips
 // it once something was. %v, not %w: a wrapped Unavailable would still be retried.
-func (c *BuildClient) resumable(sent int, err error) error {
+func (c *Builds) resumable(sent int, err error) error {
 	if err == nil || sent == 0 {
 		return err
 	}
@@ -113,7 +111,7 @@ func (c *BuildClient) resumable(sent int, err error) error {
 }
 
 // Cancel stops a job and writes its terminal record.
-func (c *BuildClient) Cancel(ctx context.Context, jobID string) error {
+func (c *Builds) Cancel(ctx context.Context, jobID string) error {
 	return c.pool.Do(ctx, func(client *rpc.Client) error {
 		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
 		_, err := jobs.Cancel(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
@@ -124,7 +122,7 @@ func (c *BuildClient) Cancel(ctx context.Context, jobID string) error {
 // Retry re-queues a finished job. It answers nothing but success or failure —
 // the caller already sent the id, so there is nothing else this call can tell
 // it (plm.proto's Retry returns Empty for the same reason).
-func (c *BuildClient) Retry(ctx context.Context, jobID string) error {
+func (c *Builds) Retry(ctx context.Context, jobID string) error {
 	return c.pool.Do(ctx, func(client *rpc.Client) error {
 		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
 		_, err := jobs.Retry(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
@@ -137,18 +135,18 @@ func (c *BuildClient) Retry(ctx context.Context, jobID string) error {
 // resumes rather than repeats; only the writer answers, others say Unavailable. A
 // walk ending Unavailable is a log still to come; an ended run stops at the leader
 // with FailedPrecondition. A failing emit is the caller's and stops the walk.
-func (c *BuildClient) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
+func (c *Builds) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	return c.read(ctx, jobID, attempt, from, false, emit)
 }
 
 // Snapshot is Follow up to what the log holds when it is asked rather than to
 // the end of the build, which goes on. It walks to the writer and resumes the
 // way Follow does.
-func (c *BuildClient) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
+func (c *Builds) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	return c.read(ctx, jobID, attempt, from, true, emit)
 }
 
-func (c *BuildClient) read(ctx context.Context, jobID string, attempt int32, from int64, snapshot bool, emit func(*plmv1.Job_Event) error) (int64, error) {
+func (c *Builds) read(ctx context.Context, jobID string, attempt int32, from int64, snapshot bool, emit func(*plmv1.Job_Event) error) (int64, error) {
 	if emit == nil {
 		return from, connect.NewError(connect.CodeInternal, errors.New("build: follow needs somewhere to put the output"))
 	}
@@ -182,7 +180,7 @@ func (c *BuildClient) read(ctx context.Context, jobID string, attempt int32, fro
 // Artifact is the cid of what one resource of one deployment runs, the read a
 // worker makes. NotFound is preserved: "nothing built yet" waits, "unreachable"
 // retries.
-func (c *BuildClient) Artifact(ctx context.Context, project, environment, resource string) (string, error) {
+func (c *Builds) Artifact(ctx context.Context, project, environment, resource string) (string, error) {
 	var cid string
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
 		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())

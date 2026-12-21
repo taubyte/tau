@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/discovery"
@@ -18,23 +18,20 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 )
 
-// fake is an instance with one peer, the handles it was told about, and its node's
-// discovery over a finder naming the nodes a test gives it.
+// fake is an instance with one peer and the handles it was told about; it finds
+// other nodes by its peer's own discovery.
 type fake struct {
 	peer.Node
 	*Served
 	running []Running
-	finding finding
 }
 
-func newFake(t *testing.T, mn *peer.Mocknet, found ...libp2ppeer.ID) *fake {
+func newFake(t *testing.T, mn *peer.Mocknet) *fake {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	f := &fake{Node: p, finding: found}
-	f.Served = NewServed(p.Host(), &f.finding)
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	return f
+	return &fake{Node: p, Served: &Served{}}
 }
 
 func (f *fake) Peer() peer.Node    { return f.Node }
@@ -67,11 +64,27 @@ func listen(t *testing.T, h host.Host) {
 	t.Cleanup(func() { srv.Close() })
 }
 
+// elsewhere is a node on mn serving storeProtocol, connected to from, once from's
+// discovery finds it.
+func elsewhere(t *testing.T, mn *peer.Mocknet, from peer.Node) peer.Node {
+	t.Helper()
+	far := mn.Mock(t.Context())
+	t.Cleanup(far.Close)
+	listen(t, far.Host())
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, from.Host().Connect(t.Context(), far.Host().Peerstore().PeerInfo(far.ID())))
+	require.Eventually(t, func() bool {
+		return slices.Contains(discovery.Find(from, storeProtocol).Known(), far.ID())
+	}, 10*time.Second, 10*time.Millisecond)
+	return far
+}
+
 // A service this node serves is dialled here, over the route its host keeps to
 // itself, before any other node discovery names.
 func TestAServiceThisNodeServesIsDialledHere(t *testing.T) {
 	mn := peertest.Net(t)
-	h := newFake(t, mn, "far")
+	h := newFake(t, mn)
+	far := elsewhere(t, mn, h)
 	listen(t, h.Host())
 
 	var at libp2ppeer.ID
@@ -79,46 +92,49 @@ func TestAServiceThisNodeServesIsDialledHere(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, answer("here"), got)
 	require.Equal(t, h.ID(), at)
-	require.Equal(t, []libp2ppeer.ID{"far"}, Serving(h, storeProtocol), "the others")
+	require.Equal(t, []libp2ppeer.ID{far.ID()}, Serving(h, storeProtocol), "the others")
 }
 
 func TestAServiceElsewhereIsDialledOnANodeDiscoveryNames(t *testing.T) {
 	mn := peertest.Net(t)
-	h := newFake(t, mn, "far")
+	h := newFake(t, mn)
+	far := elsewhere(t, mn, h)
 
 	var at libp2ppeer.ID
 	r := Reach(h, storeProtocol, func(_ host.Host, id libp2ppeer.ID) (answer, error) { at = id; return "far", nil })
 	got, err := r.Now(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, answer("far"), got)
-	require.Equal(t, libp2ppeer.ID("far"), at)
-	require.Equal(t, []libp2ppeer.ID{"far"}, Serving(h, storeProtocol))
+	require.Equal(t, far.ID(), at)
+	require.Equal(t, []libp2ppeer.ID{far.ID()}, Serving(h, storeProtocol))
 
-	h.finding = nil
-	nowhere := Reach(h, storeProtocol, func(host.Host, libp2ppeer.ID) (answer, error) { return "", nil })
+	alone := newFake(t, mn)
+	nowhere := Reach(alone, storeProtocol, func(host.Host, libp2ppeer.ID) (answer, error) { return "", nil })
 	_, err = nowhere.Now(t.Context())
 	require.ErrorIs(t, err, ErrNoneRuns)
 }
 
 func TestANodeNamesItselfFirstForWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
-	h := newFake(t, mn, "far", "farther")
-	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, h.Find(storeProtocol).Known())
+	h := newFake(t, mn)
+	far, farther := elsewhere(t, mn, h), elsewhere(t, mn, h)
+	others := []libp2ppeer.ID{far.ID(), farther.ID()}
+
+	found, err := Found(h, storeProtocol)
+	require.NoError(t, err)
+	require.ElementsMatch(t, others, found)
 
 	h.Serve(storeProtocol, store{})
-	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, h.Find(storeProtocol).Known(), "what it holds is not what it listens on")
+	found, err = Found(h, storeProtocol)
+	require.NoError(t, err)
+	require.ElementsMatch(t, others, found, "what it holds is not what it listens on")
+
 	listen(t, h.Host())
-	found := h.Find(storeProtocol)
-	require.Equal(t, []libp2ppeer.ID{h.ID(), "far", "farther"}, found.Known())
-	first, err := found.Any(t.Context())
+	found, err = Found(h, storeProtocol)
 	require.NoError(t, err)
-	require.Equal(t, h.ID(), first)
-	two, err := found.Peers(t.Context(), 2)
-	require.NoError(t, err)
-	require.Equal(t, []libp2ppeer.ID{h.ID(), "far"}, two)
-	one, err := found.Peers(t.Context(), 1)
-	require.NoError(t, err)
-	require.Equal(t, []libp2ppeer.ID{h.ID()}, one)
+	require.Equal(t, h.ID(), found[0])
+	require.ElementsMatch(t, others, found[1:])
+	require.ElementsMatch(t, others, Serving(h, storeProtocol))
 
 	local, ok := h.Local(storeProtocol)
 	require.True(t, ok)
@@ -127,37 +143,12 @@ func TestANodeNamesItselfFirstForWhatItServes(t *testing.T) {
 	require.False(t, ok)
 }
 
-func TestANodeWithNoP2PFindsOnlyItself(t *testing.T) {
+func TestANodeWithNoP2PHoldsWhatItServes(t *testing.T) {
 	var served Served
-	require.Empty(t, served.Find(storeProtocol).Known())
 	served.Serve(storeProtocol, store{})
 	_, ok := served.Local(storeProtocol)
 	require.True(t, ok)
 }
-
-// finding is a finder that finds these nodes for every protocol.
-type finding []libp2ppeer.ID
-
-func (f *finding) Find(protocol.ID) discovery.Resolver { return found(*f) }
-
-// found is a resolver that knows these nodes.
-type found []libp2ppeer.ID
-
-func (f found) Known() []libp2ppeer.ID { return f }
-func (f found) Any(ctx context.Context) (libp2ppeer.ID, error) {
-	peers, err := f.Peers(ctx, 1)
-	if err != nil {
-		return "", err
-	}
-	return peers[0], nil
-}
-func (f found) Peers(context.Context, int) ([]libp2ppeer.ID, error) {
-	if len(f) == 0 {
-		return nil, discovery.ErrNoPeers
-	}
-	return f, nil
-}
-func (found) Failed(libp2ppeer.ID) {}
 
 func TestNobodyFoundIsNobodyToAsk(t *testing.T) {
 	mn := peertest.Net(t)
@@ -166,6 +157,8 @@ func TestNobodyFoundIsNobodyToAsk(t *testing.T) {
 	_, err := r.Now(t.Context())
 	require.ErrorIs(t, err, ErrNoneRuns)
 	require.Empty(t, Serving(h, storeProtocol))
+	_, err = Found(h, storeProtocol)
+	require.ErrorIs(t, err, ErrNoneRuns)
 }
 
 // recorder is a service that keeps the host it was made on.
@@ -230,18 +223,19 @@ func TestAServiceOnALonePeerIsReachedByTheNextOnThatPeer(t *testing.T) {
 	next := &recorder{host: l.Host()}
 	require.NoError(t, l.Start(t.Context(), "next", next))
 	var at libp2ppeer.ID
-	_, err := Reach(next.host, storeProtocol, func(_ host.Host, id libp2ppeer.ID) (store, error) { at = id; return store{}, nil }).Now(t.Context())
+	_, err := Reach(next.host.Peer(), storeProtocol, func(_ host.Host, id libp2ppeer.ID) (store, error) { at = id; return store{}, nil }).Now(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, p.ID(), at)
-	require.Equal(t, []libp2ppeer.ID{p.ID()}, next.host.Find(storeProtocol).Known())
+	found, err := Found(next.host.Peer(), storeProtocol)
+	require.NoError(t, err)
+	require.Equal(t, []libp2ppeer.ID{p.ID()}, found)
 }
 
-func TestANilDiscoveryFindsNothingAndKeepsNothing(t *testing.T) {
+func TestANilServedKeepsNothing(t *testing.T) {
 	var served *Served
 	served.Serve(storeProtocol, store{})
 	_, ok := served.Local(storeProtocol)
 	require.False(t, ok)
-	require.Empty(t, served.Find(storeProtocol).Known())
 }
 
 func TestTheFirstToServeAProtocolIsWhatTheNodeServesItWith(t *testing.T) {

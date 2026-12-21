@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -167,7 +168,7 @@ func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, be
 	}
 	for _, id := range []protocol.ID{placements.Protocol, manifests.Protocol, worker.Protocol} {
 		if slices.ContainsFunc(l.nodes, func(n *servicetest.Instance) bool { return n != in && slices.Contains(n.Host().Mux().Protocols(), id) }) {
-			require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}
 	}
 	s, err := New(in.For(t, Name))

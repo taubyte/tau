@@ -122,10 +122,10 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := manifests.TableOn(h)
-	linkedTo := auth.LinksOn(h)
+	table := manifests.New(h.Peer()).Table()
+	linkedTo := auth.New(h.Peer()).Links()
 	projectSecrets := vault.New(h.Peer())
-	assets := storage.StoreOn(h)
+	assets := storage.New(h.Peer())
 	r := newRuns(nil, assets, h, logs)
 	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
 	domains, err := provers(h, cfg)
@@ -243,5 +243,5 @@ func provers(h service.Host, cfg Config) (prover, error) {
 	if cfg.Domains.Trusted {
 		return trusted{}, nil
 	}
-	return cmclient.NewDomains(h.Peer().Host(), cmclient.On(h))
+	return cmclient.New(h.Peer()).Domains(), nil
 }

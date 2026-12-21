@@ -72,7 +72,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
-	region := cm.SettingsOn(h)
+	region := cm.New(h.Peer()).Settings()
 	s.region = region
 	replicas := &replicas{Node: h.Peer(), region: region, open: map[string]kvdb.Instance{}}
 	copies, err := NewCopies(replicas, ledgers, replicas)

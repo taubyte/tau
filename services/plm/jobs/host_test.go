@@ -46,7 +46,7 @@ func hostWithConsensus(t *testing.T, mn *peer.Mocknet, section map[string]any) *
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	h := &testHost{Node: p, Served: service.NewServed(p.Host(), nil), root: t.TempDir(), section: section}
+	h := &testHost{Node: p, Served: &service.Served{}, root: t.TempDir(), section: section}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	h.running = []service.Running{{Service: groupsOn{node: p, root: h.root}}}
 	return h

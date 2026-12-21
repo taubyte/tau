@@ -6,6 +6,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
@@ -44,9 +45,9 @@ type Client struct {
 	reach *rpc.Reacher[Projects]
 }
 
-// On is the table as services on h reach it.
-func On(h service.Host) *Client {
-	return &Client{reach: service.Reach(h, Protocol, Dial)}
+// NewClient is the table as a client on n reaches it.
+func NewClient(n taupeer.Node) *Client {
+	return &Client{reach: service.Reach(n, Protocol, dial)}
 }
 
 // Close releases the stream to auth on another node.

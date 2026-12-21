@@ -11,6 +11,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cmclient "github.com/taubyte/tau/services/cm/client"
@@ -29,8 +32,8 @@ type Service interface {
 // New makes cm on its node, refusing a cloud that issues certificates and names no
 // zone to issue them for, or a resolver that is not one.
 func New(h service.Host) (Service, error) {
-	cfg, err := cmclient.HostConfigOn(h)
-	if err != nil {
+	var cfg cmclient.HostConfig
+	if err := h.Config(&cfg); err != nil {
 		return nil, err
 	}
 	if cfg.CloudFqdn == "" && cfg.CM.Certificate.ACME.Enabled {
@@ -63,7 +66,7 @@ func (s *server) Start(ctx context.Context) error {
 		return errors.New("cm: already started")
 	}
 	mux := http.NewServeMux()
-	cmclient.Serve(mux, s)
+	mux.Handle(cmv1connect.NewSettingsServiceHandler(settings{s}, codec.Option()))
 	if s.cfg.CloudFqdn != "" {
 		if err := s.keep(ctx, s.h, s.cfg, mux); err != nil {
 			return err
@@ -104,19 +107,21 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg cmclient.HostConf
 	observer := &heard{}
 	db, err := raftsql.Open(ctx, raftsql.Config{
 		Root: h.Root(), Name: Name, Protocol: Protocol,
-		Groups: groups, Host: h.Peer().Host(), Peers: h, Changes: observer,
+		Groups: groups, Node: h.Peer(), Changes: observer,
 	})
 	if err != nil {
 		return fmt.Errorf("cm: %w", err)
 	}
 	s.also = append(s.also, db)
-	challenges, err := cmclient.ChallengesOn(ctx, h)
+	challenges, err := cmclient.New(h.Peer()).Challenges(ctx, cfg, h)
 	if err != nil {
 		return err
 	}
 	if challenges != nil {
 		s.also = append(s.also, challenges)
-		challenges.Serve(mux)
+		// A NODE STARTING LATER pulls the values presented before it from a cm node's
+		// copy.
+		mux.Handle(cachev1connect.NewCacheSyncServiceHandler(challenges.Copies(), codec.Option()))
 	}
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn

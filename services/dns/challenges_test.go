@@ -20,7 +20,10 @@ func presenting(t *testing.T) (*Service, *cm.Challenges) {
 	l := newLAN(t)
 	l.cm = issuing
 	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io."}, catalog)
-	writer, err := cm.ChallengesOn(t.Context(), servicetest.As(in, Name))
+	h := servicetest.As(in, Name)
+	var at cm.HostConfig
+	require.NoError(t, h.Config(&at))
+	writer, err := cm.New(in).Challenges(t.Context(), at, h)
 	require.NoError(t, err)
 	t.Cleanup(func() { writer.Close() })
 	return s, writer

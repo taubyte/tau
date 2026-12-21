@@ -24,7 +24,7 @@ func (s *server) Descriptor() service.Descriptor { return client.Descriptor }
 // which follows the retention the region's settings give.
 func (s *server) Start(ctx context.Context) error {
 	h := s.h
-	region := cm.SettingsOn(h)
+	region := cm.New(h.Peer()).Settings()
 	s.region = region
 	// The watches hear every change the database commits, merged from another
 	// manifests node as much as written here, so a reader is told either way.

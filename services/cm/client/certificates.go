@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
@@ -36,10 +36,9 @@ import (
 // ErrNoPeers is a cloud where no node reports this service.
 var ErrNoPeers = errors.New("cm: no cm node is reachable")
 
-// Client reads the cloud's certificates from cm and caches them.
-type Client struct {
-	host    host.Host
-	locate  Locator
+// Certificates reads the cloud's certificates from cm and caches them.
+type Certificates struct {
+	node    taupeer.Node
 	cfg     CertificateConfig
 	timeout time.Duration
 	logf    func(string, ...any)
@@ -54,21 +53,22 @@ type Client struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	// also is what ClientOn opened for the client, closed with it.
+	// also is what Issued opened for them, closed with them.
 	also []io.Closer
 }
 
-// ClientOption configures a Client.
-type ClientOption func(*Client)
+// CertificatesOption configures Certificates.
+type CertificatesOption func(*Certificates)
 
 // WithLogger is where what no caller waits on is said.
-func WithLogger(logf func(string, ...any)) ClientOption {
-	return func(c *Client) { c.logf = logf }
+func WithLogger(logf func(string, ...any)) CertificatesOption {
+	return func(c *Certificates) { c.logf = logf }
 }
 
-// NewClient builds a client over the cm at finds, asked at call time.
-func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Client, error) {
-	if h == nil {
+// Certificates is the cloud's certificates as whole says it issues them, read from
+// the cm nodes discovery finds at call time.
+func (c *Client) Certificates(whole Config, opts ...CertificatesOption) (*Certificates, error) {
+	if c.node == nil {
 		return nil, ErrNoHost
 	}
 	cfg, err := whole.Certificate.Normalised()
@@ -76,25 +76,25 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Client{
-		host: h, locate: at, cfg: cfg,
+	out := &Certificates{
+		node: c.node, cfg: cfg,
 		timeout: 30 * time.Second,
 		logf:    func(string, ...any) {},
 		conns:   map[peer.ID]*rpc.Client{},
 		ctx:     ctx, cancel: cancel,
 	}
 	for _, opt := range opts {
-		opt(c)
+		opt(out)
 	}
-	c.w = protocolcache.NewWatcher[*cmNode](peers{c}, protocolcache.DefaultWatcherLimits)
-	c.certs = protocolcache.NewCache[*cmNode, certRead, *tls.Certificate](c.w, protocolcache.DefaultCacheLimits, nil)
-	return c, nil
+	out.w = protocolcache.NewWatcher[*cmNode](peers{out}, protocolcache.DefaultWatcherLimits)
+	out.certs = protocolcache.NewCache[*cmNode, certRead, *tls.Certificate](out.w, protocolcache.DefaultCacheLimits, nil)
+	return out, nil
 }
 
 // Close ends every session and stream.
 // Held is every name this client holds a certificate for, sorted: what a gateway
 // tells placement, which dns answers a name with first.
-func (c *Client) Held() []string {
+func (c *Certificates) Held() []string {
 	seen := map[string]bool{}
 	for _, r := range c.certs.Held() {
 		seen[r.name] = true
@@ -108,12 +108,12 @@ func (c *Client) Held() []string {
 }
 
 // Sessions is how many cm nodes this client holds a live session with.
-func (c *Client) Sessions() int { return c.w.Live() }
+func (c *Certificates) Sessions() int { return c.w.Live() }
 
 // Cached is how many certificates this client holds.
-func (c *Client) Cached() int { return c.certs.Len() }
+func (c *Certificates) Cached() int { return c.certs.Len() }
 
-func (c *Client) Close() error {
+func (c *Certificates) Close() error {
 	c.cancel()
 	c.w.Close()
 	c.mu.Lock()
@@ -132,10 +132,10 @@ func (c *Client) Close() error {
 
 // peers is where a client finds the cm nodes it caches certificates through: those
 // its locator names.
-type peers struct{ c *Client }
+type peers struct{ c *Certificates }
 
 func (m peers) Found() ([]peer.ID, error) {
-	out := m.c.locate.Peers()
+	out := found(m.c.node)
 	if len(out) == 0 {
 		return nil, ErrNoPeers
 	}
@@ -143,7 +143,7 @@ func (m peers) Found() ([]peer.ID, error) {
 }
 
 func (m peers) Dial(p peer.ID) (*cmNode, error) {
-	conn, err := rpc.NewClient(m.c.host, p, Protocol)
+	conn, err := rpc.NewClient(m.c.node.Host(), p, Protocol)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +210,7 @@ type unary interface {
 	Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error)
 }
 
-func (c *Client) at(p peer.ID) (unary, error) {
+func (c *Certificates) at(p peer.ID) (unary, error) {
 	conn, err := c.conn(p)
 	if err != nil {
 		return nil, err
@@ -218,13 +218,13 @@ func (c *Client) at(p peer.ID) (unary, error) {
 	return cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
-func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
+func (c *Certificates) conn(p peer.ID) (*rpc.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if conn, ok := c.conns[p]; ok {
 		return conn, nil
 	}
-	conn, err := rpc.NewClient(c.host, p, Protocol)
+	conn, err := rpc.NewClient(c.node.Host(), p, Protocol)
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +234,8 @@ func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
 
 // first calls fn on cm's nodes in turn until one answers; an answer about the request
 // is the answer.
-func (c *Client) first(fn func(api unary) error) error {
-	targets := c.locate.Peers()
+func (c *Certificates) first(fn func(api unary) error) error {
+	targets := found(c.node)
 	if len(targets) == 0 {
 		return ErrNoPeers
 	}
@@ -276,7 +276,7 @@ func Unwire(err error) error {
 }
 
 // Certificate is the certificate for name, a name in the cloud's zone.
-func (c *Client) Certificate(ctx context.Context, name string) (tls.Certificate, error) {
+func (c *Certificates) Certificate(ctx context.Context, name string) (tls.Certificate, error) {
 	name = Normal(name)
 	if !c.cfg.InZone(name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, c.cfg.Zone)
@@ -286,7 +286,7 @@ func (c *Client) Certificate(ctx context.Context, name string) (tls.Certificate,
 
 // ForProject is the certificate for name in project's custom zone, ordered by cm
 // only while the zone is proven to be the project's.
-func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error) {
+func (c *Certificates) ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error) {
 	name, zone = Normal(name), Normal(zone)
 	if c.cfg.InZone(name) {
 		return c.Certificate(ctx, name)
@@ -297,7 +297,7 @@ func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tl
 	return c.certificate(ctx, certRead{name: name, project: project, zone: zone})
 }
 
-func (c *Client) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
+func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
 	cert, err := c.certs.Get(ctx, r)
 	if err != nil {
 		return tls.Certificate{}, err
@@ -306,7 +306,7 @@ func (c *Client) certificate(ctx context.Context, r certRead) (tls.Certificate, 
 }
 
 // Challenge is the HTTP-01 answer for token, from the account thumbprint cm gives.
-func (c *Client) Challenge(token string) (string, bool) {
+func (c *Certificates) Challenge(token string) (string, bool) {
 	c.mu.Lock()
 	thumbprint := c.thumbprint
 	c.mu.Unlock()
@@ -331,7 +331,7 @@ func (c *Client) Challenge(token string) (string, bool) {
 }
 
 // GetCertificate is a tls.Config's: the certificate for the handshake's name.
-func (c *Client) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+func (c *Certificates) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	name := Normal(hello.ServerName)
 	if name == "" {
 		return nil, errors.New("cm: the handshake names no server")
@@ -350,6 +350,6 @@ func (c *Client) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, e
 }
 
 // TLSConfig serves every name in the zone with what this client holds.
-func (c *Client) TLSConfig() *tls.Config {
+func (c *Certificates) TLSConfig() *tls.Config {
 	return &tls.Config{GetCertificate: c.GetCertificate, MinVersion: tls.VersionTLS12}
 }

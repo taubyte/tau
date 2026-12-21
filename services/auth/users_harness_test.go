@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
@@ -372,9 +372,7 @@ func (f *fx) peer(mutate ...func(*Config)) *Service {
 	for _, m := range mutate {
 		m(&n.auth.Auth)
 	}
-	require.NoError(f.t, f.mn.LinkAll())
-	require.NoError(f.t, n.Host().Connect(f.t.Context(), libp2ppeer.AddrInfo{ID: f.n.ID(), Addrs: f.n.Host().Addrs()}))
-	*n.finds = append(*n.finds, f.n.ID())
+	servicetest.Meet(f.t, f.mn, n, f.n, keyring.Protocol)
 	s, err := New(n)
 	require.NoError(f.t, err)
 	f.t.Cleanup(func() { s.Close() })

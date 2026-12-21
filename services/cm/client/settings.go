@@ -4,7 +4,6 @@ package client
 
 import (
 	"context"
-	"net/http"
 	"sync"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/core/kvdb"
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
@@ -92,34 +90,21 @@ type Source interface {
 	Settings(ctx context.Context) (Region, error)
 }
 
-// Serve mounts the settings service over src: how cm, and a test's stand-in for it,
-// answer what Settings reads.
-func Serve(mux *http.ServeMux, src Source) {
-	mux.Handle(cmv1connect.NewSettingsServiceHandler(settingsHandler{src}, codec.Option()))
-}
+// Wire is the settings as cm answers them.
+func (r Region) Wire() *cmv1.Settings {
+	return &cmv1.Settings{
+		Replication:        uint32(r.Replication),
+		StorageReplicas:    uint32(r.StorageReplicas),
+		StorageBarrier:     uint32(r.StorageBarrier),
+		RetentionMs:        r.Retention.Milliseconds(),
+		ServiceRetentionMs: millis(r.Retentions),
 
-type settingsHandler struct{ src Source }
-
-var _ cmv1connect.SettingsServiceHandler = settingsHandler{}
-
-func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.Settings], error) {
-	s, err := h.src.Settings(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		PlacementCandidates: uint32(r.PlacementCandidates),
+		PlacementStaleMs:    r.PlacementStale.Milliseconds(),
+		PlacementGoneMs:     r.PlacementGone.Milliseconds(),
+		PlacementLoad:       uint32(r.PlacementLoad),
+		Revisions:           uint32(r.Revisions),
 	}
-	return connect.NewResponse(&cmv1.Settings{
-		Replication:        uint32(s.Replication),
-		StorageReplicas:    uint32(s.StorageReplicas),
-		StorageBarrier:     uint32(s.StorageBarrier),
-		RetentionMs:        s.Retention.Milliseconds(),
-		ServiceRetentionMs: millis(s.Retentions),
-
-		PlacementCandidates: uint32(s.PlacementCandidates),
-		PlacementStaleMs:    s.PlacementStale.Milliseconds(),
-		PlacementGoneMs:     s.PlacementGone.Milliseconds(),
-		PlacementLoad:       uint32(s.PlacementLoad),
-		Revisions:           uint32(s.Revisions),
-	}), nil
 }
 
 // settingsAt is cm on another node.
@@ -195,11 +180,6 @@ type Settings struct {
 	held    Region
 	heard   bool
 	askedAt time.Time
-}
-
-// SettingsOn is the region's settings as services on h read them.
-func SettingsOn(h service.Host) *Settings {
-	return &Settings{reach: service.Reach(h, Protocol, dial), now: time.Now}
 }
 
 // Settings is the region's settings, kept for Recheck.

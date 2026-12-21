@@ -168,8 +168,8 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 
 	// WHO A PUSH BELONGS TO is auth's links; a repository no project links is refused
 	// before anything is queued.
-	links := auth.LinksOn(h)
-	builders := builderclient.BuildersOn(h)
+	links := auth.New(h.Peer()).Links()
+	builders := builderclient.New(h.Peer())
 	s := &server{
 		host:          h.Peer().Host(),
 		store:         o.store,

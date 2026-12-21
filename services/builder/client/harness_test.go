@@ -6,15 +6,14 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 )
 
 func newMocknet(t testing.TB) mocknet.Mocknet {
@@ -39,32 +38,19 @@ func serve(t testing.TB, h host.Host, id protocol.ID, handler http.Handler) {
 	t.Cleanup(func() { srv.Close() })
 }
 
-// instance is a host whose discovery names the peers it was told.
-type instance struct {
-	peer.Node
-	*service.Served
-	finding named
-}
-
-func newInstance(t *testing.T, mn *peer.Mocknet, found ...libp2ppeer.ID) *instance {
+// newNode is a node on mn, found by the others' discovery once it serves.
+func newNode(t *testing.T, mn *peer.Mocknet) peer.Node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	i := &instance{Node: p, finding: found}
-	i.Served = service.NewServed(p.Host(), &i.finding)
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	return i
+	return p
 }
 
-func (i *instance) Peer() peer.Node          { return i.Node }
-func (*instance) Running() []service.Running { return nil }
-func (*instance) Config(any) error           { return nil }
-func (*instance) Root() string               { return "" }
-func (*instance) Cloud() string              { return "test" }
-func (*instance) Region() string             { return "" }
-func (*instance) Now() time.Time             { return time.Now() }
-
-// named is a finder that finds these nodes for every protocol.
-type named []libp2ppeer.ID
-
-func (n *named) Find(protocol.ID) discovery.Resolver { return discovery.Static(*n...) }
+// serveBuilder serves b on n, as a builder does.
+func serveBuilder(t *testing.T, n peer.Node, b *aBuilder) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.Handle(builderv1connect.NewBuilderServiceHandler(b, codec.Option()))
+	serve(t, n.Host(), Protocol, mux)
+}

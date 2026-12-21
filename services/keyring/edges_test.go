@@ -59,7 +59,7 @@ func TestStartRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil)}
+	m := &machine{Node: p, Served: &service.Served{}}
 
 	require.ErrorIs(t, refusal(t, m), ErrNoRoot)
 	m.root = t.TempDir()

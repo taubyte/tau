@@ -4,7 +4,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
@@ -94,7 +93,7 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 	auth := servicetest.New(t, mn)
 	auth.Start(t, service.Auth, kept.On(auth.For(t, service.Auth)))
 	in := instance(t, mn, nil, auth)
-	require.Eventually(t, func() bool { return len(in.Find(authclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	servicetest.Finds(t, in, authclient.Protocol, auth.ID())
 	r, err := Open(in.For(t, builderclient.Descriptor.Name), Config{
 		Domains: Domains{Trusted: true},
 		Forges: []drivers.Forge{{

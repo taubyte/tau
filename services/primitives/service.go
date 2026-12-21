@@ -37,6 +37,9 @@ type server struct {
 	host    host.Host
 	declare *declarations
 
+	// others is the other primitives nodes, a write forwarded to the one leading it.
+	others *client.Client
+
 	// handling is how many calls it is answering now, for placement.
 	handling atomic.Int64
 
@@ -208,7 +211,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 		return ErrNoRecords
 	}
 
-	views := manifests.ViewsOn(h)
+	views := manifests.New(h.Peer()).Views(h.Region())
 	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {
 		views.Close()
@@ -220,11 +223,12 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 		return err
 	}
 	advice := placements.New(h.Peer())
-	self := h.Peer().Host()
+	others := client.New(h.Peer())
 	tasking := rpc.Reach(rpc.RetryOf(h.Peer()),
 		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
-		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
-	s.owned = append(s.owned, views, workers, advice, tasking)
+		func(p libp2ppeer.ID) (Clocks, error) { return clocksAt(others, p) })
+	s.owned = append(s.owned, views, workers, advice, tasking, others)
+	s.others = others
 	s.advice = advice
 
 	sweep := o.sweep
@@ -279,7 +283,7 @@ func (s *server) serve(ctx context.Context) error {
 	// THE CACHES' COPIES are linked over pubsub for as long as this service runs. A
 	// node with no pubsub holds only caches the leader alone keeps, and refuses the
 	// others by name for a node that can.
-	links, err := pkgcache.Linked(context.WithoutCancel(ctx), s.h.Peer(), Protocol, s.h, s.caches.copies)
+	links, err := pkgcache.Linked(context.WithoutCancel(ctx), s.h.Peer(), Protocol, s.caches.copies)
 	if err != nil {
 		logger.Errorf("linking cache copies: %v", err)
 	} else {
@@ -399,7 +403,7 @@ func (s *server) writable(cluster raft.Cluster) error {
 // names one: a write is the writer's, and a caller reaches a namespace through
 // whichever node holding it it found. A write that has come maxHops nodes, or one
 // naming this node, is refused where it is.
-func (s *server) leaderFor(ctx context.Context, refused error) (*client.Client, bool) {
+func (s *server) leaderFor(ctx context.Context, refused error) (*client.Remote, bool) {
 	var nl NotLeading
 	if !errors.As(refused, &nl) || nl.Leader == "" || client.HopsOf(ctx) >= maxHops {
 		return nil, false
@@ -408,7 +412,7 @@ func (s *server) leaderFor(ctx context.Context, refused error) (*client.Client, 
 	if err != nil || id == s.host.ID() {
 		return nil, false
 	}
-	c, err := client.NewClient(s.host, id)
+	c, err := s.others.At(id)
 	if err != nil {
 		return nil, false
 	}
@@ -418,7 +422,7 @@ func (s *server) leaderFor(ctx context.Context, refused error) (*client.Client, 
 // onLeader makes a write this node was refused on the node the refusal names, once.
 // It answers false when there is nobody to try, and when the write never reached
 // them, so the caller keeps the refusal, which names who may write.
-func (s *server) onLeader(ctx context.Context, refused error, write func(*client.Client) error) (bool, error) {
+func (s *server) onLeader(ctx context.Context, refused error, write func(*client.Remote) error) (bool, error) {
 	c, ok := s.leaderFor(ctx, refused)
 	if !ok {
 		return false, nil

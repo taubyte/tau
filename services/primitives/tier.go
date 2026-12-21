@@ -39,7 +39,7 @@ func (t *Tier) Send(ctx context.Context, grant invoke.Grant, id string, data []b
 		return client.TierError(err)
 	}
 	err = t.service.send(ctx, at, id, data)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) error { return c.Send(ctx, grant, id, data) }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.Send(ctx, grant, id, data) }); sent {
 		return there
 	}
 	return client.TierError(err)
@@ -52,7 +52,7 @@ func (t *Tier) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Delive
 	}
 	claimed, err := t.service.claim(ctx, at, max)
 	var leaders []Delivery
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.Claim(ctx, grant, max); return e }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Claim(ctx, grant, max); return e }); sent {
 		return leaders, there
 	}
 	return claimed, client.TierError(err)
@@ -64,7 +64,7 @@ func (t *Tier) Settle(ctx context.Context, grant invoke.Grant, delivery Delivery
 		return client.TierError(err)
 	}
 	err = t.service.settle(ctx, at, delivery, done)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) error { return c.Settle(ctx, grant, delivery, done) }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.Settle(ctx, grant, delivery, done) }); sent {
 		return there
 	}
 	return client.TierError(err)
@@ -86,7 +86,7 @@ func (t *Tier) Append(ctx context.Context, grant invoke.Grant, data []byte) (str
 	}
 	cursor, err := t.service.appendRecord(ctx, at, data)
 	var leaders string
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.Append(ctx, grant, data); return e }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, grant, data); return e }); sent {
 		return leaders, there
 	}
 	return cursor, client.TierError(err)
@@ -108,7 +108,7 @@ func (t *Tier) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]
 	}
 	value, err := t.service.cacheGet(ctx, at, key)
 	var leaders []byte
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.CacheGet(ctx, grant, key); return e }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.CacheGet(ctx, grant, key); return e }); sent {
 		return leaders, there
 	}
 	return value, client.CacheArm(client.TierError(err))
@@ -120,7 +120,7 @@ func (t *Tier) CachePut(ctx context.Context, grant invoke.Grant, key string, val
 		return client.CacheArm(client.TierError(err))
 	}
 	err = t.service.cachePut(ctx, at, key, value)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) error { return c.CachePut(ctx, grant, key, value) }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.CachePut(ctx, grant, key, value) }); sent {
 		return there
 	}
 	return client.CacheArm(client.TierError(err))
@@ -132,7 +132,7 @@ func (t *Tier) CacheDelete(ctx context.Context, grant invoke.Grant, key string) 
 		return client.CacheArm(client.TierError(err))
 	}
 	err = t.service.cacheDelete(ctx, at, key)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) error { return c.CacheDelete(ctx, grant, key) }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.CacheDelete(ctx, grant, key) }); sent {
 		return there
 	}
 	return client.CacheArm(client.TierError(err))
@@ -145,7 +145,7 @@ func (t *Tier) CacheList(ctx context.Context, grant invoke.Grant, prefix string)
 	}
 	keys, err := t.service.cacheList(ctx, at, prefix)
 	var leaders []string
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Client) (e error) { leaders, e = c.CacheList(ctx, grant, prefix); return e }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.CacheList(ctx, grant, prefix); return e }); sent {
 		return leaders, there
 	}
 	return keys, client.CacheArm(client.TierError(err))

@@ -881,7 +881,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 				}
 			}
 			for _, at := range []protocol.ID{database.Protocol, storageService.Protocol} {
-				if len(service.Serving(n.HostOf(""), at)) != copies-1 {
+				if len(service.Serving(n.Node, at)) != copies-1 {
 					waiting = "the others serving " + string(at)
 					return false
 				}

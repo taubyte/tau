@@ -91,7 +91,7 @@ func asking(t *testing.T, holds *says) (databasev1connect.DatabaseServiceClient,
 	engine.opened, engine.live = 0, 0 // registration's probe is not a caller's
 	engine.mu.Unlock()
 
-	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
+	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(holds),
 		withIdle(time.Hour))

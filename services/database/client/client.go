@@ -32,27 +32,27 @@ var ErrNoID = errors.New("database: no database id")
 // the node owning the engine. Only the grant's handle is sent; the service reads the
 // declaration itself, so a worker cannot describe a database into something else.
 
-// Client reaches a database service.
-type Client struct {
+// Remote is one database node. Which node holds an engine is the caller's routing
+// question.
+type Remote struct {
 	conn *rpc.Client
 	svc  databasev1connect.DatabaseServiceClient
 }
 
-// NewClient dials one. Which peer holds an engine is the caller's routing question.
-func NewClient(h host.Host, at libp2ppeer.ID) (*Client, error) {
+func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{conn: conn, svc: databasev1connect.NewDatabaseServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &Remote{conn: conn, svc: databasev1connect.NewDatabaseServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
-func (c *Client) Close() error { c.conn.Close(); return nil }
+func (c *Remote) Close() error { c.conn.Close(); return nil }
 
-var _ wasmtier.KVs = (*Client)(nil)
+var _ wasmtier.KVs = (*Remote)(nil)
 
 // OpenKV answers the tier's seam. It opens nothing: every operation names the handle.
-func (c *Client) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
+func (c *Remote) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
 	ref, err := HandleRef(grant.Handle)
 	if err != nil {
 		return nil, err

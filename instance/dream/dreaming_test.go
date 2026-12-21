@@ -66,8 +66,8 @@ func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 
 	// Each node finds the other's services before anything is routed.
 	require.Eventually(t, func() bool {
-		return len(service.Serving(edge.HostOf("test"), engine.Protocol)) > 0 &&
-			len(service.Serving(compute.HostOf("test"), manifests.Protocol)) > 0
+		return len(service.Serving(edge.Node, engine.Protocol)) > 0 &&
+			len(service.Serving(compute.Node, manifests.Protocol)) > 0
 	}, 30*time.Second, 200*time.Millisecond, "the nodes never found each other")
 
 	// A REQUEST, THROUGH THE GATEWAY, ALL THE WAY TO THE HANDLER. The publish reaches

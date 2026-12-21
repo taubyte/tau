@@ -4,12 +4,10 @@ import (
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -17,12 +15,10 @@ import (
 	"github.com/taubyte/tau/services/manifests/client"
 )
 
-// node is an instance in a region, running what it is given.
+// node is an instance, running what it is given.
 type node struct {
 	peer.Node
 	*service.Served
-	region  string
-	finding finding
 }
 
 func (n *node) Peer() peer.Node          { return n.Node }
@@ -30,24 +26,17 @@ func (*node) Running() []service.Running { return nil }
 func (*node) Config(any) error           { return nil }
 func (*node) Root() string               { return "" }
 func (*node) Cloud() string              { return "views-test" }
-func (n *node) Region() string           { return n.region }
+func (*node) Region() string             { return "" }
 func (*node) Now() time.Time             { return time.Now() }
 
 var _ service.Host = (*node)(nil)
-
-// finding is a finder that finds the nodes it was told serve manifests.
-type finding []libp2ppeer.ID
-
-func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(*f...) }
 
 func mockNode(t testing.TB, mn *peer.Mocknet) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p}
-	n.Served = service.NewServed(p.Host(), &n.finding)
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	return n
+	return &node{Node: p, Served: &service.Served{}}
 }
 
 // startRegister runs manifests on n, holding one deployment cut in two regions and
@@ -75,11 +64,10 @@ func TestViewsReadTheRegisterBesideThemInTheirRegion(t *testing.T) {
 	n := mockNode(t, mn)
 	s := startRegister(t, n)
 
-	in := &node{Node: n.Node, Served: n.Served, region: "region-1"}
-	served, ok := in.Local(client.Protocol)
+	served, ok := n.Local(client.Protocol)
 	require.True(t, ok, "the register did not say its node serves it")
 	require.Same(t, s, served)
-	v := client.ViewsOn(in)
+	v := client.New(n).Views("region-1")
 	t.Cleanup(func() { v.Close() })
 
 	p, err := v.Resolve(ctx, "shop", "prod")
@@ -93,8 +81,9 @@ func TestViewsReadTheRegisterBesideThemInTheirRegion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"shop", "prod"}, []string{project, environment})
 
-	in.region = ""
-	p, err = client.ViewsOn(in).Resolve(ctx, "shop", "prod")
+	whole := client.New(n).Views("")
+	t.Cleanup(func() { whole.Close() })
+	p, err = whole.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, client.IDOf([]byte("default")), p.Object, "a cloud with no regions reads the default region's view")
 }
@@ -104,12 +93,8 @@ func TestViewsReachARegisterElsewhere(t *testing.T) {
 	ctx := t.Context()
 	at, from := mockNode(t, mn), mockNode(t, mn)
 	startRegister(t, at)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, from.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: at.ID(), Addrs: at.Host().Addrs()}))
-
-	from.region = "region-1"
-	from.finding = finding{at.ID()}
-	v := client.ViewsOn(from)
+	servicetest.Meet(t, mn, from, at, client.Protocol)
+	v := client.New(from).Views("region-1")
 
 	p, err := v.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
@@ -123,7 +108,7 @@ func TestViewsReachARegisterElsewhere(t *testing.T) {
 func TestViewsWithNoRegisterToReadAreRefusedByName(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	v := client.ViewsOn(mockNode(t, mn))
+	v := client.New(mockNode(t, mn)).Views("")
 	t.Cleanup(func() { v.Close() })
 
 	_, err := v.Resolve(ctx, "shop", "prod")
