@@ -92,7 +92,6 @@ func (h *harness) mustNack(t *testing.T) {
 func readyKey(at time.Time) string   { return "queue/build/ready/" + stampAt(at) + "/job" }
 func claimedKey(at time.Time) string { return "queue/build/claimed/" + stampAt(at) + "/job" }
 
-// unlistable is a store whose keys cannot be listed.
 type unlistable struct{}
 
 func (unlistable) Get(string) ([]byte, bool) { return nil, false }
@@ -115,7 +114,7 @@ func TestTheKernelRefusesAnItemNobodyPushed(t *testing.T) {
 func TestTheKernelRefusesAPushReadyBeforeItsDelay(t *testing.T) {
 	h, r := kernelUnder(t, Config{Delay: time.Minute})
 	now := h.clock.now()
-	h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("one")}})
+	h.kernel.beforePush(h.declared, []Item{{ID: "job", Data: []byte("one")}})
 	h.place(t, readyKey(now), record{ID: "job", Data: []byte("one"), DeliverAt: now.UnixNano()}, 3)
 	r.saw(t, `{build job} was pushed ready at `+strconv.FormatInt(now.UnixNano(), 10)+`, not after its delay`)
 }
@@ -310,7 +309,7 @@ func TestTheKernelRefusesAnArrivalAlreadyUnderWay(t *testing.T) {
 func TestTheKernelRefusesAPushPastTheBound(t *testing.T) {
 	h, r := kernelUnder(t, Config{MaxBytes: 4})
 	now := h.clock.now()
-	h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("hello")}})
+	h.kernel.beforePush(h.declared, []Item{{ID: "job", Data: []byte("hello")}})
 	h.place(t, readyKey(now), record{ID: "job", Data: []byte("hello"), DeliverAt: now.UnixNano()}, 5)
 	r.saw(t, `a push took queue "build" from 0 to 5 bytes, past its bound of 4`)
 }
@@ -387,7 +386,7 @@ func TestTheKernelRefusesAClaimBeforeTheItemIsDue(t *testing.T) {
 	h, r := kernelUnder(t, Config{Delay: time.Minute})
 	h.mustPush(t, "job", "one")
 	now := h.clock.now()
-	h.kernel.beforeClaim("build")
+	h.kernel.beforeClaim(h.declared)
 	deadline := now.Add(DefaultVisibilityTimeout)
 	h.place(t, claimedKey(deadline), record{ID: "job", Data: []byte("one"), Attempts: 1, Deadline: deadline.UnixNano(), Token: "t"}, 3, readyKey(now.Add(time.Minute)))
 	r.saw(t, `{build job} was claimed at `+strconv.FormatInt(now.UnixNano(), 10)+`, before it was due`)
@@ -413,7 +412,7 @@ func TestTheKernelRefusesAClaimWrittenWrong(t *testing.T) {
 			h, r := kernelUnder(t, Config{})
 			h.mustPush(t, "job", "one")
 			now := h.clock.now()
-			h.kernel.beforeClaim("build")
+			h.kernel.beforeClaim(h.declared)
 			deadline := now.Add(bad.deadline)
 			h.place(t, claimedKey(deadline), record{ID: "job", Data: []byte(bad.data), Attempts: bad.attempts, Deadline: deadline.UnixNano(), Token: "t"}, 3, readyKey(now))
 			r.saw(t, bad.want)
@@ -431,7 +430,7 @@ func TestTheKernelRefusesATokenHandedOutTwice(t *testing.T) {
 	r.quiet(t)
 
 	now := h.clock.now()
-	h.kernel.beforeClaim("build")
+	h.kernel.beforeClaim(h.declared)
 	deadline := now.Add(DefaultVisibilityTimeout)
 	h.place(t, claimedKey(deadline), record{ID: "job", Data: []byte("one"), Attempts: 2, Deadline: deadline.UnixNano(), Token: d.Token}, 3, readyKey(now))
 	r.saw(t, `under token "`+d.Token+`", which was handed out before`)
@@ -451,7 +450,7 @@ func TestTheKernelRefusesAnItemChangedOnItsWayBack(t *testing.T) {
 	h.mustPush(t, "job", "one")
 	d := h.mustClaim(t)
 	now := h.clock.now()
-	h.kernel.beforeSettle("build", d, failed)
+	h.kernel.beforeSettle(h.declared, d, failed)
 	h.place(t, readyKey(now), record{ID: "job", Data: []byte("two"), Attempts: 1, DeliverAt: now.UnixNano()}, 3, claimedKey(d.Deadline))
 	r.saw(t, `{build job} came back changed`)
 }
@@ -462,7 +461,7 @@ func TestTheKernelRefusesAnItemBackBeforeItsRetryDelay(t *testing.T) {
 	d := h.mustClaim(t)
 	h.clock.advance(time.Hour)
 	now := h.clock.now()
-	h.kernel.beforeSweep("build")
+	h.kernel.beforeSweep(h.declared)
 	h.place(t, readyKey(now), record{ID: "job", Data: []byte("one"), Attempts: 1, DeliverAt: now.UnixNano()}, 3, claimedKey(d.Deadline))
 	r.saw(t, `{build job} came back ready at `+strconv.FormatInt(now.UnixNano(), 10)+`, not 0s after its claim until`)
 
@@ -470,7 +469,7 @@ func TestTheKernelRefusesAnItemBackBeforeItsRetryDelay(t *testing.T) {
 	h.mustPush(t, "job", "one")
 	d = h.mustClaim(t)
 	now = h.clock.now()
-	h.kernel.beforeSettle("build", d, failed)
+	h.kernel.beforeSettle(h.declared, d, failed)
 	h.place(t, readyKey(now), record{ID: "job", Data: []byte("one"), Attempts: 1, DeliverAt: now.UnixNano()}, 3, claimedKey(d.Deadline))
 	r.saw(t, `{build job} came back ready at `+strconv.FormatInt(now.UnixNano(), 10)+`, not 1m0s after its claim until`)
 }
@@ -484,7 +483,7 @@ func TestTheKernelTakesAnItemBackAtItsRetryDelay(t *testing.T) {
 	h.clock.advance(90 * time.Second)
 	d := h.mustClaim(t)
 	h.clock.advance(time.Hour)
-	h.kernel.beforeSweep("build")
+	h.kernel.beforeSweep(h.declared)
 	back := d.Deadline.Add(90 * time.Second)
 	h.place(t, readyKey(back), record{ID: "job", Data: []byte("one"), Attempts: 3, DeliverAt: back.UnixNano()}, 3, claimedKey(d.Deadline))
 	r.quiet(t)
@@ -495,7 +494,7 @@ func TestTheKernelRefusesABurialReadyAtAnotherTime(t *testing.T) {
 	h.mustPush(t, "job", "one")
 	d := h.mustClaim(t)
 	h.clock.advance(time.Hour)
-	h.kernel.beforeSweep("build")
+	h.kernel.beforeSweep(h.declared)
 	dead := "queue/build%2Fdead/ready/" + stampAt(d.Deadline) + "/job"
 	h.write(t,
 		del(claimedKey(d.Deadline)),
@@ -523,7 +522,7 @@ func TestTheKernelRefusesAnExpireThatDropsWhatFits(t *testing.T) {
 			set("queue/build/held", []byte(strconv.Itoa(held))))
 	}
 
-	h.kernel.beforeExpire("build", 0, 2)
+	h.kernel.beforeExpire(h.declared, 0, 2)
 	drop("a", 2)
 	r.quiet(t)
 	drop("b", 1)
@@ -532,7 +531,7 @@ func TestTheKernelRefusesAnExpireThatDropsWhatFits(t *testing.T) {
 	// A second Expire beside the first: neither read the state before the write
 	// alone, so the size budget is not judged.
 	r.said = ""
-	h.kernel.beforeExpire("build", 0, 1)
+	h.kernel.beforeExpire(h.declared, 0, 1)
 	drop("c", 0)
 	r.quiet(t)
 }
@@ -540,7 +539,7 @@ func TestTheKernelRefusesAnExpireThatDropsWhatFits(t *testing.T) {
 func TestTheKernelRefusesAnExpireThatDropsTheNewest(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "big")
-	h.kernel.beforeExpire("build", 0, 1)
+	h.kernel.beforeExpire(h.declared, 0, 1)
 	h.write(t, del(readyKey(h.clock.now())), del("queue/build/index/job"), set("queue/build/held", []byte("0")))
 	r.saw(t, `{build job} left ready within the budget of every Expire on "build" in flight`)
 }
@@ -551,13 +550,13 @@ func TestTheKernelRefusesAnExpireThatDropsTheNewest(t *testing.T) {
 func TestTheKernelRefusesADeliveryNoWriteClaimed(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
-	c := h.kernel.beforeClaim("build")
+	c := h.kernel.beforeClaim(h.declared)
 	h.kernel.afterClaim(c, Delivery{ID: "job", Data: []byte("one"), Attempt: 1, Token: "forged"}, nil)
 	r.saw(t, `under token "forged", which no write claimed`)
 
 	r.said = ""
 	d := h.mustClaim(t)
-	c = h.kernel.beforeClaim("build")
+	c = h.kernel.beforeClaim(h.declared)
 	h.kernel.afterClaim(c, d, nil)
 	r.saw(t, `answered token "`+d.Token+`" twice`)
 }
@@ -566,7 +565,7 @@ func TestTheKernelRefusesADeliveryOtherThanTheClaimWritten(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
 	now := h.clock.now()
-	c := h.kernel.beforeClaim("build")
+	c := h.kernel.beforeClaim(h.declared)
 	deadline := now.Add(DefaultVisibilityTimeout)
 	h.place(t, claimedKey(deadline), record{ID: "job", Data: []byte("one"), Attempts: 1, Deadline: deadline.UnixNano(), Token: "t"}, 3, readyKey(now))
 	r.quiet(t)
@@ -578,14 +577,14 @@ func TestTheKernelRefusesASettlementThatEndedNothing(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
 	d := h.mustClaim(t)
-	c := h.kernel.beforeSettle("build", d, acked)
+	c := h.kernel.beforeSettle(h.declared, d, acked)
 	h.kernel.afterSettle(c, d, acked, nil)
 	r.saw(t, `settling "job"'s claim "`+d.Token+`" on "build" succeeded, and the claim did not end by it`)
 }
 
 func TestTheKernelRefusesAPushThatHoldsNothing(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
-	c := h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("one")}})
+	c := h.kernel.beforePush(h.declared, []Item{{ID: "job", Data: []byte("one")}})
 	h.kernel.afterPush(c, nil)
 	r.saw(t, `Push of {build job} succeeded, and the queue neither held it nor took it`)
 }
@@ -593,7 +592,7 @@ func TestTheKernelRefusesAPushThatHoldsNothing(t *testing.T) {
 func TestTheKernelRefusesAQueueThatHidesWhatIsDue(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
-	c := h.kernel.beforeClaim("build")
+	c := h.kernel.beforeClaim(h.declared)
 	h.kernel.afterClaim(c, Delivery{}, ErrNoItem)
 	r.saw(t, `Claim on "build" answered that nothing is due, and {build job} has been due`)
 }
@@ -603,7 +602,7 @@ func TestTheKernelRefusesASweepThatLeftAnExpiredClaim(t *testing.T) {
 	h.mustPush(t, "job", "one")
 	h.mustClaim(t)
 	h.clock.advance(time.Hour)
-	c := h.kernel.beforeSweep("build")
+	c := h.kernel.beforeSweep(h.declared)
 	h.kernel.afterSweep(c, nil)
 	r.saw(t, `Sweep of "build" succeeded, and {build job} is still claimed past its deadline`)
 }
@@ -611,7 +610,7 @@ func TestTheKernelRefusesASweepThatLeftAnExpiredClaim(t *testing.T) {
 func TestTheKernelRefusesARemoveThatLeftTheItem(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
-	c := h.kernel.beforeRemove("build", "job")
+	c := h.kernel.beforeRemove(h.declared, "job")
 	h.kernel.afterRemove(c, "job", nil)
 	r.saw(t, `Remove of {build job} succeeded, and the item did not leave`)
 }
@@ -619,20 +618,141 @@ func TestTheKernelRefusesARemoveThatLeftTheItem(t *testing.T) {
 func TestTheKernelRefusesAPassThatMiscounts(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	h.mustPush(t, "job", "one")
-	c := h.kernel.beforeExpire("build", time.Second, 0)
+	c := h.kernel.beforeExpire(h.declared, time.Second, 0)
 	h.kernel.afterExpire(c, time.Second, 0, 1, nil)
 	r.saw(t, `Expire on "build" answered 1 dropped, and 0 left`)
 
 	r.said = ""
-	p := h.kernel.beforeRetire("build", time.Second)
+	p := h.kernel.beforeRetire(h.declared, time.Second)
 	h.kernel.afterRetire(p, time.Second, 1, nil)
 	r.saw(t, `Retire on "build" answered 1 moved, and 0 moved`)
+}
+
+// byHand claims id, ready at at, as a Claim would under token, and answers it.
+func (h *harness) byHand(t *testing.T, id, data string, at time.Time, token string) Delivery {
+	t.Helper()
+	c := h.kernel.beforeClaim(h.declared)
+	deadline := h.clock.now().Add(DefaultVisibilityTimeout)
+	claimed := "queue/build/claimed/" + stampAt(deadline) + "/" + id
+	h.write(t,
+		del("queue/build/ready/"+stampAt(at)+"/"+id),
+		set(claimed, encoded(t, record{ID: id, Data: []byte(data), Attempts: 1, Deadline: deadline.UnixNano(), Token: token})),
+		set("queue/build/index/"+id, []byte(claimed)))
+	d := Delivery{ID: id, Data: []byte(data), Attempt: 1, Deadline: deadline, Token: token}
+	h.kernel.afterClaim(c, d, nil)
+	return d
+}
+
+func TestTheKernelRefusesAClaimOfAnythingButTheLongestDue(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	first := h.clock.now()
+	h.mustPush(t, "old", "one")
+	h.clock.advance(time.Second)
+	h.mustPush(t, "new", "two")
+	h.byHand(t, "new", "two", h.clock.now(), "t")
+	r.saw(t, `{build new} was claimed while {build old} had been due longer, since `+strconv.FormatInt(first.UnixNano(), 10))
+}
+
+// A token is unique only among one item's deliveries, and items due at one time go
+// in any order.
+func TestTheKernelLetsTwoItemsShareAToken(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	now := h.clock.now()
+	h.mustPush(t, "a", "one")
+	h.mustPush(t, "b", "two")
+	for _, d := range []Delivery{h.byHand(t, "b", "two", now, "t"), h.byHand(t, "a", "one", now, "t")} {
+		if err := h.Ack(d); err != nil {
+			t.Fatalf("Ack(%q): %v", d.ID, err)
+		}
+	}
+	r.quiet(t)
+}
+
+// A push into a dead letter can meet a burial of its id: the push holds nothing new,
+// and succeeds.
+func TestTheKernelLetsAPushMeetABurialOfItsID(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxAttempts: 1, VisibilityTimeout: time.Second})
+	dead := h.deadLetter(t)
+	h.mustPush(t, "job", "one")
+	h.mustClaim(t)
+	h.clock.advance(time.Hour)
+	items := []Item{{ID: "job", Data: []byte("two")}}
+	c := h.kernel.beforePush(dead.declared, items)
+	if err := h.Sweep(); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	err := dead.Queue.PushWith(items)
+	h.kernel.afterPush(c, err)
+	if err != nil {
+		t.Fatalf("PushWith: %v", err)
+	}
+	r.quiet(t)
+}
+
+// A burial is no push though a push of its payload be in flight: it is ready from
+// its burial, not after the dead letter's delay, and may pass its bound.
+func TestTheKernelTellsABurialFromAPushOfItsPayload(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxAttempts: 1, VisibilityTimeout: time.Second})
+	dead := h.open(t, Config{Name: "build/dead", Delay: time.Minute, MaxBytes: 1})
+	h.mustPush(t, "job", "one")
+	h.mustClaim(t)
+	h.clock.advance(time.Hour)
+	items := []Item{{ID: "job", Data: []byte("one")}}
+	c := h.kernel.beforePush(dead.declared, items)
+	if err := h.Sweep(); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	err := dead.Queue.PushWith(items)
+	h.kernel.afterPush(c, err)
+	if err != nil {
+		t.Fatalf("PushWith: %v", err)
+	}
+	r.quiet(t)
+}
+
+// An Ack and a Nack of one delivery may run together. When the Nack buries the item
+// the Ack finds nothing, and the claim ended by the Nack.
+func TestTheKernelLetsANackBuryWhatAnAckWasAfter(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxAttempts: 1})
+	h.mustPush(t, "job", "one")
+	d := h.mustClaim(t)
+	c := h.kernel.beforeSettle(h.declared, d, acked)
+	if err := h.Nack(d); err != nil {
+		t.Fatalf("Nack: %v", err)
+	}
+	err := h.Queue.Ack(d)
+	h.kernel.afterSettle(c, d, acked, err)
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Ack: got %v, want ErrNotFound", err)
+	}
+	r.quiet(t)
+}
+
+// One name opened twice with two configs: each value's writes keep its own.
+func TestTheKernelHoldsEachValueOfANameToItsOwnConfig(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxAttempts: 3})
+	once := h.open(t, Config{Name: "build", MaxAttempts: 1})
+	h.mustPush(t, "job", "one")
+	h.mustNack(t)
+	r.quiet(t)
+
+	d, err := once.Claim()
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if err := once.Nack(d); err != nil {
+		t.Fatalf("Nack: %v", err)
+	}
+	if ready, claimed := depthOf(t, h); ready+claimed != 0 {
+		t.Fatalf("the queue holds %d ready and %d claimed, want the item buried", ready, claimed)
+	}
+	r.quiet(t)
 }
 
 // A refused call answers nothing, so the kernel holds it to nothing.
 func TestTheKernelHoldsAFailedCallToNothing(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
-	c := h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("one")}})
+	c := h.kernel.beforePush(h.declared, []Item{{ID: "job", Data: []byte("one")}})
 	h.kernel.afterPush(c, errors.New("the entry did not commit"))
 	r.quiet(t)
 }

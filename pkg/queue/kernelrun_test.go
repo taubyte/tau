@@ -50,7 +50,6 @@ type randomRun struct {
 	deliveries []delivered
 }
 
-// delivered is a delivery and the queue that answered it.
 type delivered struct {
 	q *watched
 	d Delivery
@@ -80,7 +79,6 @@ func (r *randomRun) payload() []byte {
 	return []byte("payload"[:r.rng.IntN(6)])
 }
 
-// either is the main queue, or now and then its dead letter.
 func (r *randomRun) either() *watched {
 	if r.rng.IntN(5) == 0 {
 		return r.dead
@@ -126,7 +124,6 @@ func (r *randomRun) step() {
 	}
 }
 
-// fault turns one of the store's faults on or off.
 func (r *randomRun) fault() {
 	on := r.rng.IntN(2) == 0
 	var err error
