@@ -42,8 +42,8 @@ func livePopulation(t *testing.T, seed uint64) {
 	h.repos.Link(secondProject, testRepo)
 	k := newLiveKernel([]string{testProject, secondProject, "project-unbuilt"}, liveEnvironments, liveResources)
 
-	h.builder.plan = func(context.Context, run.Work, io.Writer) ([]string, error) {
-		return liveEnvironments, nil
+	h.builder.plan = func(_ context.Context, w run.Work, _ io.Writer) ([]string, error) {
+		return liveEnvironments, k.returned(w, nil)
 	}
 	rng := rand.New(rand.NewPCG(seed, 0))
 	build := func(ctx context.Context, w run.Work, out run.Output) error {
@@ -85,6 +85,7 @@ func livePopulation(t *testing.T, seed uint64) {
 		})
 		require.NoError(t, err)
 		require.Len(t, queued, 2)
+		k.pushed([]string{testProject, secondProject}, queued)
 		steps := 0
 		for h.mustStep(t) {
 			steps++
@@ -117,8 +118,39 @@ func livePopulation(t *testing.T, seed uint64) {
 	observe("past retention")
 	failed = nil // retention dropped the jobs whose retry failed too
 	push(6)
-	require.NotEmpty(t, k.succeeded, "no build succeeded, so nothing was rechecked")
+	builds := 0
+	for _, b := range k.runs {
+		if k.succeeded[b.by] {
+			builds++
+		}
+	}
+	require.NotZero(t, builds, "no build succeeded, so nothing was rechecked")
 	require.NotZero(t, retries, "no job was retried, so no attempt but the first was rechecked")
+	for a := range k.deliveries {
+		require.Contains(t, k.owner, a.job, "%s's project was never told the kernel, so its owner was not rechecked", a)
+	}
+}
+
+// A PLAN FEEDING NO ENVIRONMENT returned nil, and plm failed its job after: a run's
+// return is not all that decides its job.
+func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
+	h := newHarness(t)
+	k := newLiveKernel([]string{testProject}, []string{testEnvironment}, liveResources)
+	h.builder.plan = func(_ context.Context, w run.Work, _ io.Writer) ([]string, error) {
+		k.failedAfterReturn(w)
+		return nil, nil
+	}
+	queued, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	require.NoError(t, err)
+	k.pushed([]string{testProject}, queued)
+	require.True(t, h.mustStep(t))
+	job, err := h.job(queued[0].GetId())
+	require.NoError(t, err)
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, job.GetStatus())
+
+	violations, err := k.observe(t.Context(), harnessView{h})
+	require.NoError(t, err)
+	require.Empty(t, violations)
 }
 
 // A ROW A PROJECT NEVER WROTE, carrying another project's build, is refused once Live
@@ -166,12 +198,10 @@ func newStaticView() *staticView {
 	return &staticView{answers: map[deployedResource]string{}, stored: map[string][]byte{}, reports: map[string]jobReport{}}
 }
 
-// reported is Get reporting job at attempt, with status.
 func (v *staticView) reported(job string, attempt uint32, status plmv1.JobStatus) {
 	v.reports[job] = jobReport{attempt: attempt, status: status}
 }
 
-// succeed is Get reporting job's first attempt a success.
 func (v *staticView) succeed(job string) {
 	v.reported(job, 1, plmv1.JobStatus_JobStatusSuccess)
 }
@@ -284,7 +314,40 @@ func TestTheLiveKernelPassesASuccessSettledBetweenItsReads(t *testing.T) {
 	c := newLiveCase()
 	c.view.answers[homeOf("a")] = c.ran("a", "job-1")
 	require.Empty(t, c.rulesOver(t, settlingView{staticView: c.view, settles: "job-1"}))
-	require.Empty(t, c.rules(t), "and the success stays recorded at the round it was found in")
+	require.Empty(t, c.rules(t), "and the success stays recorded")
+}
+
+// A REDELIVERED ATTEMPT ran twice, and its job settles from whichever run settled
+// first: a success if one returned nil, a failure if one did not.
+func TestTheLiveKernelPassesARedeliveredAttemptSettledEitherWay(t *testing.T) {
+	fell := errors.New("the toolchain fell over")
+	for _, returns := range [][]error{{nil, fell}, {fell, nil}} {
+		for _, status := range []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusFailed} {
+			c := newLiveCase()
+			var cid string
+			for _, err := range returns {
+				cid = c.attempted("a", "job-1", 1, err)
+			}
+			c.view.reported("job-1", 1, status)
+			if status == plmv1.JobStatus_JobStatusSuccess {
+				c.view.answers[homeOf("a")] = cid
+			}
+			require.Empty(t, c.rules(t), "runs returning %v, Get reporting %s", returns, status)
+		}
+	}
+}
+
+// A REDELIVERED ATTEMPT returning again after a newer attempt did may have settled
+// from either run, so either may be the newer success.
+func TestTheLiveKernelPassesARedeliveredAttemptReturningAfterANewerOne(t *testing.T) {
+	c := newLiveCase()
+	first := c.ran("a", "job-1")
+	c.ran("a", "job-2")
+	c.ran("a", "job-1")
+	c.view.succeed("job-1")
+	c.view.succeed("job-2")
+	c.view.answers[homeOf("a")] = first
+	require.Empty(t, c.rules(t))
 }
 
 // A RETRIED JOB'S FAILED ATTEMPT handed over a build its next, successful, attempt did
@@ -332,8 +395,34 @@ func TestTheLiveKernelRefusesASuccessItsRunDidNotReturn(t *testing.T) {
 func TestTheLiveKernelRefusesAFailureItsRunDidNotReturn(t *testing.T) {
 	c := newLiveCase()
 	c.handedNothing("a", "job-1", 1, nil)
+	c.handedNothing("a", "job-1", 1, nil)
 	c.view.reported("job-1", 1, plmv1.JobStatus_JobStatusFailed)
 	require.Equal(t, map[string]liveRule{"job job-1": liveSettled}, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesASuccessEveryRunOfWhichWasFailedAfter(t *testing.T) {
+	c := newLiveCase()
+	c.k.failedAfterReturn(run.Work{ProjectID: "a", Environment: "prod", JobID: "job-1", Attempt: 1})
+	c.view.succeed("job-1")
+	require.Equal(t, map[string]liveRule{"job job-1": liveSettled}, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesAPushThatQueuedForTheWrongProjects(t *testing.T) {
+	c := newLiveCase()
+	c.k.pushed([]string{"a", "b"}, []*plmv1.QueuedJob{{Id: "plan-1", ProjectId: "a"}, {Id: "plan-2", ProjectId: "a"}})
+	require.Equal(t, map[string]liveRule{"push": liveOwner}, c.rules(t))
+}
+
+// A PLAN'S CHILD building for the other project linking the repository is consistent
+// everywhere the records look, and is still not what the push asked for.
+func TestTheLiveKernelRefusesARunBuildingForAnotherProject(t *testing.T) {
+	c := newLiveCase()
+	c.k.pushed([]string{"a", "b"}, []*plmv1.QueuedJob{{Id: "plan-a", ProjectId: "a"}, {Id: "plan-b", ProjectId: "b"}})
+	c.handedNothing("a", "plan-a", 1, nil)
+	c.view.reports["plan-a"] = jobReport{attempt: 1, status: plmv1.JobStatus_JobStatusSuccess, children: []string{"job-1"}}
+	c.view.answers[homeOf("b")] = c.ran("b", "job-1")
+	c.view.succeed("job-1")
+	require.Equal(t, map[string]liveRule{"job job-1": liveOwner}, c.rules(t))
 }
 
 func TestTheLiveKernelRefusesBytesNoStoreHolds(t *testing.T) {
@@ -369,6 +458,17 @@ func TestTheLiveKernelRefusesAnOlderSuccess(t *testing.T) {
 
 	c.ran("a", "job-2")
 	c.view.succeed("job-2")
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveRecency}, c.rules(t))
+}
+
+// TWO SUCCESSES SEEN IN ONE ROUND are still ordered by when their runs returned.
+func TestTheLiveKernelRefusesAnOlderSuccessSeenInTheSameRound(t *testing.T) {
+	c := newLiveCase()
+	first := c.ran("a", "job-1")
+	c.ran("a", "job-2")
+	c.view.succeed("job-1")
+	c.view.succeed("job-2")
+	c.view.answers[homeOf("a")] = first
 	require.Equal(t, map[string]liveRule{"a/prod/home": liveRecency}, c.rules(t))
 }
 
