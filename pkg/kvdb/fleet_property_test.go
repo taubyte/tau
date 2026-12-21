@@ -572,11 +572,15 @@ func (f *propFleet) observe() {
 			named[p] = true
 		}
 	}
+	merged := map[int]heldContext{}
+	for _, i := range correct {
+		merged[i] = f.kernel.context(f.reps[i].r.store)
+	}
 	for _, p := range f.puts {
 		// Reached: merged elsewhere, or held there, as an element put back
 		// after a rebase is: under its own dot, as an ancient one.
 		for _, i := range correct {
-			if i != p.author && (kernelMerged(f.reps[i].r, p.dot) || lv[i][p.value]) {
+			if i != p.author && (merged[i].covers(p.dot) || lv[i][p.value]) {
 				p.reached[i] = true
 			}
 		}
@@ -601,7 +605,7 @@ func (f *propFleet) observe() {
 		// can still be known.
 		held := false
 		for _, i := range correct {
-			if lv[i][p.value] || (now.Sub(p.at) < simRetention && kernelMerged(f.reps[i].r, p.dot)) {
+			if lv[i][p.value] || (now.Sub(p.at) < simRetention && merged[i].covers(p.dot)) {
 				held = true
 				break
 			}
@@ -613,14 +617,14 @@ func (f *propFleet) observe() {
 	}
 	for _, r := range f.rems {
 		for _, i := range correct {
-			if kernelMerged(f.reps[i].r, r.dot) {
+			if merged[i].covers(r.dot) {
 				r.reached[i] = true
 			}
 		}
 		if !r.fragile && now.Sub(r.at) < r.ttl {
 			held := false
 			for _, i := range correct {
-				if kernelMerged(f.reps[i].r, r.dot) {
+				if merged[i].covers(r.dot) {
 					held = true
 					break
 				}
@@ -646,7 +650,7 @@ func (f *propFleet) observe() {
 				holders = append(append([]int(nil), correct...), p.author)
 			}
 			for _, i := range holders {
-				if !r.reached[i] && i != r.author && !f.reps[i].rejoining() && lv[i][p.value] {
+				if !r.reached[i] && i != r.author && !f.kernel.rejoining(f.reps[i].r.store) && lv[i][p.value] {
 					r.mayReturn[p] = true
 					f.log("residue: r%d never heard the removal of %s and still holds it", i, p.value)
 					break
