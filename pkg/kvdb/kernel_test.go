@@ -41,7 +41,11 @@ import (
 //     record frees;
 //   - replicas that have merged everything there is hold the same state, but for
 //     what expires near the run's clock, and what is live is what the
-//     operations say.
+//     operations say;
+//   - 3T after the last write, a correct replica keeps no removal pending past
+//     its time, at most one block per incarnation the run saw within the
+//     longest T, plus one, and waits for no parent but the wrong clock's
+//     within their time.
 type kernel struct {
 	t testing.TB
 	h history
@@ -78,7 +82,9 @@ func (k *kernel) refuse(format string, args ...any) {
 // A store opened under the tests' namespace keeps its set under kernelSet: live
 // elements at /e/<key segment>/<dot segment>, a varint priority, at and ttl,
 // then the value; pending removals at /t/<dot segment>/<key segment>, a varint
-// at and ttl; each key's answer under /k. Its heads are keyed under kernelHeads.
+// at and ttl; each key's answer under /k. Its heads are keyed under kernelHeads,
+// and each block it keeps one key under kernelBlocks. A parent it waits for is
+// at kernelMissing/<dot segment>, a varint at and ttl, then the parent's cid.
 // A key segment is "k" and the key in unpadded standard base32; a dot segment is
 // "r" and the incarnation in the same, a dot, and the counter in 20 digits.
 const (
@@ -87,6 +93,8 @@ const (
 	kernelPending = kernelSet + "/t"
 	kernelAnswers = kernelSet + "/k"
 	kernelHeads   = "/crdttest/h"
+	kernelBlocks  = "/crdttest/b"
+	kernelMissing = "/crdttest/m"
 )
 
 var kernelBase32 = base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -189,6 +197,26 @@ func kernelRemoval(e query.Entry) (heldRemoval, error) {
 		return heldRemoval{}, errors.New("bytes past the stamps")
 	}
 	return heldRemoval{key: key, dot: d, expires: stamps[0] + stamps[1]}, nil
+}
+
+type awaitedParent struct {
+	dot     dot
+	expires uint64
+}
+
+func kernelParent(e query.Entry) (awaitedParent, error) {
+	d, err := kernelDot(strings.TrimPrefix(e.Key, kernelMissing+"/"))
+	if err != nil {
+		return awaitedParent{}, err
+	}
+	stamps, rest, err := kernelVarints(e.Value, 2)
+	if err != nil {
+		return awaitedParent{}, err
+	}
+	if len(rest) == 0 {
+		return awaitedParent{}, errors.New("no cid past the stamps")
+	}
+	return awaitedParent{dot: d, expires: stamps[0] + stamps[1]}, nil
 }
 
 func (k *kernel) entries(store ds.Datastore, prefix string) []query.Entry {
@@ -473,13 +501,18 @@ func (k *kernel) converged(f *propFleet, when string) {
 		}
 		fates[p.value] = fa
 	}
-	// A record is forgotten a margin past its expiry, by each replica's clock,
-	// and those are within kernelEdge of the fleet's: whatever is forgotten
-	// within kernelEdge of any of them may be gone on one and not yet on another.
+	k.quiesced(when, names, rs, k.edge(f), fates)
+}
+
+// edge is the expiries correct replicas may judge differently at the fleet's
+// time. A record is forgotten a margin past its expiry, by each replica's clock,
+// and those are within kernelEdge of the fleet's: whatever is forgotten within
+// kernelEdge of it may be gone on one and not yet on another.
+func (k *kernel) edge(f *propFleet) expiryEdge {
 	now := uint64(f.now().UnixMilli())
-	w := uint64((2 * kernelEdge).Milliseconds())
+	w := uint64(kernelEdge.Milliseconds())
 	margin := uint64(simMargin.Milliseconds())
-	k.quiesced(when, names, rs, expiryEdge{from: now - w - margin, to: now + w - margin}, fates)
+	return expiryEdge{from: now - w - margin, to: now + w - margin}
 }
 
 // quiesced checks replicas that have merged everything there is: they hold the
@@ -508,10 +541,11 @@ func (k *kernel) quiesced(when string, names []string, rs []*Datastore, edge exp
 	}
 }
 
-// nothingPending refuses a replica that keeps a removal pending once it has
-// merged everything there is and nothing expired: the element every removal
-// names has been merged.
-func (k *kernel) nothingPending(when, name string, r *Datastore) {
+// nothingPending refuses a replica that has merged everything there is and keeps
+// a removal pending that expired before edge. Every element that still exists
+// has been merged, so a removal waits only for one nobody holds, and only
+// until every replica has forgotten it.
+func (k *kernel) nothingPending(when, name string, r *Datastore, edge expiryEdge) {
 	k.t.Helper()
 	for _, e := range k.entries(r.store, kernelPending) {
 		rm, err := kernelRemoval(e)
@@ -519,8 +553,70 @@ func (k *kernel) nothingPending(when, name string, r *Datastore) {
 			k.refuse("the pending removal at %s does not decode: %v", e.Key, err)
 			continue
 		}
-		k.refuse("%s: %s keeps the removal of %s %s pending", when, name, rm.key, rm.dot)
+		if rm.expires < edge.from {
+			k.refuse("%s: %s keeps the removal of %s %s pending, expiring at %d", when, name, rm.key, rm.dot, rm.expires)
+		}
 	}
+}
+
+// drained checks the fleet 3T after its last write: no correct replica keeps a
+// removal pending past its time, or more than one block per incarnation the run
+// saw within the longest T, plus one, or waits for a parent. A block of the
+// wrong clock's replica is refused as ahead of time until that clock reaches
+// it, by when its parents may be purged: those are waited for until they expire.
+func (k *kernel) drained(f *propFleet, when string) {
+	k.t.Helper()
+	edge := k.edge(f)
+	seen := k.seen(f)
+	for _, i := range f.correct() {
+		name := fmt.Sprintf("r%d", i)
+		r := f.reps[i].r
+		k.nothingPending(when, name, r, edge)
+		if n := k.blocks(r.store); n > seen+1 {
+			k.refuse("%s: %s keeps %d blocks for %d incarnations", when, name, n, seen)
+		}
+		for _, e := range k.entries(r.store, kernelMissing) {
+			p, err := kernelParent(e)
+			if err != nil {
+				k.refuse("the awaited parent at %s does not decode: %v", e.Key, err)
+				continue
+			}
+			if !f.wrongAuthor(p.dot) || (p.expires < edge.from && !kernelMerged(r, p.dot)) {
+				k.refuse("%s: %s still waits for the parent %s, expiring at %d", when, name, p.dot, p.expires)
+			}
+		}
+	}
+}
+
+// seen is how many incarnations the run's record saw within the longest T and
+// two margins, or holds live now.
+func (k *kernel) seen(f *propFleet) int {
+	longest := simRetention
+	if f.tvaries {
+		longest = 4 * simRetention
+	}
+	since := f.now().Add(-(longest + 2*simMargin))
+	incs := map[string]bool{}
+	for inc, last := range f.incLast {
+		if last.After(since) {
+			incs[inc] = true
+		}
+	}
+	for _, i := range f.live() {
+		incs[f.reps[i].incarnation()] = true
+	}
+	return len(incs)
+}
+
+func (k *kernel) blocks(store ds.Datastore) int {
+	k.t.Helper()
+	n := 0
+	for _, e := range k.entries(store, kernelBlocks) {
+		if strings.HasPrefix(e.Key, kernelBlocks+"/") {
+			n++
+		}
+	}
+	return n
 }
 
 // state is r's elements, pending removals, answers, context and heads as text,
@@ -726,16 +822,24 @@ func TestTheKernelRefusesARemovalNotHonoured(t *testing.T) {
 	f.observe()
 	require.Contains(t, r.said, "r1 has merged the removal "+rm.dot.String()+" of /k0 and still holds "+p.value)
 
-	// A removal past the last counter merged holds nothing yet.
+	// A span is (lo, hi]: a removal at a span's lo, or past its hi, is not
+	// merged and holds nothing yet.
 	r.said = ""
 	b.mu.Lock()
 	spans := b.cc.inc[rm.dot.replica].spans
-	last := spans[len(spans)-1].hi
+	first, last := spans[0].lo, spans[len(spans)-1].hi
 	b.mu.Unlock()
 	was := rm.dot
 	rm.dot.counter = last + 1
 	f.observe()
 	require.Empty(t, r.said)
+	rm.dot.counter = first
+	f.observe()
+	require.Empty(t, r.said)
+	rm.dot.counter = first + 1
+	f.observe()
+	require.Contains(t, r.said, "r1 has merged the removal "+rm.dot.String()+" of /k0 and still holds "+p.value)
+	r.said = ""
 	rm.dot = was
 
 	// Past its time a removal binds no more: the residue, a replica that never
@@ -813,11 +917,80 @@ func TestTheKernelRefusesAFleetThatDidNotConverge(t *testing.T) {
 func TestTheKernelRefusesARemovalLeftPending(t *testing.T) {
 	f, r := kernelUnder(t)
 	a := f.reps[0].r
-	f.kernel.nothingPending("now", "r0", a)
+	f.kernel.nothingPending("now", "r0", a, nothingExpires)
 	require.Empty(t, r.said)
 
 	d := dot{replica: "x", counter: 3}
 	storePut(t, a, a.set.pendingKey("/k1", d), encodeStamps(1, 2))
-	f.kernel.nothingPending("now", "r0", a)
-	require.Contains(t, r.said, "now: r0 keeps the removal of /k1 "+d.String()+" pending")
+	f.kernel.nothingPending("now", "r0", a, nothingExpires)
+	require.Contains(t, r.said, "now: r0 keeps the removal of /k1 "+d.String()+" pending, expiring at 3")
+
+	// Where records expire, a removal of what nobody holds waits until every
+	// replica has forgotten it, and no longer.
+	r.said = ""
+	f.advance(3 * simRetention)
+	r.said = ""
+	storePut(t, a, a.set.pendingKey("/k1", d), encodeStamps(1, 2))
+	edge := f.kernel.edge(f)
+	f.kernel.nothingPending("now", "r0", a, edge)
+	require.Contains(t, r.said, "now: r0 keeps the removal of /k1 "+d.String()+" pending, expiring at 3")
+
+	r.said = ""
+	storePut(t, a, a.set.pendingKey("/k1", d), encodeStamps(edge.from, 0))
+	f.kernel.nothingPending("now", "r0", a, edge)
+	require.Empty(t, r.said)
+
+	storePut(t, a, a.set.pendingKey("/k1", d), encodeStamps(edge.from-1, 0))
+	f.kernel.nothingPending("now", "r0", a, edge)
+	require.Contains(t, r.said, fmt.Sprintf("now: r0 keeps the removal of /k1 %s pending, expiring at %d", d, edge.from-1))
+}
+
+func TestTheKernelRefusesAReplicaThatKeepsTooManyBlocks(t *testing.T) {
+	f, r := kernelUnder(t)
+	f.kernel.drained(f, "now")
+	require.Empty(t, r.said)
+
+	b := f.reps[1].r
+	seen := f.kernel.seen(f)
+	require.Equal(t, 3, seen)
+	for n := f.kernel.blocks(b.store); n <= seen; n++ {
+		storePut(t, b, ds.RawKey(fmt.Sprintf("%s/x%d", kernelBlocks, n)), nil)
+	}
+	f.kernel.drained(f, "now")
+	require.Empty(t, r.said)
+
+	storePut(t, b, ds.RawKey(kernelBlocks+"/one-too-many"), nil)
+	f.kernel.drained(f, "now")
+	require.Contains(t, r.said, fmt.Sprintf("now: r1 keeps %d blocks for %d incarnations", seen+2, seen))
+}
+
+func TestTheKernelRefusesAReplicaStillWaitingForAParent(t *testing.T) {
+	f, r := kernelUnder(t)
+	f.advance(3 * simRetention)
+	f.settle()
+	f.compactAll()
+	f.settle()
+	r.said = ""
+	f.kernel.drained(f, "now")
+	require.Empty(t, r.said)
+
+	// The wrong clock's parents are waited for within their time, and no others.
+	f.wrong, f.wrongName = 2, "w"
+	edge := f.kernel.edge(f)
+	a := f.reps[0].r
+	wrong := dot{replica: "w0123456789abcdef", counter: 4}
+	storePut(t, a, a.missingKey(wrong), append(encodeStamps(edge.from, 0), "cid"...))
+	f.kernel.drained(f, "now")
+	require.Empty(t, r.said)
+
+	storePut(t, a, a.missingKey(wrong), append(encodeStamps(edge.from-1, 0), "cid"...))
+	f.kernel.drained(f, "now")
+	require.Contains(t, r.said, fmt.Sprintf("now: r0 still waits for the parent %s, expiring at %d", wrong, edge.from-1))
+
+	r.said = ""
+	storeDelete(t, a, a.missingKey(wrong))
+	right := dot{replica: "x", counter: 4}
+	storePut(t, a, a.missingKey(right), append(encodeStamps(edge.to, 0), "cid"...))
+	f.kernel.drained(f, "now")
+	require.Contains(t, r.said, fmt.Sprintf("now: r0 still waits for the parent %s, expiring at %d", right, edge.to))
 }

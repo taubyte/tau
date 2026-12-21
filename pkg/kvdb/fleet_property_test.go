@@ -867,6 +867,7 @@ func runFleet(t *testing.T, seed int64, length int, tvaries bool) {
 	f.compactAll()
 	f.settle()
 	f.kernel.converged(f, "after 3T")
+	f.kernel.drained(f, "after 3T")
 	f.bound()
 }
 

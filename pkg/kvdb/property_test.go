@@ -217,7 +217,7 @@ func runInterleaving(t *testing.T, seed int64) {
 	}
 	kern.quiesced("after the heal", names, all, nothingExpires, fates)
 	for i, r := range all {
-		kern.nothingPending("after the heal", names[i], r)
+		kern.nothingPending("after the heal", names[i], r, nothingExpires)
 		if m := countEntries(t, r, r.missingPrefix()); m != 0 {
 			var diag []string
 			scanStore(ctx, r.store, r.missingPrefix(), func(k string, v []byte) error {
