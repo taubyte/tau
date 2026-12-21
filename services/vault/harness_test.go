@@ -13,13 +13,14 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/keyring"
+	vaultclient "github.com/taubyte/tau/services/vault/client"
 )
 
 // cloud is n nodes each running the keyring and the vault, beside a cm for the
-// region's settings.
+// region's cm.
 type cloud struct {
 	t        *testing.T
 	mn       *taupeer.Mocknet
@@ -39,7 +40,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, o
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
+		in.Start(t, service.CM, cmmock.New(cm.Defaults()).On(in.For(t, service.CM)))
 		k, err := keyring.New(in.For(t, keyring.Descriptor.Name), rings...)
 		require.NoError(t, err)
 		in.Start(t, keyring.Descriptor.Name, k)
@@ -92,18 +93,18 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, o
 }
 
 // client is a node running nothing, reaching the vault by discovery.
-func (c *cloud) client() *Client {
+func (c *cloud) client() *vaultclient.Client {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
-	cl := NewClient(servicetest.As(in, "client"))
+	cl := vaultclient.NewClient(servicetest.As(in, "client"))
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
 }
 
 // beside is a client on vault node i, which calls its vault directly.
-func (c *cloud) beside(i int) *Client {
+func (c *cloud) beside(i int) *vaultclient.Client {
 	c.t.Helper()
-	cl := NewClient(servicetest.As(c.nodes[i], "beside"))
+	cl := vaultclient.NewClient(servicetest.As(c.nodes[i], "beside"))
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
 }

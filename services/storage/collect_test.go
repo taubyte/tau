@@ -13,7 +13,7 @@ import (
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // putOn writes content as the next version of name through node 0 and returns its
@@ -332,7 +332,7 @@ func writtenOutside(t *testing.T, c *cluster, at Address) (cid.Cid, []string) {
 	for i := range 64 {
 		content := fmt.Sprintf("the artifact, build %d", i)
 		root := putOn(t, c, at, fmt.Sprintf("build-%d", i), content, Object{})
-		holders, err := blockHolders(root.String(), c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+		holders, err := blockHolders(root.String(), c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 		require.NoError(t, err)
 		if !slices.Contains(holders, c.ids[0].String()) {
 			for _, h := range holders {

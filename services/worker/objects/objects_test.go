@@ -21,8 +21,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/worker/objects"
 )
@@ -116,7 +116,7 @@ func serving(t *testing.T, mn *peer.Mocknet) *served {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir()}
-	cm := cmmock.New(settings.Defaults()).On(n)
+	cm := cmmock.New(cmclient.Defaults()).On(n)
 	require.NoError(t, cm.Start(t.Context()))
 	t.Cleanup(func() { cm.Close() })
 	s, err := storage.New(n)

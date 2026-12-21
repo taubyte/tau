@@ -16,10 +16,11 @@ import (
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/pkg/specs"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/vault"
+	vaultclient "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 )
 
@@ -29,7 +30,7 @@ type side interface {
 }
 
 // real is a vault node, beside the keyring its secrets are sealed by.
-type real struct{ c *vault.Client }
+type real struct{ c *vaultclient.Client }
 
 func (r real) hold(t *testing.T, project, environment, name, value string) {
 	t.Helper()
@@ -57,7 +58,7 @@ func answered(value []byte, err error, notSet error) (answer, error) {
 
 // reads is what a client is told about one secret set and the ones beside it that are
 // not, read as a service and as a workload's grant.
-func reads(t *testing.T, s side, c *vault.Client) []answer {
+func reads(t *testing.T, s side, c *vaultclient.Client) []answer {
 	t.Helper()
 	ctx := t.Context()
 	s.hold(t, "shop", "prod", "stripe", "sk_live_123")
@@ -69,7 +70,7 @@ func reads(t *testing.T, s side, c *vault.Client) []answer {
 	var out []answer
 	for _, at := range [][3]string{{"shop", "prod", "stripe"}, {"shop", "dev", "stripe"}, {"shop", "prod", "missing"}} {
 		got, err := c.Secret(ctx, at[0], at[1], at[2])
-		a, err := answered([]byte(got), err, vault.ErrNotSet)
+		a, err := answered([]byte(got), err, vaultclient.ErrNotSet)
 		require.NoError(t, err)
 		out = append(out, a)
 
@@ -83,7 +84,7 @@ func reads(t *testing.T, s side, c *vault.Client) []answer {
 
 // kept is what a client keeping secrets is told: the names listed once two are set
 // beside one in another environment, and once one of them is deleted.
-func kept(t *testing.T, c *vault.Client) [][]string {
+func kept(t *testing.T, c *vaultclient.Client) [][]string {
 	t.Helper()
 	ctx := t.Context()
 	require.NoError(t, c.Set(ctx, "shop", "staging", "b", []byte("2")))
@@ -116,7 +117,7 @@ func kept(t *testing.T, c *vault.Client) [][]string {
 func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
-	node.Start(t, service.CM, cmmock.New(settings.Defaults()).On(node.For(t, service.CM)))
+	node.Start(t, service.CM, cmmock.New(cm.Defaults()).On(node.For(t, service.CM)))
 	k, err := keyring.New(node.For(t, keyring.Descriptor.Name))
 	require.NoError(t, err)
 	node.Start(t, keyring.Descriptor.Name, k)
@@ -126,7 +127,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	ringed(t, node)
 
 	reader := servicetest.New(t, mn, node)
-	c := vault.NewClient(servicetest.As(reader, "reader"))
+	c := vaultclient.NewClient(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { c.Close() })
 	want := reads(t, real{c}, c)
 	wantKept := kept(t, c)
@@ -135,8 +136,8 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	m := servicetest.New(t, apart)
 	mock := vaulttest.Serve(t, m)
 	reader = servicetest.New(t, apart, m)
-	require.Eventually(t, func() bool { return len(reader.Find(vault.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	c = vault.NewClient(servicetest.As(reader, "reader"))
+	require.Eventually(t, func() bool { return len(reader.Find(vaultclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	c = vaultclient.NewClient(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { c.Close() })
 	require.Equal(t, want, reads(t, mocked{mock}, c))
 	require.Positive(t, mock.Asked())

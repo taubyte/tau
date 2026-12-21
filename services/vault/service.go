@@ -15,7 +15,7 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // retentionPoll is how often the vault's database rereads the region's retention.
@@ -82,7 +82,7 @@ type server struct {
 	h service.Host
 	o options
 
-	region  *settings.Client
+	region  *cm.Settings
 	db      kvdb.Instance
 	store   *store
 	nodes   secrets.Nodes
@@ -104,12 +104,12 @@ func (srv *server) Descriptor() service.Descriptor { return Descriptor }
 func (srv *server) Start(ctx context.Context) error {
 	h, o := srv.h, srv.o
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
-	srv.region = settings.On(h)
+	srv.region = cm.SettingsOn(h)
 	srv.watches = protocolcache.NewServer(o.limits, storeAnswers{})
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
 		pkgkvdb.WithObserver(srv.watches),
-		pkgkvdb.WithRetentionFrom(settings.Retention{Source: srv.region, Service: Descriptor.Name}, retentionPoll))
+		pkgkvdb.WithRetentionFrom(cm.Retention{Source: srv.region, Service: Descriptor.Name}, retentionPoll))
 	if err != nil {
 		srv.Close()
 		return fmt.Errorf("vault: opening its database: %w", err)
@@ -121,11 +121,11 @@ func (srv *server) Start(ctx context.Context) error {
 		srv.Close()
 		return err
 	}
-	if srv.server, err = rpc.Listen(ctx, h.Peer().Host(), Protocol, srv.mount()); err != nil {
+	if srv.server, err = rpc.Listen(ctx, h.Peer().Host(), Descriptor.Protocol, srv.mount()); err != nil {
 		srv.Close()
-		return fmt.Errorf("vault: listen on %s: %w", Protocol, err)
+		return fmt.Errorf("vault: listen on %s: %w", Descriptor.Protocol, err)
 	}
-	h.Serve(Protocol, srv)
+	h.Serve(Descriptor.Protocol, srv)
 	return nil
 }
 

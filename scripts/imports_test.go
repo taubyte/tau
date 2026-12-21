@@ -99,7 +99,6 @@ func double(sub string) bool {
 // and why it is there.
 var crossings = map[string]string{
 	"auth -> cm":                      "client in its server package",
-	"auth -> cm/settings":             "client in its server package",
 	"auth -> forge/client/drivers":    "runs forge's git-host drivers",
 	"builder -> auth":                 "client in its server package",
 	"builder -> cm":                   "client in its server package",
@@ -115,9 +114,7 @@ var crossings = map[string]string{
 	"builder -> plm/uploads":          "runs plm's code",
 	"builder -> storage":              "client in its server package",
 	"builder -> vault":                "client in its server package",
-	"database -> cm/settings":         "client in its server package",
 	"database -> manifests":           "client in its server package",
-	"database -> vault":               "client in its server package",
 	"dns -> cm":                       "client in its server package",
 	"dns -> gateway":                  "a contract bit from its server package",
 	"dns -> manifests":                "client in its server package",
@@ -135,8 +132,6 @@ var crossings = map[string]string{
 	"gateway -> placement":            "client in its server package",
 	"gateway -> worker/engine":        "a contract bit from its server package",
 	"gateway -> worker/placement":     "client in its server package",
-	"manifests -> cm/settings":        "client in its server package",
-	"placement -> cm/settings":        "client in its server package",
 	"placement -> manifests":          "client in its server package",
 	"plm -> auth":                     "client in its server package",
 	"plm -> auth/orgs":                "a contract bit from its server package",
@@ -145,7 +140,6 @@ var crossings = map[string]string{
 	"plm -> manifests":                "client in its server package",
 	"plm -> storage":                  "client in its server package",
 	"plm -> vault":                    "client in its server package",
-	"primitives -> cm/settings":       "client in its server package",
 	"primitives -> manifests":         "client in its server package",
 	"primitives -> placement":         "client in its server package",
 	"primitives -> worker/engine":     "client in its server package",
@@ -153,9 +147,6 @@ var crossings = map[string]string{
 	"proxy -> manifests":              "client in its server package",
 	"proxy -> placement":              "client in its server package",
 	"proxy -> worker/placement":       "client in its server package",
-	"storage -> cm/settings":          "client in its server package",
-	"vault -> cm/settings":            "client in its server package",
-	"worker -> cm/settings":           "client in its server package",
 	"worker -> database":              "client in its server package",
 	"worker -> gateway":               "a contract bit from its server package",
 	"worker -> manifests":             "client in its server package",
@@ -163,7 +154,6 @@ var crossings = map[string]string{
 	"worker -> plm/jobs":              "reads plm's job database",
 	"worker -> primitives":            "client in its server package",
 	"worker -> storage":               "client in its server package",
-	"worker -> vault":                 "client in its server package",
 
 	// Only in tests.
 	"auth -> keyring":          "a test reaches into it",
@@ -171,7 +161,6 @@ var crossings = map[string]string{
 	"builder -> plm/clients":   "a test reaches into it",
 	"cm -> keyring":            "a test reaches into it",
 	"forge -> plm/deploy":      "a test reaches into it",
-	"gateway -> cm/settings":   "a test reaches into it",
 	"plm -> auth/projects":     "a test reaches into it",
 	"plm -> builder":           "a test reaches into it",
 	"plm -> forge/client/fake": "a test reaches into it",
@@ -179,4 +168,5 @@ var crossings = map[string]string{
 	"proxy -> worker/engine":   "a test reaches into it",
 	"vault -> keyring":         "a test reaches into it",
 	"worker -> keyring":        "a test reaches into it",
+	"worker -> vault":          "a test reaches into it",
 }

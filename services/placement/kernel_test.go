@@ -17,7 +17,7 @@ import (
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -618,7 +618,7 @@ func (c *cloud) recheck() {
 
 // regionsPolicy is how many candidates a region's placement names and the load past
 // which a node is busy, a field left zero its default as cm's settings document it.
-func regionsPolicy(r settings.Region) (candidates, load int) {
+func regionsPolicy(r cm.Region) (candidates, load int) {
 	candidates, load = r.PlacementCandidates, r.PlacementLoad
 	if candidates <= 0 {
 		candidates = 3
@@ -1050,7 +1050,7 @@ func TestTheKernelWaitsForAWithdrawalToReachEveryNode(t *testing.T) {
 			t.Errorf("withdrawing shop: %v", err)
 		}
 	})
-	c := newCloud(t, 3, settings.Defaults())
+	c := newCloud(t, 3, cm.Defaults())
 	worker, _ := c.outside("worker")
 	handle := c.shop.handle()
 	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: handle}}}))

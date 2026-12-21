@@ -18,7 +18,7 @@ import (
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // Who answers for a raft database: real routing over real services, with an engine
@@ -28,7 +28,7 @@ import (
 // reading the same deployment and all able to keep raft, each alone until its
 // discovery finds the others.
 func ledgers(t *testing.T, n int) ([]*server, []*accounting) {
-	services, engines, _ := ledgersAt(t, n, settings.Defaults().Replication)
+	services, engines, _ := ledgersAt(t, n, cm.Defaults().Replication)
 	return services, engines
 }
 
@@ -280,7 +280,7 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 }
 
 func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
+	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
 	asking := services[0]
 	finds(services, nets)
 
@@ -463,7 +463,7 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 }
 
 func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
+	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
 	opened := services[0]
 	finds(services, nets)
 
@@ -504,7 +504,7 @@ func TestAnAnswerAndASilenceAreNotTheSameUnavailable(t *testing.T) {
 }
 
 func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
-	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
+	services, engines, nets := ledgersAt(t, 2, cm.Defaults().Replication)
 	leaving, other := services[0], services[1]
 	finds(services, nets)
 

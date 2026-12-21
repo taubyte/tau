@@ -11,7 +11,7 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // outsider is a node of c that does not hold at's index, its clock set behind the
@@ -20,7 +20,7 @@ func outsider(t *testing.T, c *cluster, at Address, lag time.Duration) int {
 	t.Helper()
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
-	holders := indexHolders(shard, c.nodes[0].placement(), settings.Defaults().StorageReplicas)
+	holders := indexHolders(shard, c.nodes[0].placement(), cm.Defaults().StorageReplicas)
 	for i, n := range c.nodes {
 		if !slices.Contains(holders, n.self) {
 			n.clock = NewClock(func() time.Time { return time.Now().Add(-lag) }, n.cfg.MaxSkew)

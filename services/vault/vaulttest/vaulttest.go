@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1/vaultv1connect"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // Vault keeps the secrets a test or a client sets, and answers reads, lists and

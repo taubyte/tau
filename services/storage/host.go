@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // Dial is a client of the storage node at id, as the store.
@@ -42,7 +42,7 @@ func (s *server) Start(ctx context.Context) error {
 	// many copies to place or wait for. It listens once it has them, so discovery
 	// names it only then.
 	waiting, stop := context.WithCancel(ctx)
-	region := settings.On(h)
+	region := cm.SettingsOn(h)
 	s.also = append(s.also, closer(stop), region)
 	s.region = region
 

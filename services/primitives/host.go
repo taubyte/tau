@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // Service is primitives as an instance runs it.
@@ -55,7 +55,7 @@ func (s *server) Start(ctx context.Context) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	region := settings.On(h)
+	region := cm.SettingsOn(h)
 	s.owned = append(s.owned, region)
 	dead := DefaultDeadLetterRetention
 	if cfg.DeadLetter.Age != 0 {
@@ -69,7 +69,7 @@ func (s *server) Start(ctx context.Context) error {
 		withRecords(func(name string) (kvdb.Instance, error) {
 			return pkgkvdb.Open(h.Peer(), Descriptor.Name+"/"+name,
 				pkgkvdb.WithLogger(logger),
-				pkgkvdb.WithRetentionFrom(settings.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
+				pkgkvdb.WithRetentionFrom(cm.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
 		}),
 		withClock(h.Now),
 		withSweep(cfg.Sweep),

@@ -18,7 +18,7 @@ import (
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/cm/settings"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -180,7 +180,7 @@ func TestARegionKeepsTheRevisionsItsCMIsConfiguredWith(t *testing.T) {
 	mn := peertest.Net(t)
 	for _, c := range []struct {
 		configured, kept int
-	}{{0, settings.DefaultRevisions}, {5, 5}} {
+	}{{0, cmclient.DefaultRevisions}, {5, 5}} {
 		s, err := New(zoned(t, mn, Config{Revisions: c.configured}))
 		require.NoError(t, err)
 		region, err := s.(*server).Settings(t.Context())

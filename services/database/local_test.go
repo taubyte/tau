@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // local builds a service without starting a listener, because the whole point
@@ -28,7 +28,7 @@ func local(t *testing.T, opts ...option) *server {
 
 	s, _, err := databaseOn(t, mn, reg, append([]option{withEngines(registry)}, opts...)...)
 	require.NoError(t, err)
-	s.region = floorOf(settings.Defaults().Replication)
+	s.region = floorOf(cm.Defaults().Replication)
 	t.Cleanup(func() { s.Close() })
 	return s
 }

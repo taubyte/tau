@@ -30,12 +30,12 @@ import (
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/storage"
-	"github.com/taubyte/tau/services/vault"
+	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker/admit"
 	"github.com/taubyte/tau/services/worker/cache"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -61,7 +61,7 @@ type Service struct {
 	container containers.Declared
 
 	dbs    service.Databases
-	region *settings.Client
+	region *cm.Settings
 	// given and lookup stand in, in this package's tests, for a tier the section
 	// cannot build and for plm's records, which a node always reads (artifacts.go).
 	given  []invoke.Runtime
@@ -147,7 +147,7 @@ func (n *Service) Start(ctx context.Context) error {
 		return ErrNoDatabases
 	}
 	n.dbs = dbs
-	n.region = settings.On(h)
+	n.region = cm.SettingsOn(h)
 	n.closers = append(n.closers, n.region)
 	// THE NODE'S ONE BUS: a workload's publish and a browser's attach reach the same
 	// topic, and a second join of it would be a second mesh.
@@ -554,5 +554,5 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 
 // shared is the node's database called name, keeping the worker's T.
 func (n *Service) shared(name string) (kvdb.Instance, error) {
-	return n.dbs.Database(name, settings.Retention{Source: n.region, Service: Name})
+	return n.dbs.Database(name, cm.Retention{Source: n.region, Service: Name})
 }

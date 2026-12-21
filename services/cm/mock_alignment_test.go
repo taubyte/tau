@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // issuedOf is a certificate as cm keeps it: its chain and key in PEM.
@@ -62,7 +62,7 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	require.NoError(t, err)
 	want := tell(t, real, name)
 
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	m.Issue(name, issuedOf(t, cert))
 	m.Thumbprint(thumbprint)
 	mn := peertest.Net(t)
@@ -98,7 +98,7 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	t.Cleanup(func() { real.Close() })
 	want := claimedBy(t, real, project, fqdn)
 
-	m := mock.New(settings.Defaults())
+	m := mock.New(cmclient.Defaults())
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))

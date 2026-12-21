@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // AssetsBucket is the bucket a project's own assets are kept in, one per
@@ -468,7 +468,7 @@ func (s *server) placement() []rendezvous.Peer {
 
 // regionSettings is where R and K are read: cm, through a client that keeps them.
 type regionSettings interface {
-	Settings(ctx context.Context) (settings.Region, error)
+	Settings(ctx context.Context) (cm.Region, error)
 }
 
 // promise is R and K as the region's settings say, each capped where it is used by

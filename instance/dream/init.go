@@ -24,8 +24,8 @@ import (
 
 	auth "github.com/taubyte/tau/services/auth"
 
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/keyring"
 
@@ -147,7 +147,7 @@ type Config struct {
 
 	// Settings, when set, are the region's, answered by cm's mocked version wherever
 	// the cloud runs cm.
-	Settings *settings.Region
+	Settings *cm.Region
 }
 
 // removed is a directory a cloud deletes when it closes.

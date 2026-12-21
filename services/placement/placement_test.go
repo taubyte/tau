@@ -20,14 +20,14 @@ import (
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // A service's report is the advice a reader is given, cached, and dropped once a
 // later report changes it.
 func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	worker, at := c.outside("worker")
 	reader, _ := c.outside("gateway")
 
@@ -49,7 +49,7 @@ func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 // A project's resource is advised only where the manifests place it.
 func TestQueryLooksAtTheManifests(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	worker, at := c.outside("worker")
 	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: c.shop.handle()}}}))
 
@@ -90,7 +90,7 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 // their defaults: three nodes named, and one carrying while it is not busy.
 func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 	ctx := t.Context()
-	region := settings.Defaults()
+	region := cm.Defaults()
 	region.PlacementCandidates, region.PlacementLoad = 0, 0
 	c := newCloud(t, 1, region)
 	holder, at := c.outside("worker")
@@ -113,7 +113,7 @@ func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 // with no room, and allowed otherwise.
 func TestProvisioningAsksForPermission(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	worker, _ := c.outside("worker")
 
 	ok, reason, err := worker.Provision(ctx, "worker", c.shop.handle())
@@ -141,7 +141,7 @@ func TestProvisioningAsksForPermission(t *testing.T) {
 // one that does, for the node that sent it.
 func TestAReportIsKeptByTheLeader(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 3, settings.Defaults())
+	c := newCloud(t, 3, cm.Defaults())
 	_, at := c.outside("worker")
 	follower := c.follower()
 	require.NotNil(t, follower)
@@ -166,7 +166,7 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 // What a request must say, it says, or it is refused as such.
 func TestBadRequestsAreRefused(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	worker, _ := c.outside("worker")
 	for _, room := range []float64{-0.1, 1.1} {
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "worker", Report{Room: room})))
@@ -192,7 +192,7 @@ func TestBadRequestsAreRefused(t *testing.T) {
 // so.
 func TestNoPlacementIsAnError(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	srv := c.places[0]
 	require.NoError(t, srv.Close())
 	require.NoError(t, srv.Close(), "closing twice")
@@ -305,7 +305,7 @@ func TestASweepIsEveryPositiveTime(t *testing.T) {
 // A reader that drops an answer releases it on the node it was bound on.
 func TestADroppedAnswerIsReleased(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	reader, _ := c.outside("gateway")
 	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	_, err := reader.Advise(ctx, "worker", "api.example.com")
@@ -352,7 +352,7 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 // Placement beside a reader answers it directly; closed, it says so.
 func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	beside := NewClient(servicetest.As(c.nodes[0], "worker"))
 	t.Cleanup(func() { beside.Close() })
 	require.NoError(t, beside.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
@@ -409,7 +409,7 @@ func reporting(t *testing.T, cl *Client, service string, r Reports) {
 // A service reporting reports at once and then on its interval, until it stops.
 func TestReportingReportsUntilItStops(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, settings.Defaults())
+	c := newCloud(t, 1, cm.Defaults())
 	worker, at := c.outside("proxy")
 	reporting, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -443,7 +443,7 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 // answers with (D9).
 func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	ctx := t.Context()
-	region := settings.Defaults()
+	region := cm.Defaults()
 	region.PlacementLoad = 10
 	c := newCloud(t, 1, region)
 	first, firstAt := c.outside("proxy")
@@ -480,7 +480,7 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 // commit that counted the others, so two nodes asking at once cannot both pass it.
 func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 3, settings.Defaults())
+	c := newCloud(t, 3, cm.Defaults())
 	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
 	c.publish(project, corpus(t, project, "with/service"), scales{
 		"089306f1-2ae6-807d-9324-e9f01fd2a8a1": {least: 1},

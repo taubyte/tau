@@ -20,8 +20,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // storageNode is the instance a storage node would run on: its peer, its databases, and
@@ -44,7 +44,7 @@ type storageNode struct {
 func newStorageNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
 	i := bareNode(t, mn)
-	i.cm = cmmock.New(settings.Defaults()).On(i)
+	i.cm = cmmock.New(cm.Defaults()).On(i)
 	require.NoError(t, i.cm.Start(t.Context()))
 	t.Cleanup(func() { i.cm.Close() })
 	return i
@@ -339,7 +339,7 @@ func TestStorageServesOnceTheRegionsSettingsAreHeard(t *testing.T) {
 	require.Never(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 500*time.Millisecond, 20*time.Millisecond,
 		"storage served before it heard the region's settings")
 
-	i.cm = cmmock.New(settings.Defaults()).On(i)
+	i.cm = cmmock.New(cm.Defaults()).On(i)
 	require.NoError(t, i.cm.Start(t.Context()))
 	t.Cleanup(func() { i.cm.Close() })
 	require.Eventually(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 10*time.Second, 20*time.Millisecond,

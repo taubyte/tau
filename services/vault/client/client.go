@@ -1,4 +1,5 @@
-package vault
+// Package client is how other services reach the vault.
+package client
 
 import (
 	"bytes"
@@ -21,6 +22,9 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
 )
+
+// Protocol is the libp2p protocol id the vault listens on, walked off the schema.
+var Protocol = rpc.Protocol(vaultv1connect.VaultServiceName)
 
 var (
 	// ErrNoVault is a client that finds no vault node to ask.
@@ -65,6 +69,20 @@ func (c *Client) Close() error {
 		delete(c.conns, id)
 	}
 	return nil
+}
+
+// Sessions is how many vault nodes this client holds a live session with.
+func (c *Client) Sessions() int { return c.w.Live() }
+
+// Cached is how many secrets this client holds.
+func (c *Client) Cached() int { return c.secrets.Len() }
+
+// Dialled is whether this client holds a connection to the vault on id.
+func (c *Client) Dialled(id peer.ID) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.conns[id]
+	return ok
 }
 
 // vaults is where a reader finds the vault nodes it caches secrets through.

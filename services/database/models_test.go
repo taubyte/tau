@@ -26,7 +26,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // memRows is one in-memory store for every database, for tau's own engines.
@@ -150,7 +150,7 @@ func reachedModels(t *testing.T, secrets Secrets) (*Reached, *postgresDouble) {
 	require.NoError(t, registerOwn(ctx, registry, database.OneStore(&memRows{})))
 	postgres := &postgresDouble{}
 	require.NoError(t, registry.Register(ctx, postgres))
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry), withHoldings(&says{held: true}), withIdle(time.Hour))
 	s.secrets = secrets
 

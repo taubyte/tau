@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
-	"github.com/taubyte/tau/services/cm/settings"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
 // Service is cm as an instance runs it: where the cloud names its zone, the
@@ -72,7 +72,7 @@ func (s *server) Start(ctx context.Context) error {
 		return errors.New("cm: already started")
 	}
 	mux := http.NewServeMux()
-	settings.Serve(mux, s)
+	cmclient.Serve(mux, s)
 	if s.cfg.CloudFqdn != "" {
 		if err := s.keep(ctx, s.h, s.cfg, mux); err != nil {
 			return err
@@ -193,8 +193,8 @@ func (s *Store) settled(ctx context.Context) error {
 func (s *server) Store() *Store { return s.store }
 
 // Settings is the region's: the defaults, and what cm's configuration sets of them.
-func (s *server) Settings(context.Context) (settings.Region, error) {
-	r := settings.Defaults()
+func (s *server) Settings(context.Context) (cmclient.Region, error) {
+	r := cmclient.Defaults()
 	if s.cfg.CM.Revisions > 0 {
 		r.Revisions = s.cfg.CM.Revisions
 	}

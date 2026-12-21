@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -63,7 +63,7 @@ func within(n int, b bounds, nodes int) int {
 }
 
 func (srv *server) policy(ctx context.Context) policy {
-	d := settings.Defaults()
+	d := cm.Defaults()
 	p := policy{candidates: d.PlacementCandidates, stale: d.PlacementStale, gone: d.PlacementGone, load: d.PlacementLoad}
 	r, err := srv.region.Settings(ctx)
 	if err != nil {

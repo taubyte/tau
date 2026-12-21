@@ -1,4 +1,4 @@
-package settings
+package client
 
 import (
 	"context"
@@ -50,7 +50,7 @@ func (beside) Cloud() string              { return "keep-test" }
 func (beside) Region() string             { return "" }
 func (beside) Now() time.Time             { return time.Now() }
 
-func reading(t *testing.T, mn *peer.Mocknet, src *saying, now *time.Time) (*Client, libp2ppeer.ID) {
+func reading(t *testing.T, mn *peer.Mocknet, src *saying, now *time.Time) (*Settings, libp2ppeer.ID) {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
@@ -60,7 +60,7 @@ func reading(t *testing.T, mn *peer.Mocknet, src *saying, now *time.Time) (*Clie
 	srv, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
-	c := On(h)
+	c := SettingsOn(h)
 	c.now = func() time.Time { return *now }
 	t.Cleanup(func() { c.Close() })
 	return c, p.ID()

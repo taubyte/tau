@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // reaching is a real service on one host and this package's Client on another, the
@@ -26,7 +26,7 @@ func reaching(t *testing.T, holds *says) *Client {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(holds),
 		withIdle(time.Hour))
@@ -143,7 +143,7 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	reg := registered(t, mn)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(ctx, &accounting{}))
-	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+	s, _ := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),
 		withHoldings(&says{held: true}),
 		withIdle(time.Hour))

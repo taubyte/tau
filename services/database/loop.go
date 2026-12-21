@@ -8,7 +8,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
 // The sweep walks what this node holds, not what exists: O(held), no shared index,
@@ -31,7 +31,7 @@ func (s *server) pending() int {
 
 // regionSettings is where the floor is read: cm, through a client that keeps it.
 type regionSettings interface {
-	Settings(ctx context.Context) (settings.Region, error)
+	Settings(ctx context.Context) (cm.Region, error)
 }
 
 // floor is how many nodes hold each database, as the region's settings say, and

@@ -20,6 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/keyring"
+	vaultclient "github.com/taubyte/tau/services/vault/client"
 )
 
 func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
@@ -74,7 +75,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	require.Eventually(t, listed("db"), 30*time.Second, 50*time.Millisecond)
 	require.Eventually(t, func() bool {
 		_, err := c.client().Secret(ctx, "shop", "prod", "stripe")
-		return errors.Is(err, ErrNotSet)
+		return errors.Is(err, vaultclient.ErrNotSet)
 	}, 30*time.Second, 50*time.Millisecond, "a deleted secret was still served")
 }
 
@@ -84,11 +85,11 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 	ctx := t.Context()
 
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v1")))
-	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	require.Eventually(t, func() bool { return reader.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	got, err := reader.Secret(ctx, "shop", "prod", "token")
 	require.NoError(t, err)
 	require.Equal(t, "v1", string(got))
-	require.Equal(t, 1, reader.secrets.Len(), "a secret read under a session was not cached")
+	require.Equal(t, 1, reader.Cached(), "a secret read under a session was not cached")
 
 	// Set again elsewhere, the vault tells the reader, which reads it afresh.
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v2")))
@@ -108,9 +109,9 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "other", []byte("x")))
 	_, err = reader.Secret(ctx, "shop", "prod", "other")
 	require.NoError(t, err)
-	cached := reader.secrets.Len()
+	cached := reader.Cached()
 	reader.Forget("shop", "prod", "other")
-	assert.Equal(t, cached-1, reader.secrets.Len(), "a forgotten secret stayed")
+	assert.Equal(t, cached-1, reader.Cached(), "a forgotten secret stayed")
 }
 
 func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
@@ -118,13 +119,13 @@ func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
 	reader := c.client()
 	ctx := t.Context()
 	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
-	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	require.Eventually(t, func() bool { return reader.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	_, err := reader.Secret(ctx, "shop", "prod", "token")
 	require.NoError(t, err)
-	require.Equal(t, 1, reader.secrets.Len())
+	require.Equal(t, 1, reader.Cached())
 
 	require.NoError(t, c.vaults[0].Close())
-	require.Eventually(t, func() bool { return reader.secrets.Len() == 0 }, 30*time.Second, 20*time.Millisecond,
+	require.Eventually(t, func() bool { return reader.Cached() == 0 }, 30*time.Second, 20*time.Millisecond,
 		"a secret bound to a session that ended was kept")
 }
 
@@ -137,10 +138,7 @@ func TestAClientOnAVaultsNodeReachesIt(t *testing.T) {
 	got, err := local.Secret(ctx, "p", "e", "n")
 	require.NoError(t, err)
 	assert.Equal(t, "v", string(got))
-	local.mu.Lock()
-	_, dialled := local.conns[c.nodes[0].ID()]
-	local.mu.Unlock()
-	assert.True(t, dialled, "the vault on this node was not the one reached")
+	assert.True(t, local.Dialled(c.nodes[0].ID()), "the vault on this node was not the one reached")
 
 	// It is told of changes as a remote reader is.
 	require.NoError(t, c.client().Set(ctx, "p", "e", "n", []byte("v2")))
@@ -193,13 +191,13 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 
 func TestAClientWithNoVaultToAskSaysSo(t *testing.T) {
 	alone := servicetest.New(t, peertest.Net(t))
-	lone := NewClient(servicetest.As(alone, "client"))
+	lone := vaultclient.NewClient(servicetest.As(alone, "client"))
 	t.Cleanup(func() { lone.Close() })
 	_, err := lone.Secret(t.Context(), "p", "e", "n")
-	require.ErrorIs(t, err, ErrNoVault)
-	require.ErrorIs(t, lone.Set(t.Context(), "p", "e", "n", nil), ErrNoVault)
+	require.ErrorIs(t, err, vaultclient.ErrNoVault)
+	require.ErrorIs(t, lone.Set(t.Context(), "p", "e", "n", nil), vaultclient.ErrNoVault)
 	_, err = lone.List(t.Context(), "p", "e")
-	require.ErrorIs(t, err, ErrNoVault)
+	require.ErrorIs(t, err, vaultclient.ErrNoVault)
 }
 
 // A read of a secret depends on every entry of it, and on no other secret's.
