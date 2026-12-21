@@ -139,10 +139,7 @@ func TestTwoValuesForOneNameAreOneWriter(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.mustPush(t, "job-1", "one")
 
-	other, err := h.group.Open(h.Config())
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
+	other := h.open(t, h.Config())
 
 	writing := make(chan struct{})
 	trying := make(chan struct{})

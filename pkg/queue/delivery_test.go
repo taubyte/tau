@@ -307,10 +307,7 @@ func TestAConfiguredDeadLetterQueue(t *testing.T) {
 		t.Fatalf("Sweep: %v", err)
 	}
 
-	failed, err := h.group.Open(Config{Name: "build/failed"})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
+	failed := h.open(t, Config{Name: "build/failed"})
 	if d, err := failed.Claim(); err != nil || d.ID != "job-1" {
 		t.Fatalf("configured dead letter: got (%v, %v), want job-1", d.ID, err)
 	}

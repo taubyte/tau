@@ -6,7 +6,12 @@ import (
 	"time"
 )
 
-func mustHold(t *testing.T, q *Queue, want int64) {
+// holder is a queue, as a test reads what it holds.
+type holder interface {
+	Held() int64
+}
+
+func mustHold(t *testing.T, q holder, want int64) {
 	t.Helper()
 	if got := q.Held(); got != want {
 		t.Fatalf("held: got %d bytes, want %d", got, want)

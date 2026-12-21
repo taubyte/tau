@@ -10,15 +10,18 @@ import (
 )
 
 // fakeStore wraps raft.MockCluster, whose leader is a no-op, with a follower, a
-// failing write and barrier ordering. The state still lives in the mock.
+// failing write, a write whose answer is lost and barrier ordering. The state still
+// lives in the mock. A kernel, when there is one, sees every write land.
 type fakeStore struct {
 	*raft.MockCluster
+	kernel *kernel
 
 	mu          sync.Mutex
 	follower    bool
 	calls       []string
 	beforeBatch func()
 	batchErr    error
+	answerErr   error
 	keysErr     error
 }
 
@@ -38,10 +41,30 @@ func (s *fakeStore) stepDown() {
 	s.follower = true
 }
 
+func (s *fakeStore) lead() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.follower = false
+}
+
 func (s *fakeStore) failBatches(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.batchErr = err
+}
+
+// loseAnswers applies every write and answers it with err, as a raft whose entry
+// committed after the proposer gave up on it.
+func (s *fakeStore) loseAnswers(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.answerErr = err
+}
+
+func (s *fakeStore) failKeys(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keysErr = err
 }
 
 func (s *fakeStore) onBatch(hook func()) {
@@ -100,7 +123,7 @@ func (s *fakeStore) Batch(ops []raft.BatchOp, timeout time.Duration) error {
 	}
 
 	s.mu.Lock()
-	hook, err := s.beforeBatch, s.batchErr
+	hook, err, lost := s.beforeBatch, s.batchErr, s.answerErr
 	s.mu.Unlock()
 
 	if err != nil {
@@ -109,12 +132,25 @@ func (s *fakeStore) Batch(ops []raft.BatchOp, timeout time.Duration) error {
 	if hook != nil {
 		hook()
 	}
-	return s.MockCluster.Batch(ops, timeout)
+	if s.kernel != nil {
+		s.kernel.writing()
+	}
+	err = s.MockCluster.Batch(ops, timeout)
+	if s.kernel != nil {
+		s.kernel.wrote(s.MockCluster)
+	}
+	if err == nil && lost != nil {
+		return lost
+	}
+	return err
 }
 
 // put writes straight into the underlying state, to plant something this
-// package did not write.
+// package did not write. The kernel answers only for what the package writes.
 func (s *fakeStore) put(key string, value []byte) {
+	if s.kernel != nil {
+		s.kernel.plant(key)
+	}
 	if err := s.MockCluster.Set(key, value, time.Second); err != nil {
 		panic(err)
 	}
@@ -141,18 +177,21 @@ func (c *testClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 }
 
-// harness is a queue, the group and store under it and the clock it reads.
+// harness is a queue, the group and store under it, the clock it reads and the
+// kernel that watches every call made through it and every write it lands.
 type harness struct {
-	*Queue
-	group *Group
-	store *fakeStore
-	clock *testClock
+	*watched
+	group  *Group
+	store  *fakeStore
+	clock  *testClock
+	kernel *kernel
 }
 
-func newHarness(t *testing.T, cfg Config) *harness {
+func newHarness(t testing.TB, cfg Config) *harness {
 	t.Helper()
 	store := newStore()
 	clock := newClock()
+	store.kernel = newKernel(t, clock)
 	if cfg.Name == "" {
 		cfg.Name = "build"
 	}
@@ -160,11 +199,19 @@ func newHarness(t *testing.T, cfg Config) *harness {
 	if err != nil {
 		t.Fatalf("NewGroup: %v", err)
 	}
-	q, err := group.Open(cfg)
+	h := &harness{group: group, store: store, clock: clock, kernel: store.kernel}
+	h.watched = h.open(t, cfg)
+	return h
+}
+
+// open is the queue cfg describes, on the harness's group, under its kernel.
+func (h *harness) open(t testing.TB, cfg Config) *watched {
+	t.Helper()
+	q, err := h.group.Open(cfg)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	return &harness{Queue: q, group: group, store: store, clock: clock}
+	return h.kernel.watch(q)
 }
 
 // depthReader is a queue, as a test reads its depth.
@@ -185,13 +232,9 @@ func depthOf(t testing.TB, q depthReader) (ready, claimed int) {
 }
 
 // deadLetter opens the queue exhausted items move to, from the same group.
-func (h *harness) deadLetter(t *testing.T) *Queue {
+func (h *harness) deadLetter(t testing.TB) *watched {
 	t.Helper()
-	q, err := h.group.Open(Config{Name: h.Config().DeadLetter})
-	if err != nil {
-		t.Fatalf("Open dead letter: %v", err)
-	}
-	return q
+	return h.open(t, Config{Name: h.Config().DeadLetter})
 }
 
 func (h *harness) mustPush(t *testing.T, id, data string) {
