@@ -307,6 +307,68 @@ func TestTheKernelRefusesAnArrivalAlreadyUnderWay(t *testing.T) {
 	r2.saw(t, `{build job} arrived at "`+claimedKey(deadline)+`" with 1 attempts`)
 }
 
+func TestTheKernelRefusesAPushPastTheBound(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxBytes: 4})
+	now := h.clock.now()
+	h.kernel.beforePush("build", []Item{{ID: "job", Data: []byte("hello")}})
+	h.place(t, readyKey(now), record{ID: "job", Data: []byte("hello"), DeliverAt: now.UnixNano()}, 5)
+	r.saw(t, `a push took queue "build" from 0 to 5 bytes, past its bound of 4`)
+}
+
+// A push up to the bound is taken, and a burial is no push: the bound refuses only
+// pushes, so a bounded dead letter may be buried past it.
+func TestTheKernelLetsABoundBeReachedAndABurialPassIt(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxBytes: 4, MaxAttempts: 1, VisibilityTimeout: time.Second})
+	dead := h.open(t, Config{Name: "build/dead", MaxBytes: 1})
+	h.mustPush(t, "job", "four")
+	h.mustClaim(t)
+	h.clock.advance(time.Hour)
+	if err := h.Sweep(); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	mustHold(t, dead.Queue, 4)
+	r.quiet(t)
+}
+
+func TestTheKernelRefusesAQueueThatMisreadsItsConfig(t *testing.T) {
+	right := Config{Name: "q", VisibilityTimeout: 30 * time.Second, MaxAttempts: 5, RetryFactor: 1, ApplyTimeout: 10 * time.Second, DeadLetter: "q/dead"}
+	wrong := []Config{
+		{Name: "q", VisibilityTimeout: 20 * time.Second, MaxAttempts: 5, RetryFactor: 1, DeadLetter: "q/dead"},
+		{Name: "q", VisibilityTimeout: 30 * time.Second, MaxAttempts: 4, RetryFactor: 1, DeadLetter: "q/dead"},
+		{Name: "q", VisibilityTimeout: 30 * time.Second, MaxAttempts: 5, RetryFactor: 2, DeadLetter: "q/dead"},
+		{Name: "q", VisibilityTimeout: 30 * time.Second, MaxAttempts: 5, RetryFactor: 1, DeadLetter: "q.dead"},
+	}
+	for _, runs := range append(wrong, right) {
+		h, r := kernelUnder(t, Config{})
+		q, err := h.group.Open(Config{Name: "q"})
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		q.cfg = runs
+		h.kernel.watch(Config{Name: "q"}, q)
+		if runs == right {
+			r.quiet(t)
+			continue
+		}
+		r.saw(t, `queue "q" runs with `+fmt.Sprintf("%+v", runs))
+	}
+}
+
+// A retry factor of zero is documented as a fixed interval.
+func TestTheKernelReadsARetryFactorOfZeroAsOne(t *testing.T) {
+	if got := retryWait(Config{RetryInterval: time.Minute}, 3); got != float64(time.Minute) {
+		t.Fatalf("retryWait: got %v after attempt 3, want a minute", time.Duration(got))
+	}
+	h, r := kernelUnder(t, Config{RetryInterval: time.Minute})
+	h.mustPush(t, "job", "one")
+	h.mustNack(t)
+	h.clock.advance(time.Minute)
+	h.mustNack(t)
+	h.clock.advance(time.Minute)
+	h.mustClaim(t)
+	r.quiet(t)
+}
+
 func TestTheKernelRefusesAnItemLeavingAQueueNobodyOpened(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	key := "queue/other/ready/" + stampAt(h.clock.now()) + "/job"

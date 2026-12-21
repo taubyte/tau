@@ -21,8 +21,11 @@ import (
 // test sets, and decides nothing a queue decides: it builds no key and parses none
 // with the queue's code, and repeats none of its transitions.
 //
+//   - a queue runs with the config it was opened with, its zero values read as
+//     Config documents them;
 //   - an item enters a queue by a push of that id and payload, or from the queue
-//     whose dead letter it is, as that queue lets it go;
+//     whose dead letter it is, as that queue lets it go, and no push takes a
+//     bounded queue past its MaxBytes;
 //   - an item is in one place, its index names that place, and what a queue says it
 //     holds is its items' payloads;
 //   - an item is claimed by a Claim, once due, until one visibility timeout after
@@ -223,9 +226,16 @@ func (k *kernel) wrote(r stateReader) {
 			k.refuse("%v moved from %q to %q, which nothing does", s, b.key, a.key)
 		}
 	}
+	pushedInto := map[string]bool{}
 	for s, a := range after.items {
-		if _, was := k.state.items[s]; !was {
-			k.arrive(s, a, after, when)
+		if _, was := k.state.items[s]; !was && k.arrive(s, a, after, when) {
+			pushedInto[s.queue] = true
+		}
+	}
+	for name := range pushedInto {
+		bound, n := k.configs[name].MaxBytes, after.held[name]
+		if bound > 0 && n > bound && n > k.state.held[name] {
+			k.refuse("a push took queue %q from %d to %d bytes, past its bound of %d", name, k.state.held[name], n, bound)
 		}
 	}
 	k.state = after
@@ -382,21 +392,21 @@ func unescaped(seg string) (string, bool) {
 	return b.String(), true
 }
 
-// arrive is an item the write added.
-func (k *kernel) arrive(s slot, a stored, after view, when span) {
+// arrive is an item the write added. It says whether a push brought it.
+func (k *kernel) arrive(s slot, a stored, after view, when span) bool {
 	if a.claimed || a.attempts != 0 {
 		k.refuse("%v arrived at %q with %d attempts", s, a.key, a.attempts)
-		return
+		return false
 	}
 	if k.pushing[pushed{s, string(a.data)}] > 0 {
 		delay := k.configs[s.queue].Delay
 		if from, to := later(when.from, delay), later(when.to, delay); a.at < from || a.at > to {
 			k.refuse("%v was pushed ready at %d, not after its delay at %d to %d", s, a.at, from, to)
-			return
+			return true
 		}
 		k.created[s] = k.writes
 		k.moves[movePushed]++
-		return
+		return true
 	}
 	for name, cfg := range k.configs {
 		from := slot{name, s.id}
@@ -405,13 +415,14 @@ func (k *kernel) arrive(s slot, a stored, after view, when span) {
 		if cfg.DeadLetter == s.queue && held && !still && bytes.Equal(was.data, a.data) {
 			if a.at < when.from || a.at > when.to {
 				k.refuse("%v fell into the dead letter ready at %d, not at its burial from %d to %d", s, a.at, when.from, when.to)
-				return
+				return false
 			}
 			k.moves[moveFell]++
-			return
+			return false
 		}
 	}
 	k.refuse("%v arrived with no push of it in flight and from no queue it is the dead letter of", s)
+	return false
 }
 
 // leave is an item the write took out of its queue.
@@ -555,15 +566,44 @@ func retryWait(cfg Config, n uint32) float64 {
 	if cfg.RetryInterval <= 0 {
 		return 0
 	}
-	factor := cfg.RetryFactor
-	if factor == 0 {
-		factor = 1
-	}
-	wait := float64(cfg.RetryInterval) * math.Pow(factor, float64(n)-1)
+	wait := float64(cfg.RetryInterval) * math.Pow(factorOf(cfg), float64(n)-1)
 	if cfg.RetryCeiling > 0 {
 		wait = math.Min(wait, float64(cfg.RetryCeiling))
 	}
 	return wait
+}
+
+// factorOf is the retry factor, zero read as one.
+func factorOf(cfg Config) float64 {
+	if cfg.RetryFactor == 0 {
+		return 1
+	}
+	return cfg.RetryFactor
+}
+
+// declared is cfg with the zero values Config documents filled in, as the kernel
+// reads them. The retry factor stays as given, for factorOf reads it.
+func declared(cfg Config) Config {
+	if cfg.VisibilityTimeout == 0 {
+		cfg.VisibilityTimeout = 30 * time.Second
+	}
+	if cfg.MaxAttempts == 0 {
+		cfg.MaxAttempts = 5
+	}
+	if cfg.DeadLetter == "" {
+		cfg.DeadLetter = cfg.Name + "/dead"
+	}
+	return cfg
+}
+
+// agrees says whether a queue running with got keeps the promises the kernel reads
+// in want.
+func agrees(got, want Config) bool {
+	return got.Name == want.Name && got.VisibilityTimeout == want.VisibilityTimeout &&
+		got.Delay == want.Delay && got.MaxAttempts == want.MaxAttempts &&
+		got.RetryInterval == want.RetryInterval && factorOf(got) == factorOf(want) &&
+		got.RetryCeiling == want.RetryCeiling && got.DeadLetter == want.DeadLetter &&
+		got.MaxBytes == want.MaxBytes
 }
 
 // retried says whether at is wait after a failure within failed, up to the
@@ -605,11 +645,17 @@ func (k *kernel) end(c call) bool {
 	return !c.run.shared
 }
 
-func (k *kernel) watch(q *Queue) *watched {
+// watch is q, opened with cfg, under the kernel. The kernel holds q to cfg as it
+// reads Config's documented defaults, not to what q says it runs with.
+func (k *kernel) watch(cfg Config, q *Queue) *watched {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.configs[q.Config().Name] = q.Config()
-	return &watched{Queue: q, k: k}
+	want := declared(cfg)
+	if got := q.Config(); !agrees(got, want) {
+		k.refuse("queue %q runs with %+v, and was opened with %+v, which reads %+v", want.Name, got, cfg, want)
+	}
+	k.configs[want.Name] = want
+	return &watched{Queue: q, k: k, declared: want}
 }
 
 // pushCall is a push in flight, with which of its ids the queue held as it began.
@@ -801,10 +847,11 @@ func without[T comparable](s []T, v T) []T {
 // with its answer.
 type watched struct {
 	*Queue
-	k *kernel
+	k        *kernel
+	declared Config
 }
 
-func (w *watched) name() string { return w.Config().Name }
+func (w *watched) name() string { return w.declared.Name }
 
 func (w *watched) Push(id string, data []byte) error {
 	return w.PushWith([]Item{{ID: id, Data: data}})
@@ -871,5 +918,5 @@ func (w *watched) Dead() (*watched, error) {
 	if err != nil {
 		return nil, err
 	}
-	return w.k.watch(q), nil
+	return w.k.watch(Config{Name: w.declared.DeadLetter}, q), nil
 }

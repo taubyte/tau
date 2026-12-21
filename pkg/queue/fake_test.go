@@ -211,7 +211,7 @@ func (h *harness) open(t testing.TB, cfg Config) *watched {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	return h.kernel.watch(q)
+	return h.kernel.watch(cfg, q)
 }
 
 // depthReader is a queue, as a test reads its depth.
