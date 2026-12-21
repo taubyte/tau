@@ -150,9 +150,21 @@ func runInterleaving(t *testing.T, seed int64) {
 		return cands[rng.Intn(len(cands))]
 	}
 
-	var trace []string
+	var trace traceLines
+	kern := newKernel(t, &trace)
+	keyOf := map[string]string{}
+	look := func(rs []*Datastore) {
+		var sights []sight
+		for j, r := range rs {
+			sights = append(sights, kern.look(fmt.Sprintf("r%d", j), r, keyOf))
+		}
+		// Nothing expires in this run: replicas that merged the same dots hold
+		// the same values, all of them.
+		kern.agree(sights, nil)
+	}
 	steps := 40 + rng.Intn(60)
 	for step := range steps {
+		look(replicas)
 		healed := step >= steps/2
 		i := rng.Intn(n)
 		r := replicas[i]
@@ -172,6 +184,7 @@ func runInterleaving(t *testing.T, seed int64) {
 				if err := r.Put(ctx, k, []byte(v)); err != nil {
 					t.Fatal(err)
 				}
+				keyOf[v] = k.String()
 				trace = append(trace, fmt.Sprintf("%d put %s=%s", i, k, v))
 			}
 			o.record(t, r)
@@ -235,6 +248,7 @@ func runInterleaving(t *testing.T, seed int64) {
 			}
 		}
 	}
+	look(all)
 
 	var names []string
 	for i := range n {

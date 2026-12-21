@@ -93,8 +93,6 @@ type propPut struct {
 	fragile    bool
 	byWrong    bool
 	reached    map[int]bool
-	// holders are the correct replicas it was live on after the last step.
-	holders map[int]bool
 }
 
 type propRem struct {
@@ -128,7 +126,8 @@ type propFleet struct {
 	backups []propBackup
 	puts    map[string]*propPut
 	rems    []*propRem
-	trace   []string
+	trace   traceLines
+	kernel  *kernel
 	step    int
 	gens    map[int]int
 	// lastHeard is, per replica, the true time it last heard a correct
@@ -156,11 +155,7 @@ func (f *propFleet) log(format string, args ...any) {
 
 func (f *propFleet) fail(format string, args ...any) {
 	f.t.Helper()
-	tail := f.trace
-	if len(tail) > 400 {
-		tail = tail[len(tail)-400:]
-	}
-	f.t.Fatalf("%s\ntrace:\n%s", fmt.Sprintf(format, args...), strings.Join(tail, "\n"))
+	f.t.Fatalf("%s\ntrace:\n%s", fmt.Sprintf(format, args...), f.trace.tail())
 }
 
 func (f *propFleet) live() []int {
@@ -231,15 +226,6 @@ func (f *propFleet) values(i int, key string) []*propPut {
 	return out
 }
 
-func (f *propFleet) holds(i int, p *propPut) bool {
-	for _, q := range f.values(i, p.key) {
-		if q == p {
-			return true
-		}
-	}
-	return false
-}
-
 func (f *propFleet) lastDot(i int) dot {
 	r := f.reps[i].r
 	r.mu.Lock()
@@ -258,10 +244,7 @@ func (f *propFleet) put(i int, key string) {
 		f.t.Fatal(err)
 	}
 	d := f.lastDot(i)
-	p := &propPut{key: key, value: value, author: i, dot: d, at: f.now(), byWrong: i == f.wrong, reached: map[int]bool{}, holders: map[int]bool{}}
-	if i != f.wrong {
-		p.holders[i] = true
-	}
+	p := &propPut{key: key, value: value, author: i, dot: d, at: f.now(), byWrong: i == f.wrong, reached: map[int]bool{}}
 	f.puts[value] = p
 	f.removing(seen)
 	if len(seen) > 0 {
@@ -609,24 +592,17 @@ func (f *propFleet) observe() {
 			continue
 		}
 		if !named[p] {
-			// Never removed: it is lost only when every replica it was live
-			// on was killed, restored or rebased.
-			holders := map[int]bool{}
+			// Never removed: it is free once it is live on no correct replica,
+			// which the kernel allows only when every replica it was live on
+			// was killed, restored or rebased.
+			held := false
 			for _, i := range correct {
-				if lv[i][p.value] {
-					holders[i] = true
-				}
+				held = held || lv[i][p.value]
 			}
-			if len(holders) == 0 {
-				for i := range p.holders {
-					if !f.replaced[i] && f.reps[i] != nil {
-						f.fail("%s=%s is live on no correct replica, though r%d held it and was not replaced", p.key, p.value, i)
-					}
-				}
+			if !held {
 				p.fragile = true
 				f.log("put %s went with the replicas that held it", p.value)
 			}
-			p.holders = holders
 			continue
 		}
 		// Held is live on a correct replica, or merged there while its dot
@@ -686,6 +662,29 @@ func (f *propFleet) observe() {
 			}
 		}
 	}
+	f.kernel.observe(f)
+}
+
+// free are the values replicas may differ on before the quiesce: those the record
+// frees at the quiesce, and those a removal past its time names, which a replica
+// that never heard the removal, or a rebased writer, may still bring back.
+func (f *propFleet) free() map[string]bool {
+	out := map[string]bool{}
+	now := f.now()
+	for _, p := range f.puts {
+		if p.fragile || p.byWrong {
+			out[p.value] = true
+		}
+	}
+	for _, rm := range f.rems {
+		past := !now.Add(kernelEdge).Before(rm.at.Add(rm.ttl))
+		for _, p := range rm.removes {
+			if past || rm.fragile || rm.byWrong || rm.mayReturn[p] {
+				out[p.value] = true
+			}
+		}
+	}
+	return out
 }
 
 func (f *propFleet) rebased(i int) {
@@ -812,17 +811,24 @@ func (f *propFleet) key() string {
 	return fmt.Sprintf("/k%d", f.rng.Intn(4))
 }
 
-func runFleet(t *testing.T, seed int64, length int, tvaries bool) {
-	st := newSimTime()
-	rng := rand.New(rand.NewSource(seed))
-	f := &propFleet{t: t, seed: seed, st: st, rng: rng, wrong: -1, cut: map[[2]int]bool{}, puts: map[string]*propPut{}, gens: map[int]int{}, lastHeard: map[int]time.Time{}, tvaries: tvaries, incLast: map[string]time.Time{}, rejoins: map[int]bool{}, replaced: map[int]bool{}}
-	defer func() {
-		for _, sr := range f.reps {
-			if sr != nil {
-				sr.release()
-			}
+func newPropFleet(t *testing.T, seed int64, tvaries bool) *propFleet {
+	f := &propFleet{t: t, seed: seed, st: newSimTime(), rng: rand.New(rand.NewSource(seed)), wrong: -1, cut: map[[2]int]bool{}, puts: map[string]*propPut{}, gens: map[int]int{}, lastHeard: map[int]time.Time{}, tvaries: tvaries, incLast: map[string]time.Time{}, rejoins: map[int]bool{}, replaced: map[int]bool{}}
+	f.kernel = newKernel(t, &f.trace)
+	return f
+}
+
+func (f *propFleet) release() {
+	for _, sr := range f.reps {
+		if sr != nil {
+			sr.release()
 		}
-	}()
+	}
+}
+
+func runFleet(t *testing.T, seed int64, length int, tvaries bool) {
+	f := newPropFleet(t, seed, tvaries)
+	defer f.release()
+	rng := f.rng
 	n := 2 + rng.Intn(5)
 	wrong := rng.Intn(3) == 0
 	if wrong && n == 2 {
@@ -863,12 +869,12 @@ func runFleet(t *testing.T, seed int64, length int, tvaries bool) {
 	f.settle()
 	f.compactAll()
 	f.settle()
-	f.check("after the heal")
+	f.kernel.converged(f, "after the heal")
 	f.advance(3 * simRetention)
 	f.settle()
 	f.compactAll()
 	f.settle()
-	f.check("after 3T")
+	f.kernel.converged(f, "after 3T")
 	f.bound()
 }
 
@@ -912,115 +918,9 @@ func (f *propFleet) settle() {
 	f.observe()
 }
 
-func (f *propFleet) check(when string) {
-	f.t.Helper()
-	correct := f.correct()
-	if len(correct) == 0 {
-		return
-	}
-	for _, i := range correct {
-		if f.reps[i].rejoining() {
-			f.fail("%s: r%d is still rejoining", when, i)
-		}
-	}
-	var rs []*Datastore
-	var names []string
-	for _, i := range correct {
-		rs = append(rs, f.reps[i].r)
-		names = append(names, fmt.Sprintf("r%d", i))
-	}
-	// Each replica forgets by its own clock, and correct clocks differ by
-	// up to S, plus how stale a fleet time a replica holds: whatever expires
-	// within that window of now may be forgotten on one and not yet on
-	// another. Everything else must be identical.
-	lo, hi := ^uint64(0), uint64(0)
-	for _, r := range rs {
-		d := r.dropClockNow()
-		lo, hi = min(lo, d), max(hi, d)
-	}
-	w := durationMillis(2*simS + simD + 2*propTick)
-	edge := func(expires uint64) bool {
-		at := expires + durationMillis(simMargin)
-		return at+w >= lo && at <= hi+w
-	}
-	want := comparableState(f.t, rs[0], edge)
-	for k, r := range rs[1:] {
-		if got := comparableState(f.t, r, edge); got != want {
-			f.fail("%s: %s diverged from %s:\n--- %s\n%s\n--- %s\n%s", when, names[k+1], names[0], names[0], want, names[k+1], got)
-		}
-	}
-	ref := correct[0]
-	for _, p := range f.puts {
-		live := f.holds(ref, p)
-		free := p.fragile || p.byWrong
-		removed := false
-		for _, r := range f.rems {
-			for _, q := range r.removes {
-				if q != p {
-					continue
-				}
-				if r.fragile || r.byWrong || r.mayReturn[p] {
-					free = true
-				} else {
-					removed = true
-				}
-			}
-		}
-		switch {
-		case removed && live:
-			f.fail("%s: %s=%s was removed and is live on every correct replica", when, p.key, p.value)
-		case !removed && !live && !free:
-			f.fail("%s: %s=%s was never removed and is lost", when, p.key, p.value)
-		}
-	}
-}
-
 // An incarnation id is the replica's name followed by a 16-byte nonce.
 func (f *propFleet) wrongAuthor(d dot) bool {
 	return f.wrong >= 0 && len(d.replica) > 16 && d.replica[:len(d.replica)-16] == f.wrongName
-}
-
-// comparableState leaves out pending removals and context entries near enough
-// to expiry that replicas may differ on them.
-func comparableState(t testing.TB, r *Datastore, edge func(expires uint64) bool) string {
-	t.Helper()
-	ctx := context.Background()
-	var lines []string
-	add := func(prefix ds.Key, label string, keep func(k string, v []byte) bool) {
-		err := scanStore(ctx, r.store, prefix, func(k string, v []byte) error {
-			if keep(k, v) {
-				lines = append(lines, fmt.Sprintf("%s %s=%x", label, strings.TrimPrefix(k, prefix.String()), v))
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	all := func(string, []byte) bool { return true }
-	add(r.set.elemsPrefix(), "elem", all)
-	add(r.set.pendingPrefix(), "pending", func(k string, v []byte) bool {
-		rm, err := r.set.parsePending(k, v)
-		return err != nil || !edge(rm.expires())
-	})
-	add(r.set.namespace.ChildString(keysNs), "value", all)
-	sort.Strings(lines)
-	r.mu.Lock()
-	for _, rep := range r.cc.replicas() {
-		k := r.cc.inc[rep]
-		if !edge(k.expires) {
-			lines = append(lines, fmt.Sprintf("entry %x %v changed %d expires %d", rep, k.spans, k.changed, k.expires))
-		}
-	}
-	r.mu.Unlock()
-	hs, _ := r.heads.List()
-	var heads []string
-	for _, h := range hs {
-		heads = append(heads, h.Cid.String())
-	}
-	sort.Strings(heads)
-	lines = append(lines, "heads "+strings.Join(heads, " "))
-	return strings.Join(lines, "\n")
 }
 
 // bound asserts property 3 after 3T with no writes. An incarnation is known
