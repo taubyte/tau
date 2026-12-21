@@ -17,6 +17,7 @@ import (
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
+	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // kernel rechecks placement's promises from outside it. It reads the rows of
@@ -29,7 +30,8 @@ import (
 //     each socket of it, comes first, then nodes that reported and do not hold it, the
 //     best of them, each part in one total order; up to n nodes, and always one to grow
 //     onto when there is one; at one state, every placement node gives one answer;
-//     and none for a resource the test did not deploy in the region;
+//     and none for a resource the test did not deploy in the region; n and the load
+//     are the region's, each its documented default where the region leaves it zero;
 //   - carriers are within the bounds and the nodes advised, and pass the first only
 //     while every node in use is past the load;
 //   - a grant never leaves more nodes holding a resource than its ceiling, and a
@@ -606,12 +608,13 @@ func deployedHere(resource string, deployments map[string]*deployment) (bool, bo
 // every node gives the same.
 func (c *cloud) recheck() {
 	k := &kernel{t: c.t}
+	candidates, load := regionsPolicy(c.region)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for {
 		views, err := c.views(ctx, k)
 		if err == nil {
-			k.agree(views, c.region.PlacementCandidates, c.region.PlacementLoad)
+			k.agree(views, candidates, load)
 			return
 		}
 		if ctx.Err() != nil {
@@ -620,6 +623,20 @@ func (c *cloud) recheck() {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// regionsPolicy is how many candidates a region's placement names and the load past
+// which a node is busy, as cm's settings document them: a field left zero is its
+// default, three candidates and a thousand things handled.
+func regionsPolicy(r settings.Region) (candidates, load int) {
+	candidates, load = r.PlacementCandidates, r.PlacementLoad
+	if candidates <= 0 {
+		candidates = 3
+	}
+	if load <= 0 {
+		load = 1000
+	}
+	return candidates, load
 }
 
 var errMoved = errors.New("the state moved while it was asked")

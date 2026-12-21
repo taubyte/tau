@@ -86,6 +86,29 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 	require.Empty(t, cs, "a resource held but not deployed here was advised")
 }
 
+// A region whose settings leave placement's candidates and load zero is placed by
+// their defaults: three nodes named, and one carrying while it is not busy.
+func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
+	ctx := t.Context()
+	region := settings.Defaults()
+	region.PlacementCandidates, region.PlacementLoad = 0, 0
+	c := newCloud(t, 1, region)
+	holder, at := c.outside("worker")
+	require.NoError(t, holder.Update(ctx, "worker", Report{Room: 0.9, Handling: 1, Placements: []Placement{{Resource: "api.example.com"}}}))
+	for range 3 {
+		free, _ := c.outside("worker")
+		require.NoError(t, free.Update(ctx, "worker", Report{Room: 0.5}))
+	}
+
+	cs, err := holder.Advise(ctx, "worker", "api.example.com")
+	require.NoError(t, err)
+	require.Len(t, cs, 3, "a region leaving candidates zero was not named three nodes")
+	cs, err = holder.Carried(ctx, "worker", "api.example.com")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.9, Handling: 1}}, cs,
+		"a region leaving the load zero had a node handling one thing counted busy")
+}
+
 // Provisioning is refused for a resource not deployed in the region and on a node
 // with no room, and allowed otherwise.
 func TestProvisioningAsksForPermission(t *testing.T) {
@@ -459,9 +482,14 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, settings.Defaults())
 	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
-	c.publish(project, corpus(t, project, "with/service"))
+	c.publish(project, corpus(t, project, "with/service"), scales{
+		"089306f1-2ae6-807d-9324-e9f01fd2a8a1": {least: 1},
+		"6c30eb10-4634-8310-8e9c-8870a6c02bc2": {least: 1},
+		"9ed83b3f-ee41-4d6d-94c7-1e63394a294c": {least: 1},
+		"2860b5e9-9323-8e6b-b892-a2aa5fcf1704": {least: 1},
+		whoami:                                 {least: 1, most: 1},
+	})
 	handle := specs.Handle(project, "prod", whoami)
-	c.scaled(project, whoami, bounds{least: 1, most: 1})
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was
 	// granted once it starts it.

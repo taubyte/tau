@@ -34,7 +34,12 @@ func TestAProxyCarriesWhatPlacementHasItCarry(t *testing.T) {
 	}
 	require.Empty(t, carries(first), "nothing is placed in the region yet")
 
-	c.place(project, 1, compiled)
+	c.place(project, 1, compiled, scales{
+		"6042a9d3-158c-4c7b-b755-596d201fd3d0": {least: 1},
+		"7a31792b-97f2-4aaf-8439-0d3f1ba48c9a": {least: 1},
+		"b3189863-5e79-4425-8464-a8b059d9cf74": {least: 1},
+		"6f7ee141-7543-4b04-a324-edfd22b43e07": {least: 1, most: 1},
+	})
 	raw := []Listener{{Project: project, Environment: "prod", Name: "raw"}}
 	require.Eventually(t, func() bool { return reflect.DeepEqual(carries(first), raw) }, 10*time.Second, 20*time.Millisecond,
 		"the proxy with the most room was not given the region's proxy")
