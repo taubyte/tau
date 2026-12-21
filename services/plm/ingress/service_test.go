@@ -13,13 +13,13 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // lone is a node alone, as plm's routes are made on it.
 func lone(t *testing.T) service.Host {
 	t.Helper()
-	return servicetest.As(servicetest.New(t, peertest.Net(t)), descriptor.PLM.Name)
+	return servicetest.As(servicetest.New(t, peertest.Net(t)), plmclient.Descriptor.Name)
 }
 
 func TestNewRefusesAnUnusableConfig(t *testing.T) {

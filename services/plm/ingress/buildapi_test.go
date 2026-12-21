@@ -2,7 +2,6 @@ package ingress
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -19,11 +18,10 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/uploads"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/plm/artifact"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/uploads"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func manualBuild(token, project string, body any) *http.Request {
@@ -173,7 +171,7 @@ func aBundle(t *testing.T, content string) []byte {
 	tree := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(tree, "project.yaml"), []byte(content), 0o644))
 	var b bytes.Buffer
-	require.NoError(t, artifact.PackBundle(&b, tree, []string{"project.yaml"}, nil))
+	require.NoError(t, uploads.PackBundle(&b, tree, []string{"project.yaml"}, nil))
 	return b.Bytes()
 }
 
@@ -181,20 +179,13 @@ func upload(token, project, ref string, body []byte) *http.Request {
 	return withBody(authed(http.MethodPost, "/upload/"+project+"?ref="+ref, token), body)
 }
 
-// holdsNothing is a forge that holds no commit.
-type holdsNothing struct{}
-
-func (holdsNothing) Checkout(context.Context, string, string, string, string) (string, func(), error) {
-	return "", nil, errors.New("not at the forge")
-}
-
-// holds says whether the upload directory, in front of a forge holding nothing,
-// checks out commit of repository.
+// holds says the upload directory holds commit as one of repository, which is what
+// a builder checks it out from.
 func holds(t *testing.T, held *uploads.Dir, repository, commit string) {
 	t.Helper()
-	_, done, err := held.Checkout(holdsNothing{}).Checkout(t.Context(), "project", repository, "main", commit)
-	require.NoError(t, err)
-	done()
+	of, ok := held.Held(commit)
+	require.True(t, ok, "the upload is no commit the directory holds")
+	require.Equal(t, repository, of)
 }
 
 func TestACloudTakesNoUpload(t *testing.T) {
@@ -280,7 +271,7 @@ func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
 }
 
 func TestNewRefusesWhatItCannotServeWith(t *testing.T) {
-	h := servicetest.As(servicetest.New(t, peertest.Net(t)), descriptor.PLM.Name)
+	h := servicetest.As(servicetest.New(t, peertest.Net(t)), plmclient.Descriptor.Name)
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	_, err := New(h, Config{Uploads: filepath.Join(file, "below")}, &fakeJobs{})

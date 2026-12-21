@@ -6,6 +6,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/builder"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns"
@@ -15,7 +16,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
 	"github.com/taubyte/tau/services/storage"
@@ -59,12 +60,12 @@ func (*Handed) Descriptors() []service.Descriptor {
 		primitives.Descriptor,
 		database.Descriptor,
 		storage.Descriptor,
-		descriptor.Builder,
+		builderclient.Descriptor,
 		engine.Descriptor,
 		gateway.Descriptor,
 		proxy.Descriptor,
 		dns.Descriptor,
-		descriptor.PLM,
+		plmclient.Descriptor,
 		forge.Descriptor,
 	}
 }

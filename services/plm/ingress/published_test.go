@@ -8,7 +8,7 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm/clients"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
@@ -37,4 +37,4 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 }
 
 // Another plm node's jobs are what the routes ask when this one does not lead.
-var _ Jobs = (*clients.BuildClient)(nil)
+var _ Jobs = (*plmclient.BuildClient)(nil)

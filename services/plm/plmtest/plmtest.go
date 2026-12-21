@@ -22,7 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // Push is one push the queue was handed. Project is the one it was queued for,
@@ -50,7 +50,7 @@ func Serve(t testing.TB, in *servicetest.Instance) *Queue {
 	q := &Queue{}
 	mux := http.NewServeMux()
 	mux.Handle(plmv1connect.NewQueueServiceHandler(q, codec.Option()))
-	srv, err := rpc.Listen(t.Context(), in.Host(), descriptor.Protocol, mux)
+	srv, err := rpc.Listen(t.Context(), in.Host(), plmclient.Protocol, mux)
 	if err != nil {
 		t.Fatal(err)
 	}

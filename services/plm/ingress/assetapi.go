@@ -6,8 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/livelog"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // assetapi.go reads back what a finished build left: a log by its record key and
@@ -22,11 +21,11 @@ func (s *Service) handleJobLog(w http.ResponseWriter, r *http.Request, token, jo
 
 // asEvents is a stored log read as its events, each a line of JSON.
 func asEvents(stored io.ReadCloser) io.ReadCloser {
-	content := livelog.Decompressed(stored)
+	content := builderclient.Decompressed(stored)
 	r, w := io.Pipe()
 	go func() {
 		defer content.Close()
-		events := joblog.Read(content, 0)
+		events := builderclient.ReadLog(content, 0)
 		for {
 			ev, err := events.Next()
 			if errors.Is(err, io.EOF) {

@@ -21,11 +21,11 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/cmtest"
 	"github.com/taubyte/tau/services/manifests"
-	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 const (
@@ -33,11 +33,10 @@ const (
 	stolenDomainID = "e82206a5-6ae5-81ce-8a88-a1419f00e503"
 )
 
-type configures struct{}
+// named names every project acme's shop.
+type named struct{}
 
-func (configures) Configures(context.Context, string, string) (bool, error) { return true, nil }
-
-func (configures) Named(context.Context, string) (string, string, error) { return "acme", "shop", nil }
+func (named) Named(context.Context, string) (string, string, error) { return "acme", "shop", nil }
 
 type corpus struct{ dir string }
 
@@ -51,7 +50,7 @@ func (*buildLog) Asset(context.Context, string, io.Reader) error { return nil }
 
 // planThenRun is a push as the backend runs it: the plan, then one job per environment
 // it names.
-func planThenRun(ctx context.Context, d *buildDeploy.Deploy, w run.Work, out run.Output) error {
+func planThenRun(ctx context.Context, d *buildDeploy.Deploy, w builderclient.Work, out builderclient.Output) error {
 	environments, err := d.Plan(ctx, w, out)
 	if err != nil {
 		return err
@@ -92,14 +91,14 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 		require.NoError(t, err)
 		d, err := buildDeploy.New(
-			buildDeploy.WithProjects(configures{}),
+			buildDeploy.WithProjects(named{}),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
 			buildDeploy.WithManifests(r),
 			buildDeploy.WithCloudFqdn("tau.dream.test"),
 			buildDeploy.WithDomains(domains),
 		)
 		require.NoError(t, err)
-		return r, planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id, Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		return r, planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id, Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
 	}
 
 	_, err = deployed("with/domain/apex", customDomainID)

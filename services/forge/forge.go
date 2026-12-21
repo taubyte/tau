@@ -24,8 +24,7 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/forge/client/drivers"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // Protocol is "/tau/forge/v1", derived from the schema: what discovery finds
@@ -102,12 +101,12 @@ func New(h service.Host) (service.Service, error) {
 // links and the hooks kept with them, plm's queue, and the other forge nodes; and
 // what closes with forge.
 func reach(h service.Host) (parts, []io.Closer, error) {
-	pool, err := clients.NewPool(h.Peer().Host(), clients.Discovered(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
+	pool, err := plmclient.NewPool(h.Peer().Host(), plmclient.Discovered(h, plmclient.Protocol), plmclient.Protocol, maxConnections)
 	if err != nil {
 		return parts{}, nil, err
 	}
 	also := []io.Closer{closer(pool.Close)}
-	queue, err := clients.Builds(pool)
+	queue, err := plmclient.Builds(pool)
 	if err != nil {
 		return parts{}, also, err
 	}

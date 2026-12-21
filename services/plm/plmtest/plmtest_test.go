@@ -13,8 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // The queue takes what it is told to, refuses the rest as plm does, and fails as a
@@ -24,10 +23,10 @@ func TestTheQueueTakesRefusesAndFails(t *testing.T) {
 	node := servicetest.New(t, mn)
 	q := Serve(t, node)
 	caller := servicetest.New(t, mn, node)
-	pool, err := clients.NewPool(caller.Host(), discovery.Static(node.ID()), descriptor.Protocol, 1)
+	pool, err := plmclient.NewPool(caller.Host(), discovery.Static(node.ID()), plmclient.Protocol, 1)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	builds, err := clients.Builds(pool)
+	builds, err := plmclient.Builds(pool)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

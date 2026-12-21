@@ -35,7 +35,7 @@
 // opens each environment job's.
 //
 // A log lives on its builder, and only its cid is replicated: while the build runs it
-// is an append-only file the builder owns (services/plm/livelog); a follower reads
+// is an append-only file the builder owns (services/builder/livelog); a follower reads
 // it at an offset through any plm node, which proxies to the builder the record
 // names; when the job is settled plm has the builder seal it, which compresses it
 // into the logs instance of its environment's assets bucket, and its cid lands on

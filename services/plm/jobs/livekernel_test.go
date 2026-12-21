@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // liveKernel rechecks what a deployment's resource runs: the cid Live answers, which
@@ -168,7 +168,7 @@ func (k *liveKernel) pushed(linked []string, queued []*plmv1.QueuedJob) {
 }
 
 // built is a run asked by w handing over resource: the content it hands over.
-func (k *liveKernel) built(w run.Work, resource string) string {
+func (k *liveKernel) built(w builderclient.Work, resource string) string {
 	b := builtRun{
 		resource: deployedResource{project: w.ProjectID, environment: w.Environment, resource: resource},
 		by:       jobAttempt{job: w.JobID, attempt: w.Attempt},
@@ -181,18 +181,18 @@ func (k *liveKernel) built(w run.Work, resource string) string {
 
 // returned is the run asked by w returning err, which it passes on. It is recorded
 // before the run's return reaches the builder, so before any settle of it.
-func (k *liveKernel) returned(w run.Work, err error) error {
+func (k *liveKernel) returned(w builderclient.Work, err error) error {
 	k.delivered(w, err == nil)
 	return err
 }
 
 // failedAfterReturn is the run asked by w returning nil, and the test failing its job
 // after.
-func (k *liveKernel) failedAfterReturn(w run.Work) {
+func (k *liveKernel) failedAfterReturn(w builderclient.Work) {
 	k.delivered(w, false)
 }
 
-func (k *liveKernel) delivered(w run.Work, ok bool) {
+func (k *liveKernel) delivered(w builderclient.Work, ok bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.returns++

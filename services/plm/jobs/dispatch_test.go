@@ -18,10 +18,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/builder"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	"github.com/taubyte/tau/services/builder/buildertest"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // dispatchHarness is a plm node served on a network, handing every job it claims to
@@ -46,7 +45,7 @@ func newDispatchHarness(t *testing.T) *dispatchHarness {
 	t.Cleanup(func() { s.Close() })
 
 	caller := n.instance(t)
-	c, err := rpc.NewClient(caller.Host(), in.ID(), descriptor.Protocol)
+	c, err := rpc.NewClient(caller.Host(), in.ID(), plmclient.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 	return &dispatchHarness{
@@ -72,7 +71,7 @@ type aBuilder struct {
 	node   *servicetest.Instance
 	host   host.Host
 	listen *rpc.Server
-	runs   *builder.Runs
+	runs   builderclient.Builder
 	assets *fakeAssets
 
 	// handed is each run as it starts, and how it is to go is said on its turn.
@@ -82,7 +81,7 @@ type aBuilder struct {
 // handed is one run in the builder's hands: what it was given, and where the test
 // says how it goes.
 type handed struct {
-	work run.Work
+	work builderclient.Work
 	ctx  context.Context
 	out  io.Writer
 	turn chan turn
@@ -100,16 +99,16 @@ type turn struct {
 // driven is a builder's executor, each run handed to the test.
 type driven struct{ r *aBuilder }
 
-func (d driven) Plan(ctx context.Context, w run.Work, out io.Writer) ([]string, error) {
+func (d driven) Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error) {
 	t := d.wait(ctx, w, out)
 	return t.environments, t.err
 }
 
-func (d driven) Run(ctx context.Context, w run.Work, out run.Output) error {
+func (d driven) Run(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 	return d.wait(ctx, w, out).err
 }
 
-func (d driven) wait(ctx context.Context, w run.Work, out io.Writer) turn {
+func (d driven) wait(ctx context.Context, w builderclient.Work, out io.Writer) turn {
 	h := handed{work: w, ctx: ctx, out: out, turn: make(chan turn)}
 	d.r.handed <- h
 	for t := range h.turn {
@@ -117,7 +116,7 @@ func (d driven) wait(ctx context.Context, w run.Work, out io.Writer) turn {
 			io.WriteString(out, t.write)
 		}
 		if t.keep != "" {
-			if o, ok := out.(run.Output); ok {
+			if o, ok := out.(builderclient.Output); ok {
 				o.Asset(ctx, t.keep, stringReader(t.keep))
 			}
 		}
@@ -148,15 +147,8 @@ func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	t.Helper()
 	in := h.net.instance(t)
 	r := &aBuilder{node: in, host: in.Host(), assets: newAssets(), handed: make(chan handed)}
-	runs, err := builder.NewRuns(driven{r}, r.assets, stamped{h.clock}, builder.Logs{Dir: t.TempDir()})
-	require.NoError(t, err)
-	listen, err := rpc.Listen(t.Context(), in.Host(), descriptor.BuilderProtocol, builder.Handler(runs))
-	require.NoError(t, err)
-	r.runs, r.listen = runs, listen
-	t.Cleanup(func() {
-		listen.Close()
-		runs.Close()
-	})
+	r.runs = buildertest.Runs(t, driven{r}, r.assets, stamped{h.clock}, buildertest.Logs{Dir: t.TempDir()})
+	r.listen = buildertest.Serve(t, in, r.runs)
 	h.joined(t, in)
 	return r
 }
@@ -326,12 +318,12 @@ func TestABuilderRunningSomethingTurnsAnotherRunDown(t *testing.T) {
 	h.push(t, testRef, testCommit)
 	planning := h.next(t, r)
 
-	c, err := clients.BuilderAt(h.host, r.host.ID())
+	c, err := builderclient.Dial(h.host, r.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	_, err = c.Build(t.Context(), run.Work{JobID: "another", Attempt: 1, Environment: testEnvironment})
+	_, err = c.Build(t.Context(), builderclient.Work{JobID: "another", Attempt: 1, Environment: testEnvironment})
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "one run at a time")
-	require.ErrorContains(t, err, builder.ErrBusy.Error())
+	require.ErrorContains(t, err, builderclient.ErrBusy.Error())
 
 	planning.say(turn{environments: []string{testEnvironment}, done: true})
 }
@@ -341,7 +333,7 @@ func TestABuilderThatCannotBeReachedCostsTheRunNotTheJob(t *testing.T) {
 	// Found serving the builder's protocol, and answering nothing on it: every call to
 	// it ends before an answer.
 	lost := h.net.instance(t)
-	srv, err := rpc.Listen(t.Context(), lost.Host(), descriptor.BuilderProtocol, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	srv, err := rpc.Listen(t.Context(), lost.Host(), builderclient.Protocol, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic(http.ErrAbortHandler)
 	}))
 	require.NoError(t, err)

@@ -34,12 +34,9 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/projects"
-	"github.com/taubyte/tau/services/builder"
 	"github.com/taubyte/tau/services/builder/buildertest"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/livelog"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -533,18 +530,18 @@ func (r *repositories) asked() []string { return r.Asked() }
 // test set it to do.
 type fakeBuilder struct {
 	mu      sync.Mutex
-	work    []run.Work
-	planned []run.Work
+	work    []builderclient.Work
+	planned []builderclient.Work
 
-	run func(ctx context.Context, w run.Work, out run.Output) error
+	run func(ctx context.Context, w builderclient.Work, out builderclient.Output) error
 	// plan is which environments a push feeds; nil is testEnvironment alone.
-	plan func(ctx context.Context, w run.Work, out io.Writer) ([]string, error)
+	plan func(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error)
 }
 
 // testEnvironment is the one environment a push feeds unless a test plans others.
 const testEnvironment = "prod"
 
-func (f *fakeBuilder) Plan(ctx context.Context, w run.Work, out io.Writer) ([]string, error) {
+func (f *fakeBuilder) Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error) {
 	f.mu.Lock()
 	f.planned = append(f.planned, w)
 	plan := f.plan
@@ -556,7 +553,7 @@ func (f *fakeBuilder) Plan(ctx context.Context, w run.Work, out io.Writer) ([]st
 	return plan(ctx, w, out)
 }
 
-func (f *fakeBuilder) Run(ctx context.Context, w run.Work, out run.Output) error {
+func (f *fakeBuilder) Run(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 	f.mu.Lock()
 	f.work = append(f.work, w)
 	run := f.run
@@ -638,12 +635,12 @@ func (f *fakeAssets) put(ctx context.Context, content io.Reader, o storage.Objec
 	// A LOG IS KEPT COMPRESSED, and is its events; what a test reads back is what
 	// was said.
 	var logged []*plmv1.Job_Event
-	if o.Metadata["encoding"] == livelog.Encoding {
-		plain, err := io.ReadAll(livelog.Decompressed(io.NopCloser(bytes.NewReader(raw))))
+	if o.Metadata["encoding"] == builderclient.LogEncoding {
+		plain, err := io.ReadAll(builderclient.Decompressed(io.NopCloser(bytes.NewReader(raw))))
 		if err != nil {
 			return "", err
 		}
-		events := joblog.Read(bytes.NewReader(plain), 0)
+		events := builderclient.ReadLog(bytes.NewReader(plain), 0)
 		for {
 			ev, err := events.Next()
 			if errors.Is(err, io.EOF) {
@@ -721,10 +718,10 @@ func (f *fakeAssets) objects() int {
 	return len(f.stored)
 }
 
-func (f *fakeBuilder) seen() []run.Work {
+func (f *fakeBuilder) seen() []builderclient.Work {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]run.Work(nil), f.work...)
+	return append([]builderclient.Work(nil), f.work...)
 }
 
 // network is a test's swarm: each instance on it connected to those made before it.
@@ -751,7 +748,7 @@ func (n *network) instance(t testing.TB) *servicetest.Instance {
 // aloneOn is a node of its own on a network of its own, as jobs is made on it.
 func aloneOn(t testing.TB) service.Host {
 	t.Helper()
-	return servicetest.As(newNetwork(t).instance(t), descriptor.PLM.Name)
+	return servicetest.As(newNetwork(t).instance(t), plmclient.Descriptor.Name)
 }
 
 // linking is auth on n answering repos's links.
@@ -765,12 +762,12 @@ func (n *network) linking(t testing.TB, repos *repositories) {
 func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *servicetest.Instance, error) {
 	t.Helper()
 	in := n.instance(t)
-	for _, id := range []protocol.ID{projects.Protocol, descriptor.BuilderProtocol} {
+	for _, id := range []protocol.ID{projects.Protocol, builderclient.Protocol} {
 		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
 			require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}
 	}
-	s, err := newServer(servicetest.As(in, descriptor.PLM.Name), cfg, opts...)
+	s, err := newServer(servicetest.As(in, plmclient.Descriptor.Name), cfg, opts...)
 	return s, in, err
 }
 
@@ -785,7 +782,7 @@ type harness struct {
 	builder *fakeBuilder
 	// onBuilder is the builder's runs the jobs go to, executed by builder and keeping
 	// what they made in assets, at builderID.
-	onBuilder *builder.Runs
+	onBuilder builderclient.Builder
 	builderID peer.ID
 	assets    *fakeAssets
 	logDir    string
@@ -806,7 +803,7 @@ func (h *harness) unbuilt(t testing.TB) {
 
 // serving is b the harness's builder, on an instance of its own, once the server finds
 // it.
-func (h *harness) serving(t testing.TB, b run.Builder) {
+func (h *harness) serving(t testing.TB, b builderclient.Builder) {
 	t.Helper()
 	in := h.net.instance(t)
 	h.building, h.builderID = buildertest.Serve(t, in, b), in.ID()
@@ -853,7 +850,7 @@ func newHarness(t testing.TB, opts ...option) *harness {
 
 // newHarnessKeeping is newHarness with the builder keeping what it made in keep, or,
 // nil, nowhere.
-func newHarnessKeeping(t testing.TB, keep builder.Assets, opts ...option) *harness {
+func newHarnessKeeping(t testing.TB, keep buildertest.Assets, opts ...option) *harness {
 	t.Helper()
 	store := newStore()
 	return newHarnessRigged(t, store, store, nil, keep, opts...)
@@ -884,22 +881,20 @@ func newHarnessOver(t testing.TB, over Store, store *fakeStore, opts ...option) 
 // at their own peer id, keeping what they make in keep.
 type rig struct {
 	build     *fakeBuilder
-	runs      *builder.Runs
+	runs      builderclient.Builder
 	at        peer.ID
 	logDir    string
 	listening *rpc.Server
 }
 
-func newRig(t testing.TB, n *network, clock *testClock, keep builder.Assets) rig {
+func newRig(t testing.TB, n *network, clock *testClock, keep buildertest.Assets) rig {
 	t.Helper()
 	build := &fakeBuilder{}
 	// THE LOG DIRECTORY IS THIS TEST'S OWN. A run writes a real file, and the
 	// default is a scratch directory shared by every process on the box — fine
 	// for a node, wrong for a test that must not see another test's leftovers.
 	logDir := t.TempDir()
-	runs, err := builder.NewRuns(build, keep, stamped{clock}, builder.Logs{Dir: logDir, KeepSealed: keptSealed})
-	require.NoError(t, err)
-	t.Cleanup(func() { runs.Close() })
+	runs := buildertest.Runs(t, build, keep, stamped{clock}, buildertest.Logs{Dir: logDir, KeepSealed: keptSealed})
 	return rig{build: build, runs: runs, logDir: logDir}
 }
 
@@ -911,7 +906,7 @@ func (r *rig) serve(t testing.TB, n *network) {
 	r.at = in.ID()
 }
 
-func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep builder.Assets, opts ...option) *harness {
+func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep buildertest.Assets, opts ...option) *harness {
 	t.Helper()
 	return rigged(t, over, store, adjust, keep, true, opts...)
 }
@@ -926,7 +921,7 @@ func newHarnessWithoutBuilders(t testing.TB, opts ...option) *harness {
 
 // rigged is the harness on a network of its own: auth's links, a builder running its
 // jobs when dispatching, and the server, each on an instance of its own.
-func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep builder.Assets, building bool, opts ...option) *harness {
+func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep buildertest.Assets, building bool, opts ...option) *harness {
 	t.Helper()
 
 	n := newNetwork(t)

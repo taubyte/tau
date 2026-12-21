@@ -9,7 +9,8 @@ import (
 
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // Defaults, each a Config field set through New rather than a mutable package
@@ -100,7 +101,7 @@ type Config struct {
 	JobRetention time.Duration `yaml:"jobRetention"`
 
 	// EligibleRefs are the refs a push is built for; nil means
-	// descriptor.DefaultEligibleRefs. Every push meets them in Enqueue, whoever
+	// plmclient.DefaultEligibleRefs. Every push meets them in Enqueue, whoever
 	// hands it over.
 	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
 
@@ -183,7 +184,7 @@ func (c Config) withDefaults() (Config, error) {
 		}
 	}
 	if c.EligibleRefs == nil {
-		c.EligibleRefs = descriptor.DefaultEligibleRefs()
+		c.EligibleRefs = plmclient.DefaultEligibleRefs()
 	}
 	// The publish is spent out of ClaimMargin (ack, ship the log, write the terminal
 	// record), so it must fit inside it.
@@ -194,7 +195,7 @@ func (c Config) withDefaults() (Config, error) {
 			c.PublishTimeout, c.ClaimMargin)
 	}
 
-	c.Queue.Name = descriptor.QueueDomain
+	c.Queue.Name = plmclient.QueueDomain
 
 	// A lease that does not outlast a build is a second claimer: the queue's repair()
 	// would hand the item back mid-run. pkg/queue has no Extend, so the lease must be
@@ -240,9 +241,10 @@ var (
 // Repositories asks auth's links which projects a pushed repository belongs to; an
 // unregistered repository is refused before anything is queued.
 type Repositories interface {
-	// Projects returns the ids of every project with a proven link to a
-	// repository, in order, or an error when this cloud has none under that key.
-	Projects(ctx context.Context, repositoryKey string) (projectIDs []string, err error)
+	// Linking returns every project with a proven link to a repository, in the
+	// order of their ids, each saying whether the repository is its configuration,
+	// or an error when this cloud has none under that key.
+	Linking(ctx context.Context, repositoryKey string) ([]linked.Project, error)
 }
 
 // Action names what a caller is trying to do, for the Authorizer.

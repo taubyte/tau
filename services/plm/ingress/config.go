@@ -9,7 +9,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
@@ -69,7 +69,7 @@ type Config struct {
 	CallTimeout time.Duration `yaml:"callTimeout"`
 
 	// EligibleRefs are the refs a build is asked for; nil means
-	// descriptor.DefaultEligibleRefs. The same key the queue reads, so a build
+	// plmclient.DefaultEligibleRefs. The same key the queue reads, so a build
 	// asked for a ref it would refuse is refused before anything is kept.
 	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
 
@@ -92,7 +92,7 @@ type Config struct {
 	FollowBackoffMax time.Duration `yaml:"followBackoffMax"`
 
 	// Uploads is the directory a development cloud keeps a developer's build in
-	// (services/plm/uploads); empty is a cloud with no upload door, which is every
+	// (pkg/uploads); empty is a cloud with no upload door, which is every
 	// cloud but a development one. A builder names the same directory to read them.
 	Uploads string `yaml:"uploads"`
 }
@@ -136,7 +136,7 @@ func (c Config) withDefaults() (Config, error) {
 		c.CallTimeout = DefaultCallTimeout
 	}
 	if c.EligibleRefs == nil {
-		c.EligibleRefs = descriptor.DefaultEligibleRefs()
+		c.EligibleRefs = plmclient.DefaultEligibleRefs()
 	}
 	if c.CallerCacheMax == 0 {
 		c.CallerCacheMax = DefaultCallerCacheMax

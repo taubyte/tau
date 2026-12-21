@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
 	"github.com/taubyte/tau/services/manifests"
-	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
@@ -27,13 +27,13 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
 		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
-	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
+	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
 		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, "is of type oci and names no image and no build")
@@ -53,13 +53,13 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
 		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
-	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
+	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
 		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, "serves package module, which is of type wasm")
@@ -102,13 +102,13 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{dir}),
 		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
-	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
+	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
 		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
 	require.ErrorIs(t, err, buildDeploy.ErrNoDeployment)
 	require.ErrorContains(t, err, "declares no environments")
@@ -323,13 +323,13 @@ func refusedAtDeploy(t *testing.T, tc refusal) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
 		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
-	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,
+	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,
 		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: tc.id}, &buildLog{})
 	require.ErrorContains(t, err, tc.reason)
 

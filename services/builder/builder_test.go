@@ -15,14 +15,12 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/clients"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // served is runs served on their own peer of a mocknet, and a builder client to them
 // from another.
-func served(t *testing.T, runs *Runs) *clients.Builder {
+func served(t *testing.T, runs *Runs) *builderclient.Remote {
 	t.Helper()
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
@@ -31,10 +29,10 @@ func served(t *testing.T, runs *Runs) *clients.Builder {
 	from, err := mn.GenPeer()
 	require.NoError(t, err)
 	require.NoError(t, mn.LinkAll())
-	listen, err := rpc.Listen(t.Context(), at, descriptor.BuilderProtocol, Handler(runs))
+	listen, err := rpc.Listen(t.Context(), at, builderclient.Protocol, Handler(runs))
 	require.NoError(t, err)
 	t.Cleanup(func() { listen.Close() })
-	c, err := clients.BuilderAt(from, at.ID())
+	c, err := builderclient.Dial(from, at.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
@@ -110,7 +108,7 @@ func TestWhatABuilderRefusesComesBackWithItsCode(t *testing.T) {
 }
 
 // logSize is how far the run's log goes, read off its last event.
-func logSize(t *testing.T, c *clients.Builder, job string) int64 {
+func logSize(t *testing.T, c *builderclient.Remote, job string) int64 {
 	t.Helper()
 	snapshot, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: job, Attempt: 1, Snapshot: true})
 	require.NoError(t, err)
@@ -171,7 +169,7 @@ func TestABuilderStartsServingAndClosesOnce(t *testing.T) {
 }
 
 func TestWorkCrossesTheWireWhole(t *testing.T) {
-	w := run.Work{JobID: "j", RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main", CommitSHA: "c",
-		Before: "b", ProjectID: "QmP", Attempt: 3, Environment: "prod", Prelude: "said"}
-	require.Equal(t, w, run.WorkOf(w.Proto()))
+	w := builderclient.Work{JobID: "j", RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main", CommitSHA: "c",
+		Before: "b", ProjectID: "QmP", Attempt: 3, Environment: "prod", Prelude: "said", Configures: true}
+	require.Equal(t, w, builderclient.WorkOf(w.Proto()))
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/plm/clients"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // verified is who a service reading callers with auth is told a token is, through the
@@ -25,10 +25,10 @@ import (
 // stranger for one it did not.
 func verified(t *testing.T, h host.Host, at libp2ppeer.ID, token string) []string {
 	t.Helper()
-	pool, err := clients.NewPool(h, discovery.Static(at), clients.AuthProtocol, 1)
+	pool, err := plmclient.NewPool(h, discovery.Static(at), plmclient.AuthProtocol, 1)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	callers, err := clients.Identities(pool)
+	callers, err := plmclient.Identities(pool)
 	require.NoError(t, err)
 	user, err := callers.Caller(t.Context(), token)
 	require.NoError(t, err)
@@ -53,10 +53,10 @@ func TestTheIdentitiesMockAnswersAsAuthDoes(t *testing.T) {
 	require.Equal(t, 2, ids.Asked())
 
 	ids.Fail(connect.NewError(connect.CodeUnavailable, errors.New("down")))
-	pool, err := clients.NewPool(reader.Host(), discovery.Static(node.ID()), clients.AuthProtocol, 1)
+	pool, err := plmclient.NewPool(reader.Host(), discovery.Static(node.ID()), plmclient.AuthProtocol, 1)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	callers, err := clients.Identities(pool)
+	callers, err := plmclient.Identities(pool)
 	require.NoError(t, err)
 	_, err = callers.Caller(t.Context(), token)
 	require.Error(t, err, "an auth that cannot answer verifies nobody")

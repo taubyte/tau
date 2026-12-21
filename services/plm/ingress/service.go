@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/services/plm/uploads"
+	"github.com/taubyte/tau/pkg/uploads"
 )
 
 // Service is plm's public half: its routes, attached to its node's HTTP at

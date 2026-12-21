@@ -349,7 +349,7 @@ func fold(id string, evs []*plmv1.JobEvent) (jobRecord, bool) {
 			}
 			rec.RepositoryKey, rec.Ref, rec.CommitSHA = c.RepositoryKey, c.Ref, c.CommitSha
 			rec.ProjectID, rec.Environment, rec.Prelude = c.ProjectId, c.Environment, c.Prelude
-			rec.CreatedAt = c.CreatedAt
+			rec.CreatedAt, rec.Configures = c.CreatedAt, c.Configures
 		case *plmv1.JobEvent_Claimed:
 			c := k.Claimed
 			open := found && rec.status() == plmv1.JobStatus_JobStatusOpen

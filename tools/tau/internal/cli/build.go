@@ -20,8 +20,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/pkg/vault"
-	"github.com/taubyte/tau/services/plm/artifact"
+	"github.com/taubyte/tau/services/builder/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/project"
 )
@@ -424,7 +425,7 @@ func pushBuild(cmd *cobra.Command, env Env, dir, tree string, files []string, br
 	}
 
 	var bundle bytes.Buffer
-	if err := artifact.PackBundle(&bundle, tree, files, products); err != nil {
+	if err := uploads.PackBundle(&bundle, tree, files, products); err != nil {
 		return err
 	}
 	job, err := cl.Upload(cmd.Context(), id, repository, "refs/heads/"+branch, &bundle)

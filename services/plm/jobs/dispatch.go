@@ -9,7 +9,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // The builders a plm node hands runs to. The node leading the queue claims a job
@@ -29,7 +29,7 @@ type Builders interface {
 	// Peers is every builder there is now.
 	Peers() []peer.ID
 	// At is the builder id.
-	At(id peer.ID) (run.Builder, error)
+	At(id peer.ID) (builderclient.Builder, error)
 }
 
 // busy is the builders holding one of this node's runs.

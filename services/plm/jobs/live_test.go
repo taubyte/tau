@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // secondProject links testRepo too, so both projects build the same resource ids.
@@ -42,11 +42,11 @@ func livePopulation(t *testing.T, seed uint64) {
 	h.repos.Link(secondProject, testRepo)
 	k := newLiveKernel([]string{testProject, secondProject, "project-unbuilt"}, liveEnvironments, liveResources)
 
-	h.builder.plan = func(_ context.Context, w run.Work, _ io.Writer) ([]string, error) {
+	h.builder.plan = func(_ context.Context, w builderclient.Work, _ io.Writer) ([]string, error) {
 		return liveEnvironments, k.returned(w, nil)
 	}
 	rng := rand.New(rand.NewPCG(seed, 0))
-	build := func(ctx context.Context, w run.Work, out run.Output) error {
+	build := func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		for _, resource := range liveResources {
 			if rng.IntN(3) == 0 {
 				continue
@@ -62,7 +62,7 @@ func livePopulation(t *testing.T, seed uint64) {
 	}
 	var failed []string
 	retries := 0
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		err := k.returned(w, build(ctx, w, out))
 		if err != nil {
 			failed = append(failed, w.JobID)
@@ -136,7 +136,7 @@ func livePopulation(t *testing.T, seed uint64) {
 func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
 	h := newHarness(t)
 	k := newLiveKernel([]string{testProject}, []string{testEnvironment}, liveResources)
-	h.builder.plan = func(_ context.Context, w run.Work, _ io.Writer) ([]string, error) {
+	h.builder.plan = func(_ context.Context, w builderclient.Work, _ io.Writer) ([]string, error) {
 		k.failedAfterReturn(w)
 		return nil, nil
 	}
@@ -160,7 +160,7 @@ func TestTheLiveKernelRefusesAnotherProjectsRow(t *testing.T) {
 	h.repos.Link(secondProject, testRepo)
 	const resource = "website/home"
 	k := newLiveKernel([]string{testProject, secondProject}, []string{testEnvironment}, []string{resource})
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return k.returned(w, out.Asset(ctx, resource, strings.NewReader(k.built(w, resource))))
 	}
 	_, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
@@ -264,7 +264,7 @@ func (c liveCase) ran(project, job string) string {
 // attempted is job's attempt building project's resource and returning err, its
 // bytes kept, and their cid.
 func (c liveCase) attempted(project, job string, attempt uint32, err error) string {
-	w := run.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}
+	w := builderclient.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}
 	cid := c.view.keep(c.k.built(w, "home"))
 	c.k.returned(w, err)
 	return cid
@@ -272,7 +272,7 @@ func (c liveCase) attempted(project, job string, attempt uint32, err error) stri
 
 // handedNothing is job's attempt building nothing and returning err.
 func (c liveCase) handedNothing(project, job string, attempt uint32, err error) {
-	c.k.returned(run.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}, err)
+	c.k.returned(builderclient.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}, err)
 }
 
 func (c liveCase) rules(t *testing.T) map[string]liveRule {
@@ -422,7 +422,7 @@ func TestTheLiveKernelRefusesAFailureItsRunDidNotReturn(t *testing.T) {
 
 func TestTheLiveKernelRefusesASuccessEveryRunOfWhichWasFailedAfter(t *testing.T) {
 	c := newLiveCase()
-	c.k.failedAfterReturn(run.Work{ProjectID: "a", Environment: "prod", JobID: "job-1", Attempt: 1})
+	c.k.failedAfterReturn(builderclient.Work{ProjectID: "a", Environment: "prod", JobID: "job-1", Attempt: 1})
 	c.view.succeed("job-1")
 	require.Equal(t, map[string]liveRule{"job job-1": liveSettled}, c.rules(t))
 }

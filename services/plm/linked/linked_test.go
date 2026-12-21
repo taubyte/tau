@@ -39,14 +39,15 @@ func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
 	_, err = p.Projects(ctx, "github.com/nobody/here")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "plm reads an unlinked repository as NotFound")
 
-	for repo, want := range map[string]bool{linkedCfg: true, linkedCode: false, "github.com/nobody/here": false} {
-		got, err := p.Configures(ctx, linkedID, repo)
+	for repo, want := range map[string]bool{linkedCfg: true, linkedCode: false} {
+		got, err := p.Linking(ctx, repo)
 		require.NoError(t, err)
-		require.Equal(t, want, got, repo)
+		require.Equal(t, []Project{{ID: linkedID, Configures: want}}, got, repo)
 	}
-	got, err := p.Configures(ctx, "another", linkedCfg)
+	l.Link("another", "github.com/acme/another-config", linkedCfg)
+	got, err := p.Linking(ctx, linkedCfg)
 	require.NoError(t, err)
-	require.False(t, got, "configuring one project is not configuring another")
+	require.Equal(t, []Project{{ID: linkedID, Configures: true}, {ID: "another"}}, got, "configuring one project is not configuring another")
 
 	main, err := p.MainRepository(ctx, linkedID)
 	require.NoError(t, err)
@@ -86,9 +87,8 @@ func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
 
 	_, err := p.Projects(ctx, "github.com/acme/pending")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link admits no push")
-	got, err := p.Configures(ctx, "pending", "github.com/acme/pending")
-	require.NoError(t, err)
-	require.False(t, got)
+	_, err = p.Linking(ctx, "github.com/acme/pending")
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link configures nothing")
 	_, err = p.ProjectRecord(ctx, "pending")
 	require.ErrorIs(t, err, ErrNotLinked)
 
@@ -121,7 +121,7 @@ func TestWithNoAuthTheLinksSaySo(t *testing.T) {
 
 	_, err := p.Projects(ctx, linkedCode)
 	require.ErrorIs(t, err, gone)
-	_, err = p.Configures(ctx, linkedID, linkedCfg)
+	_, err = p.Linking(ctx, linkedCfg)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Repositories(ctx, linkedID)
 	require.ErrorIs(t, err, gone)

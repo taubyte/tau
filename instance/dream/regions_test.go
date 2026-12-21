@@ -14,9 +14,9 @@ import (
 
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	builderclient "github.com/taubyte/tau/services/builder/client"
+	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
 	"github.com/taubyte/tau/services/manifests"
-	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // projects/with/regions and projects/refused/regions: a namespace says where
@@ -208,14 +208,14 @@ func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/regions/standby")}),
 		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 		buildDeploy.WithRegions(schema.WithRegion("region-2")),
 	)
 	require.NoError(t, err)
-	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
+	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
 		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, `reaches cache/sessions, which only stands by in "region-2" where this serves`)

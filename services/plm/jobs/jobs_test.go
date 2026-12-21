@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 const unknownJobID = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -370,7 +370,7 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	h := newWireHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
@@ -386,13 +386,13 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 
 func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
 	h := newWireHarness(t)
-	h.builder.plan = func(context.Context, run.Work, io.Writer) ([]string, error) {
+	h.builder.plan = func(context.Context, builderclient.Work, io.Writer) ([]string, error) {
 		return []string{"prod", "preview"}, nil
 	}
 	plan := h.push(t, testRef, testCommit)
 
 	// ONE JOB PER ENVIRONMENT, each building only its own.
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		content := map[string]string{"prod": "production", "preview": "preview"}[w.Environment]
 		return out.Asset(ctx, "website/home", strings.NewReader(content))
 	}
@@ -423,7 +423,7 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	h := newWireHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w run.Work, out run.Output) error {
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		if err := out.Asset(ctx, "website/home", strings.NewReader("half a build")); err != nil {
 			return err
 		}

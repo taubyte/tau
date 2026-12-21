@@ -55,6 +55,10 @@ message Work {
   // within is how long the run may take, in nanoseconds from when it is handed: its
   // claim's deadline less the claim's margin. Zero is unbounded.
   int64 within = 10;
+  // configures is whether the repository is the project's configuration, its main
+  // repository, whose pushes are deploys: plm read it off the project's links when it
+  // queued the push.
+  bool configures = 11;
 }
 
 // Run names one run of a job.

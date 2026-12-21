@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/plm/descriptor"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // Service is plm's jobs as an instance runs them.
@@ -85,7 +85,7 @@ func (b *hosted) WaitForLeader(ctx context.Context) error {
 // Start runs jobs on their instance: their queue a raft group the instance opens,
 // their job records a replicated database on the peer, their projects in auth's
 // table and their runs on builders, both wherever discovery finds them.
-func (b *hosted) Descriptor() service.Descriptor { return descriptor.PLM }
+func (b *hosted) Descriptor() service.Descriptor { return plmclient.Descriptor }
 
 func (b *hosted) Start(ctx context.Context) error {
 	if b.server != nil {
@@ -96,7 +96,7 @@ func (b *hosted) Start(ctx context.Context) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	cluster, err := groups.Group(descriptor.PLM.Name)
+	cluster, err := groups.Group(plmclient.Descriptor.Name)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (b *hosted) Start(ctx context.Context) error {
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
-	h.Serve(descriptor.Protocol, b)
+	h.Serve(plmclient.Protocol, b)
 	return nil
 }
 
@@ -133,7 +133,7 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 
 // Records is the replicated database plm keeps its jobs in, on every node that
 // builds or reads what was built.
-var Records = descriptor.PLM.Name + "/jobs"
+var Records = plmclient.Descriptor.Name + "/jobs"
 
 // recordsOn is h's replica of the job records: the instance's own when it shares
 // its databases, so a node holds one whoever reads them, else one opened here and

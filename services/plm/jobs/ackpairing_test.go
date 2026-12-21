@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // queueKeyRoot is the prefix every key pkg/queue writes lives under
@@ -31,7 +31,7 @@ func TestARetryBetweenACancelAndTheSettleOfTheRunItCancelledSurvives(t *testing.
 
 	building := make(chan struct{})
 	release := make(chan struct{})
-	h.builder.run = func(ctx context.Context, _ run.Work, _ run.Output) error {
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
 		close(building)
 		<-release
 		// The cancel is what ended this build, and this is what a Builder that

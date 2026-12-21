@@ -13,8 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/joblog"
-	"github.com/taubyte/tau/services/plm/livelog"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // jobapi.go is the job API a person or the CLI calls. Every route authorizes
@@ -179,7 +178,7 @@ func (s *Service) storedLog(ctx context.Context, jobID string, run int32, from i
 		s.log("reading %s of job %s: %v", cid, jobID, err)
 		return unread(err)
 	}
-	content := livelog.Decompressed(stored)
+	content := builderclient.Decompressed(stored)
 	defer content.Close()
 	// A compressed log has no offsets to seek to, so the bytes before from are
 	// read and dropped.
@@ -189,7 +188,7 @@ func (s *Service) storedLog(ctx context.Context, jobID string, run int32, from i
 		}
 		return err
 	}
-	events := joblog.Read(content, from)
+	events := builderclient.ReadLog(content, from)
 	for {
 		ev, err := events.Next()
 		if errors.Is(err, io.EOF) {

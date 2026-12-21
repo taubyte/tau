@@ -34,9 +34,9 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/txn"
+	"github.com/taubyte/tau/services/builder/artifact"
 	forge "github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/forge/client/fake"
-	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 

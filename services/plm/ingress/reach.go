@@ -11,7 +11,7 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm/clients"
+	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
@@ -37,12 +37,12 @@ type reached struct {
 // reach builds them from h, and answers what closes with them.
 func reach(h service.Host) (reached, []io.Closer, error) {
 	self := h.Peer().Host()
-	auth, err := clients.NewPool(self, clients.Discovered(h, clients.AuthProtocol), clients.AuthProtocol, maxConnections)
+	auth, err := plmclient.NewPool(self, plmclient.Discovered(h, plmclient.AuthProtocol), plmclient.AuthProtocol, maxConnections)
 	if err != nil {
 		return reached{}, nil, err
 	}
 	also := []io.Closer{closer(auth.Close)}
-	identities, err := clients.Identities(auth)
+	identities, err := plmclient.Identities(auth)
 	if err != nil {
 		return reached{}, also, err
 	}
