@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/gateway"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/worker/engine"
 )

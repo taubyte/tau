@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

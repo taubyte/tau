@@ -22,7 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 

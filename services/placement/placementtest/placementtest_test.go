@@ -17,7 +17,8 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	placements "github.com/taubyte/tau/services/placement"
+	placementService "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 )
 
@@ -55,7 +56,7 @@ func TestTheMockAnswersAsPlacementDoes(t *testing.T) {
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, cmmock.New(settings.Defaults()).On(node.For(t, service.CM)))
-	p, err := placements.New(node.For(t, placements.Descriptor.Name))
+	p, err := placementService.New(node.For(t, placements.Descriptor.Name))
 	require.NoError(t, err)
 	node.Start(t, placements.Descriptor.Name, p)
 
@@ -157,7 +158,7 @@ func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	_, err = reg.Local().Publish(t.Context(), manifests.Publication{Project: project, Environment: "prod", Revision: 1, Compiled: compiled,
 		Views: []manifests.View{{Destination: tcc.DefaultRegion, Compiled: compiled}}})
 	require.NoError(t, err)
-	p, err := placements.New(node.For(t, placements.Descriptor.Name))
+	p, err := placementService.New(node.For(t, placements.Descriptor.Name))
 	require.NoError(t, err)
 	node.Start(t, placements.Descriptor.Name, p)
 

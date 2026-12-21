@@ -12,7 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // advising is placement answering what it is told, or failing.

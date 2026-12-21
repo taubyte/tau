@@ -1,4 +1,4 @@
-package placement
+package client
 
 import (
 	"context"
@@ -32,14 +32,15 @@ type holders struct {
 	server *rpc.Server
 }
 
-// holding is one service registered on its node's holders until Close.
-type holding struct {
+// Holding is one service registered on its node's holders until Close.
+type Holding struct {
 	on      *holders
 	service string
 }
 
-// hold registers r as service on node, serving HeldProtocol while any is.
-func hold(ctx context.Context, node taupeer.Node, service string, r Reports) (*holding, error) {
+// Hold registers r as service on node, serving HeldProtocol while any is: what a
+// reporting service answers placement's garbage collector with.
+func Hold(ctx context.Context, node taupeer.Node, service string, r Reports) (*Holding, error) {
 	on := taupeer.Kept[holders](node, heldKey{})
 	on.Lock()
 	defer on.Unlock()
@@ -56,10 +57,10 @@ func hold(ctx context.Context, node taupeer.Node, service string, r Reports) (*h
 		on.server = server
 	}
 	on.by[service] = r
-	return &holding{on: on, service: service}, nil
+	return &Holding{on: on, service: service}, nil
 }
 
-func (h *holding) Close() error {
+func (h *Holding) Close() error {
 	h.on.Lock()
 	defer h.on.Unlock()
 	delete(h.on.by, h.service)

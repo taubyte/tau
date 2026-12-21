@@ -15,6 +15,7 @@ import (
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
@@ -41,7 +42,7 @@ func (shipped) Descriptors() []service.Descriptor {
 		cm.Descriptor,
 		manifests.Descriptor,
 		// Placement reads the manifests beside its database.
-		placement.Descriptor,
+		placements.Descriptor,
 		vault.Descriptor,
 		auth.Descriptor,
 		primitives.Descriptor,

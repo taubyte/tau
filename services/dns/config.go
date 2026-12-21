@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/services/dns/zone"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // Config is what an operator declared: values written in yaml, so it decodes,

@@ -26,6 +26,7 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // idOf is a resource id for a bare name: the same name, the same UUID.
@@ -179,9 +180,9 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 			in.Start(tb, manifests.Descriptor.Name, c.reg)
 			c.publish(c.shop.id, c.shop.compiled(t), scales{c.shop.log: {least: 1}})
 		}
-		p, err := New(in.For(tb, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
+		p, err := New(in.For(tb, client.Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
 		require.NoError(t, err)
-		in.Start(tb, Descriptor.Name, p)
+		in.Start(tb, client.Descriptor.Name, p)
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))
 	}
@@ -256,10 +257,10 @@ func (c *cloud) follower() *server {
 }
 
 // outside is a node running nothing, reaching placement by discovery as name.
-func (c *cloud) outside(name string) (*Client, *servicetest.Instance) {
+func (c *cloud) outside(name string) (*client.Client, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
-	cl := NewClient(servicetest.As(in, name))
+	cl := client.NewClient(servicetest.As(in, name))
 	c.t.Cleanup(func() { cl.Close() })
 	return cl, in
 }

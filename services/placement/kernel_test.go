@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm/settings"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // kernel rechecks placement's promises from outside it. It reads the rows of
@@ -1053,7 +1054,7 @@ func TestTheKernelWaitsForAWithdrawalToReachEveryNode(t *testing.T) {
 	c := newCloud(t, 3, settings.Defaults())
 	worker, _ := c.outside("worker")
 	handle := c.shop.handle()
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: handle}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: handle}}}))
 	for _, p := range c.places {
 		require.Eventually(t, func() bool {
 			res, err := handler{srv: p}.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{handle}}))

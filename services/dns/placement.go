@@ -9,7 +9,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/services/dns/zone"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/proxy"
 )
 

@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/services/cm"
 	manifests "github.com/taubyte/tau/services/manifests/client"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 	"github.com/taubyte/tau/services/proxy"
 	"github.com/taubyte/tau/services/worker/engine"

@@ -15,6 +15,7 @@ import (
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
@@ -54,7 +55,7 @@ func (*Handed) Descriptors() []service.Descriptor {
 		keyring.Descriptor,
 		cm.Descriptor,
 		manifests.Descriptor,
-		placement.Descriptor,
+		placements.Descriptor,
 		vault.Descriptor,
 		auth.Descriptor,
 		primitives.Descriptor,

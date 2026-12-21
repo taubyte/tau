@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	placementService "github.com/taubyte/tau/services/placement"
+	placementService "github.com/taubyte/tau/services/placement/client"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"

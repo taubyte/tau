@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/taubyte/tau/services/placement"
+	placement "github.com/taubyte/tau/services/placement/client"
 
 	"github.com/libp2p/go-libp2p/core/host"
 

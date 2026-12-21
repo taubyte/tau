@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 
 	"github.com/stretchr/testify/require"
 

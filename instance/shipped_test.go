@@ -17,6 +17,7 @@ import (
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
@@ -47,7 +48,7 @@ var _ service.Shipped = (*has)(nil)
 func ships(extra ...service.Maker) *has {
 	return &has{
 		order: append([]service.Descriptor{
-			keyring.Descriptor, cm.Descriptor, manifests.Descriptor, placement.Descriptor, vault.Descriptor,
+			keyring.Descriptor, cm.Descriptor, manifests.Descriptor, placements.Descriptor, vault.Descriptor,
 			auth.Descriptor, primitives.Descriptor, database.Descriptor, storage.Descriptor, descriptor.Builder,
 			engine.Descriptor, gateway.Descriptor, proxy.Descriptor, dns.Descriptor, descriptor.PLM, forge.Descriptor,
 		}, service.Makers(extra).Descriptors()...),

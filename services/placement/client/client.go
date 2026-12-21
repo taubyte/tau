@@ -1,4 +1,6 @@
-package placement
+// Package client is how other services reach placement: its client, its name and
+// the types its answers carry.
+package client
 
 import (
 	"context"
@@ -106,6 +108,18 @@ func NewClient(h service.Host) *Client {
 		listeners: protocolcache.NewCache[*node, listenersRead, []Listener](w, protocolcache.DefaultCacheLimits, nil),
 		conns:     map[peer.ID]*rpc.Client{},
 	}
+}
+
+// Live is how many placement nodes this client holds a live session on.
+func (c *Client) Live() int { return c.w.Live() }
+
+// Kept is how many advice answers this client keeps.
+func (c *Client) Kept() int { return c.advice.Len() }
+
+// Drop forgets the advice kept for a service's resource, releasing it where it was
+// bound.
+func (c *Client) Drop(service, resource string) {
+	c.advice.Forget(adviceRead{service: service, resource: resource})
 }
 
 // Close ends every session and forgets every answer.
@@ -286,7 +300,7 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 // Reporting reports what r says for service at once and then every every, until
 // ctx ends (D20), and answers placement's garbage collector with it meanwhile.
 func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
-	if held, err := hold(ctx, c.h.Peer(), service, r); err != nil {
+	if held, err := Hold(ctx, c.h.Peer(), service, r); err != nil {
 		reportLog.Warnf("%s answering placement's checks: %v", service, err)
 	} else {
 		defer held.Close()

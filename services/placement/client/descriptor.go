@@ -1,4 +1,4 @@
-package placement
+package client
 
 import (
 	"github.com/taubyte/tau/core/service"
