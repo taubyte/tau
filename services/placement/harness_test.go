@@ -24,7 +24,8 @@ import (
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // idOf is a resource id for a bare name: the same name, the same UUID.
@@ -85,7 +86,7 @@ type cloud struct {
 	nodes  []*servicetest.Instance
 	places []*server
 	shop   project
-	reg    manifests.Service
+	reg    manifestsService.Service
 	region settings.Region
 	// deployments is what the test deployed, by project/environment, as the kernel
 	// asks about it.
@@ -172,7 +173,7 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 		in := servicetest.New(tb, c.mn, c.nodes...)
 		in.Start(tb, service.CM, cmmock.New(region).On(in.For(tb, service.CM)))
 		if i == 0 {
-			reg, err := manifests.New(in.For(tb, manifests.Descriptor.Name))
+			reg, err := manifestsService.New(in.For(tb, manifests.Descriptor.Name))
 			require.NoError(t, err)
 			c.reg = reg
 			in.Start(tb, manifests.Descriptor.Name, c.reg)

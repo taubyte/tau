@@ -24,7 +24,7 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/tools/taucorder/internal/cli"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"

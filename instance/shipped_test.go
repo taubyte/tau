@@ -14,7 +14,8 @@ import (
 	"github.com/taubyte/tau/services/forge"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
@@ -33,7 +34,7 @@ type has struct {
 	order []service.Descriptor
 	extra service.Makers
 
-	manifests  manifests.Service
+	manifests  manifestsService.Service
 	database   database.Service
 	primitives primitives.Service
 	worker     *worker.Service
@@ -63,7 +64,7 @@ func (h *has) New(name string, on service.Host) (service.Service, error) {
 	case service.CM:
 		return made(cm.New(on))
 	case service.Manifests:
-		m, err := manifests.New(on)
+		m, err := manifestsService.New(on)
 		h.manifests = m
 		return made(m, err)
 	case service.Placement:

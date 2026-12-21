@@ -1,4 +1,4 @@
-package manifests
+package client
 
 import (
 	"context"

@@ -34,7 +34,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"

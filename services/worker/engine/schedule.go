@@ -9,7 +9,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Schedules answers what this node should fire, the cron half of consume.go. A cron
@@ -64,7 +64,7 @@ const cronKind = specs.KindCron
 
 // Schedules is every cron in the deployments this node already holds.
 func (s *Service) Schedules(ctx context.Context) []Schedule {
-	return s.SchedulesOf(ctx, s.projects.Deployments())
+	return s.SchedulesOf(ctx, s.projects.Keys())
 }
 
 // SchedulesOf is every cron in deployments, each read as this node reads any project;

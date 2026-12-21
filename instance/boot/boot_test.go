@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
 	gatewayService "github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

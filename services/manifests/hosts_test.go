@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 func publishState(t *testing.T, r *State, project, environment string, revision uint64, hosts ...string) {
 	t.Helper()
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: project, Environment: environment, Revision: revision,
 		Compiled: []byte(project + "/" + environment), Hosts: hosts,
 	})
@@ -29,10 +31,10 @@ func TestAGatewayAsksWhoseNameThisIs(t *testing.T) {
 	require.Equal(t, "prod", environment)
 
 	_, _, err = r.ResolveHost(ctx, "nobody.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 
 	_, _, err = r.ResolveHost(ctx, "")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 }
 
 func TestANameIsMatchedHoweverItWasTyped(t *testing.T) {
@@ -50,16 +52,16 @@ func TestFirstClaimWins(t *testing.T) {
 	r, _ := newRegister(t)
 	publishState(t, r, "shop", "prod", 1, "shop.example.com")
 
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: "impostor", Environment: "prod", Revision: 1,
 		Compiled: []byte("x"), Hosts: []string{"shop.example.com"},
 	})
-	require.ErrorIs(t, err, ErrHostClaimed)
+	require.ErrorIs(t, err, client.ErrHostClaimed)
 
 	// And the refusal left nothing behind: the impostor's environment is not
 	// published, and the name still answers for its owner.
 	_, err = r.Resolve(ctx, "impostor", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	project, _, err := r.ResolveHost(ctx, "shop.example.com")
 	require.NoError(t, err)
@@ -70,11 +72,11 @@ func TestOneEnvironmentDoesNotTakeAnothersName(t *testing.T) {
 	r, _ := newRegister(t)
 	publishState(t, r, "shop", "prod", 1, "shop.example.com")
 
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: "shop", Environment: "staging", Revision: 1,
 		Compiled: []byte("x"), Hosts: []string{"shop.example.com"},
 	})
-	require.ErrorIs(t, err, ErrHostClaimed)
+	require.ErrorIs(t, err, client.ErrHostClaimed)
 }
 
 func TestARepublishReleasesWhatItDropped(t *testing.T) {
@@ -90,7 +92,7 @@ func TestARepublishReleasesWhatItDropped(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = r.ResolveHost(ctx, "old.example.com")
-	require.ErrorIs(t, err, ErrNoHost, "the name it dropped is free")
+	require.ErrorIs(t, err, client.ErrNoHost, "the name it dropped is free")
 
 	// Free enough that somebody else can take it, which is the point.
 	publishState(t, r, "blog", "prod", 1, "old.example.com")
@@ -103,14 +105,14 @@ func TestNoNameIsTakenIfOneIsRefused(t *testing.T) {
 	r, _ := newRegister(t)
 	publishState(t, r, "shop", "prod", 1, "taken.example.com")
 
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("x"),
 		Hosts: []string{"free.example.com", "taken.example.com"},
 	})
-	require.ErrorIs(t, err, ErrHostClaimed)
+	require.ErrorIs(t, err, client.ErrHostClaimed)
 
 	_, _, err = r.ResolveHost(ctx, "free.example.com")
-	require.ErrorIs(t, err, ErrNoHost, "nothing was claimed")
+	require.ErrorIs(t, err, client.ErrNoHost, "nothing was claimed")
 }
 
 func TestPublishingNoNamesIsOrdinary(t *testing.T) {
@@ -140,14 +142,14 @@ func TestBlankNamesAreDropped(t *testing.T) {
 
 func TestANameMayNotHoldTheSeparator(t *testing.T) {
 	r, _ := newRegister(t)
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte("x"), Hosts: []string{"shop.example.com/prod/blog"},
 	})
-	require.ErrorIs(t, err, ErrSeparator)
+	require.ErrorIs(t, err, client.ErrSeparator)
 
 	_, _, err = r.ResolveHost(ctx, "shop.example.com/prod")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 }
 
 func TestAClaimRowThatIsNotAClaimIsIgnored(t *testing.T) {
@@ -157,7 +159,7 @@ func TestAClaimRowThatIsNotAClaimIsIgnored(t *testing.T) {
 		require.NoError(t, store.Put(ctx, claimsOn("shop.example.com")+rest, []byte("1")))
 	}
 	_, _, err := r.ResolveHost(ctx, "shop.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 }
 
 func TestAPointerListedAndGoneIsNotAFreeName(t *testing.T) {
@@ -166,18 +168,18 @@ func TestAPointerListedAndGoneIsNotAFreeName(t *testing.T) {
 	require.NoError(t, err)
 	publishState(t, r, "shop", "prod", 1, "shop.example.com")
 	// the current revision's claim row is still on its way, so its pointer is read
-	v2 := IDOf([]byte("v2"))
+	v2 := client.IDOf([]byte("v2"))
 	require.NoError(t, store.Put(ctx, objectKey(v2), []byte("v2")))
 	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 2, v2), []byte("shop.example.com")))
 
 	store.gone = true
 	_, _, err = r.ResolveHost(ctx, "shop.example.com")
-	require.ErrorIs(t, err, ErrMalformedPointer)
+	require.ErrorIs(t, err, client.ErrMalformedPointer)
 
 	store.gone, store.broken = false, true
 	_, _, err = r.ResolveHost(ctx, "shop.example.com")
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNoHost)
+	require.NotErrorIs(t, err, client.ErrNoHost)
 }
 
 // vanishingPointers lists every pointer row and then, when told, cannot find or
@@ -207,7 +209,7 @@ func TestAClaimantWithABrokenPointer(t *testing.T) {
 	r, err := NewState(WithStore(store), WithClock(clock))
 	require.NoError(t, err)
 	publishState(t, r, "shop", "prod", 1, "shop.example.com")
-	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, IDOf([]byte("x")), uint64(time.Unix(200, 0).UnixNano())), nil))
+	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, client.IDOf([]byte("x")), uint64(time.Unix(200, 0).UnixNano())), nil))
 	require.NoError(t, store.Put(ctx, pointersOf("blog", "prod")+"garbage", nil))
 
 	project, _, err := r.ResolveHost(ctx, "shop.example.com")
@@ -216,21 +218,21 @@ func TestAClaimantWithABrokenPointer(t *testing.T) {
 	clock.at = time.Unix(300, 0)
 	publishState(t, r, "shop", "prod", 2, "shop.example.com")
 
-	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, IDOf([]byte("x")), 1), nil))
+	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, client.IDOf([]byte("x")), 1), nil))
 	_, _, err = r.ResolveHost(ctx, "shop.example.com")
-	require.ErrorIs(t, err, ErrMalformedPointer, "a claimant that may be the owner is not passed over")
+	require.ErrorIs(t, err, client.ErrMalformedPointer, "a claimant that may be the owner is not passed over")
 
-	require.NoError(t, store.Put(ctx, claimKey("lone.example.com", "blog", "prod", 1, IDOf([]byte("x")), 1), nil))
+	require.NoError(t, store.Put(ctx, claimKey("lone.example.com", "blog", "prod", 1, client.IDOf([]byte("x")), 1), nil))
 	_, _, err = r.ResolveHost(ctx, "lone.example.com")
-	require.ErrorIs(t, err, ErrMalformedPointer, "nor read as a free name")
+	require.ErrorIs(t, err, client.ErrMalformedPointer, "nor read as a free name")
 }
 
 func TestAClaimWhosePointerNeverLandedTakesNothing(t *testing.T) {
 	r, store := newRegister(t)
-	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "shop", "prod", 1, IDOf([]byte("x")), 1), nil))
+	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "shop", "prod", 1, client.IDOf([]byte("x")), 1), nil))
 
 	_, _, err := r.ResolveHost(ctx, "shop.example.com")
-	require.ErrorIs(t, err, ErrNoHost, "a claim counts once its revision is current")
+	require.ErrorIs(t, err, client.ErrNoHost, "a claim counts once its revision is current")
 
 	publishState(t, r, "blog", "prod", 1, "shop.example.com")
 	project, _, err := r.ResolveHost(ctx, "shop.example.com")
@@ -250,7 +252,7 @@ func TestAKeptNameKeepsWhenItWasClaimed(t *testing.T) {
 	require.NoError(t, err)
 	publishState(t, r, "shop", "prod", 1, "shop.example.com")
 
-	blog := IDOf([]byte("blog"))
+	blog := client.IDOf([]byte("blog"))
 	require.NoError(t, store.Put(ctx, objectKey(blog), []byte("blog")))
 	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, blog, uint64(time.Unix(150, 0).UnixNano())), nil))
 	require.NoError(t, store.Put(ctx, pointerKey("blog", "prod", 1, blog), []byte("shop.example.com")))
@@ -266,9 +268,9 @@ func TestAKeptNameKeepsWhenItWasClaimed(t *testing.T) {
 	project, _, err = r.ResolveHost(ctx, "shop.example.com")
 	require.NoError(t, err)
 	require.Equal(t, "blog", project, "a name its owner dropped goes to the next claim")
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 4,
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 4,
 		Compiled: []byte("v4"), Hosts: []string{"shop.example.com"}})
-	require.ErrorIs(t, err, ErrHostClaimed, "and its first claim does not take it back")
+	require.ErrorIs(t, err, client.ErrHostClaimed, "and its first claim does not take it back")
 }
 
 func TestTheEarliestClaimOwnsAName(t *testing.T) {
@@ -276,7 +278,7 @@ func TestTheEarliestClaimOwnsAName(t *testing.T) {
 	claimAt := func(project string, at uint64) {
 		t.Helper()
 		compiled := []byte(project)
-		id := IDOf(compiled)
+		id := client.IDOf(compiled)
 		require.NoError(t, store.Put(ctx, objectKey(id), compiled))
 		require.NoError(t, store.Put(ctx, claimKey("shop.example.com", project, "prod", 1, id, at), nil))
 		require.NoError(t, store.Put(ctx, pointerKey(project, "prod", 1, id), []byte("shop.example.com")))
@@ -289,9 +291,9 @@ func TestTheEarliestClaimOwnsAName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "early", project, "earliest first, then the lowest claimant")
 
-	_, err = r.Publish(ctx, Publication{Project: "late", Environment: "prod", Revision: 2,
+	_, err = r.Publish(ctx, client.Publication{Project: "late", Environment: "prod", Revision: 2,
 		Compiled: []byte("late 2"), Hosts: []string{"shop.example.com"}})
-	require.ErrorIs(t, err, ErrHostClaimed, "a claimant that lost is told so when it next publishes")
+	require.ErrorIs(t, err, client.ErrHostClaimed, "a claimant that lost is told so when it next publishes")
 
 	publishState(t, r, "early", "prod", 2)
 	project, _, err = r.ResolveHost(ctx, "shop.example.com")
@@ -310,9 +312,9 @@ func TestAnUnreachableStoreDoesNotReadAsAFreeName(t *testing.T) {
 
 	_, _, err = r.ResolveHost(ctx, "shop.example.com")
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNoHost)
+	require.NotErrorIs(t, err, client.ErrNoHost)
 
-	_, err = r.Publish(ctx, Publication{
+	_, err = r.Publish(ctx, client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte("x"), Hosts: []string{"shop.example.com"},
 	})
@@ -324,14 +326,14 @@ func TestAFailedClaimWriteMovesNothing(t *testing.T) {
 	r, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
-	_, err = r.Publish(ctx, Publication{
+	_, err = r.Publish(ctx, client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte("x"), Hosts: []string{"shop.example.com"},
 	})
 	require.Error(t, err)
 
 	_, err = r.Resolve(ctx, "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 }
 
 func TestAReleaseWritesNothing(t *testing.T) {
@@ -344,5 +346,5 @@ func TestAReleaseWritesNothing(t *testing.T) {
 	publishState(t, r, "shop", "prod", 2, "new.example.com")
 
 	_, _, err = r.ResolveHost(ctx, "old.example.com")
-	require.ErrorIs(t, err, ErrNoHost, "dropping a name is the new revision not claiming it")
+	require.ErrorIs(t, err, client.ErrNoHost, "dropping a name is the new revision not claiming it")
 }

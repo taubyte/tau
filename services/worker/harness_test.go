@@ -28,7 +28,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -102,7 +102,7 @@ func WithClock(now func() time.Time) Option { return func(o *options) { o.now = 
 type node struct {
 	*Service
 	host       *testHost
-	manifests  manifests.Service
+	manifests  manifestsService.Service
 	primitives primitivesService.Service
 	// The keyring and the vault this node runs, apart from the worker's own vault
 	// client.
@@ -110,7 +110,7 @@ type node struct {
 	vaults   service.Service
 }
 
-func (n *node) Manifests() manifests.Service          { return n.manifests }
+func (n *node) Manifests() manifestsService.Service   { return n.manifests }
 func (n *node) Primitives() primitivesService.Service { return n.primitives }
 
 // makeNode starts the services cfg names on a fresh peer, in a node's order, and the
@@ -147,7 +147,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	n := &node{host: h}
 	var err error
 	if cfg.runs(Manifests) {
-		if n.manifests, err = manifests.New(h.as(Manifests)); err != nil {
+		if n.manifests, err = manifestsService.New(h.as(Manifests)); err != nil {
 			return n, factory, err
 		}
 	}

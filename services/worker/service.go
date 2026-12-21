@@ -32,7 +32,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm/settings"
 	databaseService "github.com/taubyte/tau/services/database"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"

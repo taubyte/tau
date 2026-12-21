@@ -1,19 +1,18 @@
 package manifests
 
 import (
-	"errors"
 	"testing"
 
-	"connectrpc.com/connect"
-
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 func TestTheClientIsTheSameRegister(t *testing.T) {
 	h := newHarness(t, NewMemStore())
 	c := newClient(t, h)
 
-	id, err := c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 64MB")})
+	id, err := c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 64MB")})
 	require.NoError(t, err)
 
 	p, err := c.Resolve(t.Context(), "shop", "prod")
@@ -31,27 +30,27 @@ func TestEverySentinelSurvivesTheWire(t *testing.T) {
 	c := newClient(t, h)
 
 	_, err := c.Resolve(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 
-	_, err = c.Object(t.Context(), IDOf([]byte("never published")))
-	require.ErrorIs(t, err, ErrNoObject, "and not ErrNotPublished, which shares its status code")
+	_, err = c.Object(t.Context(), client.IDOf([]byte("never published")))
+	require.ErrorIs(t, err, client.ErrNoObject, "and not ErrNotPublished, which shares its status code")
 
-	_, err = c.Publish(t.Context(), Publication{Project: "", Environment: "prod", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrNoProject)
+	_, err = c.Publish(t.Context(), client.Publication{Project: "", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrNoProject)
 
-	_, err = c.Publish(t.Context(), Publication{Project: "shop", Environment: "", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrNoEnvironment)
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrNoEnvironment)
 
-	_, err = c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: nil})
-	require.ErrorIs(t, err, ErrEmptyObject)
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: nil})
+	require.ErrorIs(t, err, client.ErrEmptyObject)
 
-	_, err = c.Publish(t.Context(), Publication{Project: "a/b", Environment: "prod", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrSeparator)
+	_, err = c.Publish(t.Context(), client.Publication{Project: "a/b", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrSeparator)
 
-	_, err = c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 5, Compiled: []byte("x")})
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 5, Compiled: []byte("x")})
 	require.NoError(t, err)
-	_, err = c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("late")})
-	require.ErrorIs(t, err, ErrStaleRevision)
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("late")})
+	require.ErrorIs(t, err, client.ErrStaleRevision)
 }
 
 func TestACorruptedPointerReachesTheClientAsOne(t *testing.T) {
@@ -62,7 +61,7 @@ func TestACorruptedPointerReachesTheClientAsOne(t *testing.T) {
 	require.NoError(t, store.Put(t.Context(), pointersOf("shop", "prod")+"garbage", nil))
 
 	_, err := c.Resolve(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, ErrMalformedPointer)
+	require.ErrorIs(t, err, client.ErrMalformedPointer)
 }
 
 func TestAStoreFailureIsNotASentinel(t *testing.T) {
@@ -71,36 +70,21 @@ func TestAStoreFailureIsNotASentinel(t *testing.T) {
 
 	_, err := c.Resolve(t.Context(), "shop", "prod")
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNotPublished)
-	require.NotErrorIs(t, err, ErrMalformedPointer)
+	require.NotErrorIs(t, err, client.ErrNotPublished)
+	require.NotErrorIs(t, err, client.ErrMalformedPointer)
 }
 
 func TestNewClientRefusesNonsense(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	_, err := NewClient(h.CallerHost, "")
+	_, err := client.NewClient(h.CallerHost, "")
 	require.Error(t, err)
-}
-
-func TestAStatusThatMatchesNoSentinelIsLeftAlone(t *testing.T) {
-	for _, code := range []connect.Code{connect.CodeNotFound, connect.CodeInvalidArgument} {
-		err := unwire(connect.NewError(code, errors.New("something this package never wrote")))
-
-		var cerr *connect.Error
-		require.ErrorAs(t, err, &cerr)
-		require.Equal(t, code, cerr.Code())
-	}
-
-	// And something that is not a connect error at all — a dial that never
-	// reached a server — passes through untouched.
-	plain := errors.New("no route to peer")
-	require.Equal(t, plain, unwire(plain))
 }
 
 func TestTheHostTableIsTheSameThroughTheClient(t *testing.T) {
 	h := newHarness(t, NewMemStore())
 	c := newClient(t, h)
 
-	_, err := c.Publish(t.Context(), Publication{
+	_, err := c.Publish(t.Context(), client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte("compiled"), Hosts: []string{"shop.example.com"},
 	})
@@ -112,54 +96,54 @@ func TestTheHostTableIsTheSameThroughTheClient(t *testing.T) {
 	require.Equal(t, "prod", environment)
 
 	_, _, err = c.ResolveHost(t.Context(), "nobody.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 
-	_, err = c.Publish(t.Context(), Publication{
+	_, err = c.Publish(t.Context(), client.Publication{
 		Project: "impostor", Environment: "prod", Revision: 1,
 		Compiled: []byte("compiled"), Hosts: []string{"shop.example.com"},
 	})
-	require.ErrorIs(t, err, ErrHostClaimed)
+	require.ErrorIs(t, err, client.ErrHostClaimed)
 }
 
 func TestViewsCrossTheWire(t *testing.T) {
 	h := newHarness(t, NewMemStore())
 	c := newClient(t, h)
 
-	_, err := c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: "region-2", Compiled: []byte("{}")}}})
+	_, err := c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: "region-2", Compiled: []byte("{}")}}})
 	require.NoError(t, err)
 
 	v, err := c.ResolveView(t.Context(), "shop", "prod", "region-1")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("region-1")), v.Object)
+	require.Equal(t, client.IDOf([]byte("region-1")), v.Object)
 	require.NotEmpty(t, v.Manifest)
 
 	as, err := c.Assigned(t.Context(), "region-2")
 	require.NoError(t, err)
 	require.Len(t, as, 1)
 	require.Equal(t, "shop", as[0].Project)
-	require.Equal(t, IDOf([]byte("{}")), as[0].View.Object)
+	require.Equal(t, client.IDOf([]byte("{}")), as[0].View.Object)
 
 	_, err = c.ResolveView(t.Context(), "shop", "prod", "region-3")
-	require.ErrorIs(t, err, ErrNoView)
+	require.ErrorIs(t, err, client.ErrNoView)
 	_, err = c.ResolveView(t.Context(), "shop", "staging", "region-1")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 	_, err = c.ResolveView(t.Context(), "shop", "prod", "")
-	require.ErrorIs(t, err, ErrNoDestination)
+	require.ErrorIs(t, err, client.ErrNoDestination)
 	_, err = c.Assigned(t.Context(), "")
-	require.ErrorIs(t, err, ErrNoDestination)
+	require.ErrorIs(t, err, client.ErrNoDestination)
 
 	// cut for nobody is not uncut: no destination holds it
-	_, err = c.Publish(t.Context(), Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("b"), Views: []View{}})
+	_, err = c.Publish(t.Context(), client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("b"), Views: []client.View{}})
 	require.NoError(t, err)
 	_, err = c.ResolveView(t.Context(), "blog", "prod", "region-1")
-	require.ErrorIs(t, err, ErrNoView)
+	require.ErrorIs(t, err, client.ErrNoView)
 	// and uncut is whole everywhere
-	_, err = c.Publish(t.Context(), Publication{Project: "blog", Environment: "dev", Revision: 1, Compiled: []byte("b")})
+	_, err = c.Publish(t.Context(), client.Publication{Project: "blog", Environment: "dev", Revision: 1, Compiled: []byte("b")})
 	require.NoError(t, err)
 	v, err = c.ResolveView(t.Context(), "blog", "dev", "region-1")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("b")), v.Object)
+	require.Equal(t, client.IDOf([]byte("b")), v.Object)
 }
 
 func TestTheManifestCrossesTheWire(t *testing.T) {
@@ -167,10 +151,10 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 	c := newClient(t, h)
 
 	_, _, err := c.Manifest(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 
-	_, err = c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("region-1")}}})
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1")}}})
 	require.NoError(t, err)
 	m, id, err := c.Manifest(t.Context(), "shop", "prod")
 	require.NoError(t, err)
@@ -182,13 +166,13 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 
 func TestTheRegisterIsDialledAsItsReader(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	_, err := h.Service.Local().Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("v1"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
+	_, err := h.Service.Local().Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("v1"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
 	require.NoError(t, err)
 
-	f, err := DialReader(h.CallerHost, h.ServerHost.ID())
+	f, err := client.DialReader(h.CallerHost, h.ServerHost.ID())
 	require.NoError(t, err)
-	t.Cleanup(func() { f.(*Client).Close() })
+	t.Cleanup(func() { f.(*client.Client).Close() })
 	p, err := f.ResolveView(t.Context(), "shop", "prod", "region-1")
 	require.NoError(t, err)
 	doc, err := f.Object(t.Context(), p.Object)

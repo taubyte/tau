@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // resolved.go keeps what a target resolves to under one compiled project. Everything

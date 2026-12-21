@@ -15,7 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // network is one node's discovery as a test says: what it finds serving each
@@ -57,7 +58,7 @@ func registered(t *testing.T, mn *peer.Mocknet) libp2ppeer.ID {
 	t.Helper()
 	m := newMachine(t, mn)
 	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg, err := manifests.New(as{machine: m, name: manifests.Descriptor.Name})
+	reg, err := manifestsService.New(as{machine: m, name: manifests.Descriptor.Name})
 	require.NoError(t, err)
 	m.start(t, manifests.Descriptor.Name, reg)
 

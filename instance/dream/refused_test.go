@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -24,7 +24,7 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 		"the project that runs has nothing broken, so the refusal above is about the image")
 
 	const id = "f00b3864-8b9c-8f8e-8df4-6a104cd36e88"
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
@@ -50,7 +50,7 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	require.Empty(t, brokenIn(t, "with/website"), "the websites that serve have nothing broken")
 
 	const id = "1114e607-9f6b-84d5-9759-9846fde4bba4"
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
@@ -99,7 +99,7 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	_, _, err = c.Compile(context.Background())
 	require.ErrorContains(t, err, "required group 'environments'")
 
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
@@ -320,7 +320,7 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 // refusing it with the reason and publishing nothing.
 func refusedAtDeploy(t *testing.T, tc refusal) {
 	t.Helper()
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),

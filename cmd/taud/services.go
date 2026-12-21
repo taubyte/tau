@@ -12,7 +12,8 @@ import (
 	"github.com/taubyte/tau/services/forge"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
@@ -63,7 +64,7 @@ func (shipped) New(name string, h service.Host) (service.Service, error) {
 	case service.CM:
 		return made(cm.New(h))
 	case service.Manifests:
-		return made(manifests.New(h))
+		return made(manifestsService.New(h))
 	case service.Placement:
 		return placement.New(h)
 	case service.Vault:

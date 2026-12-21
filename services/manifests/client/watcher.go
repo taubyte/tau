@@ -1,4 +1,4 @@
-package manifests
+package client
 
 import (
 	"fmt"
@@ -10,7 +10,8 @@ import (
 
 // watcher.go is where a reader finds the manifests nodes it caches answers through.
 
-var errNoRegister = fmt.Errorf("%w: %s", service.ErrNoneRuns, Descriptor.Name)
+// ErrNoManifests is a reader that finds no manifests node to read through.
+var ErrNoManifests = fmt.Errorf("%w: %s", service.ErrNoneRuns, Descriptor.Name)
 
 // discovered is the manifests nodes a node's finder knows of, other than the node.
 type discovered struct{ h service.Host }

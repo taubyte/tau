@@ -6,14 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	"github.com/stretchr/testify/require"
 )
 
-func publishCut(t *testing.T, r *State, rev uint64, views map[string]string) Publication {
+func publishCut(t *testing.T, r *State, rev uint64, views map[string]string) client.Publication {
 	t.Helper()
-	p := Publication{Project: "shop", Environment: "prod", Revision: rev, Compiled: []byte("whole " + string(rune('0'+rev))), Views: []View{}}
+	p := client.Publication{Project: "shop", Environment: "prod", Revision: rev, Compiled: []byte("whole " + string(rune('0'+rev))), Views: []client.View{}}
 	for d, body := range views {
-		p.Views = append(p.Views, View{Destination: d, Compiled: []byte(body)})
+		p.Views = append(p.Views, client.View{Destination: d, Compiled: []byte(body)})
 	}
 	_, err := r.Publish(ctx, p)
 	require.NoError(t, err)
@@ -26,7 +28,7 @@ func TestADestinationReadsItsView(t *testing.T) {
 
 	r1, err := r.ResolveView(ctx, "shop", "prod", "region-1")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("region-1 view")), r1.Object)
+	require.Equal(t, client.IDOf([]byte("region-1 view")), r1.Object)
 	require.EqualValues(t, 1, r1.Revision)
 	body, err := r.Object(ctx, r1.Object)
 	require.NoError(t, err)
@@ -35,14 +37,14 @@ func TestADestinationReadsItsView(t *testing.T) {
 	m, id, err := r.Manifest(ctx, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, r1.Manifest, id)
-	require.Equal(t, IDOf([]byte("whole 1")), m.Object, "the whole object travels with the views")
+	require.Equal(t, client.IDOf([]byte("whole 1")), m.Object, "the whole object travels with the views")
 	require.False(t, m.Whole)
 	require.Len(t, m.Views, 2)
 
 	_, err = r.ResolveView(ctx, "shop", "prod", "region-3")
-	require.ErrorIs(t, err, ErrNoView)
+	require.ErrorIs(t, err, client.ErrNoView)
 	_, err = r.ResolveView(ctx, "shop", "staging", "region-1")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	// the whole object is still what Resolve names, for whoever needs all of it
 	p, err := r.Resolve(ctx, "shop", "prod")
@@ -53,11 +55,11 @@ func TestADestinationReadsItsView(t *testing.T) {
 func TestADestinationLearnsItsAssignments(t *testing.T) {
 	r, _ := newRegister(t)
 	publishCut(t, r, 1, map[string]string{"region-1": "a", "region-2": "b"})
-	_, err := r.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"),
-		Views: []View{{Destination: "region-2", Compiled: []byte("blog region-2")}}})
+	_, err := r.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"),
+		Views: []client.View{{Destination: "region-2", Compiled: []byte("blog region-2")}}})
 	require.NoError(t, err)
 
-	names := func(as []Assignment) []string {
+	names := func(as []client.Assignment) []string {
 		var out []string
 		for _, a := range as {
 			out = append(out, a.Project+"/"+a.Environment)
@@ -77,7 +79,7 @@ func TestADestinationLearnsItsAssignments(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"blog/prod"}, names(r2))
 	_, err = r.ResolveView(ctx, "shop", "prod", "region-2")
-	require.ErrorIs(t, err, ErrNoView)
+	require.ErrorIs(t, err, client.ErrNoView)
 	r1, err = r.Assigned(ctx, "region-1")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, r1[0].View.Revision)
@@ -100,7 +102,7 @@ func TestAReaderToleratesWhatHasNotArrived(t *testing.T) {
 
 	// the view of revision 2 has not replicated here yet
 	held := store.m
-	delete(held, objectKey(IDOf([]byte("region-1 2"))))
+	delete(held, objectKey(client.IDOf([]byte("region-1 2"))))
 	v, err := r.ResolveView(ctx, "shop", "prod", "region-1")
 	require.NoError(t, err)
 	require.EqualValues(t, 1, v.Revision)
@@ -112,9 +114,9 @@ func TestAReaderToleratesWhatHasNotArrived(t *testing.T) {
 	require.EqualValues(t, 1, v.Revision)
 
 	// nothing whole at all is not published, rather than an error
-	delete(held, objectKey(IDOf([]byte("region-1 1"))))
+	delete(held, objectKey(client.IDOf([]byte("region-1 1"))))
 	_, err = r.ResolveView(ctx, "shop", "prod", "region-1")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 }
 
 func TestConcurrentRevisionsResolveTheSameEverywhere(t *testing.T) {
@@ -122,13 +124,13 @@ func TestConcurrentRevisionsResolveTheSameEverywhere(t *testing.T) {
 	b, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
-	_, err = a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("from a")}}})
+	_, err = a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("from a")}}})
 	require.NoError(t, err)
 	// b's process holds no lock a's did, and a replicated store orders nothing: model a
 	// second node publishing the same revision by writing beside a's entry, as it would.
-	require.NoError(t, b.publishViews(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1,
-		Views: []View{{Destination: "region-1", Compiled: []byte("from b")}}}, IDOf([]byte("y"))))
+	require.NoError(t, b.publishViews(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1,
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("from b")}}}, client.IDOf([]byte("y"))))
 
 	entries, err := a.entriesUnder(ctx, manifestPrefix+"shop/prod/")
 	require.NoError(t, err)
@@ -143,12 +145,12 @@ func TestConcurrentRevisionsResolveTheSameEverywhere(t *testing.T) {
 
 func TestAnUncutPublicationIsWholeEverywhere(t *testing.T) {
 	r, _ := newRegister(t)
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("all")})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("all")})
 	require.NoError(t, err)
 	for _, d := range []string{"default", "region-1"} {
 		v, err := r.ResolveView(ctx, "shop", "prod", d)
 		require.NoError(t, err)
-		require.Equal(t, IDOf([]byte("all")), v.Object)
+		require.Equal(t, client.IDOf([]byte("all")), v.Object)
 	}
 	none, err := r.Assigned(ctx, "default")
 	require.NoError(t, err)
@@ -162,25 +164,25 @@ func TestAnUncutPublicationIsWholeEverywhere(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "all", string(body))
 	_, err = InRegion(r, "region-1").Resolve(ctx, "shop", "nope")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 }
 
 func TestViewsRefuseWhatAddressesNothing(t *testing.T) {
 	r, store := newRegister(t)
 	type testCase struct {
-		views []View
+		views []client.View
 		want  error
 	}
 	for _, tc := range []testCase{
-		{[]View{{Destination: "", Compiled: []byte("x")}}, ErrNoDestination},
-		{[]View{{Destination: "a/b", Compiled: []byte("x")}}, ErrSeparator},
-		{[]View{{Destination: "region-1"}}, ErrEmptyObject},
+		{[]client.View{{Destination: "", Compiled: []byte("x")}}, client.ErrNoDestination},
+		{[]client.View{{Destination: "a/b", Compiled: []byte("x")}}, client.ErrSeparator},
+		{[]client.View{{Destination: "region-1"}}, client.ErrEmptyObject},
 	} {
-		_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Views: tc.views})
+		_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Views: tc.views})
 		require.ErrorIs(t, err, tc.want)
 	}
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("1")}, {Destination: "region-1", Compiled: []byte("2")}}})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("1")}, {Destination: "region-1", Compiled: []byte("2")}}})
 	require.ErrorContains(t, err, "two views for region-1")
 
 	for _, call := range []func() error{
@@ -198,17 +200,17 @@ func TestViewsRefuseWhatAddressesNothing(t *testing.T) {
 	store.m[objectKey("bad")] = []byte("manifest 1\nrevision x\n")
 	store.m[manifestKey("shop", "prod", 9, "bad")] = nil
 	_, err = r.ResolveView(ctx, "shop", "prod", "region-1")
-	require.ErrorIs(t, err, ErrMalformedPointer)
+	require.ErrorIs(t, err, client.ErrMalformedPointer)
 	_, _, err = r.Manifest(ctx, "shop", "prod")
-	require.ErrorIs(t, err, ErrMalformedPointer)
+	require.ErrorIs(t, err, client.ErrMalformedPointer)
 }
 
 func TestManifestsRoundTrip(t *testing.T) {
-	m := Manifest{Project: "p", Environment: "e", Revision: 7, Object: "o", Views: map[string]ObjectID{"b": "2", "a": "1"}}
+	m := client.Manifest{Project: "p", Environment: "e", Revision: 7, Object: "o", Views: map[string]client.ObjectID{"b": "2", "a": "1"}}
 	got, err := decodeManifest(encodeManifest(m))
 	require.NoError(t, err)
 	require.Equal(t, m, got)
-	m.Whole, m.Views = true, map[string]ObjectID{}
+	m.Whole, m.Views = true, map[string]client.ObjectID{}
 	got, err = decodeManifest(encodeManifest(m))
 	require.NoError(t, err)
 	require.Equal(t, m, got)
@@ -217,7 +219,7 @@ func TestManifestsRoundTrip(t *testing.T) {
 	got, err = decodeManifest(encodeManifest(m))
 	require.NoError(t, err)
 	require.Equal(t, m, got, "a whole publication's names")
-	m.Whole, m.Views = false, map[string]ObjectID{"eu": "1"}
+	m.Whole, m.Views = false, map[string]client.ObjectID{"eu": "1"}
 	m.Hosts = map[string][]string{"eu": {"x.eu.cloud"}, "us": {"x.us.cloud", "y.us.cloud"}}
 	got, err = decodeManifest(encodeManifest(m))
 	require.NoError(t, err)
@@ -225,7 +227,7 @@ func TestManifestsRoundTrip(t *testing.T) {
 
 	for _, bad := range []string{"", "nope", "manifest 1\nview a\n", "manifest 1\nwhat\n", "manifest 1\nproject p\n", "manifest 1\nrevision -1\nobject o\n", "manifest 1\nobject o\nhost eu \n", "manifest 1\nobject o\nhost \n"} {
 		_, err := decodeManifest([]byte(bad))
-		require.ErrorIs(t, err, ErrMalformedPointer, "%q", bad)
+		require.ErrorIs(t, err, client.ErrMalformedPointer, "%q", bad)
 	}
 	require.True(t, strings.HasPrefix(string(encodeManifest(m)), "manifest 1\n"))
 }
@@ -234,8 +236,8 @@ func TestViewsSayAStoreThatFails(t *testing.T) {
 	broken := failing{MemStore: NewMemStore()}
 	r, err := NewState(WithStore(&broken))
 	require.NoError(t, err)
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("v")}}})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("v")}}})
 	require.NoError(t, err)
 
 	broken.list = true
@@ -255,8 +257,8 @@ func TestViewsSayAStoreThatFails(t *testing.T) {
 	require.ErrorIs(t, err, errFailing)
 
 	broken.get, broken.put = false, true
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("x"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("v2")}}})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("x"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("v2")}}})
 	require.ErrorIs(t, err, errFailing)
 }
 
@@ -292,9 +294,9 @@ func (f *failing) List(c context.Context, prefix string) ([]string, error) {
 // pointer the names it was published with: a generated name is complete only there.
 func TestADestinationIsHandedItsOwnNames(t *testing.T) {
 	r, _ := newRegister(t)
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
 		Hosts: []string{"a.eu.cloud", "a.us.cloud", "Shop.Example.com."},
-		Views: []View{
+		Views: []client.View{
 			{Destination: "eu", Compiled: []byte("eu view"), Hosts: []string{"a.eu.cloud", "shop.example.com"}},
 			{Destination: "us", Compiled: []byte("us view"), Hosts: []string{"A.us.cloud.", "shop.example.com"}},
 		}})
@@ -315,13 +317,13 @@ func TestADestinationIsHandedItsOwnNames(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"a.eu.cloud", "a.us.cloud", "shop.example.com"}, pointer.Hosts)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("whole 2"), Hosts: []string{"b.cloud"}})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("whole 2"), Hosts: []string{"b.cloud"}})
 	require.NoError(t, err)
 	whole, err := r.ResolveView(ctx, "shop", "prod", "anywhere")
 	require.NoError(t, err)
 	require.Equal(t, []string{"b.cloud"}, whole.Hosts, "every destination reads a whole publication's names")
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("whole 3"),
-		Views: []View{{Destination: "eu", Compiled: []byte("eu 3"), Hosts: []string{"bad/name"}}}})
-	require.ErrorIs(t, err, ErrSeparator)
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("whole 3"),
+		Views: []client.View{{Destination: "eu", Compiled: []byte("eu 3"), Hosts: []string{"bad/name"}}}})
+	require.ErrorIs(t, err, client.ErrSeparator)
 }

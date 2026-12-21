@@ -2,26 +2,14 @@ package manifests
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
-// watch.go is what manifests' readers' cache needs of manifests itself: which
-// refusals are answers a reader may cache, and a read bound to what it was read
-// from. The cache and its subscription are pkg/protocolcache.
-
-// answers is manifests' absences: an answer a reader may cache, rather than a
-// failure to look.
-type answers struct{}
-
-func (answers) Answer(err error) bool {
-	return errors.Is(err, ErrNoHost) ||
-		errors.Is(err, ErrNotPublished) ||
-		errors.Is(err, ErrNoView) ||
-		errors.Is(err, ErrNoObject)
-}
+// watch.go is what manifests' readers' cache needs of manifests itself: a read
+// bound to what it was read from. The cache and its subscription are
+// pkg/protocolcache; which refusals a reader may cache is client.Answers.
 
 // boundRead answers read and, when the request names a session here, binds the
 // answer to what the read touched.

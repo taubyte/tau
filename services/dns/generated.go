@@ -8,7 +8,7 @@ import (
 	"github.com/miekg/dns"
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // The cloud's own names: `<label>.<project label>.<cloud>`, the hosts a project

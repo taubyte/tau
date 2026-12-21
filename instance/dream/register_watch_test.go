@@ -15,7 +15,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // TestAGatewayElsewhereFollowsANameAsItMoves is a gateway on a node with no

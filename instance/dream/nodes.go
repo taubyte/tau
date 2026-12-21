@@ -9,7 +9,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/services/database"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -31,7 +31,7 @@ func (n *Node) runs(s service.Service) bool {
 }
 
 // Manifests is n's manifests, or nil when it runs none.
-func (n *Node) Manifests() manifests.Service {
+func (n *Node) Manifests() manifestsService.Service {
 	if n.runs(n.handed.Manifests) {
 		return n.handed.Manifests
 	}

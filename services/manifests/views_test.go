@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // node is an instance in a region, running what it is given.
@@ -56,9 +57,9 @@ func startRegister(t *testing.T, n *node) Service {
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
-	_, err = s.Local().Publish(t.Context(), Publication{
+	_, err = s.Local().Publish(t.Context(), client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"), Hosts: []string{"shop.example.com"},
-		Views: []View{
+		Views: []client.View{
 			{Destination: "region-1", Compiled: []byte("region-1")},
 			{Destination: schema.DefaultRegion, Compiled: []byte("default")},
 		},
@@ -74,15 +75,15 @@ func TestViewsReadTheRegisterBesideThemInTheirRegion(t *testing.T) {
 	s := startRegister(t, n)
 
 	in := &node{Node: n.Node, Served: n.Served, region: "region-1"}
-	served, ok := in.Local(Protocol)
+	served, ok := in.Local(client.Protocol)
 	require.True(t, ok, "the register did not say its node serves it")
 	require.Same(t, s, served)
-	v := ViewsOn(in)
+	v := client.ViewsOn(in)
 	t.Cleanup(func() { v.Close() })
 
 	p, err := v.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("region-1")), p.Object, "the view placed in its region, not the whole")
+	require.Equal(t, client.IDOf([]byte("region-1")), p.Object, "the view placed in its region, not the whole")
 	doc, err := v.Object(ctx, p.Object)
 	require.NoError(t, err)
 	require.Equal(t, "region-1", string(doc))
@@ -92,9 +93,9 @@ func TestViewsReadTheRegisterBesideThemInTheirRegion(t *testing.T) {
 	require.Equal(t, []string{"shop", "prod"}, []string{project, environment})
 
 	in.region = ""
-	p, err = ViewsOn(in).Resolve(ctx, "shop", "prod")
+	p, err = client.ViewsOn(in).Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("default")), p.Object, "a cloud with no regions reads the default region's view")
+	require.Equal(t, client.IDOf([]byte("default")), p.Object, "a cloud with no regions reads the default region's view")
 }
 
 func TestViewsReachARegisterElsewhere(t *testing.T) {
@@ -107,11 +108,11 @@ func TestViewsReachARegisterElsewhere(t *testing.T) {
 
 	from.region = "region-1"
 	from.finding = finding{at.ID()}
-	v := ViewsOn(from)
+	v := client.ViewsOn(from)
 
 	p, err := v.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("region-1")), p.Object)
+	require.Equal(t, client.IDOf([]byte("region-1")), p.Object)
 	project, _, err := v.ResolveHost(ctx, "shop.example.com")
 	require.NoError(t, err)
 	require.Equal(t, "shop", project)
@@ -121,12 +122,12 @@ func TestViewsReachARegisterElsewhere(t *testing.T) {
 func TestViewsWithNoRegisterToReadAreRefusedByName(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	v := ViewsOn(mockNode(t, mn))
+	v := client.ViewsOn(mockNode(t, mn))
 	t.Cleanup(func() { v.Close() })
 
 	_, err := v.Resolve(ctx, "shop", "prod")
 	require.ErrorIs(t, err, service.ErrNoneRuns)
-	_, err = v.Object(ctx, IDOf([]byte("x")))
+	_, err = v.Object(ctx, client.IDOf([]byte("x")))
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	_, _, err = v.ResolveHost(ctx, "shop.example.com")
 	require.ErrorIs(t, err, service.ErrNoneRuns)

@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 

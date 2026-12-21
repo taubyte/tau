@@ -24,7 +24,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -192,7 +192,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	require.NotEmpty(t, host.Root())
 
 	// WHAT RUNS BESIDE IT, a service reaches by the type it wants.
-	reg, ok := service.Get[*manifests.State](host)
+	reg, ok := service.Get[*manifestsService.State](host)
 	require.False(t, ok, "no register runs here")
 	require.Nil(t, reg)
 	_, ok = service.Get[as](host)

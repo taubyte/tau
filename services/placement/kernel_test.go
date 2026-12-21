@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // kernel rechecks placement's promises from outside it. It reads the rows of

@@ -41,8 +41,6 @@ package manifests
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -53,52 +51,8 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/storekey"
+	"github.com/taubyte/tau/services/manifests/client"
 )
-
-var (
-	ErrNoProject     = errors.New("manifests: a pointer with no project addresses nothing")
-	ErrNoEnvironment = errors.New("manifests: a pointer with no environment addresses nothing")
-	ErrEmptyObject   = errors.New("manifests: an empty compiled project is not a project")
-	ErrNotPublished  = errors.New("manifests: nothing is published for this environment")
-	ErrNoHost        = errors.New("manifests: nothing answers on this name")
-	ErrNoObject      = errors.New("manifests: no such object")
-	ErrStaleRevision = errors.New("manifests: a revision that does not move forward")
-	ErrSeparator     = errors.New("manifests: a name may not contain the key separator")
-
-	// ErrHostClaimed is a name another project already answers on. First claim
-	// wins: otherwise an ordinary deploy could take another project's traffic.
-	// Zone ownership is proved elsewhere, before a name is published. It is the
-	// answer when the claim is already visible; two claims made at once on two nodes
-	// both land, and the earlier one owns the name.
-	ErrHostClaimed = errors.New("manifests: another project already answers on this name")
-
-	// ErrMalformedPointer is a pointer row that is present and unreadable, distinct
-	// from ErrNotPublished so a broken store is not reported as a 404.
-	ErrMalformedPointer = errors.New("manifests: a pointer that cannot be read")
-)
-
-// ObjectID is the content address of a compiled project: the hex sha256 of its
-// bytes.
-type ObjectID string
-
-// IDOf is the content address of these bytes.
-func IDOf(compiled []byte) ObjectID {
-	sum := sha256.Sum256(compiled)
-	return ObjectID(hex.EncodeToString(sum[:]))
-}
-
-// Pointer is what one environment of one project currently runs.
-type Pointer struct {
-	// Object is the compiled project in force.
-	Object ObjectID
-
-	// Revision is the deploy counter. It only ever increases.
-	Revision uint64
-
-	// Hosts are the names the reader's destination answers on at this revision, as
-	// the publisher spelled them: a generated one is complete only there.
-	Hosts []string
-}
 
 // Store is the slice of persistence this package needs, declared here and as
 // narrow as the use so every test below runs against a map.
@@ -176,9 +130,9 @@ func (g guarded) List(ctx context.Context, prefix string) ([]string, error) {
 	return g.Store.List(ctx, prefix)
 }
 
-func objectKey(id ObjectID) string { return objectPrefix + string(id) }
+func objectKey(id client.ObjectID) string { return objectPrefix + string(id) }
 
-func pointerKey(project, environment string, revision uint64, id ObjectID) string {
+func pointerKey(project, environment string, revision uint64, id client.ObjectID) string {
 	return pointersOf(project, environment) + revisionSegment(revision) + sep + string(id)
 }
 
@@ -187,18 +141,11 @@ func pointersOf(project, environment string) string {
 }
 
 // claimKey is one publish of one revision of one environment answering on a name.
-func claimKey(fqdn, project, environment string, revision uint64, id ObjectID, at uint64) string {
+func claimKey(fqdn, project, environment string, revision uint64, id client.ObjectID, at uint64) string {
 	return claimsOn(fqdn) + project + sep + environment + sep + revisionSegment(revision) + sep + string(id) + sep + revisionSegment(at)
 }
 
 func claimsOn(fqdn string) string { return hostPrefix + fqdn + sep }
-
-// CanonicalHost is a name as every claim, lookup and cache keys it: trimmed,
-// lowercased and without the root's trailing dot, so "Shop.Example.com." and
-// "shop.example.com" are one name, as they are to DNS.
-func CanonicalHost(fqdn string) string {
-	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fqdn)), ".")
-}
 
 // Clock is when a claim is made. A claim's time orders it against others' claims, so
 // two nodes whose clocks disagree order two claims made close together by those
@@ -284,15 +231,15 @@ func WithClock(c Clock) StateOption {
 
 // Publish stores a compiled project and points an environment at it. The object
 // goes first, so a reader that sees a pointer can always fetch what it names.
-func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
-	if err := checkName(p.Project, ErrNoProject); err != nil {
+func (r *State) Publish(ctx context.Context, p client.Publication) (client.ObjectID, error) {
+	if err := checkName(p.Project, client.ErrNoProject); err != nil {
 		return "", err
 	}
-	if err := checkName(p.Environment, ErrNoEnvironment); err != nil {
+	if err := checkName(p.Environment, client.ErrNoEnvironment); err != nil {
 		return "", err
 	}
 	if len(p.Compiled) == 0 {
-		return "", ErrEmptyObject
+		return "", client.ErrEmptyObject
 	}
 
 	hosts, err := canonicalHosts(p.Hosts)
@@ -306,7 +253,7 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	}
 
 	project, environment, revision, compiled := p.Project, p.Environment, p.Revision, p.Compiled
-	id := IDOf(compiled)
+	id := client.IDOf(compiled)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -314,12 +261,12 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	// A malformed pointer does not block a publish: writing is where it gets fixed,
 	// and the incoming revision has nothing to compare against.
 	current, ok, err := r.pointer(ctx, project, environment)
-	if err != nil && !errors.Is(err, ErrMalformedPointer) {
+	if err != nil && !errors.Is(err, client.ErrMalformedPointer) {
 		return "", err
 	}
 	if ok && revision <= current.Revision {
 		return "", fmt.Errorf("%w: %s/%s holds %d, was offered %d",
-			ErrStaleRevision, project, environment, current.Revision, revision)
+			client.ErrStaleRevision, project, environment, current.Revision, revision)
 	}
 
 	// Every name is checked before anything is written, so a refusal takes no names
@@ -330,11 +277,11 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 			return "", err
 		}
 		if found && (c.project != project || c.environment != environment) {
-			return "", fmt.Errorf("%w: %s is %s/%s's", ErrHostClaimed, h, c.project, c.environment)
+			return "", fmt.Errorf("%w: %s is %s/%s's", client.ErrHostClaimed, h, c.project, c.environment)
 		}
 	}
 	now := uint64(max(r.clock.Now().UnixNano(), 0))
-	d := Deployment{Project: project, Environment: environment}
+	d := client.Deployment{Project: project, Environment: environment}
 	at := make(map[string]uint64, len(hosts))
 	for _, h := range hosts {
 		since, held, err := r.since(ctx, h, d)
@@ -386,12 +333,12 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 func canonicalHosts(hosts []string) ([]string, error) {
 	set := map[string]bool{}
 	for _, h := range hosts {
-		h = CanonicalHost(h)
+		h = client.CanonicalHost(h)
 		if h == "" {
 			continue
 		}
 		if strings.Contains(h, sep) {
-			return nil, fmt.Errorf("%w: host %q", ErrSeparator, h)
+			return nil, fmt.Errorf("%w: host %q", client.ErrSeparator, h)
 		}
 		set[h] = true
 	}
@@ -406,16 +353,16 @@ func canonicalHosts(hosts []string) ([]string, error) {
 // ResolveHost is the read a gateway makes: whose is this name. It is
 // case-insensitive, as DNS is.
 func (r *State) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
-	fqdn = CanonicalHost(fqdn)
+	fqdn = client.CanonicalHost(fqdn)
 	if fqdn == "" || strings.Contains(fqdn, sep) {
-		return "", "", fmt.Errorf("%w: %q", ErrNoHost, fqdn)
+		return "", "", fmt.Errorf("%w: %q", client.ErrNoHost, fqdn)
 	}
 	c, found, err := r.owner(ctx, fqdn)
 	if err != nil {
 		return "", "", err
 	}
 	if !found {
-		return "", "", fmt.Errorf("%w: %s", ErrNoHost, fqdn)
+		return "", "", fmt.Errorf("%w: %s", client.ErrNoHost, fqdn)
 	}
 	return c.project, c.environment, nil
 }
@@ -442,7 +389,7 @@ func (c holder) before(o holder) bool {
 // claimRow is one claim row: which revision made it, and when.
 type claimRow struct {
 	revision uint64
-	id       ObjectID
+	id       client.ObjectID
 	at       uint64
 }
 
@@ -460,7 +407,7 @@ func (r *State) owner(ctx context.Context, fqdn string) (holder, bool, error) {
 	if err != nil {
 		return holder{}, false, fmt.Errorf("manifests: reading the claims on %s: %w", fqdn, err)
 	}
-	rows := map[Deployment][]claimRow{}
+	rows := map[client.Deployment][]claimRow{}
 	for _, key := range keys {
 		// Cut wherever the prefix is: a store answers with its own normalised key.
 		_, rest, found := strings.Cut(key, prefix)
@@ -480,7 +427,7 @@ func (r *State) owner(ctx context.Context, fqdn string) (holder, bool, error) {
 	)
 	for d, held := range rows {
 		at, claims, err := r.claimedSince(ctx, fqdn, d, held)
-		if errors.Is(err, ErrMalformedPointer) {
+		if errors.Is(err, client.ErrMalformedPointer) {
 			c := holder{project: d.Project, environment: d.Environment, at: earliest(held)}
 			if unreadable == nil || c.before(broken) {
 				broken, unreadable = c, err
@@ -505,21 +452,21 @@ func (r *State) owner(ctx context.Context, fqdn string) (holder, bool, error) {
 }
 
 // parseClaim reads `<project>/<env>/<revision>/<object>/<at>`.
-func parseClaim(rest string) (Deployment, claimRow, bool) {
+func parseClaim(rest string) (client.Deployment, claimRow, bool) {
 	parts := strings.Split(rest, sep)
 	if len(parts) != 5 || parts[0] == "" || parts[1] == "" || parts[3] == "" ||
 		len(parts[2]) != revisionWidth || len(parts[4]) != revisionWidth {
-		return Deployment{}, claimRow{}, false
+		return client.Deployment{}, claimRow{}, false
 	}
 	rev, err := strconv.ParseUint(parts[2], 10, 64)
 	if err != nil {
-		return Deployment{}, claimRow{}, false
+		return client.Deployment{}, claimRow{}, false
 	}
 	at, err := strconv.ParseUint(parts[4], 10, 64)
 	if err != nil {
-		return Deployment{}, claimRow{}, false
+		return client.Deployment{}, claimRow{}, false
 	}
-	return Deployment{Project: parts[0], Environment: parts[1]}, claimRow{revision: rev, id: ObjectID(parts[3]), at: at}, true
+	return client.Deployment{Project: parts[0], Environment: parts[1]}, claimRow{revision: rev, id: client.ObjectID(parts[3]), at: at}, true
 }
 
 func earliest(held []claimRow) uint64 {
@@ -535,7 +482,7 @@ func earliest(held []claimRow) uint64 {
 // the current one, whose pointers name it. A revision whose claim row has not arrived
 // is read from its pointer, which holds its names, so a pointer seen before its
 // claims neither frees the name nor moves its claim.
-func (r *State) claimedSince(ctx context.Context, fqdn string, d Deployment, held []claimRow) (uint64, bool, error) {
+func (r *State) claimedSince(ctx context.Context, fqdn string, d client.Deployment, held []claimRow) (uint64, bool, error) {
 	entries, current, err := r.current(ctx, d.Project, d.Environment)
 	if err != nil || current < 0 {
 		return 0, false, err
@@ -582,20 +529,20 @@ func (r *State) claimedSince(ctx context.Context, fqdn string, d Deployment, hel
 }
 
 // names says whether a revision's pointer holds a name.
-func (r *State) names(ctx context.Context, d Deployment, e entry, fqdn string) (bool, error) {
+func (r *State) names(ctx context.Context, d client.Deployment, e entry, fqdn string) (bool, error) {
 	hosts, err := r.pointerHosts(ctx, d, e)
 	return slices.Contains(hosts, fqdn), err
 }
 
 // pointerHosts is the names a revision's pointer holds. A pointer listed and gone is
 // an error, not a revision without names.
-func (r *State) pointerHosts(ctx context.Context, d Deployment, e entry) ([]string, error) {
+func (r *State) pointerHosts(ctx context.Context, d client.Deployment, e entry) ([]string, error) {
 	b, found, err := r.store.Get(ctx, pointerKey(d.Project, d.Environment, e.revision, e.id))
 	if err != nil {
 		return nil, fmt.Errorf("manifests: reading %s/%s: %w", d.Project, d.Environment, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("%w: %s/%s's pointer was listed and is gone", ErrMalformedPointer, d.Project, d.Environment)
+		return nil, fmt.Errorf("%w: %s/%s's pointer was listed and is gone", client.ErrMalformedPointer, d.Project, d.Environment)
 	}
 	if len(b) == 0 {
 		return nil, nil
@@ -603,40 +550,21 @@ func (r *State) pointerHosts(ctx context.Context, d Deployment, e entry) ([]stri
 	return strings.Split(string(b), hostSep), nil
 }
 
-// Publication is one publish.
-type Publication struct {
-	Project     string
-	Environment string
-	Revision    uint64
-
-	// Compiled is tcc's output, opaque here.
-	Compiled []byte
-
-	// Hosts are the fully-qualified names this environment answers on. Manifests
-	// does not derive them: that needs the vocabulary and the cloud's fqdn.
-	Hosts []string
-
-	// Views is the object each destination holds of this revision, opaque here as
-	// Compiled is. Nil is a publication nobody cut: every destination reads the whole
-	// object. An empty, non-nil list is a deployment cut for no destination at all.
-	Views []View
-}
-
 // Resolve is the read the runtime makes: what does this environment run, and under
 // which revision. It returns the pointer, since the object it names is immutable.
-func (r *State) Resolve(ctx context.Context, project, environment string) (Pointer, error) {
-	if err := checkName(project, ErrNoProject); err != nil {
-		return Pointer{}, err
+func (r *State) Resolve(ctx context.Context, project, environment string) (client.Pointer, error) {
+	if err := checkName(project, client.ErrNoProject); err != nil {
+		return client.Pointer{}, err
 	}
-	if err := checkName(environment, ErrNoEnvironment); err != nil {
-		return Pointer{}, err
+	if err := checkName(environment, client.ErrNoEnvironment); err != nil {
+		return client.Pointer{}, err
 	}
 	p, ok, err := r.pointer(ctx, project, environment)
 	if err != nil {
-		return Pointer{}, err
+		return client.Pointer{}, err
 	}
 	if !ok {
-		return Pointer{}, fmt.Errorf("%w: %s/%s", ErrNotPublished, project, environment)
+		return client.Pointer{}, fmt.Errorf("%w: %s/%s", client.ErrNotPublished, project, environment)
 	}
 	return p, nil
 }
@@ -646,12 +574,12 @@ func (r *State) Resolve(ctx context.Context, project, environment string) (Point
 // compiled object, which is read through a deployment name. A project nobody has
 // published is an empty list.
 func (r *State) Environments(ctx context.Context, project string) ([]string, error) {
-	// An empty project is the caller's mistake, not ErrMalformedPointer's data loss.
+	// An empty project is the caller's mistake, not client.ErrMalformedPointer's data loss.
 	if project == "" {
-		return nil, ErrNoProject
+		return nil, client.ErrNoProject
 	}
 	if strings.Contains(project, sep) {
-		return nil, fmt.Errorf("%w: project %q", ErrSeparator, project)
+		return nil, fmt.Errorf("%w: project %q", client.ErrSeparator, project)
 	}
 
 	prefix := pointerPrefix + project + sep
@@ -681,16 +609,16 @@ func (r *State) Environments(ctx context.Context, project string) ([]string, err
 }
 
 // Object is one compiled project by its content address.
-func (r *State) Object(ctx context.Context, id ObjectID) ([]byte, error) {
+func (r *State) Object(ctx context.Context, id client.ObjectID) ([]byte, error) {
 	if id == "" {
-		return nil, ErrNoObject
+		return nil, client.ErrNoObject
 	}
 	b, ok, err := r.store.Get(ctx, objectKey(id))
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNoObject, id)
+		return nil, fmt.Errorf("%w: %s", client.ErrNoObject, id)
 	}
 	return b, nil
 }
@@ -700,17 +628,17 @@ func (r *State) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 // readable are an ERROR and not a miss: that is a corrupted deploy, and answering
 // "not published" would send the caller to redeploy over a store that is broken
 // underneath.
-func (r *State) pointer(ctx context.Context, project, environment string) (Pointer, bool, error) {
+func (r *State) pointer(ctx context.Context, project, environment string) (client.Pointer, bool, error) {
 	entries, i, err := r.current(ctx, project, environment)
 	if err != nil || i < 0 {
-		return Pointer{}, false, err
+		return client.Pointer{}, false, err
 	}
-	d := Deployment{Project: project, Environment: environment}
+	d := client.Deployment{Project: project, Environment: environment}
 	hosts, err := r.pointerHosts(ctx, d, entries[i])
 	if err != nil {
-		return Pointer{}, false, err
+		return client.Pointer{}, false, err
 	}
-	return Pointer{Object: entries[i].id, Revision: entries[i].revision, Hosts: hosts}, true, nil
+	return client.Pointer{Object: entries[i].id, Revision: entries[i].revision, Hosts: hosts}, true, nil
 }
 
 // current is an environment's pointers in entriesUnder's order, and the index of the
@@ -721,7 +649,7 @@ func (r *State) current(ctx context.Context, project, environment string) ([]ent
 		return nil, -1, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
 	}
 	if len(entries) == 0 && listed > 0 {
-		return nil, -1, fmt.Errorf("%w: none of %s/%s's %d rows is one", ErrMalformedPointer, project, environment, listed)
+		return nil, -1, fmt.Errorf("%w: none of %s/%s's %d rows is one", client.ErrMalformedPointer, project, environment, listed)
 	}
 	for i, e := range entries {
 		arrived, err := r.has(ctx, e.id)
@@ -740,7 +668,7 @@ func checkName(s string, empty error) error {
 		return empty
 	}
 	if strings.Contains(s, sep) {
-		return fmt.Errorf("%w: %q", ErrSeparator, s)
+		return fmt.Errorf("%w: %q", client.ErrSeparator, s)
 	}
 	return nil
 }

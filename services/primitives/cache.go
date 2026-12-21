@@ -9,7 +9,7 @@ import (
 
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // A cache is held in memory and never persisted (D38, D39): brought up on the first

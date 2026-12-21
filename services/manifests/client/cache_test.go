@@ -1,4 +1,4 @@
-package manifests
+package client
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/pkg/objectcache"
 	"gotest.tools/v3/assert"
 )
 
@@ -82,19 +83,19 @@ func asString(b []byte) (string, error) { return string(b), nil }
 
 func TestACacheNeedsSomethingToReadFromAndAWayToReadIt(t *testing.T) {
 	_, err := NewCache[string](nil, asString)
-	assert.ErrorIs(t, err, ErrNoSource)
+	assert.ErrorIs(t, err, objectcache.ErrNoSource)
 
 	_, err = NewCache[string](&fakeRegistry{}, nil)
-	assert.ErrorIs(t, err, ErrNoParse)
+	assert.ErrorIs(t, err, objectcache.ErrNoParse)
 }
 
 func TestTheOptionsRefuseWhatWouldMakeTheCacheUseless(t *testing.T) {
 	type testCase struct {
 		name string
-		opt  CacheOption
+		opt  objectcache.Option
 	}
 	for _, tc := range []testCase{
-		{"a cache that holds nothing", WithMax(0)},
+		{"a cache that holds nothing", objectcache.WithMax(0)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := NewCache(&fakeRegistry{}, asString, tc.opt)
@@ -197,7 +198,7 @@ func TestAPointerThatCannotBeResolvedIsTheWholeAnswer(t *testing.T) {
 
 	_, _, err = c.At(t.Context(), Deployment{"shop", "prod"})
 	assert.ErrorContains(t, err, "no register")
-	assert.Equal(t, len(c.Deployments()), 0)
+	assert.Equal(t, len(c.Keys()), 0)
 }
 
 func TestWhatParseRefusesTheCacheRefuses(t *testing.T) {
@@ -215,7 +216,7 @@ func TestWhatParseRefusesTheCacheRefuses(t *testing.T) {
 
 func TestTheOldestProjectIsTheOneDropped(t *testing.T) {
 	reg := &fakeRegistry{}
-	c, err := NewCache(reg, asString, WithMax(2))
+	c, err := NewCache(reg, asString, objectcache.WithMax(2))
 	assert.NilError(t, err)
 
 	first := Deployment{"shop", "prod"}
@@ -257,7 +258,7 @@ func TestACacheSaysWhichDeploymentsItCanAnswerForCheaply(t *testing.T) {
 	c, err := NewCache(reg, asString)
 	assert.NilError(t, err)
 
-	assert.Equal(t, len(c.Deployments()), 0)
+	assert.Equal(t, len(c.Keys()), 0)
 
 	for _, at := range []Deployment{{"shop", "staging"}, {"books", "prod"}, {"shop", "prod"}} {
 		reg.put(at, at.String(), 1)
@@ -265,7 +266,7 @@ func TestACacheSaysWhichDeploymentsItCanAnswerForCheaply(t *testing.T) {
 		assert.NilError(t, err)
 	}
 
-	held := c.Deployments()
+	held := c.Keys()
 	assert.Equal(t, len(held), 3)
 	assert.Equal(t, held[0].String(), "books/prod")
 	assert.Equal(t, held[1].String(), "shop/prod")

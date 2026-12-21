@@ -11,17 +11,18 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 func BenchmarkAKeptAnswer(b *testing.B) {
 	mn := peertest.Net(b)
 	registers, _, reader := connected(b, mn, 1)
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	b.Cleanup(func() { v.Close() })
-	require.Eventually(b, func() bool { return v.w.Live() == 1 }, 30*time.Second, 10*time.Millisecond)
+	require.Eventually(b, func() bool { return v.Live() == 1 }, 30*time.Second, 10*time.Millisecond)
 	ctx := context.Background()
 	_, _, err := v.ResolveHost(ctx, "shop.example.com")
-	require.ErrorIs(b, err, ErrNoHost)
+	require.ErrorIs(b, err, client.ErrNoHost)
 
 	b.Run("serial", func(b *testing.B) {
 		b.ReportAllocs()
@@ -42,7 +43,7 @@ func BenchmarkAKeptAnswer(b *testing.B) {
 func BenchmarkABoundRead(b *testing.B) {
 	h := newHarness(b, NewMemStore())
 	s := h.Service
-	_, err := s.reg.Publish(context.Background(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Hosts: []string{"shop.example.com"}})
+	_, err := s.reg.Publish(context.Background(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Hosts: []string{"shop.example.com"}})
 	require.NoError(b, err)
 	session := watch(b, h)
 	ctx := context.Background()
@@ -79,7 +80,7 @@ func BenchmarkResolveHostAfterRevisions(b *testing.B) {
 			r, err := NewState(WithStore(NewMemStore()))
 			require.NoError(b, err)
 			for rev := 1; rev <= revisions; rev++ {
-				_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: uint64(rev),
+				_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: uint64(rev),
 					Compiled: []byte(strconv.Itoa(rev)), Hosts: []string{"shop.example.com"}})
 				require.NoError(b, err)
 			}

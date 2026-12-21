@@ -15,7 +15,8 @@ import (
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/placement/placementtest"
 )
@@ -150,7 +151,7 @@ func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, cmmock.New(settings.Defaults()).On(node.For(t, service.CM)))
-	reg, err := manifests.New(node.For(t, manifests.Descriptor.Name))
+	reg, err := manifestsService.New(node.For(t, manifests.Descriptor.Name))
 	require.NoError(t, err)
 	node.Start(t, manifests.Descriptor.Name, reg)
 	_, err = reg.Local().Publish(t.Context(), manifests.Publication{Project: project, Environment: "prod", Revision: 1, Compiled: compiled,

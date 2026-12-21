@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // rpc.go is the whole wire surface: three calls, each one line of work and one
@@ -39,7 +40,7 @@ var _ manifestsv1connect.ManifestsServiceHandler = (*handler)(nil)
 // pointer. Being a peer of the swarm is the boundary, enforced by the cloud CA's
 // certificate in the libp2p handshake.
 func (h *handler) Publish(ctx context.Context, req *connect.Request[manifestsv1.PublishRequest]) (*connect.Response[manifestsv1.PublishResponse], error) {
-	id, err := h.s.reg.Publish(ctx, Publication{
+	id, err := h.s.reg.Publish(ctx, client.Publication{
 		Project:     req.Msg.GetProject(),
 		Environment: req.Msg.GetEnvironment(),
 		Revision:    req.Msg.GetRevision(),
@@ -57,7 +58,7 @@ func (h *handler) Publish(ctx context.Context, req *connect.Request[manifestsv1.
 // request path, and it returns the pointer rather than the object for the
 // reason the schema gives: the pointer is the part that changes.
 func (h *handler) Resolve(ctx context.Context, req *connect.Request[manifestsv1.ResolveRequest]) (*connect.Response[manifestsv1.Pointer], error) {
-	p, bound, err := boundRead(h.s, req.Header(), func(r *State) (Pointer, error) {
+	p, bound, err := boundRead(h.s, req.Header(), func(r *State) (client.Pointer, error) {
 		return r.Resolve(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment())
 	})
 	if err != nil {
@@ -69,7 +70,7 @@ func (h *handler) Resolve(ctx context.Context, req *connect.Request[manifestsv1.
 // Object is one compiled project by its content address. A caller makes this
 // call once per id and never again.
 func (h *handler) Object(ctx context.Context, req *connect.Request[manifestsv1.ObjectRequest]) (*connect.Response[manifestsv1.CompiledProject], error) {
-	compiled, err := h.s.reg.Object(ctx, ObjectID(req.Msg.GetObject()))
+	compiled, err := h.s.reg.Object(ctx, client.ObjectID(req.Msg.GetObject()))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -99,24 +100,24 @@ func (h *handler) ResolveHost(ctx context.Context, req *connect.Request[manifest
 
 // viewsFromWire keeps the one distinction a repeated field cannot: nil is a revision
 // published whole, and an empty list one cut for no destination.
-func viewsFromWire(cut bool, in []*manifestsv1.View) []View {
+func viewsFromWire(cut bool, in []*manifestsv1.View) []client.View {
 	if !cut {
 		return nil
 	}
-	out := make([]View, 0, len(in))
+	out := make([]client.View, 0, len(in))
 	for _, v := range in {
-		out = append(out, View{Destination: v.GetDestination(), Compiled: v.GetCompiled(), Hosts: v.GetHosts()})
+		out = append(out, client.View{Destination: v.GetDestination(), Compiled: v.GetCompiled(), Hosts: v.GetHosts()})
 	}
 	return out
 }
 
-func viewPointer(p ViewPointer) *manifestsv1.ViewPointer {
+func viewPointer(p client.ViewPointer) *manifestsv1.ViewPointer {
 	return &manifestsv1.ViewPointer{Object: string(p.Object), Revision: p.Revision, Manifest: string(p.Manifest), Hosts: p.Hosts}
 }
 
 // ResolveView answers which object a destination holds of a deployment.
 func (h *handler) ResolveView(ctx context.Context, req *connect.Request[manifestsv1.ViewRequest]) (*connect.Response[manifestsv1.ViewPointer], error) {
-	p, bound, err := boundRead(h.s, req.Header(), func(r *State) (ViewPointer, error) {
+	p, bound, err := boundRead(h.s, req.Header(), func(r *State) (client.ViewPointer, error) {
 		return r.ResolveView(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetDestination())
 	})
 	if err != nil {
@@ -137,7 +138,7 @@ func (h *handler) Forget(_ context.Context, req *connect.Request[protocolcachev1
 
 // Assigned is every deployment a destination holds a view of now.
 func (h *handler) Assigned(ctx context.Context, req *connect.Request[manifestsv1.DestinationRequest]) (*connect.Response[manifestsv1.Assignments], error) {
-	as, bound, err := boundRead(h.s, req.Header(), func(r *State) ([]Assignment, error) {
+	as, bound, err := boundRead(h.s, req.Header(), func(r *State) ([]client.Assignment, error) {
 		return r.Assigned(ctx, req.Msg.GetDestination())
 	})
 	if err != nil {
@@ -160,34 +161,34 @@ func (h *handler) Assigned(ctx context.Context, req *connect.Request[manifestsv1
 // is broken", which for a replicated manifests is the wrong instruction.
 func wire(err error) error {
 	switch {
-	case errors.Is(err, ErrNoProject),
-		errors.Is(err, ErrNoEnvironment),
-		errors.Is(err, ErrEmptyObject),
-		errors.Is(err, ErrNoDestination),
-		errors.Is(err, ErrSeparator):
+	case errors.Is(err, client.ErrNoProject),
+		errors.Is(err, client.ErrNoEnvironment),
+		errors.Is(err, client.ErrEmptyObject),
+		errors.Is(err, client.ErrNoDestination),
+		errors.Is(err, client.ErrSeparator):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
-	case errors.Is(err, ErrNotPublished),
-		errors.Is(err, ErrNoObject),
-		errors.Is(err, ErrNoView),
-		errors.Is(err, ErrNoHost):
+	case errors.Is(err, client.ErrNotPublished),
+		errors.Is(err, client.ErrNoObject),
+		errors.Is(err, client.ErrNoView),
+		errors.Is(err, client.ErrNoHost):
 		return connect.NewError(connect.CodeNotFound, err)
 
 	// A name another project holds is a well-formed publish the state refuses,
 	// and a retry with the same name will never succeed — which is exactly what
 	// AlreadyExists says and FailedPrecondition does not.
-	case errors.Is(err, ErrHostClaimed):
+	case errors.Is(err, client.ErrHostClaimed):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 
 	// A revision that does not move forward is a well-formed request the
 	// state refuses, which is exactly FailedPrecondition — and crucially not
 	// InvalidArgument, because a retry with a higher revision succeeds.
-	case errors.Is(err, ErrStaleRevision):
+	case errors.Is(err, client.ErrStaleRevision):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 
 	// A pointer row that is present and unreadable is data loss, and saying so
 	// is the whole reason pkg/manifests does not report it as "not published".
-	case errors.Is(err, ErrMalformedPointer):
+	case errors.Is(err, client.ErrMalformedPointer):
 		return connect.NewError(connect.CodeDataLoss, err)
 
 	default:

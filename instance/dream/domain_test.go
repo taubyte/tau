@@ -23,7 +23,7 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/cmtest"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -88,8 +88,8 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { domains.Close() })
 
-	deployed := func(project, id string) (*manifests.State, error) {
-		r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	deployed := func(project, id string) (*manifestsService.State, error) {
+		r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 		require.NoError(t, err)
 		d, err := buildDeploy.New(
 			buildDeploy.WithProjects(configures{}),
@@ -115,7 +115,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.Equal(t, hex.EncodeToString(sum[:4])+".shop.test", claim.GetEntry(), "the entry is named by the project's digest")
 	zone.Set(claim.GetEntry(), claim.GetToken())
 
-	var r *manifests.State
+	var r *manifestsService.State
 	require.Eventually(t, func() bool {
 		r, err = deployed("with/domain/apex", customDomainID)
 		return err == nil

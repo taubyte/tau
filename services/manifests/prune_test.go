@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // keeping is a fixed count of revisions to keep, or a count that cannot be read.
@@ -52,10 +54,10 @@ func revisionsOf(t *testing.T, s *MemStore, prefix string) []uint64 {
 func TestAPublishKeepsTheRegionsCountOfRevisions(t *testing.T) {
 	r, store := pruning(t, keeping{n: 3}, nil)
 	for rev := uint64(1); rev <= 5; rev++ {
-		_, err := r.Publish(ctx, Publication{
+		_, err := r.Publish(ctx, client.Publication{
 			Project: "shop", Environment: "prod", Revision: rev,
 			Compiled: []byte{byte(rev)}, Hosts: []string{"shop.example.com"},
-			Views: []View{{Destination: "eu", Compiled: []byte{byte(rev), 'v'}}},
+			Views: []client.View{{Destination: "eu", Compiled: []byte{byte(rev), 'v'}}},
 		})
 		require.NoError(t, err)
 	}
@@ -68,7 +70,7 @@ func TestAPublishKeepsTheRegionsCountOfRevisions(t *testing.T) {
 	p, err := r.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, uint64(5), p.Revision)
-	got, err := r.Object(ctx, IDOf([]byte{1}))
+	got, err := r.Object(ctx, client.IDOf([]byte{1}))
 	require.NoError(t, err, "a compiled object stays, since a later revision may name it")
 	require.Equal(t, []byte{1}, got)
 }
@@ -94,7 +96,7 @@ func TestPruningKeepsWhoOwnsAName(t *testing.T) {
 	clock.at = time.Unix(150, 0)
 	rival, err := NewState(WithStore(store), WithClock(clock))
 	require.NoError(t, err)
-	rivalID := IDOf([]byte("blog"))
+	rivalID := client.IDOf([]byte("blog"))
 	require.NoError(t, store.Put(ctx, objectKey(rivalID), []byte("blog")))
 	require.NoError(t, store.Put(ctx, claimKey("shop.example.com", "blog", "prod", 1, rivalID, uint64(time.Unix(150, 0).UnixNano())), nil))
 	require.NoError(t, store.Put(ctx, pointerKey("blog", "prod", 1, rivalID), []byte("shop.example.com")))

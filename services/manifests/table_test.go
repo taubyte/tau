@@ -3,6 +3,8 @@ package manifests
 import (
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -15,7 +17,7 @@ func TestTheTableOnTheSameNodeIsReached(t *testing.T) {
 	n := mockNode(t, mn)
 	startRegister(t, n)
 
-	table := TableOn(n)
+	table := client.TableOn(n)
 	t.Cleanup(func() { table.Close() })
 	envs, err := table.Environments(t.Context(), "shop")
 	require.NoError(t, err)
@@ -34,20 +36,20 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 	require.NoError(t, from.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: at.ID(), Addrs: at.Host().Addrs()}))
 	from.finding = finding{at.ID()}
 
-	table := TableOn(from)
+	table := client.TableOn(from)
 	t.Cleanup(func() { table.Close() })
 	envs, err := table.Environments(ctx, "shop")
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod"}, envs)
 	_, err = table.Resolve(ctx, "QmNobody", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	// A DEPLOY PUBLISHES THROUGH IT, and reads back what it published.
-	id, err := table.Publish(ctx, Publication{Project: "shop", Environment: "preview", Revision: 1, Compiled: []byte("preview")})
+	id, err := table.Publish(ctx, client.Publication{Project: "shop", Environment: "preview", Revision: 1, Compiled: []byte("preview")})
 	require.NoError(t, err)
 	m, current, err := table.Manifest(ctx, "shop", "preview")
 	require.NoError(t, err)
-	require.Equal(t, IDOf([]byte("preview")), id)
+	require.Equal(t, client.IDOf([]byte("preview")), id)
 	require.Equal(t, id, m.Object)
 	require.NotEmpty(t, current)
 	require.Equal(t, uint64(1), m.Revision)
@@ -61,9 +63,9 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 // With no manifests on the network, each call says so once the retry runs out.
 func TestTheTableWithNoRegisterFails(t *testing.T) {
 	ctx := t.Context()
-	table := TableOn(mockNode(t, peertest.Net(t)))
+	table := client.TableOn(mockNode(t, peertest.Net(t)))
 	t.Cleanup(func() { table.Close() })
-	_, err := table.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	_, err := table.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x")})
 	require.Error(t, err)
 	_, _, err = table.Manifest(ctx, "shop", "prod")
 	require.Error(t, err)

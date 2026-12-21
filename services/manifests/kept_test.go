@@ -13,6 +13,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // fixed is a reader's manifests nodes, named.
@@ -23,12 +24,12 @@ type fixed struct {
 
 func (f fixed) Found() ([]libp2ppeer.ID, error) {
 	if len(f.ids) == 0 {
-		return nil, errNoRegister
+		return nil, client.ErrNoManifests
 	}
 	return f.ids, nil
 }
 
-func (f fixed) Dial(id libp2ppeer.ID) (*Client, error) { return NewClient(f.h, id) }
+func (f fixed) Dial(id libp2ppeer.ID) (*client.Client, error) { return client.NewClient(f.h, id) }
 
 // connected starts a manifests node on each of n nodes, links them and a reader, and
 // connects every pair.
@@ -66,9 +67,9 @@ func ids(reader *node, nodes []*node) fixed {
 }
 
 // live waits for the reader to hold n sessions.
-func live(t *testing.T, v *Views, n int) {
+func live(t *testing.T, v *client.Views, n int) {
 	t.Helper()
-	require.Eventually(t, func() bool { return v.w.Live() == n }, 30*time.Second, 20*time.Millisecond,
+	require.Eventually(t, func() bool { return v.Live() == n }, 30*time.Second, 20*time.Millisecond,
 		"the reader never held %d sessions", n)
 }
 
@@ -76,7 +77,7 @@ var watchedOnly = protocolcache.CacheLimits{Max: 1 << 10, Watched: time.Hour, Un
 
 func claim(t *testing.T, s Service, project string, revision uint64, hosts ...string) {
 	t.Helper()
-	_, err := s.Local().Publish(t.Context(), Publication{
+	_, err := s.Local().Publish(t.Context(), client.Publication{
 		Project: project, Environment: "prod", Revision: revision, Compiled: []byte(project), Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -85,13 +86,13 @@ func claim(t *testing.T, s Service, project string, revision uint64, hosts ...st
 func TestANameNobodyClaimedIsKeptUntilItIsClaimed(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 1)
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 	live(t, v, 1)
 
 	_, _, err := v.ResolveHost(t.Context(), "new.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
-	require.Equal(t, 1, v.hosts.Len(), "the absence is cached")
+	require.ErrorIs(t, err, client.ErrNoHost)
+	require.Equal(t, 1, v.Held().Hosts, "the absence is cached")
 
 	// The budget is an hour: only manifests' word can make the claim visible.
 	claim(t, services[0], "shop", 1, "new.example.com")
@@ -104,14 +105,14 @@ func TestANameNobodyClaimedIsKeptUntilItIsClaimed(t *testing.T) {
 func TestTwoRegisterNodesKeepAReaderWhenOneGoes(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 2)
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 	live(t, v, 2)
 
 	names := []string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}
 	for _, name := range names {
 		_, _, err := v.ResolveHost(t.Context(), name)
-		require.ErrorIs(t, err, ErrNoHost)
+		require.ErrorIs(t, err, client.ErrNoHost)
 	}
 
 	// Claimed on one node: entries bound on the other are told once it merges.
@@ -139,13 +140,13 @@ func TestAViewAndTheFleetAreKeptUntilTheyMove(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 1)
 	reader.region = "region-1"
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 	live(t, v, 1)
 
 	publish := func(revision uint64, body string) {
-		_, err := services[0].Local().Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: revision,
-			Compiled: []byte(body), Views: []View{{Destination: "region-1", Compiled: []byte(body + " region-1")}}})
+		_, err := services[0].Local().Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: revision,
+			Compiled: []byte(body), Views: []client.View{{Destination: "region-1", Compiled: []byte(body + " region-1")}}})
 		require.NoError(t, err)
 	}
 	publish(1, "v1")
@@ -162,20 +163,20 @@ func TestAViewAndTheFleetAreKeptUntilTheyMove(t *testing.T) {
 func TestAReadThatCouldNotLookKeepsNothing(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 1)
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 	live(t, v, 1)
 	require.NoError(t, services[0].Close())
 
 	_, _, err := v.ResolveHost(t.Context(), "shop.example.com")
 	require.Error(t, err)
-	require.False(t, errors.Is(err, ErrNoHost), "an unreachable register is no absence")
-	require.Zero(t, v.hosts.Len())
+	require.False(t, errors.Is(err, client.ErrNoHost), "an unreachable register is no absence")
+	require.Zero(t, v.Held().Hosts)
 }
 
 func TestAReaderWithNoRegisterAnywhereIsRefusedByName(t *testing.T) {
 	mn := peertest.Net(t)
-	v := viewsOn(mockNode(t, mn), fixed{}, protocolcache.DefaultWatcherLimits, viewsLimits)
+	v := client.NewViews(mockNode(t, mn), fixed{}, protocolcache.DefaultWatcherLimits, client.ViewsLimits)
 	t.Cleanup(func() { v.Close() })
 	_, _, err := v.ResolveHost(t.Context(), "shop.example.com")
 	require.ErrorIs(t, err, service.ErrNoneRuns)
@@ -184,12 +185,12 @@ func TestAReaderWithNoRegisterAnywhereIsRefusedByName(t *testing.T) {
 func TestAnAnswerKeptBeforeAnySessionIsReadAgainOnceOneIsLive(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 1)
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 
 	// The first read opens the watcher and does not wait for it.
 	_, _, err := v.ResolveHost(t.Context(), "early.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 	live(t, v, 1)
 
 	claim(t, services[0], "shop", 1, "early.example.com")
@@ -215,7 +216,7 @@ func TestTheRegionsDeploymentsAreKeptAndAReaderIsToldTheyChanged(t *testing.T) {
 	mn := peertest.Net(t)
 	registers, services, reader := connected(t, mn, 1)
 	reader.region = "region-1"
-	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	v := client.NewViews(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
 	t.Cleanup(func() { v.Close() })
 	changes := make(told, 1)
 	v.Tell(changes)
@@ -224,10 +225,10 @@ func TestTheRegionsDeploymentsAreKeptAndAReaderIsToldTheyChanged(t *testing.T) {
 	as, err := v.Assigned(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, as)
-	require.Equal(t, 1, v.assigned.Len(), "the answer is kept")
+	require.Equal(t, 1, v.Held().Assigned, "the answer is kept")
 
-	publish := func(revision uint64, views []View) {
-		_, err := services[0].Local().Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: revision, Compiled: []byte("shop"), Views: views})
+	publish := func(revision uint64, views []client.View) {
+		_, err := services[0].Local().Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: revision, Compiled: []byte("shop"), Views: views})
 		require.NoError(t, err)
 	}
 	toldOnce := func(why string) {
@@ -239,14 +240,14 @@ func TestTheRegionsDeploymentsAreKeptAndAReaderIsToldTheyChanged(t *testing.T) {
 		}
 	}
 
-	publish(1, []View{{Destination: "region-1", Compiled: []byte("shop region-1")}})
+	publish(1, []client.View{{Destination: "region-1", Compiled: []byte("shop region-1")}})
 	toldOnce("the reader was not told a deployment was placed in its region")
 	as, err = v.Assigned(t.Context())
 	require.NoError(t, err)
 	require.Len(t, as, 1)
 	require.Equal(t, "shop", as[0].Project)
 
-	publish(2, []View{})
+	publish(2, []client.View{})
 	toldOnce("the reader was not told the deployment was withdrawn")
 	require.Eventually(t, func() bool {
 		as, err := v.Assigned(t.Context())

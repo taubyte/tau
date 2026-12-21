@@ -34,9 +34,10 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/objectcache"
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/utils/regex"
 )
 
@@ -113,9 +114,9 @@ func (s *Service) assemble(cfg Config, p parts) error {
 		return err
 	}
 
-	var cacheOptions []manifests.CacheOption
+	var cacheOptions []objectcache.Option
 	if cfg.MaxProjects != 0 {
-		cacheOptions = append(cacheOptions, manifests.WithMax(cfg.MaxProjects))
+		cacheOptions = append(cacheOptions, objectcache.WithMax(cfg.MaxProjects))
 	}
 
 	projects, err := manifests.NewCache(p.source, specs.Load, cacheOptions...)

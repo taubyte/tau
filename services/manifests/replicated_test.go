@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // lww is a cluster of stores that replicate as kvdb does: every node writes locally,
@@ -102,7 +103,7 @@ func ownerOf(t *testing.T, r *State, fqdn string) string {
 // raceAnswers is what one node says of the deployments the race below touched.
 type raceAnswers struct {
 	owner, ownerEnv string
-	app, tie        Pointer
+	app, tie        client.Pointer
 }
 
 func answersOf(r *State) (raceAnswers, error) {
@@ -124,26 +125,26 @@ func answersOf(r *State) (raceAnswers, error) {
 // two nodes race.
 func raceOn(t *testing.T, a, b *State) {
 	t.Helper()
-	_, err := a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
+	_, err := a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
-	_, err = b.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"Shop.Example.com."}})
-	require.NoError(t, err)
-
-	_, err = a.Publish(ctx, Publication{Project: "app", Environment: "prod", Revision: 6, Compiled: []byte("app 6")})
-	require.NoError(t, err)
-	_, err = b.Publish(ctx, Publication{Project: "app", Environment: "prod", Revision: 5, Compiled: []byte("app 5")})
+	_, err = b.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"Shop.Example.com."}})
 	require.NoError(t, err)
 
-	_, err = a.Publish(ctx, Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie a")})
+	_, err = a.Publish(ctx, client.Publication{Project: "app", Environment: "prod", Revision: 6, Compiled: []byte("app 6")})
 	require.NoError(t, err)
-	_, err = b.Publish(ctx, Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie b")})
+	_, err = b.Publish(ctx, client.Publication{Project: "app", Environment: "prod", Revision: 5, Compiled: []byte("app 5")})
+	require.NoError(t, err)
+
+	_, err = a.Publish(ctx, client.Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie a")})
+	require.NoError(t, err)
+	_, err = b.Publish(ctx, client.Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie b")})
 	require.NoError(t, err)
 }
 
 var raceWinner = raceAnswers{
 	owner: "shop", ownerEnv: "prod",
-	app: Pointer{Object: IDOf([]byte("app 6")), Revision: 6},
-	tie: Pointer{Object: min(IDOf([]byte("tie a")), IDOf([]byte("tie b"))), Revision: 3},
+	app: client.Pointer{Object: client.IDOf([]byte("app 6")), Revision: 6},
+	tie: client.Pointer{Object: min(client.IDOf([]byte("tie a")), client.IDOf([]byte("tie b"))), Revision: 3},
 }
 
 // TWO NODES PUBLISHING AT ONCE AGREE. The name goes to the earlier claim, the
@@ -172,8 +173,8 @@ func TestNodesPublishingAtOnceResolveTheSameAnswers(t *testing.T) {
 				require.Equal(t, raceWinner, got)
 			}
 
-			_, err = b.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 2, Compiled: []byte("blog 2"), Hosts: []string{"shop.example.com"}})
-			require.ErrorIs(t, err, ErrHostClaimed, "the claimant that lost hears it once it can see the winner")
+			_, err = b.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 2, Compiled: []byte("blog 2"), Hosts: []string{"shop.example.com"}})
+			require.ErrorIs(t, err, client.ErrHostClaimed, "the claimant that lost hears it once it can see the winner")
 		})
 	}
 }
@@ -181,19 +182,19 @@ func TestNodesPublishingAtOnceResolveTheSameAnswers(t *testing.T) {
 // raceOnReversed is raceOn with b's writes made first.
 func raceOnReversed(t *testing.T, a, b *State) {
 	t.Helper()
-	_, err := b.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"Shop.Example.com."}})
+	_, err := b.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"Shop.Example.com."}})
 	require.NoError(t, err)
-	_, err = a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
-	require.NoError(t, err)
-
-	_, err = b.Publish(ctx, Publication{Project: "app", Environment: "prod", Revision: 5, Compiled: []byte("app 5")})
-	require.NoError(t, err)
-	_, err = a.Publish(ctx, Publication{Project: "app", Environment: "prod", Revision: 6, Compiled: []byte("app 6")})
+	_, err = a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 
-	_, err = b.Publish(ctx, Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie b")})
+	_, err = b.Publish(ctx, client.Publication{Project: "app", Environment: "prod", Revision: 5, Compiled: []byte("app 5")})
 	require.NoError(t, err)
-	_, err = a.Publish(ctx, Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie a")})
+	_, err = a.Publish(ctx, client.Publication{Project: "app", Environment: "prod", Revision: 6, Compiled: []byte("app 6")})
+	require.NoError(t, err)
+
+	_, err = b.Publish(ctx, client.Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie b")})
+	require.NoError(t, err)
+	_, err = a.Publish(ctx, client.Publication{Project: "tie", Environment: "prod", Revision: 3, Compiled: []byte("tie a")})
 	require.NoError(t, err)
 }
 
@@ -239,8 +240,8 @@ func TestNodesPublishingAtOnceOverKVDBResolveTheSameAnswers(t *testing.T) {
 // blog claims at 20 on a third. Both of shop's publishes write the same pointer, and
 // whichever of them the store keeps, shop claimed first.
 func TestARetriedPublishKeepsItsFirstClaim(t *testing.T) {
-	shop := Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}}
-	blog := Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}}
+	shop := client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}}
+	blog := client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}}
 	for name, retryLast := range map[string]bool{"the retry written last": true, "the retry written first": false} {
 		t.Run(name, func(t *testing.T) {
 			c := newLWW(3)
@@ -259,7 +260,7 @@ func TestARetriedPublishKeepsItsFirstClaim(t *testing.T) {
 				_, err := r.Publish(ctx, p)
 				require.NoError(t, err)
 			}
-			pointer := pointerKey("shop", "prod", 1, IDOf([]byte("shop")))
+			pointer := pointerKey("shop", "prod", 1, client.IDOf([]byte("shop")))
 			require.Contains(t, c.nodes[0].rows, pointer)
 			require.Contains(t, c.nodes[1].rows, pointer, "both nodes wrote the one pointer")
 			c.merge(t)
@@ -282,15 +283,15 @@ func TestAPointerSeenBeforeItsClaimsKeepsTheOwner(t *testing.T) {
 	b, clockB := stateOn(t, c.nodes[1], 150)
 	r, clockC := stateOn(t, c.nodes[2], 0)
 
-	first := Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop 1"), Hosts: []string{"shop.example.com"}}
+	first := client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop 1"), Hosts: []string{"shop.example.com"}}
 	_, err := a.Publish(ctx, first)
 	require.NoError(t, err)
-	_, err = b.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}})
+	_, err = b.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 	c.merge(t)
 
 	clockA.at = time.Unix(200, 0)
-	_, err = a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("shop 2"), Hosts: []string{"shop.example.com"}})
+	_, err = a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("shop 2"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 	c.merge(t)
 
@@ -307,7 +308,7 @@ func TestAPointerSeenBeforeItsClaimsKeepsTheOwner(t *testing.T) {
 	require.Equal(t, "shop", ownerOf(t, r, "shop.example.com"), "and still names its owner")
 
 	clockC.at = time.Unix(400, 0)
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 4, Compiled: []byte("shop 4"), Hosts: []string{"shop.example.com"}})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 4, Compiled: []byte("shop 4"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 	c.merge(t)
 	for _, n := range []*State{a, b, r} {
@@ -325,15 +326,15 @@ func TestANameClaimedAgainWithNoRowYetIsNotAnswered(t *testing.T) {
 	a, clockA := stateOn(t, c.nodes[0], 100)
 	b, _ := stateOn(t, c.nodes[1], 150)
 
-	_, err := a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop 1"), Hosts: []string{"shop.example.com"}})
+	_, err := a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop 1"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 	clockA.at = time.Unix(120, 0)
-	_, err = a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("shop 2"), Hosts: []string{"other.example.com"}})
+	_, err = a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("shop 2"), Hosts: []string{"other.example.com"}})
 	require.NoError(t, err)
 	clockA.at = time.Unix(300, 0)
-	_, err = a.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("shop 3"), Hosts: []string{"shop.example.com"}})
+	_, err = a.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("shop 3"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
-	_, err = b.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}})
+	_, err = b.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 
 	c.deliver(t, 0, 1, pointerPrefix, objectPrefix, claimsOn("shop.example.com")+"shop/prod/"+revisionSegment(1))

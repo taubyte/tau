@@ -1,4 +1,6 @@
-package manifests
+// Package client is how other services reach manifests: its client, its readers,
+// and the names, types and errors its answers carry.
+package client
 
 import (
 	"context"

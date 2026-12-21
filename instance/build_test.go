@@ -11,7 +11,7 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 
 	"github.com/taubyte/tau/services/builder"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/descriptor"
 
 	"github.com/taubyte/tau/pkg/containers"
