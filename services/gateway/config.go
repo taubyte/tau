@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Every interface here is declared by the consumer and as narrow as the use.

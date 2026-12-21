@@ -32,7 +32,7 @@ import (
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Workers opens a connection to a workload, wherever it runs. The proxy does not

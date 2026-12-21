@@ -8,7 +8,7 @@ import (
 	"github.com/taubyte/tau/pkg/bus"
 	cm "github.com/taubyte/tau/services/cm/client"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 

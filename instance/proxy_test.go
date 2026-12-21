@@ -5,14 +5,14 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 
 	"github.com/stretchr/testify/require"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/proxy"
 )
 

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	placementService "github.com/taubyte/tau/services/placement"
+	placementService "github.com/taubyte/tau/services/placement/client"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	database "github.com/taubyte/tau/services/database/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"

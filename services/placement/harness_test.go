@@ -24,7 +24,9 @@ import (
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // idOf is a resource id for a bare name: the same name, the same UUID.
@@ -85,7 +87,7 @@ type cloud struct {
 	nodes  []*servicetest.Instance
 	places []*server
 	shop   project
-	reg    manifests.Service
+	reg    manifestsService.Service
 	region cm.Region
 	// deployments is what the test deployed, by project/environment, as the kernel
 	// asks about it.
@@ -172,15 +174,15 @@ func newCloud(t *testing.T, n int, region cm.Region, opts ...Option) *cloud {
 		in := servicetest.New(tb, c.mn, c.nodes...)
 		in.Start(tb, service.CM, cmmock.New(region).On(in.For(tb, service.CM)))
 		if i == 0 {
-			reg, err := manifests.New(in.For(tb, manifests.Descriptor.Name))
+			reg, err := manifestsService.New(in.For(tb, manifests.Descriptor.Name))
 			require.NoError(t, err)
 			c.reg = reg
 			in.Start(tb, manifests.Descriptor.Name, c.reg)
 			c.publish(c.shop.id, c.shop.compiled(t), scales{c.shop.log: {least: 1}})
 		}
-		p, err := New(in.For(tb, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
+		p, err := New(in.For(tb, client.Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
 		require.NoError(t, err)
-		in.Start(tb, Descriptor.Name, p)
+		in.Start(tb, client.Descriptor.Name, p)
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))
 	}
@@ -255,10 +257,10 @@ func (c *cloud) follower() *server {
 }
 
 // outside is a node running nothing, reaching placement by discovery as name.
-func (c *cloud) outside(name string) (*Client, *servicetest.Instance) {
+func (c *cloud) outside(name string) (*client.Client, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
-	cl := NewClient(servicetest.As(in, name))
+	cl := client.NewClient(servicetest.As(in, name))
 	c.t.Cleanup(func() { cl.Close() })
 	return cl, in
 }

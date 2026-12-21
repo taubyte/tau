@@ -47,7 +47,7 @@ import (
 	"github.com/taubyte/tau/pkg/containers/core"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dnsService "github.com/taubyte/tau/services/dns"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Issuance with nothing in process but tau: pebble in its own container, resolving

@@ -8,6 +8,7 @@ import (
 	"github.com/taubyte/tau/p2p/mesh"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // Start runs a manifests node on a new peer of m, and answers the peer. The service is
@@ -20,6 +21,6 @@ func Start(m *mesh.Mesh) (peer.Node, error) {
 			return err
 		}
 		m.OnClose(svc)
-		return lone.Start(m.Context(), manifests.Descriptor.Name, svc)
+		return lone.Start(m.Context(), client.Descriptor.Name, svc)
 	})
 }

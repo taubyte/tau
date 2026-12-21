@@ -10,8 +10,8 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/dns/zone"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
-	"github.com/taubyte/tau/services/manifests"
-	placements "github.com/taubyte/tau/services/placement"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 

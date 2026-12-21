@@ -21,7 +21,7 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 func TestTheWholeChain(t *testing.T) {

@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // Placement answers the advice a test set, and records what it was asked and told.

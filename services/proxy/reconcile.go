@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Placement says which proxy resources this proxy carries (D9), and manifests what

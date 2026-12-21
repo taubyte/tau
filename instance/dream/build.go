@@ -21,7 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/uploads"
 )
@@ -210,7 +210,7 @@ func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]s
 
 // codeRecipes is the recipe of each package of project's deployments that a code
 // repository's tree at dir builds.
-func codeRecipes(ctx context.Context, reg *manifests.State, project, repository, dir string) (map[string]map[string]string, error) {
+func codeRecipes(ctx context.Context, reg *manifestsService.State, project, repository, dir string) (map[string]map[string]string, error) {
 	environments, err := reg.Environments(ctx, project)
 	if err != nil {
 		return nil, err
@@ -248,7 +248,7 @@ func (u *Cloud) nodes() []*Node {
 }
 
 // manifests is the cloud's manifests, on the first node running one.
-func (u *Cloud) manifests() (*manifests.State, error) {
+func (u *Cloud) manifests() (*manifestsService.State, error) {
 	for _, n := range u.nodes() {
 		if n.Manifests() != nil && n.Manifests().Local() != nil {
 			return n.Manifests().Local(), nil

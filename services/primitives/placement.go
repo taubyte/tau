@@ -9,7 +9,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // reportEvery is how often primitives reports itself to placement, and clockWindow
@@ -42,7 +42,7 @@ func (c counting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Advisor is placement as primitives asks it who takes the clock.
-// *services/placement.Client is one.
+// *services/placement/client.Client is one.
 type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
 }

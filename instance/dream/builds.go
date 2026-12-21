@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/joblog"

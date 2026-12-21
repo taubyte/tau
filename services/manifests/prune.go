@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // Kept is how many revisions of a deployment the region keeps, the current one among
@@ -30,7 +32,7 @@ func (r *State) prune(ctx context.Context, project, environment string, keep int
 		kept     int
 		previous uint64
 	)
-	d := Deployment{Project: project, Environment: environment}
+	d := client.Deployment{Project: project, Environment: environment}
 	for i, e := range entries {
 		if i == 0 || e.revision != previous {
 			kept++
@@ -48,7 +50,7 @@ func (r *State) prune(ctx context.Context, project, environment string, keep int
 
 // dropRevision deletes one revision's rows, its pointer last, so a revision whose
 // pointer is still listed has every row it had.
-func (r *State) dropRevision(ctx context.Context, d Deployment, e entry) error {
+func (r *State) dropRevision(ctx context.Context, d client.Deployment, e entry) error {
 	hosts, err := r.pointerHosts(ctx, d, e)
 	if err != nil {
 		return err
@@ -77,7 +79,7 @@ func (r *State) dropRevision(ctx context.Context, d Deployment, e entry) error {
 }
 
 // dropClaims deletes a revision's claim rows on one name.
-func (r *State) dropClaims(ctx context.Context, fqdn string, d Deployment, revision uint64) error {
+func (r *State) dropClaims(ctx context.Context, fqdn string, d client.Deployment, revision uint64) error {
 	prefix := claimsOn(fqdn)
 	keys, err := r.store.List(ctx, prefix)
 	if err != nil {
@@ -101,7 +103,7 @@ func (r *State) dropClaims(ctx context.Context, fqdn string, d Deployment, revis
 
 // dropManifest deletes a revision's manifest: its destinations' rows, its own row and
 // its body, which names its revision and so is no other's.
-func (r *State) dropManifest(ctx context.Context, d Deployment, m entry) error {
+func (r *State) dropManifest(ctx context.Context, d client.Deployment, m entry) error {
 	body, found, err := r.store.Get(ctx, objectKey(m.id))
 	if err != nil {
 		return fmt.Errorf("manifests: reading a manifest to prune: %w", err)
@@ -131,7 +133,7 @@ func (r *State) dropManifest(ctx context.Context, d Deployment, m entry) error {
 // since is when a deployment has answered on a name, for its next claim to carry:
 // ownership is the earliest claim of the run of revisions naming it, and the rows of
 // the run's older revisions are pruned. False when it does not answer on it yet.
-func (r *State) since(ctx context.Context, fqdn string, d Deployment) (uint64, bool, error) {
+func (r *State) since(ctx context.Context, fqdn string, d client.Deployment) (uint64, bool, error) {
 	prefix := claimsOn(fqdn)
 	keys, err := r.store.List(ctx, prefix)
 	if err != nil {
@@ -151,7 +153,7 @@ func (r *State) since(ctx context.Context, fqdn string, d Deployment) (uint64, b
 		return 0, false, nil
 	}
 	at, claims, err := r.claimedSince(ctx, fqdn, d, held)
-	if errors.Is(err, errClaimInTransit) || errors.Is(err, ErrMalformedPointer) {
+	if errors.Is(err, errClaimInTransit) || errors.Is(err, client.ErrMalformedPointer) {
 		return 0, false, nil
 	}
 	return at, claims, err

@@ -10,6 +10,7 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 var logger = logging.Logger("tau.manifests")
@@ -17,7 +18,7 @@ var logger = logging.Logger("tau.manifests")
 // retentionPoll is how often manifests' database rereads the region's retention.
 const retentionPoll = time.Minute
 
-func (s *server) Descriptor() service.Descriptor { return Descriptor }
+func (s *server) Descriptor() service.Descriptor { return client.Descriptor }
 
 // Start runs manifests on its node: its rows in a replicated database on the peer,
 // which follows the retention the region's settings give.
@@ -27,11 +28,11 @@ func (s *server) Start(ctx context.Context) error {
 	s.region = region
 	// The watches hear every change the database commits, merged from another
 	// manifests node as much as written here, so a reader is told either way.
-	s.watches = protocolcache.NewServer(protocolcache.DefaultLimits, answers{})
-	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
+	s.watches = protocolcache.NewServer(protocolcache.DefaultLimits, client.Answers{})
+	db, err := pkgkvdb.Open(h.Peer(), client.Descriptor.Name,
 		pkgkvdb.WithLogger(logger),
 		pkgkvdb.WithObserver(s.watches),
-		pkgkvdb.WithRetentionFrom(cm.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
+		pkgkvdb.WithRetentionFrom(cm.Retention{Source: region, Service: client.Descriptor.Name}, retentionPoll))
 	if err != nil {
 		return err
 	}
@@ -46,7 +47,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
-	h.Serve(Protocol, s)
+	h.Serve(client.Protocol, s)
 	return nil
 }
 

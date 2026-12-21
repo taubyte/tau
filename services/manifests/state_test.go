@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,7 +28,7 @@ func TestTheRuntimeReadsAPointerAndKeepsTheObject(t *testing.T) {
 	r, _ := newRegister(t)
 	compiled := []byte(`{"function":{"checkout":{"execution":{"memory":"32MB"}}}}`)
 
-	id, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
+	id, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(t, err)
 
 	p, err := r.Resolve(ctx, "shop", "prod")
@@ -43,9 +45,9 @@ func TestTheSameConfigurationIsTheSameObject(t *testing.T) {
 	r, store := newRegister(t)
 	compiled := []byte("the same bytes")
 
-	first, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
+	first, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(t, err)
-	second, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: compiled})
+	second, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: compiled})
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 
@@ -61,15 +63,15 @@ func TestTheSameConfigurationIsTheSameObject(t *testing.T) {
 	}
 	require.Equal(t, 1, objects, "republishing the same configuration stores nothing new")
 
-	require.Equal(t, IDOf(compiled), first, "the id is the content address, not a counter")
+	require.Equal(t, client.IDOf(compiled), first, "the id is the content address, not a counter")
 }
 
 func TestDifferentConfigurationsAreDifferentObjects(t *testing.T) {
 	r, _ := newRegister(t)
 
-	a, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 32MB")})
+	a, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 32MB")})
 	require.NoError(t, err)
-	b, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("memory: 64MB")})
+	b, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("memory: 64MB")})
 	require.NoError(t, err)
 	require.NotEqual(t, a, b)
 
@@ -83,9 +85,9 @@ func TestDifferentConfigurationsAreDifferentObjects(t *testing.T) {
 func TestEnvironmentsAreIndependent(t *testing.T) {
 	r, _ := newRegister(t)
 
-	prod, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 5, Compiled: []byte("memory: 64MB")})
+	prod, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 5, Compiled: []byte("memory: 64MB")})
 	require.NoError(t, err)
-	staging, err := r.Publish(ctx, Publication{Project: "shop", Environment: "staging", Revision: 1, Compiled: []byte("memory: 8MB")})
+	staging, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "staging", Revision: 1, Compiled: []byte("memory: 8MB")})
 	require.NoError(t, err)
 	require.NotEqual(t, prod, staging)
 
@@ -103,9 +105,9 @@ func TestEnvironmentsAreIndependent(t *testing.T) {
 func TestProjectsAreIndependent(t *testing.T) {
 	r, _ := newRegister(t)
 
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop")})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop")})
 	require.NoError(t, err)
-	_, err = r.Publish(ctx, Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog")})
+	_, err = r.Publish(ctx, client.Publication{Project: "blog", Environment: "prod", Revision: 1, Compiled: []byte("blog")})
 	require.NoError(t, err)
 
 	shop, err := r.Resolve(ctx, "shop", "prod")
@@ -118,14 +120,14 @@ func TestProjectsAreIndependent(t *testing.T) {
 func TestALateArrivalCannotRollAnEnvironmentBack(t *testing.T) {
 	r, _ := newRegister(t)
 
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 7, Compiled: []byte("current")})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 7, Compiled: []byte("current")})
 	require.NoError(t, err)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("stale, arriving late")})
-	require.ErrorIs(t, err, ErrStaleRevision)
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("stale, arriving late")})
+	require.ErrorIs(t, err, client.ErrStaleRevision)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 7, Compiled: []byte("the same revision again")})
-	require.ErrorIs(t, err, ErrStaleRevision, "the same revision is not forward either")
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 7, Compiled: []byte("the same revision again")})
+	require.ErrorIs(t, err, client.ErrStaleRevision, "the same revision is not forward either")
 
 	p, err := r.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
@@ -138,12 +140,12 @@ func TestARollbackIsAForwardPublish(t *testing.T) {
 	r, _ := newRegister(t)
 	tuesday := []byte("the good one")
 
-	good, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: tuesday})
+	good, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: tuesday})
 	require.NoError(t, err)
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("the bad one")})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("the bad one")})
 	require.NoError(t, err)
 
-	back, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: tuesday})
+	back, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: tuesday})
 	require.NoError(t, err)
 	require.Equal(t, good, back, "the same configuration is the same object, so nothing is re-stored")
 
@@ -157,7 +159,7 @@ func TestNothingPublishedIsSaidPlainly(t *testing.T) {
 	r, _ := newRegister(t)
 
 	_, err := r.Resolve(ctx, "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished)
+	require.ErrorIs(t, err, client.ErrNotPublished)
 	require.Contains(t, err.Error(), "shop/prod", "a caller needs to know which one")
 }
 
@@ -165,27 +167,27 @@ func TestAnUnknownObjectIsSaidPlainly(t *testing.T) {
 	r, _ := newRegister(t)
 
 	_, err := r.Object(ctx, "")
-	require.ErrorIs(t, err, ErrNoObject)
+	require.ErrorIs(t, err, client.ErrNoObject)
 
-	_, err = r.Object(ctx, IDOf([]byte("never published")))
-	require.ErrorIs(t, err, ErrNoObject)
+	_, err = r.Object(ctx, client.IDOf([]byte("never published")))
+	require.ErrorIs(t, err, client.ErrNoObject)
 }
 
 func TestANameMayNotContainTheSeparator(t *testing.T) {
 	r, _ := newRegister(t)
 
-	_, err := r.Publish(ctx, Publication{Project: "a/prod", Environment: "prod", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrSeparator)
+	_, err := r.Publish(ctx, client.Publication{Project: "a/prod", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrSeparator)
 
-	_, err = r.Publish(ctx, Publication{Project: "a", Environment: "prod/prod", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrSeparator)
+	_, err = r.Publish(ctx, client.Publication{Project: "a", Environment: "prod/prod", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrSeparator)
 
 	_, err = r.Resolve(ctx, "a/prod", "prod")
-	require.ErrorIs(t, err, ErrSeparator)
+	require.ErrorIs(t, err, client.ErrSeparator)
 
 	// And the collision it prevents, demonstrated: the two legal spellings do
 	// not meet.
-	_, err = r.Publish(ctx, Publication{Project: "a", Environment: "prod", Revision: 1, Compiled: []byte("first")})
+	_, err = r.Publish(ctx, client.Publication{Project: "a", Environment: "prod", Revision: 1, Compiled: []byte("first")})
 	require.NoError(t, err)
 	_, err = r.Resolve(ctx, "a", "prod")
 	require.NoError(t, err)
@@ -194,22 +196,22 @@ func TestANameMayNotContainTheSeparator(t *testing.T) {
 func TestPublishRefusesWhatCannotBeAddressed(t *testing.T) {
 	r, _ := newRegister(t)
 
-	_, err := r.Publish(ctx, Publication{Project: "", Environment: "prod", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrNoProject)
+	_, err := r.Publish(ctx, client.Publication{Project: "", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrNoProject)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "", Revision: 1, Compiled: []byte("x")})
-	require.ErrorIs(t, err, ErrNoEnvironment)
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "", Revision: 1, Compiled: []byte("x")})
+	require.ErrorIs(t, err, client.ErrNoEnvironment)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: nil})
-	require.ErrorIs(t, err, ErrEmptyObject)
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: nil})
+	require.ErrorIs(t, err, client.ErrEmptyObject)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte{}})
-	require.ErrorIs(t, err, ErrEmptyObject)
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte{}})
+	require.ErrorIs(t, err, client.ErrEmptyObject)
 
 	_, err = r.Resolve(ctx, "", "prod")
-	require.ErrorIs(t, err, ErrNoProject)
+	require.ErrorIs(t, err, client.ErrNoProject)
 	_, err = r.Resolve(ctx, "shop", "")
-	require.ErrorIs(t, err, ErrNoEnvironment)
+	require.ErrorIs(t, err, client.ErrNoEnvironment)
 }
 
 func TestTheObjectIsWrittenBeforeThePointer(t *testing.T) {
@@ -217,7 +219,7 @@ func TestTheObjectIsWrittenBeforeThePointer(t *testing.T) {
 	r, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.NoError(t, err)
 
 	first, last := store.writes[0], store.writes[len(store.writes)-1]
@@ -230,11 +232,11 @@ func TestAFailedObjectWriteMovesNothing(t *testing.T) {
 	r, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.Error(t, err)
 
 	_, err = r.Resolve(ctx, "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished, "nothing points at the object that was never stored")
+	require.ErrorIs(t, err, client.ErrNotPublished, "nothing points at the object that was never stored")
 }
 
 func TestAFailedPointerWriteIsReported(t *testing.T) {
@@ -242,7 +244,7 @@ func TestAFailedPointerWriteIsReported(t *testing.T) {
 	r, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "shop/prod")
 }
@@ -253,48 +255,48 @@ func TestAMalformedPointerIsNotAnUnpublishedOne(t *testing.T) {
 		require.NoError(t, store.Put(ctx, pointersOf("shop", "prod")+row, nil))
 
 		_, err := r.Resolve(ctx, "shop", "prod")
-		require.ErrorIs(t, err, ErrMalformedPointer, "row %q", row)
-		require.NotErrorIs(t, err, ErrNotPublished)
+		require.ErrorIs(t, err, client.ErrMalformedPointer, "row %q", row)
+		require.NotErrorIs(t, err, client.ErrNotPublished)
 	}
 }
 
 func TestAPointerWhoseObjectHasNotArrivedIsNotCurrent(t *testing.T) {
 	r, store := newRegister(t)
 	publishState(t, r, "shop", "prod", 1)
-	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 2, IDOf([]byte("still on its way"))), nil))
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 2, client.IDOf([]byte("still on its way"))), nil))
 
 	p, err := r.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), p.Revision, "the newest revision whose object is here")
 
 	fresh, store := newRegister(t)
-	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, IDOf([]byte("still on its way"))), nil))
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, client.IDOf([]byte("still on its way"))), nil))
 	_, err = fresh.Resolve(ctx, "shop", "prod")
-	require.ErrorIs(t, err, ErrNotPublished, "a pointer alone is not yet a deployment")
+	require.ErrorIs(t, err, client.ErrNotPublished, "a pointer alone is not yet a deployment")
 }
 
 func TestTwoObjectsAtOneRevisionResolveToTheLowest(t *testing.T) {
 	r, store := newRegister(t)
 	a, b := []byte("one"), []byte("two")
 	for _, c := range [][]byte{a, b} {
-		require.NoError(t, store.Put(ctx, objectKey(IDOf(c)), c))
-		require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 7, IDOf(c)), nil))
+		require.NoError(t, store.Put(ctx, objectKey(client.IDOf(c)), c))
+		require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 7, client.IDOf(c)), nil))
 	}
 
 	p, err := r.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
-	require.Equal(t, Pointer{Object: min(IDOf(a), IDOf(b)), Revision: 7}, p)
+	require.Equal(t, client.Pointer{Object: min(client.IDOf(a), client.IDOf(b)), Revision: 7}, p)
 }
 
 func TestAPointerWhoseObjectCannotBeLookedForSaysSo(t *testing.T) {
 	store := &objectsUnreadable{NewMemStore()}
-	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, IDOf([]byte("x"))), nil))
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, client.IDOf([]byte("x"))), nil))
 	r, err := NewState(WithStore(store))
 	require.NoError(t, err)
 
 	_, err = r.Resolve(ctx, "shop", "prod")
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNotPublished)
+	require.NotErrorIs(t, err, client.ErrNotPublished)
 }
 
 // objectsUnreadable fails only reads of objects.
@@ -311,7 +313,7 @@ func TestAPublishRepairsAMalformedPointer(t *testing.T) {
 	r, store := newRegister(t)
 	require.NoError(t, store.Put(ctx, pointersOf("shop", "prod")+"garbage", nil))
 
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.NoError(t, err)
 
 	p, err := r.Resolve(ctx, "shop", "prod")
@@ -325,13 +327,13 @@ func TestAnUnreachableStoreSaysSo(t *testing.T) {
 
 	_, err = r.Resolve(ctx, "shop", "prod")
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNotPublished)
+	require.NotErrorIs(t, err, client.ErrNotPublished)
 
-	_, err = r.Object(ctx, IDOf([]byte("x")))
+	_, err = r.Object(ctx, client.IDOf([]byte("x")))
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ErrNoObject)
+	require.NotErrorIs(t, err, client.ErrNoObject)
 
-	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.Error(t, err, "a publish cannot check the revision it must beat")
 }
 
@@ -343,7 +345,7 @@ func TestConcurrentPublishesToOneEnvironmentPickOneWinner(t *testing.T) {
 		wg.Add(1)
 		go func(rev int) {
 			defer wg.Done()
-			r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: uint64(rev + 1), Compiled: fmt.Appendf(nil, "revision %d", rev+1)})
+			r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: uint64(rev + 1), Compiled: fmt.Appendf(nil, "revision %d", rev+1)})
 		}(i)
 	}
 	wg.Wait()
@@ -428,14 +430,14 @@ func TestEnvironments(t *testing.T) {
 	r, _ := newRegister(t)
 
 	for _, env := range []string{"production", "staging", "preview"} {
-		_, err := r.Publish(ctx, Publication{
+		_, err := r.Publish(ctx, client.Publication{
 			Project: "shop", Environment: env, Revision: 1,
 			Compiled: []byte(`{"object":{"id":"` + env + `"}}`),
 		})
 		require.NoError(t, err)
 	}
 	// Another project's deployments are not this one's.
-	_, err := r.Publish(ctx, Publication{
+	_, err := r.Publish(ctx, client.Publication{
 		Project: "other", Environment: "production", Revision: 1,
 		Compiled: []byte(`{"object":{"id":"x"}}`),
 	})
@@ -466,7 +468,7 @@ func TestOneProjectDoesNotCollectAnothersDeployments(t *testing.T) {
 		{"shopfront", "production"},
 		{"shopfront", "staging"},
 	} {
-		_, err := r.Publish(ctx, Publication{
+		_, err := r.Publish(ctx, client.Publication{
 			Project: p.project, Environment: p.environment, Revision: 1,
 			Compiled: []byte(`{"object":{"id":"` + p.project + p.environment + `"}}`),
 		})
@@ -487,10 +489,10 @@ func TestEnvironmentsRefusesWhatIsNotAProject(t *testing.T) {
 
 	// An empty project is the caller's mistake, not data loss.
 	_, err := r.Environments(ctx, "")
-	require.ErrorIs(t, err, ErrNoProject)
+	require.ErrorIs(t, err, client.ErrNoProject)
 
 	_, err = r.Environments(ctx, "shop"+sep+"prod")
-	require.ErrorIs(t, err, ErrSeparator)
+	require.ErrorIs(t, err, client.ErrSeparator)
 }
 
 func TestEnvironmentsWhenTheStoreCannotLook(t *testing.T) {

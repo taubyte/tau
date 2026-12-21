@@ -9,31 +9,32 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // Register is a manifests node a test publishes to.
 type Register struct {
-	client *manifests.Client
+	client *client.Client
 }
 
 // Serve runs manifests on in until the test ends.
 func Serve(t testing.TB, in *servicetest.Instance) *Register {
 	t.Helper()
-	reg, err := manifests.New(in.For(t, manifests.Descriptor.Name))
+	reg, err := manifests.New(in.For(t, client.Descriptor.Name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.Start(t, manifests.Descriptor.Name, reg)
-	client, err := manifests.NewClient(in.Host(), in.ID())
+	in.Start(t, client.Descriptor.Name, reg)
+	c, err := client.NewClient(in.Host(), in.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { client.Close() })
-	return &Register{client: client}
+	t.Cleanup(func() { c.Close() })
+	return &Register{client: c}
 }
 
 // Publish is p published, as a build publishes one.
-func (r *Register) Publish(t testing.TB, p manifests.Publication) manifests.ObjectID {
+func (r *Register) Publish(t testing.TB, p client.Publication) client.ObjectID {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {

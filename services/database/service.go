@@ -34,7 +34,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
 	dbclient "github.com/taubyte/tau/services/database/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Service is the engines this node holds, the declarations it reads them from,

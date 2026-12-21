@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/taubyte/tau/services/manifests"
-	placements "github.com/taubyte/tau/services/placement"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -46,7 +46,7 @@ func (r reporting) Report() placements.Report {
 }
 
 // Provisioner is placement as a worker asks it before starting an instance.
-// *services/placement.Client is one.
+// *services/placement/client.Client is one.
 type Provisioner interface {
 	Provision(ctx context.Context, service, resource string) (bool, string, error)
 }

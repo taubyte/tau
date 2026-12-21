@@ -43,6 +43,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // Service is manifests as an instance runs it: the cloud's projects and what each
@@ -170,7 +171,7 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		if o.watchLimits != nil {
 			limits = *o.watchLimits
 		}
-		s.watches = protocolcache.NewServer(limits, answers{})
+		s.watches = protocolcache.NewServer(limits, client.Answers{})
 	}
 	stateOpts := []StateOption{WithStore(observed{Store: o.store, w: s.watches})}
 	if o.kept != nil {
@@ -200,9 +201,9 @@ func (s *server) serve(ctx context.Context) error {
 		return errors.New("manifests: already started")
 	}
 
-	server, err := rpc.Listen(ctx, s.host, Protocol, s.mount(), s.serverOptions...)
+	server, err := rpc.Listen(ctx, s.host, client.Protocol, s.mount(), s.serverOptions...)
 	if err != nil {
-		return fmt.Errorf("manifests: listen on %s: %w", Protocol, err)
+		return fmt.Errorf("manifests: listen on %s: %w", client.Protocol, err)
 	}
 	s.server = server
 	return nil
@@ -246,12 +247,12 @@ func (s *server) Close() error {
 func (s *server) Local() *State { return s.reg }
 
 // Object is a stored object as this manifests holds it.
-func (s *server) Object(ctx context.Context, id ObjectID) ([]byte, error) {
+func (s *server) Object(ctx context.Context, id client.ObjectID) ([]byte, error) {
 	return s.reg.Object(ctx, id)
 }
 
 // ResolveView and ResolveHost are what a node serves, as this manifests holds it.
-func (s *server) ResolveView(ctx context.Context, project, environment, destination string) (ViewPointer, error) {
+func (s *server) ResolveView(ctx context.Context, project, environment, destination string) (client.ViewPointer, error) {
 	return s.reg.ResolveView(ctx, project, environment, destination)
 }
 
@@ -260,6 +261,11 @@ func (s *server) ResolveHost(ctx context.Context, fqdn string) (string, string, 
 }
 
 // Assigned is every deployment destination holds a view of, as this manifests holds it.
-func (s *server) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
+func (s *server) Assigned(ctx context.Context, destination string) ([]client.Assignment, error) {
 	return s.reg.Assigned(ctx, destination)
 }
+
+var (
+	_ client.Reader = (*server)(nil)
+	_ client.Table  = (*State)(nil)
+)

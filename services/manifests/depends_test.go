@@ -3,6 +3,8 @@ package manifests
 import (
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/protocolcache"
@@ -10,7 +12,7 @@ import (
 
 func TestAHostReadDependsOnItsClaimsAndTheirClaimantsPointers(t *testing.T) {
 	r, _ := newRegister(t)
-	id, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1,
+	id, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
 	require.NoError(t, err)
 
@@ -21,12 +23,12 @@ func TestAHostReadDependsOnItsClaimsAndTheirClaimantsPointers(t *testing.T) {
 		Keys:     []string{objectKey(id)},
 		Prefixes: []string{"h/shop.example.com/", "p/shop/prod/"},
 	}, *d)
-	require.True(t, d.Covers(pointerKey("shop", "prod", 2, IDOf([]byte("v2")))), "the owner's next revision is a change it covers")
+	require.True(t, d.Covers(pointerKey("shop", "prod", 2, client.IDOf([]byte("v2")))), "the owner's next revision is a change it covers")
 	require.True(t, d.Covers(claimKey("shop.example.com", "blog", "prod", 1, id, 1)), "and so is another claim")
 
 	read, d = r.Recorded()
 	_, _, err = read.ResolveHost(ctx, "nobody.example.com")
-	require.ErrorIs(t, err, ErrNoHost)
+	require.ErrorIs(t, err, client.ErrNoHost)
 	require.Equal(t, []string{"h/nobody.example.com/"}, d.Prefixes, "a miss depends on the claims that are not there")
 	require.True(t, d.Covers("/"+claimKey("nobody.example.com", "shop", "prod", 1, id, 1)), "and a claim written later is a change it covers")
 	require.False(t, d.Covers("h/nobody.example.com.evil/shop/prod/"+revisionSegment(1)+"/x"))
@@ -34,8 +36,8 @@ func TestAHostReadDependsOnItsClaimsAndTheirClaimantsPointers(t *testing.T) {
 
 func TestAViewDependsOnItsRevisionsAndTheObjectsItLookedFor(t *testing.T) {
 	r, _ := newRegister(t)
-	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("shop region-1")}}})
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("shop region-1")}}})
 	require.NoError(t, err)
 
 	read, d := r.Recorded()

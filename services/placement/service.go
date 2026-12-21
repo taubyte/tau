@@ -31,7 +31,8 @@ import (
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // sweepEvery is how often the garbage collector looks for what is stale.
@@ -100,7 +101,7 @@ type server struct {
 	closed    bool
 }
 
-func (srv *server) Descriptor() service.Descriptor { return Descriptor }
+func (srv *server) Descriptor() service.Descriptor { return client.Descriptor }
 
 // Start runs placement on its node: its database on the node's raft groups, its
 // answers on its protocol, and its garbage collector.
@@ -115,7 +116,7 @@ func (srv *server) Start(ctx context.Context) error {
 	srv.region = cm.SettingsOn(h)
 	srv.watches = protocolcache.NewServer(o.limits, nil)
 	db, err := raftsql.Open(ctx, raftsql.Config{
-		Root: h.Root(), Name: Descriptor.Name, Protocol: Protocol,
+		Root: h.Root(), Name: client.Descriptor.Name, Protocol: client.Protocol,
 		Groups: groups, Host: srv.host, Peers: h, Changes: srv.watches,
 	})
 	if err != nil {
@@ -130,11 +131,11 @@ func (srv *server) Start(ctx context.Context) error {
 		srv.Close()
 		return fmt.Errorf("placement: %w", err)
 	}
-	if srv.server, err = rpc.Listen(ctx, srv.host, Protocol, srv.mount()); err != nil {
+	if srv.server, err = rpc.Listen(ctx, srv.host, client.Protocol, srv.mount()); err != nil {
 		srv.Close()
-		return fmt.Errorf("placement: listen on %s: %w", Protocol, err)
+		return fmt.Errorf("placement: listen on %s: %w", client.Protocol, err)
 	}
-	h.Serve(Protocol, srv)
+	h.Serve(client.Protocol, srv)
 	srv.wg.Add(1)
 	go srv.collect(o.sweep)
 	return nil

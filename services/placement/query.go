@@ -7,7 +7,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // policy is the region's placement settings, cm's (D14), each a default where cm

@@ -3,6 +3,8 @@ package manifests
 import (
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
@@ -82,7 +84,7 @@ func TestAnUnpublishedEnvironmentIsNotFound(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, codeOf(t, err))
 
 	_, err = h.Client.Object(t.Context(), connect.NewRequest(&manifestsv1.ObjectRequest{
-		Object: string(IDOf([]byte("never published"))),
+		Object: string(client.IDOf([]byte("never published"))),
 	}))
 	require.Equal(t, connect.CodeNotFound, codeOf(t, err))
 }
@@ -152,7 +154,7 @@ func TestAStoreFailureIsUnavailable(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, codeOf(t, err))
 
 	_, err = h.Client.Object(t.Context(), connect.NewRequest(&manifestsv1.ObjectRequest{
-		Object: string(IDOf([]byte("x"))),
+		Object: string(client.IDOf([]byte("x"))),
 	}))
 	require.Equal(t, connect.CodeUnavailable, codeOf(t, err))
 }

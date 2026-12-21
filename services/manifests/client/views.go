@@ -1,4 +1,4 @@
-package manifests
+package client
 
 import (
 	"context"
@@ -21,10 +21,7 @@ type Reader interface {
 	Assigned(ctx context.Context, destination string) ([]Assignment, error)
 }
 
-var (
-	_ Reader = (*server)(nil)
-	_ Reader = (*Client)(nil)
-)
+var _ Reader = (*Client)(nil)
 
 // DialReader is a client of manifests at id, as a reader.
 func DialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return NewClient(h, id) }
@@ -55,14 +52,16 @@ var (
 // ViewsOn is manifests as services on h read it. A cloud with no regions is read
 // as schema.DefaultRegion, the one destination of a build with none.
 func ViewsOn(h service.Host) *Views {
-	return viewsOn(h, discovered{h}, protocolcache.DefaultWatcherLimits, viewsLimits)
+	return NewViews(h, discovered{h}, protocolcache.DefaultWatcherLimits, ViewsLimits)
 }
 
-// viewsLimits are the bounds of the answers Views caches: an answer no session
+// ViewsLimits are the bounds of the answers ViewsOn caches: an answer no session
 // watches lasts the deploy budget.
-var viewsLimits = protocolcache.CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: DefaultTTL}
+var ViewsLimits = protocolcache.CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: DefaultTTL}
 
-func viewsOn(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache.WatcherLimits, kl protocolcache.CacheLimits) *Views {
+// NewViews is manifests as services on h read it, reaching the nodes from names,
+// within these bounds.
+func NewViews(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache.WatcherLimits, kl protocolcache.CacheLimits) *Views {
 	region := h.Region()
 	if region == "" {
 		region = schema.DefaultRegion
@@ -70,11 +69,22 @@ func viewsOn(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache
 	w := protocolcache.NewWatcher(from, wl)
 	return &Views{
 		h: h, reach: service.Reach(h, Protocol, DialReader), region: region, w: w,
-		hosts:    protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, answers{}),
-		views:    protocolcache.NewCache[*Client, viewRead, ViewPointer](w, kl, answers{}),
-		assigned: protocolcache.NewCache[*Client, assignedRead, []Assignment](w, kl, answers{}),
+		hosts:    protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, Answers{}),
+		views:    protocolcache.NewCache[*Client, viewRead, ViewPointer](w, kl, Answers{}),
+		assigned: protocolcache.NewCache[*Client, assignedRead, []Assignment](w, kl, Answers{}),
 	}
 }
+
+// Held is how many answers of each kind Views keeps.
+type Held struct{ Hosts, Views, Assigned int }
+
+// Held is what these views keep now.
+func (v *Views) Held() Held {
+	return Held{Hosts: v.hosts.Len(), Views: v.views.Len(), Assigned: v.assigned.Len()}
+}
+
+// Live is how many manifests nodes these views hold a live session on.
+func (v *Views) Live() int { return v.w.Live() }
 
 // Resolve is the view of project's environment placed in this instance's region.
 func (v *Views) Resolve(ctx context.Context, project, environment string) (Pointer, error) {

@@ -23,12 +23,12 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	placements "github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Advisor is the placement service as this package reads it: which workers can
-// serve a deployment, those holding it first. *services/placement.Client satisfies
+// serve a deployment, those holding it first. *services/placement/client.Client satisfies
 // it; the interface is here so the choice can be tested against a table.
 type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)

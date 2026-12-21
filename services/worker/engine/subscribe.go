@@ -6,7 +6,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Subscriber is one workload that declared it subscribes to one stream.
@@ -34,7 +34,7 @@ const subscribeOp = "subscribe"
 // particular order.
 func (s *Service) Subscribers(ctx context.Context) []Subscriber {
 	var out []Subscriber
-	for _, at := range s.projects.Deployments() {
+	for _, at := range s.projects.Keys() {
 		held, err := s.subscribed(ctx, at)
 		if err != nil {
 			continue

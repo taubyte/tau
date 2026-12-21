@@ -14,7 +14,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -205,7 +205,7 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 
 func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 	const id = "cc72ff5c-3c37-8f56-9225-3cf486bab3df"
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),

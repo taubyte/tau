@@ -9,12 +9,12 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Manifests is the slice of manifests this service needs: two reads and no
 // publish, since a worker that could move a pointer could deploy. Both
-// *manifests.State and *services/manifests.Client satisfy it.
+// *services/manifests.State and *services/manifests/client.Client satisfy it.
 type Manifests interface {
 	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
 	Object(ctx context.Context, id manifests.ObjectID) ([]byte, error)

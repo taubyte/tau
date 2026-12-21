@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // forHeader names the node a report is from, when a placement node passes it on to
@@ -62,7 +63,7 @@ func (srv *server) leader(h http.Header) (*rpc.Client, error) {
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
 	}
-	conn, err := rpc.NewClient(srv.host, id, Protocol)
+	conn, err := rpc.NewClient(srv.host, id, client.Protocol)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}

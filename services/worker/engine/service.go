@@ -19,15 +19,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/taubyte/tau/services/placement"
+	placement "github.com/taubyte/tau/services/placement/client"
 
 	"github.com/libp2p/go-libp2p/core/host"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/objectcache"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Service is a worker.
@@ -113,7 +114,7 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 	if o.pool == nil {
 		return nil, ErrNoPool
 	}
-	projects, err := manifests.NewCache(o.manifests, specs.Load, manifests.WithMax(cfg.MaxProjects))
+	projects, err := manifests.NewCache(o.manifests, specs.Load, objectcache.WithMax(cfg.MaxProjects))
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +345,7 @@ func (s *Service) Loaded() int { return s.projects.Held() }
 // Placements is what this worker holds as the placement service names it: a
 // deployment per compiled project, sorted.
 func (s *Service) Placements() []string {
-	held := s.projects.Deployments()
+	held := s.projects.Keys()
 	out := make([]string, 0, len(held))
 	for _, at := range held {
 		out = append(out, placement.Deployment(at.Project, at.Environment))

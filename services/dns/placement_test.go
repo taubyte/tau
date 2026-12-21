@@ -12,8 +12,8 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
-	placements "github.com/taubyte/tau/services/placement"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
 )
 

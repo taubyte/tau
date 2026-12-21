@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // quiet is a policy whose load no test reaches.
@@ -69,7 +70,7 @@ func newStore(t *testing.T) (*checked, *told, *testClock) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
 	var keys told
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: Descriptor.Name, Protocol: Protocol, Groups: raft.MockGroups{}, Host: p.Host(), Peers: service.NewServed(p.Host(), nil, rpc.Retry{}), Changes: &keys})
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: client.Descriptor.Name, Protocol: client.Protocol, Groups: raft.MockGroups{}, Host: p.Host(), Peers: service.NewServed(p.Host(), nil, rpc.Retry{}), Changes: &keys})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	clock := &testClock{at: time.Unix(1_800_000_000, 0)}

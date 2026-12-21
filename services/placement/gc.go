@@ -13,6 +13,7 @@ import (
 	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1/heldv1connect"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 var gcLog = logging.Logger("tau.placement.gc")
@@ -86,7 +87,7 @@ func (srv *server) ask(ctx context.Context, peer, service string) ([]*placementv
 	if err != nil {
 		return nil, err
 	}
-	conn, err := rpc.NewClient(srv.host, id, HeldProtocol)
+	conn, err := rpc.NewClient(srv.host, id, client.HeldProtocol)
 	if err != nil {
 		return nil, err
 	}

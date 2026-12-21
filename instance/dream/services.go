@@ -13,8 +13,10 @@ import (
 	"github.com/taubyte/tau/services/gateway"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
@@ -31,7 +33,7 @@ import (
 // services the node made, those a test reaches held as they were made. A node
 // makes only the services it runs.
 type Handed struct {
-	Manifests  manifests.Service
+	Manifests  manifestsService.Service
 	Database   database.Service
 	Primitives primitives.Service
 	Worker     *worker.Service
@@ -55,7 +57,7 @@ func (*Handed) Descriptors() []service.Descriptor {
 		keyring.Descriptor,
 		cm.Descriptor,
 		manifests.Descriptor,
-		placement.Descriptor,
+		placements.Descriptor,
 		vault.Descriptor,
 		auth.Descriptor,
 		primitives.Descriptor,
@@ -78,7 +80,7 @@ func (h *Handed) New(name string, on service.Host) (service.Service, error) {
 	case service.CM:
 		return made(cm.New(on))
 	case service.Manifests:
-		m, err := manifests.New(on)
+		m, err := manifestsService.New(on)
 		h.Manifests = m
 		return made(m, err)
 	case service.Placement:

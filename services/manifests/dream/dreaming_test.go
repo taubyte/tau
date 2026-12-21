@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/mesh"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	manifestsDream "github.com/taubyte/tau/services/manifests/dream"
 
 	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"

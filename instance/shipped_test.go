@@ -15,8 +15,10 @@ import (
 	"github.com/taubyte/tau/services/gateway"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
@@ -35,7 +37,7 @@ type has struct {
 	order []service.Descriptor
 	extra service.Makers
 
-	manifests  manifests.Service
+	manifests  manifestsService.Service
 	database   database.Service
 	primitives primitives.Service
 	worker     *worker.Service
@@ -48,7 +50,7 @@ var _ service.Shipped = (*has)(nil)
 func ships(extra ...service.Maker) *has {
 	return &has{
 		order: append([]service.Descriptor{
-			keyring.Descriptor, cm.Descriptor, manifests.Descriptor, placement.Descriptor, vault.Descriptor,
+			keyring.Descriptor, cm.Descriptor, manifests.Descriptor, placements.Descriptor, vault.Descriptor,
 			auth.Descriptor, primitives.Descriptor, database.Descriptor, storage.Descriptor, descriptor.Builder,
 			engine.Descriptor, gatewayclient.Descriptor, proxyclient.Descriptor, dns.Descriptor, descriptor.PLM, forge.Descriptor,
 		}, service.Makers(extra).Descriptors()...),
@@ -65,7 +67,7 @@ func (h *has) New(name string, on service.Host) (service.Service, error) {
 	case service.CM:
 		return made(cm.New(on))
 	case service.Manifests:
-		m, err := manifests.New(on)
+		m, err := manifestsService.New(on)
 		h.manifests = m
 		return made(m, err)
 	case service.Placement:

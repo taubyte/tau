@@ -25,7 +25,8 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
@@ -75,8 +76,8 @@ func newBareHarness(t testing.TB, opts ...Option) *harness {
 func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	t.Helper()
 
-	store := manifests.NewMemStore()
-	reg, err := manifests.NewState(manifests.WithStore(store))
+	store := manifestsService.NewMemStore()
+	reg, err := manifestsService.NewState(manifestsService.WithStore(store))
 	require.NoError(t, err)
 
 	_, err = reg.Publish(t.Context(), manifests.Publication{
@@ -192,10 +193,10 @@ func catalogue(t testing.TB) *pb.Compiled {
 
 // publishedDocs is a project of its own, compiled by tcc from the documents given and
 // published as shop/prod, for a test about something the fixture does not hold.
-func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
+func publishedDocs(t testing.TB, docs map[string]string) *manifestsService.State {
 	t.Helper()
 
-	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	reg, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: encoded(t, compiledDocs(t, docs))})
 	require.NoError(t, err)
@@ -269,7 +270,7 @@ func servable(t testing.TB, c *pb.Compiled) *pb.Compiled {
 // countingManifests is manifests with a tally, so a test can say how many
 // times a whole compiled project crossed the wire.
 type countingManifests struct {
-	*manifests.State
+	*manifestsService.State
 
 	mu       sync.Mutex
 	resolves int

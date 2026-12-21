@@ -18,7 +18,8 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // machine is the instance the database service runs on: a peer, a directory, a
@@ -89,7 +90,7 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	m := newMachine(t, mn)
 	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg, err := manifests.New(as{machine: m, name: manifests.Descriptor.Name})
+	reg, err := manifestsService.New(as{machine: m, name: manifests.Descriptor.Name})
 	require.NoError(t, err)
 	m.start(t, manifests.Descriptor.Name, reg)
 	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})

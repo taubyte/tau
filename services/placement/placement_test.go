@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/placement/client"
 )
 
 // A service's report is the advice a reader is given, cached, and dropped once a
@@ -31,19 +32,19 @@ func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 	worker, at := c.outside("worker")
 	reader, _ := c.outside("gateway")
 
-	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.8, Placements: []Placement{{Resource: "api.example.com"}, {Resource: "api.example.com"}}}))
+	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8, Placements: []client.Placement{{Resource: "api.example.com"}, {Resource: "api.example.com"}}}))
 	cs, err := reader.Advise(ctx, "worker", "api.example.com")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.8}}, cs)
-	require.Equal(t, 1, reader.advice.Len(), "the advice was not cached")
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.8}}, cs)
+	require.Equal(t, 1, reader.Kept(), "the advice was not cached")
 
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.8}))
-	require.Eventually(t, func() bool { return reader.advice.Len() == 0 }, 10*time.Second, 20*time.Millisecond,
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8}))
+	require.Eventually(t, func() bool { return reader.Kept() == 0 }, 10*time.Second, 20*time.Millisecond,
 		"a report that changed the advice kept it cached")
 	cs, err = reader.Advise(ctx, "worker", "api.example.com")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Room: 0.8}}, cs, "a node that stopped holding it is any node of the service")
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Room: 0.8}}, cs, "a node that stopped holding it is any node of the service")
 }
 
 // A project's resource is advised only where the manifests place it.
@@ -51,13 +52,13 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
 	worker, at := c.outside("worker")
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: c.shop.handle()}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: c.shop.handle()}}}))
 
-	beside := NewClient(servicetest.As(c.nodes[0], "gateway"))
+	beside := client.NewClient(servicetest.As(c.nodes[0], "gateway"))
 	t.Cleanup(func() { beside.Close() })
 	cs, err := beside.Advise(ctx, "worker", c.shop.handle())
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
 
 	elsewhere := c.shop
 	elsewhere.log = idOf(t, "not deployed")
@@ -70,17 +71,17 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 	require.Empty(t, cs, "a project never published was advised")
 
 	// A deployment, which is what a worker holds, is advised where it is published.
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: c.shop.id + "/prod"}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: c.shop.id + "/prod"}}}))
 	cs, err = beside.Advise(ctx, "worker", c.shop.id+"/prod")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
 	cs, err = beside.Advise(ctx, "worker", unknown.id+"/prod")
 	require.NoError(t, err)
 	require.Empty(t, cs, "a deployment never published was advised")
 
 	// A node still holding what is not deployed here, as one does between a withdrawal
 	// and unloading it, is advised to nobody.
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: elsewhere.handle()}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: elsewhere.handle()}}}))
 	cs, err = beside.Advise(ctx, "worker", elsewhere.handle())
 	require.NoError(t, err)
 	require.Empty(t, cs, "a resource held but not deployed here was advised")
@@ -94,10 +95,10 @@ func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 	region.PlacementCandidates, region.PlacementLoad = 0, 0
 	c := newCloud(t, 1, region)
 	holder, at := c.outside("worker")
-	require.NoError(t, holder.Update(ctx, "worker", Report{Room: 0.9, Handling: 1, Placements: []Placement{{Resource: "api.example.com"}}}))
+	require.NoError(t, holder.Update(ctx, "worker", client.Report{Room: 0.9, Handling: 1, Placements: []client.Placement{{Resource: "api.example.com"}}}))
 	for range 3 {
 		free, _ := c.outside("worker")
-		require.NoError(t, free.Update(ctx, "worker", Report{Room: 0.5}))
+		require.NoError(t, free.Update(ctx, "worker", client.Report{Room: 0.5}))
 	}
 
 	cs, err := holder.Advise(ctx, "worker", "api.example.com")
@@ -105,7 +106,7 @@ func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 	require.Len(t, cs, 3, "a region leaving candidates zero was not named three nodes")
 	cs, err = holder.Carried(ctx, "worker", "api.example.com")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.9, Handling: 1}}, cs,
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.9, Handling: 1}}, cs,
 		"a region leaving the load zero had a node handling one thing counted busy")
 }
 
@@ -127,7 +128,7 @@ func TestProvisioningAsksForPermission(t *testing.T) {
 	require.False(t, ok)
 	require.Equal(t, "not placed in this region", reason)
 
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0}))
 	ok, reason, err = worker.Provision(ctx, "worker", c.shop.handle())
 	require.NoError(t, err)
 	require.False(t, ok)
@@ -146,7 +147,7 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 	follower := c.follower()
 	require.NotNil(t, follower)
 
-	conn, err := rpc.NewClient(at.Host(), follower.host.ID(), Protocol)
+	conn, err := rpc.NewClient(at.Host(), follower.host.ID(), client.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	api := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option())
@@ -169,9 +170,9 @@ func TestBadRequestsAreRefused(t *testing.T) {
 	c := newCloud(t, 1, cm.Defaults())
 	worker, _ := c.outside("worker")
 	for _, room := range []float64{-0.1, 1.1} {
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "worker", Report{Room: room})))
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "worker", client.Report{Room: room})))
 	}
-	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "", Report{Room: 0.5})))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "", client.Report{Room: 0.5})))
 
 	h := handler{c.places[0]}
 	for _, req := range []*placementv1.AdviseRequest{{Resources: []string{"r"}}, {Service: "worker"}, {Service: "worker", Resources: make([]string, maxResources+1)}} {
@@ -204,11 +205,11 @@ func TestNoPlacementIsAnError(t *testing.T) {
 	_, err = h.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "r"}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 
-	alone := NewClient(servicetest.As(servicetest.New(t, c.mn), "worker"))
+	alone := client.NewClient(servicetest.As(servicetest.New(t, c.mn), "worker"))
 	t.Cleanup(func() { alone.Close() })
-	require.ErrorIs(t, alone.Update(ctx, "worker", Report{Room: 0.5}), ErrNoPlacement)
+	require.ErrorIs(t, alone.Update(ctx, "worker", client.Report{Room: 0.5}), client.ErrNoPlacement)
 	_, _, err = alone.Provision(ctx, "worker", "r")
-	require.ErrorIs(t, err, ErrNoPlacement)
+	require.ErrorIs(t, err, client.ErrNoPlacement)
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	_, err = alone.Advise(ctx, "worker", "r")
@@ -221,10 +222,10 @@ func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	worker, at := c.outside("worker")
-	held, err := hold(ctx, at, "worker", constant{Placements: []Placement{{Resource: "kept"}}})
+	held, err := client.Hold(ctx, at, "worker", constant{Placements: []client.Placement{{Resource: "kept"}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { held.Close() })
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "reported"}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "reported"}}}))
 
 	s := c.leader().store
 	require.Eventually(t, func() bool {
@@ -241,10 +242,10 @@ func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	worker, at := c.outside("worker")
-	held, err := hold(ctx, at, "gateway", constant{})
+	held, err := client.Hold(ctx, at, "gateway", constant{})
 	require.NoError(t, err)
 	t.Cleanup(func() { held.Close() })
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
 
 	s := c.leader().store
 	require.Eventually(t, func() bool {
@@ -262,12 +263,12 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	c := newCloud(t, 1, quick())
 	gone, goneAt := c.outside("worker")
 	alive, aliveAt := c.outside("gateway")
-	require.NoError(t, gone.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
+	require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
 	go func() {
 		for {
-			if err := alive.Update(ctx, "gateway", Report{Room: 0.5, Placements: []Placement{{Resource: "api.example.com"}}}); err != nil && ctx.Err() == nil {
+			if err := alive.Update(ctx, "gateway", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "api.example.com"}}}); err != nil && ctx.Err() == nil {
 				t.Logf("reporting: %v", err)
 			}
 			select {
@@ -287,7 +288,7 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok, "a gateway still reporting was forgotten")
 
-	require.NoError(t, gone.Update(ctx, "worker", Report{Room: 0.5}))
+	require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5}))
 	time.Sleep(quick().PlacementGone)
 	leader := c.leader()
 	at := leader.store.now()
@@ -298,7 +299,7 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 }
 
 func TestASweepIsEveryPositiveTime(t *testing.T) {
-	_, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name), withSweep(0))
+	_, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), client.Descriptor.Name), withSweep(0))
 	require.ErrorContains(t, err, "positive")
 }
 
@@ -307,28 +308,17 @@ func TestADroppedAnswerIsReleased(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
 	reader, _ := c.outside("gateway")
-	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	_, err := reader.Advise(ctx, "worker", "api.example.com")
 	require.NoError(t, err)
-	require.Equal(t, 1, reader.advice.Len())
-	reader.advice.Forget(adviceRead{service: "worker", resource: "api.example.com"})
-	require.Equal(t, 0, reader.advice.Len())
+	require.Equal(t, 1, reader.Kept())
+	reader.Drop("worker", "api.example.com")
+	require.Equal(t, 0, reader.Kept())
 	require.Eventually(t, func() bool { return !c.places[0].watches.Watching(placementKey("worker", "api.example.com")) },
 		10*time.Second, 20*time.Millisecond, "the answer a reader dropped is still bound")
 	res, err := handler{c.places[0]}.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
 	require.NoError(t, err)
 	require.NotNil(t, res.Msg)
-}
-
-// An answer is about the one resource asked, naming peers; anything else is an
-// error, not advice.
-func TestAnAnswerMustBeAboutTheResourceAsked(t *testing.T) {
-	_, err := adviceOf(&placementv1.AdviseResponse{})
-	require.Error(t, err)
-	_, err = adviceOf(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{}, {}}})
-	require.Error(t, err)
-	_, err = adviceOf(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{Candidates: []*placementv1.Candidate{{Peer: "not a peer"}}}}})
-	require.Error(t, err)
 }
 
 // A sweep over a database that cannot be read stops, and a stale service that
@@ -338,7 +328,7 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 	c := newCloud(t, 1, quick())
 	srv := c.places[0]
 	worker, at := c.outside("worker")
-	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5}))
+	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5}))
 	require.NoError(t, srv.check(ctx, heard{peer: "not a peer", service: "worker", at: time.Now()}, time.Now(), srv.policy(ctx)),
 		"a node whose id cannot be read is not gone until the policy says")
 	require.NoError(t, srv.db.Close())
@@ -353,12 +343,12 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	beside := NewClient(servicetest.As(c.nodes[0], "worker"))
+	beside := client.NewClient(servicetest.As(c.nodes[0], "worker"))
 	t.Cleanup(func() { beside.Close() })
-	require.NoError(t, beside.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
+	require.NoError(t, beside.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
 	cs, err := beside.Advise(ctx, "worker", "r")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: c.nodes[0].ID(), Holds: true, Room: 0.5}}, cs, "a report made beside placement is the node's own")
+	require.Equal(t, []client.Candidate{{Peer: c.nodes[0].ID(), Holds: true, Room: 0.5}}, cs, "a report made beside placement is the node's own")
 	require.NoError(t, c.places[0].Close())
 	// Asked of a resource it never cached: "r"'s answer is the reader's until its
 	// session is seen to end, or for a moment when none watched it.
@@ -367,18 +357,18 @@ func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 }
 
 // constant reports the same thing each time it is asked.
-type constant Report
+type constant client.Report
 
-func (c constant) Report() Report { return Report(c) }
+func (c constant) Report() client.Report { return client.Report(c) }
 
 // starting is what a test's service reports, which it changes as a running one would
 // once it starts what it was granted.
 type starting struct {
 	mu sync.Mutex
-	r  Report
+	r  client.Report
 }
 
-func (h *starting) Report() Report {
+func (h *starting) Report() client.Report {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.r
@@ -387,12 +377,12 @@ func (h *starting) Report() Report {
 func (h *starting) hold(resource string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.r.Placements = append(h.r.Placements, Placement{Resource: resource})
+	h.r.Placements = append(h.r.Placements, client.Placement{Resource: resource})
 }
 
 // reporting has cl report what r says for service on a short interval, as a running
 // service does, until the test ends.
-func reporting(t *testing.T, cl *Client, service string, r Reports) {
+func reporting(t *testing.T, cl *client.Client, service string, r client.Reports) {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -417,7 +407,7 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 		defer close(done)
 		worker.Reporting(reporting, "proxy", 20*time.Millisecond, constant{
 			Room: 0.5, Handling: 7, Addresses: []string{"203.0.113.7"},
-			Placements: []Placement{{Resource: "db.shop.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}},
+			Placements: []client.Placement{{Resource: "db.shop.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}},
 		})
 	}()
 	s := c.leader().store
@@ -427,11 +417,11 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond, "the report never arrived")
 	cs, err := worker.Advise(ctx, "proxy", "db.shop.example.com")
 	require.NoError(t, err)
-	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5, Handling: 7, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"}}, cs)
+	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.5, Handling: 7, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"}}, cs)
 	stop()
 	<-done
 
-	alone := NewClient(servicetest.As(servicetest.New(t, c.mn), "proxy"))
+	alone := client.NewClient(servicetest.As(servicetest.New(t, c.mn), "proxy"))
 	t.Cleanup(func() { alone.Close() })
 	ended, end := context.WithCancel(ctx)
 	end()
@@ -448,11 +438,11 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	c := newCloud(t, 1, region)
 	first, firstAt := c.outside("proxy")
 	second, secondAt := c.outside("proxy")
-	socket := func(port int) []Placement {
-		return []Placement{{Resource: "db.example.com", Port: port, Protocol: "postgres", Transport: "tcp"}}
+	socket := func(port int) []client.Placement {
+		return []client.Placement{{Resource: "db.example.com", Port: port, Protocol: "postgres", Transport: "tcp"}}
 	}
-	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 1, Placements: socket(40001)}))
-	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9, Handling: 2, Placements: socket(40002)}))
+	require.NoError(t, first.Update(ctx, "proxy", client.Report{Room: 0.9, Handling: 1, Placements: socket(40001)}))
+	require.NoError(t, second.Update(ctx, "proxy", client.Report{Room: 0.9, Handling: 2, Placements: socket(40002)}))
 
 	used := func() []libp2ppeer.ID {
 		cs, err := second.Carried(ctx, "proxy", "db.example.com")
@@ -466,11 +456,11 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	require.Eventually(t, func() bool { return slices.Equal(used(), []libp2ppeer.ID{firstAt.ID()}) }, 10*time.Second, 20*time.Millisecond,
 		"clients were not sent to the least busy proxy alone")
 
-	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 50, Placements: socket(40001)}))
+	require.NoError(t, first.Update(ctx, "proxy", client.Report{Room: 0.9, Handling: 50, Placements: socket(40001)}))
 	require.Eventually(t, func() bool { return slices.Equal(used(), []libp2ppeer.ID{secondAt.ID()}) }, 10*time.Second, 20*time.Millisecond,
 		"clients kept going to the busy proxy")
 
-	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9, Handling: 60, Placements: socket(40002)}))
+	require.NoError(t, second.Update(ctx, "proxy", client.Report{Room: 0.9, Handling: 60, Placements: socket(40002)}))
 	require.Eventually(t, func() bool { return len(used()) == 2 }, 10*time.Second, 20*time.Millisecond,
 		"both busy, clients were not sent to both")
 }
@@ -495,11 +485,11 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	// granted once it starts it.
 	first, firstAt := c.outside("worker")
 	second, secondAt := c.outside("worker")
-	firstHolds := &starting{r: Report{Room: 0.9}}
+	firstHolds := &starting{r: client.Report{Room: 0.9}}
 	reporting(t, first, "worker", firstHolds)
 	reporting(t, second, "worker", constant{Room: 0.5})
 
-	carrying := func(cl *Client, self libp2ppeer.ID) bool {
+	carrying := func(cl *client.Client, self libp2ppeer.ID) bool {
 		ok, err := cl.Carrying(ctx, "worker", handle, self)
 		require.NoError(t, err)
 		return ok
@@ -518,7 +508,7 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	firstHolds.hold(handle)
 
 	// Asked through a follower, before any report says the first holds it.
-	conn, err := rpc.NewClient(secondAt.Host(), c.follower().host.ID(), Protocol)
+	conn, err := rpc.NewClient(secondAt.Host(), c.follower().host.ID(), client.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	res, err := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).

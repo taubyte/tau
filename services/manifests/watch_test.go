@@ -14,6 +14,7 @@ import (
 	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/manifests/client"
 )
 
 // watching is a raw session on a harness: its id, and what its stream said.
@@ -89,7 +90,7 @@ func boundOf(t *testing.T, header http.Header, err error) bool {
 
 func publishHost(t *testing.T, h *harness, project string, revision uint64, hosts ...string) {
 	t.Helper()
-	_, err := h.Service.reg.Publish(t.Context(), Publication{
+	_, err := h.Service.reg.Publish(t.Context(), client.Publication{
 		Project: project, Environment: "prod", Revision: revision, Compiled: []byte(project + strconv.FormatUint(revision, 10)), Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -132,7 +133,7 @@ func TestAnAnswerIsBoundAndAReadWithoutASessionIsNot(t *testing.T) {
 	// Released by the next publish that moves it.
 	publishHost(t, h, "blog", 1, "shop.example.com.blog")
 	w.quiet(t, 100*time.Millisecond)
-	_, err = h.Service.reg.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("x")})
+	_, err = h.Service.reg.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("x")})
 	require.NoError(t, err)
 	require.Equal(t, []uint64{1}, w.changed(t), "dropping the name is a change to what it was read from")
 }
@@ -155,8 +156,8 @@ func TestAForgottenEntryIsToldNothing(t *testing.T) {
 
 func TestAViewIsToldWhenItsRevisionMoves(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	_, err := h.Service.reg.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("v1"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
+	_, err := h.Service.reg.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("v1"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
 	require.NoError(t, err)
 	w := watch(t, h)
 
@@ -165,8 +166,8 @@ func TestAViewIsToldWhenItsRevisionMoves(t *testing.T) {
 	require.True(t, boundOf(t, res.Header(), nil))
 	require.Equal(t, uint64(1), res.Msg.GetRevision())
 
-	_, err = h.Service.reg.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("v2"),
-		Views: []View{{Destination: "region-1", Compiled: []byte("v2 region-1")}}})
+	_, err = h.Service.reg.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("v2"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("v2 region-1")}}})
 	require.NoError(t, err)
 	require.Equal(t, []uint64{3}, w.changed(t))
 

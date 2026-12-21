@@ -1,4 +1,4 @@
-package manifests
+package client
 
 import (
 	"context"
@@ -20,10 +20,7 @@ type Table interface {
 	Manifest(ctx context.Context, project, environment string) (Manifest, ObjectID, error)
 }
 
-var (
-	_ Table = (*State)(nil)
-	_ Table = (*Client)(nil)
-)
+var _ Table = (*Client)(nil)
 
 // DialTable is a client of manifests at id, as its table.
 func DialTable(h host.Host, id libp2ppeer.ID) (Table, error) { return NewClient(h, id) }

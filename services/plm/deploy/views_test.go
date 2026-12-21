@@ -13,7 +13,8 @@ import (
 
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/deploy"
 )
 
@@ -40,7 +41,7 @@ func configDir(t *testing.T, docs map[string]string) string {
 }
 
 // heldIn is the ids of every cache the view a region reads holds.
-func heldIn(t *testing.T, r *manifests.State, region string) []string {
+func heldIn(t *testing.T, r *manifestsService.State, region string) []string {
 	t.Helper()
 	v, err := r.ResolveView(t.Context(), shopID, "prod", region)
 	require.NoError(t, err)
@@ -158,7 +159,7 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	require.Contains(t, m.Views, schema.DefaultRegion)
 }
 
-type manifestless struct{ *manifests.State }
+type manifestless struct{ *manifestsService.State }
 
 func (manifestless) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
 	return manifests.Manifest{}, "", errors.New("manifest unreadable")

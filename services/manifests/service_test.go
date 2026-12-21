@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
@@ -91,7 +93,7 @@ func TestCloseIsIdempotentAndFinal(t *testing.T) {
 // TestTheProtocolIsDerived: the id is the proto package's, with its "tau."
 // segment.
 func TestTheProtocolIsDerived(t *testing.T) {
-	require.Equal(t, "/tau/manifests/v1", string(Protocol))
-	require.Equal(t, Protocol, Descriptor.Protocol)
-	require.False(t, Descriptor.Public, "publish moves what a project runs; it does not face the internet")
+	require.Equal(t, "/tau/manifests/v1", string(client.Protocol))
+	require.Equal(t, client.Protocol, client.Descriptor.Protocol)
+	require.False(t, client.Descriptor.Public, "publish moves what a project runs; it does not face the internet")
 }

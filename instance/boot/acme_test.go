@@ -33,7 +33,7 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Real issuance from pebble, Let's Encrypt's test CA, in process: it resolves through

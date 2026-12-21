@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/taubyte/tau/services/manifests/client"
+
 	"github.com/libp2p/go-libp2p/core/host"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
@@ -45,7 +47,7 @@ func newHarness(t testing.TB, store Store, opts ...option) *harness {
 	require.NoError(t, s.serve(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
-	c, err := rpc.NewClient(caller, serverHost.ID(), Protocol)
+	c, err := rpc.NewClient(caller, serverHost.ID(), client.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 
@@ -60,9 +62,9 @@ func newHarness(t testing.TB, store Store, opts ...option) *harness {
 
 // newClient is the typed client this package vends, dialled over the same
 // mocknet as the raw one.
-func newClient(t testing.TB, h *harness) *Client {
+func newClient(t testing.TB, h *harness) *client.Client {
 	t.Helper()
-	c, err := NewClient(h.CallerHost, h.ServerHost.ID())
+	c, err := client.NewClient(h.CallerHost, h.ServerHost.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c

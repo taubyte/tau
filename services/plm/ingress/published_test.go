@@ -7,12 +7,13 @@ import (
 
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/plm/clients"
 )
 
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
-	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 	require.NoError(t, err)
 	p := published{r}
 

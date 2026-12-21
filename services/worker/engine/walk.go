@@ -5,7 +5,7 @@ import (
 	"sort"
 
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // The one traversal for what this node can fire and drain. Manifests does not
@@ -15,7 +15,7 @@ import (
 // eachDeployment calls visit once per (project, environment) this node holds. A held
 // pointer whose object cannot be read is skipped; the next pass retries.
 func (s *Service) eachDeployment(ctx context.Context, visit func(proj *specs.Project, name, environment string)) {
-	for _, at := range s.projects.Deployments() {
+	for _, at := range s.projects.Keys() {
 		proj, _, err := s.projects.At(ctx, at)
 		if err != nil {
 			continue
