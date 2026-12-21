@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -42,7 +41,7 @@ func TestAPeersNodeIsKeptAndCloseLetsGoOfIt(t *testing.T) {
 	mn := peertest.Net(t)
 	in := servicetest.New(t, mn)
 	other := servicetest.New(t, mn, in)
-	w, err := New(servicetest.As(in, service.Gateway))
+	w, err := New(in.Node)
 	require.NoError(t, err)
 
 	first, err := w.nodeFor(other.ID())

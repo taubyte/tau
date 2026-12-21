@@ -68,7 +68,8 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	n := node{Node: p, Served: service.NewServed(p.Host(), nil)}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	cm := mock.New(cmclient.Defaults()).On(n)
 	require.Equal(t, mock.Descriptor, cm.Descriptor())
 	require.NoError(t, cm.Close(), "closing one never started")

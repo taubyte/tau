@@ -13,7 +13,8 @@ import (
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
@@ -90,7 +91,7 @@ type Reports interface {
 // to ends (pkg/protocolcache), so no request waits on placement. Placement on the
 // reader's own node is asked directly.
 type Client struct {
-	h         service.Network
+	node      taupeer.Node
 	w         *protocolcache.Watcher[*node]
 	advice    *protocolcache.Cache[*node, adviceRead, Advice]
 	listeners *protocolcache.Cache[*node, listenersRead, []Listener]
@@ -99,11 +100,11 @@ type Client struct {
 	conns map[peer.ID]*rpc.Client
 }
 
-// NewClient is placement as h reaches it.
-func NewClient(h service.Network) *Client {
-	w := protocolcache.NewWatcher[*node](placements{h}, protocolcache.DefaultWatcherLimits)
+// New is placement as a client on n reaches it, wherever discovery finds it.
+func New(n taupeer.Node) *Client {
+	w := protocolcache.NewWatcher[*node](placements{n}, protocolcache.DefaultWatcherLimits)
 	return &Client{
-		h: h, w: w,
+		node: n, w: w,
 		advice:    protocolcache.NewCache[*node, adviceRead, Advice](w, protocolcache.DefaultCacheLimits, nil),
 		listeners: protocolcache.NewCache[*node, listenersRead, []Listener](w, protocolcache.DefaultCacheLimits, nil),
 		conns:     map[peer.ID]*rpc.Client{},
@@ -135,18 +136,22 @@ func (c *Client) Close() error {
 }
 
 // placements is where a reader finds the placement nodes it caches advice through.
-type placements struct{ h service.Network }
+type placements struct{ node taupeer.Node }
 
-func (p placements) Found() ([]peer.ID, error) {
-	ids, err := service.Found(p.h, Protocol)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoPlacement, err)
+func (p placements) Found() ([]peer.ID, error) { return found(p.node) }
+
+// found is every placement node discovery finds from node, node first when it is
+// one.
+func found(node taupeer.Node) ([]peer.ID, error) {
+	ids := discovery.Find(node, Protocol).Known()
+	if len(ids) == 0 {
+		return nil, ErrNoPlacement
 	}
 	return ids, nil
 }
 
 func (p placements) Dial(id peer.ID) (*node, error) {
-	conn, err := rpc.NewClient(p.h.Peer().Host(), id, Protocol)
+	conn, err := rpc.NewClient(p.node.Host(), id, Protocol)
 	if err != nil {
 		return nil, err
 	}
@@ -300,14 +305,14 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 // Reporting reports what r says for service at once and then every every, until
 // ctx ends (D20), and answers placement's garbage collector with it meanwhile.
 func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
-	if held, err := Hold(ctx, c.h.Peer(), service, r); err != nil {
+	if held, err := Hold(ctx, c.node, service, r); err != nil {
 		reportLog.Warnf("%s answering placement's checks: %v", service, err)
 	} else {
 		defer held.Close()
 	}
 	// A REPORT PLACEMENT COULD NOT TAKE IS TRIED AGAIN by the node's backoff, within the
 	// interval, so a cloud that has just booted converges in seconds, not intervals.
-	retry := c.h.Retry().Defaults()
+	retry := rpc.RetryOf(c.node).Defaults()
 	retry.For = min(retry.For, every)
 	tick := time.NewTicker(every)
 	defer tick.Stop()
@@ -348,9 +353,9 @@ type unary interface {
 // first calls fn on placement's nodes, this one first, until one answers; an answer
 // about the request itself ends it.
 func (c *Client) first(fn func(api unary) error) error {
-	known, err := service.Found(c.h, Protocol)
+	known, err := found(c.node)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrNoPlacement, err)
+		return err
 	}
 	var failures []error
 	for _, id := range known {
@@ -372,7 +377,7 @@ func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
 	if conn, ok := c.conns[id]; ok {
 		return conn, nil
 	}
-	conn, err := rpc.NewClient(c.h.Peer().Host(), id, Protocol)
+	conn, err := rpc.NewClient(c.node.Host(), id, Protocol)
 	if err != nil {
 		return nil, err
 	}

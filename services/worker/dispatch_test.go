@@ -8,13 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -370,20 +367,16 @@ func (i *answeringInstance) Serve(ctx context.Context, req *invoke.Request) (*in
 
 func (i *answeringInstance) Close() error { return nil }
 
-// nowhere is a network on which nothing serves anything, so there is no placement to
-// ask and no worker to choose.
-type nowhere struct{ peer taupeer.Node }
-
-func (n nowhere) Peer() taupeer.Node                { return n.peer }
-func (nowhere) Find(protocol.ID) discovery.Resolver { return discovery.Static() }
-func (nowhere) Retry() rpc.Retry                    { return rpc.Retry{} }
-
 func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
 	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
 
-	placed, err := client.New(nowhere{n.host.Peer()})
+	// A node on a network of its own, where nothing serves anything: no placement to
+	// ask and no worker to choose.
+	lone := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(lone.Close)
+	placed, err := client.New(lone)
 	require.NoError(t, err)
 	n.workers = placed
 

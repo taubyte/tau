@@ -160,7 +160,8 @@ func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Reached, *postgresD
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
 	require.NoError(t, mn.LinkAll())
-	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
+	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found), root: t.TempDir(), sections: map[string]func(any) error{}}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	reached := dbclient.KVsOn(as{machine: caller, name: "worker"})
 	t.Cleanup(func() { reached.Close() })
 	return reached, postgres

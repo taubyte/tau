@@ -134,7 +134,7 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	require.NoError(t, err)
 
 	// TO PLACEMENT, which is what routes a request for the deployment to it.
-	advice := placements.NewClient(n.HostOf("test"))
+	advice := placements.New(n.Node)
 	t.Cleanup(func() { advice.Close() })
 	require.Eventually(t, func() bool {
 		cs, err := advice.Advise(t.Context(), engine.Descriptor.Name, placements.Deployment("shop", "prod"))

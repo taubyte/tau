@@ -1052,7 +1052,7 @@ func TestTheKernelWaitsForAWithdrawalToReachEveryNode(t *testing.T) {
 		}
 	})
 	c := newCloud(t, 3, cm.Defaults())
-	worker, _ := c.outside("worker")
+	worker, _ := c.outside()
 	handle := c.shop.handle()
 	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: handle}}}))
 	for _, p := range c.places {

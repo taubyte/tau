@@ -1,66 +1,23 @@
 package instance
 
 import (
-	"context"
 	"strings"
-	"sync"
 
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 )
-
-// How one service on this node finds another: p2p discovery by the protocol it
-// serves — identify for the peers this node is connected to, routing for the ones it
-// has not met.
 
 // tauProtocols is the prefix every protocol a tau service serves starts with
 // (p2p/rpc.Protocol).
 const tauProtocols = "/tau/"
 
-// finder is one p2p discovery per protocol, opened on first ask and closed with the
-// node.
-type finder struct {
-	n  *Instance
-	mu sync.Mutex
-	by map[protocol.ID]*discovery.Discovery
-}
+// finder is how one service on this node finds another: the node's own p2p
+// discovery, by the protocol it serves.
+type finder struct{ node taupeer.Node }
 
-func (f *finder) Find(id protocol.ID) discovery.Resolver {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if d, ok := f.by[id]; ok {
-		return d
-	}
-	d, err := discovery.New(f.n.Context(), f.n.Host(), id, discovery.WithRouting(f.n.Node.Discovery()))
-	if err != nil {
-		return refused{err}
-	}
-	if f.by == nil {
-		f.by = map[protocol.ID]*discovery.Discovery{}
-	}
-	f.by[id] = d
-	return d
-}
-
-func (f *finder) Close() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.by {
-		d.Close()
-	}
-	f.by = nil
-	return nil
-}
-
-// refused is a protocol nothing can be found for, which says why whenever asked.
-type refused struct{ err error }
-
-func (r refused) Known() []peer.ID                              { return nil }
-func (r refused) Any(context.Context) (peer.ID, error)          { return "", r.err }
-func (r refused) Peers(context.Context, int) ([]peer.ID, error) { return nil, r.err }
-func (refused) Failed(peer.ID)                                  {}
+func (f finder) Find(id protocol.ID) discovery.Resolver { return discovery.Find(f.node, id) }
 
 // advertise publishes every tau protocol this node serves, so a node that has never
 // connected to it finds it through routing. Connected peers learn the same from

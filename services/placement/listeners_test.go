@@ -24,8 +24,8 @@ func TestAProxyCarriesWhatPlacementHasItCarry(t *testing.T) {
 	const project = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"
 	compiled := corpus(t, project, "with/proxy")
 
-	first, _ := c.outside("proxy")
-	second, _ := c.outside("proxy")
+	first, _ := c.outside()
+	second, _ := c.outside()
 	require.NoError(t, first.Update(ctx, "proxy", client.Report{Room: 0.9}))
 	require.NoError(t, second.Update(ctx, "proxy", client.Report{Room: 0.5}))
 	carries := func(cl *client.Client) []client.Listener {

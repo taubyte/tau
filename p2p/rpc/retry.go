@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,6 +28,28 @@ const (
 	DefaultRetryMax   = 2 * time.Second
 	DefaultRetryFor   = 30 * time.Second
 )
+
+// Keeper keeps a value for as long as a node lives: a peer.Node.
+type Keeper interface {
+	Keep(key, v any) any
+}
+
+type retryKey struct{}
+
+type retrying struct{ r atomic.Pointer[Retry] }
+
+// SetRetry is how every client on node waits from now on.
+func SetRetry(node Keeper, r Retry) {
+	node.Keep(retryKey{}, &retrying{}).(*retrying).r.Store(&r)
+}
+
+// RetryOf is how every client on node waits: what SetRetry said, else the defaults.
+func RetryOf(node Keeper) Retry {
+	if r := node.Keep(retryKey{}, &retrying{}).(*retrying).r.Load(); r != nil {
+		return *r
+	}
+	return Retry{}
+}
 
 // Defaults is r with every zero field its default.
 func (r Retry) Defaults() Retry {

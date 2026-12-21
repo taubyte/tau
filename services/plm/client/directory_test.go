@@ -29,7 +29,8 @@ func newInstance(t *testing.T, mn *peer.Mocknet, found ...libp2ppeer.ID) *instan
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	i := &instance{Node: p, finding: found}
-	i.Served = service.NewServed(p.Host(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
+	i.Served = service.NewServed(p.Host(), &i.finding)
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	return i
 }
 

@@ -191,7 +191,7 @@ func (c *cloud) reaching(t *testing.T, local worker.Answers, opts ...worker.Opti
 		workertest.Serve(t, in, local)
 	}
 	finds(t, in, placements.Protocol)
-	w, err := worker.New(servicetest.As(in, service.Gateway), opts...)
+	w, err := worker.New(in.Node, opts...)
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
 	return w, in
@@ -213,8 +213,13 @@ func (c *cloud) advise(peers ...libp2ppeer.ID) {
 }
 
 // absent is a peer nothing on the network is.
-func absent(t *testing.T) libp2ppeer.ID {
-	return peertest.Net(t).Mock(t.Context()).ID()
+func absent(t *testing.T) libp2ppeer.ID { return elsewhere(t).ID() }
+
+// elsewhere is a node on a network of its own.
+func elsewhere(t *testing.T) taupeer.Node {
+	n := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(n.Close)
+	return n
 }
 
 func TestAWarmNodeIsPreferred(t *testing.T) {
@@ -307,8 +312,7 @@ func TestWhatItRefuses(t *testing.T) {
 	_, err := worker.New(nil)
 	require.ErrorIs(t, err, worker.ErrNoHost)
 
-	in := servicetest.New(t, peertest.Net(t))
-	_, err = worker.New(servicetest.As(in, service.Gateway), worker.WithAttempts(0))
+	_, err = worker.New(elsewhere(t), worker.WithAttempts(0))
 	require.Error(t, err)
 }
 

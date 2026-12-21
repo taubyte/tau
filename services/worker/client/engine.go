@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
@@ -28,8 +28,8 @@ type node struct {
 
 // dial prepares calls to the worker on p. Nothing is dialled until the first call,
 // and that call's context governs the dial.
-func dial(n service.Network, p libp2ppeer.ID) (*node, error) {
-	conn, err := rpc.NewClient(n.Peer().Host(), p, Protocol)
+func dial(n taupeer.Node, p libp2ppeer.ID) (*node, error) {
+	conn, err := rpc.NewClient(n.Host(), p, Protocol)
 	if err != nil {
 		return nil, fmt.Errorf("worker: dialling %s: %w", p, err)
 	}

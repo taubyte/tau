@@ -149,7 +149,7 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	// The gateway's node has no worker of its own, so this can only have gone over
 	// the swarm. It reaches the tier and stops there, which is what this test's tier
 	// does.
-	reached, err := workers.New(edge.HostOf(service.Gateway))
+	reached, err := workers.New(edge.Node)
 	require.NoError(t, err)
 	t.Cleanup(func() { reached.Close() })
 	res, err := reached.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
@@ -176,7 +176,7 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	require.NoError(t, err)
 
 	// THE CLAIM REACHES PLACEMENT, on the other node, which routes the deployment to it.
-	advice := placementService.NewClient(registry.HostOf("test"))
+	advice := placementService.New(registry.Node)
 	t.Cleanup(func() { advice.Close() })
 	require.Eventually(t, func() bool {
 		cs, err := advice.Advise(t.Context(), service.Worker, placementService.Deployment("shop", "prod"))

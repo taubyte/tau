@@ -19,6 +19,8 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -57,7 +59,7 @@ func WithAttempts(n int) Option {
 // Client is the workers as n reaches them: a request routed to a worker and run
 // there.
 type Client struct {
-	n      service.Network
+	n      taupeer.Node
 	advice *placements.Client
 	opts   options
 
@@ -72,10 +74,10 @@ type Client struct {
 	self libp2ppeer.ID
 }
 
-// New is the workers as n reaches them: chosen on the advice of the placement n
-// finds, else among the workers n finds, each through a stream to it, the one on n's
-// own node included.
-func New(n service.Network, opts ...Option) (*Client, error) {
+// New is the workers as a client on n reaches them: chosen on the advice of the
+// placement n finds, else among the workers n finds, each through a stream to it, the
+// one on n included.
+func New(n taupeer.Node, opts ...Option) (*Client, error) {
 	if n == nil {
 		return nil, ErrNoHost
 	}
@@ -87,16 +89,16 @@ func New(n service.Network, opts ...Option) (*Client, error) {
 		}
 	}
 
-	return &Client{n: n, advice: placements.NewClient(n), opts: o, self: n.Peer().ID()}, nil
+	return &Client{n: n, advice: placements.New(n), opts: o, self: n.ID()}, nil
 }
+
+// found is every worker discovery finds, this node first when it runs one.
+func (w *Client) found() []libp2ppeer.ID { return discovery.Find(w.n, Protocol).Known() }
 
 // Crons is every cron in the deployments placed in this region, as the first worker
 // that answers lists them.
 func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
-	found, err := service.Found(w.n, Protocol)
-	if err != nil {
-		return nil, err
-	}
+	found := w.found()
 	last := ErrNoWorkers
 	for _, id := range found {
 		c, err := w.nodeFor(id)
@@ -325,7 +327,7 @@ func (w *Client) candidates(ctx context.Context, at specs.Address, dst []libp2pp
 	}
 	// This node's own worker, when it runs one, joins the others after them: a node
 	// does not favour itself.
-	found, _ := service.Found(w.n, Protocol)
+	found := w.found()
 	for _, id := range found {
 		if id != w.self {
 			dst = append(dst, id)

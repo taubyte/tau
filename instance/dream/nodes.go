@@ -102,7 +102,7 @@ func (n *Node) Vault() *vault.Client {
 	n.vaultMu.Lock()
 	defer n.vaultMu.Unlock()
 	if n.vault == nil {
-		n.vault = vault.NewClient(n.HostOf(""))
+		n.vault = vault.New(n.Node)
 	}
 	return n.vault
 }

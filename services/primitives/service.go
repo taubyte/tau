@@ -214,14 +214,14 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 		views.Close()
 		return err
 	}
-	workers, err := worker.New(h)
+	workers, err := worker.New(h.Peer())
 	if err != nil {
 		views.Close()
 		return err
 	}
-	advice := placements.NewClient(h)
+	advice := placements.New(h.Peer())
 	self := h.Peer().Host()
-	tasking := rpc.Reach(h.Retry(),
+	tasking := rpc.Reach(rpc.RetryOf(h.Peer()),
 		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
 		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
 	s.owned = append(s.owned, views, workers, advice, tasking)
@@ -240,7 +240,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	s.declare = &declarations{projects: projects}
 	s.groups, s.stores = o.groups, o.stores
 	s.now, s.sweep, s.dead = now, sweep, o.dead
-	s.workloads = &workersOn{h: h, placed: workers}
+	s.workloads = &workersOn{node: h.Peer(), placed: workers}
 	s.task = func(ctx context.Context, since, upto time.Time) error {
 		to, err := tasking.Now(ctx)
 		if err != nil {

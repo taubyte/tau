@@ -303,7 +303,7 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 	serving, err := Serve(t.Context(), server, g)
 	require.NoError(t, err)
 	t.Cleanup(func() { serving.Close() })
-	c := newWorkerClientTo(t, h, server.ID())
+	c := newWorkerClientTo(t, h, server)
 
 	require.NoError(t, c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42"))
 	require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"))
@@ -355,7 +355,7 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 		serving, err := Serve(t.Context(), server, l)
 		require.NoError(t, err)
 		t.Cleanup(func() { serving.Close() })
-		c := newWorkerClientTo(t, h, server.ID())
+		c := newWorkerClientTo(t, h, server)
 
 		got, err := c.Crons(t.Context())
 		if l.err != nil {
@@ -395,7 +395,7 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		running, err := Serve(t.Context(), server, s)
 		require.NoError(t, err)
 		t.Cleanup(func() { running.Close() })
-		c := newWorkerClientTo(t, h, server.ID())
+		c := newWorkerClientTo(t, h, server)
 
 		at := specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}
 		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")

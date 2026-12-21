@@ -306,7 +306,7 @@ func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
 	h := p.Host()
-	peers := service.NewServed(h, nil, rpc.Retry{})
+	peers := service.NewServed(h, nil)
 	_, err := Open(ctx, Config{Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers})
 	require.ErrorContains(t, err, "no root")
 	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})

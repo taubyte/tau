@@ -29,8 +29,8 @@ import (
 func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	worker, at := c.outside("worker")
-	reader, _ := c.outside("gateway")
+	worker, at := c.outside()
+	reader, _ := c.outside()
 
 	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8, Placements: []client.Placement{{Resource: "api.example.com"}, {Resource: "api.example.com"}}}))
@@ -51,10 +51,10 @@ func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 func TestQueryLooksAtTheManifests(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	worker, at := c.outside("worker")
+	worker, at := c.outside()
 	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: c.shop.handle()}}}))
 
-	beside := client.NewClient(servicetest.As(c.nodes[0], "gateway"))
+	beside := client.New(c.nodes[0].Node)
 	t.Cleanup(func() { beside.Close() })
 	cs, err := beside.Advise(ctx, "worker", c.shop.handle())
 	require.NoError(t, err)
@@ -94,10 +94,10 @@ func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 	region := cm.Defaults()
 	region.PlacementCandidates, region.PlacementLoad = 0, 0
 	c := newCloud(t, 1, region)
-	holder, at := c.outside("worker")
+	holder, at := c.outside()
 	require.NoError(t, holder.Update(ctx, "worker", client.Report{Room: 0.9, Handling: 1, Placements: []client.Placement{{Resource: "api.example.com"}}}))
 	for range 3 {
-		free, _ := c.outside("worker")
+		free, _ := c.outside()
 		require.NoError(t, free.Update(ctx, "worker", client.Report{Room: 0.5}))
 	}
 
@@ -115,7 +115,7 @@ func TestARegionLeavingPlacementZeroIsPlacedByTheDefaults(t *testing.T) {
 func TestProvisioningAsksForPermission(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	worker, _ := c.outside("worker")
+	worker, _ := c.outside()
 
 	ok, reason, err := worker.Provision(ctx, "worker", c.shop.handle())
 	require.NoError(t, err)
@@ -143,7 +143,7 @@ func TestProvisioningAsksForPermission(t *testing.T) {
 func TestAReportIsKeptByTheLeader(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, cm.Defaults())
-	_, at := c.outside("worker")
+	_, at := c.outside()
 	follower := c.follower()
 	require.NotNil(t, follower)
 
@@ -168,7 +168,7 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 func TestBadRequestsAreRefused(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	worker, _ := c.outside("worker")
+	worker, _ := c.outside()
 	for _, room := range []float64{-0.1, 1.1} {
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "worker", client.Report{Room: room})))
 	}
@@ -205,7 +205,7 @@ func TestNoPlacementIsAnError(t *testing.T) {
 	_, err = h.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "r"}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 
-	alone := client.NewClient(servicetest.As(servicetest.New(t, c.mn), "worker"))
+	alone := client.New(servicetest.New(t, c.mn).Node)
 	t.Cleanup(func() { alone.Close() })
 	require.ErrorIs(t, alone.Update(ctx, "worker", client.Report{Room: 0.5}), client.ErrNoPlacement)
 	_, _, err = alone.Provision(ctx, "worker", "r")
@@ -221,7 +221,7 @@ func TestNoPlacementIsAnError(t *testing.T) {
 func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
-	worker, at := c.outside("worker")
+	worker, at := c.outside()
 	held, err := client.Hold(ctx, at, "worker", constant{Placements: []client.Placement{{Resource: "kept"}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { held.Close() })
@@ -241,7 +241,7 @@ func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
-	worker, at := c.outside("worker")
+	worker, at := c.outside()
 	held, err := client.Hold(ctx, at, "gateway", constant{})
 	require.NoError(t, err)
 	t.Cleanup(func() { held.Close() })
@@ -261,8 +261,8 @@ func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
-	gone, goneAt := c.outside("worker")
-	alive, aliveAt := c.outside("gateway")
+	gone, goneAt := c.outside()
+	alive, aliveAt := c.outside()
 	require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
@@ -307,7 +307,7 @@ func TestASweepIsEveryPositiveTime(t *testing.T) {
 func TestADroppedAnswerIsReleased(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	reader, _ := c.outside("gateway")
+	reader, _ := c.outside()
 	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	_, err := reader.Advise(ctx, "worker", "api.example.com")
 	require.NoError(t, err)
@@ -327,7 +327,7 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	srv := c.places[0]
-	worker, at := c.outside("worker")
+	worker, at := c.outside()
 	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5}))
 	require.NoError(t, srv.check(ctx, heard{peer: "not a peer", service: "worker", at: time.Now()}, time.Now(), srv.policy(ctx)),
 		"a node whose id cannot be read is not gone until the policy says")
@@ -343,7 +343,7 @@ func TestASweepThatCannotReadStops(t *testing.T) {
 func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	beside := client.NewClient(servicetest.As(c.nodes[0], "worker"))
+	beside := client.New(c.nodes[0].Node)
 	t.Cleanup(func() { beside.Close() })
 	require.NoError(t, beside.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
 	cs, err := beside.Advise(ctx, "worker", "r")
@@ -400,7 +400,7 @@ func reporting(t *testing.T, cl *client.Client, service string, r client.Reports
 func TestReportingReportsUntilItStops(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	worker, at := c.outside("proxy")
+	worker, at := c.outside()
 	reporting, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -421,7 +421,7 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 	stop()
 	<-done
 
-	alone := client.NewClient(servicetest.As(servicetest.New(t, c.mn), "proxy"))
+	alone := client.New(servicetest.New(t, c.mn).Node)
 	t.Cleanup(func() { alone.Close() })
 	ended, end := context.WithCancel(ctx)
 	end()
@@ -436,8 +436,8 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	region := cm.Defaults()
 	region.PlacementLoad = 10
 	c := newCloud(t, 1, region)
-	first, firstAt := c.outside("proxy")
-	second, secondAt := c.outside("proxy")
+	first, firstAt := c.outside()
+	second, secondAt := c.outside()
 	socket := func(port int) []client.Placement {
 		return []client.Placement{{Resource: "db.example.com", Port: port, Protocol: "postgres", Transport: "tcp"}}
 	}
@@ -483,8 +483,8 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was
 	// granted once it starts it.
-	first, firstAt := c.outside("worker")
-	second, secondAt := c.outside("worker")
+	first, firstAt := c.outside()
+	second, secondAt := c.outside()
 	firstHolds := &starting{r: client.Report{Room: 0.9}}
 	reporting(t, first, "worker", firstHolds)
 	reporting(t, second, "worker", constant{Room: 0.5})

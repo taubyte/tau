@@ -42,7 +42,7 @@ func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 // certificate.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
-	advice := placements.NewClient(h)
+	advice := placements.New(h.Peer())
 	views := manifests.ViewsOn(h)
 	s.owned = append(s.owned, advice, views)
 	p := parts{peers: discovered{h}, advice: advice}
@@ -55,7 +55,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	workers, err := worker.New(h)
+	workers, err := worker.New(h.Peer())
 	if err != nil {
 		return err
 	}

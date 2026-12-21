@@ -20,7 +20,7 @@ func TestEveryClientsRetryIsOneSectionOfTheNodesConfig(t *testing.T) {
 	require.Equal(t, rpc.Retry{First: time.Second, Max: 4 * time.Second, For: time.Minute}, cfg.Clients.Retry)
 
 	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}, Clients: cfg.Clients})
-	require.Equal(t, cfg.Clients.Retry, n.HostOf(service.Manifests).Retry(), "a service on the node is not given the node's retry")
+	require.Equal(t, cfg.Clients.Retry, rpc.RetryOf(n.HostOf(service.Manifests).Peer()), "a service on the node is not given the node's retry")
 }
 
 func TestARetryNoClientCouldFollowIsRefused(t *testing.T) {

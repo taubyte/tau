@@ -96,7 +96,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, o
 func (c *cloud) client() *vaultclient.Client {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
-	cl := vaultclient.NewClient(servicetest.As(in, "client"))
+	cl := vaultclient.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
 }
@@ -104,7 +104,7 @@ func (c *cloud) client() *vaultclient.Client {
 // beside is a client on vault node i, which calls its vault directly.
 func (c *cloud) beside(i int) *vaultclient.Client {
 	c.t.Helper()
-	cl := vaultclient.NewClient(servicetest.As(c.nodes[i], "beside"))
+	cl := vaultclient.New(c.nodes[i].Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
 }

@@ -158,8 +158,8 @@ func (n *Service) Start(ctx context.Context) error {
 
 	n.store = storage.StoreOn(h)
 	n.views = manifests.ViewsOn(h)
-	n.vault = vault.NewClient(h)
-	n.placement = placements.NewClient(h)
+	n.vault = vault.New(h.Peer())
+	n.placement = placements.New(h.Peer())
 	n.closers = append(n.closers, n.store, n.views, n.vault, n.placement)
 	n.openPrimitivesReach()
 
@@ -352,7 +352,7 @@ func (n *Service) open() error {
 
 	// WHERE A REQUEST GOES is placement's advice; this node's own worker is reached
 	// as any other, through its protocol.
-	workers, err := client.New(n.host)
+	workers, err := client.New(n.host.Peer())
 	if err != nil {
 		return err
 	}

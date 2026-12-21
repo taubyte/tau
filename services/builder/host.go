@@ -124,7 +124,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	}
 	table := manifests.TableOn(h)
 	linkedTo := auth.LinksOn(h)
-	projectSecrets := vault.NewClient(h)
+	projectSecrets := vault.New(h.Peer())
 	assets := storage.StoreOn(h)
 	r := newRuns(nil, assets, h, logs)
 	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}

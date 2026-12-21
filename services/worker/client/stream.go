@@ -11,7 +11,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/specs"
@@ -54,8 +54,8 @@ func (b *byteReader) ReadByte() (byte, error) {
 
 // dialWorkload opens a connection to a workload on the peer given. This protocol is
 // not connect, so there is no node client to hang it on.
-func dialWorkload(ctx context.Context, n service.Network, at libp2ppeer.ID, t specs.Address, port string) (net.Conn, error) {
-	conn, err := rpc.DialConn(ctx, n.Peer().Host(), at, StreamProtocol)
+func dialWorkload(ctx context.Context, n taupeer.Node, at libp2ppeer.ID, t specs.Address, port string) (net.Conn, error) {
+	conn, err := rpc.DialConn(ctx, n.Host(), at, StreamProtocol)
 	if err != nil {
 		return nil, fmt.Errorf("worker: dialling %s: %w", at, err)
 	}

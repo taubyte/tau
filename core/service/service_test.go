@@ -32,7 +32,8 @@ func newFake(t *testing.T, mn *peer.Mocknet, found ...libp2ppeer.ID) *fake {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	f := &fake{Node: p, finding: found}
-	f.Served = NewServed(p.Host(), &f.finding, rpc.Retry{For: 50 * time.Millisecond})
+	f.Served = NewServed(p.Host(), &f.finding)
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	return f
 }
 

@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
@@ -41,7 +40,7 @@ func (c *cluster) lagging(storage behind) *server {
 	for _, other := range c.nodes {
 		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
 	}
-	m := &machine{Node: p, root: c.t.TempDir(), Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
+	m := &machine{Node: p, root: c.t.TempDir(), Served: service.NewServed(p.Host(), nil)}
 	atRest, err := newAtRest(p.Host(), "")
 	require.NoError(c.t, err)
 	local, err := openShares(m.root, atRest, systemClock{})

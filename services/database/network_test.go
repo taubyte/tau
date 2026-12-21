@@ -85,7 +85,8 @@ func databaseOn(t *testing.T, mn *peer.Mocknet, reg libp2ppeer.ID, opts ...optio
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	require.NoError(t, mn.LinkAll())
-	m := &machine{Node: p, Served: service.NewServed(p.Host(), net, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
+	m := &machine{Node: p, Served: service.NewServed(p.Host(), net), root: t.TempDir(), sections: map[string]func(any) error{}}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	s, err := build(as{machine: m, name: Descriptor.Name}, opts...)
 	return s, net, err
 }

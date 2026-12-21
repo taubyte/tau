@@ -55,10 +55,9 @@ func New(t testing.TB, mn *taupeer.Mocknet, others ...*Instance) *Instance {
 	for _, o := range others {
 		require.NoError(t, p.Host().Connect(t.Context(), o.Host().Peerstore().PeerInfo(o.ID())))
 	}
-	f := &finder{node: p, by: map[protocol.ID]*discovery.Discovery{}}
-	t.Cleanup(f.close)
 	in := &Instance{Node: p, root: t.TempDir(), config: map[string]func(any) error{}}
-	in.Served = service.NewServed(p.Host(), f, rpc.Retry{For: 50 * time.Millisecond})
+	in.Served = service.NewServed(p.Host(), finder{p})
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	in.running = []service.Running{{Service: groups{p}}}
 	return in
 }
@@ -152,32 +151,7 @@ func (g groups) Group(namespace string, opts ...raft.Option) (raft.Cluster, erro
 	return raft.New(g.node, namespace, append(raftTiming.Options(), opts...)...)
 }
 
-// finder finds what other instances serve by libp2p discovery: identify, for the
-// peers this one is connected to.
-type finder struct {
-	node taupeer.Node
-	mu   sync.Mutex
-	by   map[protocol.ID]*discovery.Discovery
-}
+// finder finds what other instances serve by the node's own libp2p discovery.
+type finder struct{ node taupeer.Node }
 
-func (f *finder) Find(id protocol.ID) discovery.Resolver {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if d, ok := f.by[id]; ok {
-		return d
-	}
-	d, err := discovery.New(f.node.Context(), f.node.Host(), id)
-	if err != nil {
-		return discovery.Static()
-	}
-	f.by[id] = d
-	return d
-}
-
-func (f *finder) close() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.by {
-		d.Close()
-	}
-}
+func (f finder) Find(id protocol.ID) discovery.Resolver { return discovery.Find(f.node, id) }

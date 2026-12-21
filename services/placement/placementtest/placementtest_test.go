@@ -61,10 +61,10 @@ func TestTheMockAnswersAsPlacementDoes(t *testing.T) {
 	node.Start(t, placements.Descriptor.Name, p)
 
 	reporter := servicetest.New(t, mn, node)
-	reports := placements.NewClient(servicetest.As(reporter, proxy))
+	reports := placements.New(reporter.Node)
 	t.Cleanup(func() { reports.Close() })
 	reader := servicetest.New(t, mn, node)
-	real := placements.NewClient(servicetest.As(reader, "reader"))
+	real := placements.New(reader.Node)
 	t.Cleanup(func() { real.Close() })
 
 	require.Eventually(t, func() bool { return reports.Update(t.Context(), proxy, socket(40001)) == nil }, 30*time.Second, 20*time.Millisecond)
@@ -76,7 +76,7 @@ func TestTheMockAnswersAsPlacementDoes(t *testing.T) {
 	m := servicetest.New(t, apart)
 	mock := placementtest.Serve(t, m)
 	reader = servicetest.New(t, apart, m)
-	mocked := placements.NewClient(servicetest.As(reader, "reader"))
+	mocked := placements.New(reader.Node)
 	t.Cleanup(func() { mocked.Close() })
 
 	mock.Set(proxy, name, placements.Advice{Candidates: first[0], Carriers: len(first[1])})
@@ -93,7 +93,7 @@ func TestTheMockAnswersEveryResourceFailsAndRecords(t *testing.T) {
 	m := servicetest.New(t, mn)
 	mock := placementtest.Serve(t, m)
 	in := servicetest.New(t, mn, m)
-	c := placements.NewClient(servicetest.As(in, "gateway"))
+	c := placements.New(in.Node)
 	t.Cleanup(func() { c.Close() })
 
 	every := placements.Advice{Candidates: []placements.Candidate{{Peer: m.ID(), Room: 1, Addresses: []string{"203.0.113.1"}}}, Carriers: 1}
@@ -163,7 +163,7 @@ func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	node.Start(t, placements.Descriptor.Name, p)
 
 	at := servicetest.New(t, mn, node)
-	real := placements.NewClient(servicetest.As(at, proxy))
+	real := placements.New(at.Node)
 	t.Cleanup(func() { real.Close() })
 	require.Eventually(t, func() bool { return real.Update(t.Context(), proxy, placements.Report{Room: 1}) == nil }, 30*time.Second, 20*time.Millisecond)
 	carried := listening(t, real, 1)
@@ -172,7 +172,7 @@ func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	m := servicetest.New(t, apart)
 	mock := placementtest.Serve(t, m)
 	in := servicetest.New(t, apart, m)
-	mocked := placements.NewClient(servicetest.As(in, proxy))
+	mocked := placements.New(in.Node)
 	t.Cleanup(func() { mocked.Close() })
 
 	require.Empty(t, listening(t, mocked, 0), "a proxy nothing was set for carries nothing")

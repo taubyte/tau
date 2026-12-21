@@ -27,7 +27,7 @@ func (s *Service) Descriptor() service.Descriptor { return gatewayclient.Descrip
 // bus a browser attaches to; certificates are ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
-	workers, err := worker.New(h)
+	workers, err := worker.New(h.Peer())
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}

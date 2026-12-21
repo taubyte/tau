@@ -76,7 +76,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := &node{Node: p, root: t.TempDir(), finds: &finding{}}
-	n.Served = service.NewServed(p.Host(), n.finds, rpc.Retry{For: 50 * time.Millisecond})
+	n.Served = service.NewServed(p.Host(), n.finds)
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	for _, r := range append(running, raft.MockGroups{}) {
 		n.running = append(n.running, service.Running{Service: r})
 	}

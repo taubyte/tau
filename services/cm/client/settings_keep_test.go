@@ -54,7 +54,8 @@ func reading(t *testing.T, mn *peer.Mocknet, src *saying, now *time.Time) (*Sett
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	h := beside{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	h := beside{Node: p, Served: service.NewServed(p.Host(), nil)}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	mux := http.NewServeMux()
 	Serve(mux, src)
 	srv, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)

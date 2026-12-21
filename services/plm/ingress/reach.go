@@ -38,7 +38,7 @@ func reach(h service.Host) (reached, []io.Closer, error) {
 		return reached{}, []io.Closer{identities}, err
 	}
 	links := auth.LinksOn(h)
-	secrets := vault.NewClient(h)
+	secrets := vault.New(h.Peer())
 	assets := storage.StoreOn(h)
 	table := manifests.TableOn(h)
 	also := []io.Closer{identities, domains, links, secrets, assets, table}

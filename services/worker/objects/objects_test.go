@@ -115,7 +115,8 @@ func serving(t *testing.T, mn *peer.Mocknet) *served {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir()}
+	n := &node{Node: p, Served: service.NewServed(p.Host(), nil), root: t.TempDir()}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	cm := cmmock.New(cmclient.Defaults()).On(n)
 	require.NoError(t, cm.Start(t.Context()))
 	t.Cleanup(func() { cm.Close() })

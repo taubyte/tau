@@ -20,6 +20,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // Node is everything this machine runs.
@@ -49,7 +50,7 @@ type Instance struct {
 
 	// finder is how a service here finds a peer: p2p discovery by protocol. served
 	// is the node's whole answer, itself first for what it runs.
-	finder *finder
+	finder finder
 	served *service.Served
 
 	// loopsStop ends the node's own loops, and loops is done once they have.
@@ -103,9 +104,9 @@ func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Ins
 	// Closed last: every service closes the databases it opened before them.
 	n.closers = append(n.closers, n.dbs)
 	// How every service here finds a peer serving a protocol.
-	n.finder = &finder{n: n}
-	n.served = service.NewServed(p.Host(), n.finder, cfg.Clients.Retry)
-	n.closers = append(n.closers, n.finder)
+	n.finder = finder{node: p}
+	n.served = service.NewServed(p.Host(), n.finder)
+	rpc.SetRetry(p, cfg.Clients.Retry)
 	if err := n.openProvided(); err != nil {
 		n.Close()
 		return nil, err

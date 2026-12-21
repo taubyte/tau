@@ -146,7 +146,7 @@ func (a as) Start(ctx context.Context) error { return a.Service.Start(ctx) }
 func (a as) Close() error                    { return a.Service.Close() }
 
 func vaultOf(t testing.TB, n *Instance) *vaultclient.Client {
-	v := vaultclient.NewClient(n.HostOf(""))
+	v := vaultclient.New(n.Node)
 	t.Cleanup(func() { v.Close() })
 	return v
 }

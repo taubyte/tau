@@ -11,7 +11,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
@@ -86,7 +85,7 @@ func TestStartKeepsTheGenesisKeyItsNodeFoundForEveryLaterBoot(t *testing.T) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
 	ctx := t.Context()
-	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
+	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil)}
 	m.running = []service.Running{{Service: groupsOn{p}}, {Service: &genesis.File{Key: "garbage"}}}
 	require.ErrorIs(t, refusal(t, m), ErrNotGenesis)
 

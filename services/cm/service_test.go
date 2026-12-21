@@ -331,7 +331,7 @@ func (f following) Leader() (peer.ID, error) { return f.leader, nil }
 // database is a cm database on a group of one, which leads it.
 func database(t *testing.T, h host.Host, changes raftsql.Changes) *raftsql.Database {
 	t.Helper()
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: Name, Protocol: Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil, rpc.Retry{}), Changes: changes})
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: Name, Protocol: Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil), Changes: changes})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db

@@ -3,7 +3,8 @@ package primitives
 import (
 	"context"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	worker "github.com/taubyte/tau/services/worker/client"
@@ -12,14 +13,14 @@ import (
 // workersOn is the workers the clock fires through, found by discovery: which crons
 // exist, asked of a worker, and each fire run where placement advises.
 type workersOn struct {
-	h      service.Host
+	node   taupeer.Node
 	placed *worker.Client
 }
 
 var _ Workloads = (*workersOn)(nil)
 
 // found is whether discovery finds a worker to ask.
-func (w *workersOn) found() bool { return len(w.h.Find(worker.Protocol).Known()) > 0 }
+func (w *workersOn) found() bool { return len(discovery.Find(w.node, worker.Protocol).Known()) > 0 }
 
 // Schedules is every cron in the deployments placed in this region, as the first
 // worker that answers lists them; none when no worker can.

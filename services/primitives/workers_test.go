@@ -75,19 +75,28 @@ type deaf struct{ firing }
 
 func (deaf) Crons() {}
 
+// workersAt is the workers as the clock on in reaches them.
+func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {
+	t.Helper()
+	placed, err := worker.New(in.Node)
+	require.NoError(t, err)
+	t.Cleanup(func() { placed.Close() })
+	return &workersOn{node: in.Node, placed: placed}
+}
+
 // A worker that cannot list crons is passed over for one that can, and no worker is
 // no crons at all.
 func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	n := newNetwork(t)
-	alone := &workersOn{h: servicetest.As(n.instance(t), Descriptor.Name)}
+	alone := workersAt(t, n.instance(t))
 	require.False(t, alone.found())
 	require.Nil(t, alone.Schedules(t.Context()))
 
 	workertest.Serve(t, n.instance(t), &deaf{firing{held: &listing{}, fired: &fires{}}})
 	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
-	h := servicetest.As(n.instance(t), Descriptor.Name)
-	w := &workersOn{h: h}
-	require.Eventually(t, func() bool { return len(h.Find(worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	in := n.instance(t)
+	w := workersAt(t, in)
+	require.Eventually(t, func() bool { return len(in.Find(worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	require.True(t, w.found())
 	got := w.Schedules(t.Context())
 	require.Len(t, got, 1)

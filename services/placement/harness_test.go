@@ -256,11 +256,11 @@ func (c *cloud) follower() *server {
 	return nil
 }
 
-// outside is a node running nothing, reaching placement by discovery as name.
-func (c *cloud) outside(name string) (*client.Client, *servicetest.Instance) {
+// outside is a node running nothing, reaching placement by discovery.
+func (c *cloud) outside() (*client.Client, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
-	cl := client.NewClient(servicetest.As(in, name))
+	cl := client.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return cl, in
 }

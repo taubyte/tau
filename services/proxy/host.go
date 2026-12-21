@@ -29,7 +29,7 @@ func (s *Service) Descriptor() service.Descriptor { return proxyclient.Descripto
 // worker placement advises.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
-	workers, err := worker.New(h)
+	workers, err := worker.New(h.Peer())
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}
@@ -39,7 +39,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	advice := placements.NewClient(h)
+	advice := placements.New(h.Peer())
 	views.Tell(s.told)
 	advice.Tell(s.told)
 	s.assemble(cfg.Config, parts{projects: projects, workers: workers, listeners: carried{advice}})

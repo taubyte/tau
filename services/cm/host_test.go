@@ -49,7 +49,8 @@ func newInstance(t *testing.T, mn *peer.Mocknet, root string) instance {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	return instance{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: root}
+	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
+	return instance{Node: p, Served: service.NewServed(p.Host(), nil), root: root}
 }
 
 func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
@@ -133,7 +134,8 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	i := zoned(t, mn, cmclient.Config{})
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
-	i.Served = service.NewServed(i.Host(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
+	i.Served = service.NewServed(i.Host(), finding{kr.ID()})
+	rpc.SetRetry(i.Node, rpc.Retry{For: 30 * time.Second})
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
 	h := grouped(i, service.Running{Service: file})
 	s, err := New(h)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/raft"
@@ -88,7 +89,7 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if f, ok := service.Get[*genesis.File](h); ok {
 		sealing, stop := context.WithCancel(ctx)
 		s.stopGenesis = stop
-		s.keys.keepGenesis(sealing, f, h.Retry())
+		s.keys.keepGenesis(sealing, f, rpc.RetryOf(h.Peer()))
 	}
 	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {

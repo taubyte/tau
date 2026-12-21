@@ -81,7 +81,7 @@ func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 	require.NotZero(t, sock.Port, "the kernel allocated one")
 
 	// AND PLACEMENT HEARS OF IT, which is what dns answers the name's port from.
-	advice := placements.NewClient(n.HostOf("test"))
+	advice := placements.New(n.Node)
 	t.Cleanup(func() { advice.Close() })
 	require.Eventually(t, func() bool {
 		cs, err := advice.Carried(t.Context(), service.Proxy, sock.Host)
@@ -96,7 +96,7 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 
 	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)
 
-	advice := placements.NewClient(n.HostOf("test"))
+	advice := placements.New(n.Node)
 	t.Cleanup(func() { advice.Close() })
 	cs, err := advice.Carried(t.Context(), service.Proxy, "db.shop.tau.example.io")
 	require.NoError(t, err)

@@ -98,7 +98,7 @@ func (s *server) Start(ctx context.Context) error {
 	if mesh != nil {
 		s.owned = append(s.owned, mesh)
 	}
-	secrets := vault.NewClient(h)
+	secrets := vault.New(h.Peer())
 	s.secrets = secrets
 	s.owned = append(s.owned, secrets)
 

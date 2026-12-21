@@ -128,7 +128,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg cmclient.HostConf
 	s.store = store
 	observer.store.Store(store)
 	if f, ok := service.Get[*genesis.File](h); ok {
-		store.keepGenesis(f, h.Retry())
+		store.keepGenesis(f, rpc.RetryOf(h.Peer()))
 	}
 	store.handle(mux)
 	db.Mount(mux)

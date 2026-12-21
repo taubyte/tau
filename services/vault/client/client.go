@@ -11,7 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
@@ -40,7 +41,7 @@ var (
 // worker holds a secret for as long as the resource using it, and never reads it
 // again while nothing changes it. The vault on its own node is read directly.
 type Client struct {
-	h       service.Host
+	n       taupeer.Node
 	w       *protocolcache.Watcher[*node]
 	secrets *protocolcache.Cache[*node, secretRead, []byte]
 
@@ -48,12 +49,12 @@ type Client struct {
 	conns map[peer.ID]*rpc.Client
 }
 
-// NewClient is the vault as h reaches it: the vault on its own node when it runs
-// one, called directly, else the nodes discovery finds serving it.
-func NewClient(h service.Host) *Client {
-	w := protocolcache.NewWatcher[*node](vaults{h}, protocolcache.DefaultWatcherLimits)
+// New is the vault as a client on n reaches it: the vault on n when it runs one,
+// called in memory, else the nodes discovery finds serving it.
+func New(n taupeer.Node) *Client {
+	w := protocolcache.NewWatcher[*node](vaults{n}, protocolcache.DefaultWatcherLimits)
 	return &Client{
-		h: h, w: w,
+		n: n, w: w,
 		secrets: protocolcache.NewCache[*node, secretRead, []byte](w, protocolcache.DefaultCacheLimits, absences{}),
 		conns:   map[peer.ID]*rpc.Client{},
 	}
@@ -86,18 +87,18 @@ func (c *Client) Dialled(id peer.ID) bool {
 }
 
 // vaults is where a reader finds the vault nodes it caches secrets through.
-type vaults struct{ h service.Host }
+type vaults struct{ n taupeer.Node }
 
 func (v vaults) Found() ([]peer.ID, error) {
-	ids, err := service.Found(v.h, Protocol)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoVault, err)
+	ids := discovery.Find(v.n, Protocol).Known()
+	if len(ids) == 0 {
+		return nil, ErrNoVault
 	}
 	return ids, nil
 }
 
 func (v vaults) Dial(id peer.ID) (*node, error) {
-	conn, err := rpc.NewClient(v.h.Peer().Host(), id, Protocol)
+	conn, err := rpc.NewClient(v.n.Host(), id, Protocol)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +169,7 @@ func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
 	if conn, ok := c.conns[id]; ok {
 		return conn, nil
 	}
-	conn, err := rpc.NewClient(c.h.Peer().Host(), id, Protocol)
+	conn, err := rpc.NewClient(c.n.Host(), id, Protocol)
 	if err != nil {
 		return nil, err
 	}
@@ -179,9 +180,9 @@ func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
 // first calls fn on the vault's nodes in turn until one answers; an answer about the
 // request is the answer.
 func (c *Client) first(fn func(api unary) error) error {
-	known := c.h.Find(Protocol).Known()
-	if len(known) == 0 {
-		return ErrNoVault
+	known, err := vaults{c.n}.Found()
+	if err != nil {
+		return err
 	}
 	var failures []error
 	for _, id := range known {

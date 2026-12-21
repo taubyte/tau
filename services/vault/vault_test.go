@@ -191,7 +191,7 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 
 func TestAClientWithNoVaultToAskSaysSo(t *testing.T) {
 	alone := servicetest.New(t, peertest.Net(t))
-	lone := vaultclient.NewClient(servicetest.As(alone, "client"))
+	lone := vaultclient.New(alone.Node)
 	t.Cleanup(func() { lone.Close() })
 	_, err := lone.Secret(t.Context(), "p", "e", "n")
 	require.ErrorIs(t, err, vaultclient.ErrNoVault)

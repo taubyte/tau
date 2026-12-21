@@ -131,7 +131,7 @@ func cronProject(t *testing.T) []byte {
 func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
-	c, err := client.New(n.host)
+	c, err := client.New(n.host.Peer())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 

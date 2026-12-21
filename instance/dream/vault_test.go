@@ -43,7 +43,7 @@ func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 	clientOn := func(pid string) *vault.Client {
 		n, ok := u.Node(pid)
 		require.True(t, ok)
-		c := vault.NewClient(n.HostOf("dream-test"))
+		c := vault.New(n.Node)
 		t.Cleanup(func() { c.Close() })
 		return c
 	}

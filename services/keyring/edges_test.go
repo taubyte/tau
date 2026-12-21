@@ -13,7 +13,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 )
 
@@ -60,7 +59,7 @@ func TestStartRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
+	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil)}
 
 	require.ErrorIs(t, refusal(t, m), ErrNoRoot)
 	m.root = t.TempDir()

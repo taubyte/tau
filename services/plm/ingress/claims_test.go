@@ -10,7 +10,6 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm"
@@ -27,7 +26,7 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	kr.Start(t, keyring.Descriptor.Name, k)
 	in := servicetest.New(t, mn, kr)
 	h := in.Host()
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: cm.Name, Protocol: cm.Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil, rpc.Retry{})})
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: cm.Name, Protocol: cm.Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil)})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example"}}, nil)

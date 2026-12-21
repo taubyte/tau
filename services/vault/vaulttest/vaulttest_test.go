@@ -127,7 +127,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	ringed(t, node)
 
 	reader := servicetest.New(t, mn, node)
-	c := vaultclient.NewClient(servicetest.As(reader, "reader"))
+	c := vaultclient.New(reader.Node)
 	t.Cleanup(func() { c.Close() })
 	want := reads(t, real{c}, c)
 	wantKept := kept(t, c)
@@ -137,7 +137,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	mock := vaulttest.Serve(t, m)
 	reader = servicetest.New(t, apart, m)
 	require.Eventually(t, func() bool { return len(reader.Find(vaultclient.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	c = vaultclient.NewClient(servicetest.As(reader, "reader"))
+	c = vaultclient.New(reader.Node)
 	t.Cleanup(func() { c.Close() })
 	require.Equal(t, want, reads(t, mocked{mock}, c))
 	require.Positive(t, mock.Asked())
