@@ -373,6 +373,26 @@ func TestTheLiveKernelPassesARetryThatBuiltLessThanItsFailedAttempt(t *testing.T
 	require.Equal(t, map[string]liveRule{"a/prod/home": livePresence}, c.rules(t))
 }
 
+// A SUCCESS THE KERNEL NEVER SAW SETTLE, its job retried and failing since, is not
+// known not to have succeeded: Get reports only the job's current attempt.
+func TestTheLiveKernelPassesASuccessRetriedBeforeItWasSeen(t *testing.T) {
+	c := newLiveCase()
+	c.view.answers[homeOf("a")] = c.ran("a", "job-1")
+	c.attempted("a", "job-1", 2, errors.New("the toolchain fell over"))
+	c.view.reported("job-1", 2, plmv1.JobStatus_JobStatusFailed)
+	require.Empty(t, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesWhatAnAttemptItSawFailBuilt(t *testing.T) {
+	c := newLiveCase()
+	c.view.answers[homeOf("a")] = c.attempted("a", "job-1", 1, errors.New("the toolchain fell over"))
+	c.view.reported("job-1", 1, plmv1.JobStatus_JobStatusFailed)
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveProvenance}, c.rules(t))
+	c.handedNothing("a", "job-1", 2, errors.New("the toolchain fell over again"))
+	c.view.reported("job-1", 2, plmv1.JobStatus_JobStatusFailed)
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveProvenance}, c.rules(t), "and stays refused once the job moved on")
+}
+
 func TestTheLiveKernelRefusesWhatAFailedAttemptOfASucceededJobBuilt(t *testing.T) {
 	c := newLiveCase()
 	c.view.answers[homeOf("a")] = c.attempted("a", "job-1", 1, errors.New("the toolchain fell over"))

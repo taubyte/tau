@@ -43,6 +43,8 @@ type liveKernel struct {
 	runs       map[string]builtRun
 	deliveries map[jobAttempt][]delivery
 	succeeded  map[jobAttempt]bool
+	failed     map[jobAttempt]bool
+	current    map[string]uint32
 	returns    int
 }
 
@@ -133,6 +135,8 @@ func newLiveKernel(projects, environments, resources []string) *liveKernel {
 		runs:       map[string]builtRun{},
 		deliveries: map[jobAttempt][]delivery{},
 		succeeded:  map[jobAttempt]bool{},
+		failed:     map[jobAttempt]bool{},
+		current:    map[string]uint32{},
 	}
 	for _, p := range projects {
 		for _, e := range environments {
@@ -263,6 +267,7 @@ func (k *liveKernel) settle(v liveView, job string) ([]liveViolation, error) {
 		}
 	}
 	a := jobAttempt{job: job, attempt: r.attempt}
+	k.current[job] = r.attempt
 	refuse := func(format string, args ...any) []liveViolation {
 		return []liveViolation{{rule: liveSettled, about: "job " + job, detail: fmt.Sprintf(format, args...)}}
 	}
@@ -282,8 +287,17 @@ func (k *liveKernel) settle(v liveView, job string) ([]liveViolation, error) {
 		if ok && !notOK {
 			return refuse("Get reports attempt %d failed, and every run of it returned nil", r.attempt), nil
 		}
+		k.failed[a] = true
 	}
 	return nil, nil
+}
+
+// unsucceeded says a is known not to have succeeded. Get reports only a job's current
+// attempt, so one the job has moved past, whose settle the kernel never saw and a run
+// of which returned nil, may have succeeded: that is not known.
+func (k *liveKernel) unsucceeded(a jobAttempt) bool {
+	returnedNil := slices.ContainsFunc(k.deliveries[a], func(d delivery) bool { return d.ok })
+	return k.failed[a] || k.current[a.job] <= a.attempt || !returnedNil
 }
 
 // building is the attempts known to have succeeded building d.
@@ -347,7 +361,7 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 		if err != nil || len(refused) > 0 {
 			return refused, err
 		}
-		if !k.succeeded[b.by] {
+		if !k.succeeded[b.by] && k.unsucceeded(b.by) {
 			return refuse(liveProvenance, "%s was built by %s, which has not succeeded", cid, b.by), nil
 		}
 	}
