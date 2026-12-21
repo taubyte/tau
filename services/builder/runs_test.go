@@ -20,7 +20,7 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
 )
 
 // says is a build that writes what it is told, then feeds environments as a plan or

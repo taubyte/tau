@@ -64,7 +64,7 @@ func (i index) Remove(ctx context.Context, a Address, writer string, bytes uint6
 // so the ceiling is softest right after a node fails; frequency trades that against
 // write amplification.
 func (i index) Checkpoint(ctx context.Context, a Address, writer string, used uint64) error {
-	key, err := a.usageKey(writer, usageCheckpoint)
+	key, err := usageKey(a, writer, usageCheckpoint)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (i index) Checkpoint(ctx context.Context, a Address, writer string, used ui
 }
 
 func (i index) bump(ctx context.Context, a Address, writer, kind string, delta uint64) error {
-	key, err := a.usageKey(writer, kind)
+	key, err := usageKey(a, writer, kind)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (i index) counter(ctx context.Context, key string) (uint64, error) {
 
 // Usage sums every writer's rows for one instance.
 func (i index) Usage(ctx context.Context, a Address) (Usage, error) {
-	prefix, err := a.usagePrefix()
+	prefix, err := usagePrefix(a)
 	if err != nil {
 		return Usage{}, err
 	}

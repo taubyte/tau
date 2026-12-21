@@ -39,59 +39,16 @@ import (
 // the encoded writer segment, since base64url is not order-preserving.
 // TestTheKeyOrderAndTheResolutionOrderAreOneOrder holds this.
 
-// VersionRecord is the value of a version row: everything head needs, so resolution
-// never fetches a block. Stored as storagev1.VersionRecord; it never crosses a wire.
-type VersionRecord struct {
-	// RootCID is the UnixFS root of the object's bytes. It is an ADDRESS, not
-	// a credential — a caller is authorized on the bucket, never on knowing
-	// this. It never crosses the RPC boundary to a guest.
-	RootCID string
-
-	// Size is the object's byte length, carried so head and the usage sum
-	// never touch a block.
-	Size uint64
-
-	ContentType string
-
-	// CreatedMS is wall-clock milliseconds, for display only: ordering is the stamp and
-	// the grace window is timed from local observation.
-	CreatedMS uint64
-
-	// Writer names the node that wrote this row, duplicating the key's last segment. The
-	// key is authoritative; a disagreeing record is caught on decode.
-	Writer string
-
-	// Tombstone marks this version as a delete. The row is a row like any
-	// other: it has a stamp, it is acked on K, and a re-create with a later
-	// stamp wins over it visibly.
-	Tombstone bool
-
-	// Exclusive records that every block of this object was new to this bucket
-	// instance when it was imported. It is the GC fast path: deleting an
-	// exclusive object frees its DAG with no mark phase at all. It is only
-	// ever a HINT THAT SAVES WORK — false means "walk", never "keep".
-	Exclusive bool
-
-	// Metadata is the caller's own name/value pairs, carried so head answers
-	// them without the bytes.
-	Metadata map[string]string
-
-	// Kept is a version its bucket keeps once a later one supersedes it, so its
-	// holders never collect it (collect.go).
-	Kept bool
-
-	// ExpiresMS is the wall millisecond the version is gone at, by its bucket's
-	// lifecycle.expire, current or not and kept or not; zero is never. Timed on
-	// the writer's clock, it is a floor, not a guarantee.
-	ExpiresMS uint64
-}
+// A version row's value is its VersionRecord, stored as storagev1.VersionRecord. The
+// record's Writer duplicates the key's last segment; the key is authoritative, and a
+// disagreeing record is caught on decode.
 
 // expired is a version gone by at; the zero time resolves none.
-func (r VersionRecord) expired(at time.Time) bool {
+func expired(r VersionRecord, at time.Time) bool {
 	return r.ExpiresMS != 0 && !at.IsZero() && uint64(at.UnixMilli()) >= r.ExpiresMS
 }
 
-func (r VersionRecord) encode() ([]byte, error) {
+func encodeRecord(r VersionRecord) ([]byte, error) {
 	return wireRecord(r).MarshalVT()
 }
 
@@ -104,14 +61,6 @@ func decodeVersionRecord(raw []byte) (VersionRecord, error) {
 	}
 	return recordOf(&m), nil
 }
-
-// Version is one row, key and value together, derived entirely from the row.
-type Version struct {
-	VersionKey
-	Record VersionRecord
-}
-
-func (v Version) Tombstone() bool { return v.Record.Tombstone }
 
 // parseVersion turns one scanned row into a Version, checking that the record
 // and its key agree about who wrote it.
@@ -259,7 +208,7 @@ func (i index) put(ctx context.Context, key string, value []byte) error {
 
 // holdsAny says this copy holds a row of an object of the instance.
 func (i index) holdsAny(ctx context.Context, a Address) (bool, error) {
-	prefix, err := a.objectsPrefix()
+	prefix, err := objectsPrefix(a)
 	if err != nil {
 		return false, err
 	}
@@ -270,7 +219,7 @@ func (i index) holdsAny(ctx context.Context, a Address) (bool, error) {
 // Current resolves an object to its live version: one row from the object's own
 // namespace in key order. A tombstone resolves to ErrNotFound.
 func (i index) Current(ctx context.Context, a Address, name string) (Version, error) {
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return Version{}, err
 	}
@@ -288,7 +237,7 @@ func (i index) Current(ctx context.Context, a Address, name string) (Version, er
 	if v.Tombstone() {
 		return Version{}, fmt.Errorf("%w: %s in %s is deleted", ErrNotFound, name, a)
 	}
-	if v.Record.expired(i.at) {
+	if expired(v.Record, i.at) {
 		return Version{}, fmt.Errorf("%w: %s in %s expired", ErrNotFound, name, a)
 	}
 	return v, nil
@@ -297,7 +246,7 @@ func (i index) Current(ctx context.Context, a Address, name string) (Version, er
 // Versions lists an object's versions newest-first, tombstones included and expired
 // ones not. A limit of zero means all.
 func (i index) Versions(ctx context.Context, a Address, name string, limit int) ([]Version, error) {
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +260,7 @@ func (i index) Versions(ctx context.Context, a Address, name string, limit int) 
 		if err != nil {
 			return nil, err
 		}
-		if v.Record.expired(i.at) {
+		if expired(v.Record, i.at) {
 			continue
 		}
 		out = append(out, v)
@@ -327,17 +276,17 @@ func (i index) Versions(ctx context.Context, a Address, name string, limit int) 
 // newest-first, so its first row is its current version and a tombstone there
 // leaves it out.
 func (i index) List(ctx context.Context, a Address, prefix, after string, limit int) ([]Version, error) {
-	namespace, err := a.objectsPrefix()
+	namespace, err := objectsPrefix(a)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := a.listPrefix(prefix)
+	raw, err := listPrefix(a, prefix)
 	if err != nil {
 		return nil, err
 	}
 	var past string
 	if after != "" {
-		object, err := a.objectPrefix(after)
+		object, err := objectPrefix(a, after)
 		if err != nil {
 			return nil, err
 		}
@@ -364,7 +313,7 @@ func (i index) List(ctx context.Context, a Address, prefix, after string, limit 
 			continue
 		}
 		seen, last = true, v.Name
-		if v.Tombstone() || v.Record.expired(i.at) {
+		if v.Tombstone() || expired(v.Record, i.at) {
 			continue
 		}
 		out = append(out, v)
@@ -379,7 +328,7 @@ func (i index) List(ctx context.Context, a Address, prefix, after string, limit 
 // older one its bucket keeps, none a tombstone or expired. A version a later one
 // superseded in a bucket that keeps none is garbage, collected, and not counted.
 func (i index) Size(ctx context.Context, a Address) (uint64, error) {
-	namespace, err := a.objectsPrefix()
+	namespace, err := objectsPrefix(a)
 	if err != nil {
 		return 0, err
 	}
@@ -396,7 +345,7 @@ func (i index) Size(ctx context.Context, a Address) (uint64, error) {
 		}
 		current := v.Name != last
 		last = v.Name
-		if v.Tombstone() || v.Record.expired(i.at) || (!current && !v.Record.Kept) {
+		if v.Tombstone() || expired(v.Record, i.at) || (!current && !v.Record.Kept) {
 			continue
 		}
 		total += v.Record.Size
@@ -407,7 +356,7 @@ func (i index) Size(ctx context.Context, a Address) (uint64, error) {
 // Newest is name's newest row in this copy, a tombstone or an expired version
 // included; ok is false when the copy holds none.
 func (i index) Newest(ctx context.Context, a Address, name string) (v Version, ok bool, err error) {
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return Version{}, false, err
 	}
@@ -423,17 +372,17 @@ func (i index) Newest(ctx context.Context, a Address, name string) (v Version, o
 // after, in name order, tombstones and expired versions included; a limit of zero is
 // all of them.
 func (i index) NewestRows(ctx context.Context, a Address, prefix, after string, limit int) ([]Version, error) {
-	namespace, err := a.objectsPrefix()
+	namespace, err := objectsPrefix(a)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := a.listPrefix(prefix)
+	raw, err := listPrefix(a, prefix)
 	if err != nil {
 		return nil, err
 	}
 	var past string
 	if after != "" {
-		object, err := a.objectPrefix(after)
+		object, err := objectPrefix(a, after)
 		if err != nil {
 			return nil, err
 		}
@@ -464,7 +413,7 @@ func (i index) NewestRows(ctx context.Context, a Address, prefix, after string, 
 // same stamp in one millisecond, so it may find more than one and returns them all in
 // resolution order rather than picking silently.
 func (i index) At(ctx context.Context, a Address, name string, stamp uint64) ([]Version, error) {
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return nil, err
 	}
@@ -499,11 +448,11 @@ func (i index) Append(ctx context.Context, a Address, name string, stamp uint64,
 	if rec.Writer != writer {
 		return Version{}, fmt.Errorf("%w: appending as %q with a record naming %q", ErrWriterMismatch, writer, rec.Writer)
 	}
-	key, err := a.versionKey(name, stamp, writer)
+	key, err := versionKey(a, name, stamp, writer)
 	if err != nil {
 		return Version{}, err
 	}
-	raw, err := rec.encode()
+	raw, err := encodeRecord(rec)
 	if err != nil {
 		return Version{}, err
 	}
@@ -525,7 +474,7 @@ type standing struct {
 // Standing is what this copy holds of the version of name at stamp whose bytes are
 // root. A copy without that row holds nothing of it, whatever else it holds.
 func (i index) Standing(ctx context.Context, a Address, name string, stamp uint64, root string) (standing, error) {
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return standing{}, err
 	}
@@ -556,7 +505,7 @@ func (i index) Standing(ctx context.Context, a Address, name string, stamp uint6
 		return standing{}, err
 	}
 	return standing{
-		held: true, kept: at.Record.Kept, expired: at.Record.expired(i.at),
+		held: true, kept: at.Record.Kept, expired: expired(at.Record, i.at),
 		superseded: n.Stamp != at.Stamp || n.Writer != at.Writer,
 	}, nil
 }

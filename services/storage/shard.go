@@ -31,7 +31,7 @@ func shardOf(b Bucket) (uint16, error) {
 	if !b.Valid() {
 		return 0, ErrNoAddress
 	}
-	return uint16(xxhash.Sum64String(b.key()) % Shards), nil
+	return uint16(xxhash.Sum64String(bucketKey(b)) % Shards), nil
 }
 
 // occupiedShards is which shards the catalog puts a bucket in. It is the

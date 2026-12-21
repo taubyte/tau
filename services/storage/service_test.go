@@ -22,6 +22,7 @@ import (
 
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // swarm is every node's blockstore, so a fetch takes from the peer it names, and a
@@ -341,13 +342,13 @@ func (c *cluster) node(id string) *server {
 
 // client is node from asking node to; a node never dials itself, so asking itself is
 // the caller asking it.
-func (c *cluster) client(t *testing.T, from, to int) *Client {
+func (c *cluster) client(t *testing.T, from, to int) *client.Client {
 	t.Helper()
 	at := c.caller
 	if from != to {
 		at = c.nodes[from].host
 	}
-	cl, err := NewClient(at, c.ids[to])
+	cl, err := client.NewClient(at, c.ids[to])
 	require.NoError(t, err)
 	t.Cleanup(func() { cl.Close() })
 	return cl
@@ -355,7 +356,7 @@ func (c *cluster) client(t *testing.T, from, to int) *Client {
 
 func assetsOf(t *testing.T, instance string) Address {
 	t.Helper()
-	a, err := NewAddress("shop", "prod", AssetsBucket, instance)
+	a, err := client.NewAddress("shop", "prod", client.AssetsBucket, instance)
 	require.NoError(t, err)
 	return a
 }

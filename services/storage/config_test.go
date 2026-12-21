@@ -170,17 +170,17 @@ func TestTheStorageBriefsSurfaceIsWhatIsExported(t *testing.T) {
 	sort.Strings(names)
 
 	require.Equal(t, []string{
-		"Abandoned", "Accounted", "Address", "AssetsBucket", "Blocks", "BloomMarkers", "Bucket", "Bytes",
-		"Catalog", "Client", "Clock", "Config", "Datastore", "DefaultMaxSkew",
-		"DefaultSweep", "Descriptor", "Dial", "ErrEmptyCopy", "ErrEmptyIdentity",
+		"Abandoned", "Accounted", "Address", "Blocks", "BloomMarkers", "Bucket", "Bytes",
+		"Catalog", "Clock", "Config", "Datastore", "DefaultMaxSkew",
+		"DefaultSweep", "Descriptor", "ErrEmptyCopy", "ErrEmptyIdentity",
 		"ErrEmptyObjectName", "ErrGateClosed", "ErrLocalClockSkew", "ErrLogicalOverflow",
 		"ErrNoAddress", "ErrNoBytes", "ErrNoCatalog", "ErrNoSettings", "ErrNoShards", "ErrNotFound", "ErrNotHeld",
 		"ErrNotThisServicesRow", "ErrRemoteClockSkew", "ErrStampRange", "ErrSwept", "ErrUnderHeld",
 		"ErrWriterMismatch", "ExactMarkers", "Gates", "Local", "Marker", "Markers", "Meter", "Misplaced", "New",
-		"NewAddress", "NewBloomMarker", "NewBucket", "NewClient", "NewClock", "NewExactMarker",
+		"NewBloomMarker", "NewClock", "NewExactMarker",
 		"NewLocal", "NewSweeper", "Newest", "Object", "Op", "OpAdd", "OpRefuse", "OpRemove",
-		"Order", "PackStamp", "ParseVersionKey", "Protocol", "Purpose", "Reached", "Reference",
-		"Service", "ShardOpener", "Shards", "Store", "StoreOn", "Superseded", "SweepResult", "Sweeper", "UnpackStamp",
+		"Order", "PackStamp", "ParseVersionKey", "Protocol", "Purpose", "Reference",
+		"Service", "ShardOpener", "Shards", "Store", "Superseded", "SweepResult", "Sweeper", "UnpackStamp",
 		"Usage", "Version", "VersionKey", "VersionRecord",
 	}, dedupe(names))
 }

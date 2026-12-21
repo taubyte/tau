@@ -22,11 +22,6 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 )
 
-// AssetsBucket is the bucket a project's own assets are kept in, one per
-// environment: its builds' artifacts and logs. A `storage` resource's bucket is its
-// id, a CID, so the two never meet.
-const AssetsBucket = "assets"
-
 // Bytes is this node's blockstore as the write and read paths see it.
 type Bytes interface {
 	Blocks
@@ -52,10 +47,6 @@ var (
 	ErrNoBytes   = errors.New("storage: no blockstore to keep bytes in")
 	ErrNoShards  = errors.New("storage: nothing to open an index shard with")
 	ErrNoCatalog = errors.New("storage: no catalog of the buckets that exist")
-
-	// ErrUnderHeld is a write fewer nodes took than the cloud promises: not
-	// acknowledged, and nothing of it is a version.
-	ErrUnderHeld = errors.New("storage: fewer nodes hold it than the cloud promises")
 )
 
 // Service is the storage service: the store, as an instance runs it.

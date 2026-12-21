@@ -155,7 +155,7 @@ func TestUsageRefusesRowsItDidNotWrite(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	prefix, err := a.usagePrefix()
+	prefix, err := usagePrefix(a)
 	require.NoError(t, err)
 
 	require.NoError(t, store.Put(ctx, ds.RawKey(prefix+"/"+segment("peerA")+"/nonsense"), []byte("1")))
@@ -200,7 +200,7 @@ func TestACounterRefusesToOverflow(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	key, err := a.usageKey("peerA", usageAdded)
+	key, err := usageKey(a, "peerA", usageAdded)
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(key), encodeMS(1<<64-1)))
 

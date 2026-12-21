@@ -6,59 +6,15 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
-// Store is the store as a caller asks it: *Service answers in this process, *Client
-// over the wire, and *Reach picks one of them.
-type Store interface {
-	// Put stores content as the next version of name, and returns once the
-	// cloud's barrier of nodes hold it.
-	Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error)
-
-	// Current is the newest version of name.
-	Current(ctx context.Context, at Address, name string) (Version, error)
-
-	// Versions is name's versions, newest first; a limit of zero is all of them.
-	Versions(ctx context.Context, at Address, name string, limit int) ([]Version, error)
-
-	// List is the current version of every live name beginning with prefix that
-	// sorts after after, in name order; a limit of zero is all of them.
-	List(ctx context.Context, at Address, prefix, after string, limit int) ([]Version, error)
-
-	// Delete writes a tombstone over name.
-	Delete(ctx context.Context, at Address, name string) (Version, error)
-
-	// Size is the bytes the instance holds: the current version of every name, and
-	// every older one its bucket keeps, none expired.
-	Size(ctx context.Context, at Address) (uint64, error)
-
-	// Read is the bytes under root, from whichever node holds them.
-	Read(ctx context.Context, root string) (io.ReadCloser, error)
-}
-
-var (
-	_ Store = (*server)(nil)
-	_ Store = (*Client)(nil)
-)
-
-// Object is what a put says about its bytes.
-type Object struct {
-	ContentType string
-	// Metadata is the caller's own name/value pairs.
-	Metadata map[string]string
-	// Versioned is a bucket that keeps every version: this one is kept once a
-	// later one supersedes it, rather than collected.
-	Versioned bool
-	// Expire is how long the version lives, its bucket's lifecycle.expire, kept
-	// or not; zero is until it is superseded or deleted.
-	Expire time.Duration
-}
+var _ Store = (*server)(nil)
 
 func (s *server) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error) {
 	w, err := s.put(ctx, at, name, o, content)
@@ -100,7 +56,7 @@ func (s *server) size(ctx context.Context, a Address, here bool) (uint64, error)
 	sizes, err := fromCopies(ctx, s, a, func(i index) (uint64, error) {
 		return i.Size(ctx, a)
 	}, func(svc storagev2Client) (uint64, error) {
-		res, err := svc.Size(ctx, connect.NewRequest(&storagev1.SizeRequest{At: wireAddress(a), Here: true}))
+		res, err := svc.Size(ctx, connect.NewRequest(&storagev1.SizeRequest{At: client.WireAddress(a), Here: true}))
 		if err != nil {
 			return 0, err
 		}
@@ -147,7 +103,7 @@ func (s *server) list(ctx context.Context, a Address, prefix, after string, limi
 			return i.NewestRows(ctx, a, prefix, after, limit)
 		}, func(svc storagev2Client) ([]Version, error) {
 			res, err := svc.List(ctx, connect.NewRequest(&storagev1.ListRequest{
-				At: wireAddress(a), Prefix: []byte(prefix), After: []byte(after), Limit: uint32(limit), Here: true, Newest: true,
+				At: client.WireAddress(a), Prefix: []byte(prefix), After: []byte(after), Limit: uint32(limit), Here: true, Newest: true,
 			}))
 			if err != nil {
 				return nil, err

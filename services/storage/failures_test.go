@@ -166,7 +166,7 @@ func TestAtRefusesAForeignRowAtTheStamp(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	prefix, err := a.objectPrefix("obj")
+	prefix, err := objectPrefix(a, "obj")
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(prefix+"/"+stampSegment(5)+"/!!"), []byte("junk")))
 

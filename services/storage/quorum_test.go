@@ -14,7 +14,7 @@ import (
 // down when the write was confirmed on the others.
 func missed(t *testing.T, c *cluster, i int, at Address, v Version) {
 	t.Helper()
-	key, err := at.versionKey(v.Name, v.Stamp, v.Writer)
+	key, err := versionKey(at, v.Name, v.Stamp, v.Writer)
 	require.NoError(t, err)
 	require.NoError(t, shardOn(t, c, i, at).Delete(t.Context(), ds.RawKey(key)))
 }

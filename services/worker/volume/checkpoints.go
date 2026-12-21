@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
 )
 
 // checkpointInstance is the instance of a volume's bucket its checkpoints live in.

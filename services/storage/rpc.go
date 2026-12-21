@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 func (s *server) mount() http.Handler {
@@ -39,7 +40,7 @@ func (h *handler) Put(ctx context.Context, stream *connect.ClientStream[storagev
 	if head == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("storage: a put begins with its head"))
 	}
-	a, err := addressOf(head.GetAt())
+	a, err := client.AddressOf(head.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -51,11 +52,11 @@ func (h *handler) Put(ctx context.Context, stream *connect.ClientStream[storagev
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&storagev1.PutResponse{Version: wireVersion(w.version), Holders: uint32(w.holders)}), nil
+	return connect.NewResponse(&storagev1.PutResponse{Version: client.WireVersion(w.version), Holders: uint32(w.holders)}), nil
 }
 
 func (h *handler) Current(ctx context.Context, req *connect.Request[storagev1.CurrentRequest]) (*connect.Response[storagev1.CurrentResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -63,11 +64,11 @@ func (h *handler) Current(ctx context.Context, req *connect.Request[storagev1.Cu
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&storagev1.CurrentResponse{Version: wireVersion(v)}), nil
+	return connect.NewResponse(&storagev1.CurrentResponse{Version: client.WireVersion(v)}), nil
 }
 
 func (h *handler) Versions(ctx context.Context, req *connect.Request[storagev1.VersionsRequest]) (*connect.Response[storagev1.VersionsResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -77,13 +78,13 @@ func (h *handler) Versions(ctx context.Context, req *connect.Request[storagev1.V
 	}
 	out := &storagev1.VersionsResponse{Versions: make([]*storagev1.Version, 0, len(vs))}
 	for _, v := range vs {
-		out.Versions = append(out.Versions, wireVersion(v))
+		out.Versions = append(out.Versions, client.WireVersion(v))
 	}
 	return connect.NewResponse(out), nil
 }
 
 func (h *handler) Delete(ctx context.Context, req *connect.Request[storagev1.DeleteRequest]) (*connect.Response[storagev1.DeleteResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -91,11 +92,11 @@ func (h *handler) Delete(ctx context.Context, req *connect.Request[storagev1.Del
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&storagev1.DeleteResponse{Version: wireVersion(v)}), nil
+	return connect.NewResponse(&storagev1.DeleteResponse{Version: client.WireVersion(v)}), nil
 }
 
 func (h *handler) List(ctx context.Context, req *connect.Request[storagev1.ListRequest]) (*connect.Response[storagev1.ListResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -105,13 +106,13 @@ func (h *handler) List(ctx context.Context, req *connect.Request[storagev1.ListR
 	}
 	out := &storagev1.ListResponse{Versions: make([]*storagev1.Version, 0, len(vs))}
 	for _, v := range vs {
-		out.Versions = append(out.Versions, wireVersion(v))
+		out.Versions = append(out.Versions, client.WireVersion(v))
 	}
 	return connect.NewResponse(out), nil
 }
 
 func (h *handler) Size(ctx context.Context, req *connect.Request[storagev1.SizeRequest]) (*connect.Response[storagev1.SizeResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -171,7 +172,7 @@ func (h *handler) Covers(ctx context.Context, req *connect.Request[storagev1.Cov
 }
 
 func (h *handler) Superseded(ctx context.Context, req *connect.Request[storagev1.SupersededRequest]) (*connect.Response[storagev1.SupersededResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -187,7 +188,7 @@ func (h *handler) Superseded(ctx context.Context, req *connect.Request[storagev1
 }
 
 func (h *handler) Hold(ctx context.Context, req *connect.Request[storagev1.HoldRequest]) (*connect.Response[storagev1.HoldResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -206,7 +207,7 @@ func (h *handler) Hold(ctx context.Context, req *connect.Request[storagev1.HoldR
 }
 
 func (h *handler) Append(ctx context.Context, req *connect.Request[storagev1.AppendRequest]) (*connect.Response[storagev1.AppendResponse], error) {
-	a, err := addressOf(req.Msg.GetAt())
+	a, err := client.AddressOf(req.Msg.GetAt())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -244,14 +245,14 @@ func (s *server) current(ctx context.Context, a Address, name string, here, newe
 		v, ok, err := i.Newest(ctx, a, name)
 		return copyRow{v: v, ok: ok}, err
 	}, func(svc storagev2Client) (copyRow, error) {
-		res, err := svc.Current(ctx, connect.NewRequest(&storagev1.CurrentRequest{At: wireAddress(a), Name: []byte(name), Here: true, Newest: true}))
+		res, err := svc.Current(ctx, connect.NewRequest(&storagev1.CurrentRequest{At: client.WireAddress(a), Name: []byte(name), Here: true, Newest: true}))
 		if connect.CodeOf(err) == connect.CodeNotFound {
 			return copyRow{}, nil
 		}
 		if err != nil {
 			return copyRow{}, err
 		}
-		v, err := versionFromWire(a, name, res.Msg.GetVersion())
+		v, err := client.VersionFromWire(a, name, res.Msg.GetVersion())
 		return copyRow{v: v, ok: true}, err
 	})
 	if err != nil {
@@ -292,7 +293,7 @@ func (s *server) versions(ctx context.Context, a Address, name string, limit int
 	lists, err := fromCopies(ctx, s, a, func(i index) ([]Version, error) {
 		return i.Versions(ctx, a, name, limit)
 	}, func(svc storagev2Client) ([]Version, error) {
-		res, err := svc.Versions(ctx, connect.NewRequest(&storagev1.VersionsRequest{At: wireAddress(a), Name: []byte(name), Limit: uint32(limit), Here: true}))
+		res, err := svc.Versions(ctx, connect.NewRequest(&storagev1.VersionsRequest{At: client.WireAddress(a), Name: []byte(name), Limit: uint32(limit), Here: true}))
 		if err != nil {
 			return nil, err
 		}
@@ -317,7 +318,7 @@ func versionsFromWire(a Address, name string, wires []*storagev1.Version) ([]Ver
 		if len(w.GetName()) > 0 {
 			n = string(w.GetName())
 		}
-		v, err := versionFromWire(a, n, w)
+		v, err := client.VersionFromWire(a, n, w)
 		if err != nil {
 			return nil, err
 		}
@@ -386,13 +387,12 @@ func (c *chunks) closed(because error) error {
 	return because
 }
 
-// underHeld marks the one Unavailable that is this service's refusal rather than a
-// node that could not be reached; emptyCopy the one FailedPrecondition that is a copy
-// holding nothing of the instance.
-const (
-	underHeld = "storage-under-held"
-	emptyCopy = "storage-empty-copy"
-)
+// chunkSize is how much of a read each message carries.
+const chunkSize = 256 << 10
+
+// emptyCopy marks the one FailedPrecondition that is a copy holding nothing of the
+// instance, between storage nodes; the statuses a caller sees are the client's.
+const emptyCopy = "storage-empty-copy"
 
 // wire is an error as a status the caller can tell apart.
 func wire(err error) error {
@@ -401,7 +401,7 @@ func wire(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, ErrUnderHeld):
 		e := connect.NewError(connect.CodeUnavailable, err)
-		e.Meta().Set(underHeld, "1")
+		e.Meta().Set(client.UnderHeldMeta, "1")
 		return e
 	case errors.Is(err, ErrEmptyCopy):
 		e := connect.NewError(connect.CodeFailedPrecondition, err)
@@ -413,27 +413,13 @@ func wire(err error) error {
 	return err
 }
 
-// unwire is a status as the error it was sent as.
+// unwire is a status from another storage node as the error it was sent as.
 func unwire(err error) error {
 	var e *connect.Error
-	switch {
-	case connect.CodeOf(err) == connect.CodeNotFound:
-		return fmt.Errorf("%w: %w", ErrNotFound, err)
-	case errors.As(err, &e) && e.Meta().Get(underHeld) != "":
-		return fmt.Errorf("%w: %w", ErrUnderHeld, err)
-	case errors.As(err, &e) && e.Meta().Get(emptyCopy) != "":
+	if errors.As(err, &e) && e.Meta().Get(emptyCopy) != "" {
 		return fmt.Errorf("%w: %w", ErrEmptyCopy, err)
 	}
-	return err
-}
-
-func addressOf(w *storagev1.Address) (Address, error) {
-	return NewAddress(w.GetProject(), w.GetEnvironment(), w.GetBucket(), w.GetInstance())
-}
-
-func wireAddress(a Address) *storagev1.Address {
-	b := a.Bucket()
-	return &storagev1.Address{Project: b.Project(), Environment: b.Environment(), Bucket: b.Name(), Instance: a.Instance()}
+	return client.Unwire(err)
 }
 
 func wireRecord(r VersionRecord) *storagev1.VersionRecord {
@@ -475,21 +461,4 @@ func metadataMap(pairs []*storagev1.Metadata) map[string]string {
 		out[p.GetName()] = p.GetValue()
 	}
 	return out
-}
-
-func wireVersion(v Version) *storagev1.Version {
-	return &storagev1.Version{
-		RootCid: v.Record.RootCID, Stamp: v.Stamp, Writer: v.Writer, Size: v.Record.Size,
-		ContentType: v.Record.ContentType, Tombstone: v.Record.Tombstone,
-		CreatedMs: v.Record.CreatedMS, Metadata: v.Record.Metadata, Name: []byte(v.Name),
-		ExpiresMs: v.Record.ExpiresMS,
-	}
-}
-
-func versionFromWire(a Address, name string, w *storagev1.Version) (Version, error) {
-	return versionOf(a, name, w.GetStamp(), VersionRecord{
-		RootCID: w.GetRootCid(), Size: w.GetSize(), ContentType: w.GetContentType(),
-		Writer: w.GetWriter(), Tombstone: w.GetTombstone(), CreatedMS: w.GetCreatedMs(), Metadata: w.GetMetadata(),
-		ExpiresMS: w.GetExpiresMs(),
-	})
 }

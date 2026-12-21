@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // putOn writes content as the next version of name through node 0 and returns its
@@ -196,7 +197,7 @@ func TestAVersionIsSupersededOnlyOnABarrierOfHolders(t *testing.T) {
 
 func newestRow(t *testing.T, store *orderedMem, at Address, name string) row {
 	t.Helper()
-	prefix, err := at.objectPrefix(name)
+	prefix, err := objectPrefix(at, name)
 	require.NoError(t, err)
 	r, ok, err := index{store: store}.first(t.Context(), prefix)
 	require.NoError(t, err)
@@ -313,7 +314,7 @@ func TestOnlyAnOpenShardSaysWhatItHoldsOfAVersion(t *testing.T) {
 func unheldBucket(t *testing.T, held []uint16) Address {
 	t.Helper()
 	for i := range 64 {
-		a, err := NewAddress("elsewhere", "prod", fmt.Sprintf("bucket-%d", i), "main")
+		a, err := client.NewAddress("elsewhere", "prod", fmt.Sprintf("bucket-%d", i), "main")
 		require.NoError(t, err)
 		shard, err := shardOf(a.Bucket())
 		require.NoError(t, err)

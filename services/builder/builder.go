@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
 )
 
 // Assets is where a builder keeps what a job built, and its logs: the storage service.

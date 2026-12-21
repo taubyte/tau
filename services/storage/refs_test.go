@@ -10,6 +10,8 @@ import (
 	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 func newLocal(t *testing.T, clk *fixedClock) (*Local, *orderedMem) {
@@ -33,7 +35,7 @@ func TestAnInstanceIsOneSegmentAndRoundTrips(t *testing.T) {
 	rng := rand.New(rand.NewSource(31))
 	for i := 0; i < 1500; i++ {
 		p, e, b, inst := randomBytesName(rng), randomBytesName(rng), randomBytesName(rng), randomBytesName(rng)
-		a, err := NewAddress(p, e, b, inst)
+		a, err := client.NewAddress(p, e, b, inst)
 		require.NoError(t, err)
 
 		seg, err := instanceSegment(a)

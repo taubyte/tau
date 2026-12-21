@@ -149,7 +149,7 @@ func newer(v, w Version) bool {
 
 // gone says a version is not there to read at at: a tombstone, or expired.
 func gone(v Version, at time.Time) bool {
-	return v.Tombstone() || v.Record.expired(at)
+	return v.Tombstone() || expired(v.Record, at)
 }
 
 // copyRow is a copy's newest row of a name, ok false when it holds none.

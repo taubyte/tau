@@ -14,7 +14,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 )
 

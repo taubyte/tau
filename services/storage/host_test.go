@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // storageNode is the instance a storage node would run on: its peer, its databases, and
@@ -283,10 +284,10 @@ func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 	i := newStorageNode(t, mn)
 	i.start(t)
 
-	r := StoreOn(i)
+	r := client.StoreOn(i)
 	t.Cleanup(func() { r.Close() })
 	defer func() {
-		at, held := r.reach.At()
+		at, held := r.At()
 		require.True(t, held)
 		require.Equal(t, i.ID(), at, "the storage on this node was not the one reached")
 	}()
@@ -312,7 +313,7 @@ func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 	require.NoError(t, err)
 
 	// NOWHERE TO REACH, and every call says so.
-	none := StoreOn(newStorageNode(t, mn))
+	none := client.StoreOn(newStorageNode(t, mn))
 	_, err = none.Put(ctx, at, "o", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	_, err = none.Current(ctx, at, "o")
@@ -355,7 +356,7 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	require.NoError(t, from.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: at.ID(), Addrs: at.Host().Addrs()}))
 	from.finding = finding{at.ID()}
 
-	r := StoreOn(from)
+	r := client.StoreOn(from)
 	t.Cleanup(func() { r.Close() })
 	where := assetsOf(t, "objects")
 	v, err := r.Put(ctx, where, "o", Object{}, strings.NewReader("far"))
@@ -363,7 +364,7 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	got, err := at.service().Current(ctx, where, "o")
 	require.NoError(t, err)
 	require.Equal(t, v.Stamp, got.Stamp, "the write landed on the node discovery named")
-	dialled, held := r.reach.At()
+	dialled, held := r.At()
 	require.True(t, held)
 	require.Equal(t, at.ID(), dialled)
 }

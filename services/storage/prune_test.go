@@ -37,7 +37,7 @@ func TestPruningRemovesOnlyRowsNoReaderIsOwed(t *testing.T) {
 			}
 			v, err := i.Append(ctx, a, name, stampAt(t, ms), "w", rec)
 			require.NoError(t, err)
-			key, err := a.versionKey(name, v.Stamp, "w")
+			key, err := versionKey(a, name, v.Stamp, "w")
 			require.NoError(t, err)
 			return key
 		}
@@ -78,7 +78,7 @@ func TestPruningRemovesOnlyRowsNoReaderIsOwed(t *testing.T) {
 		mark(false, put("outlived", long-1, VersionRecord{Kept: true}))
 		mark(false, put("outlived", long, VersionRecord{ExpiresMS: uint64(long)}))
 
-		usage, err := a.usageKey("w", usageAdded)
+		usage, err := usageKey(a, "w", usageAdded)
 		require.NoError(t, err)
 		require.NoError(t, store.Put(ctx, ds.RawKey(usage), encodeMS(1)))
 		kept[usage] = true

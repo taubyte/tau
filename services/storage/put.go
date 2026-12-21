@@ -13,6 +13,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // A write is acknowledged once K of the nodes placement names hold it, and only then
@@ -116,11 +117,11 @@ func (s *server) remove(ctx context.Context, a Address, name string) (Version, e
 
 // versionOf is the version a row is, read back the way a holder reads it.
 func versionOf(a Address, name string, stamp uint64, rec VersionRecord) (Version, error) {
-	key, err := a.versionKey(name, stamp, rec.Writer)
+	key, err := versionKey(a, name, stamp, rec.Writer)
 	if err != nil {
 		return Version{}, err
 	}
-	raw, err := rec.encode()
+	raw, err := encodeRecord(rec)
 	if err != nil {
 		return Version{}, err
 	}
@@ -243,7 +244,7 @@ func (s *server) askHold(ctx context.Context, holder string, root cid.Cid, a Add
 		return err
 	}
 	_, err = svc.Hold(ctx, connect.NewRequest(&storagev1.HoldRequest{
-		RootCid: root.String(), From: s.self, At: wireAddress(a), Name: []byte(name), Stamp: stamp,
+		RootCid: root.String(), From: s.self, At: client.WireAddress(a), Name: []byte(name), Stamp: stamp,
 	}))
 	return err
 }
@@ -254,7 +255,7 @@ func (s *server) askAppend(ctx context.Context, holder string, a Address, name s
 		return err
 	}
 	_, err = svc.Append(ctx, connect.NewRequest(&storagev1.AppendRequest{
-		At: wireAddress(a), Name: []byte(name), Stamp: stamp, Record: wireRecord(rec),
+		At: client.WireAddress(a), Name: []byte(name), Stamp: stamp, Record: wireRecord(rec),
 	}))
 	return err
 }

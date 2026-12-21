@@ -37,7 +37,7 @@ import (
 	"github.com/taubyte/tau/services/builder/buildertest"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
 )
 
 // fakeStore exists because raft.MockCluster's IsLeader is always true, its Barrier

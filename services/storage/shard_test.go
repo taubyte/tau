@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/rendezvous"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 func peers(n int) []rendezvous.Peer {
@@ -20,14 +21,14 @@ func peers(n int) []rendezvous.Peer {
 
 func bucket(t *testing.T, project, env, name string) Bucket {
 	t.Helper()
-	b, err := NewBucket(project, env, name)
+	b, err := client.NewBucket(project, env, name)
 	require.NoError(t, err)
 	return b
 }
 
 func instance(t *testing.T, project, env, name, inst string) Address {
 	t.Helper()
-	a, err := NewAddress(project, env, name, inst)
+	a, err := client.NewAddress(project, env, name, inst)
 	require.NoError(t, err)
 	return a
 }

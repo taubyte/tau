@@ -3,23 +3,16 @@ package storage
 import (
 	"context"
 	"fmt"
-	"io"
 
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/namespace"
 	logging "github.com/ipfs/go-log/v2"
-	"github.com/libp2p/go-libp2p/core/host"
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
-
-// Dial is a client of the storage node at id, as the store.
-func Dial(h host.Host, id libp2ppeer.ID) (Store, error) { return NewClient(h, id) }
 
 // closer is a close that answers nothing, as a database's does.
 type closer func()
@@ -81,73 +74,3 @@ func (s *server) Start(ctx context.Context) error {
 	}()
 	return nil
 }
-
-// Reached is the storage service as the services of an instance reach it: the one
-// beside them, else a node discovery names.
-type Reached struct{ reach *rpc.Reacher[Store] }
-
-var _ Store = (*Reached)(nil)
-
-// StoreOn is the storage service as services on h reach it.
-func StoreOn(h service.Host) *Reached {
-	return &Reached{reach: service.Reach(h, Protocol, Dial)}
-}
-
-func (r *Reached) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (out Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Put(ctx, at, name, o, content)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) Current(ctx context.Context, at Address, name string) (out Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Current(ctx, at, name)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) Versions(ctx context.Context, at Address, name string, limit int) (out []Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Versions(ctx, at, name, limit)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) List(ctx context.Context, at Address, prefix, after string, limit int) (out []Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.List(ctx, at, prefix, after, limit)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) Delete(ctx context.Context, at Address, name string) (out Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Delete(ctx, at, name)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) Size(ctx context.Context, at Address) (out uint64, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Size(ctx, at)
-		return err
-	})
-	return out, err
-}
-
-func (r *Reached) Read(ctx context.Context, root string) (out io.ReadCloser, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
-		out, err = s.Read(ctx, root)
-		return err
-	})
-	return out, err
-}
-
-// Close releases the stream to a storage node elsewhere, if one was opened.
-func (r *Reached) Close() error { return r.reach.Close() }

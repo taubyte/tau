@@ -87,7 +87,7 @@ func TestACopyHoldingNothingOfAnInstanceAnswersNothing(t *testing.T) {
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
 	behind := shardOn(t, c, 2, at)
-	prefix, err := at.objectsPrefix()
+	prefix, err := objectsPrefix(at)
 	require.NoError(t, err)
 	rows, err := index{store: behind}.all(t.Context(), prefix, 0)
 	require.NoError(t, err)

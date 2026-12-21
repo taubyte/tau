@@ -26,6 +26,7 @@ import (
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/storage"
+	storageclient "github.com/taubyte/tau/services/storage/client"
 )
 
 const addedName = "added"
@@ -381,12 +382,12 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	// FROM ANOTHER PEER, the way any service reaches it, once it serves: storage listens
 	// once it has heard the region's settings from the cm this cloud runs, here on the
 	// same node, which is why a write can be acknowledged at all.
-	client, err := storage.NewClient(callerOf(t, mn, p), p.ID())
+	client, err := storageclient.NewClient(callerOf(t, mn, p), p.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
-	at, err := storage.NewAddress("shop", "prod", storage.AssetsBucket, "QmPackage")
+	at, err := storageclient.NewAddress("shop", "prod", storageclient.AssetsBucket, "QmPackage")
 	require.NoError(t, err)
-	v, err := client.Put(ctx, at, "job-1", storage.Object{}, strings.NewReader("an artifact"))
+	v, err := client.Put(ctx, at, "job-1", storageclient.Object{}, strings.NewReader("an artifact"))
 	require.NoError(t, err)
 	r, err := client.Read(ctx, v.Record.RootCID)
 	require.NoError(t, err)

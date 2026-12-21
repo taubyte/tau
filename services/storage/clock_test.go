@@ -267,9 +267,9 @@ func TestTwoNodesInOneMillisecondMintOneStampAndStillProduceTwoRows(t *testing.T
 	require.Equal(t, sa, sb, "two nodes that have not seen each other mint the same u64")
 
 	addrv := addr(t)
-	ka, err := addrv.versionKey("obj", sa, "peerA")
+	ka, err := versionKey(addrv, "obj", sa, "peerA")
 	require.NoError(t, err)
-	kb, err := addrv.versionKey("obj", sb, "peerB")
+	kb, err := versionKey(addrv, "obj", sb, "peerB")
 	require.NoError(t, err)
 	require.NotEqual(t, ka, kb, "and still write two distinct rows, because the writer is in the key")
 }

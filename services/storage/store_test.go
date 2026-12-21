@@ -12,6 +12,8 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // realisticNames drives every encoding property: first what ds.NewKey was measured
@@ -82,7 +84,7 @@ func TestObjectNamesRoundTripAndSurviveCleaning(t *testing.T) {
 	}
 
 	for _, name := range names {
-		key, err := a.versionKey(name, 42, "12D3KooWpeer")
+		key, err := versionKey(a, name, 42, "12D3KooWpeer")
 		require.NoError(t, err, "name %q", name)
 		require.True(t, clean(key), "ds.NewKey mangled %q -> %q", key, ds.NewKey(key).String())
 
@@ -117,10 +119,10 @@ func TestTheNamesDsNewKeyMangles(t *testing.T) {
 
 	// And the encoded form does neither, for the same list.
 	encodedSeen := map[string]string{}
-	prefix, err := a.objectsPrefix()
+	prefix, err := objectsPrefix(a)
 	require.NoError(t, err)
 	for _, name := range realisticNames() {
-		key, err := a.versionKey(name, 1, "w")
+		key, err := versionKey(a, name, 1, "w")
 		require.NoError(t, err)
 		require.True(t, strings.HasPrefix(key, prefix+"/"), "%q escaped: %s", name, key)
 		prev, dup := encodedSeen[key]
@@ -131,9 +133,9 @@ func TestTheNamesDsNewKeyMangles(t *testing.T) {
 
 func TestAnEmptyObjectNameIsRefused(t *testing.T) {
 	a := addr(t)
-	_, err := a.objectPrefix("")
+	_, err := objectPrefix(a, "")
 	require.ErrorIs(t, err, ErrEmptyObjectName)
-	_, err = a.versionKey("", 1, "w")
+	_, err = versionKey(a, "", 1, "w")
 	require.ErrorIs(t, err, ErrEmptyObjectName)
 	_, err = objectName("")
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
@@ -257,26 +259,26 @@ func TestTheZeroAddressBuildsNoKey(t *testing.T) {
 	require.False(t, a.Valid())
 	require.Equal(t, "storage:<no address>", a.String())
 
-	_, err := b.instancesPrefix()
+	_, err := instancesPrefix(b)
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = b.admissionKey("shop")
+	_, err = admissionKey(b, "shop")
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = b.instanceFromAdmissionKey("/b/x")
+	_, err = instanceFromAdmissionKey(b, "/b/x")
 	require.ErrorIs(t, err, ErrNoAddress)
 	_, err = b.Instance("shop")
 	require.ErrorIs(t, err, ErrNoAddress)
 
-	_, err = a.objectsPrefix()
+	_, err = objectsPrefix(a)
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = a.objectPrefix("x")
+	_, err = objectPrefix(a, "x")
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = a.versionKey("x", 1, "w")
+	_, err = versionKey(a, "x", 1, "w")
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = a.listPrefix("x")
+	_, err = listPrefix(a, "x")
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = a.usageKey("w", usageAdded)
+	_, err = usageKey(a, "w", usageAdded)
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = a.usagePrefix()
+	_, err = usagePrefix(a)
 	require.ErrorIs(t, err, ErrNoAddress)
 	_, err = shardOf(b)
 	require.ErrorIs(t, err, ErrNoAddress)
@@ -292,21 +294,21 @@ func TestAnEmptyIdentityIsRefusedAtEveryDoor(t *testing.T) {
 		{"proj", "prod", "", "shop"},
 		{"proj", "prod", "receipts", ""},
 	} {
-		_, err := NewAddress(c.p, c.e, c.b, c.i)
+		_, err := client.NewAddress(c.p, c.e, c.b, c.i)
 		require.ErrorIs(t, err, ErrEmptyIdentity, "%+v", c)
 	}
 
-	b, err := NewBucket("proj", "prod", "receipts")
+	b, err := client.NewBucket("proj", "prod", "receipts")
 	require.NoError(t, err)
-	_, err = b.admissionKey("")
+	_, err = admissionKey(b, "")
 	require.ErrorIs(t, err, ErrEmptyIdentity)
 
 	a := addr(t)
-	_, err = a.versionKey("x", 1, "")
+	_, err = versionKey(a, "x", 1, "")
 	require.ErrorIs(t, err, ErrEmptyIdentity)
-	_, err = a.usageKey("", usageAdded)
+	_, err = usageKey(a, "", usageAdded)
 	require.ErrorIs(t, err, ErrEmptyIdentity)
-	_, err = a.usageKey("w", "nonsense")
+	_, err = usageKey(a, "w", "nonsense")
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
 }
 
@@ -321,9 +323,9 @@ func TestTwoTenantsWhoseNamesConcatenateAlikeAreTwoNamespaces(t *testing.T) {
 	}
 	seen := map[string][4]string{}
 	for _, p := range pairs {
-		a, err := NewAddress(p[0], p[1], p[2], p[3])
+		a, err := client.NewAddress(p[0], p[1], p[2], p[3])
 		require.NoError(t, err)
-		key, err := a.versionKey("obj", 1, "w")
+		key, err := versionKey(a, "obj", 1, "w")
 		require.NoError(t, err)
 		prev, dup := seen[key]
 		require.False(t, dup, "%v and %v share a key", prev, p)
@@ -336,15 +338,15 @@ func TestTwoTenantsWhoseNamesConcatenateAlikeAreTwoNamespaces(t *testing.T) {
 }
 
 func TestAnInstanceCannotFileRowsInTheAdmissionNamespace(t *testing.T) {
-	b, err := NewBucket("proj", "prod", "receipts")
+	b, err := client.NewBucket("proj", "prod", "receipts")
 	require.NoError(t, err)
-	admission, err := b.instancesPrefix()
+	admission, err := instancesPrefix(b)
 	require.NoError(t, err)
 
 	for _, name := range []string{"i", "i/x", "../i/x", "i/../i", instancesSegment} {
 		a, err := b.Instance(name)
 		require.NoError(t, err)
-		key, err := a.versionKey("obj", 1, "w")
+		key, err := versionKey(a, "obj", 1, "w")
 		require.NoError(t, err)
 		require.False(t, strings.HasPrefix(key, admission),
 			"instance %q filed a row under the admission namespace: %s", name, key)
@@ -353,28 +355,28 @@ func TestAnInstanceCannotFileRowsInTheAdmissionNamespace(t *testing.T) {
 }
 
 func TestAdmissionRowsRoundTrip(t *testing.T) {
-	b, err := NewBucket("proj", "prod", "receipts")
+	b, err := client.NewBucket("proj", "prod", "receipts")
 	require.NoError(t, err)
 	for _, inst := range []string{"shop", "shop/2", "..", "a b"} {
-		key, err := b.admissionKey(inst)
+		key, err := admissionKey(b, inst)
 		require.NoError(t, err)
 		require.True(t, clean(key))
-		got, err := b.instanceFromAdmissionKey(key)
+		got, err := instanceFromAdmissionKey(b, key)
 		require.NoError(t, err)
 		require.Equal(t, inst, got)
 	}
 
-	_, err = b.instanceFromAdmissionKey("/b/nope")
+	_, err = instanceFromAdmissionKey(b, "/b/nope")
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
-	prefix, err := b.instancesPrefix()
+	prefix, err := instancesPrefix(b)
 	require.NoError(t, err)
-	_, err = b.instanceFromAdmissionKey(prefix + "a/b")
+	_, err = instanceFromAdmissionKey(b, prefix+"a/b")
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
 }
 
 func TestParseVersionKeyRefusesEverythingItDidNotWrite(t *testing.T) {
 	a := addr(t)
-	good, err := a.versionKey("obj", 7, "peer")
+	good, err := versionKey(a, "obj", 7, "peer")
 	require.NoError(t, err)
 	_, err = ParseVersionKey(good)
 	require.NoError(t, err)
@@ -407,24 +409,24 @@ func TestParseVersionKeyRefusesEverythingItDidNotWrite(t *testing.T) {
 
 func TestListPrefixIsARawBytePrefixAndTheEmptyOneSelectsEverything(t *testing.T) {
 	a := addr(t)
-	objects, err := a.objectsPrefix()
+	objects, err := objectsPrefix(a)
 	require.NoError(t, err)
 
-	all, err := a.listPrefix("")
+	all, err := listPrefix(a, "")
 	require.NoError(t, err)
 	require.Equal(t, objects+"/", all)
 
-	p, err := a.listPrefix("photos/2024")
+	p, err := listPrefix(a, "photos/2024")
 	require.NoError(t, err)
 	require.Equal(t, objects+"/"+hex.EncodeToString([]byte("photos/2024")), p)
 
 	for _, name := range []string{"photos/2024/a", "photos/2024-old", "photos/2024/z"} {
-		k, err := a.versionKey(name, 1, "w")
+		k, err := versionKey(a, name, 1, "w")
 		require.NoError(t, err)
 		require.True(t, strings.HasPrefix(k, p), "%q should match", name)
 	}
 	for _, name := range []string{"photos/2025/b", "photo", "qhotos/2024/a"} {
-		k, err := a.versionKey(name, 1, "w")
+		k, err := versionKey(a, name, 1, "w")
 		require.NoError(t, err)
 		require.False(t, strings.HasPrefix(k, p), "%q should not match", name)
 	}
@@ -432,13 +434,13 @@ func TestListPrefixIsARawBytePrefixAndTheEmptyOneSelectsEverything(t *testing.T)
 
 func TestAListPrefixCannotBeAQueryNamespace(t *testing.T) {
 	a := addr(t)
-	p, err := a.listPrefix("photos/2024")
+	p, err := listPrefix(a, "photos/2024")
 	require.NoError(t, err)
 
 	store := newOrderedMem()
 	ctx := context.Background()
 	for _, name := range []string{"photos/2024/a", "photos/2024-old", "photos/2025/b"} {
-		k, err := a.versionKey(name, 1, "w")
+		k, err := versionKey(a, name, 1, "w")
 		require.NoError(t, err)
 		require.NoError(t, store.Put(ctx, ds.RawKey(k), []byte("x")))
 	}
@@ -451,7 +453,7 @@ func TestAListPrefixCannotBeAQueryNamespace(t *testing.T) {
 	require.Empty(t, rest, "a partial segment cannot be a query namespace")
 
 	// As a raw filter: exactly the two.
-	objects, err := a.objectsPrefix()
+	objects, err := objectsPrefix(a)
 	require.NoError(t, err)
 	res, err = store.Query(ctx, query.Query{Prefix: objects, Filters: []query.Filter{query.FilterKeyPrefix{Prefix: p}}})
 	require.NoError(t, err)
@@ -462,12 +464,12 @@ func TestAListPrefixCannotBeAQueryNamespace(t *testing.T) {
 
 func TestUsageKeysAreOneWriterEach(t *testing.T) {
 	a := addr(t)
-	prefix, err := a.usagePrefix()
+	prefix, err := usagePrefix(a)
 	require.NoError(t, err)
 	seen := map[string]struct{}{}
 	for _, w := range []string{"peerA", "peerB", "peer/A", ".."} {
 		for _, kind := range []string{usageAdded, usageRemoved, usageCheckpoint} {
-			k, err := a.usageKey(w, kind)
+			k, err := usageKey(a, w, kind)
 			require.NoError(t, err)
 			require.True(t, clean(k))
 			require.True(t, strings.HasPrefix(k, prefix+"/"))
@@ -485,7 +487,7 @@ func TestTheMapStoreIsUnorderedAndTheDoubleIsNot(t *testing.T) {
 
 	write := func(store Datastore) {
 		for _, s := range []uint64{1, 2, 3, 10, 100} {
-			k, err := a.versionKey("photo.jpg", s, "peerA")
+			k, err := versionKey(a, "photo.jpg", s, "peerA")
 			require.NoError(t, err)
 			require.NoError(t, store.Put(ctx, ds.RawKey(k), []byte(fmt.Sprint(s))))
 		}
@@ -529,7 +531,7 @@ func TestTheMapStoreIsUnorderedAndTheDoubleIsNot(t *testing.T) {
 
 func mustObjectPrefix(t *testing.T, a Address, name string) string {
 	t.Helper()
-	p, err := a.objectPrefix(name)
+	p, err := objectPrefix(a, name)
 	require.NoError(t, err)
 	return p
 }
@@ -538,7 +540,7 @@ func mustObjectPrefix(t *testing.T, a Address, name string) string {
 // codec, so it can be used against rows written as plain bytes.
 func idxCurrentRaw(t *testing.T, i index, a Address, name string) (uint64, error) {
 	t.Helper()
-	prefix, err := a.objectPrefix(name)
+	prefix, err := objectPrefix(a, name)
 	require.NoError(t, err)
 	r, ok, err := i.first(context.Background(), prefix)
 	if err != nil {

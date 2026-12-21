@@ -24,6 +24,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // view is the discovery every node of a cluster asks for the storage nodes: the
@@ -368,7 +369,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 	// A shard is a bucket's, so the candidates differ by bucket.
 	var cands []Address
 	for i := range 64 {
-		a, err := NewAddress(fmt.Sprintf("shop%d", i), "prod", AssetsBucket, "site-code")
+		a, err := client.NewAddress(fmt.Sprintf("shop%d", i), "prod", client.AssetsBucket, "site-code")
 		require.NoError(t, err)
 		cands = append(cands, a)
 	}

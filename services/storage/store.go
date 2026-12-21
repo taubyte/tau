@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	ds "github.com/ipfs/go-datastore"
+
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // The key layout, and the only file in this package that builds a replicated key:
@@ -134,70 +136,37 @@ func stampFromSegment(s string) (uint64, error) {
 	return ^v, nil
 }
 
-// Bucket is a storage resource in one environment: the unit a shard is chosen for
-// and an instance limit counts against. Only NewBucket builds one; the zero Bucket
-// builds no key.
-type Bucket struct {
-	project     string
-	environment string
-	name        string
-
-	// root is the validated key prefix, computed once. It is empty exactly
-	// when this value did not come from NewBucket.
-	root string
-}
-
-// NewBucket validates and encodes. For a shadow environment the caller must pass the
-// parent's environment, since a shadow shares its parent's state; the schema does not
-// state this.
-func NewBucket(project, environment, name string) (Bucket, error) {
-	if project == "" || environment == "" || name == "" {
-		return Bucket{}, fmt.Errorf("%w: bucket (%q, %q, %q)", ErrEmptyIdentity, project, environment, name)
-	}
-	return Bucket{
-		project:     project,
-		environment: environment,
-		name:        name,
-		root:        strings.Join([]string{bucketsRoot, segment(project), segment(environment), segment(name)}, "/"),
-	}, nil
-}
-
-func (b Bucket) Project() string     { return b.project }
-func (b Bucket) Environment() string { return b.environment }
-func (b Bucket) Name() string        { return b.name }
-
-// Valid reports whether this value came from NewBucket.
-func (b Bucket) Valid() bool { return b.root != "" }
-
-// Instance names one instance of this bucket.
-func (b Bucket) Instance(instance string) (Address, error) {
+// bucketKey is a bucket's own key prefix: shard.go hashes it. The zero Bucket has
+// none.
+func bucketKey(b Bucket) string {
 	if !b.Valid() {
-		return Address{}, ErrNoAddress
+		return ""
 	}
-	if instance == "" {
-		return Address{}, fmt.Errorf("%w: instance", ErrEmptyIdentity)
-	}
-	return Address{bucket: b, instance: instance, root: b.root + "/" + segment(instance)}, nil
+	return strings.Join([]string{bucketsRoot, segment(b.Project()), segment(b.Environment()), segment(b.Name())}, "/")
 }
 
-// key is the bucket's own key prefix. Unexported: shard.go hashes it and
-// nothing outside this package sees a key.
-func (b Bucket) key() string { return b.root }
+// addressKey is a bucket instance's key prefix, the root of an object key.
+func addressKey(a Address) (string, error) {
+	if !a.Valid() {
+		return "", ErrNoAddress
+	}
+	return bucketKey(a.Bucket()) + "/" + segment(a.Instance()), nil
+}
 
 // instancesPrefix is where a bucket's admission rows live. It ends in "/" so a
 // prefix scan cannot reach a sibling whose encoded name merely starts the same
 // way.
-func (b Bucket) instancesPrefix() (string, error) {
+func instancesPrefix(b Bucket) (string, error) {
 	if !b.Valid() {
 		return "", ErrNoAddress
 	}
-	return b.root + "/" + instancesSegment + "/", nil
+	return bucketKey(b) + "/" + instancesSegment + "/", nil
 }
 
 // admissionKey is the row recording that one instance was admitted. It is
 // keyed under the BUCKET so the rows can be counted against instances.limit.
-func (b Bucket) admissionKey(instance string) (string, error) {
-	prefix, err := b.instancesPrefix()
+func admissionKey(b Bucket, instance string) (string, error) {
+	prefix, err := instancesPrefix(b)
 	if err != nil {
 		return "", err
 	}
@@ -208,66 +177,35 @@ func (b Bucket) admissionKey(instance string) (string, error) {
 }
 
 // instanceFromAdmissionKey inverts admissionKey.
-func (b Bucket) instanceFromAdmissionKey(key string) (string, error) {
-	prefix, err := b.instancesPrefix()
+func instanceFromAdmissionKey(b Bucket, key string) (string, error) {
+	prefix, err := instancesPrefix(b)
 	if err != nil {
 		return "", err
 	}
 	rest, ok := strings.CutPrefix(key, prefix)
 	if !ok || rest == "" || strings.Contains(rest, "/") {
-		return "", fmt.Errorf("%w: %q is not an admission row of %s", ErrNotThisServicesRow, key, b.name)
+		return "", fmt.Errorf("%w: %q is not an admission row of %s", ErrNotThisServicesRow, key, b.Name())
 	}
 	return unsegment(rest)
-}
-
-// Address is one bucket instance, the root of an object key. Only validating
-// constructors build one; the zero value builds no key.
-type Address struct {
-	bucket   Bucket
-	instance string
-	root     string
-}
-
-// NewAddress is the flat door, for a caller holding four wire fields.
-func NewAddress(project, environment, bucket, instance string) (Address, error) {
-	b, err := NewBucket(project, environment, bucket)
-	if err != nil {
-		return Address{}, err
-	}
-	return b.Instance(instance)
-}
-
-func (a Address) Bucket() Bucket   { return a.bucket }
-func (a Address) Instance() string { return a.instance }
-
-// Valid reports whether this value came from NewAddress or Bucket.Instance.
-func (a Address) Valid() bool { return a.root != "" }
-
-// String is for a log line and an error message. It is NOT a key and nothing
-// builds one out of it.
-func (a Address) String() string {
-	if !a.Valid() {
-		return "storage:<no address>"
-	}
-	return fmt.Sprintf("%s/%s/%s/%s", a.bucket.project, a.bucket.environment, a.bucket.name, a.instance)
 }
 
 // objectsPrefix is the namespace holding every version row of this instance.
 // It is a WHOLE-SEGMENT namespace, so it is the value to pass as a datastore
 // query prefix.
-func (a Address) objectsPrefix() (string, error) {
-	if !a.Valid() {
-		return "", ErrNoAddress
+func objectsPrefix(a Address) (string, error) {
+	root, err := addressKey(a)
+	if err != nil {
+		return "", err
 	}
-	return a.root + "/" + objectsSegment, nil
+	return root + "/" + objectsSegment, nil
 }
 
 // objectPrefix is the namespace holding every version of ONE object. It is
 // also a whole-segment namespace — the object name is exactly one segment —
 // which is what makes "the current version" a query with a limit of one
 // against a physically scoped scan.
-func (a Address) objectPrefix(name string) (string, error) {
-	root, err := a.objectsPrefix()
+func objectPrefix(a Address, name string) (string, error) {
+	root, err := objectsPrefix(a)
 	if err != nil {
 		return "", err
 	}
@@ -281,8 +219,8 @@ func (a Address) objectPrefix(name string) (string, error) {
 // listPrefix is the raw byte prefix selecting every object whose name begins with
 // namePrefix; the empty prefix selects the whole instance. Filter with it, never pass
 // it as query.Query.Prefix (which matches whole segments only).
-func (a Address) listPrefix(namePrefix string) (string, error) {
-	root, err := a.objectsPrefix()
+func listPrefix(a Address, namePrefix string) (string, error) {
+	root, err := objectsPrefix(a)
 	if err != nil {
 		return "", err
 	}
@@ -291,8 +229,8 @@ func (a Address) listPrefix(namePrefix string) (string, error) {
 
 // versionKey is the row one write produces. The writer is in the key, so two nodes
 // writing one object at one stamp write two different keys.
-func (a Address) versionKey(name string, stamp uint64, writer string) (string, error) {
-	prefix, err := a.objectPrefix(name)
+func versionKey(a Address, name string, stamp uint64, writer string) (string, error) {
+	prefix, err := objectPrefix(a, name)
 	if err != nil {
 		return "", err
 	}
@@ -306,9 +244,10 @@ func (a Address) versionKey(name string, stamp uint64, writer string) (string, e
 // exactly one writer — the peer named in the key — so a read-modify-write on
 // it is AGENTS-legal, which is the only reason a counter is allowed to exist
 // in a CRDT at all.
-func (a Address) usageKey(writer, kind string) (string, error) {
-	if !a.Valid() {
-		return "", ErrNoAddress
+func usageKey(a Address, writer, kind string) (string, error) {
+	root, err := addressKey(a)
+	if err != nil {
+		return "", err
 	}
 	if writer == "" {
 		return "", fmt.Errorf("%w: writer", ErrEmptyIdentity)
@@ -318,36 +257,22 @@ func (a Address) usageKey(writer, kind string) (string, error) {
 	default:
 		return "", fmt.Errorf("%w: usage row kind %q", ErrNotThisServicesRow, kind)
 	}
-	return a.root + "/" + usageSegment + "/" + segment(writer) + "/" + kind, nil
+	return root + "/" + usageSegment + "/" + segment(writer) + "/" + kind, nil
 }
 
 // usagePrefix is the namespace holding every writer's accounting rows for this
 // instance: what a usage sum scans.
-func (a Address) usagePrefix() (string, error) {
-	if !a.Valid() {
-		return "", ErrNoAddress
+func usagePrefix(a Address) (string, error) {
+	root, err := addressKey(a)
+	if err != nil {
+		return "", err
 	}
-	return a.root + "/" + usageSegment, nil
+	return root + "/" + usageSegment, nil
 }
 
-// VersionKey is a parsed version row key. Parsing exists because a scan
-// returns keys and the answer — which object, whose write, at what stamp — is
-// entirely in the key. The value is never needed to order two rows.
-type VersionKey struct {
-	Address Address
-	Name    string
-	Stamp   uint64
-	Writer  string
-
-	// WriterSegment is the ENCODED writer, and it is carried rather than
-	// recomputed because it is what the tie-break compares. base64url is not
-	// order-preserving, so ordering by Writer and ordering by the key are two
-	// different orders, and only one of them is the one every replica sees.
-	// See chain.go.
-	WriterSegment string
-}
-
-// ParseVersionKey inverts versionKey. Every part is checked: a key with the
+// ParseVersionKey inverts versionKey. Parsing exists because a scan returns keys
+// and the answer — which object, whose write, at what stamp — is entirely in the
+// key. The value is never needed to order two rows. Every part is checked: a key with the
 // wrong depth, a segment that is not base64url, a name that is not hex, a
 // stamp that is not sixteen hex digits — each is a row this service did not
 // write, and each is an error rather than a value quietly skipped.
@@ -388,7 +313,7 @@ func ParseVersionKey(key string) (VersionKey, error) {
 		return VersionKey{}, err
 	}
 
-	addr, err := NewAddress(project, environment, bucket, instance)
+	addr, err := client.NewAddress(project, environment, bucket, instance)
 	if err != nil {
 		return VersionKey{}, fmt.Errorf("%w: %q: %w", ErrNotThisServicesRow, key, err)
 	}

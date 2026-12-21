@@ -23,6 +23,7 @@ import (
 	"github.com/taubyte/tau/pkg/pebbleds"
 
 	"github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // The in-memory double is ordered: ds.MapDatastore returns rows in Go's randomised
@@ -215,7 +216,7 @@ func eachBackend(t *testing.T, body func(t *testing.T, store Datastore)) {
 // addr is a valid Address for tests that do not care which one.
 func addr(t *testing.T) Address {
 	t.Helper()
-	a, err := NewAddress("proj", "prod", "receipts", "shop")
+	a, err := client.NewAddress("proj", "prod", "receipts", "shop")
 	require.NoError(t, err)
 	return a
 }

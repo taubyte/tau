@@ -12,6 +12,7 @@ import (
 
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // Collection. Each pass, for references this node holds, it asks the holders of the
@@ -184,7 +185,7 @@ func (s *server) standingOn(ctx context.Context, holder string, r Reference) (st
 		return standing{}, err
 	}
 	res, err := svc.Superseded(ctx, connect.NewRequest(&storagev1.SupersededRequest{
-		At: wireAddress(r.Address), Name: []byte(r.Name), Stamp: r.Stamp, RootCid: r.Root.String(),
+		At: client.WireAddress(r.Address), Name: []byte(r.Name), Stamp: r.Stamp, RootCid: r.Root.String(),
 	}))
 	if err != nil {
 		return standing{}, err

@@ -100,7 +100,6 @@ func double(sub string) bool {
 var crossings = map[string]string{
 	"builder -> auth":                "client in its server package",
 	"builder -> cm":                  "client in its server package",
-	"builder -> storage":             "client in its server package",
 	"dns -> worker/engine":           "a contract bit from its server package",
 	"dns -> worker/placement":        "client in its server package",
 	"forge -> auth":                  "client in its server package",
@@ -110,13 +109,11 @@ var crossings = map[string]string{
 	"plm -> auth":                    "client in its server package",
 	"plm -> auth/orgs":               "a contract bit from its server package",
 	"plm -> cm":                      "client in its server package",
-	"plm -> storage":                 "client in its server package",
 	"primitives -> worker/engine":    "client in its server package",
 	"primitives -> worker/placement": "client in its server package",
 	"proxy -> worker/placement":      "client in its server package",
 	"worker -> plm/jobs":             "reads plm's job database",
 	"worker -> primitives":           "client in its server package",
-	"worker -> storage":              "client in its server package",
 
 	// Only in tests.
 	"auth -> keyring":        "a test reaches into it",
@@ -127,9 +124,11 @@ var crossings = map[string]string{
 	"plm -> auth/projects":   "a test reaches into it",
 	"plm -> keyring":         "a test reaches into it",
 	"plm -> manifests":       "a test reaches into it",
+	"plm -> storage":         "a test runs the real storage server",
 	"proxy -> worker/engine": "a test reaches into it",
 	"vault -> keyring":       "a test reaches into it",
 	"worker -> keyring":      "a test reaches into it",
 	"worker -> manifests":    "a test reaches into it",
+	"worker -> storage":      "a test runs the real storage server",
 	"worker -> vault":        "a test reaches into it",
 }

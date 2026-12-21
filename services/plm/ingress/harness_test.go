@@ -30,6 +30,7 @@ import (
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/storage"
+	storageclient "github.com/taubyte/tau/services/storage/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 )
@@ -302,14 +303,14 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 	in.Start(t, storage.Descriptor.Name, st)
 	h.found(t, storage.Protocol)
 
-	assets := storage.StoreOn(servicetest.As(h.instance(t), "builder"))
+	assets := storageclient.StoreOn(servicetest.As(h.instance(t), "builder"))
 	t.Cleanup(func() { assets.Close() })
-	at, err := storage.NewAddress("shop", "prod", storage.AssetsBucket, "build")
+	at, err := storageclient.NewAddress("shop", "prod", storageclient.AssetsBucket, "build")
 	require.NoError(t, err)
 	cids := make([]string, len(contents))
 	for i, content := range contents {
 		require.Eventually(t, func() bool {
-			v, err := assets.Put(t.Context(), at, fmt.Sprintf("content-%d", i), storage.Object{}, strings.NewReader(content))
+			v, err := assets.Put(t.Context(), at, fmt.Sprintf("content-%d", i), storageclient.Object{}, strings.NewReader(content))
 			cids[i] = v.Record.RootCID
 			return err == nil && cids[i] != ""
 		}, 30*time.Second, 50*time.Millisecond, "storage never took the content")

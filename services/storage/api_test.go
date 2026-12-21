@@ -15,9 +15,13 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 func names(vs []Version) []string {
@@ -111,9 +115,9 @@ func TestAStoreIsDialledAsTheStore(t *testing.T) {
 	at := assetsOf(t, "objects")
 	c := newCluster(t, 3, fixedCatalog{at})
 
-	s, err := Dial(c.caller, c.ids[0])
+	s, err := client.Dial(c.caller, c.ids[0])
 	require.NoError(t, err)
-	t.Cleanup(func() { s.(*Client).Close() })
+	t.Cleanup(func() { s.(*client.Client).Close() })
 	v, err := s.Put(ctx, at, "o", Object{}, strings.NewReader("over the wire"))
 	require.NoError(t, err)
 	vs, err := s.Versions(ctx, at, "o", 0)
@@ -142,19 +146,23 @@ func TestAPutIsKeptOnlyWhenItsEndSaysItIsWhole(t *testing.T) {
 	ctx := t.Context()
 	at := assetsOf(t, "objects")
 	c := newCluster(t, 3, fixedCatalog{at})
-	cl, err := NewClient(c.caller, c.ids[0])
+	cl, err := client.NewClient(c.caller, c.ids[0])
 	require.NoError(t, err)
 	t.Cleanup(func() { cl.Close() })
+	conn, err := rpc.NewClient(c.caller, c.ids[0], Protocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	svc := storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())
 
 	head := func(name string) *storagev1.PutRequest {
-		return &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{At: wireAddress(at), Name: []byte(name)}}}
+		return &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{At: client.WireAddress(at), Name: []byte(name)}}}
 	}
 	chunk := &storagev1.PutRequest{Part: &storagev1.PutRequest_Chunk{Chunk: []byte("some")}}
 	end := func(size uint64) *storagev1.PutRequest {
 		return &storagev1.PutRequest{Part: &storagev1.PutRequest_End{End: &storagev1.PutEnd{Size: size}}}
 	}
 	put := func(name string, parts ...*storagev1.PutRequest) error {
-		stream := cl.svc.Put(ctx)
+		stream := svc.Put(ctx)
 		for _, p := range append([]*storagev1.PutRequest{head(name)}, parts...) {
 			// A send the server stopped taking is its answer, which the close returns.
 			if stream.Send(p) != nil {

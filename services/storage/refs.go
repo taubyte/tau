@@ -11,6 +11,8 @@ import (
 	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
+
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // The node-local rows, never replicated and rebuildable, so deletion is decided
@@ -78,7 +80,7 @@ func addressFromInstanceSegment(seg string) (Address, error) {
 		}
 		out[i] = v
 	}
-	return NewAddress(out[0], out[1], out[2], out[3])
+	return client.NewAddress(out[0], out[1], out[2], out[3])
 }
 
 // cidSegment is a CID as a path segment. A CID's string form is multibase, so

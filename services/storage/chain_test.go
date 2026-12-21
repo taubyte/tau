@@ -87,7 +87,7 @@ func TestTheKeyOrderAndTheResolutionOrderAreOneOrder(t *testing.T) {
 			// the rare one.
 			stamp := uint64(rng.Intn(3))
 			writer := randomBytesName(rng)
-			key, err := a.versionKey("obj", stamp, writer)
+			key, err := versionKey(a, "obj", stamp, writer)
 			require.NoError(t, err)
 			if containsStr(keys, key) {
 				continue
@@ -102,7 +102,7 @@ func TestTheKeyOrderAndTheResolutionOrderAreOneOrder(t *testing.T) {
 		ordered := Order(versions)
 		require.Len(t, ordered, len(keys))
 		for idx, v := range ordered {
-			want, err := a.versionKey(v.Name, v.Stamp, v.Writer)
+			want, err := versionKey(a, v.Name, v.Stamp, v.Writer)
 			require.NoError(t, err)
 			require.Equal(t, keys[idx], want, "resolution order disagrees with key order at %d", idx)
 		}
@@ -120,7 +120,7 @@ func TestOrderDoesNotReorderItsCaller(t *testing.T) {
 	a := addr(t)
 	var vs []Version
 	for _, s := range []uint64{1, 5, 3} {
-		key, err := a.versionKey("obj", s, "w")
+		key, err := versionKey(a, "obj", s, "w")
 		require.NoError(t, err)
 		vk, err := ParseVersionKey(key)
 		require.NoError(t, err)
@@ -186,7 +186,7 @@ func TestAKvdbDeleteWouldHaveDiscardedOne(t *testing.T) {
 	store := newOrderedMem()
 	a := addr(t)
 
-	pointer, err := a.objectPrefix("doc.txt")
+	pointer, err := objectPrefix(a, "doc.txt")
 	require.NoError(t, err)
 
 	require.NoError(t, store.Put(ctx, ds.RawKey(pointer), []byte("cid-1")))
@@ -270,9 +270,9 @@ func TestARecordThatDisagreesWithItsKeyIsRefused(t *testing.T) {
 
 	// And a row already in the store that says it is refused on read, rather
 	// than resolved as if it were a conflict.
-	key, err := a.versionKey("obj", 1, "peerA")
+	key, err := versionKey(a, "obj", 1, "peerA")
 	require.NoError(t, err)
-	raw, err := rec("c", 1, "peerB").encode()
+	raw, err := encodeRecord(rec("c", 1, "peerB"))
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(key), raw))
 
@@ -281,7 +281,7 @@ func TestARecordThatDisagreesWithItsKeyIsRefused(t *testing.T) {
 
 	// A record with no writer at all takes the key's, because the key is
 	// authoritative.
-	blank, err := VersionRecord{RootCID: "c"}.encode()
+	blank, err := encodeRecord(VersionRecord{RootCID: "c"})
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(key), blank))
 	v, err := i.Current(ctx, a, "obj")
@@ -306,7 +306,7 @@ func TestAForeignRowInTheObjectNamespaceIsAnError(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	prefix, err := a.objectPrefix("obj")
+	prefix, err := objectPrefix(a, "obj")
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(prefix+"/not-a-stamp/w"), []byte("junk")))
 
@@ -324,7 +324,7 @@ func TestAnUndecodableRecordIsAnError(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	key, err := a.versionKey("obj", 1, "peerA")
+	key, err := versionKey(a, "obj", 1, "peerA")
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, ds.RawKey(key), []byte{0xff, 0xff, 0xff}))
 
@@ -343,9 +343,9 @@ func TestScanNarrowsByPrefixAndResumesAfterAKey(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	objects, err := a.objectsPrefix()
+	objects, err := objectsPrefix(a)
 	require.NoError(t, err)
-	raw, err := a.listPrefix("photos/2024")
+	raw, err := listPrefix(a, "photos/2024")
 	require.NoError(t, err)
 
 	rows, err := i.scan(ctx, objects, raw, "", 0)
@@ -362,7 +362,7 @@ func TestScanNarrowsByPrefixAndResumesAfterAKey(t *testing.T) {
 	require.Equal(t, []string{"photos/2024/z"}, namesOf(t, page2))
 
 	// The empty prefix is every object.
-	all, err := a.listPrefix("")
+	all, err := listPrefix(a, "")
 	require.NoError(t, err)
 	rows, err = i.scan(ctx, objects, all, "", 0)
 	require.NoError(t, err)
@@ -375,7 +375,7 @@ func TestGetAndPutGoThroughTheIndexDoor(t *testing.T) {
 	i := index{store: store}
 	a := addr(t)
 
-	key, err := a.usageKey("peerA", usageAdded)
+	key, err := usageKey(a, "peerA", usageAdded)
 	require.NoError(t, err)
 
 	_, err = i.get(ctx, key)
