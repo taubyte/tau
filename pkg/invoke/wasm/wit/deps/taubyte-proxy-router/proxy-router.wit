@@ -49,8 +49,8 @@ world proxy-router {
         // to be lied to with, which is the one advantage of seeing no protocol.
         source: string,
 
-        // The name this proxy answers on, and how a client looked it up —
-        // `host`, `_protocol._transport.host` in DNS. They are here because one
+        // The name this proxy answers on, the IANA service it declares it
+        // speaks, and the transport the connection came over. They are here because one
         // router can serve several proxies and has to be able to tell which
         // connection it is deciding for.
         host: string,

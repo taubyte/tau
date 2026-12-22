@@ -33,8 +33,8 @@ world proxy-authorizer {
         // anything the client sent.
         source: string,
 
-        // The name this proxy answers on, and how a client looked it up —
-        // `host`, `_protocol._transport.host` in DNS.
+        // The name this proxy answers on, the IANA service it declares it
+        // speaks, and the transport the connection came over.
         host: string,
         protocol: string,
         transport: string,

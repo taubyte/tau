@@ -198,8 +198,9 @@ var everyKind = []string{"*"}
 // typed scan does not follow, and the files consuming them.
 var exposed = map[string][]string{
 	// Project.Zones() is the one accessor in pkg/specs that hands a generated
-	// struct out, and these two are what read it.
-	"zone": {"services/dns/zone/zone.go", "services/builder/deploy/deploy.go"},
+	// struct out, and these are what read it: dns's zone server holds it, and its
+	// answers read the records off what the server covers.
+	"zone": {"services/dns/zone/zone.go", "services/dns/zones.go", "services/builder/deploy/deploy.go"},
 	// A workload runs its package, which the worker reads by its generated reader.
 	"package": {"services/worker/engine/resolve.go", "services/worker/engine/unserved.go", "services/builder/artifact/artifact.go"},
 }

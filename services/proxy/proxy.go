@@ -430,9 +430,8 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 // peer address, the name it arrived on, and the handshake if there was one.
 func (s *Service) connectionOf(r specs.Resource, b Bind, from net.Conn) *invoke.Connection {
 	// The name and the service label come off the listener, which alone knows what the
-	// cloud's zone made of a generated host and what the zone injecting it says it
-	// speaks. Without a listener entry (Accept) the name is empty and the label is the
-	// resource's own.
+	// cloud's zone made of a generated host. Without a listener entry (Accept) the name
+	// is empty and the label is the resource's own.
 	conn := &invoke.Connection{Transport: Transport}
 	if held, ok := s.heldSocket(b.Key()); ok {
 		conn.Host, conn.Protocol = held.Host, held.Protocol

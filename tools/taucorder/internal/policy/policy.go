@@ -149,6 +149,10 @@ var Table = map[string]map[string]Class{
 	"tau.cm.v1.SettingsService":    {"Current": R},
 	// A claim may mint the cloud's domain key; a proof records its outcome.
 	"tau.cm.v1.DomainService": {"Claim": W, "Prove": W},
+	// Assigning draws a deployment's label or a proxy's SRV id and records it; the
+	// name assigned is public, in DNS.
+	"tau.cm.v1.GeneratedDomainService": {"Assign": W, "Get": R},
+	"tau.cm.v1.SrvService":             {"Assign": W, "Get": R},
 	// A cm node forwards each write of its sealed secrets to the one leading its database.
 	"tau.cm.v1.SealedService": {"Put": W, "Replace": W, "Delete": W},
 	// A secret's name is tenant data too, so List is as sensitive as Get; a session
