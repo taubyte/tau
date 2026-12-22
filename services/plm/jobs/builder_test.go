@@ -28,7 +28,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
 		during = h.status(t, w.JobID)
 		fmt.Fprintf(out, "building %s\n", w.CommitSHA)
-		return out.Asset(context.Background(), "website/home", strings.NewReader("the artifact"))
+		return out.Asset(context.Background(), homeID, strings.NewReader("the artifact"))
 	}
 
 	require.True(t, h.mustStep(t))
@@ -52,7 +52,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	require.Len(t, work, 1)
 	require.Equal(t, builderclient.Work{
 		JobID: id, RepositoryKey: testRepo, Ref: testRef, CommitSHA: testCommit,
-		Before: "", ProjectID: "project-of-" + testRepo, Attempt: 1, Environment: testEnvironment,
+		Before: "", ProjectID: testProject, Attempt: 1, Environment: testEnvironment,
 		Within: h.cfg.BuildTimeout, Configures: true,
 	}, work[0], "bounded by the build timeout, the lease being that and its margin, and told the repository is the project's configuration")
 
@@ -62,8 +62,8 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	// WHAT THE RUN PRODUCED IS ON THE JOB AS CONTENT IDS, and the bytes are in
 	// the asset store — one Put for the artifact, during the run, and one for
 	// the log, at the end of it.
-	require.Equal(t, map[string]string{"prod/website/home": assetCID([]byte("the artifact"))}, job.GetAssetCid())
-	require.Equal(t, "the artifact", h.assets.content(t, job.GetAssetCid()["prod/website/home"]))
+	require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, job.GetAssetCid())
+	require.Equal(t, "the artifact", h.assets.content(t, job.GetAssetCid()["prod/"+homeID]))
 
 	logCID, logged := job.GetLogs()[stamp(1)]
 	require.True(t, logged, "the log of attempt 1 is keyed by the attempt: %v", job.GetLogs())
@@ -611,7 +611,7 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		fmt.Fprintln(out, "building")
 		h.clock.advance(90 * time.Second)
-		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 
@@ -665,7 +665,7 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))

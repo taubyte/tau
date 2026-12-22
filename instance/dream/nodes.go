@@ -70,15 +70,6 @@ func (n *Node) Artifacts() engine.Artifacts {
 	return nil
 }
 
-// PLMArtifacts is what n's worker reads a built resource's artifact from, plm's
-// records on n, once started.
-func (n *Node) PLMArtifacts() engine.Artifacts {
-	if n.runs(n.handed.Worker) {
-		return n.handed.Worker.PLMArtifacts()
-	}
-	return nil
-}
-
 // QueueDepth is what one declared queue holds on n: items waiting and claimed. ok is
 // false for an undeclared handle, an unformed group or a node running no worker.
 func (n *Node) QueueDepth(handle string) (ready, claimed int, ok bool) {

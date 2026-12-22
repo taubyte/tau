@@ -121,7 +121,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 	var assetErr error
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "building\n")
-		assetErr = out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
+		assetErr = out.Asset(ctx, homeID, strings.NewReader("the artifact"))
 		return nil
 	}
 	require.True(t, h.mustStep(t))
@@ -141,7 +141,7 @@ func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-		require.NoError(t, out.Asset(ctx, "website/home", strings.NewReader("the artifact")))
+		require.NoError(t, out.Asset(ctx, homeID, strings.NewReader("the artifact")))
 		fmt.Fprint(out, "built\n")
 		h.assets.fail(errors.New("storage is down"))
 		return nil
@@ -151,7 +151,7 @@ func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Empty(t, rec.Logs, "the log had nowhere to go")
-	require.Equal(t, map[string]string{"prod/website/home": assetCID([]byte("the artifact"))}, rec.Assets,
+	require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, rec.Assets,
 		"and what DID reach the store is still named by the record")
 }
 
@@ -205,7 +205,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 
 	h.assets.fail(errors.New("storage is down"))
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 
@@ -218,7 +218,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 func TestAStoredArtifactWithoutItsNamesFailsTheBuild(t *testing.T) {
 	h := newHarness(t)
 	rec := jobRecord{ID: jobIDOf(t, testCommit), Environment: testEnvironment, Attempt: 1}
-	_, err := h.produced(t.Context(), rec, []*builderv1.Stored{{ResourceId: "website/home"}})
+	_, err := h.produced(t.Context(), rec, []*builderv1.Stored{{ResourceId: homeID}})
 	require.ErrorContains(t, err, "names its resource and its cid")
 }
 

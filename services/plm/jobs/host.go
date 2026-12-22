@@ -22,9 +22,6 @@ import (
 type Service interface {
 	service.Service
 
-	// Built is what last built a deployment's resource: the cid of its artifact.
-	Built(project, environment, resource string) (string, error)
-
 	// WaitForLeader returns once the queue's group knows a leader, maybe this node:
 	// from then a job is read or refused with who reads it. The group forms off the
 	// request path, so a composer that needs one waits here.
@@ -66,13 +63,6 @@ type hosted struct {
 	cfg   Config
 	queue raft.Cluster
 	also  []io.Closer
-}
-
-func (b *hosted) Built(project, environment, resource string) (string, error) {
-	if b.server == nil {
-		return "", ErrNotStarted
-	}
-	return b.server.Built(project, environment, resource)
 }
 
 func (b *hosted) WaitForLeader(ctx context.Context) error {
@@ -131,47 +121,27 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 	return s, also, err
 }
 
-// Records is the replicated database plm keeps its jobs in, on every node that
-// builds or reads what was built.
-var Records = plmclient.Descriptor.Name + "/jobs"
+// recordsDatabase is the replicated database plm keeps its jobs in, on every plm
+// node and no other.
+const recordsDatabase = service.PLM + "/jobs"
 
 // recordsOn is h's replica of the job records: the instance's own when it shares
-// its databases, so a node holds one whoever reads them, else one opened here and
-// closed with what opened it.
+// its databases, else one opened here and closed with what opened it.
 func recordsOn(h service.Host) (kvdb.Instance, []io.Closer, error) {
 	region := cm.New(h.Peer()).Settings()
 	retention := cm.Retention{Source: region, Service: service.PLM}
 	also := []io.Closer{region}
 	if dbs, ok := service.Get[service.Databases](h); ok {
-		db, err := dbs.Database(Records, retention)
+		db, err := dbs.Database(recordsDatabase, retention)
 		return db, also, err
 	}
-	db, err := pkgkvdb.Open(h.Peer(), Records,
+	db, err := pkgkvdb.Open(h.Peer(), recordsDatabase,
 		pkgkvdb.WithLogger(logging.Logger("tau.plm")),
 		pkgkvdb.WithRetentionFrom(retention, retentionPoll))
 	if err != nil {
 		return nil, also, err
 	}
 	return db, append(also, closer(func() error { db.Close(); return nil })), nil
-}
-
-// Live is the artifact the newest success built for a deployment's resource, read
-// from db, a node's replica of the job records, with no plm node asked. Nothing
-// built is NotFound.
-func Live(ctx context.Context, db kvdb.Instance, project, environment, resource string) (string, error) {
-	cid, _, ok, err := (&journal{db: db}).live(ctx, project, environment, resource)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		// Nothing built is NotFound, which differs from needing no build; the caller
-		// knows which it asked about.
-		return "", errNotFound("build: nothing has been built for %s/%s's %s", project, environment, resource)
-	}
-	if cid == "" {
-		return "", errInternal("build: %s/%s's %s names an empty artifact", project, environment, resource)
-	}
-	return cid, nil
 }
 
 // Close stops the server, then what Start opened for it.

@@ -23,9 +23,9 @@ import (
 //	                                                     outstanding since that event
 //	/build/anchor/<seg(repokey)>/<seg(ref)>/<seg(env)>/<%020 at>/<seg(id)>/<seg(writer)>
 //	                                                     -> the sha one success built
-//	/build/live/<seg(pid)>/<seg(env)>/<seg(res)>/<%020 at>/<seg(id)>/<seg(writer)>
-//	                                                     -> what one success built
 //	/build/terminal/<%020 unix>/<seg(id)>                retention
+//
+// What a success built runs is not here: a run tells manifests (builder.go publish).
 //
 // TWO NODES NEVER WRITE ONE KEY WITH DIFFERENT CONTENT (AGENTS.md rule 1): a key
 // with a value names the event it was written beside, and an event its writer and
@@ -33,13 +33,12 @@ import (
 // the fold of its events in key order, which is (at, writer), so every node holding
 // the same events agrees on the job (rule 3). A row beside an event the fold did
 // not apply (a success a cancel ended first) is visible and does not count: the
-// anchor and live readers take the newest row whose event was applied. The keys
+// anchor reader takes the newest row whose event was applied. The keys
 // start with "/" because that is how kvdb lists them back.
 
 const (
 	eventSegment  = "event"
 	anchorSegment = "anchor"
-	liveSegment   = "live"
 )
 
 func eventPrefix(id string) string {
@@ -136,15 +135,7 @@ func anchorRow(projectID, repositoryKey, ref, environment string, at int64, id, 
 	return anchorRows(projectID, repositoryKey, ref, environment) + besideName(at, id, writer)
 }
 
-func liveRows(projectID, environment, resourceID string) string {
-	return "/" + rootSegment + "/" + liveSegment + "/" + seg(projectID) + "/" + seg(environment) + "/" + seg(resourceID) + "/"
-}
-
-func liveRow(projectID, environment, resourceID string, at int64, id, writer string) string {
-	return liveRows(projectID, environment, resourceID) + besideName(at, id, writer)
-}
-
-// besideName is how an anchor or a live row names the event it was written beside:
+// besideName is how an anchor row names the event it was written beside:
 // its instant first, so byte order is newest last.
 func besideName(at int64, id, writer string) string {
 	return stamp(at) + "/" + seg(id) + "/" + seg(writer)
@@ -261,44 +252,30 @@ func (j *journal) events(ctx context.Context, id string) ([]*plmv1.JobEvent, err
 	return out, nil
 }
 
-// live is the artifact the newest success built for one resource, and the job it
-// came from. ok is false when nothing has.
-func (j *journal) live(ctx context.Context, projectID, environment, resourceID string) (cid, id string, ok bool, err error) {
-	raw, id, ok, err := j.newest(ctx, liveRows(projectID, environment, resourceID))
-	if err != nil || !ok {
-		return "", "", false, err
-	}
-	var l plmv1.JobLive
-	if err := l.UnmarshalVT(raw); err != nil {
-		return "", "", false, errInternal("what %s/%s's %s runs does not decode: %v", projectID, environment, resourceID, err)
-	}
-	return l.Cid, id, true, nil
-}
-
 // anchor is the commit a project's newest success of a ref built in an environment.
 func (j *journal) anchor(ctx context.Context, projectID, repositoryKey, ref, environment string) (string, bool, error) {
-	raw, _, ok, err := j.newest(ctx, anchorRows(projectID, repositoryKey, ref, environment))
+	raw, ok, err := j.newest(ctx, anchorRows(projectID, repositoryKey, ref, environment))
 	return string(raw), ok, err
 }
 
 // newest is the value of the newest row under prefix whose event its job's fold
-// applied, and that job.
-func (j *journal) newest(ctx context.Context, prefix string) (value []byte, id string, ok bool, err error) {
+// applied.
+func (j *journal) newest(ctx context.Context, prefix string) (value []byte, ok bool, err error) {
 	keys, err := j.db.List(ctx, prefix)
 	if err != nil {
-		return nil, "", false, errUnavailable("listing %s: %v", prefix, err)
+		return nil, false, errUnavailable("listing %s: %v", prefix, err)
 	}
 	slices.Sort(keys)
 	folded := map[string]jobRecord{}
 	for i := len(keys) - 1; i >= 0; i-- {
 		at, id, writer, err := parseBeside(prefix, keys[i])
 		if err != nil {
-			return nil, "", false, errInternal("%v", err)
+			return nil, false, errInternal("%v", err)
 		}
 		rec, read := folded[id]
 		if !read {
 			if rec, _, err = j.read(ctx, id); err != nil {
-				return nil, "", false, err
+				return nil, false, err
 			}
 			folded[id] = rec
 		}
@@ -310,11 +287,11 @@ func (j *journal) newest(ctx context.Context, prefix string) (value []byte, id s
 			continue
 		}
 		if err != nil {
-			return nil, "", false, errUnavailable("reading %s: %v", keys[i], err)
+			return nil, false, errUnavailable("reading %s: %v", keys[i], err)
 		}
-		return raw, id, true, nil
+		return raw, true, nil
 	}
-	return nil, "", false, nil
+	return nil, false, nil
 }
 
 // fold is a job as its events, in order, make it:
@@ -420,13 +397,4 @@ func withEntry(m map[string]string, key, value string) map[string]string {
 	}
 	m[key] = value
 	return m
-}
-
-// liveValue is what a live row holds.
-func liveValue(cid string) ([]byte, error) {
-	raw, err := (&plmv1.JobLive{Cid: cid}).MarshalVT()
-	if err != nil {
-		return nil, fmt.Errorf("encoding a live row: %w", err)
-	}
-	return raw, nil
 }

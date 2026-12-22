@@ -16,9 +16,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // A CODE PUSH CHANGES WHAT RUNS AND NOTHING ELSE. The build publishes a new artifact
@@ -30,11 +28,6 @@ func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 		Services: []string{
 			service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives,
 			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth, service.CM,
-		},
-		// A node may run the previous artifact for this long after a build, so the
-		// push is seen within it.
-		Configure: func(_ int, c *instance.Config) {
-			c.Sections[service.Worker] = engine.Config{PointerTTL: 100 * time.Millisecond}
 		},
 	})
 	require.NoError(t, err)

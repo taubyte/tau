@@ -44,12 +44,6 @@ type Pool interface {
 // Config is only what an operator declares in yaml; injected collaborators are not
 // here.
 type Config struct {
-	// PointerTTL is how long a resource's built artifact, read from the build
-	// records, is trusted before they are read again. Default 5s. A deployment's
-	// pointer is not bounded by it: the manifests reader keeps that until manifests
-	// says it moved.
-	PointerTTL time.Duration
-
 	// MaxProjects is how many compiled projects to hold at once. Default 64.
 	//
 	// A cache of content-addressed objects would otherwise never evict: every
@@ -74,19 +68,7 @@ type Engines struct {
 	Wasm string
 }
 
-// Pointer is PointerTTL with the default applied. The raw field is zero when unset,
-// which would mean reading the build records on every request.
-func (c Config) Pointer() time.Duration {
-	if c.PointerTTL <= 0 {
-		return DefaultPointerTTL
-	}
-	return c.PointerTTL
-}
-
-const (
-	DefaultPointerTTL  = 5 * time.Second
-	DefaultMaxProjects = 64
-)
+const DefaultMaxProjects = 64
 
 var (
 	ErrNoHost      = errors.New("worker: no host to answer on")
@@ -139,14 +121,8 @@ func WithClock(now func() time.Time) Option {
 }
 
 func (c Config) withDefaults() (Config, error) {
-	if c.PointerTTL == 0 {
-		c.PointerTTL = DefaultPointerTTL
-	}
 	if c.MaxProjects == 0 {
 		c.MaxProjects = DefaultMaxProjects
-	}
-	if c.PointerTTL < 0 {
-		return Config{}, fmt.Errorf("worker: pointer ttl %s: a negative deploy budget is not one", c.PointerTTL)
 	}
 	if c.MaxProjects < 1 {
 		return Config{}, fmt.Errorf("worker: %d projects: a cache that holds nothing reloads on every request", c.MaxProjects)

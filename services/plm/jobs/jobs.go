@@ -197,44 +197,6 @@ func (s *server) retry(id string) error {
 	})
 }
 
-func (h *jobHandler) Artifact(ctx context.Context, req *connect.Request[plmv1.ArtifactRequest]) (*connect.Response[plmv1.Built], error) {
-	cid, err := h.s.artifact(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetResource())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&plmv1.Built{Cid: cid}), nil
-}
-
-// artifact reads what one resource of one deployment runs, authorized on the
-// project (ActArtifact), since a worker asking has no job in hand.
-func (s *server) artifact(ctx context.Context, project, environment, resource string) (string, error) {
-	switch {
-	case project == "":
-		return "", errInvalidArgument("build: project is required")
-	case environment == "":
-		return "", errInvalidArgument("build: environment is required")
-	case resource == "":
-		return "", errInvalidArgument("build: resource is required")
-	}
-
-	if err := s.allow(ctx, ActArtifact, project); err != nil {
-		return "", err
-	}
-	return s.Built(project, environment, resource)
-}
-
-// Built is the Artifact read for this node itself, in-process: a host does not
-// dial itself. Only the leader answers.
-func (s *server) Built(project, environment, resource string) (string, error) {
-	if err := s.lead(); err != nil {
-		return "", err
-	}
-
-	ctx, stop := context.WithTimeout(context.Background(), s.cfg.Queue.ApplyTimeout)
-	defer stop()
-	return Live(ctx, s.records, project, environment, resource)
-}
-
 func (h *jobHandler) Follow(ctx context.Context, req *connect.Request[plmv1.FollowRequest], stream *connect.ServerStream[plmv1.Job_Event]) error {
 	if err := h.s.allow(ctx, ActRead, req.Msg.GetJobId()); err != nil {
 		return err

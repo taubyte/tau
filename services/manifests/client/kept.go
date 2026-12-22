@@ -25,3 +25,9 @@ type assignedRead struct{ destination string }
 func (r assignedRead) From(ctx context.Context, c *Remote, b protocolcache.Bind) ([]Assignment, bool, error) {
 	return c.assignedAs(ctx, r.destination, b)
 }
+
+type artifactRead struct{ project, environment, resource string }
+
+func (r artifactRead) From(ctx context.Context, c *Remote, b protocolcache.Bind) (Artifact, bool, error) {
+	return c.resolveArtifactAs(ctx, r.project, r.environment, r.resource, b)
+}

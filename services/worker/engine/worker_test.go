@@ -174,7 +174,7 @@ func TestOnlyOneFetchPerObjectUnderLoad(t *testing.T) {
 }
 
 func TestTheProjectCacheIsBounded(t *testing.T) {
-	h := newHarnessWith(t, Config{MaxProjects: 2, PointerTTL: time.Nanosecond})
+	h := newHarnessWith(t, Config{MaxProjects: 2})
 
 	for revision := range uint64(5) {
 		next := withAPIMemory(t, compiled(t), 100_000_000+int64(revision))

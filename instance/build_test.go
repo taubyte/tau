@@ -20,6 +20,7 @@ import (
 	"connectrpc.com/connect"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -123,20 +124,28 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 	require.ErrorIs(t, n.Start(t.Context()), containers.ErrUnknownBackend, "the node's one daemon is the build's")
 }
 
-func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
+// A WORKER RUNS WHAT MANIFESTS SAYS WAS BUILT, read over the network from a node of
+// its own: the build that published it is no node the worker knows.
+func TestAWorkerRunsWhatManifestsSaysWasBuilt(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.PLM}},
+		mn, Config{Services: []string{service.Manifests}},
 		Config{Services: []string{service.Worker}},
 	)
-	compute := nodes[1]
+	finds(t, nodes[1], manifests.Protocol)
 
-	finds(t, compute, plmclient.Protocol)
-
-	// NOTHING HAS BUILT THIS, read from the records this node holds, with no plm node
-	// asked.
-	_, err := held[1].worker.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "checkout")
+	artifacts := held[1].worker.Artifacts()
+	_, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "checkout")
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
+
+	require.NoError(t, held[0].manifests.Local().PublishArtifact(t.Context(), manifests.Artifact{
+		Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee", Cid: "bafybuilt",
+	}))
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		cid, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "checkout")
+		assert.NoError(c, err)
+		assert.Equal(c, "bafybuilt", cid)
+	}, 10*time.Second, 20*time.Millisecond, "the build published never reached the worker")
 }
 
 func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
@@ -176,15 +185,12 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	require.ErrorContains(t, refused.Start(t.Context()), "uploads")
 }
 
-func TestANodeReadsItsOwnBuild(t *testing.T) {
+func TestAResourceNothingBuiltIsABrokenSite(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.PLM, service.Worker}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
-	built, ok := jobsOf(n)
-	require.True(t, ok)
-	require.NoError(t, built.WaitForLeader(t.Context()))
 
-	_, err := nHas.worker.PLMArtifacts().Artifact(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-000000000001", "prod", "function", "QmNothing")
+	_, err := nHas.worker.Artifacts().Artifact(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-000000000001", "prod", "function", "QmNothing")
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")

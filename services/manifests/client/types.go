@@ -108,6 +108,13 @@ type Assignment struct {
 	View                 ViewPointer
 }
 
+// Artifact is one build of one resource of a deployment: the commit it was built
+// from and where its bytes are kept.
+type Artifact struct {
+	Project, Environment, Resource string
+	Commit, Cid                    string
+}
+
 // Source is where compiled projects come from: the two reads a manifests node offers,
 // and no publish. Both a manifests node's state and a manifests client satisfy it.
 type Source interface {

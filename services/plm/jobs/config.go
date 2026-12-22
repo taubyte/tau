@@ -255,10 +255,6 @@ const (
 	ActRead
 	ActCancel
 	ActRetry
-
-	// ActArtifact is a read about a project rather than a job: what one resource of
-	// one deployment runs. Its own action because its subject is a project id.
-	ActArtifact
 )
 
 func (a Action) String() string {
@@ -271,8 +267,6 @@ func (a Action) String() string {
 		return "cancel"
 	case ActRetry:
 		return "retry"
-	case ActArtifact:
-		return "artifact"
 	default:
 		return fmt.Sprintf("action(%d)", int(a))
 	}

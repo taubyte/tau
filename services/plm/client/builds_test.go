@@ -353,41 +353,6 @@ func TestFollowNeedsSomewhereToPutIt(t *testing.T) {
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
-func TestArtifact(t *testing.T) {
-	c := newBuilds(t, &fakeBuild{built: func(project, environment, resource string) (string, error) {
-		require.Equal(t, "shop", project)
-		require.Equal(t, "prod", environment)
-		require.Equal(t, "8c90b87c-bf37-86b5-b34d-1e86b1eeea2b", resource)
-		return "bafybuilt", nil
-	}})
-
-	cid, err := c.Artifact(t.Context(), "shop", "prod", "8c90b87c-bf37-86b5-b34d-1e86b1eeea2b")
-	require.NoError(t, err)
-	require.Equal(t, "bafybuilt", cid)
-}
-
-func TestArtifactThatIsNotThere(t *testing.T) {
-	c := newBuilds(t, &fakeBuild{built: func(string, string, string) (string, error) {
-		return "", connect.NewError(connect.CodeNotFound, errors.New("nothing has been built for that"))
-	}})
-
-	_, err := c.Artifact(t.Context(), "shop", "prod", "resource")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-}
-
-func TestArtifactWalksPastAFollower(t *testing.T) {
-	c := newBuilds(t,
-		&fakeBuild{built: func(string, string, string) (string, error) {
-			return "", connect.NewError(connect.CodeUnavailable, errors.New("not the leader"))
-		}},
-		&fakeBuild{built: func(string, string, string) (string, error) { return "bafybuilt", nil }},
-	)
-
-	cid, err := c.Artifact(t.Context(), "shop", "prod", "resource")
-	require.NoError(t, err)
-	require.Equal(t, "bafybuilt", cid)
-}
-
 func TestSnapshotAsksForWhatTheLogHoldsNow(t *testing.T) {
 	c := newBuilds(t, &fakeBuild{
 		follow: func(string, int64, func(*plmv1.Job_Event) error) error {

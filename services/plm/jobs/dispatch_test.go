@@ -37,6 +37,7 @@ func newDispatchHarness(t *testing.T) *dispatchHarness {
 	n := newNetwork(t)
 	repos := newRepositories(testRepo)
 	n.linking(t, repos)
+	n.manifesting(t)
 	store, records, clock := newStore(), newRecords(t), newClock()
 	s, in, err := n.server(t, Config{ClaimInterval: time.Hour, ReconcileEvery: time.Hour, RecordReadInterval: 10 * time.Millisecond},
 		withStore(store), withRecords(records), withClock(clock.now))
@@ -251,7 +252,7 @@ func TestAJobIsHandedToABuilderAndWhatItProducedComesBack(t *testing.T) {
 	require.Equal(t, assetCID([]byte("QmResource")), rec.Assets[assetKey(testEnvironment, "QmResource")],
 		"an artifact a builder kept is the job's")
 	require.NotEmpty(t, rec.Logs, "the log the builder kept is filed on the job")
-	cid, err := h.Built("project-of-"+testRepo, testEnvironment, "QmResource")
+	cid, err := h.built(testProject, testEnvironment, "QmResource")
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("QmResource")), cid)
 }

@@ -3,7 +3,6 @@ package engine
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -66,18 +65,12 @@ func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
 	h := newHost(t, mn)
 	_, pool := newBits(t)
 
-	for _, cfg := range []Config{
-		{PointerTTL: -time.Second},
-		{MaxProjects: -1},
-	} {
-		_, err := New(h, cfg, WithManifests(&countingManifests{}), WithPool(pool))
-		require.Error(t, err, "%+v", cfg)
-	}
+	_, err := New(h, Config{MaxProjects: -1}, WithManifests(&countingManifests{}), WithPool(pool))
+	require.Error(t, err)
 
-	// And the defaults are applied rather than left zero.
+	// And the default is applied rather than left zero.
 	s, err := New(h, Config{}, WithManifests(&countingManifests{}), WithPool(pool))
 	require.NoError(t, err)
-	require.Equal(t, DefaultPointerTTL, s.cfg.PointerTTL)
 	require.Equal(t, DefaultMaxProjects, s.cfg.MaxProjects)
 	require.NoError(t, s.Close())
 }

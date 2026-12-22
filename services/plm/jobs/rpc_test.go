@@ -56,6 +56,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	n := newNetwork(t)
 	repos := newRepositories(testRepo)
 	n.linking(t, repos)
+	n.manifesting(t)
 	store := newStore()
 	clock := newClock()
 	assets := newAssets()
@@ -104,7 +105,7 @@ func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, testRepo, job.Msg.GetRepositoryKey())
 
-	stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: "project-of-" + testRepo}))
+	stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: testProject}))
 	require.NoError(t, err)
 	var listed []string
 	for stream.Receive() {
@@ -123,7 +124,7 @@ func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 
 	require.Equal(t, []Action{ActEnqueue, ActRead, ActRead, ActCancel, ActRetry}, h.authorizer.acts)
-	require.Equal(t, []string{testRepo, id, "project-of-" + testRepo, id, id}, h.authorizer.subs)
+	require.Equal(t, []string{testRepo, id, testProject, id, id}, h.authorizer.subs)
 	for _, seen := range h.authorizer.seen {
 		require.Equal(t, h.caller.ID(), seen,
 			"the handler must authorize on the calling host's own peer id")
@@ -199,19 +200,6 @@ func TestAnUnknownJobIsNotFoundOverEveryJobRPC(t *testing.T) {
 
 	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-}
-
-// built asks over the wire what one resource of one deployment runs.
-func (h *wireHarness) built(t *testing.T, project, environment, resource string) (string, error) {
-	t.Helper()
-
-	res, err := h.Jobs.Artifact(t.Context(), connect.NewRequest(&plmv1.ArtifactRequest{
-		Project: project, Environment: environment, Resource: resource,
-	}))
-	if err != nil {
-		return "", err
-	}
-	return res.Msg.GetCid(), nil
 }
 
 func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {

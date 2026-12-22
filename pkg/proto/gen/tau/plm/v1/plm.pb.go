@@ -759,118 +759,6 @@ func (x *FollowRequest) GetAttempt() int32 {
 	return 0
 }
 
-// ArtifactRequest asks what one resource of one deployment currently runs.
-type ArtifactRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
-	Resource      string                 `protobuf:"bytes,3,opt,name=resource,proto3" json:"resource,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ArtifactRequest) Reset() {
-	*x = ArtifactRequest{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ArtifactRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ArtifactRequest) ProtoMessage() {}
-
-func (x *ArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ArtifactRequest.ProtoReflect.Descriptor instead.
-func (*ArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *ArtifactRequest) GetProject() string {
-	if x != nil {
-		return x.Project
-	}
-	return ""
-}
-
-func (x *ArtifactRequest) GetEnvironment() string {
-	if x != nil {
-		return x.Environment
-	}
-	return ""
-}
-
-func (x *ArtifactRequest) GetResource() string {
-	if x != nil {
-		return x.Resource
-	}
-	return ""
-}
-
-// Built is what a resource currently runs.
-//
-// The message is not called Artifact because the rpc below is, and a message
-// may not share a name with a method of the service that returns it —
-// manifests.proto's CompiledProject is the same rename for the same reason.
-type Built struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// cid is the content id of what the last successful build of that resource
-	// produced.
-	Cid           string `protobuf:"bytes,1,opt,name=cid,proto3" json:"cid,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Built) Reset() {
-	*x = Built{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Built) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Built) ProtoMessage() {}
-
-func (x *Built) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Built.ProtoReflect.Descriptor instead.
-func (*Built) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *Built) GetCid() string {
-	if x != nil {
-		return x.Cid
-	}
-	return ""
-}
-
 // Event is one thing that happened to one run of a job, as a follower sees it:
 // the run's status as it moves, and each line of its output. A follower reads
 // until a terminal status.
@@ -894,7 +782,7 @@ type Job_Event struct {
 
 func (x *Job_Event) Reset() {
 	*x = Job_Event{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[12]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -906,7 +794,7 @@ func (x *Job_Event) String() string {
 func (*Job_Event) ProtoMessage() {}
 
 func (x *Job_Event) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[12]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,13 +924,7 @@ const file_tau_plm_v1_plm_proto_rawDesc = "" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x1a\n" +
 	"\bsnapshot\x18\x03 \x01(\bR\bsnapshot\x12\x18\n" +
-	"\aattempt\x18\x04 \x01(\x05R\aattempt\"i\n" +
-	"\x0fArtifactRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
-	"\bresource\x18\x03 \x01(\tR\bresource\"\x19\n" +
-	"\x05Built\x12\x10\n" +
-	"\x03cid\x18\x01 \x01(\tR\x03cid*w\n" +
+	"\aattempt\x18\x04 \x01(\x05R\aattempt*w\n" +
 	"\tJobStatus\x12\x11\n" +
 	"\rJobStatusOpen\x10\x00\x12\x14\n" +
 	"\x10JobStatusClaimed\x10\x01\x12\x14\n" +
@@ -1050,14 +932,13 @@ const file_tau_plm_v1_plm_proto_rawDesc = "" +
 	"\x0fJobStatusFailed\x10\x03\x12\x16\n" +
 	"\x12JobStatusCancelled\x10\x042D\n" +
 	"\fQueueService\x124\n" +
-	"\aEnqueue\x12\x15.tau.plm.v1.PushEvent\x1a\x12.tau.plm.v1.Queued2\xc9\x02\n" +
+	"\aEnqueue\x12\x15.tau.plm.v1.PushEvent\x1a\x12.tau.plm.v1.Queued2\x8d\x02\n" +
 	"\n" +
 	"JobService\x12*\n" +
 	"\x03Get\x12\x12.tau.plm.v1.JobRef\x1a\x0f.tau.plm.v1.Job\x124\n" +
 	"\x04List\x12\x16.tau.plm.v1.ProjectRef\x1a\x12.tau.plm.v1.JobRef0\x01\x12/\n" +
 	"\x06Cancel\x12\x12.tau.plm.v1.JobRef\x1a\x11.tau.plm.v1.Empty\x12.\n" +
-	"\x05Retry\x12\x12.tau.plm.v1.JobRef\x1a\x11.tau.plm.v1.Empty\x12:\n" +
-	"\bArtifact\x12\x1b.tau.plm.v1.ArtifactRequest\x1a\x11.tau.plm.v1.Built\x12<\n" +
+	"\x05Retry\x12\x12.tau.plm.v1.JobRef\x1a\x11.tau.plm.v1.Empty\x12<\n" +
 	"\x06Follow\x12\x19.tau.plm.v1.FollowRequest\x1a\x15.tau.plm.v1.Job.Event0\x01B\x9b\x01\n" +
 	"\x0ecom.tau.plm.v1B\bPlmProtoP\x01Z5github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1;plmv1\xa2\x02\x03TPX\xaa\x02\n" +
 	"Tau.Plm.V1\xca\x02\n" +
@@ -1076,45 +957,41 @@ func file_tau_plm_v1_plm_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_plm_v1_plm_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_plm_v1_plm_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_tau_plm_v1_plm_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_tau_plm_v1_plm_proto_goTypes = []any{
-	(JobStatus)(0),          // 0: tau.plm.v1.JobStatus
-	(*Empty)(nil),           // 1: tau.plm.v1.Empty
-	(*PushEvent)(nil),       // 2: tau.plm.v1.PushEvent
-	(*Queued)(nil),          // 3: tau.plm.v1.Queued
-	(*QueuedJob)(nil),       // 4: tau.plm.v1.QueuedJob
-	(*JobRef)(nil),          // 5: tau.plm.v1.JobRef
-	(*Job)(nil),             // 6: tau.plm.v1.Job
-	(*ProjectRef)(nil),      // 7: tau.plm.v1.ProjectRef
-	(*FollowRequest)(nil),   // 8: tau.plm.v1.FollowRequest
-	(*ArtifactRequest)(nil), // 9: tau.plm.v1.ArtifactRequest
-	(*Built)(nil),           // 10: tau.plm.v1.Built
-	nil,                     // 11: tau.plm.v1.Job.LogsEntry
-	nil,                     // 12: tau.plm.v1.Job.AssetCidEntry
-	(*Job_Event)(nil),       // 13: tau.plm.v1.Job.Event
+	(JobStatus)(0),        // 0: tau.plm.v1.JobStatus
+	(*Empty)(nil),         // 1: tau.plm.v1.Empty
+	(*PushEvent)(nil),     // 2: tau.plm.v1.PushEvent
+	(*Queued)(nil),        // 3: tau.plm.v1.Queued
+	(*QueuedJob)(nil),     // 4: tau.plm.v1.QueuedJob
+	(*JobRef)(nil),        // 5: tau.plm.v1.JobRef
+	(*Job)(nil),           // 6: tau.plm.v1.Job
+	(*ProjectRef)(nil),    // 7: tau.plm.v1.ProjectRef
+	(*FollowRequest)(nil), // 8: tau.plm.v1.FollowRequest
+	nil,                   // 9: tau.plm.v1.Job.LogsEntry
+	nil,                   // 10: tau.plm.v1.Job.AssetCidEntry
+	(*Job_Event)(nil),     // 11: tau.plm.v1.Job.Event
 }
 var file_tau_plm_v1_plm_proto_depIdxs = []int32{
 	4,  // 0: tau.plm.v1.Queued.jobs:type_name -> tau.plm.v1.QueuedJob
 	0,  // 1: tau.plm.v1.Job.status:type_name -> tau.plm.v1.JobStatus
-	11, // 2: tau.plm.v1.Job.logs:type_name -> tau.plm.v1.Job.LogsEntry
-	12, // 3: tau.plm.v1.Job.asset_cid:type_name -> tau.plm.v1.Job.AssetCidEntry
+	9,  // 2: tau.plm.v1.Job.logs:type_name -> tau.plm.v1.Job.LogsEntry
+	10, // 3: tau.plm.v1.Job.asset_cid:type_name -> tau.plm.v1.Job.AssetCidEntry
 	0,  // 4: tau.plm.v1.Job.Event.status:type_name -> tau.plm.v1.JobStatus
 	2,  // 5: tau.plm.v1.QueueService.Enqueue:input_type -> tau.plm.v1.PushEvent
 	5,  // 6: tau.plm.v1.JobService.Get:input_type -> tau.plm.v1.JobRef
 	7,  // 7: tau.plm.v1.JobService.List:input_type -> tau.plm.v1.ProjectRef
 	5,  // 8: tau.plm.v1.JobService.Cancel:input_type -> tau.plm.v1.JobRef
 	5,  // 9: tau.plm.v1.JobService.Retry:input_type -> tau.plm.v1.JobRef
-	9,  // 10: tau.plm.v1.JobService.Artifact:input_type -> tau.plm.v1.ArtifactRequest
-	8,  // 11: tau.plm.v1.JobService.Follow:input_type -> tau.plm.v1.FollowRequest
-	3,  // 12: tau.plm.v1.QueueService.Enqueue:output_type -> tau.plm.v1.Queued
-	6,  // 13: tau.plm.v1.JobService.Get:output_type -> tau.plm.v1.Job
-	5,  // 14: tau.plm.v1.JobService.List:output_type -> tau.plm.v1.JobRef
-	1,  // 15: tau.plm.v1.JobService.Cancel:output_type -> tau.plm.v1.Empty
-	1,  // 16: tau.plm.v1.JobService.Retry:output_type -> tau.plm.v1.Empty
-	10, // 17: tau.plm.v1.JobService.Artifact:output_type -> tau.plm.v1.Built
-	13, // 18: tau.plm.v1.JobService.Follow:output_type -> tau.plm.v1.Job.Event
-	12, // [12:19] is the sub-list for method output_type
-	5,  // [5:12] is the sub-list for method input_type
+	8,  // 10: tau.plm.v1.JobService.Follow:input_type -> tau.plm.v1.FollowRequest
+	3,  // 11: tau.plm.v1.QueueService.Enqueue:output_type -> tau.plm.v1.Queued
+	6,  // 12: tau.plm.v1.JobService.Get:output_type -> tau.plm.v1.Job
+	5,  // 13: tau.plm.v1.JobService.List:output_type -> tau.plm.v1.JobRef
+	1,  // 14: tau.plm.v1.JobService.Cancel:output_type -> tau.plm.v1.Empty
+	1,  // 15: tau.plm.v1.JobService.Retry:output_type -> tau.plm.v1.Empty
+	11, // 16: tau.plm.v1.JobService.Follow:output_type -> tau.plm.v1.Job.Event
+	11, // [11:17] is the sub-list for method output_type
+	5,  // [5:11] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -1125,7 +1002,7 @@ func file_tau_plm_v1_plm_proto_init() {
 	if File_tau_plm_v1_plm_proto != nil {
 		return
 	}
-	file_tau_plm_v1_plm_proto_msgTypes[12].OneofWrappers = []any{
+	file_tau_plm_v1_plm_proto_msgTypes[10].OneofWrappers = []any{
 		(*Job_Event_Status)(nil),
 		(*Job_Event_Message)(nil),
 	}
@@ -1135,7 +1012,7 @@ func file_tau_plm_v1_plm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_plm_v1_plm_proto_rawDesc), len(file_tau_plm_v1_plm_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -74,13 +74,14 @@ var Table = map[string]map[string]Class{
 	"tau.manifests.v1.ManifestsService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
 		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R,
+		"PublishArtifact": W, "ResolveArtifact": R,
 		// A reader's session over what it caches, and its releases: a session names
 		// entry numbers, never what they hold.
 		"Watch": R, "Forget": R,
 	},
 	"tau.plm.v1.QueueService": {"Enqueue": W},
 	"tau.plm.v1.JobService": {
-		"Get": R, "List": R, "Cancel": W, "Retry": W, "Artifact": R, "Follow": R,
+		"Get": R, "List": R, "Cancel": W, "Retry": W, "Follow": R,
 	},
 	// A builder's runs: what plm hands it, which no outside client drives.
 	"tau.builder.v1.BuilderService": {"Plan": W, "Build": W, "Cancel": W, "Seal": W, "Follow": R},

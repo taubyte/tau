@@ -45,8 +45,8 @@ func (s *server) reconcile() error {
 	return s.expire(now)
 }
 
-// expire erases the jobs that finished longer than JobRetention ago, oldest first,
-// keeping those whose build a deployment still runs.
+// expire erases the jobs that finished longer than JobRetention ago, oldest first.
+// What a deployment runs is manifests', so a build outlives its job.
 func (s *server) expire(now time.Time) error {
 	ctx, stop := context.WithTimeout(context.Background(), s.cfg.Queue.ApplyTimeout)
 	defer stop()
@@ -72,27 +72,12 @@ func (s *server) expire(now time.Time) error {
 }
 
 // expireJob is one expired job, one section: the job the row names, if it still ended
-// at the second the row says and nothing it built still runs.
+// at the second the row says.
 func (s *server) expireJob(id string, retained int64) error {
-	ctx, stop := context.WithTimeout(context.Background(), s.cfg.Queue.ApplyTimeout)
-	defer stop()
 	return s.withJob(id, func(j *held) error {
 		rec := j.rec()
 		if !j.found() || !rec.terminal() || rec.UpdatedAt != retained {
 			return j.writes().dropStaleRetained(retained).commit("dropping the stale retention row of")
-		}
-		for asset := range rec.Assets {
-			environment, resource, ok := splitAssetKey(asset)
-			if !ok {
-				continue
-			}
-			_, from, ok, err := s.journal.live(ctx, rec.ProjectID, environment, resource)
-			if err != nil {
-				return err
-			}
-			if ok && from == id {
-				return nil
-			}
 		}
 		return j.writes().erase().commit("erasing")
 	})

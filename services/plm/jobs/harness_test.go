@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
@@ -37,6 +38,8 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/builder/buildertest"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
@@ -506,9 +509,15 @@ func (c *testClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 }
 
-// repositories is auth's links on the network, each repository linked to a project
-// called project-of-<key>, and proven: the one question this service asks of auth.
+// repositories is auth's links on the network, each repository linked to the project
+// projectOf names, and proven: the one question this service asks of auth.
 type repositories struct{ *authmock.Links }
+
+// projectOf is the project a repository key belongs to in these tests: a UUID, as a
+// cloud issues one, the same for one key every time.
+func projectOf(key string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(key)).String()
+}
 
 func newRepositories(keys ...string) *repositories {
 	r := &repositories{Links: authmock.NewLinks()}
@@ -520,7 +529,7 @@ func newRepositories(keys ...string) *repositories {
 
 // add links another repository, for a test that needs a push this node will accept
 // for something other than the job it is running.
-func (r *repositories) add(key string) { r.Link("project-of-"+key, key) }
+func (r *repositories) add(key string) { r.Link(projectOf(key), key) }
 
 func (r *repositories) fail(err error) { r.Fail(err) }
 
@@ -729,6 +738,9 @@ func (f *fakeBuilder) seen() []builderclient.Work {
 type network struct {
 	mn    *taupeer.Mocknet
 	nodes []*servicetest.Instance
+
+	// manifests is the instance manifests runs on, once it does.
+	manifests *servicetest.Instance
 }
 
 func newNetwork(t testing.TB) *network { return &network{mn: peertest.Net(t)} }
@@ -759,11 +771,18 @@ func (n *network) linking(t testing.TB, repos *repositories) {
 	in.Start(t, service.Auth, repos.On(in.For(t, service.Auth)))
 }
 
+// manifesting is manifests on n, where a success says what it built.
+func (n *network) manifesting(t testing.TB) {
+	t.Helper()
+	n.manifests = n.instance(t)
+	manifeststest.Serve(t, n.manifests)
+}
+
 // server is a jobs server on a new instance of n, once it finds what n serves.
 func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *servicetest.Instance, error) {
 	t.Helper()
 	in := n.instance(t)
-	for _, id := range []protocol.ID{projects.Protocol, builderclient.Protocol} {
+	for _, id := range []protocol.ID{projects.Protocol, builderclient.Protocol, manifests.Protocol} {
 		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
 			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}
@@ -839,10 +858,19 @@ const (
 	testRepo   = "github.com/acme/pay"
 	testRef    = "refs/heads/main"
 	testCommit = "0123456789abcdef0123456789abcdef01234567"
-	// testProject is the one project testRepo belongs to.
-	testProject = "project-of-" + testRepo
 	// otherRef is a second branch, for a test that needs two pushes' jobs at once.
 	otherRef = "refs/heads/other"
+)
+
+// testProject is the one project testRepo belongs to.
+var testProject = projectOf(testRepo)
+
+// The resources these tests build, each an id as a project's resources have one.
+const (
+	homeID      = "7d1f4c2a-0b3e-4f5a-8c6d-2e9f1a3b5c7d"
+	elsewhereID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+	apiID       = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"
+	sharedID    = "3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1f"
 )
 
 func newHarness(t testing.TB, opts ...option) *harness {
@@ -928,6 +956,7 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 	n := newNetwork(t)
 	repos := newRepositories(testRepo)
 	n.linking(t, repos)
+	n.manifesting(t)
 	clock := newClock()
 	on := newRig(t, n, clock, keep)
 	if building {
@@ -949,6 +978,12 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 		server: s, store: store, records: records, repos: repos,
 		builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir, clock: clock, host: in.Host(), net: n, in: in, building: on.listening,
 	}
+}
+
+// built is the artifact manifests says a deployment's resource runs.
+func (h *harness) built(project, environment, resource string) (string, error) {
+	a, err := h.manifests.ResolveArtifact(context.Background(), project, environment, resource)
+	return a.Cid, err
 }
 
 // enqueueOne is a push its repository's one project is queued, and that job's id.

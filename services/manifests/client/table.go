@@ -17,6 +17,8 @@ type Table interface {
 	Resolve(ctx context.Context, project, environment string) (Pointer, error)
 	Object(ctx context.Context, id ObjectID) ([]byte, error)
 	Manifest(ctx context.Context, project, environment string) (Manifest, ObjectID, error)
+	PublishArtifact(ctx context.Context, a Artifact) error
+	ResolveArtifact(ctx context.Context, project, environment, resource string) (Artifact, error)
 }
 
 var _ Table = (*Remote)(nil)
@@ -67,6 +69,18 @@ func (r *Reached) Manifest(ctx context.Context, project, environment string) (ou
 		return err
 	})
 	return out, id, err
+}
+
+func (r *Reached) PublishArtifact(ctx context.Context, a Artifact) error {
+	return r.reach.Do(ctx, func(t Table) error { return t.PublishArtifact(ctx, a) })
+}
+
+func (r *Reached) ResolveArtifact(ctx context.Context, project, environment, resource string) (out Artifact, err error) {
+	err = r.reach.Do(ctx, func(t Table) error {
+		out, err = t.ResolveArtifact(ctx, project, environment, resource)
+		return err
+	})
+	return out, err
 }
 
 // At is the node r last reached, and whether it holds a client to one.

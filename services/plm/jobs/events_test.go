@@ -196,7 +196,7 @@ func succeededAt(attempt uint32) *plmv1.JobEvent {
 }
 
 // success is one job's successful build: what it built and from which commit.
-type success struct{ job, cid, sha string }
+type success struct{ job, sha string }
 
 func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 	for name, open := range map[string]func(t *testing.T) kvdb.Instance{
@@ -246,31 +246,25 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, found)
 
-			// WHAT RUNS IS THE NEWEST APPLIED SUCCESS'S.
-			_, _, ok, err := j.live(ctx, "shop", "prod", "res")
+			// WHAT A REF LAST BUILT IS THE NEWEST APPLIED SUCCESS'S.
+			_, ok, err := j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 			require.NoError(t, err)
 			require.False(t, ok, "nothing has built it")
-			_, ok, err = j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
-			require.NoError(t, err)
-			require.False(t, ok)
 
-			succeed := func(job, cid, sha string) {
+			succeed := func(job, sha string) {
 				t.Helper()
-				value, err := liveValue(cid)
-				require.NoError(t, err)
 				_, err = appendEvent(ctx, j, job, succeededAt(1),
-					besideRow{key: func(at int64, writer string) string { return liveRow("shop", "prod", "res", at, job, writer) }, value: value},
 					besideRow{key: func(at int64, writer string) string {
 						return anchorRow("project", "github.com/acme/pay", "refs/heads/main", "prod", at, job, writer)
 					}, value: []byte(sha)})
 				require.NoError(t, err)
 			}
-			for _, built := range []success{{"one", "bafyone", "sha-one"}, {"two", "bafytwo", "sha-two"}} {
+			for _, built := range []success{{"one", "sha-one"}, {"two", "sha-two"}} {
 				_, err = appendEvent(ctx, j, built.job, createdIn("shop", "prod"))
 				require.NoError(t, err)
 				_, err = appendEvent(ctx, j, built.job, claimedAt(1))
 				require.NoError(t, err)
-				succeed(built.job, built.cid, built.sha)
+				succeed(built.job, built.sha)
 			}
 
 			// A SUCCESS A CANCEL ENDED FIRST wrote its rows, newest of all, and its
@@ -281,13 +275,8 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			require.NoError(t, err)
 			_, err = appendEvent(ctx, j, "lost", &plmv1.JobEvent{Kind: &plmv1.JobEvent_Cancelled{Cancelled: &plmv1.JobCancelled{}}})
 			require.NoError(t, err)
-			succeed("lost", "bafylost", "sha-lost")
+			succeed("lost", "sha-lost")
 
-			cid, from, ok, err := j.live(ctx, "shop", "prod", "res")
-			require.NoError(t, err)
-			require.True(t, ok)
-			require.Equal(t, "bafytwo", cid)
-			require.Equal(t, "two", from)
 			sha, ok, err := j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 			require.NoError(t, err)
 			require.True(t, ok)
@@ -305,30 +294,20 @@ func TestAJournalThatCannotWriteOrReadSaysSo(t *testing.T) {
 	_, _, err = j.read(ctx, "job")
 	require.Error(t, err, "an event that does not decode is not an empty job")
 
-	// A LIVE ROW of a job whose events do not decode is not skipped as unapplied.
-	require.NoError(t, db.Put(ctx, liveRow("shop", "prod", "res", 1, "job", "w"), nil))
-	_, _, _, err = j.live(ctx, "shop", "prod", "res")
+	// AN ANCHOR ROW of a job whose events do not decode is not skipped as unapplied.
+	anchors := anchorRows("project", "github.com/acme/pay", "refs/heads/main", "prod")
+	require.NoError(t, db.Put(ctx, anchorRow("project", "github.com/acme/pay", "refs/heads/main", "prod", 1, "job", "w"), nil))
+	_, _, err = j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 	require.Error(t, err)
+	require.NoError(t, db.Delete(ctx, anchorRow("project", "github.com/acme/pay", "refs/heads/main", "prod", 1, "job", "w")))
 
-	// And one that does not decode, beside an applied settle, is reported.
-	good, err := appendEvent(ctx, j, "good", createdIn("shop", "prod"))
-	require.NoError(t, err)
-	_, err = appendEvent(ctx, j, "good", claimedAt(1))
-	require.NoError(t, err)
-	settled, err := appendEvent(ctx, j, "good", succeededAt(1),
-		besideRow{key: func(at int64, writer string) string { return liveRow("shop", "prod", "other", at, "good", writer) }, value: []byte{0xff, 0xff}})
-	require.NoError(t, err)
-	require.Greater(t, settled, good)
-	_, _, _, err = j.live(ctx, "shop", "prod", "other")
-	require.Error(t, err)
-
-	require.NoError(t, db.Put(ctx, liveRows("shop", "prod", "bad")+"!!!", nil))
-	_, _, _, err = j.live(ctx, "shop", "prod", "bad")
+	require.NoError(t, db.Put(ctx, anchors+"!!!", nil))
+	_, _, err = j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 	require.Error(t, err, "a row that names no event is not skipped either")
 
 	db.Close()
 	_, _, err = j.read(ctx, "job")
 	require.Error(t, err)
-	_, _, _, err = j.live(ctx, "shop", "prod", "res")
+	_, _, err = j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 	require.Error(t, err)
 }

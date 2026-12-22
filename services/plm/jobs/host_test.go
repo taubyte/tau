@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
@@ -52,9 +51,6 @@ func hostWithConsensus(t *testing.T, mn *peer.Mocknet, section map[string]any) *
 	return h
 }
 
-// unbuiltProject is a project nothing was ever built for.
-const unbuiltProject = "0190f3a4-7c1e-7d2a-9b3c-000000000001"
-
 func TestTheBackendStartsFromItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	h := hostWithConsensus(t, mn, nil)
@@ -64,9 +60,7 @@ func TestTheBackendStartsFromItsInstance(t *testing.T) {
 	require.NoError(t, b.Start(t.Context()))
 	t.Cleanup(func() { b.Close() })
 
-	require.NoError(t, b.WaitForLeader(t.Context()))
-	_, err = b.Built(unbuiltProject, "prod", "QmNothing")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "leading its queue, nothing built is NotFound")
+	require.NoError(t, b.WaitForLeader(t.Context()), "it leads its own queue")
 
 	require.ErrorContains(t, b.Start(t.Context()), "already started")
 	require.NoError(t, b.Close())

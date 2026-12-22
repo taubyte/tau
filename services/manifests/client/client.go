@@ -196,6 +196,33 @@ func (c *Remote) ResolveView(ctx context.Context, project, environment, destinat
 	return p, err
 }
 
+// PublishArtifact points a resource of a deployment at a build of it.
+func (c *Remote) PublishArtifact(ctx context.Context, a Artifact) error {
+	_, err := c.svc.PublishArtifact(ctx, connect.NewRequest(&manifestsv1.Artifact{
+		Project: a.Project, Environment: a.Environment, Resource: a.Resource, Commit: a.Commit, Cid: a.Cid,
+	}))
+	return unwire(err)
+}
+
+// ResolveArtifact is the build a resource of a deployment runs.
+func (c *Remote) ResolveArtifact(ctx context.Context, project, environment, resource string) (Artifact, error) {
+	a, _, err := c.resolveArtifactAs(ctx, project, environment, resource, protocolcache.Bind{})
+	return a, err
+}
+
+func (c *Remote) resolveArtifactAs(ctx context.Context, project, environment, resource string, b protocolcache.Bind) (Artifact, bool, error) {
+	req := connect.NewRequest(&manifestsv1.ArtifactRequest{Project: project, Environment: environment, Resource: resource})
+	b.On(req.Header())
+	res, err := c.svc.ResolveArtifact(ctx, req)
+	if err != nil {
+		return Artifact{}, protocolcache.WasBound(nil, err), unwire(err)
+	}
+	return Artifact{
+		Project: res.Msg.GetProject(), Environment: res.Msg.GetEnvironment(), Resource: res.Msg.GetResource(),
+		Commit: res.Msg.GetCommit(), Cid: res.Msg.GetCid(),
+	}, protocolcache.WasBound(res.Header(), nil), nil
+}
+
 // Assigned is every deployment a destination holds a view of now.
 func (c *Remote) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
 	as, _, err := c.assignedAs(ctx, destination, protocolcache.Bind{})
@@ -225,7 +252,7 @@ func unwire(err error) error {
 	switch cerr.Code() {
 	case connect.CodeNotFound:
 		if sentinel := matching(cerr.Message(),
-			ErrNotPublished, ErrNoObject, ErrNoHost, ErrNoView); sentinel != nil {
+			ErrNotPublished, ErrNoObject, ErrNoHost, ErrNoView, ErrNotBuilt); sentinel != nil {
 			return fmt.Errorf("%w: %s", sentinel, cerr.Message())
 		}
 	case connect.CodeAlreadyExists:
@@ -237,7 +264,8 @@ func unwire(err error) error {
 	case connect.CodeInvalidArgument:
 		if sentinel := matching(cerr.Message(),
 			ErrNoProject, ErrNoEnvironment,
-			ErrEmptyObject, ErrSeparator, ErrNoDestination); sentinel != nil {
+			ErrEmptyObject, ErrSeparator, ErrNoDestination,
+			ErrNoResource, ErrNoBuild); sentinel != nil {
 			return fmt.Errorf("%w: %s", sentinel, cerr.Message())
 		}
 	}

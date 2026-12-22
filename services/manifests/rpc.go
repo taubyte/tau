@@ -126,6 +126,31 @@ func (h *handler) ResolveView(ctx context.Context, req *connect.Request[manifest
 	return protocolcache.MarkedResponse(connect.NewResponse(viewPointer(p)), bound), nil
 }
 
+// PublishArtifact points a resource of a deployment at a build of it.
+func (h *handler) PublishArtifact(ctx context.Context, req *connect.Request[manifestsv1.Artifact]) (*connect.Response[manifestsv1.PublishArtifactResponse], error) {
+	err := h.s.reg.PublishArtifact(ctx, client.Artifact{
+		Project: req.Msg.GetProject(), Environment: req.Msg.GetEnvironment(), Resource: req.Msg.GetResource(),
+		Commit: req.Msg.GetCommit(), Cid: req.Msg.GetCid(),
+	})
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&manifestsv1.PublishArtifactResponse{}), nil
+}
+
+// ResolveArtifact is the build a resource of a deployment runs.
+func (h *handler) ResolveArtifact(ctx context.Context, req *connect.Request[manifestsv1.ArtifactRequest]) (*connect.Response[manifestsv1.Artifact], error) {
+	a, bound, err := boundRead(h.s, req.Header(), func(r *State) (client.Artifact, error) {
+		return r.ResolveArtifact(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetResource())
+	})
+	if err != nil {
+		return nil, protocolcache.Marked(wire(err), bound)
+	}
+	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Artifact{
+		Project: a.Project, Environment: a.Environment, Resource: a.Resource, Commit: a.Commit, Cid: a.Cid,
+	}), bound), nil
+}
+
 // Watch is a reader's session over the answers it caches.
 func (h *handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
 	return h.s.watches.Watch(ctx, stream)
@@ -165,13 +190,16 @@ func wire(err error) error {
 		errors.Is(err, client.ErrNoEnvironment),
 		errors.Is(err, client.ErrEmptyObject),
 		errors.Is(err, client.ErrNoDestination),
+		errors.Is(err, client.ErrNoResource),
+		errors.Is(err, client.ErrNoBuild),
 		errors.Is(err, client.ErrSeparator):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
 	case errors.Is(err, client.ErrNotPublished),
 		errors.Is(err, client.ErrNoObject),
 		errors.Is(err, client.ErrNoView),
-		errors.Is(err, client.ErrNoHost):
+		errors.Is(err, client.ErrNoHost),
+		errors.Is(err, client.ErrNotBuilt):
 		return connect.NewError(connect.CodeNotFound, err)
 
 	// A name another project holds is a well-formed publish the state refuses,

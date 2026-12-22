@@ -71,10 +71,3 @@ message JobCancelled {
 
 // JobRetried is a caller reopening a job that had ended.
 message JobRetried {}
-
-// JobLive is what build/live/<project>/<env>/<resource>/<at>/<job>/<writer>
-// holds: the artifact one successful job built for one resource, beside the settle
-// that built it. The newest whose settle the job's fold applied is what runs.
-message JobLive {
-  string cid = 1;
-}

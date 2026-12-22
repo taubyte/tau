@@ -138,7 +138,7 @@ func stale(err error) error { return errInternal("%w", err) }
 
 // entry is one kvdb delta under construction: one event of this job and the rows
 // that go with it. Every row is composed here from the handle's subject (the
-// anchor and live rows also from the record the section read). Nothing takes a key
+// anchor row also from the record the section read). Nothing takes a key
 // or hands rows in or out, and the rows are a row.Entry.
 type entry struct {
 	h   *held
@@ -153,7 +153,7 @@ type entry struct {
 }
 
 // stated is an entry carrying this job's event. Rows that are claims about the job
-// (open, project, retention, anchor, live) exist only on stated, so an entry without
+// (open, project, retention, anchor) exist only on stated, so an entry without
 // an event cannot write them. dropRetained and mend's drops stay on entry.
 type stated struct {
 	*entry
@@ -317,28 +317,6 @@ func (e *entry) dropRetained() *entry {
 	return e
 }
 
-// artifacts is what this job's success built, as live rows beside its settle: what
-// a deployment runs is the newest applied success's, so a later build is a newer
-// row rather than a rewrite.
-func (s stated) artifacts(p produced) stated {
-	if !s.h.found() {
-		s.err = errInternal("job %s: artifacts decided on a record this section did not find", s.h.id())
-		return s
-	}
-	if s.h.rec().ProjectID == "" {
-		return s
-	}
-	for ref, cid := range p.assets {
-		value, err := liveValue(cid)
-		if err != nil {
-			s.err = errInternal("job %s: %v", s.h.id(), err)
-			return s
-		}
-		s.ops.Set(liveRow(s.h.rec().ProjectID, ref.environment, ref.resource, s.at, s.h.id(), s.h.s.journal.writer), value)
-	}
-	return s
-}
-
 // anchor is the "before" of the next build of this ref there: a row per success,
 // keyed by project, repository, ref and environment, the newest applied one of
 // which is read. All parts come off the record this section read.
@@ -388,23 +366,6 @@ func (e *entry) erase() *entry {
 	e.ops.Delete(terminalRow(time.Unix(rec.UpdatedAt, 0), e.h.id()))
 	e.dropRead(rec.RepositoryKey)
 
-	for asset := range rec.Assets {
-		environment, resource, ok := splitAssetKey(asset)
-		if !ok {
-			continue
-		}
-		rows := liveRows(rec.ProjectID, environment, resource)
-		keys, err := e.h.s.records.List(ctx, rows)
-		if err != nil {
-			e.err = errUnavailable("listing what %s's %s ran: %v", environment, resource, err)
-			return e
-		}
-		for _, key := range keys {
-			if at, id, writer, err := parseBeside(rows, key); err == nil && id == e.h.id() {
-				e.ops.Delete(liveRow(rec.ProjectID, environment, resource, at, e.h.id(), writer))
-			}
-		}
-	}
 	if rec.Environment != "" {
 		rows := anchorRows(rec.ProjectID, rec.RepositoryKey, rec.Ref, rec.Environment)
 		keys, err := e.h.s.records.List(ctx, rows)
@@ -535,7 +496,7 @@ func (h *held) fail(reason string, p produced) error {
 }
 
 func (h *held) succeed(p produced) error {
-	return h.ends(plmv1.JobStatus_JobStatusSuccess, "", p).artifacts(p).anchor().commit("finishing")
+	return h.ends(plmv1.JobStatus_JobStatusSuccess, "", p).anchor().commit("finishing")
 }
 
 func (h *held) planned(children []string) error {

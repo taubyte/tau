@@ -225,37 +225,36 @@ func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 		"its anchor went with it, so the next build is a full one")
 }
 
-// WHAT A DEPLOYMENT RUNS IS KEPT HOWEVER OLD: it is resolved through the job that
-// built it. Once a newer build supersedes it, it goes.
-func TestAJobWhoseBuildStillRunsIsKept(t *testing.T) {
+// WHAT A DEPLOYMENT RUNS OUTLIVES THE JOB THAT BUILT IT: manifests names the build,
+// so the job expires on its retention like any other.
+func TestABuildOutlivesItsJob(t *testing.T) {
 	h := newHarness(t)
 	build := func(ref, content string) string {
 		t.Helper()
 		id := h.planned(t, ref, testCommit)
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-			return out.Asset(ctx, "website/home", strings.NewReader(content))
+			return out.Asset(ctx, homeID, strings.NewReader(content))
 		}
 		require.True(t, h.mustStep(t))
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 		return id
 	}
-	project := "project-of-" + testRepo
+	project := testProject
 
 	running := build(testRef, "the first build")
 	h.pastRetention()
 	require.NoError(t, h.reconcile())
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, running), "it is what runs")
-	cid, err := h.Built(project, testEnvironment, "website/home")
+	_, found, err := h.readRecord(running)
 	require.NoError(t, err)
-	require.Equal(t, assetCID([]byte("the first build")), cid)
+	require.False(t, found, "its job expired")
+	cid, err := h.built(project, testEnvironment, homeID)
+	require.NoError(t, err)
+	require.Equal(t, assetCID([]byte("the first build")), cid, "and it still runs")
 
 	newer := build("refs/heads/next", "the second build")
 	require.NoError(t, h.reconcile())
-	_, found, err := h.readRecord(running)
-	require.NoError(t, err)
-	require.False(t, found, "superseded, it expires")
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, newer), "and the young one stays")
-	cid, err = h.Built(project, testEnvironment, "website/home")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, newer), "the young one stays")
+	cid, err = h.built(project, testEnvironment, homeID)
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the second build")), cid)
 }

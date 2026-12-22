@@ -585,53 +585,6 @@ func (*JobRetried) Descriptor() ([]byte, []int) {
 	return file_tau_plm_v1_store_proto_rawDescGZIP(), []int{6}
 }
 
-// JobLive is what build/live/<project>/<env>/<resource>/<at>/<job>/<writer>
-// holds: the artifact one successful job built for one resource, beside the settle
-// that built it. The newest whose settle the job's fold applied is what runs.
-type JobLive struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cid           string                 `protobuf:"bytes,1,opt,name=cid,proto3" json:"cid,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *JobLive) Reset() {
-	*x = JobLive{}
-	mi := &file_tau_plm_v1_store_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *JobLive) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*JobLive) ProtoMessage() {}
-
-func (x *JobLive) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_store_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use JobLive.ProtoReflect.Descriptor instead.
-func (*JobLive) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_store_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *JobLive) GetCid() string {
-	if x != nil {
-		return x.Cid
-	}
-	return ""
-}
-
 var File_tau_plm_v1_store_proto protoreflect.FileDescriptor
 
 const file_tau_plm_v1_store_proto_rawDesc = "" +
@@ -687,9 +640,7 @@ const file_tau_plm_v1_store_proto_rawDesc = "" +
 	"\fJobCancelled\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\f\n" +
 	"\n" +
-	"JobRetried\"\x1b\n" +
-	"\aJobLive\x12\x10\n" +
-	"\x03cid\x18\x01 \x01(\tR\x03cidB\x9d\x01\n" +
+	"JobRetriedB\x9d\x01\n" +
 	"\x0ecom.tau.plm.v1B\n" +
 	"StoreProtoP\x01Z5github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1;plmv1\xa2\x02\x03TPX\xaa\x02\n" +
 	"Tau.Plm.V1\xca\x02\n" +
@@ -707,7 +658,7 @@ func file_tau_plm_v1_store_proto_rawDescGZIP() []byte {
 	return file_tau_plm_v1_store_proto_rawDescData
 }
 
-var file_tau_plm_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_tau_plm_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_tau_plm_v1_store_proto_goTypes = []any{
 	(*JobEvent)(nil),     // 0: tau.plm.v1.JobEvent
 	(*JobCreated)(nil),   // 1: tau.plm.v1.JobCreated
@@ -716,9 +667,8 @@ var file_tau_plm_v1_store_proto_goTypes = []any{
 	(*JobLogged)(nil),    // 4: tau.plm.v1.JobLogged
 	(*JobCancelled)(nil), // 5: tau.plm.v1.JobCancelled
 	(*JobRetried)(nil),   // 6: tau.plm.v1.JobRetried
-	(*JobLive)(nil),      // 7: tau.plm.v1.JobLive
-	nil,                  // 8: tau.plm.v1.JobSettled.AssetsEntry
-	(JobStatus)(0),       // 9: tau.plm.v1.JobStatus
+	nil,                  // 7: tau.plm.v1.JobSettled.AssetsEntry
+	(JobStatus)(0),       // 8: tau.plm.v1.JobStatus
 }
 var file_tau_plm_v1_store_proto_depIdxs = []int32{
 	1, // 0: tau.plm.v1.JobEvent.created:type_name -> tau.plm.v1.JobCreated
@@ -727,8 +677,8 @@ var file_tau_plm_v1_store_proto_depIdxs = []int32{
 	4, // 3: tau.plm.v1.JobEvent.logged:type_name -> tau.plm.v1.JobLogged
 	5, // 4: tau.plm.v1.JobEvent.cancelled:type_name -> tau.plm.v1.JobCancelled
 	6, // 5: tau.plm.v1.JobEvent.retried:type_name -> tau.plm.v1.JobRetried
-	9, // 6: tau.plm.v1.JobSettled.status:type_name -> tau.plm.v1.JobStatus
-	8, // 7: tau.plm.v1.JobSettled.assets:type_name -> tau.plm.v1.JobSettled.AssetsEntry
+	8, // 6: tau.plm.v1.JobSettled.status:type_name -> tau.plm.v1.JobStatus
+	7, // 7: tau.plm.v1.JobSettled.assets:type_name -> tau.plm.v1.JobSettled.AssetsEntry
 	8, // [8:8] is the sub-list for method output_type
 	8, // [8:8] is the sub-list for method input_type
 	8, // [8:8] is the sub-list for extension type_name
@@ -756,7 +706,7 @@ func file_tau_plm_v1_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_plm_v1_store_proto_rawDesc), len(file_tau_plm_v1_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

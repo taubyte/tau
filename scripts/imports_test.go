@@ -181,9 +181,7 @@ func double(sub string) bool {
 
 // crossings is every import from one service into another that is not its client,
 // and why it is there.
-var crossings = map[string]string{
-	"worker -> plm/jobs": "reads plm's job database",
-}
+var crossings = map[string]string{}
 
 // testCrossings is the same, imported only by tests.
 var testCrossings = map[string]string{

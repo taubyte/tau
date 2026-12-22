@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // secondProject links testRepo too, so both projects build the same resource ids.
@@ -22,7 +22,7 @@ const secondProject = "project-b"
 
 var (
 	liveEnvironments = []string{testEnvironment, "preview"}
-	liveResources    = []string{"website/home", "function/api", "library/shared"}
+	liveResources    = []string{homeID, apiID, sharedID}
 )
 
 // A REPOSITORY TWO PROJECTS LINK has the same resource ids in both, so what tells
@@ -153,12 +153,13 @@ func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
 	require.Empty(t, violations)
 }
 
-// A ROW A PROJECT NEVER WROTE, carrying another project's build, is refused once Live
-// reads it: the store is broken here, not the code, and the kernel sees it the same.
-func TestTheLiveKernelRefusesAnotherProjectsRow(t *testing.T) {
+// A BUILD A PROJECT NEVER PUBLISHED, another project's, is refused once manifests
+// answers it: manifests is told wrong here, not the code, and the kernel sees it the
+// same.
+func TestTheLiveKernelRefusesAnotherProjectsBuildInManifests(t *testing.T) {
 	h := newHarness(t)
 	h.repos.Link(secondProject, testRepo)
-	const resource = "website/home"
+	const resource = homeID
 	k := newLiveKernel([]string{testProject, secondProject}, []string{testEnvironment}, []string{resource})
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return k.returned(w, out.Asset(ctx, resource, strings.NewReader(k.built(w, resource))))
@@ -171,23 +172,18 @@ func TestTheLiveKernelRefusesAnotherProjectsRow(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, violations)
 
-	own, other := liveRows(testProject, testEnvironment, resource), liveRows(secondProject, testEnvironment, resource)
-	for _, key := range h.records.keys(t, own) {
-		h.records.drop(t, key)
-	}
-	for _, key := range h.records.keys(t, other) {
-		raw, err := h.records.Get(t.Context(), key)
-		require.NoError(t, err)
-		h.records.put(t, own+strings.TrimPrefix(key, other), raw)
-	}
+	other, err := h.manifests.ResolveArtifact(t.Context(), secondProject, testEnvironment, resource)
+	require.NoError(t, err)
+	other.Project = testProject
+	require.NoError(t, h.manifests.PublishArtifact(t.Context(), other))
 
 	violations, err = k.observe(t.Context(), harnessView{h})
 	require.NoError(t, err)
 	require.Equal(t, map[string]liveRule{testProject + "/" + testEnvironment + "/" + resource: liveIdentity}, rulesOf(violations))
 }
 
-// staticView is a state the kernel is shown: what Live answers, what the asset store
-// holds, and what Get reports of each job.
+// staticView is a state the kernel is shown: what manifests answers, what the asset
+// store holds, and what Get reports of each job.
 type staticView struct {
 	answers map[deployedResource]string
 	stored  map[string][]byte
@@ -209,7 +205,7 @@ func (v *staticView) succeed(job string) {
 func (v *staticView) live(_ context.Context, d deployedResource) (string, error) {
 	cid, ok := v.answers[d]
 	if !ok {
-		return "", connect.NewError(connect.CodeNotFound, errors.New("nothing built"))
+		return "", manifests.ErrNotBuilt
 	}
 	return cid, nil
 }
@@ -222,7 +218,7 @@ func (v *staticView) held(cid string) ([]byte, bool) {
 func (v *staticView) report(id string) (jobReport, error) { return v.reports[id], nil }
 
 // settlingView is a state in which a job settles between the kernel's read of Get and
-// its read of Live: Live's answer is read after the job succeeded.
+// its read of manifests: manifests' answer is read after the job succeeded.
 type settlingView struct {
 	*staticView
 	settles string
@@ -308,8 +304,8 @@ func TestTheLiveKernelPassesWhatRunsTheNewestSuccessOfItsOwn(t *testing.T) {
 	require.Empty(t, c.rules(t))
 }
 
-// A JOB SETTLING BETWEEN THE READS of Get and of Live is answered by the time Live is
-// read: the kernel asks Get once more before refusing its build.
+// A JOB SETTLING BETWEEN THE READS of Get and of manifests is answered by the time
+// manifests is read: the kernel asks Get once more before refusing its build.
 func TestTheLiveKernelPassesASuccessSettledBetweenItsReads(t *testing.T) {
 	c := newLiveCase()
 	c.view.answers[homeOf("a")] = c.ran("a", "job-1")
@@ -402,7 +398,7 @@ func TestTheLiveKernelRefusesWhatAFailedAttemptOfASucceededJobBuilt(t *testing.T
 }
 
 // GET'S REPORT AND THE RUN'S RETURN DISAGREEING is a settle the records got wrong,
-// whatever Live answers.
+// whatever manifests answers.
 func TestTheLiveKernelRefusesASuccessItsRunDidNotReturn(t *testing.T) {
 	c := newLiveCase()
 	c.attempted("a", "job-1", 1, errors.New("the toolchain fell over"))

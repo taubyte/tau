@@ -63,7 +63,7 @@ type Service struct {
 	dbs    service.Databases
 	region *cm.Settings
 	// given and lookup stand in, in this package's tests, for a tier the section
-	// cannot build and for plm's records, which a node always reads (artifacts.go).
+	// cannot build and for what manifests says a resource runs (artifacts.go).
 	given  []invoke.Runtime
 	lookup engine.Artifacts
 
@@ -77,7 +77,6 @@ type Service struct {
 
 	worker        *engine.Service
 	files         *packageFiles
-	built         *artifacts
 	decider       decides
 	disks         *volume.Volumes
 	admit         *admit.Admissions
@@ -207,15 +206,6 @@ func (n *Service) Start(ctx context.Context) error {
 // open builds the tiers, the pool and the worker over them. Anything opened is
 // recorded as it is opened, so a failure half way closes what it made.
 func (n *Service) open() error {
-	n.built = &artifacts{node: n}
-
-	// PLM'S RECORDS ARE HELD FROM THE START, so this node's replica follows every
-	// build as it lands rather than starting to catch up on the first request.
-	if n.lookup == nil {
-		if _, err := n.shared(builtRecords); err != nil {
-			return err
-		}
-	}
 	tiers := append([]invoke.Runtime(nil), n.given...)
 
 	// THE BACKINGS ARE BUILT WHETHER OR NOT A WASM TIER USES THEM, because the

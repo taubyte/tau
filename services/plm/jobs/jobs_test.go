@@ -13,6 +13,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 const unknownJobID = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -55,7 +56,7 @@ func TestGetCarriesTheCidsOfEveryAttemptAndResource(t *testing.T) {
 	rec := h.mustRecord(t, id)
 	rec.Attempt = 2
 	rec.Logs = map[string]string{stamp(1): "cid-log-1", stamp(2): "cid-log-2"}
-	rec.Assets = map[string]string{"prod/website/home": "cid-a-2"}
+	rec.Assets = map[string]string{"prod/" + homeID: "cid-a-2"}
 	h.plantRecord(t, rec)
 
 	job, err := h.job(id)
@@ -70,7 +71,7 @@ func TestGetCarriesTheCidsOfEveryAttemptAndResource(t *testing.T) {
 
 	require.Equal(t, map[string]string{stamp(1): "cid-log-1", stamp(2): "cid-log-2"}, job.GetLogs(),
 		"keyed by the attempt, which sorts causally — v1 keys this map by a wall clock")
-	require.Equal(t, map[string]string{"prod/website/home": "cid-a-2"}, job.GetAssetCid())
+	require.Equal(t, map[string]string{"prod/" + homeID: "cid-a-2"}, job.GetAssetCid())
 }
 
 func TestGetHandsOutACopyOfTheMapsAndNotTheRecords(t *testing.T) {
@@ -103,7 +104,7 @@ func TestGetAnswersAJobThatHasProducedNothingWithEmptyMaps(t *testing.T) {
 
 func TestListStreamsAProjectsJobIDs(t *testing.T) {
 	h := newHarness(t)
-	project := "project-of-" + testRepo
+	project := testProject
 
 	want := map[string]bool{}
 	for _, ref := range []string{"refs/heads/main", "refs/heads/next", "refs/heads/other"} {
@@ -136,7 +137,7 @@ func TestListRefusesAnEmptyProjectAndPropagatesASendFailure(t *testing.T) {
 		connect.CodeOf(h.list("", func(*plmv1.JobRef) error { return nil })))
 
 	sendErr := errors.New("client went away")
-	require.ErrorIs(t, h.list("project-of-"+testRepo, func(*plmv1.JobRef) error { return sendErr }), sendErr)
+	require.ErrorIs(t, h.list(testProject, func(*plmv1.JobRef) error { return sendErr }), sendErr)
 }
 
 func TestListReportsAProjectRowItCannotDecode(t *testing.T) {
@@ -371,17 +372,35 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 
-	cid, err := h.built(t, h.mustRecord(t, id).ProjectID, "prod", "website/home")
+	cid, err := h.built(h.mustRecord(t, id).ProjectID, "prod", homeID)
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the artifact")), cid)
 
 	// AND IT IS THE SAME CID THE RECORD CARRIES, because both come out of one
-	// entry and one produced value.
-	require.Equal(t, cid, h.mustRecord(t, id).Assets["prod/website/home"])
+	// produced value.
+	require.Equal(t, cid, h.mustRecord(t, id).Assets["prod/"+homeID])
+}
+
+// A BUILD MANIFESTS NEVER HEARD OF DID NOT SUCCEED: no worker would find it.
+func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
+	h := newWireHarness(t)
+	id := h.planned(t, testRef, testCommit)
+
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+	}
+	h.net.manifests.Close()
+	require.True(t, h.mustStep(t))
+
+	record := h.mustRecord(t, id)
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
+	require.Contains(t, record.Reason, "publishing what prod's "+homeID+" runs")
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
+		"and the ref did not move, so the next build is a full one")
 }
 
 func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
@@ -394,7 +413,7 @@ func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
 	// ONE JOB PER ENVIRONMENT, each building only its own.
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		content := map[string]string{"prod": "production", "preview": "preview"}[w.Environment]
-		return out.Asset(ctx, "website/home", strings.NewReader(content))
+		return out.Asset(ctx, homeID, strings.NewReader(content))
 	}
 	require.True(t, h.mustStep(t), "the plan")
 	require.Len(t, h.mustRecord(t, plan).Children, 2)
@@ -402,21 +421,17 @@ func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	project := h.mustRecord(t, plan).ProjectID
-	production, err := h.built(t, project, "prod", "website/home")
+	production, err := h.built(project, "prod", homeID)
 	require.NoError(t, err)
-	preview, err := h.built(t, project, "preview", "website/home")
+	preview, err := h.built(project, "preview", homeID)
 	require.NoError(t, err)
 
 	require.NotEqual(t, production, preview)
 	require.Equal(t, assetCID([]byte("production")), production)
 	require.Equal(t, assetCID([]byte("preview")), preview)
 
-	// THE NODE THIS SERVICE RUNS ON reads the same row in-process.
-	local, err := h.Built(project, "prod", "website/home")
-	require.NoError(t, err)
-	require.Equal(t, production, local)
-	_, err = h.Built(project, "prod", "website/elsewhere")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	_, err = h.built(project, "prod", elsewhereID)
+	require.ErrorIs(t, err, manifests.ErrNotBuilt)
 }
 
 func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
@@ -424,7 +439,7 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		if err := out.Asset(ctx, "website/home", strings.NewReader("half a build")); err != nil {
+		if err := out.Asset(ctx, homeID, strings.NewReader("half a build")); err != nil {
 			return err
 		}
 		return errors.New("the toolchain fell over")
@@ -435,30 +450,6 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
 	require.NotEmpty(t, record.Assets, "what the failed run produced is still on the record")
 
-	_, err := h.built(t, record.ProjectID, "prod", "website/home")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-}
-
-func TestArtifactRefusesWhatItCannotAsk(t *testing.T) {
-	h := newWireHarness(t)
-
-	for _, args := range [][3]string{
-		{"", "prod", "website/home"},
-		{"shop", "", "website/home"},
-		{"shop", "prod", ""},
-	} {
-		_, err := h.built(t, args[0], args[1], args[2])
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), args)
-	}
-
-	// A RESOURCE NOTHING HAS BUILT IS NotFound, and that is not the same as a
-	// resource that needs no build — an image is pulled and a component is
-	// built as its own resource. Which of those was asked about is the caller's
-	// to know.
-	_, err := h.built(t, "shop", "prod", "website/home")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-
-	// And it is its own action, so an authorizer can tell a project read from a job
-	// read.
-	require.Contains(t, h.authorizer.acts, ActArtifact)
+	_, err := h.built(record.ProjectID, "prod", homeID)
+	require.ErrorIs(t, err, manifests.ErrNotBuilt)
 }

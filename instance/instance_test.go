@@ -21,7 +21,6 @@ import (
 	"github.com/taubyte/tau/services/gateway"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
-	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -65,13 +64,13 @@ func TestAnInstanceIsMadeFromAPeer(t *testing.T) {
 	require.Equal(t, []string{service.Gateway}, n.Services())
 }
 
-func TestWhatWasBuiltIsClosed(t *testing.T) {
+func TestWhatAServiceOpenedIsClosedWithItsNode(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Worker}})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Auth}})
 	require.NoError(t, n.Start(t.Context()))
 
 	opened, closed := factory.counts()
-	require.Equal(t, []string{jobs.Records}, opened, "one database: plm's records, which the worker holds from the start")
+	require.Equal(t, []string{service.Auth}, opened, "one database: auth's")
 	require.Zero(t, closed)
 
 	require.NoError(t, n.Close())
@@ -81,16 +80,26 @@ func TestWhatWasBuiltIsClosed(t *testing.T) {
 	require.NoError(t, n.Close(), "close is idempotent")
 }
 
+// A WORKER OPENS NO DATABASE AS IT STARTS: what a resource runs is manifests',
+// asked over the network.
+func TestAWorkerOpensNothingAsItStarts(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Worker}})
+	require.NoError(t, n.Start(t.Context()))
+	opened, _ := factory.counts()
+	require.Empty(t, opened)
+}
+
 func TestAHalfStartedNodeClosesWhatItMade(t *testing.T) {
 	mn := peertest.Net(t)
 	// A cloud issuing certificates with no zone: the gateway fails at its start,
-	// after the worker has opened a database.
+	// after auth has opened a database.
 	acme := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
-	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Worker, service.Gateway}, Sections: map[string]any{service.CM: acme}})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Auth, service.Gateway}, Sections: map[string]any{service.CM: acme}})
 	require.ErrorIs(t, n.Start(t.Context()), cm.ErrNoZone)
 
 	opened, _ := factory.counts()
-	require.Contains(t, opened, jobs.Records, "the worker got as far as opening one")
+	require.Contains(t, opened, service.Auth, "auth got as far as opening one")
 	require.NoError(t, n.Close())
 	_, closed := factory.counts()
 	require.Positive(t, closed, "and it was closed with the node the gateway failed")
@@ -224,7 +233,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 
 func TestADatabaseThatWillNotOpen(t *testing.T) {
 	mn := peertest.Net(t)
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Worker}}), shipped(), withKVDB(&memFactory{err: errors.New("the disk is full")}))
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Auth}}), shipped(), withKVDB(&memFactory{err: errors.New("the disk is full")}))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.ErrorContains(t, n.Start(t.Context()), "disk is full")

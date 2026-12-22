@@ -22,6 +22,7 @@
 //
 //	p/<project>/<env>/<revision>/<object>              one revision's pointer, holding its names
 //	h/<fqdn>/<project>/<env>/<revision>/<object>/<at>  one publish of it claiming fqdn at a time
+//	a/<project>/<env>/<resource>/<at>/<commit>/<cid>   one build of a resource (artifacts.go)
 //
 // The revision and the time are zero-padded, so byte order is numeric order. The
 // newest revision wins, the lowest object breaking a tie. Nothing written depends on

@@ -176,27 +176,3 @@ func (c *Builds) read(ctx context.Context, jobID string, attempt int32, from int
 	})
 	return offset, err
 }
-
-// Artifact is the cid of what one resource of one deployment runs, the read a
-// worker makes. NotFound is preserved: "nothing built yet" waits, "unreachable"
-// retries.
-func (c *Builds) Artifact(ctx context.Context, project, environment, resource string) (string, error) {
-	var cid string
-	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := jobs.Artifact(ctx, connect.NewRequest(&plmv1.ArtifactRequest{
-			Project:     project,
-			Environment: environment,
-			Resource:    resource,
-		}))
-		if err != nil {
-			return err
-		}
-		cid = resp.Msg.GetCid()
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return cid, nil
-}

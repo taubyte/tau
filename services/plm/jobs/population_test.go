@@ -128,8 +128,6 @@ func sampleKeys() map[string]string {
 		"openRowNamed": openRowNamed(testRepo, sampleID, eventName(instant, sampleWriter)),
 		"anchorRows":   anchorRows(testProject, testRepo, testRef, testEnvironment),
 		"anchorRow":    anchorRow(testProject, testRepo, testRef, testEnvironment, instant, sampleID, sampleWriter),
-		"liveRows":     liveRows(sampleProject, testEnvironment, sampleID),
-		"liveRow":      liveRow(sampleProject, testEnvironment, sampleID, instant, sampleID, sampleWriter),
 		"besideName":   besideName(instant, sampleID, sampleWriter),
 		"terminalRow":  terminalRow(at, sampleID),
 		"terminalRows": terminalRows(),
@@ -210,11 +208,10 @@ func wholeKeys(all map[string]string) map[string]bool {
 }
 
 // indexRowKeys is every row that is not an event: the open, project and retention
-// rows, the ref anchor, and the live row. A union of classes, so a second spelling
-// is in it.
+// rows, and the ref anchor. A union of classes, so a second spelling is in it.
 func indexRowKeys(all map[string]string) map[string]bool {
 	out := map[string]bool{}
-	for _, like := range []string{"openRow", "projectRow", "terminalRow", "anchorRow", "liveRow"} {
+	for _, like := range []string{"openRow", "projectRow", "terminalRow", "anchorRow"} {
 		for name := range sameKeyAs(all, like) {
 			out[name] = true
 		}
@@ -658,8 +655,7 @@ func TestOnlyOneFunctionReadsAJob(t *testing.T) {
 			"erase lists the events it deletes")
 	require.ElementsMatch(t, []string{"journal.read"}, names(callers(all, "events")))
 	require.ElementsMatch(t, []string{"server.readRecord", "journal.newest"}, names(callers(all, "read")),
-		"a job is read by the sections' one reader and by the anchor and live readers, which "+
-			"decide no write")
+		"a job is read by the sections' one reader and by the anchor reader, which decides no write")
 	for _, builder := range names(eventKeys) {
 		for n, f := range all {
 			if n == "entry.event" || n == "entry.erase" || eventKeys[n] {
@@ -1232,8 +1228,8 @@ func TestEveryKeyAnEntryWritesNamesTheSectionsOwnJob(t *testing.T) {
 				builder := calleeName(key.Fun)
 				rows[owner] = append(rows[owner], builder)
 
-				// EVERY ROW IS KEYED BY ITS JOB: the anchor and the live row, which a
-				// different job reads, carry the job they were written beside too.
+				// EVERY ROW IS KEYED BY ITS JOB: the anchor, which a different job reads,
+				// carries the job it was written beside too.
 				var args []string
 				for _, arg := range key.Args {
 					args = append(args, types.ExprString(arg))
@@ -1251,7 +1247,7 @@ func TestEveryKeyAnEntryWritesNamesTheSectionsOwnJob(t *testing.T) {
 	// fails here until classified.
 	require.Equal(t, map[string][]string{
 		"entry.event":             {"eventKey"},
-		"entry.erase":             {"eventKey", "projectRow", "terminalRow", "liveRow", "anchorRow"},
+		"entry.erase":             {"eventKey", "projectRow", "terminalRow", "anchorRow"},
 		"entry.dropStaleRetained": {"terminalRow"},
 		"entry.dropRetained":      {"terminalRow"},
 		"entry.dropRead":          {"openRowNamed"},
@@ -1260,7 +1256,6 @@ func TestEveryKeyAnEntryWritesNamesTheSectionsOwnJob(t *testing.T) {
 		"stated.inProject":        {"projectRow"},
 		"stated.retained":         {"terminalRow"},
 		"stated.anchor":           {"anchorRow"},
-		"stated.artifacts":        {"liveRow"},
 	}, rows, "one row kind per method, and every method named")
 
 	// Set and Delete are the only things that make a row; row.Entry's slice is
@@ -1268,7 +1263,6 @@ func TestEveryKeyAnEntryWritesNamesTheSectionsOwnJob(t *testing.T) {
 	all := pkgFuncs(t)
 	require.ElementsMatch(t, []string{
 		"entry.event", "stated.open", "stated.inProject", "stated.retained", "stated.anchor",
-		"stated.artifacts",
 	}, names(callers(all, "Set")),
 		"a row with a value in it is made by a method in the table above and by nothing else — "+
 			"including a method that only takes the method VALUE, which counts here exactly as a "+
@@ -1328,7 +1322,7 @@ func TestNoTwoWritersCanPutDifferentContentAtOneKey(t *testing.T) {
 			})
 		}
 	}
-	require.Equal(t, map[string]bool{"eventKey": true, "anchorRow": true, "liveRow": true}, carriesAValue)
+	require.Equal(t, map[string]bool{"eventKey": true, "anchorRow": true}, carriesAValue)
 	require.Equal(t, map[string]bool{"openRow": true, "projectRow": true, "terminalRow": true}, empty)
 }
 

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,7 @@ func TestEnqueueWritesTheCreatedEventAndBothRowsInOneDelta(t *testing.T) {
 	require.Equal(t, testRepo, rec.RepositoryKey)
 	require.Equal(t, testRef, rec.Ref)
 	require.Equal(t, testCommit, rec.CommitSHA)
-	require.Equal(t, "project-of-"+testRepo, rec.ProjectID)
+	require.Equal(t, testProject, rec.ProjectID)
 	require.Equal(t, h.clock.now().Unix(), rec.CreatedAt)
 	require.Zero(t, rec.Attempt)
 
@@ -59,7 +60,7 @@ func TestARedeliveredPushIsTheSameJob(t *testing.T) {
 	require.Equal(t, first, second)
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 1, ready, "a redelivery must not make a second item")
-	require.Len(t, h.records.keys(t, projectRows("project-of-"+testRepo)), 1)
+	require.Len(t, h.records.keys(t, projectRows(testProject)), 1)
 }
 
 func TestARedeliveryOfAClaimedOrFinishedJobChangesNothing(t *testing.T) {
@@ -228,7 +229,7 @@ func TestAuthsOwnRefusalsArePassedThrough(t *testing.T) {
 
 func TestARepositoryBelongingToNoProjectIsAFailedPrecondition(t *testing.T) {
 	h := newHarness(t)
-	h.repos.Unlink("project-of-"+testRepo, testRepo)
+	h.repos.Unlink(testProject, testRepo)
 	h.repos.Link("", testRepo)
 
 	_, err := enqueue(t, h, testRepo, testRef, testCommit)
@@ -321,7 +322,7 @@ func TestTheOnlyWritesAreOneEntrysRows(t *testing.T) {
 
 	require.Equal(t, []string{
 		"set " + events[0],
-		"set " + projectRow("project-of-"+testRepo, id),
+		"set " + projectRow(testProject, id),
 		"set " + opened,
 	}, entries[0], "create composes the event, the project row and the open row")
 
@@ -419,7 +420,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 		RepositoryKey: testRepo,
 		Ref:           testRef,
 		CommitSHA:     testCommit,
-		ProjectID:     "project-of-" + testRepo,
+		ProjectID:     testProject,
 		CreatedAt:     h.clock.now().Unix(),
 		Attempt:       1,
 	})
@@ -441,7 +442,7 @@ func TestACreateThatRacedAnotherNodesIsOneJob(t *testing.T) {
 	id := h.push(t, testRef, testCommit)
 
 	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-of-" + testRepo,
+		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: testProject,
 	}}})
 	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{Attempt: 1}}})
 	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{
@@ -561,7 +562,9 @@ func TestAPushToARepositorySeveralProjectsLinkIsAJobForEach(t *testing.T) {
 	jobs, err := h.enqueue(t.Context(), push)
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
-	require.Equal(t, []string{other, testProject}, []string{jobs[0].GetProjectId(), jobs[1].GetProjectId()},
+	want := []string{other, testProject}
+	slices.Sort(want)
+	require.Equal(t, want, []string{jobs[0].GetProjectId(), jobs[1].GetProjectId()},
 		"one job per project, in the order of their ids")
 	require.NotEqual(t, jobs[0].GetId(), jobs[1].GetId())
 	for _, job := range jobs {
@@ -627,7 +630,9 @@ func TestARedeliveryQueuesAProjectLinkedSinceTheFirst(t *testing.T) {
 	jobs, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
-	require.Equal(t, first, jobs[1].GetId(), "the first project's job is the one the first delivery made")
+	i := slices.IndexFunc(jobs, func(j *plmv1.QueuedJob) bool { return j.GetProjectId() == testProject })
+	require.NotEqual(t, -1, i)
+	require.Equal(t, first, jobs[i].GetId(), "the first project's job is the one the first delivery made")
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 2, ready)
 }

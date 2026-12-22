@@ -18,6 +18,8 @@ syntax = "proto3";
 //   ResolveHost  — a gateway, asking whose name a request just arrived for
 //   ResolveView  — a destination, asking which object it holds of a deployment
 //   Assigned     — a destination, asking which deployments it holds a view of
+//   PublishArtifact — plm, when a build of a resource succeeds
+//   ResolveArtifact — the runtime, asking which build a resource runs
 //
 // A DEPLOYMENT IS CUT INTO VIEWS, one per destination: the part of the whole
 // object one place holds. Each revision's views and the whole object are named
@@ -211,6 +213,24 @@ message HostRequest {
   string fqdn = 1;
 }
 
+// Artifact is one build of one resource of a deployment: the commit it was built
+// from and where its bytes are kept.
+message Artifact {
+  string project = 1;
+  string environment = 2;
+  string resource = 3;
+  string commit = 4;
+  string cid = 5;
+}
+
+message ArtifactRequest {
+  string project = 1;
+  string environment = 2;
+  string resource = 3;
+}
+
+message PublishArtifactResponse {}
+
 message HostAnswer {
   string project = 1;
   string environment = 2;
@@ -261,6 +281,14 @@ service ManifestsService {
   // Manifest is a deployment's current revision: its whole object and every
   // destination it lists. A deployment nobody published is NotFound.
   rpc Manifest(ResolveRequest) returns (DeploymentManifest);
+
+  // PublishArtifact points one resource of a deployment at a build of it, which
+  // plm publishes when the build succeeds. Every publish is a row of its own.
+  rpc PublishArtifact(Artifact) returns (PublishArtifactResponse);
+
+  // ResolveArtifact is the build a resource of a deployment runs: the newest one
+  // published. A resource nothing has built is NotFound.
+  rpc ResolveArtifact(ArtifactRequest) returns (Artifact);
 
   // Watch is a reader's session over the answers it caches: see protocolcache.
   rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);

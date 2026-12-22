@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
@@ -54,16 +53,10 @@ func stamp(n int64) string {
 	return fmt.Sprintf("%0*d", stampWidth, n)
 }
 
-// assetKey names one built artifact, composed here so a worker reproduces the key
-// the build wrote. The deployment is in it, since build stanzas differ per
-// deployment.
+// assetKey names one built artifact in a job's record. The deployment is in it,
+// since build stanzas differ per deployment.
 func assetKey(environment, resourceID string) string {
 	return environment + "/" + resourceID
-}
-
-// splitAssetKey is assetKey's two parts. An environment name holds no "/".
-func splitAssetKey(key string) (environment, resourceID string, ok bool) {
-	return strings.Cut(key, "/")
 }
 
 // jobRecord is a job as the fold of its events makes it (events.go), including its

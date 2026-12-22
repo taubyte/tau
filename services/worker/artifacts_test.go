@@ -1,14 +1,16 @@
 package worker
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/services/worker/engine"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
@@ -23,49 +25,40 @@ func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
 	require.ElementsMatch(t, []string{"wasm", "warp"}, tierNames(n))
 }
 
-func TestTheArtifactLookupIsCachedForTheDeployBudget(t *testing.T) {
+// WHAT A RESOURCE RUNS IS THE BUILD MANIFESTS NAMES, and a newer build is what runs
+// once it is published.
+func TestAResourceRunsWhatManifestsSaysWasBuilt(t *testing.T) {
 	mn := peertest.Net(t)
-	now := time.Unix(1_700_000_000, 0)
-	n, _, _ := makeNode(t,
-		mn, Config{Services: []string{Worker}, Worker: engine.Config{PointerTTL: time.Minute}},
-		WithClock(func() time.Time { return now }))
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
+	artifacts := n.Artifacts()
 
-	a := &artifacts{node: n.Service}
-	a.remember(builtKey{project: "shop", environment: "prod", resource: "res"}, "bafyone")
-
-	cid, err := a.Artifact(t.Context(), "shop", "prod", "function", "res")
-	require.NoError(t, err)
-	require.Equal(t, "bafyone", cid)
-
-	// Past the budget the records are read again, and they hold nothing for it,
-	// rather than something stale being served forever.
-	now = now.Add(2 * time.Minute)
-	_, err = a.Artifact(t.Context(), "shop", "prod", "function", "res")
+	_, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "res")
 	require.ErrorIs(t, err, ErrNotBuilt)
+	require.ErrorContains(t, err, "shop/prod's res", "and it names what was not built")
+
+	for _, cid := range []string{"bafyone", "bafytwo"} {
+		require.NoError(t, n.Manifests().Local().PublishArtifact(t.Context(), manifests.Artifact{
+			Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee", Cid: cid,
+		}))
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			got, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "res")
+			assert.NoError(c, err)
+			assert.Equal(c, cid, got)
+		}, 10*time.Second, 20*time.Millisecond, "%s never ran", cid)
+	}
 }
 
-func TestAFailedArtifactLookupIsNotRemembered(t *testing.T) {
+// A MANIFESTS NOBODY REACHES IS NOT "NOTHING BUILT": the request fails as unreachable,
+// rather than as a site with no build.
+func TestAnUnreachableManifestsIsNotNothingBuilt(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
 
-	a := n.built
-	_, err := a.Artifact(t.Context(), "shop", "prod", "function", "res")
-	require.ErrorIs(t, err, ErrNotBuilt)
-	_, held := a.seen.Load(builtKey{project: "shop", environment: "prod", resource: "res"})
-	require.False(t, held)
-}
-
-func TestTheDeployBudgetHasAnEffectiveValue(t *testing.T) {
-	require.Equal(t, engine.DefaultPointerTTL, engine.Config{}.Pointer())
-	require.Equal(t, engine.DefaultPointerTTL, engine.Config{PointerTTL: -1}.Pointer())
-	require.Equal(t, time.Minute, engine.Config{PointerTTL: time.Minute}.Pointer())
-}
-
-func TestTheWorkerResolvesArtifactsFromBuildsRecords(t *testing.T) {
-	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
-	require.Same(t, n.built, n.Artifacts(), "plm's records on its node")
-	require.Equal(t, n.built, n.PLMArtifacts())
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	_, err := n.Artifacts().Artifact(ctx, "shop", "prod", "function", "res")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNotBuilt)
 }
 
 func TestAnInjectedTierWins(t *testing.T) {

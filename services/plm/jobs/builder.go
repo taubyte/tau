@@ -13,6 +13,7 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // step performs one cycle of the claim loop, which Start calls on a ticker; tests
@@ -126,6 +127,30 @@ func (s *server) produced(ctx context.Context, rec jobRecord, stored []*builderv
 	return p, nil
 }
 
+// publish tells manifests what each resource a run built now runs, where a worker
+// reads it, once settle's first section found the job still the run's. A build that
+// could not say so did not succeed: no worker would run it.
+//
+// A job cancelled or reopened while it ran publishes nothing. A cancel landing between
+// that section and the one that settles loses: the build runs under a job that says
+// Cancelled. Closing that window takes manifests withdrawing a build, which the settling
+// section finding its job ended would ask for.
+func (s *server) publish(ctx context.Context, rec jobRecord, p produced) error {
+	if rec.ProjectID == "" {
+		return nil
+	}
+	for ref, cid := range p.assets {
+		err := s.manifests.PublishArtifact(ctx, manifests.Artifact{
+			Project: rec.ProjectID, Environment: ref.environment, Resource: ref.resource,
+			Commit: rec.CommitSHA, Cid: cid,
+		})
+		if err != nil {
+			return fmt.Errorf("build: publishing what %s's %s runs: %w", ref.environment, ref.resource, err)
+		}
+	}
+	return nil
+}
+
 // accountBuild emits what one run occupied a builder for, before settle, so a slow
 // meter cannot stall a section. Failed builds are accounted too.
 func (s *server) accountBuild(ctx context.Context, rec jobRecord, started time.Time, runErr error) {
@@ -233,7 +258,7 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 	said := planned.GetSaid()
 	s.accountBuild(ctx, rec, started, runErr)
 
-	wanted, err := s.taken(d)
+	wanted, _, err := s.taken(d)
 	if err != nil || !wanted {
 		s.discard(ctx, r, which)
 		return err
@@ -289,8 +314,9 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 
 // taken is settling's first section: the ack, which is the commit point, and
 // whether what the run made is still wanted. A record gone, or neither terminal nor
-// this run's claim, wants nothing: a reopened job's item goes back.
-func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
+// this run's claim, wants nothing: a reopened job's item goes back. claimed is the
+// job still this run's, which a success settles.
+func (s *server) taken(d queue.Delivery) (wanted, claimed bool, err error) {
 	err = s.withJob(d.ID, func(j *held) error {
 		if err := j.ack(s.work, d); err != nil {
 			return err
@@ -298,13 +324,14 @@ func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 		if !j.found() {
 			return nil
 		}
-		if !j.rec().terminal() && j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
+		claimed = j.rec().status() == plmv1.JobStatus_JobStatusClaimed
+		if !j.rec().terminal() && !claimed {
 			return j.requeue()
 		}
 		wanted = true
 		return nil
 	})
-	return wanted, err
+	return wanted, claimed, err
 }
 
 // abandoned is a run's call that did not get an answer about the run: the builder
@@ -362,10 +389,14 @@ func (s *server) seal(ctx context.Context, r builderclient.Builder, sealing *bui
 // and says so; the job's status does not hang on it.
 func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.Builder, rec jobRecord, p produced, runErr error) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
-	wanted, err := s.taken(d)
+	wanted, claimed, err := s.taken(d)
 	if err != nil || !wanted {
 		s.discard(ctx, r, which)
 		return err
+	}
+	// OUTSIDE EVERY SECTION, as the seal is: a publish waits on manifests.
+	if runErr == nil && claimed {
+		runErr = s.publish(ctx, rec, p)
 	}
 
 	var (

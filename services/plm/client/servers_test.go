@@ -30,7 +30,6 @@ type fakeBuild struct {
 	// snapshot answers a Follow that asks for one, so a test can tell the two
 	// requests apart.
 	snapshot func(jobID string, offset int64, send func(*plmv1.Job_Event) error) error
-	built    func(project, environment, resource string) (string, error)
 
 	mu sync.Mutex
 	// runs is the attempt each Follow asked for, in order.
@@ -41,17 +40,6 @@ func (f *fakeBuild) asked() []int32 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]int32(nil), f.runs...)
-}
-
-func (f *fakeBuild) Artifact(_ context.Context, req *connect.Request[plmv1.ArtifactRequest]) (*connect.Response[plmv1.Built], error) {
-	if f.built == nil {
-		return nil, connect.NewError(connect.CodeUnimplemented, nil)
-	}
-	cid, err := f.built(req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetResource())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&plmv1.Built{Cid: cid}), nil
 }
 
 func (f *fakeBuild) Follow(_ context.Context, req *connect.Request[plmv1.FollowRequest], stream *connect.ServerStream[plmv1.Job_Event]) error {

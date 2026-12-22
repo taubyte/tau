@@ -3,6 +3,7 @@ package jobs
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,13 +13,15 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// liveKernel rechecks what a deployment's resource runs: the cid Live answers, which
-// is the one a worker reads. It knows which project each pushed job was queued for,
-// what each run was asked to build, the bytes it handed over and what it returned,
-// reads a job's status as a caller does, the asset store's bytes by cid, and Live's
-// answer, and decides nothing the records decide: no key, no fold, no ordering of rows.
+// liveKernel rechecks what a deployment's resource runs: the cid manifests answers,
+// which is the one a worker reads. It knows which project each pushed job was queued
+// for, what each run was asked to build, the bytes it handed over and what it
+// returned, reads a job's status as a caller does, the asset store's bytes by cid, and
+// manifests' answer, and decides nothing the records or manifests decide: no key, no
+// fold, no ordering of rows.
 //
 //   - owner: a push queues one job for each project linking its repository, a plan's
 //     children are its project's, and every run builds for its job's project;
@@ -31,7 +34,7 @@ import (
 //   - provenance: the attempt that built them succeeded;
 //   - recency: no attempt that built that resource returned and succeeded after it did;
 //   - presence: a resource is answered once an attempt building it succeeded, and is
-//     NotFound until then.
+//     not built until then.
 //
 // Runs are taken to settle in the order they returned, as the harness steps them one
 // at a time.
@@ -334,7 +337,7 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 	before := k.building(d)
 
 	cid, err := v.live(ctx, d)
-	if connect.CodeOf(err) == connect.CodeNotFound {
+	if errors.Is(err, manifests.ErrNotBuilt) {
 		if len(before) > 0 {
 			return refuse(livePresence, "nothing answered, and %s succeeded building it", attemptsOf(before)), nil
 		}
@@ -356,7 +359,7 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 		return refuse(liveIdentity, "%s was built for %s, by %s", cid, b.resource, b.by), nil
 	}
 	if !k.succeeded[b.by] {
-		// Get was read before Live: the attempt may have succeeded between the two.
+		// Get was read before manifests: the attempt may have succeeded between the two.
 		refused, err := k.settle(v, b.by.job)
 		if err != nil || len(refused) > 0 {
 			return refused, err
@@ -378,12 +381,12 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 	return nil, nil
 }
 
-// harnessView is a harness as the kernel reads it: Live over its records, its asset
-// store, and its jobs as JobService.Get answers them.
+// harnessView is a harness as the kernel reads it: manifests on its network, its
+// asset store, and its jobs as JobService.Get answers them.
 type harnessView struct{ h *harness }
 
-func (v harnessView) live(ctx context.Context, d deployedResource) (string, error) {
-	return Live(ctx, v.h.records, d.project, d.environment, d.resource)
+func (v harnessView) live(_ context.Context, d deployedResource) (string, error) {
+	return v.h.built(d.project, d.environment, d.resource)
 }
 
 func (v harnessView) held(cid string) ([]byte, bool) {

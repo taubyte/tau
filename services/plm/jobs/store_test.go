@@ -32,7 +32,6 @@ func TestEveryPrefixEndsInASlashAndACrossJobReadIsImpossible(t *testing.T) {
 		openRows("github.com/a/b"),
 		openRowsOf("github.com/a/b", short),
 		anchorRows("project", "github.com/a/b", testRef, testEnvironment),
-		liveRows("p", testEnvironment, "website/home"),
 		terminalRows(),
 	} {
 		require.True(t, strings.HasSuffix(prefix, "/"), "prefix %q must end in a slash", prefix)
@@ -100,24 +99,21 @@ func TestTheLastSegmentOfARowIsItsJob(t *testing.T) {
 
 func TestARowBesideAnEventNamesThatEvent(t *testing.T) {
 	id := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	for prefix, key := range map[string]string{
-		anchorRows("project", "github.com/a/b", testRef, testEnvironment): anchorRow("project", "github.com/a/b", testRef, testEnvironment, 7, id, "a/writer"),
-		liveRows("proj", testEnvironment, "website/home"):                 liveRow("proj", testEnvironment, "website/home", 7, id, "a/writer"),
-	} {
-		at, got, writer, err := parseBeside(prefix, key)
-		require.NoError(t, err)
-		require.Equal(t, int64(7), at)
-		require.Equal(t, id, got)
-		require.Equal(t, "a/writer", writer)
-	}
+	rows := anchorRows("project", "github.com/a/b", testRef, testEnvironment)
+	at, got, writer, err := parseBeside(rows, anchorRow("project", "github.com/a/b", testRef, testEnvironment, 7, id, "a/writer"))
+	require.NoError(t, err)
+	require.Equal(t, int64(7), at)
+	require.Equal(t, id, got)
+	require.Equal(t, "a/writer", writer)
+
 	for _, key := range []string{
-		liveRows("p", "e", "r") + "!!!",
-		liveRows("p", "e", "r") + stamp(1) + "/!!!/" + seg("w"),
-		liveRows("p", "e", "r") + stamp(1) + "/" + seg("id") + "/!!!",
-		liveRows("p", "e", "r") + "x/" + seg("id") + "/" + seg("w"),
+		rows + "!!!",
+		rows + stamp(1) + "/!!!/" + seg("w"),
+		rows + stamp(1) + "/" + seg("id") + "/!!!",
+		rows + "x/" + seg("id") + "/" + seg("w"),
 		anchorRows("p", "r", "f", "e") + besideName(1, "id", "w"),
 	} {
-		_, _, _, err := parseBeside(liveRows("p", "e", "r"), key)
+		_, _, _, err := parseBeside(rows, key)
 		require.Error(t, err, "key %q", key)
 	}
 }
@@ -180,23 +176,23 @@ func TestWithLeavesTheRecordItWasBuiltFromAlone(t *testing.T) {
 	before := jobRecord{
 		Attempt: 1,
 		Logs:    map[string]string{stamp(1): "cid-log-1"},
-		Assets:  map[string]string{"prod/website/home": "cid-a-1"},
+		Assets:  map[string]string{"prod/" + homeID: "cid-a-1"},
 	}
 
 	after := before.with(produced{
 		attempt: 1,
 		logCID:  "cid-log-2",
-		assets:  map[assetRef]string{{environment: "prod", resource: "website/home"}: "cid-a-2"},
+		assets:  map[assetRef]string{{environment: "prod", resource: homeID}: "cid-a-2"},
 	})
 
 	require.Equal(t, map[string]string{stamp(1): "cid-log-1"}, before.Logs, "the record read is untouched")
-	require.Equal(t, map[string]string{"prod/website/home": "cid-a-1"}, before.Assets)
+	require.Equal(t, map[string]string{"prod/" + homeID: "cid-a-1"}, before.Assets)
 	require.Equal(t, map[string]string{stamp(1): "cid-log-2"}, after.Logs,
 		"and a second run of one attempt replaces that attempt's log")
 	// THE RECORD'S KEY IS THE ONE A READER COMPOSES: deployment then resource,
 	// so a worker asking what a resource runs in production arrives at the same
 	// string the build wrote.
-	require.Equal(t, map[string]string{"prod/website/home": "cid-a-2"}, after.Assets)
+	require.Equal(t, map[string]string{"prod/" + homeID: "cid-a-2"}, after.Assets)
 
 	// A run that produced nothing changes nothing, so a transition with no
 	// output does not have to say so.

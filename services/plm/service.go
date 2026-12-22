@@ -105,12 +105,7 @@ func (f *server) Close() error {
 	return errors.Join(errs...)
 }
 
-// Built, WaitForLeader and Local are the control's: the plm service is what a
-// worker asks what a deployment runs.
-func (f *server) Built(project, environment, resource string) (string, error) {
-	return f.control.Built(project, environment, resource)
-}
-
+// WaitForLeader and Local are the control's.
 func (f *server) WaitForLeader(ctx context.Context) error { return f.control.WaitForLeader(ctx) }
 
 func (f *server) Local() jobs.Local { return f.control.Local() }

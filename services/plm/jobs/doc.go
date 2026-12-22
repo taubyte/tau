@@ -40,12 +40,13 @@
 // names; when the job is settled plm has the builder seal it, which compresses it
 // into the logs instance of its environment's assets bucket, and its cid lands on
 // the record, only if the whole log was stored. An artifact is a version of its
-// package's instance in the same bucket.
+// package's instance in the same bucket, and a run that succeeds tells manifests
+// which version each resource it built now runs, before its job settles; a worker
+// reads it there.
 //
 // Known gaps: a record's identity fields other than ID are whatever the body
 // hands over; a log can reach the asset store with no cid reaching any job if
 // leadership is lost after the builder seals it (bounded by PublishTimeout; the job
 // is rebuilt); and nothing bounds how much a build stores. A finished job is
-// erased after JobRetention, unless what it built is still what a deployment
-// runs: that is resolved through the job.
+// erased after JobRetention, whether or not what it built still runs.
 package jobs
