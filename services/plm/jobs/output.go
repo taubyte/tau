@@ -1,11 +1,16 @@
 package jobs
 
-import "sync"
+import (
+	"sync"
+
+	manifests "github.com/taubyte/tau/services/manifests/client"
+)
 
 // output.go is what a run left behind, as plm files it. A run's log and artifacts
 // are its builder's to keep (services/builder): the builder puts each artifact in
 // the storage service as it is built and its log once plm seals it, and only the
-// cids come back, to reach a record from the settling section.
+// cids come back, to reach a record from the settling section. A configuration
+// push's compiled deployment comes back whole, for plm to publish.
 
 // assetRef is which artifact a cid is, kept as a pair so the settling section
 // composes the key from two fields rather than parsing a string.
@@ -21,6 +26,9 @@ type produced struct {
 	attempt uint32
 	logCID  string
 	assets  map[assetRef]string
+	// deployment is what a configuration push compiled, which a success publishes.
+	// It is never filed on the record: manifests keeps it.
+	deployment *manifests.Publication
 	// children is the environment jobs a plan enqueued.
 	children []string
 }

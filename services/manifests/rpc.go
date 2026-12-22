@@ -40,14 +40,7 @@ var _ manifestsv1connect.ManifestsServiceHandler = (*handler)(nil)
 // pointer. Being a peer of the swarm is the boundary, enforced by the cloud CA's
 // certificate in the libp2p handshake.
 func (h *handler) Publish(ctx context.Context, req *connect.Request[manifestsv1.PublishRequest]) (*connect.Response[manifestsv1.PublishResponse], error) {
-	id, err := h.s.reg.Publish(ctx, client.Publication{
-		Project:     req.Msg.GetProject(),
-		Environment: req.Msg.GetEnvironment(),
-		Revision:    req.Msg.GetRevision(),
-		Compiled:    req.Msg.GetCompiled(),
-		Hosts:       req.Msg.GetHosts(),
-		Views:       viewsFromWire(req.Msg.GetCut(), req.Msg.GetViews()),
-	})
+	id, err := h.s.reg.Publish(ctx, client.PublicationOf(req.Msg))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -96,19 +89,6 @@ func (h *handler) ResolveHost(ctx context.Context, req *connect.Request[manifest
 		return nil, protocolcache.Marked(wire(err), bound)
 	}
 	return protocolcache.MarkedResponse(connect.NewResponse(answer), bound), nil
-}
-
-// viewsFromWire keeps the one distinction a repeated field cannot: nil is a revision
-// published whole, and an empty list one cut for no destination.
-func viewsFromWire(cut bool, in []*manifestsv1.View) []client.View {
-	if !cut {
-		return nil
-	}
-	out := make([]client.View, 0, len(in))
-	for _, v := range in {
-		out = append(out, client.View{Destination: v.GetDestination(), Compiled: v.GetCompiled(), Hosts: v.GetHosts()})
-	}
-	return out
 }
 
 func viewPointer(p client.ViewPointer) *manifestsv1.ViewPointer {

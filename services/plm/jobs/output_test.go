@@ -218,7 +218,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 func TestAStoredArtifactWithoutItsNamesFailsTheBuild(t *testing.T) {
 	h := newHarness(t)
 	rec := jobRecord{ID: jobIDOf(t, testCommit), Environment: testEnvironment, Attempt: 1}
-	_, err := h.produced(t.Context(), rec, []*builderv1.Stored{{ResourceId: homeID}})
+	_, err := h.produced(t.Context(), rec, &builderv1.Built{Stored: []*builderv1.Stored{{ResourceId: homeID}}})
 	require.ErrorContains(t, err, "names its resource and its cid")
 }
 

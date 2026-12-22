@@ -20,6 +20,7 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
@@ -383,6 +384,59 @@ func TestALineLongerThanAMessageIsSentInPieces(t *testing.T) {
 	require.NoError(t, err)
 	lines, _ := store.log(t, sealed.GetLog())
 	require.Equal(t, []string{strings.Repeat("y", maxMessage), "yyyyy"}, lines, "a line the run had not ended is still something it said")
+}
+
+// deploys is a configuration push's run: it hands over what it compiled, times times.
+type deploys struct {
+	compiled manifests.Publication
+	times    int
+}
+
+func (deploys) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) {
+	return nil, nil
+}
+
+func (d deploys) Run(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+	for range d.times {
+		if err := out.Deploy(d.compiled); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// A RUN'S DEPLOYMENT COMES BACK TO PLM WHOLE, which publishes it: a publication cut
+// into no views is not one published whole.
+func TestABuildHandsBackWhatItCompiled(t *testing.T) {
+	for name, compiled := range map[string]manifests.Publication{
+		"whole":    {Compiled: []byte("the object"), Hosts: []string{"shop.example.com"}},
+		"cut":      {Compiled: []byte("the object"), Views: []manifests.View{{Destination: "region-1", Compiled: []byte("a view"), Hosts: []string{"a.example.com"}}}},
+		"cut none": {Compiled: []byte("the object"), Views: []manifests.View{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newTestRuns(t, deploys{compiled: compiled, times: 1}, &keeper{}, Logs{})
+			built, err := r.Build(t.Context(), work("build", "prod"))
+			require.NoError(t, err)
+			require.Empty(t, built.GetError())
+			require.Equal(t, compiled, manifests.PublicationOf(built.GetDeployment()))
+		})
+	}
+
+	r := newTestRuns(t, keeps{resource: "QmR", content: strings.NewReader("x")}, &keeper{}, Logs{})
+	built, err := r.Build(t.Context(), work("build", "prod"))
+	require.NoError(t, err)
+	require.Nil(t, built.GetDeployment(), "a code push compiles none")
+}
+
+func TestARunDeploysItsEnvironmentOnce(t *testing.T) {
+	r := newTestRuns(t, deploys{compiled: manifests.Publication{Compiled: []byte("x")}, times: 2}, &keeper{}, Logs{})
+	built, err := r.Build(t.Context(), work("build", "prod"))
+	require.NoError(t, err)
+	require.Contains(t, built.GetError(), "a run compiles its environment once")
+
+	w := work("plan", "")
+	out := &output{writer: writer{l: &runLog{work: w}, r: r}, runs: r, work: w}
+	require.ErrorContains(t, out.Deploy(manifests.Publication{}), "a plan compiles no deployment")
 }
 
 func TestAnArtifactNeedsAnEnvironmentAResourceContentAndAStore(t *testing.T) {

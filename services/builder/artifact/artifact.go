@@ -2,11 +2,13 @@
 // already-published configuration says this repository makes, and hands each
 // artifact to the job's output.
 //
-// It reads the config as deployed, from manifests, not git's HEAD: the branch
-// resolves to deployments through the published environment table, and each
+// A code push reads the config as deployed, from manifests, not git's HEAD: the
+// branch resolves to deployments through the published environment table, and each
 // deployment's compiled object gives the recipes. A never-deployed project is
-// refused. Only a package builds, and what it builds is per environment, so each
-// artifact is handed over with the deployment it was built for.
+// refused. A configuration push builds its bare paths from the project it compiled
+// (BuildFrom), which plm publishes after. Only a package builds, and what it builds
+// is per environment, so each artifact is handed over with the deployment it was
+// built for.
 package artifact
 
 import (
@@ -222,23 +224,42 @@ func (b *Builder) Plan(ctx context.Context, w builderclient.Work, out io.Writer)
 	return deployments, nil
 }
 
-// Build runs every build this push touches in the job's environment.
+// Build runs every build this push touches in the job's environment, as published.
 func (b *Builder) Build(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 	branch, ok := strings.CutPrefix(w.Ref, branchRef)
 	if !ok || branch == "" {
 		return fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
 	}
-	deployments := []string{w.Environment}
-
 	main, err := b.projects.MainRepository(ctx, w.ProjectID)
 	if err != nil {
 		return fmt.Errorf("artifact: %w", err)
 	}
-
 	p, err := b.projectAt(ctx, w.ProjectID, w.Environment)
 	if err != nil {
 		return err
 	}
+	return b.build(ctx, w, branch, main, p, out)
+}
+
+// BuildFrom runs every build this push touches in p, the job's environment as the
+// push compiled it: a configuration push builds its bare paths from the project it
+// has not yet published.
+func (b *Builder) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error {
+	branch, ok := strings.CutPrefix(w.Ref, branchRef)
+	if !ok || branch == "" {
+		return fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
+	}
+	main, err := b.projects.MainRepository(ctx, w.ProjectID)
+	if err != nil {
+		return fmt.Errorf("artifact: %w", err)
+	}
+	return b.build(ctx, w, branch, main, p, out)
+}
+
+// build runs the builds p's environment backs in w's repository; main is the project's
+// configuration repository, which a bare path is in.
+func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main string, p *specs.Project, out builderclient.Output) error {
+	deployments := []string{w.Environment}
 	compiled := []Deployment{{Environment: w.Environment, Project: p}}
 
 	// WHAT TO BUILD IS DECIDED BEFORE ANYTHING IS CLONED, so a push that

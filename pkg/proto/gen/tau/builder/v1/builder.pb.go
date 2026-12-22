@@ -16,7 +16,8 @@
 package builderv1
 
 import (
-	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	v11 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -284,9 +285,14 @@ func (x *Planned) GetSaid() string {
 // Built is how a build ended: error empty is a success, anything else is the
 // build's failure in its own words. stored is what it kept either way.
 type Built struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Error         string                 `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
-	Stored        []*Stored              `protobuf:"bytes,2,rep,name=stored,proto3" json:"stored,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Error  string                 `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	Stored []*Stored              `protobuf:"bytes,2,rep,name=stored,proto3" json:"stored,omitempty"`
+	// deployment is what a configuration push compiled for the run's environment, as
+	// manifests publishes it. plm publishes it once the run has succeeded, under the
+	// job's project and environment and one revision past what that environment runs,
+	// so what a failed or cancelled run compiled never runs. A code push compiles none.
+	Deployment    *v1.PublishRequest `protobuf:"bytes,3,opt,name=deployment,proto3" json:"deployment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -331,6 +337,13 @@ func (x *Built) GetError() string {
 func (x *Built) GetStored() []*Stored {
 	if x != nil {
 		return x.Stored
+	}
+	return nil
+}
+
+func (x *Built) GetDeployment() *v1.PublishRequest {
+	if x != nil {
+		return x.Deployment
 	}
 	return nil
 }
@@ -401,7 +414,7 @@ func (x *Stored) GetBytes() uint64 {
 type Sealing struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Run    *Run                   `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
-	Status v1.JobStatus           `protobuf:"varint,2,opt,name=status,proto3,enum=tau.plm.v1.JobStatus" json:"status,omitempty"`
+	Status v11.JobStatus          `protobuf:"varint,2,opt,name=status,proto3,enum=tau.plm.v1.JobStatus" json:"status,omitempty"`
 	// discard is a run whose log nothing will name: its job went, moved on before the
 	// run ended, or the run was abandoned. It is ended and not kept.
 	Discard bool `protobuf:"varint,3,opt,name=discard,proto3" json:"discard,omitempty"`
@@ -449,11 +462,11 @@ func (x *Sealing) GetRun() *Run {
 	return nil
 }
 
-func (x *Sealing) GetStatus() v1.JobStatus {
+func (x *Sealing) GetStatus() v11.JobStatus {
 	if x != nil {
 		return x.Status
 	}
-	return v1.JobStatus(0)
+	return v11.JobStatus(0)
 }
 
 func (x *Sealing) GetDiscard() bool {
@@ -528,7 +541,7 @@ var File_tau_builder_v1_builder_proto protoreflect.FileDescriptor
 
 const file_tau_builder_v1_builder_proto_rawDesc = "" +
 	"\n" +
-	"\x1ctau/builder/v1/builder.proto\x12\x0etau.builder.v1\x1a\x14tau/plm/v1/plm.proto\"\xba\x02\n" +
+	"\x1ctau/builder/v1/builder.proto\x12\x0etau.builder.v1\x1a tau/manifests/v1/manifests.proto\x1a\x14tau/plm/v1/plm.proto\"\xba\x02\n" +
 	"\x04Work\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12%\n" +
 	"\x0erepository_key\x18\x02 \x01(\tR\rrepositoryKey\x12\x10\n" +
@@ -552,10 +565,13 @@ const file_tau_builder_v1_builder_proto_rawDesc = "" +
 	"\aPlanned\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12\"\n" +
 	"\fenvironments\x18\x02 \x03(\tR\fenvironments\x12\x12\n" +
-	"\x04said\x18\x03 \x01(\tR\x04said\"M\n" +
+	"\x04said\x18\x03 \x01(\tR\x04said\"\x8f\x01\n" +
 	"\x05Built\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12.\n" +
-	"\x06stored\x18\x02 \x03(\v2\x16.tau.builder.v1.StoredR\x06stored\"Q\n" +
+	"\x06stored\x18\x02 \x03(\v2\x16.tau.builder.v1.StoredR\x06stored\x12@\n" +
+	"\n" +
+	"deployment\x18\x03 \x01(\v2 .tau.manifests.v1.PublishRequestR\n" +
+	"deployment\"Q\n" +
 	"\x06Stored\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12\x10\n" +
@@ -591,37 +607,39 @@ func file_tau_builder_v1_builder_proto_rawDescGZIP() []byte {
 
 var file_tau_builder_v1_builder_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_tau_builder_v1_builder_proto_goTypes = []any{
-	(*Work)(nil),             // 0: tau.builder.v1.Work
-	(*Run)(nil),              // 1: tau.builder.v1.Run
-	(*Planned)(nil),          // 2: tau.builder.v1.Planned
-	(*Built)(nil),            // 3: tau.builder.v1.Built
-	(*Stored)(nil),           // 4: tau.builder.v1.Stored
-	(*Sealing)(nil),          // 5: tau.builder.v1.Sealing
-	(*Sealed)(nil),           // 6: tau.builder.v1.Sealed
-	(v1.JobStatus)(0),        // 7: tau.plm.v1.JobStatus
-	(*v1.FollowRequest)(nil), // 8: tau.plm.v1.FollowRequest
-	(*v1.Empty)(nil),         // 9: tau.plm.v1.Empty
-	(*v1.Job_Event)(nil),     // 10: tau.plm.v1.Job.Event
+	(*Work)(nil),              // 0: tau.builder.v1.Work
+	(*Run)(nil),               // 1: tau.builder.v1.Run
+	(*Planned)(nil),           // 2: tau.builder.v1.Planned
+	(*Built)(nil),             // 3: tau.builder.v1.Built
+	(*Stored)(nil),            // 4: tau.builder.v1.Stored
+	(*Sealing)(nil),           // 5: tau.builder.v1.Sealing
+	(*Sealed)(nil),            // 6: tau.builder.v1.Sealed
+	(*v1.PublishRequest)(nil), // 7: tau.manifests.v1.PublishRequest
+	(v11.JobStatus)(0),        // 8: tau.plm.v1.JobStatus
+	(*v11.FollowRequest)(nil), // 9: tau.plm.v1.FollowRequest
+	(*v11.Empty)(nil),         // 10: tau.plm.v1.Empty
+	(*v11.Job_Event)(nil),     // 11: tau.plm.v1.Job.Event
 }
 var file_tau_builder_v1_builder_proto_depIdxs = []int32{
 	4,  // 0: tau.builder.v1.Built.stored:type_name -> tau.builder.v1.Stored
-	1,  // 1: tau.builder.v1.Sealing.run:type_name -> tau.builder.v1.Run
-	7,  // 2: tau.builder.v1.Sealing.status:type_name -> tau.plm.v1.JobStatus
-	0,  // 3: tau.builder.v1.BuilderService.Plan:input_type -> tau.builder.v1.Work
-	0,  // 4: tau.builder.v1.BuilderService.Build:input_type -> tau.builder.v1.Work
-	1,  // 5: tau.builder.v1.BuilderService.Cancel:input_type -> tau.builder.v1.Run
-	5,  // 6: tau.builder.v1.BuilderService.Seal:input_type -> tau.builder.v1.Sealing
-	8,  // 7: tau.builder.v1.BuilderService.Follow:input_type -> tau.plm.v1.FollowRequest
-	2,  // 8: tau.builder.v1.BuilderService.Plan:output_type -> tau.builder.v1.Planned
-	3,  // 9: tau.builder.v1.BuilderService.Build:output_type -> tau.builder.v1.Built
-	9,  // 10: tau.builder.v1.BuilderService.Cancel:output_type -> tau.plm.v1.Empty
-	6,  // 11: tau.builder.v1.BuilderService.Seal:output_type -> tau.builder.v1.Sealed
-	10, // 12: tau.builder.v1.BuilderService.Follow:output_type -> tau.plm.v1.Job.Event
-	8,  // [8:13] is the sub-list for method output_type
-	3,  // [3:8] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	7,  // 1: tau.builder.v1.Built.deployment:type_name -> tau.manifests.v1.PublishRequest
+	1,  // 2: tau.builder.v1.Sealing.run:type_name -> tau.builder.v1.Run
+	8,  // 3: tau.builder.v1.Sealing.status:type_name -> tau.plm.v1.JobStatus
+	0,  // 4: tau.builder.v1.BuilderService.Plan:input_type -> tau.builder.v1.Work
+	0,  // 5: tau.builder.v1.BuilderService.Build:input_type -> tau.builder.v1.Work
+	1,  // 6: tau.builder.v1.BuilderService.Cancel:input_type -> tau.builder.v1.Run
+	5,  // 7: tau.builder.v1.BuilderService.Seal:input_type -> tau.builder.v1.Sealing
+	9,  // 8: tau.builder.v1.BuilderService.Follow:input_type -> tau.plm.v1.FollowRequest
+	2,  // 9: tau.builder.v1.BuilderService.Plan:output_type -> tau.builder.v1.Planned
+	3,  // 10: tau.builder.v1.BuilderService.Build:output_type -> tau.builder.v1.Built
+	10, // 11: tau.builder.v1.BuilderService.Cancel:output_type -> tau.plm.v1.Empty
+	6,  // 12: tau.builder.v1.BuilderService.Seal:output_type -> tau.builder.v1.Sealed
+	11, // 13: tau.builder.v1.BuilderService.Follow:output_type -> tau.plm.v1.Job.Event
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_tau_builder_v1_builder_proto_init() }

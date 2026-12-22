@@ -4,8 +4,6 @@ package dream_test
 
 import (
 	"context"
-	"io"
-	"strings"
 	"testing"
 
 	"github.com/taubyte/tau/core/service"
@@ -36,27 +34,23 @@ type anyZone struct{}
 
 func (anyZone) Prove(context.Context, string, string) error { return nil }
 
-type deployLog struct{ strings.Builder }
-
-func (*deployLog) Asset(context.Context, string, io.Reader) error { return nil }
-
-// deployAs runs the config push a cloud serving regions makes, into one cloud's manifests.
-func deployAs(t *testing.T, n *nodeDream.Node, regions schema.Regions) string {
+// deployAs runs the config push a cloud serving regions makes, and publishes it into
+// one cloud's manifests at revision, as plm would.
+func deployAs(t *testing.T, n *nodeDream.Node, regions schema.Regions, revision uint64) {
 	t.Helper()
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configRepo{}),
 		buildDeploy.WithCheckout(corpusCheckout{dir: projectDir("with/views")}),
-		buildDeploy.WithManifests(n.Manifests().Local()),
 		buildDeploy.WithRegions(regions),
 		buildDeploy.WithDomains(anyZone{}),
 	)
 	require.NoError(t, err)
-	var log deployLog
+	var log buildLog
 	require.NoError(t, planThenRun(t.Context(), d, builderclient.Work{
 		Configures: true, JobID: "job", RepositoryKey: "github.com/acme/views-config", Ref: "refs/heads/main",
 		CommitSHA: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", ProjectID: viewsID, Attempt: 1,
 	}, &log))
-	return log.String()
+	log.publish(t, n.Manifests().Local(), viewsID, revision)
 }
 
 func TestADroppedRegionStopsResolving(t *testing.T) {
@@ -71,12 +65,12 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 			n := nodeOf(t, u, u.Pids()[0])
 			reg := n.Manifests().Local()
 
-			deployAs(t, n, schema.Preview("region-1", "region-2"))
+			deployAs(t, n, schema.Preview("region-1", "region-2"), 1)
 			v, err := reg.ResolveView(t.Context(), viewsID, "prod", region)
 			require.NoError(t, err)
 			require.EqualValues(t, 1, v.Revision)
 
-			require.Contains(t, deployAs(t, n, schema.Preview("region-1")), "published as revision 2")
+			deployAs(t, n, schema.Preview("region-1"), 2)
 			as, err := reg.Assigned(t.Context(), region)
 			require.NoError(t, err)
 			v, err = reg.ResolveView(t.Context(), viewsID, "prod", region)

@@ -1,11 +1,11 @@
-// Package deploy is what a push to a project's configuration repository does, and
-// the only writer of manifests: a deploy is a commit that arrived through
-// plm's ingress, was authorized, and became a watched job.
+// Package deploy is what a push to a project's configuration repository does: a
+// deploy is a commit that arrived through plm's ingress, was authorized, and became
+// a watched job. It compiles the job's deployment and hands it to plm, which
+// publishes it once the run has succeeded.
 //
 // The pushed branch picks the deployments through the project's environment
-// table, each one a job of its own; the revision is the published one plus one.
-// Each deployment is its own compile, since per-environment keys resolve
-// differently. A push to a code
+// table, each one a job of its own. Each deployment is its own compile, since
+// per-environment keys resolve differently. A push to a code
 // repository is delegated to services/builder/artifact, and refused by name on a
 // node without a builder.
 package deploy
@@ -42,9 +42,8 @@ var (
 	// ErrNoDeployment is a branch no deployment claims.
 	ErrNoDeployment = errors.New("deploy: no deployment is fed by that branch")
 
-	ErrNoManifests = errors.New("deploy: nowhere to publish to")
-	ErrNoCheckout  = errors.New("deploy: no way to read a repository")
-	ErrNoProjects  = errors.New("deploy: no way to tell a configuration repository from a code one")
+	ErrNoCheckout = errors.New("deploy: no way to read a repository")
+	ErrNoProjects = errors.New("deploy: no way to tell a configuration repository from a code one")
 
 	// ErrBroken is a project the audit calls broken, or cannot cut into views here.
 	ErrBroken = errors.New("deploy: broken, so nothing is published")
@@ -83,27 +82,22 @@ type Checkout interface {
 }
 
 // Builder is what a code push becomes, and what a configuration push becomes once
-// published (bare-path resources). An interface so this package does not import
+// compiled (bare-path resources). An interface so this package does not import
 // the container builder.
 type Builder interface {
 	// Plan is which environments a code push feeds.
 	Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error)
+	// Build builds what a code push backs, in the deployment as published.
 	Build(ctx context.Context, w builderclient.Work, out builderclient.Output) error
-}
-
-// Manifests is the slice of manifests a deploy writes.
-type Manifests interface {
-	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
-	Manifest(ctx context.Context, project, environment string) (manifests.Manifest, manifests.ObjectID, error)
-	Publish(ctx context.Context, p manifests.Publication) (manifests.ObjectID, error)
+	// BuildFrom builds what p, the project a configuration push just compiled,
+	// backs in the pushed repository.
+	BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error
 }
 
 // Deploy is a builderclient.Builder.
 type Deploy struct {
 	projects Projects
 	checkout Checkout
-
-	manifests Manifests
 
 	// builder runs a push to a code repository, when this node was given one.
 	builder Builder
@@ -134,8 +128,6 @@ func New(opts ...Option) (*Deploy, error) {
 		return nil, ErrNoProjects
 	case o.checkout == nil:
 		return nil, ErrNoCheckout
-	case o.manifests == nil:
-		return nil, ErrNoManifests
 	}
 
 	regions := o.regions
@@ -146,7 +138,6 @@ func New(opts ...Option) (*Deploy, error) {
 	return &Deploy{
 		projects:  o.projects,
 		checkout:  o.checkout,
-		manifests: o.manifests,
 		builder:   o.builder,
 		cloudFqdn: o.cloudFqdn,
 		regions:   regions,
@@ -255,15 +246,10 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 		}
 	}
 	hosts, incomplete := hostsOf(p, place, views)
-	object, revision, unchanged, err := d.put(ctx, d.manifests, w.ProjectID, name, compiled, views, hosts)
-	if err != nil {
+	if err := out.Deploy(manifests.Publication{Compiled: compiled, Hosts: hosts, Views: views}); err != nil {
 		return err
 	}
-	if unchanged {
-		say(out, "%s unchanged at revision %d (%s)", name, revision, object)
-	} else {
-		say(out, "%s published as revision %d (%s)", name, revision, object)
-	}
+	say(out, "%s compiled to %s, which is published once this run succeeds", name, manifests.IDOf(compiled))
 	for _, host := range hosts {
 		say(out, "    %s", host)
 	}
@@ -272,10 +258,9 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 	}
 
 	// A BARE PATH IS IN THIS REPOSITORY, so what it backs is built from this
-	// commit — after publishing, because the builder reads what to build from
-	// the deployment just published.
+	// commit, from the project it just compiled.
 	if d.builder != nil {
-		return d.builder.Build(ctx, w, out)
+		return d.builder.BuildFrom(ctx, w, p, out)
 	}
 	return nil
 }
@@ -295,43 +280,6 @@ func (d *Deploy) prove(ctx context.Context, projectID, fqdn string, proven map[s
 	}
 	proven[fqdn] = true
 	return nil
-}
-
-// put publishes one deployment. A compiled project is content-addressed, so an
-// unchanged one moves no pointer.
-func (d *Deploy) put(ctx context.Context, r Manifests, projectID, environment string,
-	compiled []byte, views []manifests.View, hosts []string) (manifests.ObjectID, uint64, bool, error) {
-
-	var revision uint64
-	current, err := r.Resolve(ctx, projectID, environment)
-	switch {
-	case err == nil:
-		same, err := sameViews(ctx, r, projectID, environment, views)
-		if err != nil {
-			return "", 0, false, err
-		}
-		if current.Object == manifests.IDOf(compiled) && same && slices.Equal(current.Hosts, hosts) {
-			return current.Object, current.Revision, true, nil
-		}
-		revision = current.Revision + 1
-	case errors.Is(err, manifests.ErrNotPublished):
-		revision = 1
-	default:
-		return "", 0, false, fmt.Errorf("deploy: reading what %s/%s runs: %w", projectID, environment, err)
-	}
-
-	id, err := r.Publish(ctx, manifests.Publication{
-		Project:     projectID,
-		Environment: environment,
-		Revision:    revision,
-		Compiled:    compiled,
-		Hosts:       hosts,
-		Views:       views,
-	})
-	if err != nil {
-		return "", 0, false, err
-	}
-	return id, revision, false, nil
 }
 
 // Compiled is what a push of the tree at dir to branch deploys for project: the
@@ -465,30 +413,6 @@ func (d *Deploy) cut(flat map[string]any, environment string, out builderclient.
 		}
 	}
 	return cut, nil
-}
-
-// sameViews is whether the current manifest lists exactly these views, so an
-// unchanged push moves no pointer while a changed set of destinations does.
-func sameViews(ctx context.Context, r Manifests, projectID, environment string, views []manifests.View) (bool, error) {
-	m, _, err := r.Manifest(ctx, projectID, environment)
-	switch {
-	case errors.Is(err, manifests.ErrNotPublished):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("deploy: reading what %s/%s lists: %w", projectID, environment, err)
-	}
-	if m.Whole != (views == nil) || len(m.Views) != len(views) {
-		return false, nil
-	}
-	for _, v := range views {
-		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
-			return false, nil
-		}
-		if !slices.Equal(m.Hosts[v.Destination], v.Hosts) {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // hostsOf gives each view the names its destination answers on, and is every name

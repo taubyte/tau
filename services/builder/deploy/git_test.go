@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/builder/deploy"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // at is one address for every repository, over either protocol.
@@ -145,14 +146,12 @@ func TestAMirrorIsWhereTheRepositoriesItHoldsAreClonedFrom(t *testing.T) {
 
 func TestAPushOfARealRepositoryDeploys(t *testing.T) {
 	path, first, second := repository(t)
-	r := registry(t)
 
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(clone),
-		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
 		deploy.WithCloudFqdn("acme.example"),
 	)
@@ -162,23 +161,16 @@ func TestAPushOfARealRepositoryDeploys(t *testing.T) {
 	w := work()
 	w.CommitSHA = first
 	require.NoError(t, pushed(t.Context(), d, w, &log))
-
-	project, environment, err := r.ResolveHost(t.Context(), "shop.example.com")
-	require.NoError(t, err)
-	require.Equal(t, shopID, project)
-	require.Equal(t, "prod", environment)
+	require.Contains(t, log.deployed["prod"].Hosts, "shop.example.com")
 
 	// The second commit moved the zone, so the deployment answers on a
-	// different name — and the revision moved with it.
+	// different name, in a different object.
+	var moved out
 	w.CommitSHA = second
-	require.NoError(t, pushed(t.Context(), d, w, &log))
-
-	pointer, err := r.Resolve(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Equal(t, uint64(2), pointer.Revision)
-
-	_, _, err = r.ResolveHost(t.Context(), "shop.moved.example")
-	require.NoError(t, err)
+	require.NoError(t, pushed(t.Context(), d, w, &moved))
+	require.Contains(t, moved.deployed["prod"].Hosts, "shop.moved.example")
+	require.NotContains(t, moved.deployed["prod"].Hosts, "shop.example.com")
+	require.NotEqual(t, manifests.IDOf(log.deployed["prod"].Compiled), manifests.IDOf(moved.deployed["prod"].Compiled))
 }
 
 func TestHowACloudReachesARepository(t *testing.T) {

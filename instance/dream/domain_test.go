@@ -26,6 +26,7 @@ import (
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
 	manifestsService "github.com/taubyte/tau/services/manifests"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 const (
@@ -44,20 +45,49 @@ func (c corpus) Checkout(context.Context, string, string, string, string) (strin
 	return c.dir, func() {}, nil
 }
 
-type buildLog struct{ strings.Builder }
+// buildLog is a run's log, and what each environment it ran compiled.
+type buildLog struct {
+	strings.Builder
+	environment string
+	deployed    map[string]manifests.Publication
+}
 
 func (*buildLog) Asset(context.Context, string, io.Reader) error { return nil }
 
+func (l *buildLog) Deploy(p manifests.Publication) error {
+	if l.deployed == nil {
+		l.deployed = map[string]manifests.Publication{}
+	}
+	l.deployed[l.environment] = p
+	return nil
+}
+
+// publisher is where plm publishes a deployment.
+type publisher interface {
+	Publish(ctx context.Context, p manifests.Publication) (manifests.ObjectID, error)
+}
+
+// publish is what plm does once a run succeeded: each environment's deployment, under
+// the job's project, here at the revision the test names.
+func (l *buildLog) publish(t *testing.T, to publisher, project string, revision uint64) {
+	t.Helper()
+	for environment, p := range l.deployed {
+		p.Project, p.Environment, p.Revision = project, environment, revision
+		_, err := to.Publish(t.Context(), p)
+		require.NoError(t, err)
+	}
+}
+
 // planThenRun is a push as the backend runs it: the plan, then one job per environment
 // it names.
-func planThenRun(ctx context.Context, d *buildDeploy.Deploy, w builderclient.Work, out builderclient.Output) error {
-	environments, err := d.Plan(ctx, w, out)
+func planThenRun(ctx context.Context, d *buildDeploy.Deploy, w builderclient.Work, l *buildLog) error {
+	environments, err := d.Plan(ctx, w, l)
 	if err != nil {
 		return err
 	}
 	for _, environment := range environments {
-		w.Environment = environment
-		if err := d.Run(ctx, w, out); err != nil {
+		w.Environment, l.environment = environment, environment
+		if err := d.Run(ctx, w, l); err != nil {
 			return err
 		}
 	}
@@ -94,12 +124,16 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		d, err := buildDeploy.New(
 			buildDeploy.WithProjects(named{}),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
-			buildDeploy.WithManifests(r),
 			buildDeploy.WithCloudFqdn("tau.dream.test"),
 			buildDeploy.WithDomains(domains),
 		)
 		require.NoError(t, err)
-		return r, planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id, Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		var log buildLog
+		if err := planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id, Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &log); err != nil {
+			return r, err
+		}
+		log.publish(t, r, id, 1)
+		return r, nil
 	}
 
 	_, err = deployed("with/domain/apex", customDomainID)

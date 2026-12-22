@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 )
 
 // ObjectID is the content address of a compiled project: the hex sha256 of its
@@ -75,6 +77,39 @@ type View struct {
 	Compiled    []byte
 	// Hosts are the names the destination answers on, among the publication's.
 	Hosts []string
+}
+
+// PublicationOf is a publication as manifests.proto carries it. It keeps the one
+// distinction a repeated field cannot: nil views are a revision published whole, and
+// an empty list one cut for no destination.
+func PublicationOf(r *manifestsv1.PublishRequest) Publication {
+	p := Publication{
+		Project:     r.GetProject(),
+		Environment: r.GetEnvironment(),
+		Revision:    r.GetRevision(),
+		Compiled:    r.GetCompiled(),
+		Hosts:       r.GetHosts(),
+	}
+	if r.GetCut() {
+		p.Views = make([]View, 0, len(r.GetViews()))
+		for _, v := range r.GetViews() {
+			p.Views = append(p.Views, View{Destination: v.GetDestination(), Compiled: v.GetCompiled(), Hosts: v.GetHosts()})
+		}
+	}
+	return p
+}
+
+// Proto is p as manifests.proto carries it.
+func (p Publication) Proto() *manifestsv1.PublishRequest {
+	r := &manifestsv1.PublishRequest{
+		Project: p.Project, Environment: p.Environment, Revision: p.Revision,
+		Compiled: p.Compiled, Hosts: p.Hosts, Cut: p.Views != nil,
+		Views: make([]*manifestsv1.View, 0, len(p.Views)),
+	}
+	for _, v := range p.Views {
+		r.Views = append(r.Views, &manifestsv1.View{Destination: v.Destination, Compiled: v.Compiled, Hosts: v.Hosts})
+	}
+	return r
 }
 
 // Manifest is one revision of one deployment: the whole object and every view.

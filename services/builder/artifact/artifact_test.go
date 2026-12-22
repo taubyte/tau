@@ -122,6 +122,11 @@ func (o *out) Asset(_ context.Context, resourceID string, content io.Reader) err
 	return nil
 }
 
+// Deploy is refused: a build hands over artifacts, never a deployment.
+func (o *out) Deploy(manifests.Publication) error {
+	return errors.New("a build compiles no deployment")
+}
+
 func (o *out) text() string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -214,35 +219,39 @@ func deployed(t *testing.T, dir string, environments ...string) *manifestsServic
 	if len(environments) == 0 {
 		environments = []string{"prod"}
 	}
-	declared, err := schema.EnvironmentsOf(fsys.Dir(dir), "/")
-	require.NoError(t, err)
-
 	for _, environment := range environments {
-		options := []schema.Option{
-			schema.WithLocal(dir),
-			schema.WithBranch("main"),
-			schema.WithProject(projectID),
-			schema.WithEnvironments(schema.EnvironmentNames(declared)...),
-			schema.WithEnvironment(environment),
-		}
-
-		c, err := schema.New(options...)
-		require.NoError(t, err)
-
-		obj, _, err := c.Compile(t.Context())
-		require.NoError(t, err)
-
-		mapped, err := specs.Map(obj)
-		require.NoError(t, err)
-		compiled, err := specs.Encode(mapped)
-		require.NoError(t, err)
-
 		_, err = r.Publish(t.Context(), manifests.Publication{
-			Project: projectID, Environment: environment, Revision: 1, Compiled: compiled,
+			Project: projectID, Environment: environment, Revision: 1, Compiled: compiledFor(t, dir, environment),
 		})
 		require.NoError(t, err)
 	}
 	return r
+}
+
+// compiledFor is the configuration at dir compiled for one environment, as a deploy
+// compiles it.
+func compiledFor(t *testing.T, dir, environment string) []byte {
+	t.Helper()
+	declared, err := schema.EnvironmentsOf(fsys.Dir(dir), "/")
+	require.NoError(t, err)
+
+	c, err := schema.New(
+		schema.WithLocal(dir),
+		schema.WithBranch("main"),
+		schema.WithProject(projectID),
+		schema.WithEnvironments(schema.EnvironmentNames(declared)...),
+		schema.WithEnvironment(environment),
+	)
+	require.NoError(t, err)
+
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	compiled, err := specs.Encode(mapped)
+	require.NoError(t, err)
+	return compiled
 }
 
 // planned is a push as build runs it: the plan, then one job per environment
@@ -322,6 +331,32 @@ func TestAPushBuildsWhatTheConfigurationSaysItMakes(t *testing.T) {
 	}
 
 	require.True(t, c.released, "the checkout is released whatever happened")
+}
+
+// A CONFIGURATION PUSH BUILDS FROM WHAT IT COMPILED, which plm has not published
+// yet: nothing is read from manifests.
+func TestAConfigurationPushBuildsFromWhatItCompiled(t *testing.T) {
+	e := &engine{}
+	o := newOut()
+	o.environment = "prod"
+	b := builder(t, unreachable{}, &checkout{dir: source(t)}, e, mainRepo)
+
+	p, err := specs.Load(compiledFor(t, oneEnvironment(t), "prod"))
+	require.NoError(t, err)
+	w := work(mainRepo)
+	w.Environment = "prod"
+	require.NoError(t, b.BuildFrom(t.Context(), w, p, o))
+
+	images := map[string]bool{}
+	for _, spec := range e.seen() {
+		images[imageOf(spec)] = true
+	}
+	require.True(t, images["rust:1.83"], "package/reserve-code")
+	require.NotEmpty(t, o.stored())
+
+	w.Ref = "refs/tags/v1"
+	require.ErrorIs(t, b.BuildFrom(t.Context(), w, p, newOut()), artifact.ErrNotABranch)
+	require.ErrorIs(t, b.Build(t.Context(), w, newOut()), artifact.ErrNotABranch)
 }
 
 func TestTheBuildIsToldWhatThePackageIs(t *testing.T) {

@@ -16,7 +16,6 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 )
 
 // projects/with/regions and projects/refused/regions: a namespace says where
@@ -205,22 +204,17 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 
 func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 	const id = "cc72ff5c-3c37-8f56-9225-3cf486bab3df"
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/regions/standby")}),
-		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 		buildDeploy.WithRegions(schema.WithRegion("region-2")),
 	)
 	require.NoError(t, err)
+	var log buildLog
 	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
-		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &log)
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, `reaches cache/sessions, which only stands by in "region-2" where this serves`)
-
-	envs, err := r.Environments(t.Context(), id)
-	require.NoError(t, err)
-	require.Empty(t, envs, "nothing is published for a refused project")
+	require.Empty(t, log.deployed, "nothing is handed over to publish for a refused project")
 }

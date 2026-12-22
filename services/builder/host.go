@@ -115,8 +115,9 @@ type Domains struct {
 
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
 // from auth's links, a build's secrets from the vault, its artifacts and logs kept in
-// the storage service, its deploys published to manifests and zones proven by cm,
-// each reached from h. The builder service serves them.
+// the storage service, a code push's configuration read from manifests and zones
+// proven by cm, each reached from h. The builder service serves them; what a run
+// compiled and built, plm publishes.
 func Open(h service.Host, cfg Config) (*Runs, error) {
 	logs, err := cfg.Logs.withDefaults()
 	if err != nil {
@@ -196,8 +197,6 @@ func compose(region string, cfg Config, projects links, table manifests.Table, s
 	options := []deploy.Option{
 		deploy.WithProjects(projects),
 		deploy.WithCheckout(checkout),
-		// THE ONLY WRITE PATH TO THE REGISTER: a deploy is what a push became.
-		deploy.WithManifests(table),
 		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
 		deploy.WithDomains(domains),

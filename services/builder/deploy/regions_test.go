@@ -10,11 +10,9 @@ import (
 )
 
 func TestARegionThisCloudDoesNotServeIsRefusedByDefault(t *testing.T) {
-	r := registry(t)
 	d, err := deploy.New(
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
 	)
 	require.NoError(t, err)
@@ -22,19 +20,17 @@ func TestARegionThisCloudDoesNotServeIsRefusedByDefault(t *testing.T) {
 	err = pushed(t.Context(), d, work(), &log)
 	require.ErrorIs(t, err, deploy.ErrBroken)
 	require.ErrorContains(t, err, `allows regions "region-1", "region-2", which this build does not serve`)
-	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.Error(t, err, "nothing was published")
+	require.Empty(t, log.deployed, "nothing was handed over")
 }
 
 func TestTheFixtureDeploysAsEachRegion(t *testing.T) {
 	for _, region := range []string{"region-1", "region-2"} {
 		t.Run(region, func(t *testing.T) {
-			r := registry(t)
 			var log out
-			require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, r, deploy.WithRegions(schema.WithRegion(region))),
+			require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, deploy.WithRegions(schema.WithRegion(region))),
 				work(), &log))
-			_, err := r.ResolveView(t.Context(), shopID, "prod", region)
-			require.NoError(t, err)
+			_, cut := viewFor(&log, region)
+			require.True(t, cut)
 		})
 	}
 }
@@ -46,16 +42,13 @@ func (placesNothing) Place(schema.Placement) schema.Answer { return schema.Answe
 func (placesNothing) Allow([]string) []schema.Concern      { return nil }
 func (placesNothing) Serves() []string                     { return nil }
 
-func TestAnUnplaceableDeploymentPublishesNothing(t *testing.T) {
-	r := registry(t)
+func TestAnUnplaceableDeploymentHandsOverNothing(t *testing.T) {
 	var log out
-	err := pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, r, deploy.WithRegions(placesNothing{})),
+	err := pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, deploy.WithRegions(placesNothing{})),
 		work(), &log)
 	require.ErrorIs(t, err, deploy.ErrBroken)
 	require.Contains(t, err.Error(), "is not placed anywhere")
-
-	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.Error(t, err, "nothing was published")
+	require.Empty(t, log.deployed)
 }
 
 func TestWithRegionsRefusesNil(t *testing.T) {

@@ -12,7 +12,6 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	buildDeploy "github.com/taubyte/tau/services/builder/deploy"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 )
 
 func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
@@ -24,23 +23,18 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 		"the project that runs has nothing broken, so the refusal above is about the image")
 
 	const id = "f00b3864-8b9c-8f8e-8df4-6a104cd36e88"
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
-		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
+	var log buildLog
 	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
-		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &log)
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, "is of type oci and names no image and no build")
-
-	envs, err := r.Environments(t.Context(), id)
-	require.NoError(t, err)
-	require.Empty(t, envs, "nothing is published for a refused project")
+	require.Empty(t, log.deployed, "nothing is handed over to publish for a refused project")
 }
 
 func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
@@ -50,23 +44,18 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	require.Empty(t, brokenIn(t, "with/website"), "the websites that serve have nothing broken")
 
 	const id = "1114e607-9f6b-84d5-9759-9846fde4bba4"
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
-		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
+	var log buildLog
 	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
-		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &log)
 	require.ErrorIs(t, err, buildDeploy.ErrBroken)
 	require.ErrorContains(t, err, "serves package module, which is of type wasm")
-
-	envs, err := r.Environments(t.Context(), id)
-	require.NoError(t, err)
-	require.Empty(t, envs, "nothing is published for a refused project")
+	require.Empty(t, log.deployed, "nothing is handed over to publish for a refused project")
 }
 
 // A sync's verbs are its type's, and only a queue takes the items a dead letter is
@@ -99,23 +88,18 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	_, _, err = c.Compile(context.Background())
 	require.ErrorContains(t, err, "required group 'environments'")
 
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{dir}),
-		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
+	var log buildLog
 	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + id,
-		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &buildLog{})
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: id}, &log)
 	require.ErrorIs(t, err, buildDeploy.ErrNoDeployment)
 	require.ErrorContains(t, err, "declares no environments")
-
-	envs, err := r.Environments(t.Context(), id)
-	require.NoError(t, err)
-	require.Empty(t, envs, "nothing is published for a refused project")
+	require.Empty(t, log.deployed, "nothing is handed over to publish for a refused project")
 }
 
 func TestAFunctionWithoutATierItRunsOnIsRefused(t *testing.T) {
@@ -320,22 +304,17 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 // refusing it with the reason and publishing nothing.
 func refusedAtDeploy(t *testing.T, tc refusal) {
 	t.Helper()
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(named{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
-		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
+	var log buildLog
 	err = planThenRun(t.Context(), d, builderclient.Work{Configures: true, JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,
-		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: tc.id}, &buildLog{})
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: tc.id}, &log)
 	require.ErrorContains(t, err, tc.reason)
-
-	envs, err := r.Environments(t.Context(), tc.id)
-	require.NoError(t, err)
-	require.Empty(t, envs, "nothing is published for a refused project")
+	require.Empty(t, log.deployed, "nothing is handed over to publish for a refused project")
 }
 
 // brokenIn is every Broken finding the audit makes about one corpus project.

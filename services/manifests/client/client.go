@@ -84,11 +84,7 @@ func (c *Remote) Close() error {
 }
 
 func (c *Remote) Publish(ctx context.Context, p Publication) (ObjectID, error) {
-	res, err := c.svc.Publish(ctx, connect.NewRequest(&manifestsv1.PublishRequest{
-		Project: p.Project, Environment: p.Environment, Revision: p.Revision,
-		Compiled: p.Compiled, Hosts: p.Hosts,
-		Views: viewsToWire(p.Views), Cut: p.Views != nil,
-	}))
+	res, err := c.svc.Publish(ctx, connect.NewRequest(p.Proto()))
 	if err != nil {
 		return "", unwire(err)
 	}
@@ -173,14 +169,6 @@ func (c *Remote) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 // code: NotFound is both "this environment has nothing published" and "there is
 // no such object", and they are different answers — the first says deploy, the
 // second says the store lost an object a pointer still names.
-func viewsToWire(in []View) []*manifestsv1.View {
-	out := make([]*manifestsv1.View, 0, len(in))
-	for _, v := range in {
-		out = append(out, &manifestsv1.View{Destination: v.Destination, Compiled: v.Compiled, Hosts: v.Hosts})
-	}
-	return out
-}
-
 func viewFromWire(p *manifestsv1.ViewPointer) ViewPointer {
 	return ViewPointer{
 		Object:   ObjectID(p.GetObject()),

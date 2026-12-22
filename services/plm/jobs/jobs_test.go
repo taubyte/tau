@@ -403,6 +403,82 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 		"and the ref did not move, so the next build is a full one")
 }
 
+// A CONFIGURATION PUSH'S DEPLOYMENT IS PUBLISHED BY PLM once its run succeeded, one
+// revision past what the environment runs; one that compiled to what already runs
+// moves nothing, and the log says which.
+func TestADeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) {
+	h := newWireHarness(t)
+	compiled := []byte("prod as compiled")
+	views := []manifests.View{{Destination: "region-1", Compiled: []byte("region-1's view"), Hosts: []string{"shop.example.com"}}}
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+		return out.Deploy(manifests.Publication{Compiled: compiled, Hosts: []string{"shop.example.com"}, Views: views})
+	}
+	deployed := func(commit string) (manifests.Pointer, string) {
+		t.Helper()
+		h.clock.advance(time.Second)
+		id := h.planned(t, testRef, commit)
+		require.True(t, h.mustStep(t))
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(), rec.Reason)
+		p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		require.NoError(t, err)
+		return p, h.assets.content(t, rec.Logs[stamp(1)])
+	}
+
+	p, log := deployed(testCommit)
+	require.Equal(t, uint64(1), p.Revision)
+	require.Equal(t, manifests.IDOf(compiled), p.Object)
+	require.Equal(t, []string{"shop.example.com"}, p.Hosts)
+	require.Contains(t, log, "prod published as revision 1 ("+string(p.Object)+")")
+	m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+	require.NoError(t, err)
+	require.Equal(t, manifests.IDOf(views[0].Compiled), m.Views["region-1"], "under its own project and environment, cut as compiled")
+
+	p, log = deployed("89abcdef0123456789abcdef0123456789abcdef")
+	require.Equal(t, uint64(1), p.Revision)
+	require.Contains(t, log, "prod unchanged at revision 1")
+
+	// A NEW SET OF DESTINATIONS IS A NEW REVISION, though the whole object is the same.
+	views = append(views, manifests.View{Destination: "region-2", Compiled: []byte("region-2's view")})
+	p, log = deployed("1111111111111111111111111111111111111111")
+	require.Equal(t, uint64(2), p.Revision)
+	require.Contains(t, log, "prod published as revision 2")
+
+	compiled = []byte("prod as compiled again, changed")
+	p, _ = deployed("fedcba9876543210fedcba9876543210fedcba98")
+	require.Equal(t, uint64(3), p.Revision)
+	require.Equal(t, manifests.IDOf(compiled), p.Object)
+}
+
+// A DEPLOYMENT PLM COULD NOT PUBLISH IS A FAILED JOB, whose log says why, and a run
+// that failed publishes nothing it compiled.
+func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
+	h := newWireHarness(t)
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+		if err := out.Deploy(manifests.Publication{Compiled: []byte("prod")}); err != nil {
+			return err
+		}
+		return errors.New("a bare path did not build")
+	}
+	id := h.planned(t, testRef, testCommit)
+	require.True(t, h.mustStep(t))
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.mustRecord(t, id).status())
+	_, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+	require.ErrorIs(t, err, manifests.ErrNotPublished, "what a failed run compiled never runs")
+
+	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+		return out.Deploy(manifests.Publication{Compiled: []byte("prod")})
+	}
+	h.net.manifests.Close()
+	h.clock.advance(time.Second)
+	id = h.planned(t, testRef, "89abcdef0123456789abcdef0123456789abcdef")
+	require.True(t, h.mustStep(t))
+	rec := h.mustRecord(t, id)
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
+	require.Contains(t, rec.Reason, "build: reading what prod runs")
+	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: build: reading what prod runs")
+}
+
 func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
 	h := newWireHarness(t)
 	h.builder.plan = func(context.Context, builderclient.Work, io.Writer) ([]string, error) {

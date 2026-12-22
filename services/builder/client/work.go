@@ -2,8 +2,9 @@
 // hands a run, the events a run's log is made of, and the client plm hands a run
 // with. A builder is the private service that builds: plm takes webhooks and the
 // job API off the internet and holds the queue and the job records, but no clone
-// credentials and no runtime; a builder clones, runs a repository's code and
-// publishes what it built, and is reached over p2p alone, by plm handing it a run.
+// credentials and no runtime; a builder clones, compiles and runs a repository's
+// code, and hands plm what it made, which plm publishes. It is reached over p2p
+// alone, by plm handing it a run.
 package client
 
 import (
@@ -17,6 +18,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Protocol is "/tau/builder/v1", what a builder serves.
@@ -76,6 +78,11 @@ type Output interface {
 	// to EOF. The key composed from deployment and resource is build's
 	// grammar, so a worker arrives at the same one.
 	Asset(ctx context.Context, resourceID string, content io.Reader) error
+
+	// Deploy hands over what a configuration push compiled for the run's
+	// environment, once. Its project, environment and revision are plm's to set:
+	// plm publishes it once the run has succeeded.
+	Deploy(p manifests.Publication) error
 }
 
 // Builder executes one job, on a builder (services/builder).

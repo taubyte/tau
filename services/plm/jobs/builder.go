@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,7 +99,7 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 	if msg := built.GetError(); msg != "" {
 		runErr = errors.New(msg)
 	}
-	p, err := s.produced(ctx, rec, built.GetStored())
+	p, err := s.produced(ctx, rec, built)
 	if err != nil && runErr == nil {
 		runErr = err
 	}
@@ -108,8 +109,13 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 
 // produced is what a run stored, as the record files it, each artifact accounted
 // where it was stored: a cid says nothing about size.
-func (s *server) produced(ctx context.Context, rec jobRecord, stored []*builderv1.Stored) (produced, error) {
+func (s *server) produced(ctx context.Context, rec jobRecord, built *builderv1.Built) (produced, error) {
+	stored := built.GetStored()
 	p := produced{attempt: rec.Attempt, assets: make(map[assetRef]string, len(stored))}
+	if d := built.GetDeployment(); d != nil {
+		compiled := manifests.PublicationOf(d)
+		p.deployment = &compiled
+	}
 	for _, kept := range stored {
 		if kept.GetResourceId() == "" || kept.GetCid() == "" {
 			return p, errors.New("build: a stored artifact names its resource and its cid")
@@ -127,17 +133,25 @@ func (s *server) produced(ctx context.Context, rec jobRecord, stored []*builderv
 	return p, nil
 }
 
-// publish tells manifests what each resource a run built now runs, where a worker
-// reads it, once settle's first section found the job still the run's. A build that
-// could not say so did not succeed: no worker would run it.
+// publish puts what a run made where a worker reads it, once settle's first section
+// found the job still the run's: the deployment a configuration push compiled, then
+// what each resource the run built now runs. A build that could not say so did not
+// succeed: no worker would run it. said is what it did, for the run's log.
 //
 // A job cancelled or reopened while it ran publishes nothing. A cancel landing between
 // that section and the one that settles loses: the build runs under a job that says
 // Cancelled. Closing that window takes manifests withdrawing a build, which the settling
 // section finding its job ended would ask for.
-func (s *server) publish(ctx context.Context, rec jobRecord, p produced) error {
+func (s *server) publish(ctx context.Context, rec jobRecord, p produced) (said []string, err error) {
 	if rec.ProjectID == "" {
-		return nil
+		return nil, nil
+	}
+	if p.deployment != nil {
+		line, err := s.deploy(ctx, rec, *p.deployment)
+		if err != nil {
+			return nil, err
+		}
+		said = append(said, line)
 	}
 	for ref, cid := range p.assets {
 		err := s.manifests.PublishArtifact(ctx, manifests.Artifact{
@@ -145,10 +159,63 @@ func (s *server) publish(ctx context.Context, rec jobRecord, p produced) error {
 			Commit: rec.CommitSHA, Cid: cid,
 		})
 		if err != nil {
-			return fmt.Errorf("build: publishing what %s's %s runs: %w", ref.environment, ref.resource, err)
+			return said, fmt.Errorf("build: publishing what %s's %s runs: %w", ref.environment, ref.resource, err)
 		}
 	}
-	return nil
+	return said, nil
+}
+
+// deploy publishes the deployment a configuration push compiled, under the job's
+// project and environment and one revision past what that environment runs. A
+// compiled project is content-addressed, so an unchanged one moves no pointer.
+func (s *server) deploy(ctx context.Context, rec jobRecord, d manifests.Publication) (string, error) {
+	d.Project, d.Environment = rec.ProjectID, rec.Environment
+	current, err := s.manifests.Resolve(ctx, d.Project, d.Environment)
+	switch {
+	case err == nil:
+		same, err := s.sameViews(ctx, d)
+		if err != nil {
+			return "", err
+		}
+		if current.Object == manifests.IDOf(d.Compiled) && same && slices.Equal(current.Hosts, d.Hosts) {
+			return fmt.Sprintf("%s unchanged at revision %d (%s)", d.Environment, current.Revision, current.Object), nil
+		}
+		d.Revision = current.Revision + 1
+	case errors.Is(err, manifests.ErrNotPublished):
+		d.Revision = 1
+	default:
+		return "", fmt.Errorf("build: reading what %s runs: %w", d.Environment, err)
+	}
+
+	id, err := s.manifests.Publish(ctx, d)
+	if err != nil {
+		return "", fmt.Errorf("build: publishing %s: %w", d.Environment, err)
+	}
+	return fmt.Sprintf("%s published as revision %d (%s)", d.Environment, d.Revision, id), nil
+}
+
+// sameViews is whether the current manifest lists exactly d's views, so an
+// unchanged push moves no pointer while a changed set of destinations does.
+func (s *server) sameViews(ctx context.Context, d manifests.Publication) (bool, error) {
+	m, _, err := s.manifests.Manifest(ctx, d.Project, d.Environment)
+	switch {
+	case errors.Is(err, manifests.ErrNotPublished):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("build: reading what %s lists: %w", d.Environment, err)
+	}
+	if m.Whole != (d.Views == nil) || len(m.Views) != len(d.Views) {
+		return false, nil
+	}
+	for _, v := range d.Views {
+		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
+			return false, nil
+		}
+		if !slices.Equal(m.Hosts[v.Destination], v.Hosts) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // accountBuild emits what one run occupied a builder for, before settle, so a slow
@@ -395,8 +462,12 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.B
 		return err
 	}
 	// OUTSIDE EVERY SECTION, as the seal is: a publish waits on manifests.
+	var said []string
 	if runErr == nil && claimed {
-		runErr = s.publish(ctx, rec, p)
+		said, runErr = s.publish(ctx, rec, p)
+		if runErr != nil {
+			said = append(said, "error: "+runErr.Error())
+		}
 	}
 
 	var (
@@ -443,7 +514,7 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.B
 
 	// OUTSIDE EVERY SECTION, holding nothing. Past the record, so the log ends with
 	// what it left the job as.
-	sealed, err := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left})
+	sealed, err := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left, Said: said})
 	if err != nil {
 		return errInternal("build: job %s: sealing its log: %v", rec.ID, err)
 	}

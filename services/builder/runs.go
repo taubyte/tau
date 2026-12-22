@@ -17,9 +17,11 @@ import (
 	"connectrpc.com/connect"
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
@@ -211,6 +213,7 @@ func (r *Runs) Build(ctx context.Context, w builderclient.Work) (*builderv1.Buil
 	}
 	out.mu.Lock()
 	built.Stored = out.stored
+	built.Deployment = out.deployment
 	out.mu.Unlock()
 	return built, nil
 }
@@ -530,15 +533,30 @@ func (c *capped) Write(p []byte) (int, error) {
 
 func (c *capped) String() string { return c.buf.String() }
 
-// output is a build's builderclient.Output: its log, and its artifacts kept in the storage
-// service by this builder, so their bytes never cross build.
+// output is a build's builderclient.Output: its log, its artifacts kept in the storage
+// service by this builder, so their bytes never cross build, and the deployment it
+// compiled, which plm publishes.
 type output struct {
 	writer
 	runs *Runs
 	work builderclient.Work
 
-	mu     sync.Mutex
-	stored []*builderv1.Stored
+	mu         sync.Mutex
+	stored     []*builderv1.Stored
+	deployment *manifestsv1.PublishRequest
+}
+
+func (o *output) Deploy(p manifests.Publication) error {
+	if o.work.Environment == "" {
+		return errors.New("builder: a plan compiles no deployment")
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.deployment != nil {
+		return fmt.Errorf("builder: job %s: a run compiles its environment once", o.work.JobID)
+	}
+	o.deployment = p.Proto()
+	return nil
 }
 
 func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader) error {

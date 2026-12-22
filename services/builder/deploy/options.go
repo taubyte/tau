@@ -12,7 +12,6 @@ type Option func(*options) error
 type options struct {
 	projects  Projects
 	checkout  Checkout
-	manifests Manifests
 	builder   Builder
 	cloudFqdn string
 	regions   schema.Regions
@@ -50,17 +49,6 @@ func WithCheckout(c Checkout) Option {
 			return errors.New("checkout must not be nil")
 		}
 		o.checkout = c
-		return nil
-	}
-}
-
-// WithManifests is where a deploy publishes.
-func WithManifests(r Manifests) Option {
-	return func(o *options) error {
-		if r == nil {
-			return errors.New("manifests must not be nil")
-		}
-		o.manifests = r
 		return nil
 	}
 }

@@ -5,17 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/deploy"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -66,10 +68,40 @@ func (c *checkout) Checkout(context.Context, string, string, string, string) (st
 	return c.dir, func() { c.released = true }, nil
 }
 
-// out collects the build log a developer watches.
-type out struct{ strings.Builder }
+// out collects the build log a developer watches, and what each environment
+// compiled, which plm publishes once the run succeeds.
+type out struct {
+	strings.Builder
+	environment string
+	deployed    map[string]manifests.Publication
+	refuse      error
+}
 
 func (o *out) Asset(context.Context, string, io.Reader) error { return nil }
+
+func (o *out) Deploy(p manifests.Publication) error {
+	if o.refuse != nil {
+		return o.refuse
+	}
+	if _, twice := o.deployed[o.environment]; twice {
+		return fmt.Errorf("%s compiled twice in one run", o.environment)
+	}
+	if o.deployed == nil {
+		o.deployed = map[string]manifests.Publication{}
+	}
+	o.deployed[o.environment] = p
+	return nil
+}
+
+// compiledProject is the project a run handed over for one environment.
+func (o *out) compiledProject(t *testing.T, environment string) *specs.Project {
+	t.Helper()
+	d, ok := o.deployed[environment]
+	require.True(t, ok, "%s compiled nothing: %s", environment, o.String())
+	p, err := specs.Load(d.Compiled)
+	require.NoError(t, err)
+	return p
+}
 
 // fixture copies a config tree onto disk, because that is what a checkout hands
 // back — a directory on this machine, for the same reason a build needs one.
@@ -98,13 +130,6 @@ func copyInto(t *testing.T, src, dst string) {
 	}))
 }
 
-func registry(t *testing.T) *manifestsService.State {
-	t.Helper()
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
-	return r
-}
-
 // shopID is the id the basic fixture's project was issued when its repository was
 // linked: the work a push becomes names it, and the compile is given it.
 const shopID = "09b83a85-a957-8020-b4be-3f4bc085572b"
@@ -120,14 +145,14 @@ func envsWork() builderclient.Work {
 
 // pushed is a push as build runs it: the plan, then one job per environment
 // it names, each told its own.
-func pushed(ctx context.Context, d *deploy.Deploy, w builderclient.Work, out builderclient.Output) error {
-	environments, err := d.Plan(ctx, w, out)
+func pushed(ctx context.Context, d *deploy.Deploy, w builderclient.Work, o *out) error {
+	environments, err := d.Plan(ctx, w, o)
 	if err != nil {
 		return err
 	}
 	for _, environment := range environments {
-		w.Environment = environment
-		if err := d.Run(ctx, w, out); err != nil {
+		w.Environment, o.environment = environment, environment
+		if err := d.Run(ctx, w, o); err != nil {
 			return err
 		}
 	}
@@ -146,13 +171,12 @@ func work() builderclient.Work {
 	}
 }
 
-func builder(t *testing.T, c *checkout, r deploy.Manifests, opts ...deploy.Option) *deploy.Deploy {
+func builder(t *testing.T, c *checkout, opts ...deploy.Option) *deploy.Deploy {
 	t.Helper()
 
 	base := []deploy.Option{
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(c),
-		deploy.WithManifests(r),
 		// The fixture is written for a cloud with region-1 and region-2; these deploys are region-1.
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
@@ -162,22 +186,21 @@ func builder(t *testing.T, c *checkout, r deploy.Manifests, opts ...deploy.Optio
 	return d
 }
 
-func TestAPushPublishes(t *testing.T) {
+func TestAPushHandsOverWhatItCompiled(t *testing.T) {
 	c := &checkout{dir: fixture(t, basicFixture)}
-	r := registry(t)
 
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, c, r), work(), &log))
+	require.NoError(t, pushed(t.Context(), builder(t, c), work(), &log))
 
-	pointer, err := r.Resolve(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Equal(t, uint64(1), pointer.Revision)
-	require.NotEmpty(t, pointer.Object)
+	require.Equal(t, shopID, log.compiledProject(t, "prod").ID())
+	d := log.deployed["prod"]
+	require.Empty(t, d.Project+d.Environment, "the job's project and environment are plm's to set")
+	require.Zero(t, d.Revision, "and so is the revision, read from what the environment runs")
 
 	// The developer watching sees which deployments the branch fed and what
-	// each one now answers on.
+	// each one would answer on.
 	require.Contains(t, log.String(), "main feeds "+"prod")
-	require.Contains(t, log.String(), "published as revision 1")
+	require.Contains(t, log.String(), "prod compiled to "+string(manifests.IDOf(d.Compiled)))
 
 	// The clone is released whatever happened.
 	require.True(t, c.released)
@@ -185,79 +208,58 @@ func TestAPushPublishes(t *testing.T) {
 
 func TestTheBranchDecidesTheDeployments(t *testing.T) {
 	c := &checkout{dir: fixture(t, envsFixture)}
-	r := registry(t)
 
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, c, r), envsWork(), &log))
+	require.NoError(t, pushed(t.Context(), builder(t, c), envsWork(), &log))
+	require.ElementsMatch(t, []string{"production", "ab", "preview"}, slices.Collect(maps.Keys(log.deployed)),
+		"release/* is staging's, and main is not")
 
-	for _, name := range []string{"production", "ab", "preview"} {
-		pointer, err := r.Resolve(t.Context(), envsID, name)
-		require.NoError(t, err, name)
-		require.Equal(t, uint64(1), pointer.Revision, name)
-	}
-
-	_, err := r.Resolve(t.Context(), envsID, "staging")
-	require.ErrorIs(t, err, manifests.ErrNotPublished, "release/* is staging's, and main is not")
-
-	// A release branch feeds the other set.
+	// A release branch feeds staging, and every branch is a preview.
 	w := envsWork()
 	w.Ref = "refs/heads/release/1.4"
-	require.NoError(t, pushed(t.Context(), builder(t, c, r), w, &log))
-
-	pointer, err := r.Resolve(t.Context(), envsID, "staging")
-	require.NoError(t, err)
-	require.Equal(t, uint64(1), pointer.Revision)
+	var release out
+	require.NoError(t, pushed(t.Context(), builder(t, c), w, &release))
+	require.ElementsMatch(t, []string{"staging", "preview"}, slices.Collect(maps.Keys(release.deployed)))
 }
 
 func TestEachDeploymentIsItsOwnObject(t *testing.T) {
 	dir := fixture(t, envsFixture)
-	r := registry(t)
 
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, r), envsWork(), &log))
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}), envsWork(), &log))
 
-	production, err := r.Resolve(t.Context(), envsID, "production")
-	require.NoError(t, err)
-	preview, err := r.Resolve(t.Context(), envsID, "preview")
-	require.NoError(t, err)
-
-	require.NotEqual(t, production.Object, preview.Object,
+	require.NotEqual(t, manifests.IDOf(log.deployed["production"].Compiled), manifests.IDOf(log.deployed["preview"].Compiled),
 		"preview's timeout is 5s and production's is 30s; one object for both would give preview production's numbers")
 }
 
-func TestAnUnchangedPushDoesNotMoveThePointer(t *testing.T) {
+// AN UNCHANGED PUSH COMPILES TO THE SAME OBJECT, which is how plm knows to move no
+// pointer.
+func TestAnUnchangedPushCompilesToTheSameObject(t *testing.T) {
 	c := &checkout{dir: fixture(t, basicFixture)}
-	r := registry(t)
 
-	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, c, r), work(), &log))
-	require.NoError(t, pushed(t.Context(), builder(t, c, r), work(), &log))
-
-	pointer, err := r.Resolve(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Equal(t, uint64(1), pointer.Revision)
-	require.Contains(t, log.String(), "unchanged at revision 1")
+	var first, second out
+	require.NoError(t, pushed(t.Context(), builder(t, c), work(), &first))
+	require.NoError(t, pushed(t.Context(), builder(t, c), work(), &second))
+	require.Equal(t, first.deployed, second.deployed)
 }
 
 func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	dir := fixture(t, basicFixture)
-	r := registry(t)
 
 	var without out
-	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, r), work(), &without))
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}), work(), &without))
 	require.Contains(t, without.String(), "<cloud fqdn>")
 
-	told := registry(t)
 	var with out
-	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, told,
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir},
 		deploy.WithCloudFqdn("acme.example")), work(), &with))
 
 	require.Contains(t, with.String(), "acme.example")
 	require.NotContains(t, with.String(), "<cloud fqdn>")
 
 	// And the completed name — the label under the project, environment, org and the
-	// region it is placed in, in the cloud's zone — is what manifests claims, so a gateway resolving a Host
-	// header finds it, and what the pointer hands a reader.
+	// region it is placed in, in the cloud's zone — is what the deployment answers on,
+	// which manifests claims for it.
 	compiled, err := deploy.Compiled(shopID, dir, "main")
 	require.NoError(t, err)
 	var label string
@@ -269,14 +271,8 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	require.Len(t, label, schema.GeneratedLabelLength)
 	name := label + ".shop.prod.acme.region-1.acme.example"
 
-	project, environment, err := told.ResolveHost(t.Context(), name)
-	require.NoError(t, err, "%s", with.String())
-	require.Equal(t, shopID, project)
-	require.Equal(t, "prod", environment)
-
-	pointer, err := told.Resolve(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Contains(t, pointer.Hosts, name)
+	require.Contains(t, with.deployed["prod"].Hosts, name, "%s", with.String())
+	require.NotContains(t, without.deployed["prod"].Hosts, name)
 }
 
 // A cloud with no regions spells a generated name with no region in it.
@@ -288,11 +284,9 @@ func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
 		"service/whoami.yaml": "id: f33f78cd-2b7c-4551-97dc-8964105a2a19\npackage: whoami\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n",
 		"gateway/front.yaml":  "id: " + gatewayID + "\nroutes:\n    - path: /\n      match: prefix\n      handler:\n          service:\n              name: whoami\n              port: http\n",
 	})}
-	r := registry(t)
 	d, err := deploy.New(
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(co),
-		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
 		deploy.WithCloudFqdn("acme.example"))
 	require.NoError(t, err)
@@ -300,14 +294,7 @@ func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
 	require.NoError(t, pushed(t.Context(), d, work(), &log))
 
 	name := schema.GeneratedLabel(gatewayID) + ".shop.prod.acme.acme.example"
-	pointer, err := r.Resolve(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Equal(t, []string{name}, pointer.Hosts, "%s", log.String())
-
-	project, environment, err := r.ResolveHost(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, shopID, project)
-	require.Equal(t, "prod", environment)
+	require.Equal(t, []string{name}, log.deployed["prod"].Hosts, "%s", log.String())
 }
 
 func TestACodeRepositoryIsRefusedByName(t *testing.T) {
@@ -316,18 +303,17 @@ func TestACodeRepositoryIsRefusedByName(t *testing.T) {
 	w := work()
 	w.RepositoryKey, w.Configures = "github.com/acme/shop-code", false
 
-	err := pushed(t.Context(), builder(t, &checkout{dir: dir}, registry(t)), w, &out{})
+	err := pushed(t.Context(), builder(t, &checkout{dir: dir}), w, &out{})
 	require.ErrorIs(t, err, deploy.ErrNotConfiguration)
 }
 
 func TestWhatElseItRefuses(t *testing.T) {
 	dir := fixture(t, basicFixture)
-	r := registry(t)
 
 	// A tag is not a deployment: nothing in an environment table matches one.
 	w := work()
 	w.Ref = "refs/tags/v1.0.0"
-	err := pushed(t.Context(), builder(t, &checkout{dir: dir}, r), w, &out{})
+	err := pushed(t.Context(), builder(t, &checkout{dir: dir}), w, &out{})
 	require.ErrorIs(t, err, deploy.ErrNotABranch)
 
 	// A branch no deployment claims, on a project whose table claims some.
@@ -341,12 +327,12 @@ func TestWhatElseItRefuses(t *testing.T) {
 
 	w = work()
 	w.Ref = "refs/heads/wip"
-	err = pushed(t.Context(), builder(t, &checkout{dir: narrow}, r), w, &out{})
+	err = pushed(t.Context(), builder(t, &checkout{dir: narrow}), w, &out{})
 	require.ErrorIs(t, err, deploy.ErrNoDeployment)
 	require.ErrorContains(t, err, "production")
 
 	// A checkout that could not read the repository.
-	err = pushed(t.Context(), builder(t, &checkout{err: errors.New("no such ref")}, r), work(), &out{})
+	err = pushed(t.Context(), builder(t, &checkout{err: errors.New("no such ref")}), work(), &out{})
 	require.ErrorContains(t, err, "no such ref")
 	require.ErrorContains(t, err, "0f1e2d3c", "the commit is named, so a rewritten branch is diagnosable")
 }
@@ -358,18 +344,11 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	_, err = deploy.New(deploy.WithProjects(projects{}))
 	require.ErrorIs(t, err, deploy.ErrNoCheckout)
 
-	_, err = deploy.New(deploy.WithProjects(projects{}), deploy.WithCheckout(&checkout{}))
-	require.ErrorIs(t, err, deploy.ErrNoManifests)
-
 	_, err = deploy.New(deploy.WithProjects(nil))
 	require.ErrorContains(t, err, "projects")
 
 	_, err = deploy.New(deploy.WithCheckout(nil))
 	require.ErrorContains(t, err, "checkout")
-
-	_, err = deploy.New(deploy.WithManifests(nil))
-	require.ErrorContains(t, err, "manifests")
-
 }
 
 func TestConfigThatDoesNotCompile(t *testing.T) {
@@ -380,11 +359,11 @@ func TestConfigThatDoesNotCompile(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(broken, "zone", "bad.yaml"),
 		[]byte("id: 3011aa5b-db11-89f5-a04e-842c06d1683b\nnot_a_key: 1\n"), 0o644))
 
-	err := pushed(t.Context(), builder(t, &checkout{dir: broken}, registry(t)), work(), &out{})
+	err := pushed(t.Context(), builder(t, &checkout{dir: broken}), work(), &out{})
 	require.ErrorContains(t, err, "not_a_key")
 
 	// A directory with no project at all.
-	err = pushed(t.Context(), builder(t, &checkout{dir: filepath.Join(t.TempDir(), "nothing")}, registry(t)),
+	err = pushed(t.Context(), builder(t, &checkout{dir: filepath.Join(t.TempDir(), "nothing")}),
 		work(), &out{})
 	require.Error(t, err)
 }
@@ -397,7 +376,6 @@ func TestAuthFailingIsNotARefusal(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{err: errors.New("auth is down")}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithManifests(registry(t)),
 	)
 	require.NoError(t, err)
 
@@ -406,87 +384,12 @@ func TestAuthFailingIsNotARefusal(t *testing.T) {
 	require.NotErrorIs(t, err, deploy.ErrNotConfiguration)
 }
 
-func TestNoRegisterFailsAfterTheCompile(t *testing.T) {
-	c := &checkout{dir: fixture(t, basicFixture)}
-
-	d, err := deploy.New(
-		deploy.WithRegions(schema.WithRegion("region-1")),
-		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{}),
-		deploy.WithCheckout(c),
-		deploy.WithManifests(noManifests{}),
-	)
-	require.NoError(t, err)
-
-	var log out
-	err = pushed(t.Context(), d, work(), &log)
-	require.ErrorContains(t, err, "no manifests node is reachable")
-	require.Contains(t, log.String(), "compiled ", "the compile ran and said so before the fleet was needed")
-}
-
-func TestAPublishThatFails(t *testing.T) {
-	dir := fixture(t, basicFixture)
-
-	d, err := deploy.New(
-		deploy.WithRegions(schema.WithRegion("region-1")),
-		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{}),
-		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithManifests(refusing{}),
-	)
-	require.NoError(t, err)
-
-	require.ErrorContains(t, pushed(t.Context(), d, work(), &out{}), "refused")
-
-	// And a manifests node that cannot even be read.
-	d, err = deploy.New(
-		deploy.WithRegions(schema.WithRegion("region-1")),
-		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{}),
-		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithManifests(unreadable{}),
-	)
-	require.NoError(t, err)
-	require.ErrorContains(t, pushed(t.Context(), d, work(), &out{}), "unreadable")
-}
-
-type refusing struct{}
-
-func (refusing) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{}, manifests.ErrNotPublished
-}
-func (refusing) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
-	return manifests.Manifest{}, "", manifests.ErrNotPublished
-}
-func (refusing) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
-	return "", errors.New("refused")
-}
-
-// noManifests is manifests when no node serving it can be reached.
-type noManifests struct{}
-
-var errUnreached = errors.New("no manifests node is reachable")
-
-func (noManifests) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{}, errUnreached
-}
-func (noManifests) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
-	return manifests.Manifest{}, "", errUnreached
-}
-func (noManifests) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
-	return "", errUnreached
-}
-
-type unreadable struct{}
-
-func (unreadable) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{}, errors.New("unreadable")
-}
-func (unreadable) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
-	return manifests.Manifest{}, "", errors.New("unreadable")
-}
-func (unreadable) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
-	return "", nil
+// A RUN THAT CANNOT HAND OVER WHAT IT COMPILED FAILS, after the compile said so.
+func TestARunThatCannotHandOverItsDeploymentFails(t *testing.T) {
+	log := out{refuse: errors.New("the run's output is closed")}
+	err := pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}), work(), &log)
+	require.ErrorContains(t, err, "the run's output is closed")
+	require.Contains(t, log.String(), "compiled ", "the compile ran and said so")
 }
 
 func TestACodePushIsDelegated(t *testing.T) {
@@ -498,7 +401,6 @@ func TestACodePushIsDelegated(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithManifests(registry(t)),
 		deploy.WithBuilder(b),
 	)
 	require.NoError(t, err)
@@ -510,17 +412,21 @@ func TestACodePushIsDelegated(t *testing.T) {
 	require.NoError(t, pushed(t.Context(), d, w, &log))
 	require.Equal(t, 1, b.calls, "the code push went to the builder")
 	require.Equal(t, w.RepositoryKey, b.saw.RepositoryKey)
+	require.Nil(t, b.from, "and reads what to build from what is published")
 	require.Contains(t, log.String(), "delegated")
+	require.Empty(t, log.deployed, "a code push compiles no deployment")
 
-	// A CONFIGURATION PUSH PUBLISHES, THEN BUILDS: a bare path is in the
-	// configuration repository, so the builder is handed the same push once
-	// the deployments it reads are published.
+	// A CONFIGURATION PUSH COMPILES, THEN BUILDS: a bare path is in the
+	// configuration repository, so the builder is handed the same push with the
+	// project it just compiled, which nothing has published yet.
 	b.calls = 0
 	log = out{}
 	require.NoError(t, pushed(t.Context(), d, work(), &log))
 	require.Equal(t, 1, b.calls)
 	require.Equal(t, work().RepositoryKey, b.saw.RepositoryKey)
-	require.Less(t, strings.Index(log.String(), "published"), strings.Index(log.String(), "delegated"), "published before it built")
+	require.NotNil(t, b.from)
+	require.Equal(t, log.compiledProject(t, "prod").ID(), b.from.ID())
+	require.Less(t, strings.Index(log.String(), "compiled to"), strings.Index(log.String(), "delegated"), "compiled before it built")
 }
 
 func TestACodePushThatFails(t *testing.T) {
@@ -529,7 +435,6 @@ func TestACodePushThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithManifests(registry(t)),
 		deploy.WithBuilder(&builderStub{err: errors.New("the toolchain is not installed")}),
 	)
 	require.NoError(t, err)
@@ -547,6 +452,7 @@ func TestWithBuilderRefusesNil(t *testing.T) {
 type builderStub struct {
 	calls int
 	saw   builderclient.Work
+	from  *specs.Project
 	err   error
 }
 
@@ -567,35 +473,34 @@ func (b *builderStub) Build(_ context.Context, w builderclient.Work, out builder
 	return nil
 }
 
-func TestAPushPublishesUnderTheProjectItsRepositoryIsLinkedTo(t *testing.T) {
+func (b *builderStub) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error {
+	b.from = p
+	return b.Build(ctx, w, out)
+}
+
+func TestAPushCompilesUnderTheProjectItsRepositoryIsLinkedTo(t *testing.T) {
 	c := &checkout{dir: fixture(t, basicFixture)}
-	r := registry(t)
 
 	w := work()
 	w.ProjectID = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
-	require.NoError(t, pushed(t.Context(), builder(t, c, r, deploy.WithProjects(projects{})), w, &out{}))
-
-	_, err := r.Resolve(t.Context(), w.ProjectID, "prod")
-	require.NoError(t, err)
-	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, manifests.ErrNotPublished)
+	var log out
+	require.NoError(t, pushed(t.Context(), builder(t, c, deploy.WithProjects(projects{})), w, &log))
+	require.Equal(t, w.ProjectID, log.compiledProject(t, "prod").ID())
 }
 
-func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
-	r := registry(t)
+func TestAnUnprovenZoneIsRefusedBeforeAnythingCompiles(t *testing.T) {
 	none := &domains{}
-	err := pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, r, deploy.WithDomains(none)), work(), &out{})
+	var log out
+	err := pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, deploy.WithDomains(none)), work(), &log)
 	require.ErrorIs(t, err, deploy.ErrUnproven)
 	require.ErrorContains(t, err, "example.com: no TXT record")
 	require.ErrorContains(t, err, "tau domain claim example.com")
-	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, manifests.ErrNotPublished)
+	require.Empty(t, log.deployed)
 
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithManifests(r),
 	)
 	require.NoError(t, err)
 	err = pushed(t.Context(), d, work(), &out{})
@@ -608,7 +513,7 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
 
 func TestAProvenZonePublishes(t *testing.T) {
 	proven := provenAll()
-	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, registry(t), deploy.WithDomains(proven)), work(), &out{}))
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: fixture(t, basicFixture)}, deploy.WithDomains(proven)), work(), &out{}))
 	require.Equal(t, 1, proven.asked)
 }
 

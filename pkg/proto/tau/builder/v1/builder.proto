@@ -10,6 +10,7 @@ syntax = "proto3";
 // from the job record which builder holds the run and proxies Follow there.
 package tau.builder.v1;
 
+import "tau/manifests/v1/manifests.proto";
 import "tau/plm/v1/plm.proto";
 
 service BuilderService {
@@ -80,6 +81,11 @@ message Planned {
 message Built {
   string error = 1;
   repeated Stored stored = 2;
+  // deployment is what a configuration push compiled for the run's environment, as
+  // manifests publishes it. plm publishes it once the run has succeeded, under the
+  // job's project and environment and one revision past what that environment runs,
+  // so what a failed or cancelled run compiled never runs. A code push compiles none.
+  tau.manifests.v1.PublishRequest deployment = 3;
 }
 
 // Stored is one artifact of a run, kept: the builder puts it in the storage

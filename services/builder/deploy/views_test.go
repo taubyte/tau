@@ -1,8 +1,6 @@
 package deploy_test
 
 import (
-	"context"
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,7 +12,6 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/builder/deploy"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -40,15 +37,23 @@ func configDir(t *testing.T, docs map[string]string) string {
 	return dir
 }
 
-// heldIn is the ids of every cache the view a region reads holds.
-func heldIn(t *testing.T, r *manifestsService.State, region string) []string {
+// viewFor is the view a run cut for a region, if it cut one.
+func viewFor(o *out, region string) (manifests.View, bool) {
+	for _, v := range o.deployed["prod"].Views {
+		if v.Destination == region {
+			return v, true
+		}
+	}
+	return manifests.View{}, false
+}
+
+// heldIn is the ids of every cache the view a run cut for a region holds.
+func heldIn(t *testing.T, o *out, region string) []string {
 	t.Helper()
-	v, err := r.ResolveView(t.Context(), shopID, "prod", region)
-	require.NoError(t, err)
-	body, err := r.Object(t.Context(), v.Object)
-	require.NoError(t, err)
+	v, ok := viewFor(o, region)
+	require.True(t, ok, "no view for %s: %s", region, o.String())
 	c := new(pb.Compiled)
-	require.NoError(t, c.UnmarshalVT(body))
+	require.NoError(t, c.UnmarshalVT(v.Compiled))
 	return cachesIn(c.GetObject())
 }
 
@@ -66,8 +71,7 @@ func cachesIn(scope cacheHolder) []string {
 	return out
 }
 
-func TestADeployPublishesOneViewPerRegion(t *testing.T) {
-	r := registry(t)
+func TestADeployCutsOneViewPerRegion(t *testing.T) {
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml":              viewProject,
 		"namespace/eu/meta.yaml":    "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\nregions:\n    in: [region-1]\n",
@@ -76,42 +80,28 @@ func TestADeployPublishesOneViewPerRegion(t *testing.T) {
 		"namespace/us/cache/b.yaml": cacheDoc(cacheB, ""),
 	})}
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log))
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log))
 	require.Contains(t, log.String(), "prod in region-1: 1 resources")
-	require.Equal(t, []string{cacheA}, heldIn(t, r, "region-1"))
-	require.Equal(t, []string{cacheB}, heldIn(t, r, "region-2"))
-	_, err := r.ResolveView(t.Context(), shopID, "prod", "region-3")
-	require.ErrorIs(t, err, manifests.ErrNoView)
+	require.Equal(t, []string{cacheA}, heldIn(t, &log, "region-1"))
+	require.Equal(t, []string{cacheB}, heldIn(t, &log, "region-2"))
+	_, cut := viewFor(&log, "region-3")
+	require.False(t, cut, "a region the cloud does not serve gets no view")
 
-	as, err := r.Assigned(t.Context(), "region-2")
-	require.NoError(t, err)
-	require.Len(t, as, 1)
-
-	// THE SAME PUSH AGAIN publishes nothing…
+	// A cloud that serves one more region cuts an empty view for it.
 	log = out{}
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log))
-	require.Contains(t, log.String(), "unchanged at revision 1")
-
-	// …and a cloud that serves one more region does, with an empty view for it.
-	log = out{}
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2", "region-3"))), work(), &log))
-	require.Contains(t, log.String(), "published as revision 2")
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1", "region-2", "region-3"))), work(), &log))
 	require.Contains(t, log.String(), "prod in region-3: nothing placed")
-	require.Empty(t, heldIn(t, r, "region-3"))
+	require.Empty(t, heldIn(t, &log, "region-3"))
 
 	// A RESOURCE REMOVED IS GONE FROM ITS REGION'S VIEW, which is told so by an empty one.
 	require.NoError(t, os.Remove(filepath.Join(co.dir, "namespace/us/cache/b.yaml")))
 	log = out{}
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2", "region-3"))), work(), &log))
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1", "region-2", "region-3"))), work(), &log))
 	require.Contains(t, log.String(), "prod in region-2: nothing placed")
-	require.Empty(t, heldIn(t, r, "region-2"))
-	as, err = r.Assigned(t.Context(), "region-2")
-	require.NoError(t, err)
-	require.EqualValues(t, 3, as[0].View.Revision)
+	require.Empty(t, heldIn(t, &log, "region-2"))
 }
 
 func TestADeployReachingAcrossRegionsIsRefused(t *testing.T) {
-	r := registry(t)
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml":              viewProject,
 		"namespace/eu/meta.yaml":    "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\nregions:\n    in: [region-1]\n",
@@ -122,56 +112,30 @@ func TestADeployReachingAcrossRegionsIsRefused(t *testing.T) {
 			"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\ncache:\n    a:\n        name: /eu/a\n        ops: [get]\n",
 	})}
 	var log out
-	err := pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log)
+	err := pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log)
 	require.ErrorIs(t, err, deploy.ErrBroken)
 	require.ErrorContains(t, err, `function/f in us: reaches cache/a, which does not run in "region-2" where this does`)
-	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, manifests.ErrNotPublished)
+	require.Empty(t, log.deployed)
 }
 
-func TestADroppedRegionStopsResolving(t *testing.T) {
-	r := registry(t)
+func TestADroppedRegionIsCutNoView(t *testing.T) {
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml": viewProject,
 		"cache/a.yaml": cacheDoc(cacheA, ""),
 	})}
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log))
-	require.Equal(t, []string{cacheA}, heldIn(t, r, "region-2"))
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1", "region-2"))), work(), &log))
+	require.Equal(t, []string{cacheA}, heldIn(t, &log, "region-2"))
 
 	log = out{}
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.Preview("region-1"))), work(), &log))
-	require.Contains(t, log.String(), "published as revision 2")
-	require.Equal(t, []string{cacheA}, heldIn(t, r, "region-1"))
-	_, err := r.ResolveView(t.Context(), shopID, "prod", "region-2")
-	require.ErrorIs(t, err, manifests.ErrNoView)
-	as, err := r.Assigned(t.Context(), "region-2")
-	require.NoError(t, err)
-	require.Empty(t, as)
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.Preview("region-1"))), work(), &log))
+	require.Equal(t, []string{cacheA}, heldIn(t, &log, "region-1"))
+	_, cut := viewFor(&log, "region-2")
+	require.False(t, cut)
 
-	// A cloud serving no regions replaces region-1 with its one default region.
+	// A cloud serving no regions cuts one view, for its one default region.
 	log = out{}
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, deploy.WithRegions(schema.WithNoRegions())), work(), &log))
-	require.Contains(t, log.String(), "published as revision 3")
-	m, _, err := r.Manifest(t.Context(), shopID, "prod")
-	require.NoError(t, err)
-	require.Len(t, m.Views, 1)
-	require.Contains(t, m.Views, schema.DefaultRegion)
-}
-
-type manifestless struct{ *manifestsService.State }
-
-func (manifestless) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
-	return manifests.Manifest{}, "", errors.New("manifest unreadable")
-}
-
-func TestAnUnreadableManifestFailsTheDeploy(t *testing.T) {
-	r := registry(t)
-	co := &checkout{dir: configDir(t, map[string]string{
-		"project.yaml": viewProject,
-		"cache/a.yaml": cacheDoc(cacheA, ""),
-	})}
-	regions := deploy.WithRegions(schema.Preview("region-1"))
-	require.NoError(t, pushed(t.Context(), builder(t, co, r, regions), work(), &out{}))
-	require.ErrorContains(t, pushed(t.Context(), builder(t, co, manifestless{r}, regions), work(), &out{}), "manifest unreadable")
+	require.NoError(t, pushed(t.Context(), builder(t, co, deploy.WithRegions(schema.WithNoRegions())), work(), &log))
+	require.Len(t, log.deployed["prod"].Views, 1)
+	require.Equal(t, []string{cacheA}, heldIn(t, &log, schema.DefaultRegion))
 }
