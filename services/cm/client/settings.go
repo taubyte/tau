@@ -42,6 +42,11 @@ type Region struct {
 	StorageReplicas int
 	StorageBarrier  int
 
+	// RegistryReplicas is how many registry nodes hold each artifact's bytes, and
+	// RegistryBarrier how many hold them before a keep returns.
+	RegistryReplicas int
+	RegistryBarrier  int
+
 	// Retention is T: how long a removal is remembered. Zero is the database's own
 	// default.
 	Retention time.Duration
@@ -68,14 +73,14 @@ type Region struct {
 // Defaults is what cm answers while nothing has set the region's. Two copies
 // of a database, since one dies with its node; three of an object, the figure the
 // storage shard arithmetic is sized for, with two confirming a write, since waiting
-// for all three makes one slow node the region's write latency. Placement names
-// three nodes per resource, checks on a service three of its 10-second report
+// for all three makes one slow node the region's write latency; an artifact the same.
+// Placement names three nodes per resource, checks on a service three of its 10-second report
 // intervals late, forgets a node two minutes after it cannot reach it, and has a
 // second node take a resource as well once one is handling a thousand things.
 // Manifests keeps a deployment's last three revisions.
 func Defaults() Region {
 	return Region{
-		Replication: 2, StorageReplicas: 3, StorageBarrier: 2,
+		Replication: 2, StorageReplicas: 3, StorageBarrier: 2, RegistryReplicas: 3, RegistryBarrier: 2,
 		PlacementCandidates: 3, PlacementStale: 30 * time.Second, PlacementGone: 2 * time.Minute,
 		PlacementLoad: 1000, Revisions: DefaultRevisions,
 	}
@@ -96,6 +101,8 @@ func (r Region) Wire() *cmv1.Settings {
 		Replication:        uint32(r.Replication),
 		StorageReplicas:    uint32(r.StorageReplicas),
 		StorageBarrier:     uint32(r.StorageBarrier),
+		RegistryReplicas:   uint32(r.RegistryReplicas),
+		RegistryBarrier:    uint32(r.RegistryBarrier),
 		RetentionMs:        r.Retention.Milliseconds(),
 		ServiceRetentionMs: millis(r.Retentions),
 
@@ -135,6 +142,9 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		StorageBarrier:  int(res.Msg.GetStorageBarrier()),
 		Retention:       time.Duration(res.Msg.GetRetentionMs()) * time.Millisecond,
 		Retentions:      durations(res.Msg.GetServiceRetentionMs()),
+
+		RegistryReplicas: int(res.Msg.GetRegistryReplicas()),
+		RegistryBarrier:  int(res.Msg.GetRegistryBarrier()),
 
 		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
 		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleMs()) * time.Millisecond,

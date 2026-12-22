@@ -20,6 +20,7 @@ import (
 	"github.com/taubyte/tau/services/builder/uploaded"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 )
@@ -114,10 +115,10 @@ type Domains struct {
 }
 
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
-// from auth's links, a build's secrets from the vault, its artifacts and logs kept in
-// the storage service, a code push's configuration read from manifests and zones
-// proven by cm, each reached from h. The builder service serves them; what a run
-// compiled and built, plm publishes.
+// from auth's links, a build's secrets from the vault, its artifacts kept in the
+// registry and its logs in the storage service, a code push's configuration read from
+// manifests and zones proven by cm, each reached from h. The builder service serves
+// them; what a run compiled and built, plm publishes.
 func Open(h service.Host, cfg Config) (*Runs, error) {
 	logs, err := cfg.Logs.withDefaults()
 	if err != nil {
@@ -126,7 +127,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	table := manifests.New(h.Peer()).Table()
 	linkedTo := auth.New(h.Peer()).Links()
 	projectSecrets := vault.New(h.Peer())
-	assets := storage.New(h.Peer())
+	assets := kept{logs: storage.New(h.Peer()), artifacts: registry.New(h.Peer())}
 	r := newRuns(nil, assets, h, logs)
 	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
 	domains, err := provers(h, cfg)

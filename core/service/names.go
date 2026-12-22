@@ -13,6 +13,7 @@ const (
 	Primitives = "primitives"
 	Database   = "database"
 	Storage    = "storage"
+	Registry   = "registry"
 	Builder    = "builder"
 	Worker     = "worker"
 	Gateway    = "gateway"

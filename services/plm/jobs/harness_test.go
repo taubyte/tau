@@ -41,6 +41,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
@@ -614,6 +615,17 @@ func (f *fakeAssets) Put(ctx context.Context, at storage.Address, name string, o
 		return storage.Version{}, err
 	}
 	return storage.Version{Name: name, Record: storage.VersionRecord{RootCID: id, ContentType: o.ContentType, Metadata: o.Metadata}}, nil
+}
+
+// Keep is the registry's half: an artifact is kept as its content, as a log is.
+func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
+	cid, err := f.put(ctx, content, storage.Object{})
+	if err != nil {
+		return registry.Kept{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(f.stored[cid]))}, Holders: 1}, nil
 }
 
 func (f *fakeAssets) put(ctx context.Context, content io.Reader, o storage.Object) (string, error) {

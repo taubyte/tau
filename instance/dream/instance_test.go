@@ -24,7 +24,7 @@ import (
 func instancesAt(t *testing.T) *running {
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services: []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)

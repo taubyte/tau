@@ -1,0 +1,435 @@
+package registry
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	blockformat "github.com/ipfs/go-block-format"
+	"github.com/ipfs/go-cid"
+	"github.com/multiformats/go-multihash"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
+	"github.com/taubyte/tau/pkg/raftsql"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/registry/client"
+)
+
+// unkept is a cid nothing kept.
+func unkept(t *testing.T) cid.Cid {
+	t.Helper()
+	sum, err := multihash.Sum([]byte("never kept"), multihash.SHA2_256, -1)
+	require.NoError(t, err)
+	return cid.NewCidV1(cid.Raw, sum)
+}
+
+func head(id *registryv1.Identity) *registryv1.KeepRequest {
+	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Head{Head: &registryv1.KeepHead{Identity: id}}}
+}
+
+func chunk(b []byte) *registryv1.KeepRequest {
+	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Chunk{Chunk: b}}
+}
+
+func end(n uint64) *registryv1.KeepRequest {
+	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_End{End: &registryv1.KeepEnd{Size: n}}}
+}
+
+func TestAnArtifactKeptIsResolvedAndRead(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	b := content(1, 3<<20)
+	k := c.keepOn(0, shop("c1"), b)
+	require.Equal(t, uint64(len(b)), k.Size)
+	require.Equal(t, shop("c1"), k.Identity)
+	require.Equal(t, 1, k.Holders, "one registry node is all the region has")
+
+	r := c.at(0)
+	a, err := r.Resolve(ctx, shop("c1"))
+	require.NoError(t, err)
+	require.Equal(t, k.Artifact, a)
+	require.Equal(t, b, c.read(r.Read(ctx, k.CID)))
+	require.Equal(t, b, c.read(r.Here(ctx, k.CID)))
+
+	// FROM A NODE RUNNING NO REGISTRY, through the one its discovery finds.
+	cl := c.discovered()
+	a, err = cl.Resolve(ctx, shop("c1"))
+	require.NoError(t, err)
+	require.Equal(t, k.Artifact, a)
+	require.Equal(t, b, c.read(cl.Read(ctx, k.CID)))
+
+	same, err := cl.Keep(ctx, shop("c2"), bytes.NewReader(b))
+	require.NoError(t, err)
+	require.Equal(t, k.CID, same.CID, "bytes are kept once, whatever names them")
+
+	empty, err := cl.Keep(ctx, shop("c3"), bytes.NewReader(nil))
+	require.NoError(t, err)
+	require.Zero(t, empty.Size)
+	require.Empty(t, c.read(cl.Read(ctx, empty.CID)), "an empty artifact reads as nothing")
+}
+
+func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	r := c.at(0)
+	_, err := r.Resolve(ctx, shop("never"))
+	require.ErrorIs(t, err, client.ErrNotFound, "before anything was kept")
+	_, err = r.Read(ctx, unkept(t).String())
+	require.ErrorIs(t, err, client.ErrNotFound, "before anything was kept")
+
+	c.keepOn(0, shop("c1"), content(2, 10))
+	_, err = r.Resolve(ctx, shop("never"))
+	require.ErrorIs(t, err, client.ErrNotFound)
+	_, err = r.Read(ctx, unkept(t).String())
+	require.ErrorIs(t, err, client.ErrNotFound)
+	_, err = r.Here(ctx, unkept(t).String())
+	require.ErrorIs(t, err, client.ErrNotFound)
+
+	_, err = r.Read(ctx, "not a cid")
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	_, err = r.Resolve(ctx, client.Identity{Project: "p"})
+	require.ErrorIs(t, err, client.ErrIncomplete)
+	_, err = r.Keep(ctx, client.Identity{Project: "p", Resource: "r"}, bytes.NewReader(nil))
+	require.ErrorIs(t, err, client.ErrIncomplete)
+	_, err = c.wire(0).Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the node refuses an identity missing a part too")
+}
+
+// A keep is a head naming it, its bytes, and an end saying how many: anything else
+// keeps nothing.
+func TestAKeepIsItsHeadItsBytesAndItsEnd(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	svc := c.wire(0)
+	keep := func(parts ...*registryv1.KeepRequest) error {
+		s := svc.Keep(ctx)
+		for _, p := range parts {
+			if s.Send(p) != nil {
+				break
+			}
+		}
+		_, err := s.CloseAndReceive()
+		return err
+	}
+	whole := head(client.WireIdentity(shop("c")))
+	abc := chunk([]byte("abc"))
+	for name, parts := range map[string][]*registryv1.KeepRequest{
+		"nothing":               nil,
+		"bytes before the head": {abc, end(3)},
+		"a head missing a part": {head(&registryv1.Identity{Project: "p"}), abc, end(3)},
+		"no end":                {whole, abc},
+		"an end that miscounts": {whole, abc, end(4)},
+		"bytes after the end":   {whole, abc, end(3), abc},
+		"a second head":         {whole, whole, abc, end(3)},
+	} {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(keep(parts...)), name)
+	}
+	_, err := c.at(0).Resolve(ctx, shop("c"))
+	require.ErrorIs(t, err, client.ErrNotFound, "a refused keep names nothing")
+	here, err := c.regs[0].local.all(ctx)
+	require.NoError(t, err)
+	require.Empty(t, here, "a refused keep holds nothing")
+
+	require.NoError(t, keep(whole, abc, end(3)))
+	k, err := c.at(0).Resolve(ctx, shop("c"))
+	require.NoError(t, err)
+	require.Equal(t, []byte("abc"), c.read(c.at(0).Read(ctx, k.CID)))
+}
+
+// failing reads after, then fails with err.
+type failing struct {
+	after []byte
+	err   error
+}
+
+func (f *failing) Read(p []byte) (int, error) {
+	if len(f.after) == 0 {
+		return 0, f.err
+	}
+	n := copy(p, f.after)
+	f.after = f.after[n:]
+	return n, nil
+}
+
+// A source that fails keeps nothing: the stream ends without its end.
+func TestAKeepWhoseSourceFailsKeepsNothing(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	broken := errors.New("the build's output went away")
+	_, err := c.discovered().Keep(ctx, shop("c1"), &failing{after: content(3, 1<<20), err: broken})
+	require.ErrorIs(t, err, broken)
+	_, err = c.at(0).Resolve(ctx, shop("c1"))
+	require.ErrorIs(t, err, client.ErrNotFound)
+}
+
+func TestEveryNodeTheRegionAsksForHoldsWhatOneKept(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 3, holding(3, 2), quick)
+	b := content(4, 1<<20)
+	k := c.keepOn(1, shop("c1"), b)
+	require.GreaterOrEqual(t, k.Holders, 2, "a keep returns once as many nodes hold it as the barrier says")
+	all := c.desired(k.CID, 3)
+	waitFor(t, func() bool { return slices.Equal(c.holders(k.CID), all) }, "not every node took the artifact")
+	for i, s := range c.regs {
+		waitFor(t, func() bool { return slices.Equal(indexed(t, s, k.CID), all) }, "a node's index never named every holder")
+		require.Equal(t, b, c.read(c.at(i).Here(ctx, k.CID)), "node %d", i)
+	}
+}
+
+func TestOnlyTheNodesRendezvousNamesKeepHolding(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 4, holding(2, 2), quick)
+	b := content(5, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	want := c.desired(k.CID, 2)
+	settled := func() bool {
+		return slices.Equal(c.holders(k.CID), want) && slices.Equal(indexed(t, c.leader(), k.CID), want)
+	}
+	waitFor(t, settled, "the artifact did not end on the nodes rendezvous names")
+
+	// A KEEP AT A NODE NOT NAMED is held there only until the nodes named hold it.
+	var o int
+	for i, s := range c.regs {
+		if !slices.Contains(want, s.self.String()) {
+			o = i
+			break
+		}
+	}
+	again := c.keepOn(o, shop("c2"), b)
+	require.Equal(t, k.CID, again.CID)
+	waitFor(t, settled, "the node not named kept holding")
+	waitFor(t, func() bool { return blocksHere(t, c.regs[o]) == 0 }, "the node not named kept the blocks")
+
+	// A READ THROUGH A NODE HOLDING NOTHING is answered from a node that holds it.
+	require.Equal(t, b, c.read(c.at(o).Read(ctx, k.CID)))
+	_, err := c.at(o).Here(ctx, k.CID)
+	require.ErrorIs(t, err, client.ErrNotFound)
+}
+
+func TestARootNoArtifactNamesIsLetGoEverywhere(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 2, holding(2, 2), quick)
+	old := c.keepOn(0, shop("c1"), content(6, 300<<10))
+	waitFor(t, func() bool { return len(c.holders(old.CID)) == 2 }, "both nodes never held the first build")
+
+	b := content(7, 300<<10)
+	k := c.keepOn(1, shop("c1"), b)
+	waitFor(t, func() bool {
+		a, err := c.at(0).Resolve(ctx, shop("c1"))
+		return err == nil && a.CID == k.CID
+	}, "the second build never replaced the first")
+	waitFor(t, func() bool { return len(c.holders(old.CID)) == 0 && len(indexed(t, c.leader(), old.CID)) == 0 },
+		"the build nothing names was kept")
+	waitFor(t, func() bool { return len(c.holders(k.CID)) == 2 }, "the second build was not held twice")
+	oldRoot, err := cid.Decode(old.CID)
+	require.NoError(t, err)
+	for i, s := range c.regs {
+		waitFor(t, func() bool {
+			has, err := s.blocks.dag.BlockStore().Has(ctx, oldRoot)
+			return err == nil && !has
+		}, "the first build's blocks were never swept")
+		require.Equal(t, b, c.read(c.at(i).Here(ctx, k.CID)))
+	}
+}
+
+// A KEEP THAT STOPPED BEFORE IT WAS RECORDED leaves a root held here that the index
+// has not heard of: the node says it holds it, and, no artifact naming it, lets it go.
+func TestARootHeldHereThatNoArtifactNamesIsLetGo(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	s := c.regs[0]
+	s.writing.RLock()
+	root, err := s.blocks.add(ctx, bytes.NewReader(content(8, 600<<10)))
+	if err == nil {
+		err = s.local.hold(ctx, root)
+	}
+	s.writing.RUnlock()
+	require.NoError(t, err)
+	waitFor(t, func() bool {
+		held, err := s.local.has(ctx, root)
+		return err == nil && !held && blocksHere(t, s) == 0
+	}, "a root nothing names was kept")
+	require.Empty(t, indexed(t, s, root.String()))
+}
+
+// What a node holds is what it says it holds itself: an index that stopped naming it
+// is told again, and its blocks are never swept meanwhile.
+func TestANodeKeepsWhatItHoldsWhateverItsIndexSays(t *testing.T) {
+	ctx := t.Context()
+	timing := quick
+	timing.Repair = time.Hour
+	c := newCloud(t, 1, holding(3, 2), timing)
+	s := c.regs[0]
+	b := content(9, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	require.NoError(t, s.index.hold(ctx, k.CID, s.self.String(), false))
+	waitFor(t, func() bool { return slices.Contains(indexed(t, s, k.CID), s.self.String()) }, "the index was never told again")
+	require.NoError(t, s.sweep(ctx))
+	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)))
+}
+
+// A node the index names as holding what it does not hold is unnamed by that node.
+func TestANodeNamedAsHoldingWhatItDoesNotIsUnnamed(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 2, holding(1, 1), quick)
+	k := c.keepOn(0, shop("c1"), content(10, 300<<10))
+	want := c.desired(k.CID, 1)
+	waitFor(t, func() bool { return slices.Equal(c.holders(k.CID), want) }, "the artifact never settled on its one node")
+	var other string
+	for _, s := range c.regs {
+		if s.self.String() != want[0] {
+			other = s.self.String()
+		}
+	}
+	_, err := c.wire(0).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: other, Held: true}))
+	require.NoError(t, err)
+	waitFor(t, func() bool { return slices.Equal(indexed(t, c.leader(), k.CID), want) }, "the node named wrongly never said so")
+}
+
+func TestABlockThatRottedIsFetchedAgain(t *testing.T) {
+	ctx := t.Context()
+	timing := quick
+	timing.Verify = 100 * time.Millisecond
+	c := newCloud(t, 2, holding(2, 2), timing)
+	b := content(11, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	waitFor(t, func() bool { return len(c.holders(k.CID)) == 2 }, "both nodes never held the artifact")
+
+	s := c.regs[1]
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+	top, err := s.blocks.dag.BlockStore().Get(ctx, root)
+	require.NoError(t, err)
+	links, err := linksOf(root, top.RawData())
+	require.NoError(t, err)
+	require.NotEmpty(t, links, "an artifact this size is more than one block")
+	rotted, err := blockformat.NewBlockWithCid([]byte("rotted"), links[0])
+	require.NoError(t, err)
+	require.NoError(t, s.blocks.dag.BlockStore().DeleteBlock(ctx, links[0]))
+	require.NoError(t, s.blocks.dag.BlockStore().Put(ctx, rotted))
+
+	waitFor(t, func() bool {
+		got, err := s.blocks.dag.BlockStore().Get(ctx, links[0])
+		if err != nil || bytes.Equal(got.RawData(), rotted.RawData()) {
+			return false
+		}
+		held, err := s.local.has(ctx, root)
+		return err == nil && held
+	}, "the rotted block was never fetched again")
+	require.Equal(t, b, c.read(c.at(1).Here(ctx, k.CID)))
+}
+
+func TestAKeepThatBrokeOffLeavesNoBlocks(t *testing.T) {
+	ctx := t.Context()
+	timing := quick
+	timing.Verify = 100 * time.Millisecond
+	c := newCloud(t, 1, holding(3, 2), timing)
+	s := c.wire(0).Keep(ctx)
+	require.NoError(t, s.Send(head(client.WireIdentity(shop("c1")))))
+	for i := range 3 {
+		require.NoError(t, s.Send(chunk(content(12+uint64(i), client.ChunkSize))))
+	}
+	_, err := s.CloseAndReceive()
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	waitFor(t, func() bool { return blocksHere(t, c.regs[0]) == 0 }, "what the broken keep wrote was never swept")
+}
+
+func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
+	timing := quick
+	timing.Keep = 200 * time.Millisecond
+	c := newCloud(t, 1, holding(3, 2), timing)
+	n, err := c.regs[0].await(t.Context(), unkept(t).String())
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.Zero(t, n)
+}
+
+func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {
+	ctx := t.Context()
+	c := &cloud{t: t, mn: peertest.Net(t)}
+	in := servicetest.New(t, c.mn)
+	m := cmmock.New(holding(3, 2))
+	m.Fail(errors.New("cm is down"))
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	s, err := New(in.For(t, service.Registry), withTiming(quick))
+	require.NoError(t, err)
+	in.Start(t, service.Registry, s)
+	c.nodes, c.regs = append(c.nodes, in), append(c.regs, s.(*server))
+	c.settle()
+
+	_, err = c.at(0).Keep(ctx, shop("c1"), bytes.NewReader([]byte("x")))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	again, err := c.regs[0].repair(ctx, false)
+	require.False(t, again)
+	require.ErrorContains(t, err, "settings")
+}
+
+// Record and Held are the index's writes, sent on to the node writing it from any
+// other, and refused when what they name is not a cid or a peer.
+func TestTheIndexIsWrittenFromAnyNode(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 2, holding(2, 2), quick)
+	k := c.keepOn(0, shop("c1"), content(15, 10))
+	f := c.follower()
+	svc := c.wire(c.indexOf(f))
+	holder := c.leader().self.String()
+	stranger := c.calling().ID().String()
+
+	record := func(req *connect.Request[registryv1.RecordRequest]) error {
+		_, err := svc.Record(ctx, req)
+		return err
+	}
+	held := func(req *registryv1.HeldRequest) error {
+		_, err := svc.Held(ctx, connect.NewRequest(req))
+		return err
+	}
+	a := client.Artifact{Identity: shop("c9"), CID: k.CID, Size: k.Size, Kept: time.UnixMilli(1700000000000)}
+	for name, err := range map[string]error{
+		"a holder that is no peer": record(connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: "nobody"})),
+		"an artifact naming no bytes": record(connect.NewRequest(&registryv1.RecordRequest{
+			Artifact: &registryv1.Artifact{Identity: client.WireIdentity(shop("c9"))}, Holder: holder,
+		})),
+		"a root that is no cid":              held(&registryv1.HeldRequest{Cid: "nothing", Holder: holder, Held: true}),
+		"a holder of a root that is no peer": held(&registryv1.HeldRequest{Cid: k.CID, Holder: "nobody", Held: true}),
+	} {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), name)
+	}
+
+	err := record(raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a write sent on to a node that does not lead is tried again")
+	_, err = svc.Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{Identity: client.WireIdentity(shop("never"))}))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "the node writing the index has not heard of it either")
+
+	require.NoError(t, record(connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder})))
+	got, err := c.leader().index.resolve(ctx, shop("c9"))
+	require.NoError(t, err)
+	require.Equal(t, a, got)
+	got, err = c.at(c.indexOf(f)).Resolve(ctx, shop("c9"))
+	require.NoError(t, err, "a follower resolves what was written through it, from the node writing the index if not yet its own")
+	require.Equal(t, a, got)
+
+	require.NoError(t, held(&registryv1.HeldRequest{Cid: k.CID, Holder: stranger, Held: true}))
+	require.Contains(t, indexed(t, c.leader(), k.CID), stranger)
+	require.NoError(t, held(&registryv1.HeldRequest{Cid: k.CID, Holder: stranger}))
+	require.NotContains(t, indexed(t, c.leader(), k.CID), stranger)
+}
+
+func TestTheRegistryWaitsOnlyPositiveTimes(t *testing.T) {
+	_, err := New(nil, withTiming(Timing{Repair: time.Second}))
+	require.Error(t, err)
+}
+
+func TestAClosedRegistryKeepsNothing(t *testing.T) {
+	c := newCloud(t, 1, holding(3, 2), quick)
+	s := c.regs[0]
+	require.NoError(t, s.Close())
+	require.NoError(t, s.Close(), "a registry closes once")
+	_, err := handler{s}.Keep(t.Context(), nil)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+}

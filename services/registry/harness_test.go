@@ -1,0 +1,244 @@
+package registry
+
+import (
+	"bytes"
+	"io"
+	"math/rand/v2"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/ipfs/go-cid"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/rendezvous"
+	cm "github.com/taubyte/tau/services/cm/client"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/registry/client"
+)
+
+// quick is the registry's timing in a test: a repair every 50ms, and a node checks
+// what it holds only when a test asks.
+var quick = Timing{Repair: 50 * time.Millisecond, Keep: 30 * time.Second, Fetch: 30 * time.Second, Verify: time.Hour}
+
+// holding is a region whose artifacts are on replicas nodes, a keep waiting for
+// barrier of them.
+func holding(replicas, barrier int) cm.Region {
+	r := cm.Defaults()
+	r.RegistryReplicas, r.RegistryBarrier = replicas, barrier
+	return r
+}
+
+// cloud is registry nodes, each beside a cm answering the region's settings, and a
+// node running nothing that the test calls them from.
+type cloud struct {
+	t     *testing.T
+	mn    *taupeer.Mocknet
+	nodes []*servicetest.Instance
+	regs  []*server
+
+	caller  *servicetest.Instance
+	reach   *client.Client
+	remotes map[int]*client.Remote
+}
+
+func newCloud(t *testing.T, n int, region cm.Region, timing Timing) *cloud {
+	t.Helper()
+	c := &cloud{t: t, mn: peertest.Net(t)}
+	for range n {
+		c.add(region, timing)
+	}
+	c.settle()
+	return c
+}
+
+// add is one more registry node, beside the cm it reads the region's settings from.
+func (c *cloud) add(region cm.Region, timing Timing) (*server, *cmmock.CM) {
+	c.t.Helper()
+	in := servicetest.New(c.t, c.mn, c.nodes...)
+	m := cmmock.New(region)
+	in.Start(c.t, service.CM, m.On(in.For(c.t, service.CM)))
+	s, err := New(in.For(c.t, service.Registry), withTiming(timing))
+	require.NoError(c.t, err)
+	in.Start(c.t, service.Registry, s)
+	c.nodes, c.regs = append(c.nodes, in), append(c.regs, s.(*server))
+	return s.(*server), m
+}
+
+// settle waits until each node finds every other and the index has a leader.
+func (c *cloud) settle() {
+	c.t.Helper()
+	nodes := make([]taupeer.Node, len(c.nodes))
+	for i, in := range c.nodes {
+		nodes[i] = in
+	}
+	servicetest.Told(c.t, nodes...)
+	for _, in := range c.nodes {
+		var others []libp2ppeer.ID
+		for _, o := range c.nodes {
+			if o != in {
+				others = append(others, o.ID())
+			}
+		}
+		servicetest.Finds(c.t, in, client.Protocol, others...)
+	}
+	require.Eventually(c.t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "the index never elected a leader")
+}
+
+func (c *cloud) leader() *server {
+	for _, s := range c.regs {
+		if s.db.Group().IsLeader() {
+			return s
+		}
+	}
+	return nil
+}
+
+func (c *cloud) follower() *server {
+	for _, s := range c.regs {
+		if !s.db.Group().IsLeader() {
+			return s
+		}
+	}
+	return nil
+}
+
+func (c *cloud) indexOf(s *server) int { return slices.Index(c.regs, s) }
+
+// calling is the node the test calls from, made once, beside every registry node
+// there is by then.
+func (c *cloud) calling() *servicetest.Instance {
+	c.t.Helper()
+	if c.caller == nil {
+		c.caller = servicetest.New(c.t, c.mn, c.nodes...)
+		c.reach = client.New(c.caller.Node)
+		c.t.Cleanup(func() { c.reach.Close() })
+		c.remotes = map[int]*client.Remote{}
+	}
+	return c.caller
+}
+
+// discovered is the registry as the caller reaches it, through discovery.
+func (c *cloud) discovered() *client.Client {
+	c.t.Helper()
+	in := c.calling()
+	for _, n := range c.nodes {
+		servicetest.Finds(c.t, in, client.Protocol, n.ID())
+	}
+	return c.reach
+}
+
+// at is the registry node at i, as the caller reaches it.
+func (c *cloud) at(i int) *client.Remote {
+	c.t.Helper()
+	c.calling()
+	if r, ok := c.remotes[i]; ok {
+		return r
+	}
+	r, err := c.reach.At(c.nodes[i].ID())
+	require.NoError(c.t, err)
+	c.t.Cleanup(func() { r.Close() })
+	c.remotes[i] = r
+	return r
+}
+
+// wire is the registry's protocol on the node at i, spoken as it is sent.
+func (c *cloud) wire(i int) registryv1connect.RegistryServiceClient {
+	c.t.Helper()
+	conn, err := rpc.NewClient(c.calling().Host(), c.nodes[i].ID(), client.Protocol)
+	require.NoError(c.t, err)
+	c.t.Cleanup(conn.Close)
+	return registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+}
+
+// read is every byte a read answers.
+func (c *cloud) read(r io.ReadCloser, err error) []byte {
+	c.t.Helper()
+	require.NoError(c.t, err)
+	defer r.Close()
+	b, err := io.ReadAll(r)
+	require.NoError(c.t, err)
+	return b
+}
+
+// keepOn keeps b as id on the node at i, failing the test when it cannot.
+func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
+	c.t.Helper()
+	k, err := c.at(i).Keep(c.t.Context(), id, bytes.NewReader(b))
+	require.NoError(c.t, err)
+	return k
+}
+
+// desired is the ids of the nodes that should hold root, as every node computes it.
+func (c *cloud) desired(root string, replicas int) []string {
+	var peers []rendezvous.Peer
+	for _, s := range c.regs {
+		peers = append(peers, rendezvous.Peer{ID: s.self.String(), Accepts: true})
+	}
+	out := rendezvous.Desired(root, peers, replicas)
+	slices.Sort(out)
+	return out
+}
+
+// holders is the ids of the nodes holding root, as each says itself.
+func (c *cloud) holders(root string) []string {
+	c.t.Helper()
+	r, err := cid.Decode(root)
+	require.NoError(c.t, err)
+	var out []string
+	for _, s := range c.regs {
+		if ok, err := s.local.has(c.t.Context(), r); err == nil && ok {
+			out = append(out, s.self.String())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// indexed is the ids of the nodes the index of s says hold root.
+func indexed(t *testing.T, s *server, root string) []string {
+	t.Helper()
+	h, err := s.index.holders(t.Context(), root)
+	require.NoError(t, err)
+	return h
+}
+
+// content is n bytes no test shares with another.
+func content(seed uint64, n int) []byte {
+	r := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(r.Uint32())
+	}
+	return b
+}
+
+// shop is an artifact's identity.
+func shop(commit string) client.Identity {
+	return client.Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: commit}
+}
+
+// blocksHere is how many blocks s's DAG holds.
+func blocksHere(t *testing.T, s *server) int {
+	t.Helper()
+	all, err := s.blocks.dag.BlockStore().AllKeysChan(t.Context())
+	require.NoError(t, err)
+	n := 0
+	for range all {
+		n++
+	}
+	return n
+}
+
+func waitFor(t *testing.T, cond func() bool, msg string) {
+	t.Helper()
+	require.Eventually(t, cond, 30*time.Second, 20*time.Millisecond, msg)
+}

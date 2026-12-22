@@ -27,7 +27,7 @@ func TestWhatTaudDescribesIsWhatItMakes(t *testing.T) {
 		t.Cleanup(func() { made.Close() })
 		require.Equal(t, d, made.Descriptor())
 	}
-	_, err := shipped{}.New("registry", in.For(t, "registry"))
+	_, err := shipped{}.New("registery", in.For(t, "registery"))
 	require.ErrorIs(t, err, service.ErrNotShipped)
 
 	refused := errors.New("no section here")
@@ -51,7 +51,7 @@ func TestAnUnnamedListRunsEveryServiceButPLMAndForge(t *testing.T) {
 func TestEveryShippedServiceIsNamedByCore(t *testing.T) {
 	core := []string{
 		service.Keyring, service.CM, service.Manifests, service.Placement, service.Vault,
-		service.Auth, service.Primitives, service.Database, service.Storage, service.Builder, service.Worker,
+		service.Auth, service.Primitives, service.Database, service.Storage, service.Registry, service.Builder, service.Worker,
 		service.Gateway, service.Proxy, service.DNS, service.PLM, service.Forge,
 	}
 	var named []string

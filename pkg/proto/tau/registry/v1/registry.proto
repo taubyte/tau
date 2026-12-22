@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+// registry keeps what builds made. An artifact is named by the project it belongs
+// to, the resource it was built for and the commit it was built from, and is its
+// bytes: a DAG in the registry's own blockstore, exchanged on the registry's own
+// bitswap. Its index, which artifact is which DAG and which registry nodes hold
+// it, is a musql database on a raft group of the registry's nodes. A DAG is held
+// by a few of them, the ones rendezvous hashing over the registry nodes discovery
+// finds puts it on, and each node fetches what it should hold and drops what it
+// no longer should once those holders have it.
+package tau.registry.v1;
+
+// Identity names an artifact.
+message Identity {
+  string project = 1;
+  // resource is the id of the resource the build made the artifact for.
+  string resource = 2;
+  string commit = 3;
+}
+
+// Artifact is one kept artifact.
+message Artifact {
+  Identity identity = 1;
+  // cid is the root of its DAG.
+  string cid = 2;
+  uint64 size = 3;
+  int64 kept_unix_ms = 4;
+}
+
+// KeepHead says which artifact the bytes after it are. It is the first message of
+// a Keep.
+message KeepHead {
+  Identity identity = 1;
+}
+
+// KeepEnd says the bytes before it are the whole artifact. It is the last message
+// of a Keep: a stream that closes without it kept nothing.
+message KeepEnd {
+  // size is how many bytes the chunks carried.
+  uint64 size = 1;
+}
+
+message KeepRequest {
+  oneof part {
+    KeepHead head = 1;
+    bytes chunk = 2;
+    KeepEnd end = 3;
+  }
+}
+
+message KeepResponse {
+  Artifact artifact = 1;
+  // holders is how many registry nodes held the bytes when the keep returned.
+  uint32 holders = 2;
+}
+
+message ResolveRequest {
+  Identity identity = 1;
+}
+
+message ReadRequest {
+  string cid = 1;
+  // here reads only this node's blocks, never asking another holder.
+  bool here = 2;
+}
+
+message ReadResponse {
+  bytes chunk = 1;
+}
+
+// RecordRequest is a kept artifact, and the node that holds it, for the index.
+message RecordRequest {
+  Artifact artifact = 1;
+  string holder = 2;
+}
+
+message RecordResponse {}
+
+// HeldRequest says whether holder holds the DAG under cid.
+message HeldRequest {
+  string cid = 1;
+  string holder = 2;
+  bool held = 3;
+}
+
+message HeldResponse {}
+
+service RegistryService {
+  // Keep keeps an artifact's bytes, and returns once the nodes asked to hold
+  // them do, or enough of them that losing one loses nothing.
+  rpc Keep(stream KeepRequest) returns (KeepResponse);
+  // Resolve is the artifact an identity names; NotFound for one never kept.
+  rpc Resolve(ResolveRequest) returns (Artifact);
+  // Read streams the bytes of the DAG under cid, from whichever node holds them;
+  // NotFound when none does.
+  rpc Read(ReadRequest) returns (stream ReadResponse);
+
+  // Record and Held are between registry nodes: each is sent on to the node
+  // writing the index.
+  rpc Record(RecordRequest) returns (RecordResponse);
+  rpc Held(HeldRequest) returns (HeldResponse);
+}

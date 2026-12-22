@@ -56,6 +56,7 @@ var lookups = map[string]string{
 	"services/placement/service.go: Get[raft.Groups]":    "node: its raft groups",
 	"services/plm/jobs/host.go: Get[raft.Groups]":        "node: its raft groups",
 	"services/primitives/host.go: Get[raft.Groups]":      "node: its raft groups",
+	"services/registry/service.go: Get[raft.Groups]":     "node: its raft groups",
 	"services/auth/host.go: Get[service.Databases]":      "node: its replicated databases",
 	"services/plm/jobs/host.go: Get[service.Databases]":  "node: its replicated databases",
 	"services/worker/service.go: Get[service.Databases]": "node: its replicated databases",

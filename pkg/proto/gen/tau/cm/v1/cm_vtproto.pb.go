@@ -83,6 +83,16 @@ func (m *Settings) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.RegistryBarrier != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RegistryBarrier))
+		i--
+		dAtA[i] = 0x78
+	}
+	if m.RegistryReplicas != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RegistryReplicas))
+		i--
+		dAtA[i] = 0x70
+	}
 	if m.Revisions != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Revisions))
 		i--
@@ -800,6 +810,12 @@ func (m *Settings) SizeVT() (n int) {
 	if m.Revisions != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.Revisions))
 	}
+	if m.RegistryReplicas != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.RegistryReplicas))
+	}
+	if m.RegistryBarrier != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.RegistryBarrier))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -1401,6 +1417,44 @@ func (m *Settings) UnmarshalVT(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.Revisions |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 14:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RegistryReplicas", wireType)
+			}
+			m.RegistryReplicas = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.RegistryReplicas |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 15:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RegistryBarrier", wireType)
+			}
+			m.RegistryBarrier = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.RegistryBarrier |= uint32(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

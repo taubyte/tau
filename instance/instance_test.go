@@ -49,9 +49,9 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 
 func TestAMisspelledServiceIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"registry"}}), shipped())
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"registery"}}), shipped())
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "registry")
+	require.Contains(t, err.Error(), "registery")
 	require.Contains(t, err.Error(), "manifests", "and it says what this node can run")
 }
 

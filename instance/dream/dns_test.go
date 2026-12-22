@@ -67,7 +67,7 @@ func asking(t *testing.T, n *dream.Node) func(string, uint16) *dns.Msg {
 func dnsCloud(t *testing.T) func(string, uint16) *dns.Msg {
 	t.Helper()
 	r := deployServing(t, "with/dns", withDNSApex, warrenWASM(t), nil,
-		service.Manifests, service.Worker, service.DNS, storageService.Descriptor.Name)
+		service.Manifests, service.Worker, service.DNS, storageService.Descriptor.Name, service.Registry)
 	return asking(t, r.node)
 }
 

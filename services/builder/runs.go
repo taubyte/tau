@@ -22,6 +22,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
@@ -568,28 +569,24 @@ func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader
 	case content == nil:
 		return errors.New("builder: an artifact needs content")
 	case o.runs.assets == nil:
-		return connect.NewError(connect.CodeUnavailable, errors.New("builder: no storage service to keep an artifact in"))
+		return connect.NewError(connect.CodeUnavailable, errors.New("builder: no registry to keep an artifact in"))
 	}
-	at, err := storage.NewAddress(o.work.ProjectID, o.work.Environment, storage.AssetsBucket, resourceID)
+	id := registry.Identity{Project: o.work.ProjectID, Resource: resourceID, Commit: o.work.CommitSHA}
+	k, err := o.runs.assets.Keep(ctx, id, content)
 	if err != nil {
 		return fmt.Errorf("builder: job %s: keeping %s: %w", o.work.JobID, resourceID, err)
 	}
-	counted := &counting{from: content}
-	v, err := o.runs.assets.Put(ctx, at, o.work.JobID, storage.Object{}, counted)
-	if err != nil {
-		return fmt.Errorf("builder: job %s: keeping %s: %w", o.work.JobID, resourceID, err)
-	}
-	if v.Record.RootCID == "" {
-		return fmt.Errorf("builder: job %s: the storage service named no cid for %s", o.work.JobID, resourceID)
+	if k.CID == "" {
+		return fmt.Errorf("builder: job %s: the registry named no cid for %s", o.work.JobID, resourceID)
 	}
 	o.mu.Lock()
-	o.stored = append(o.stored, &builderv1.Stored{ResourceId: resourceID, Cid: v.Record.RootCID, Bytes: uint64(counted.n)})
+	o.stored = append(o.stored, &builderv1.Stored{ResourceId: resourceID, Cid: k.CID, Bytes: k.Size})
 	o.mu.Unlock()
 	return nil
 }
 
-// counting counts what it hands over, and keeps the first read that failed: an
-// artifact's size is what a plan bills, and a cid says nothing about it.
+// counting counts what it hands over, and keeps the first read that failed: a log's
+// size is what a seal reports, and a cid says nothing about it.
 type counting struct {
 	from io.Reader
 	n    int64

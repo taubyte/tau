@@ -23,6 +23,8 @@ import (
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
+	"github.com/taubyte/tau/services/registry"
+	registryclient "github.com/taubyte/tau/services/registry/client"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -51,6 +53,7 @@ func (shipped) Descriptors() []service.Descriptor {
 		primitives.Descriptor,
 		database.Descriptor,
 		storage.Descriptor,
+		registryclient.Descriptor,
 		builderclient.Descriptor,
 		engine.Descriptor,
 		gatewayclient.Descriptor,
@@ -81,6 +84,8 @@ func (shipped) New(name string, h service.Host) (service.Service, error) {
 		return made(database.New(h))
 	case service.Storage:
 		return made(storage.New(h))
+	case service.Registry:
+		return registry.New(h)
 	case service.Builder:
 		return builder.New(h)
 	case service.Worker:

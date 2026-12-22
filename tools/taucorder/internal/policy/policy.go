@@ -164,6 +164,11 @@ var Table = map[string]map[string]Class{
 	},
 	// What a node's services hold, which they report anyway.
 	"tau.placement.held.v1.HeldService": {"Placements": R},
+	// Which artifact an identity names is cloud metadata; its bytes are a tenant's
+	// build. Record and Held are between registry nodes.
+	"tau.registry.v1.RegistryService": {
+		"Keep": W, "Resolve": R, "Read": S, "Record": W, "Held": W,
+	},
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},

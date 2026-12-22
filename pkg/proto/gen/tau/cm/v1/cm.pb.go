@@ -96,9 +96,13 @@ type Settings struct {
 	PlacementLoad uint32 `protobuf:"varint,8,opt,name=placement_load,json=placementLoad,proto3" json:"placement_load,omitempty"`
 	// revisions is how many of a deployment's revisions manifests keeps: the
 	// current one and those before it.
-	Revisions     uint32 `protobuf:"varint,13,opt,name=revisions,proto3" json:"revisions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Revisions uint32 `protobuf:"varint,13,opt,name=revisions,proto3" json:"revisions,omitempty"`
+	// registry_replicas is how many registry nodes hold each artifact's bytes, and
+	// registry_barrier how many hold them before a keep returns.
+	RegistryReplicas uint32 `protobuf:"varint,14,opt,name=registry_replicas,json=registryReplicas,proto3" json:"registry_replicas,omitempty"`
+	RegistryBarrier  uint32 `protobuf:"varint,15,opt,name=registry_barrier,json=registryBarrier,proto3" json:"registry_barrier,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Settings) Reset() {
@@ -197,6 +201,20 @@ func (x *Settings) GetPlacementLoad() uint32 {
 func (x *Settings) GetRevisions() uint32 {
 	if x != nil {
 		return x.Revisions
+	}
+	return 0
+}
+
+func (x *Settings) GetRegistryReplicas() uint32 {
+	if x != nil {
+		return x.RegistryReplicas
+	}
+	return 0
+}
+
+func (x *Settings) GetRegistryBarrier() uint32 {
+	if x != nil {
+		return x.RegistryBarrier
 	}
 	return 0
 }
@@ -845,7 +863,7 @@ var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\n" +
 	"\x12tau/cm/v1/cm.proto\x12\ttau.cm.v1\x1a\x1ctau/keyring/v1/keyring.proto\x1a(tau/protocolcache/v1/protocolcache.proto\"\a\n" +
-	"\x05Empty\"\xf1\x04\n" +
+	"\x05Empty\"\xc9\x05\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
 	"\x10storage_replicas\x18\x02 \x01(\rR\x0fstorageReplicas\x12'\n" +
@@ -857,7 +875,9 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	" \x01(\x03R\x10placementStaleMs\x12*\n" +
 	"\x11placement_gone_ms\x18\v \x01(\x03R\x0fplacementGoneMs\x12%\n" +
 	"\x0eplacement_load\x18\b \x01(\rR\rplacementLoad\x12\x1c\n" +
-	"\trevisions\x18\r \x01(\rR\trevisions\x1aE\n" +
+	"\trevisions\x18\r \x01(\rR\trevisions\x12+\n" +
+	"\x11registry_replicas\x18\x0e \x01(\rR\x10registryReplicas\x12)\n" +
+	"\x10registry_barrier\x18\x0f \x01(\rR\x0fregistryBarrier\x1aE\n" +
 	"\x17ServiceRetentionMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01J\x04\b\x04\x10\x05J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x11retention_secondsR\x17placement_stale_secondsR\x16placement_gone_seconds\".\n" +

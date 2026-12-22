@@ -77,6 +77,10 @@ message Settings {
   // revisions is how many of a deployment's revisions manifests keeps: the
   // current one and those before it.
   uint32 revisions = 13;
+  // registry_replicas is how many registry nodes hold each artifact's bytes, and
+  // registry_barrier how many hold them before a keep returns.
+  uint32 registry_replicas = 14;
+  uint32 registry_barrier = 15;
 }
 
 message CertificateRequest {

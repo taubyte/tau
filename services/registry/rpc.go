@@ -1,0 +1,377 @@
+package registry
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/ipfs/go-cid"
+	ipld "github.com/ipfs/go-ipld-format"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/samyfodil/musql/replication"
+
+	"github.com/taubyte/tau/pkg/proto/codec"
+	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/raftsql"
+	"github.com/taubyte/tau/services/registry/client"
+)
+
+var (
+	errNoHead   = errors.New("registry: a keep opens with the identity of what it keeps")
+	errNoEnd    = errors.New("registry: the keep closed before its end, so what came is not the whole artifact")
+	errAfterEnd = errors.New("registry: a keep sends nothing after its end")
+)
+
+// handler is the registry's protocol.
+type handler struct{ s *server }
+
+var _ registryv1connect.RegistryServiceHandler = handler{}
+
+// Keep adds the bytes to this node's DAG, records them as the artifact and as held
+// here, and waits for enough nodes to hold them.
+func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
+	s := h.s
+	if err := s.closing(); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !stream.Receive() {
+		return nil, invalid(errors.Join(errNoHead, stream.Err()))
+	}
+	head := stream.Msg().GetHead()
+	if head == nil {
+		return nil, invalid(errNoHead)
+	}
+	id, err := client.IdentityOf(head.GetIdentity())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	a, release, err := s.keep(ctx, id, &keepBody{stream: stream}, stream.RequestHeader())
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	holders, err := s.await(ctx, a.CID)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&registryv1.KeepResponse{Artifact: client.WireArtifact(a), Holders: uint32(holders)}), nil
+}
+
+// keep adds content and records it as id, held here. Until it is recorded, no sweep
+// runs here; when it cannot be, this node lets it go again. What it kept is pinned
+// until the release it returns: the record is the leader's once it returns, and this
+// node's index may not have it yet, so its repair would read the root as one no
+// artifact names.
+func (s *server) keep(ctx context.Context, id client.Identity, body *keepBody, h http.Header) (client.Artifact, func(), error) {
+	s.writing.RLock()
+	defer s.writing.RUnlock()
+	root, err := s.blocks.add(ctx, body)
+	if body.err != nil {
+		return client.Artifact{}, nil, invalid(body.err)
+	}
+	if err != nil {
+		return client.Artifact{}, nil, err
+	}
+	release := s.pin(root)
+	if err := s.local.hold(ctx, root); err != nil {
+		release()
+		return client.Artifact{}, nil, err
+	}
+	a := client.Artifact{Identity: id, CID: root.String(), Size: body.size, Kept: s.h.Now().Truncate(time.Millisecond)}
+	if err := s.record(ctx, a, h); err != nil {
+		release()
+		return client.Artifact{}, nil, errors.Join(err, s.letGo(ctx, root))
+	}
+	return a, release, nil
+}
+
+// letGo forgets root as held here, after a keep that was never recorded: the repair
+// would otherwise tell the index of a root no artifact names, to let it go a pass
+// later.
+func (s *server) letGo(ctx context.Context, root cid.Cid) error {
+	if err := s.local.drop(context.WithoutCancel(ctx), root); err != nil {
+		return fmt.Errorf("registry: forgetting %s, which was never recorded: %w", root, err)
+	}
+	return nil
+}
+
+// await waits until as many nodes hold root as the region's barrier says, capped by
+// the registry nodes there are, this one among them as its own index says, and is
+// how many do. A keep that waited Keep and still has too few is Unavailable: what it
+// kept stays, and the repair goes on placing it.
+func (s *server) await(ctx context.Context, root string) (int, error) {
+	region, err := s.region.Settings(ctx)
+	if err != nil {
+		return 0, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: the region's settings: %w", err))
+	}
+	need := max(1, min(region.RegistryBarrier, len(s.placement())))
+	deadline := time.NewTimer(s.timing.Keep)
+	defer deadline.Stop()
+	for {
+		changed := s.changed.next()
+		holders, err := s.index.holders(ctx, root)
+		if err != nil {
+			return 0, err
+		}
+		if len(holders) >= need && slices.Contains(holders, s.self.String()) {
+			return len(holders), nil
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-deadline.C:
+			return len(holders), connect.NewError(connect.CodeUnavailable,
+				fmt.Errorf("registry: %s is held by %d of the %d nodes a keep waits for", root, len(holders), need))
+		}
+	}
+}
+
+// keepBody is a keep's chunks as one reader, ending at its end.
+type keepBody struct {
+	stream *connect.ClientStream[registryv1.KeepRequest]
+	buf    []byte
+	size   uint64
+	ended  bool
+	err    error
+}
+
+func (b *keepBody) Read(p []byte) (int, error) {
+	for len(b.buf) == 0 {
+		if b.ended {
+			return 0, io.EOF
+		}
+		if !b.stream.Receive() {
+			b.err = errors.Join(errNoEnd, b.stream.Err())
+			return 0, b.err
+		}
+		switch part := b.stream.Msg().GetPart().(type) {
+		case *registryv1.KeepRequest_Chunk:
+			b.buf = part.Chunk
+			b.size += uint64(len(part.Chunk))
+		case *registryv1.KeepRequest_End:
+			if got := part.End.GetSize(); got != b.size {
+				b.err = fmt.Errorf("registry: the keep's end says %d bytes and %d came", got, b.size)
+				return 0, b.err
+			}
+			if b.stream.Receive() {
+				b.err = errAfterEnd
+				return 0, b.err
+			}
+			b.ended = true
+		default:
+			b.err = errors.New("registry: a keep's head comes once, first")
+			return 0, b.err
+		}
+	}
+	n := copy(p, b.buf)
+	b.buf = b.buf[n:]
+	return n, nil
+}
+
+// Resolve answers from this node's index, and asks the node writing it when this one
+// has not heard of the artifact yet.
+func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.ResolveRequest]) (*connect.Response[registryv1.Artifact], error) {
+	s := h.s
+	id, err := client.IdentityOf(req.Msg.GetIdentity())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	a, err := s.index.resolve(ctx, id)
+	if errors.Is(err, client.ErrNotFound) {
+		conn, werr := s.db.Writer(req.Header())
+		if werr != nil || conn == nil {
+			return nil, connect.NewError(connect.CodeNotFound, err)
+		}
+		defer conn.Close()
+		return registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Resolve(ctx, raftsql.Sent(req.Msg))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(client.WireArtifact(a)), nil
+}
+
+// Read streams root from the blocks here when this node holds it, and from a node
+// that holds it otherwise, unless the caller asked for this node's copy alone.
+func (h handler) Read(ctx context.Context, req *connect.Request[registryv1.ReadRequest], stream *connect.ServerStream[registryv1.ReadResponse]) error {
+	s := h.s
+	root, err := cid.Decode(req.Msg.GetCid())
+	if err != nil {
+		return invalid(fmt.Errorf("registry: %q is not a cid: %w", req.Msg.GetCid(), err))
+	}
+	release := s.pin(root)
+	held, err := s.local.has(ctx, root)
+	if err != nil {
+		release()
+		return err
+	}
+	if held {
+		r, err := s.blocks.read(ctx, root)
+		if err == nil {
+			defer release()
+			defer r.Close()
+			return send(stream, r)
+		}
+		if !ipld.IsNotFound(err) {
+			release()
+			return err
+		}
+	}
+	release()
+	if req.Msg.GetHere() {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("%w: %s is not held here", client.ErrNotFound, root))
+	}
+	return s.forward(ctx, root, stream)
+}
+
+// forward streams root from another node the index says holds it, the ones
+// discovery finds first: a holder long gone is still named until it comes back to
+// let go.
+func (s *server) forward(ctx context.Context, root cid.Cid, stream *connect.ServerStream[registryv1.ReadResponse]) error {
+	holders, err := s.index.holders(ctx, root.String())
+	if err != nil {
+		return err
+	}
+	known := s.peers.Known()
+	var live, rest []libp2ppeer.ID
+	for _, p := range holders {
+		id, err := libp2ppeer.Decode(p)
+		if err != nil || id == s.self {
+			continue
+		}
+		if slices.Contains(known, id) {
+			live = append(live, id)
+		} else {
+			rest = append(rest, id)
+		}
+	}
+	var errs []error
+	for _, id := range append(live, rest...) {
+		remote, err := s.reach.At(id)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		r, err := remote.Here(ctx, root.String())
+		if err != nil {
+			remote.Close()
+			errs = append(errs, err)
+			continue
+		}
+		err = send(stream, r)
+		r.Close()
+		remote.Close()
+		return err
+	}
+	return connect.NewError(connect.CodeNotFound, errors.Join(append([]error{fmt.Errorf("%w: no node holds %s", client.ErrNotFound, root)}, errs...)...))
+}
+
+// send streams r in chunks.
+func send(stream *connect.ServerStream[registryv1.ReadResponse], r io.Reader) error {
+	buf := make([]byte, client.ChunkSize)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			if serr := stream.Send(&registryv1.ReadResponse{Chunk: buf[:n]}); serr != nil {
+				return serr
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// Record writes an artifact and its first holder, on the node writing the index.
+func (h handler) Record(ctx context.Context, req *connect.Request[registryv1.RecordRequest]) (*connect.Response[registryv1.RecordResponse], error) {
+	a, err := client.ArtifactOf(req.Msg.GetArtifact())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	if _, err := libp2ppeer.Decode(req.Msg.GetHolder()); err != nil {
+		return nil, invalid(fmt.Errorf("registry: the holder %q is not a peer: %w", req.Msg.GetHolder(), err))
+	}
+	if err := h.s.recordAs(ctx, a, req.Msg.GetHolder(), req.Header()); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&registryv1.RecordResponse{}), nil
+}
+
+// Held marks a node as holding a root, or as no longer holding it, on the node
+// writing the index.
+func (h handler) Held(ctx context.Context, req *connect.Request[registryv1.HeldRequest]) (*connect.Response[registryv1.HeldResponse], error) {
+	if _, err := cid.Decode(req.Msg.GetCid()); err != nil {
+		return nil, invalid(fmt.Errorf("registry: %q is not a cid: %w", req.Msg.GetCid(), err))
+	}
+	if _, err := libp2ppeer.Decode(req.Msg.GetHolder()); err != nil {
+		return nil, invalid(fmt.Errorf("registry: the holder %q is not a peer: %w", req.Msg.GetHolder(), err))
+	}
+	if err := h.s.holdAs(ctx, req.Msg.GetCid(), req.Msg.GetHolder(), req.Msg.GetHeld(), req.Header()); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&registryv1.HeldResponse{}), nil
+}
+
+// record writes a as kept and held here, wherever the index is written.
+func (s *server) record(ctx context.Context, a client.Artifact, h http.Header) error {
+	return s.recordAs(ctx, a, s.self.String(), h)
+}
+
+func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string, h http.Header) error {
+	conn, err := s.db.Writer(h)
+	if err != nil {
+		return err
+	}
+	if conn == nil {
+		return written(s.index.record(ctx, a, holder))
+	}
+	defer conn.Close()
+	_, err = registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+		Record(ctx, raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder}))
+	return err
+}
+
+// hold marks this node as holding root, or as no longer holding it, wherever the
+// index is written.
+func (s *server) hold(ctx context.Context, root cid.Cid, held bool) error {
+	return s.holdAs(ctx, root.String(), s.self.String(), held, nil)
+}
+
+func (s *server) holdAs(ctx context.Context, root, holder string, held bool, h http.Header) error {
+	conn, err := s.db.Writer(h)
+	if err != nil {
+		return err
+	}
+	if conn == nil {
+		return written(s.index.hold(ctx, root, holder, held))
+	}
+	defer conn.Close()
+	_, err = registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+		Held(ctx, raftsql.Sent(&registryv1.HeldRequest{Cid: root, Holder: holder, Held: held}))
+	return err
+}
+
+// written is a write to the index as the wire says it: one that found this node no
+// longer leading, or leading before it applied all before it, is Unavailable, to be
+// retried.
+func written(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, replication.ErrNotWriter):
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
+}
+
+func invalid(err error) error { return connect.NewError(connect.CodeInvalidArgument, err) }

@@ -20,13 +20,32 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
-// Assets is where a builder keeps what a job built, and its logs: the storage service.
+// Assets is where a builder keeps what a job made: its logs in the storage service,
+// what it built in the registry.
 type Assets interface {
 	Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error)
+	Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error)
 }
+
+// kept is the two services a builder keeps what a job made in.
+type kept struct {
+	logs      *storage.Client
+	artifacts *registry.Client
+}
+
+func (k kept) Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error) {
+	return k.logs.Put(ctx, at, name, o, content)
+}
+
+func (k kept) Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
+	return k.artifacts.Keep(ctx, id, content)
+}
+
+func (k kept) Close() error { return errors.Join(k.logs.Close(), k.artifacts.Close()) }
 
 // New makes the builder on its node, refusing a section it cannot build with.
 func New(h service.Host) (service.Service, error) {

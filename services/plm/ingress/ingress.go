@@ -23,7 +23,6 @@ func (s *Service) mount() http.Handler {
 	mux.HandleFunc("GET /job/{jid}/logs", s.admitted("jid", s.handleFollowJob))
 	mux.HandleFunc("GET /cloud", s.handleCloud)
 	mux.HandleFunc("GET /job/{jid}/logs/{key}", s.admitted("jid", s.handleJobLog))
-	mux.HandleFunc("GET /job/{jid}/assets/{resource}", s.admitted("jid", s.handleJobAsset))
 
 	// A build somebody asked for by hand (buildapi.go): admitted, authorized
 	// at the builder role, and queued exactly as a verified push is.

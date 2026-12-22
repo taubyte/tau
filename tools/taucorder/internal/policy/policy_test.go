@@ -18,6 +18,7 @@ import (
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"

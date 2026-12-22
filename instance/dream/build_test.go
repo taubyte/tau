@@ -29,12 +29,12 @@ import (
 // A PUSH IS BUILT THROUGH PLM, which hands it to a builder wherever one runs; either
 // way it ends deployed in manifests, cloned from a folder that is never written.
 func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
-	shared := []string{service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name}
+	shared := []string{service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry}
 	for name, cfg := range map[string]nodeDream.Config{
 		// No exclusion: one node runs plm and the builder it hands runs to.
 		"plm and a builder on one node": {Services: append([]string{service.PLM, service.Builder}, shared...)},
-		// Manifests and storage on the plm node alone, so the one the builder
-		// publishes to is the one read.
+		// Manifests, storage and the registry on the plm node alone, so the one the
+		// builder publishes to is the one read.
 		"through the plm node": {Copies: 2, Configure: func(index int, c *instance.Config) {
 			c.Services = []string{service.Builder}
 			if index == 0 {
@@ -88,7 +88,7 @@ func only(t testing.TB, outs []nodeDream.Outcome) nodeDream.Outcome {
 func TestAPushOfARepositoryTwoProjectsLinkBuildsBoth(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
-		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name},
+		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry},
 		Configure: func(_ int, c *instance.Config) { c.Region = "region-1" },
 	})
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestAPushOfARepositoryTwoProjectsLinkBuildsBoth(t *testing.T) {
 
 func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name}})
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
@@ -146,7 +146,7 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{
 		service.PLM, service.Builder, service.Manifests, service.Auth, service.Worker, service.Gateway,
-		service.Database, service.Primitives, storageService.Descriptor.Name, service.CM,
+		service.Database, service.Primitives, storageService.Descriptor.Name, service.Registry, service.CM,
 	}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
@@ -186,7 +186,7 @@ func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
 func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
-		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name},
+		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry},
 		Configure: func(_ int, c *instance.Config) { c.Region = "region-1" },
 		Listen:    "127.0.0.1:0",
 	})

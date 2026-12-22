@@ -34,6 +34,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	primitivesService "github.com/taubyte/tau/services/primitives/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/worker/admit"
@@ -68,6 +69,7 @@ type Service struct {
 	lookup engine.Artifacts
 
 	store     *storage.Client
+	artifacts *registry.Client
 	views     *manifests.Views
 	sends     *primitivesService.Client
 	workers   *client.Client
@@ -156,10 +158,11 @@ func (n *Service) Start(ctx context.Context) error {
 	}
 
 	n.store = storage.New(h.Peer())
+	n.artifacts = registry.New(h.Peer())
 	n.views = manifests.New(h.Peer()).Views(h.Region())
 	n.vault = vault.New(h.Peer())
 	n.placement = placements.New(h.Peer())
-	n.closers = append(n.closers, n.store, n.views, n.vault, n.placement)
+	n.closers = append(n.closers, n.store, n.artifacts, n.views, n.vault, n.placement)
 	n.openPrimitivesReach()
 
 	if err := n.open(); err != nil {
@@ -167,7 +170,7 @@ func (n *Service) Start(ctx context.Context) error {
 	}
 	// THE WORKER'S PROTOCOL is its engine's workloads, this node's admissions, and the
 	// files of the packages a gateway's routes serve.
-	n.files = &packageFiles{projects: n.worker, artifacts: n.Artifacts(), assets: n.store, unpacked: newUnpacked(n.budget)}
+	n.files = &packageFiles{projects: n.worker, artifacts: n.Artifacts(), assets: n.artifacts, unpacked: newUnpacked(n.budget)}
 	n.closers = append(n.closers, n.files.unpacked)
 	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit, views: n.views, files: n.files})
 	if err != nil {
@@ -299,7 +302,7 @@ func (n *Service) open() error {
 		wasm.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }),
 		wasm.WithNode(self),
 	}
-	component, err := wasm.New(n.store, backed, options...)
+	component, err := wasm.New(n.artifacts, backed, options...)
 	if err != nil {
 		return err
 	}
@@ -312,7 +315,7 @@ func (n *Service) open() error {
 	// A JS function reaches what is written as a host module, the vault so far, and
 	// the tier warns for each other capability a workload declares rather than
 	// refusing it.
-	script, err := warp.New(n.store, n.vault,
+	script, err := warp.New(n.artifacts, n.vault,
 		warp.WithMode(warp.Mode(n.cfg.Engines.JS)),
 		warp.WithOutput(workloadLog),
 		warp.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }))

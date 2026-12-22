@@ -29,8 +29,8 @@ var (
 )
 
 // AssetsBucket is the bucket a project's own assets are kept in, one per
-// environment: its builds' artifacts and logs. A `storage` resource's bucket is its
-// id, a CID, so the two never meet.
+// environment: its builds' logs. Their artifacts are the registry's. A `storage`
+// resource's bucket is its id, a CID, so the two never meet.
 const AssetsBucket = "assets"
 
 // Bucket is a storage resource in one environment. Only NewBucket builds one; the

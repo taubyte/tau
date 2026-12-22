@@ -21,6 +21,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
 
@@ -104,35 +105,52 @@ func (w waits) Run(ctx context.Context, work builderclient.Work, _ builderclient
 	}
 }
 
-// keeper is a storage service that keeps what it is handed, by its content.
+// keeper is a storage service and a registry that keep what they are handed, by its
+// content.
 type keeper struct {
 	mu   sync.Mutex
 	kept map[string][]byte
 	meta map[string]map[string]string
+	ids  map[string]registry.Identity
 	err  error
 	// none answers with no cid.
 	none bool
 }
 
 func (k *keeper) Put(_ context.Context, _ storage.Address, _ string, o storage.Object, content io.Reader) (storage.Version, error) {
+	cid, err := k.keep(content, o.Metadata, registry.Identity{})
+	return storage.Version{Record: storage.VersionRecord{RootCID: cid}}, err
+}
+
+func (k *keeper) Keep(_ context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
+	cid, err := k.keep(content, nil, id)
+	if err != nil {
+		return registry.Kept{}, err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(k.kept[cid]))}, Holders: 1}, nil
+}
+
+func (k *keeper) keep(content io.Reader, meta map[string]string, id registry.Identity) (string, error) {
 	b, err := io.ReadAll(content)
 	if err != nil {
-		return storage.Version{}, err
+		return "", err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.err != nil {
-		return storage.Version{}, k.err
+		return "", k.err
 	}
 	if k.none {
-		return storage.Version{}, nil
+		return "", nil
 	}
 	if k.kept == nil {
-		k.kept, k.meta = map[string][]byte{}, map[string]map[string]string{}
+		k.kept, k.meta, k.ids = map[string][]byte{}, map[string]map[string]string{}, map[string]registry.Identity{}
 	}
 	cid := fmt.Sprintf("cid-%d", len(k.kept))
-	k.kept[cid], k.meta[cid] = b, o.Metadata
-	return storage.Version{Record: storage.VersionRecord{RootCID: cid}}, nil
+	k.kept[cid], k.meta[cid], k.ids[cid] = b, meta, id
+	return cid, nil
 }
 
 // log is the messages of the log kept at cid, decompressed.
@@ -247,6 +265,8 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.Len(t, built.GetStored(), 1)
 	require.Equal(t, "QmResource", built.GetStored()[0].GetResourceId())
 	require.Equal(t, uint64(len("the artifact")), built.GetStored()[0].GetBytes())
+	require.Equal(t, registry.Identity{Project: w.ProjectID, Resource: "QmResource", Commit: w.CommitSHA},
+		store.ids[built.GetStored()[0].GetCid()], "an artifact is kept as its project's, its resource's and its commit's")
 
 	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
@@ -481,6 +501,10 @@ func (shortStore) Put(_ context.Context, _ storage.Address, _ string, _ storage.
 	return storage.Version{Record: storage.VersionRecord{RootCID: "cid-short"}}, nil
 }
 
+func (shortStore) Keep(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+	return registry.Kept{}, errors.New("a short store keeps no artifact")
+}
+
 // swallowingStore reads what it is handed, ignores a read that failed, and answers
 // with a cid anyway.
 type swallowingStore struct{}
@@ -488,6 +512,10 @@ type swallowingStore struct{}
 func (swallowingStore) Put(_ context.Context, _ storage.Address, _ string, _ storage.Object, content io.Reader) (storage.Version, error) {
 	io.Copy(io.Discard, content)
 	return storage.Version{Record: storage.VersionRecord{RootCID: "cid-swallowed"}}, nil
+}
+
+func (swallowingStore) Keep(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+	return registry.Kept{}, errors.New("a swallowing store keeps no artifact")
 }
 
 func TestAStoreThatStoppedReadingDoesNotGetToNameTheLog(t *testing.T) {

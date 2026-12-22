@@ -27,7 +27,7 @@ func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{
 			service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives,
-			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth, service.CM,
+			storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth, service.CM,
 		},
 	})
 	require.NoError(t, err)
