@@ -8,6 +8,7 @@ import (
 	"github.com/taubyte/tau/services/builder"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/control"
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/forge"
@@ -61,6 +62,7 @@ func (shipped) Descriptors() []service.Descriptor {
 		dns.Descriptor,
 		plmclient.Descriptor,
 		forge.Descriptor,
+		control.Descriptor,
 	}
 }
 
@@ -100,6 +102,8 @@ func (shipped) New(name string, h service.Host) (service.Service, error) {
 		return plm.New(h)
 	case service.Forge:
 		return forge.New(h)
+	case service.Control:
+		return control.New(h)
 	}
 	return nil, fmt.Errorf("%w: %q", service.ErrNotShipped, name)
 }

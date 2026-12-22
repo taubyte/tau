@@ -16,8 +16,6 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
-	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/uploads"
 	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
@@ -281,48 +279,5 @@ func TestNewRefusesWhatItCannotServeWith(t *testing.T) {
 	require.ErrorContains(t, err, "no queue")
 }
 
-func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
-	h := newHarness(t, Config{})
-	compiled, err := specs.Encode(&pb.Compiled{Object: &pb.Root{Id: testProject, Name: "shop"}})
-	require.NoError(t, err)
-	h.publishing(t, map[string]string{testProject + "/prod": string(compiled)})
-	h.links.Grant(testProject, testUser, auth.Viewer)
-
-	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, compiled, w.Body.Bytes())
-	require.Equal(t, "application/x-protobuf", w.Header().Get("Content-Type"))
-
-	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/preview", testToken))
-	require.Equal(t, http.StatusNotFound, w.Code)
-
-	w = h.do(t, authed(http.MethodGet, "/projects/"+otherProject+"/deployments/prod", testToken))
-	require.Equal(t, http.StatusNotFound, w.Code)
-
-	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/"+strings.Repeat("e", maxIDLength+1), testToken))
-	require.Equal(t, http.StatusNotFound, w.Code)
-
-	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.JSONEq(t, `["prod"]`, w.Body.String())
-
-	w = h.do(t, authed(http.MethodGet, "/projects/"+otherProject+"/deployments", testToken))
-	require.Equal(t, http.StatusNotFound, w.Code)
-}
-
-func TestTheDeploymentsOfAProjectWithNone(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.publishing(t, map[string]string{})
-	h.links.Grant(testProject, testUser, auth.Viewer)
-	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.JSONEq(t, `[]`, w.Body.String())
-
-	// NO MANIFESTS ON THE NETWORK is no answer, and never an empty one.
-	none := newHarness(t, Config{})
-	none.links.Grant(testProject, testUser, auth.Viewer)
-	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
-	require.Equal(t, http.StatusServiceUnavailable, w.Code)
-	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
-	require.Equal(t, http.StatusServiceUnavailable, w.Code)
-}
+// Another plm node's jobs are what the routes ask when this one does not lead.
+var _ Jobs = (*plmclient.Builds)(nil)

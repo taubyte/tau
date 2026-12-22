@@ -54,8 +54,8 @@ var _ Service = (*server)(nil)
 // instance opens and the job records a database on the peer (the control,
 // services/plm/jobs), then the routes in front of them, asking that control
 // in-process and the other plm nodes over p2p when it does not lead; auth
-// reached by discovery, a project's links and their credentials from auth, logs and
-// artifacts in storage, domain claims and its certificate from cm.
+// reached by discovery, a project's links and their credentials from auth, logs in
+// storage, and its certificate from cm.
 func (f *server) Descriptor() service.Descriptor { return plmclient.Descriptor }
 
 func (f *server) Start(ctx context.Context) error {

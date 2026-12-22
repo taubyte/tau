@@ -10,6 +10,7 @@ import (
 	"github.com/taubyte/tau/services/builder"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/control"
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/forge"
@@ -56,7 +57,7 @@ func ships(extra ...service.Maker) *has {
 		order: append([]service.Descriptor{
 			keyring.Descriptor, cm.Descriptor, manifests.Descriptor, placements.Descriptor, vault.Descriptor,
 			auth.Descriptor, primitives.Descriptor, database.Descriptor, storage.Descriptor, registryclient.Descriptor, builderclient.Descriptor,
-			engine.Descriptor, gatewayclient.Descriptor, proxyclient.Descriptor, dns.Descriptor, plmclient.Descriptor, forge.Descriptor,
+			engine.Descriptor, gatewayclient.Descriptor, proxyclient.Descriptor, dns.Descriptor, plmclient.Descriptor, forge.Descriptor, control.Descriptor,
 		}, service.Makers(extra).Descriptors()...),
 		extra: extra,
 	}
@@ -112,6 +113,8 @@ func (h *has) New(name string, on service.Host) (service.Service, error) {
 		return plm.New(on)
 	case service.Forge:
 		return forge.New(on)
+	case service.Control:
+		return control.New(on)
 	}
 	return h.extra.New(name, on)
 }

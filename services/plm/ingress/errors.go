@@ -10,9 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/taubyte/tau/core/service"
-	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/plm/linked"
-	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // errors.go is this role's one code table: everything answered to the internet
@@ -54,11 +52,6 @@ var (
 	// repository. Saying so leaks nothing to someone who holds a role on it.
 	errNotProven = problem(http.StatusConflict, "the project has no proven main repository: nothing builds until forge proves its link")
 
-	// errTooLarge is a body that exceeded its cap. It is the caller's to fix
-	// and saying so leaks nothing: the limit is a property of the route, not
-	// of anything this cloud holds.
-	errTooLarge = problem(http.StatusRequestEntityTooLarge, "request body too large")
-
 	// errLogNotKept is a run that ended with no log stored: its node went away
 	// before handing it over, or the asset store would not take it. GONE and
 	// not empty, so that what a client read of it cannot pass for all of it.
@@ -93,7 +86,7 @@ func respond(w http.ResponseWriter, err error) {
 // outOfReach is whether err says no node answers for a service a route asks: out of
 // reach, not refused.
 func outOfReach(err error) bool {
-	return errors.Is(err, service.ErrNoneRuns) || errors.Is(err, vault.ErrUnreachable) || errors.Is(err, cm.ErrNoPeers)
+	return errors.Is(err, service.ErrNoneRuns)
 }
 
 // translate maps a connect code onto a status. ErrNoBackend wraps with %w, so its

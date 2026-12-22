@@ -230,7 +230,7 @@ func cloud(t *testing.T, f *fake.Served, l layout, configure func(*instance.Conf
 		require.True(t, ok)
 		return n
 	}
-	return doors(t, u, l.node(service.Auth), l.node(service.PLM), l.node(service.Forge)), &serving{
+	return doors(t, u, l.node(service.Auth), l.node(service.PLM), l.node(service.Control), l.node(service.Forge)), &serving{
 		gateway: running(service.Gateway), worker: running(service.Worker),
 		dns: running(service.DNS), manifests: running(service.Manifests),
 	}

@@ -103,6 +103,7 @@ func New(env Env) *cobra.Command {
 	pf.String("cloud", "", "the cloud's domain, e.g. example.com, overriding the profile's")
 	pf.String("auth", "", "auth's URL, when it is not auth.tau.<cloud> (dream)")
 	pf.String("plm", "", "plm's URL, when it is not plm.tau.<cloud> (dream)")
+	pf.String("control", "", "control's URL, when it is not control.tau.<cloud> (dream)")
 	pf.StringP("output", "o", "text", "text or json")
 	pf.BoolP("yes", "y", false, "assume yes to every confirmation")
 

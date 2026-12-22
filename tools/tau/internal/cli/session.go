@@ -46,14 +46,16 @@ func profileClient(env Env, cfg *config.Config, name string, p config.Profile) (
 }
 
 // doors is where profile p's cloud is reached.
-func doors(p config.Profile) api.Doors {
-	auth, plm := p.Doors()
-	return api.Doors{Auth: auth, PLM: plm}
+func doors(p config.Profile) api.Doors { return api.Doors(p.Doors()) }
+
+// flagDoors are the addresses cmd's flags name.
+func flagDoors(cmd *cobra.Command) config.Doors {
+	return config.Doors{Auth: flagString(cmd, "auth"), PLM: flagString(cmd, "plm"), Control: flagString(cmd, "control")}
 }
 
 // resolve is the profile cmd runs against, its flags laid over it.
 func resolve(cmd *cobra.Command, cfg *config.Config) (string, config.Profile, error) {
-	return cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"), flagString(cmd, "auth"), flagString(cmd, "plm"))
+	return cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"), flagDoors(cmd))
 }
 
 // profileSaver writes each token Refreshing keeps to profile name, unless it came
@@ -335,7 +337,7 @@ func profileTo(cmd *cobra.Command, env Env) (*config.Config, string, config.Prof
 	if name == "" {
 		name = config.DefaultProfile
 	}
-	p := cfg.Profiles[name].Over(flagString(cmd, "cloud"), flagString(cmd, "auth"), flagString(cmd, "plm"))
+	p := cfg.Profiles[name].Over(flagString(cmd, "cloud"), flagDoors(cmd))
 	if p.Cloud == "" {
 		if p.Cloud, err = need(cmd, env, "cloud", "Cloud (its domain, e.g. example.com)", validCloud); err != nil {
 			return nil, "", config.Profile{}, nil, err

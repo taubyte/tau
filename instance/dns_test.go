@@ -233,7 +233,7 @@ func TestEveryPublicServiceAnsweringAProtocolIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: handed(shipped(as{name: "billing", Service: started{}}).Descriptors())}
 	got := catalog{n}.ServiceProtocols()
-	for _, want := range []string{service.PLM, service.Auth, service.Forge} {
+	for _, want := range []string{service.PLM, service.Auth, service.Forge, service.Control} {
 		require.NotEmpty(t, got[want], want)
 	}
 	for _, private := range []string{service.Worker, service.CM, service.Keyring, service.Manifests, service.DNS} {

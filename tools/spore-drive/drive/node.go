@@ -54,7 +54,7 @@ var tauShips = map[string]bool{
 	service.Keyring: false, service.CM: false, service.Manifests: false, service.Placement: false,
 	service.Vault: false, service.Auth: true, service.Primitives: false, service.Database: false, service.Storage: false,
 	service.Registry: false, service.Builder: false, service.Worker: false, service.Gateway: true, service.Proxy: false, service.DNS: false, service.PLM: true,
-	service.Forge: true,
+	service.Forge: true, service.Control: true,
 }
 
 // public reports whether any of services is one clients reach over HTTP.
@@ -343,13 +343,15 @@ func (d *sporedrive) Nodes(hostName string) (*Nodes, error) {
 	return out, nil
 }
 
-// withBuild is the added services' sections and the two spore-drive writes for the
-// build services: build's origins, the consoles auth sends people back to, which may
-// call it; and the builder's word on whether declared zones are trusted unproven.
+// withBuild is the added services' sections and what spore-drive writes for the
+// services the consoles call: plm's and control's origins, the consoles auth sends
+// people back to, which may call them; and the builder's word on whether declared
+// zones are trusted unproven.
 func withBuild(added map[string]any, cloud *cloudServices) (map[string]any, error) {
 	own := map[string]any{}
 	if origins := consoleOrigins(cloud.auth.Redirects); len(origins) > 0 {
 		own[service.PLM] = map[string]any{"origins": origins}
+		own[service.Control] = map[string]any{"origins": origins}
 	}
 	if cloud.trusted {
 		own[service.Builder] = map[string]any{"domains": map[string]any{"trusted": true}}

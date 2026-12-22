@@ -21,10 +21,8 @@ const bearerPrefix = "Bearer "
 
 // The role each kind of route needs.
 const (
-	toSee         = auth.Viewer
-	toBuild       = auth.Contributor
-	toKeepSecrets = auth.Contributor
-	toClaimDomain = auth.Admin
+	toSee   = auth.Viewer
+	toBuild = auth.Contributor
 )
 
 // maxIDLength bounds a caller-chosen path segment before it leaves this

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +32,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/auth/orgs"
@@ -300,36 +300,9 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}))
-	secretKey := func(r *http.Request) string { return r.PathValue("projectId") + "/" + r.PathValue("environment") }
-	mux.HandleFunc("GET /secrets/{projectId}/{environment}", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		names := []string{}
-		for n := range f.secrets[secretKey(r)] {
-			names = append(names, n)
-		}
-		json.NewEncoder(w).Encode(names)
-	}))
-	mux.HandleFunc("PUT /secrets/{projectId}/{environment}/{name}", authed(func(w http.ResponseWriter, r *http.Request) {
-		v, _ := io.ReadAll(r.Body)
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if f.failSecrets {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		if f.secrets[secretKey(r)] == nil {
-			f.secrets[secretKey(r)] = map[string][]byte{}
-		}
-		f.secrets[secretKey(r)][r.PathValue("name")] = v
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	mux.HandleFunc("DELETE /secrets/{projectId}/{environment}/{name}", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		delete(f.secrets[secretKey(r)], r.PathValue("name"))
-		w.WriteHeader(http.StatusNoContent)
-	}))
+	mux.Handle(controlv1connect.NewSecretServiceHandler(controlSecrets{f}))
+	mux.Handle(controlv1connect.NewDeploymentServiceHandler(controlDeployments{f}))
+	mux.Handle(controlv1connect.NewDomainServiceHandler(controlDomains{f}))
 	mux.HandleFunc("GET /cloud", authed(func(w http.ResponseWriter, r *http.Request) {
 		if f.fqdn == "" {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -397,39 +370,6 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 			return
 		}
 		io.WriteString(w, strings.Join(eventsOf("stored: "+log, 0), ""))
-	}))
-	mux.HandleFunc("GET /projects/{projectId}/deployments", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		envs := []string{}
-		for key := range f.published {
-			if env, ok := strings.CutPrefix(key, r.PathValue("projectId")+"/"); ok {
-				envs = append(envs, env)
-			}
-		}
-		if len(envs) == 0 {
-			denied(w)
-			return
-		}
-		sort.Strings(envs)
-		json.NewEncoder(w).Encode(envs)
-	}))
-	mux.HandleFunc("GET /projects/{projectId}/deployments/{environment}", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		compiled, ok := f.published[r.PathValue("projectId")+"/"+r.PathValue("environment")]
-		f.mu.Unlock()
-		if !ok {
-			denied(w)
-			return
-		}
-		w.Write(compiled)
-	}))
-	mux.HandleFunc("POST /domain/{fqdn}/for/{projectId}", authed(func(w http.ResponseWriter, r *http.Request) {
-		if r.PathValue("projectId") != "proj-1" {
-			denied(w)
-			return
-		}
-		json.NewEncoder(w).Encode(map[string]string{"entry": "proj-1xx." + r.PathValue("fqdn"), "type": "txt", "token": "signed"})
 	}))
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -740,7 +680,7 @@ func (x *tester) ok(args ...string) string {
 
 func (x *tester) login() {
 	x.t.Helper()
-	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token", goodToken)
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--control", x.f.srv.URL, "--token", goodToken)
 }
 
 func (x *tester) link(project string) {

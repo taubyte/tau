@@ -26,7 +26,6 @@ func guardedRoutes() []route {
 		{"get", http.MethodGet, "/job/" + testJobID, auth.Viewer},
 		{"cancel", http.MethodPost, "/cancel/" + testJobID, auth.Contributor},
 		{"retry", http.MethodPost, "/retry/" + testJobID, auth.Contributor},
-		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", auth.Contributor},
 	}
 }
 
@@ -37,7 +36,6 @@ func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 		for _, role := range everyRole {
 			t.Run(r.name+"/"+role.String(), func(t *testing.T) {
 				h := newHarness(t, Config{})
-				h.vaulted(t)
 				h.links.Grant(testProject, testUser, role)
 				w := h.do(t, authed(r.method, r.path, testToken))
 				if role >= r.want {

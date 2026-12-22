@@ -19,9 +19,8 @@ import (
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
-	"github.com/taubyte/tau/pkg/specs"
 )
 
 func server(t *testing.T, h http.HandlerFunc) *Client {
@@ -117,28 +116,6 @@ func TestAJobThatIsNotAJob(t *testing.T) {
 	c := server(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("not json")) })
 	_, err := c.Job(t.Context(), "j")
 	require.ErrorContains(t, err, "reading job j")
-}
-
-func TestSecretsRoundTrip(t *testing.T) {
-	var body []byte
-	c := server(t, func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "Bearer tok", r.Header.Get("Authorization"))
-		switch r.Method {
-		case http.MethodPut:
-			body, _ = io.ReadAll(r.Body)
-			w.WriteHeader(http.StatusNoContent)
-		case http.MethodGet:
-			w.Write([]byte(`["A"]`))
-		case http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		}
-	})
-	require.NoError(t, c.SetSecret(t.Context(), "p", "prod", "A", []byte("v")))
-	require.Equal(t, []byte("v"), body)
-	names, err := c.Secrets(t.Context(), "p", "prod")
-	require.NoError(t, err)
-	require.Equal(t, []string{"A"}, names)
-	require.NoError(t, c.UnsetSecret(t.Context(), "p", "prod", "A"))
 }
 
 // eventsOf is text as the plm service serves a run's log from byte from: an event per
@@ -413,8 +390,6 @@ func TestTheStreamSaysHowTheRunEnded(t *testing.T) {
 }
 
 func TestBuildsByHandAndByUpload(t *testing.T) {
-	published, err := specs.Encode(&pb.Compiled{Object: &pb.Root{Id: "p", Name: "shop"}})
-	require.NoError(t, err)
 	var got []string
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -422,10 +397,6 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 		switch r.URL.Path {
 		case "/cloud":
 			w.Write([]byte(`{"fqdn":"tau.test","uploads":true}`))
-		case "/projects/p/deployments":
-			w.Write([]byte(`["prod"]`))
-		case "/projects/p/deployments/prod":
-			w.Write(published)
 		default:
 			w.WriteHeader(http.StatusAccepted)
 			w.Write([]byte(`{"job_id":"j1"}`))
@@ -445,13 +416,6 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 	require.Equal(t, "j1", job)
 	_, err = c.Upload(t.Context(), "p", "git.test/a/lib", "refs/heads/main", bytes.NewReader([]byte("code")))
 	require.NoError(t, err)
-	envs, err := c.Deployments(t.Context(), "p")
-	require.NoError(t, err)
-	require.Equal(t, []string{"prod"}, envs)
-
-	compiled, err := c.Published(t.Context(), "p", "prod")
-	require.NoError(t, err)
-	require.Equal(t, published, compiled)
 
 	require.Equal(t, "POST /build/p  "+`{"commit_sha":"abc","ref":"refs/heads/main","repository_key":"git.test/a/b"}`, got[1])
 	require.Equal(t, "POST /upload/p ref=refs%2Fheads%2Fmain bundle", got[2])
@@ -467,11 +431,7 @@ func TestBuildsTheCloudRefuses(t *testing.T) {
 	require.ErrorContains(t, err, "not a ref this cloud builds")
 	_, err = c.Upload(t.Context(), "p", "", "refs/heads/x", bytes.NewReader(nil))
 	require.True(t, IsStatus(err, http.StatusUnprocessableEntity))
-	_, err = c.Published(t.Context(), "p", "prod")
-	require.Error(t, err)
 	_, err = c.Cloud(t.Context())
-	require.Error(t, err)
-	_, err = c.Deployments(t.Context(), "p")
 	require.Error(t, err)
 }
 
@@ -539,12 +499,14 @@ func TestAWaitForTheRateEndsWithTheCaller(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-// both is a cloud whose auth and plm answer at one address, as a test's server does.
-func both(u string) Doors { return Doors{Auth: u, PLM: u} }
+// both is a cloud whose auth, plm and control answer at one address, as a test's
+// server does.
+func both(u string) Doors { return Doors{Auth: u, PLM: u, Control: u} }
 
-// Signing in goes to auth's door and a job to plm's, each at its own address.
+// Signing in goes to auth's door, a job to plm's and a secret to control's, each at
+// its own address.
 func TestEachCallGoesToItsServicesDoor(t *testing.T) {
-	var authPaths, plmPaths []string
+	var authPaths, plmPaths, controlPaths []string
 	authSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authPaths = append(authPaths, r.URL.Path)
 		w.WriteHeader(http.StatusNotFound)
@@ -555,15 +517,23 @@ func TestEachCallGoesToItsServicesDoor(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(plmSrv.Close)
+	controlSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		controlPaths = append(controlPaths, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(controlSrv.Close)
 
-	c, err := New(Doors{Auth: authSrv.URL, PLM: plmSrv.URL}, Static("t"), nil)
+	c, err := New(Doors{Auth: authSrv.URL, PLM: plmSrv.URL, Control: controlSrv.URL}, Static("t"), nil)
 	require.NoError(t, err)
 	_, err = c.Sessions().Whoami(t.Context(), connect.NewRequest(&authv1.WhoamiRequest{}))
 	require.Error(t, err)
 	_, err = c.Job(t.Context(), "j1")
 	require.Error(t, err)
+	_, err = c.Secrets(t.Context(), "p", "prod")
+	require.Error(t, err)
 
 	require.Equal(t, []string{authv1connect.SessionServiceWhoamiProcedure}, authPaths)
 	require.Equal(t, []string{"/job/j1"}, plmPaths)
+	require.Equal(t, []string{controlv1connect.SecretServiceListProcedure}, controlPaths)
 	require.Equal(t, plmSrv.URL, c.Base())
 }

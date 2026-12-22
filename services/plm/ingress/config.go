@@ -183,15 +183,6 @@ type Callers interface {
 	Caller(ctx context.Context, token string) (string, error)
 }
 
-// Vault is the vault as this role sees it: set and list, never get, so a
-// stolen token can overwrite secrets but never read them. Optional; without it
-// every route answers the same 404 a denial gets.
-type Vault interface {
-	Set(ctx context.Context, project, environment, name string, value []byte) error
-	Delete(ctx context.Context, project, environment, name string) error
-	List(ctx context.Context, project, environment string) ([]string, error)
-}
-
 // Linker is auth's links as an upload reads them: the repositories a project is
 // linked to.
 type Linker interface {

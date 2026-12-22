@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -24,6 +23,8 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	controlv1 "github.com/taubyte/tau/pkg/proto/gen/tau/control/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
@@ -113,10 +114,11 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.Equal(t, project, listed.Msg.GetProjects()[0].GetId())
 
 	// The link's credentials are auth's (D54): a developer's secret written through
-	// plm is the project's own, and the push below is still checked against the
+	// control is the project's own, and the push below is still checked against the
 	// link's secret.
-	code, out = call(http.MethodPut, "/secrets/"+project+"/prod/hook", bytes.NewReader([]byte("x")))
-	require.Less(t, code, 300, string(out))
+	secrets := controlv1connect.NewSecretServiceClient(http.DefaultClient, cloud.control, codec.Option())
+	_, err = secrets.Set(t.Context(), bearing(bearer, &controlv1.SetSecretRequest{Secret: &controlv1.Secret{Project: project, Environment: "prod", Name: "hook"}, Value: []byte("x")}))
+	require.NoError(t, err)
 
 	cloud.proven(t, f.Forge, project, repo)
 	wire, err := hook.Scheme.Wire(secret)

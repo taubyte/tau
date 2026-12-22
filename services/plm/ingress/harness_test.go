@@ -1,6 +1,7 @@
 package ingress
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,18 +27,14 @@ import (
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	settings "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	manifests "github.com/taubyte/tau/services/manifests/client"
-	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	storageclient "github.com/taubyte/tau/services/storage/client"
 	"github.com/taubyte/tau/services/storage/storagetest"
-	vault "github.com/taubyte/tau/services/vault/client"
-	"github.com/taubyte/tau/services/vault/vaulttest"
 )
 
 // The fixture is plm's routes on an instance reaching auth over the network as plm
-// does, with plm's own jobs faked, and the vault, cm, storage and manifests started
-// on the network by the tests that reach them.
+// does, with plm's own jobs faked, and storage started on the network by the tests
+// that reach it.
 
 const (
 	testRepoKey  = "github.com/acme/pay"
@@ -274,24 +271,6 @@ func (h *harness) found(t *testing.T, id protocol.ID) {
 	require.Eventually(t, func() bool { return len(discovery.Find(h.in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 }
 
-// vaulted is a vault on the network, found by the routes.
-func (h *harness) vaulted(t *testing.T) *vaulttest.Vault {
-	t.Helper()
-	v := vaulttest.Serve(t, h.instance(t))
-	h.found(t, vault.Protocol)
-	return v
-}
-
-// claiming is cm on the network, found by the routes, signing domain claims.
-func (h *harness) claiming(t *testing.T) *cmmock.CM {
-	t.Helper()
-	in := h.instance(t)
-	c := cmmock.New(settings.Defaults())
-	in.Start(t, service.CM, c.On(in.For(t, service.CM)))
-	h.found(t, settings.Protocol)
-	return c
-}
-
 // storing is storage on the network, found by the routes, keeping each content; it
 // answers each one's cid.
 func (h *harness) storing(t *testing.T, contents ...string) []string {
@@ -316,24 +295,20 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 	return cids
 }
 
-// publishing is manifests on the network, found by the routes, holding what each
-// "project/environment" was published with.
-func (h *harness) publishing(t *testing.T, deployments map[string]string) {
-	t.Helper()
-	r := manifeststest.Serve(t, h.instance(t))
-	h.found(t, manifests.Protocol)
-	for at, compiled := range deployments {
-		project, environment, _ := strings.Cut(at, "/")
-		r.Publish(t, manifests.Publication{Project: project, Environment: environment, Revision: 1, Compiled: []byte(compiled)})
-	}
-}
-
 // do runs one request through the real mux and returns the recorder.
 func (h *harness) do(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	w := httptest.NewRecorder()
 	h.Handler().ServeHTTP(w, r)
 	return w
+}
+
+func withBody(r *http.Request, body []byte) *http.Request {
+	r.Body = http.NoBody
+	if body != nil {
+		r.Body = httptest.NewRequest(http.MethodPut, "/", bytes.NewReader(body)).Body
+	}
+	return r
 }
 
 func authed(method, path, token string) *http.Request {

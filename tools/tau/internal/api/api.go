@@ -1,5 +1,6 @@
-// Package api is plm's public HTTP API, as the CLI calls it
-// (services/plm/ingress/ingress.go is the other side). Jobs are decoded into
+// Package api is the cloud's public APIs as the CLI calls them: plm's HTTP API
+// (services/plm/ingress/ingress.go is the other side), and auth's and control's
+// connect services through their generated clients. Jobs are decoded into
 // the generated tau.plm.v1 types with protojson — plm encodes them
 // that way — so nothing here restates the schema.
 package api
@@ -35,12 +36,18 @@ type Error struct {
 	Header  http.Header
 }
 
+// How the CLI says the two refusals every service answers alike.
+const (
+	unauthorizedText = "unauthorized: the cloud did not accept this token (run `tau login`)"
+	notYoursText     = "not found, or not yours: you hold no role on this project"
+)
+
 func (e *Error) Error() string {
 	switch e.Status {
 	case http.StatusUnauthorized:
-		return "unauthorized: the cloud did not accept this token (run `tau login`)"
+		return unauthorizedText
 	case http.StatusNotFound:
-		return "not found, or not yours: you hold no role on this project"
+		return notYoursText
 	}
 	if e.Message == "" {
 		return fmt.Sprintf("the cloud answered %d", e.Status)
@@ -54,19 +61,22 @@ func IsStatus(err error, status int) bool {
 	return errors.As(err, &e) && e.Status == status
 }
 
-// Doors is where a cloud's services are reached: auth's door, auth.tau.<cloud>, and
-// plm's, plm.tau.<cloud> (D108, D111).
+// Doors is where a cloud's services are reached: auth's door, auth.tau.<cloud>,
+// plm's, plm.tau.<cloud>, and control's, control.tau.<cloud>.
 type Doors struct {
-	Auth string
-	PLM  string
+	Auth    string
+	PLM     string
+	Control string
 }
 
 // Client calls one cloud with one token, the tau token: auth for signing in, users
-// and orgs, plm for jobs, builds and logs.
+// and orgs, plm for jobs, builds and logs, control for secrets, deployments and
+// domain claims.
 type Client struct {
-	auth   *url.URL
-	base   *url.URL
-	tokens Tokens
+	auth    *url.URL
+	base    *url.URL
+	control *url.URL
+	tokens  Tokens
 	// http is the caller's client; authed is it with the tau token added.
 	http   *http.Client
 	authed *http.Client
@@ -83,6 +93,10 @@ func New(doors Doors, tokens Tokens, hc *http.Client) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	control, err := door(doors.Control)
+	if err != nil {
+		return nil, err
+	}
 	if hc == nil {
 		hc = http.DefaultClient
 	}
@@ -91,7 +105,7 @@ func New(doors Doors, tokens Tokens, hc *http.Client) (*Client, error) {
 	}
 	authed := *hc
 	authed.Transport = &bearer{next: transport(hc), tokens: tokens}
-	return &Client{auth: auth, base: u, tokens: tokens, http: hc, authed: &authed}, nil
+	return &Client{auth: auth, base: u, control: control, tokens: tokens, http: hc, authed: &authed}, nil
 }
 
 func door(raw string) (*url.URL, error) {
@@ -261,22 +275,6 @@ func runOf(h http.Header) int32 {
 	return int32(run)
 }
 
-// Secrets lists the names set in a project's environment. Values never come
-// back: the plm service has no route that reads one.
-func (c *Client) Secrets(ctx context.Context, projectID, environment string) ([]string, error) {
-	var names []string
-	err := c.json(ctx, http.MethodGet, []string{"secrets", projectID, environment}, nil, &names)
-	return names, err
-}
-
-func (c *Client) SetSecret(ctx context.Context, projectID, environment, name string, value []byte) error {
-	return c.json(ctx, http.MethodPut, []string{"secrets", projectID, environment, name}, bytes.NewReader(value), nil)
-}
-
-func (c *Client) UnsetSecret(ctx context.Context, projectID, environment, name string) error {
-	return c.json(ctx, http.MethodDelete, []string{"secrets", projectID, environment, name}, nil, nil)
-}
-
 // Fqdn is the name the cloud's generated zone is under, which plm reports.
 func (c *Client) Fqdn(ctx context.Context) (string, error) {
 	type domainAnswer struct {
@@ -290,22 +288,6 @@ func (c *Client) Fqdn(ctx context.Context) (string, error) {
 		return "", errors.New("the cloud named no fqdn")
 	}
 	return out.Fqdn, nil
-}
-
-// DomainClaim is the TXT record that proves a custom domain is a project's.
-type DomainClaim struct {
-	Entry string `json:"entry"`
-	Type  string `json:"type"`
-	Token string `json:"token"`
-}
-
-// ClaimDomain is the record to set for fqdn; the project's owner only.
-func (c *Client) ClaimDomain(ctx context.Context, projectID, fqdn string) (*DomainClaim, error) {
-	var out DomainClaim
-	if err := c.json(ctx, http.MethodPost, []string{"domain", fqdn, "for", projectID}, nil, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
 }
 
 // Cloud is what a cloud says about itself.
@@ -353,23 +335,6 @@ func (c *Client) Upload(ctx context.Context, projectID, repository, ref string, 
 	var out queued
 	err = json.NewDecoder(resp.Body).Decode(&out)
 	return out.JobID, err
-}
-
-// Deployments are the environments a project has published.
-func (c *Client) Deployments(ctx context.Context, projectID string) ([]string, error) {
-	var out []string
-	err := c.json(ctx, http.MethodGet, []string{"projects", projectID, "deployments"}, nil, &out)
-	return out, err
-}
-
-// Published is the compiled object a deployment runs.
-func (c *Client) Published(ctx context.Context, projectID, environment string) ([]byte, error) {
-	resp, err := c.do(ctx, http.MethodGet, []string{"projects", projectID, "deployments", environment}, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	return io.ReadAll(resp.Body)
 }
 
 // The job statuses a caller waits through.

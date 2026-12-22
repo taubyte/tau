@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+// control is the cloud's HTTP face for what a user changes in services that hold
+// sensitive things: a project's secrets, which the vault keeps; what a project's
+// environments run, which manifests keeps; and the claim proving a custom domain is
+// a project's, which cm signs. A call carries the tau token auth issued. control
+// checks the caller's role on the project, forwards the call over p2p to the service
+// that owns it, and keeps nothing. A caller without the role is answered as if the
+// project were not there.
+
+package tau.control.v1;
+
+// ControlService is what control serves over p2p, which is nothing: the cloud's own
+// services call the services control forwards to, never control. Its protocol is
+// how discovery finds the nodes running control, which is what dns names
+// control.tau.<cloud> after.
+service ControlService {}
+
+// Scope names one project environment.
+message Scope {
+  string project = 1;
+  string environment = 2;
+}
+
+// Secret names one secret in a project environment.
+message Secret {
+  string project = 1;
+  string environment = 2;
+  string name = 3;
+}
+
+message SecretNames {
+  repeated string names = 1;
+}
+
+message SetSecretRequest {
+  Secret secret = 1;
+  bytes value = 2;
+}
+
+message SetSecretResponse {}
+
+message UnsetSecretResponse {}
+
+// SecretService writes a project's secrets, at the contributor role. Nothing reads
+// a value back: a leaked token can overwrite secrets, never read them.
+service SecretService {
+  // List is the names set in an environment, never their values.
+  rpc List(Scope) returns (SecretNames);
+  rpc Set(SetSecretRequest) returns (SetSecretResponse);
+  // Unset succeeds for a secret that is not there.
+  rpc Unset(Secret) returns (UnsetSecretResponse);
+}
+
+message ProjectRequest {
+  string project = 1;
+}
+
+message Environments {
+  repeated string environments = 1;
+}
+
+// Deployment is the compiled object an environment runs.
+message Deployment {
+  bytes compiled = 1;
+}
+
+// DeploymentService reads what a project's environments run, at the viewer role.
+service DeploymentService {
+  // List is the environments the project has published.
+  rpc List(ProjectRequest) returns (Environments);
+  rpc Get(Scope) returns (Deployment);
+}
+
+message ClaimRequest {
+  string project = 1;
+  string fqdn = 2;
+}
+
+// DomainClaim is the TXT record to set at entry.
+message DomainClaim {
+  string entry = 1;
+  // type is the record type, always "txt".
+  string type = 2;
+  string token = 3;
+}
+
+// DomainService signs the claim that proves a custom domain is a project's, at the
+// admin role: whoever decides what the project answers on. A deploy declaring the
+// domain is refused until a lookup finds the record.
+service DomainService {
+  rpc Claim(ClaimRequest) returns (DomainClaim);
+}

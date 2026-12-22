@@ -102,26 +102,27 @@ func signUp(t *testing.T, cloud at, f *fake.Served, profile string) {
 const e2eName = "e2e.test"
 
 // at is a dream cloud as the CLI reaches it: dream serves each public service on
-// a loopback address of its own, so the CLI is handed auth's and plm's. forge's is
-// where a test delivers what a git host would.
+// a loopback address of its own, so the CLI is handed auth's, plm's and control's.
+// forge's is where a test delivers what a git host would.
 type at struct {
-	auth, plm, forge string
-	u                *dream.Cloud
+	auth, plm, control, forge string
+	u                         *dream.Cloud
 }
 
 func (a at) flags() []string {
-	return []string{"--cloud", e2eName, "--auth", a.auth, "--plm", a.plm}
+	return []string{"--cloud", e2eName, "--auth", a.auth, "--plm", a.plm, "--control", a.control}
 }
 
-// doors is where dream serves auth on node, plm on build and forge on hooks.
-func doors(t *testing.T, u *dream.Cloud, node, build, hooks int) at {
+// doors is where dream serves auth on node, plm on build, control on face and forge
+// on hooks.
+func doors(t *testing.T, u *dream.Cloud, node, build, face, hooks int) at {
 	t.Helper()
 	door := func(i int, name string) string {
 		a := u.DoorAddr(u.Pids()[i], name)
 		require.NotNil(t, a, "dream serves no door for %s", name)
 		return "http://" + a.String()
 	}
-	return at{auth: door(node, service.Auth), plm: door(build, service.PLM), forge: door(hooks, service.Forge), u: u}
+	return at{auth: door(node, service.Auth), plm: door(build, service.PLM), control: door(face, service.Control), forge: door(hooks, service.Forge), u: u}
 }
 
 // proven has each of repos' hooks for project pinged at forge's door, as a git
@@ -188,7 +189,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 		}
 		return true
 	}, time.Minute, 100*time.Millisecond, "the plm nodes never found each other")
-	return doors(t, u, 0, 1, 1), doors(t, u, 0, 2, 2).forge
+	return doors(t, u, 0, 1, 0, 1), doors(t, u, 0, 2, 0, 2).forge
 }
 
 const adminPassword = "correct horse battery"

@@ -52,7 +52,7 @@ func TestEveryShippedServiceIsNamedByCore(t *testing.T) {
 	core := []string{
 		service.Keyring, service.CM, service.Manifests, service.Placement, service.Vault,
 		service.Auth, service.Primitives, service.Database, service.Storage, service.Registry, service.Builder, service.Worker,
-		service.Gateway, service.Proxy, service.DNS, service.PLM, service.Forge,
+		service.Gateway, service.Proxy, service.DNS, service.PLM, service.Forge, service.Control,
 	}
 	var named []string
 	for _, d := range (shipped{}).Descriptors() {

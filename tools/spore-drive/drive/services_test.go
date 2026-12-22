@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/services/builder"
+	"github.com/taubyte/tau/services/control"
 
 	"github.com/taubyte/tau/services/plm/ingress"
 
@@ -88,6 +89,9 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 		var public ingress.Config
 		assert.NilError(t, n.Section(service.PLM, &public))
 		assert.DeepEqual(t, public.Origins, []string{"https://console.test.com"})
+		var face control.Config
+		assert.NilError(t, n.Section(service.Control, &face))
+		assert.DeepEqual(t, face.Origins, []string{"https://console.test.com"})
 
 		raw, err := yaml.Marshal(inst.file)
 		assert.NilError(t, err)

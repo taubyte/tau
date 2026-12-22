@@ -28,12 +28,13 @@ const DefaultProfile = "default"
 // Profile is one cloud and the credential used against it.
 type Profile struct {
 	// Cloud is the cloud's root domain, e.g. example.com. Its services are reached at
-	// auth.tau.<cloud> and plm.tau.<cloud> (D108).
+	// auth.tau.<cloud>, plm.tau.<cloud> and control.tau.<cloud>.
 	Cloud string `yaml:"cloud" json:"cloud"`
-	// Auth and PLM are the services' addresses when they are not under the cloud's
-	// domain, as in dream, which serves each on a loopback port: URLs.
-	Auth string `yaml:"auth,omitempty" json:"auth,omitempty"`
-	PLM  string `yaml:"plm,omitempty" json:"plm,omitempty"`
+	// Auth, PLM and Control are the services' addresses when they are not under the
+	// cloud's domain, as in dream, which serves each on a loopback port: URLs.
+	Auth    string `yaml:"auth,omitempty" json:"auth,omitempty"`
+	PLM     string `yaml:"plm,omitempty" json:"plm,omitempty"`
+	Control string `yaml:"control,omitempty" json:"control,omitempty"`
 	// Token is the tau token: a short-lived access token, or an API token.
 	// It is the only credential the cloud takes.
 	Token string `yaml:"token,omitempty" json:"-"`
@@ -137,37 +138,51 @@ func (c *Config) Names() []string {
 	return out
 }
 
-// Doors is where p's cloud is reached: its services under tau.<cloud>, or the
-// addresses p names.
-func (p Profile) Doors() (auth, plm string) {
-	auth, plm = p.Auth, p.PLM
-	if auth == "" {
-		auth = "https://" + service.Auth + ".tau." + p.Cloud
-	}
-	if plm == "" {
-		plm = "https://" + service.PLM + ".tau." + p.Cloud
-	}
-	return auth, plm
+// Doors are the addresses a cloud's public services are reached at.
+type Doors struct {
+	Auth    string
+	PLM     string
+	Control string
 }
 
-// Over lays the addresses a command was given over p's.
-func (p Profile) Over(cloud, auth, plm string) Profile {
+// Doors is where p's cloud is reached: its services under tau.<cloud>, or the
+// addresses p names.
+func (p Profile) Doors() Doors {
+	return Doors{
+		Auth:    p.door(p.Auth, service.Auth),
+		PLM:     p.door(p.PLM, service.PLM),
+		Control: p.door(p.Control, service.Control),
+	}
+}
+
+func (p Profile) door(named, name string) string {
+	if named != "" {
+		return named
+	}
+	return "https://" + name + ".tau." + p.Cloud
+}
+
+// Over lays the cloud and the addresses a command was given over p's.
+func (p Profile) Over(cloud string, at Doors) Profile {
 	if cloud != "" {
 		p.Cloud = cloud
 	}
-	if auth != "" {
-		p.Auth = auth
+	if at.Auth != "" {
+		p.Auth = at.Auth
 	}
-	if plm != "" {
-		p.PLM = plm
+	if at.PLM != "" {
+		p.PLM = at.PLM
+	}
+	if at.Control != "" {
+		p.Control = at.Control
 	}
 	return p
 }
 
 // Resolve is the profile a command runs against: the named one (or the current
-// one), with $TAU_CLOUD/$TAU_TOKEN and then the --cloud, --auth and --plm flags
-// laid over it.
-func (c *Config) Resolve(name, cloud, auth, plm string) (string, Profile, error) {
+// one), with $TAU_CLOUD/$TAU_TOKEN and then the --cloud, --auth, --plm and
+// --control flags laid over it.
+func (c *Config) Resolve(name, cloud string, at Doors) (string, Profile, error) {
 	if name == "" {
 		name = c.Current
 	}
@@ -183,7 +198,7 @@ func (c *Config) Resolve(name, cloud, auth, plm string) (string, Profile, error)
 		// with, and nowhere to save a renewal.
 		p.Token, p.Expires, p.Refresh = v, 0, ""
 	}
-	p = p.Over(cloud, auth, plm)
+	p = p.Over(cloud, at)
 	if !known && p.Cloud == "" {
 		return name, p, fmt.Errorf("no profile %q: run `tau login --cloud <domain>`", name)
 	}

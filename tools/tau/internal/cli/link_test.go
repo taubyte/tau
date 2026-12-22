@@ -14,6 +14,7 @@ import (
 	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
@@ -102,6 +103,7 @@ func TestLinkInstallsEverythingFromTheClient(t *testing.T) {
 		require.NotContains(t, c, "/link/")
 		require.NotContains(t, c, "/forges/")
 		require.NotContains(t, c, "/secrets/", "the credentials go to auth, not through plm")
+		require.NotContains(t, c, controlv1connect.SecretServiceName, "nor through control")
 	}
 
 	l, err := config.ReadLink(x.dir)

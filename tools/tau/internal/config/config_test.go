@@ -81,48 +81,47 @@ func TestResolveLaysOverridesOverTheProfile(t *testing.T) {
 	t.Setenv(EnvToken, "")
 	c := &Config{Profiles: map[string]Profile{"a": {Cloud: "https://a", Token: "ta"}, "nocloud": {Token: "t"}}}
 
-	_, _, err := c.Resolve("", "", "", "")
+	_, _, err := c.Resolve("", "", Doors{})
 	require.ErrorContains(t, err, "tau login")
 
 	c.Current = "a"
-	name, p, err := c.Resolve("", "", "", "")
+	name, p, err := c.Resolve("", "", Doors{})
 	require.NoError(t, err)
 	require.Equal(t, "a", name)
 	require.Equal(t, "ta", p.Token)
 
-	_, p, err = c.Resolve("a", "https://flag", "", "")
+	_, p, err = c.Resolve("a", "https://flag", Doors{})
 	require.NoError(t, err)
 	require.Equal(t, "https://flag", p.Cloud)
 
 	t.Setenv(EnvCloud, "https://env")
 	t.Setenv(EnvToken, "tenv")
-	_, p, err = c.Resolve("missing", "", "", "")
+	_, p, err = c.Resolve("missing", "", Doors{})
 	require.NoError(t, err, "the environment alone is a profile, for CI")
 	require.Equal(t, Profile{Cloud: "https://env", Token: "tenv"}, p)
 
 	t.Setenv(EnvCloud, "")
-	_, _, err = c.Resolve("nocloud", "", "", "")
+	_, _, err = c.Resolve("nocloud", "", Doors{})
 	require.ErrorContains(t, err, "names no cloud")
 
-	_, p, err = c.Resolve("a", "", "http://127.0.0.1:1", "http://127.0.0.1:2")
+	_, p, err = c.Resolve("a", "", Doors{Auth: "http://127.0.0.1:1", PLM: "http://127.0.0.1:2", Control: "http://127.0.0.1:3"})
 	require.NoError(t, err)
 	require.Equal(t, "http://127.0.0.1:1", p.Auth)
 	require.Equal(t, "http://127.0.0.1:2", p.PLM)
+	require.Equal(t, "http://127.0.0.1:3", p.Control)
 }
 
 // A cloud's services are under tau.<cloud> unless the profile names their
 // addresses, as a dream profile does.
 func TestAProfileReachesItsCloudsServices(t *testing.T) {
-	auth, plm := Profile{Cloud: "example.com"}.Doors()
-	require.Equal(t, "https://auth.tau.example.com", auth)
-	require.Equal(t, "https://plm.tau.example.com", plm)
+	require.Equal(t, Doors{Auth: "https://auth.tau.example.com", PLM: "https://plm.tau.example.com", Control: "https://control.tau.example.com"},
+		Profile{Cloud: "example.com"}.Doors())
 
-	auth, plm = Profile{Cloud: "example.com", Auth: "http://127.0.0.1:1"}.Doors()
-	require.Equal(t, "http://127.0.0.1:1", auth)
-	require.Equal(t, "https://plm.tau.example.com", plm)
+	require.Equal(t, Doors{Auth: "http://127.0.0.1:1", PLM: "https://plm.tau.example.com", Control: "https://control.tau.example.com"},
+		Profile{Cloud: "example.com", Auth: "http://127.0.0.1:1"}.Doors())
 
-	p := Profile{Cloud: "a.com", Auth: "x", PLM: "y"}.Over("", "", "z")
-	require.Equal(t, Profile{Cloud: "a.com", Auth: "x", PLM: "z"}, p)
+	p := Profile{Cloud: "a.com", Auth: "x", PLM: "y"}.Over("", Doors{PLM: "z", Control: "w"})
+	require.Equal(t, Profile{Cloud: "a.com", Auth: "x", PLM: "z", Control: "w"}, p)
 }
 
 func TestLinks(t *testing.T) {
@@ -163,7 +162,7 @@ func TestAnEnvironmentTokenCarriesNoRefresh(t *testing.T) {
 	t.Setenv(EnvCloud, "")
 	t.Setenv(EnvToken, "tenv")
 	c := &Config{Current: "a", Profiles: map[string]Profile{"a": {Cloud: "https://a", Token: "ta", Expires: 5, Refresh: "taur_x"}}}
-	_, p, err := c.Resolve("", "", "", "")
+	_, p, err := c.Resolve("", "", Doors{})
 	require.NoError(t, err)
 	require.Equal(t, Profile{Cloud: "https://a", Token: "tenv"}, p)
 }

@@ -27,23 +27,12 @@ func (s *Service) mount() http.Handler {
 	// A build somebody asked for by hand (buildapi.go): admitted, authorized
 	// at the builder role, and queued exactly as a verified push is.
 	mux.HandleFunc("POST /build/{projectId}", s.admitted("projectId", s.handleManualBuild))
-	mux.HandleFunc("GET /projects/{projectId}/deployments", s.admitted("projectId", s.handleDeployments))
-	mux.HandleFunc("GET /projects/{projectId}/deployments/{environment}", s.admitted("projectId", s.handlePublished))
 
 	// A DEVELOPMENT CLOUD'S OWN DOOR, and only one configured with an uploads
 	// directory has it: on a cloud nothing accepts a build's output from outside.
 	if s.uploads != nil {
 		mux.HandleFunc("POST /upload/{projectId}", s.admitted("projectId", s.handleUpload))
 	}
-
-	// The secret routes, written out of band because the value must not be in git
-	// (secretapi.go), at the secret-manager role, with no read-back route.
-	mux.HandleFunc("GET /secrets/{projectId}/{environment}", s.admitted("projectId", s.handleListSecrets))
-	mux.HandleFunc("PUT /secrets/{projectId}/{environment}/{name}", s.admitted("projectId", s.handleSetSecret))
-	mux.HandleFunc("DELETE /secrets/{projectId}/{environment}/{name}", s.admitted("projectId", s.handleDeleteSecret))
-
-	// The TXT record that proves a custom domain is the project's (domainapi.go).
-	mux.HandleFunc("POST /domain/{fqdn}/for/{projectId}", s.admitted("projectId", s.handleClaimDomain))
 
 	// No /ping: nothing reads one, and this process tells the internet nothing
 	// unasked.

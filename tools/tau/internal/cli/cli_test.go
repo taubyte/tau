@@ -497,7 +497,7 @@ func TestSecrets(t *testing.T) {
 	require.Contains(t, x.run("secrets", "set", "api_key", "--dir", x.dir, "--env", "prod").stderr, "a value is required")
 	require.NotZero(t, x.run("secrets", "unset", "--dir", x.dir, "--env", "prod").code)
 	require.NotZero(t, x.run("secrets", "list", "--dir", t.TempDir(), "--env", "prod").code)
-	require.NotZero(t, x.run("secrets", "list", "--project", "proj-1", "--env", "prod", "--plm", "::").code)
+	require.NotZero(t, x.run("secrets", "list", "--project", "proj-1", "--env", "prod", "--control", "::").code)
 
 	// At a terminal, the environment and the value are asked for, the value hidden.
 	x.interactive = true

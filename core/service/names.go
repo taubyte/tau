@@ -21,4 +21,5 @@ const (
 	DNS        = "dns"
 	PLM        = "plm"
 	Forge      = "forge"
+	Control    = "control"
 )

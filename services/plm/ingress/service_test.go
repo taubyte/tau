@@ -82,10 +82,9 @@ func TestTheRoutesAreAHandlerTheNodeServes(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
-// Every guarded route is served once auth and the vault are on the network.
+// Every guarded route is served once auth is on the network.
 func TestTheRoutesNeedOnlyTheCloud(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.vaulted(t)
 	for _, r := range guardedRoutes() {
 		require.Less(t, h.do(t, authed(r.method, r.path, testToken)).Code, 300, r.name)
 	}

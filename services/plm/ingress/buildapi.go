@@ -39,15 +39,6 @@ type queued struct {
 	JobID string `json:"job_id"`
 }
 
-// Published reads what a project's deployments currently run.
-type Published interface {
-	// Environments are the deployments published for project.
-	Environments(ctx context.Context, project string) ([]string, error)
-	// Compiled is the compiled object published for project's environment;
-	// one never published is linked.ErrNotFound or a NotFound.
-	Compiled(ctx context.Context, project, environment string) ([]byte, error)
-}
-
 // handleManualBuild is POST /build/{projectId}.
 func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, token, projectID string) {
 	var req buildRequest
@@ -180,51 +171,3 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 // eligible is whether this cloud builds ref: a person asking for a build is owed
 // the refusal before anything is kept. Enqueue decides it again for every push.
 func (s *Service) eligible(ref string) bool { return slices.Contains(s.cfg.EligibleRefs, ref) }
-
-// handleDeployments is GET /projects/{projectId}/deployments: the
-// environments a project has published.
-func (s *Service) handleDeployments(w http.ResponseWriter, r *http.Request, token, projectID string) {
-	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
-	defer cancel()
-
-	if _, err := s.mayTouchProject(ctx, token, projectID, toSee); err != nil {
-		respond(w, err)
-		return
-	}
-	environments, err := s.published.Environments(ctx, projectID)
-	if err != nil {
-		respond(w, err)
-		return
-	}
-	if environments == nil {
-		environments = []string{}
-	}
-	writeJSON(w, http.StatusOK, environments)
-}
-
-// handlePublished is GET /projects/{projectId}/deployments/{environment}: the
-// compiled object a deployment runs, a tau.project.v1.Compiled message, which
-// `tau build --published` builds against.
-func (s *Service) handlePublished(w http.ResponseWriter, r *http.Request, token, projectID string) {
-	environment, err := boundedPath(r, "environment", maxIDLength)
-	if err != nil {
-		respond(w, err)
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
-	defer cancel()
-
-	if _, err := s.mayTouchProject(ctx, token, projectID, toSee); err != nil {
-		respond(w, err)
-		return
-	}
-	compiled, err := s.published.Compiled(ctx, projectID, environment)
-	if err != nil {
-		respond(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Write(compiled)
-}

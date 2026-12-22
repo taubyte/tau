@@ -19,12 +19,9 @@ type Service struct {
 	projects  Projects
 	callers   Callers
 	jobs      Jobs
-	vault     Vault
-	domains   Domains
 	linker    Linker
 	assets    Assets
 	uploads   *uploads.Dir
-	published Published
 	cfg       Config
 	cloudFqdn string
 
@@ -116,11 +113,8 @@ func New(h service.Host, cfg Config, jobs Jobs, opts ...Option) (*Service, error
 		projects:  r.projects,
 		callers:   r.callers,
 		jobs:      jobs,
-		vault:     r.vault,
-		domains:   r.domains,
 		linker:    r.linker,
 		assets:    r.assets,
-		published: r.published,
 		cfg:       effective,
 		cloudFqdn: o.cloudFqdn,
 		now:       o.now,
