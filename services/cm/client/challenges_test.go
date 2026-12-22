@@ -11,6 +11,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/services/cm/client"
 )
@@ -34,7 +35,9 @@ func (c *clock) advance(d time.Duration) {
 }
 
 // copies are two nodes' copies of the DNS-01 values of a cloud that issues
-// certificates, each on its own node, stamped by at.
+// certificates, each on its own node, stamped by at. They are linked when they
+// return: a write is published to the nodes its own knows to hold a copy, so one
+// written before the other's subscription reached it waits for the next resync.
 func copies(t *testing.T, at *clock) (*client.Challenges, *client.Challenges) {
 	t.Helper()
 	mn := peertest.Net(t)
@@ -47,6 +50,12 @@ func copies(t *testing.T, at *clock) (*client.Challenges, *client.Challenges) {
 		require.NoError(t, err)
 		t.Cleanup(func() { c.Close() })
 		out = append(out, c)
+	}
+	topic := pkgcache.Topic(client.Protocol)
+	for _, pair := range [][2]*servicetest.Instance{{a, b}, {b, a}} {
+		require.Eventually(t, func() bool {
+			return slices.Contains(pair[0].Messaging().ListPeers(topic), pair[1].ID())
+		}, 10*time.Second, 10*time.Millisecond, "%s never heard %s holds a copy", pair[0].ID(), pair[1].ID())
 	}
 	return out[0], out[1]
 }
