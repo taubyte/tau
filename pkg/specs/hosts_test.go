@@ -148,7 +148,7 @@ func TestAHostIsFoundAmongThePublishedNames(t *testing.T) {
 }
 
 func TestAProxyAnswersOnItsGeneratedNameAndTheOneItsZoneInjects(t *testing.T) {
-	p := loadFixture(t, "../../instance/dream/projects/with/proxy", "", "main")
+	p := loadFixture(t, "../../instance/dream/projects/with/proxy/raw", "", "main")
 
 	var injected []string
 	generated := 0

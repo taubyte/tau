@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -245,14 +247,16 @@ type probe struct {
 	// kind is the invoked resource's kind; zero is a function.
 	kind string
 	dns  string
-	// proxy is a proxy's host, reached as a client would: its SRV record for
-	// service, then a raw connection to what the record names, HTTP spoken over it.
-	proxy, service string
+	// proxy is a proxy's name, reached as a client would: the SRV name the cloud
+	// gave it (`tau domain srv`), its SRV records, then a raw connection to what a
+	// record names, HTTP spoken over it.
+	proxy string
 
 	method, path, body string
-	status             int
-	answer             string
-	contains           string
+	// status is the answer's, or closedUnanswered for a proxy that hangs up.
+	status   int
+	answer   string
+	contains string
 	// empty says the answer has no body, which a zero answer cannot say.
 	empty bool
 	// budget is how long the cloud may take to start answering; zero is two
@@ -468,8 +472,15 @@ var corpus = []corpusCase{
 	}},
 	// A PROXY'S SERVICE is reached as a client reaches it: its SRV record names the
 	// host and port, and a raw connection there reaches the container.
-	{name: "with/proxy", probes: []probe{
-		{proxy: "raw.example.com", service: "http", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+	{name: "with/proxy/raw", probes: []probe{
+		{proxy: "raw", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+	}},
+	// AN AUTHORIZER asked about each connection carries one proxy's and refuses the
+	// other's, both onto the one service: the first carried is what makes the second
+	// closed connection a refusal.
+	{name: "with/proxy/authorizer", probes: []probe{
+		{proxy: "open", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+		{proxy: "mute", method: http.MethodGet, path: "/tau-corpus", status: closedUnanswered, empty: true},
 	}},
 	{name: "with/worker/container", probes: []probe{
 		{kind: "worker", function: "exporter", method: http.MethodPost, path: "/", body: "echo rows=$((40+2))", status: 200, contains: "rows=42", budget: 3 * time.Minute},
@@ -732,7 +743,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		jobs = append(jobs, ran.Job)
 	}
 	for _, p := range c.probes {
-		answered(t, serving, id, p)
+		answered(t, serving, id, work, p)
 	}
 
 	local := tau("build", work, "-o", "json")
@@ -752,7 +763,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		uploads = append(uploads, b)
 	}
 	for _, p := range c.probes {
-		answered(t, serving, id, p)
+		answered(t, serving, id, work, p)
 	}
 
 	// Local and CI build the same recipes for the same resources; the bytes are the
@@ -847,8 +858,9 @@ func logOf(t *testing.T, job string) string {
 	return said
 }
 
-// answered asks the serving nodes what the internet would, until they answer.
-func answered(t *testing.T, s *serving, project string, p probe) {
+// answered asks the serving nodes what the internet would, until they answer. work
+// is the project's directory, which an author reads the cloud's names from.
+func answered(t *testing.T, s *serving, project, work string, p probe) {
 	t.Helper()
 	budget := p.budget
 	if budget == 0 {
@@ -856,7 +868,7 @@ func answered(t *testing.T, s *serving, project string, p probe) {
 	}
 	var last string
 	require.Eventually(t, func() bool {
-		status, body, err := ask(t, s, project, p)
+		status, body, err := ask(t, s, project, work, p)
 		if err != nil {
 			last = err.Error()
 			return false
@@ -866,7 +878,7 @@ func answered(t *testing.T, s *serving, project string, p probe) {
 	}, budget, time.Second, "%+v never answered: %s", p, said{&last})
 }
 
-func ask(t *testing.T, s *serving, project string, p probe) (int, string, error) {
+func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, error) {
 	switch {
 	case p.host != "":
 		req := httptest.NewRequest(p.method, "http://"+p.host+p.path, strings.NewReader(p.body))
@@ -877,7 +889,7 @@ func ask(t *testing.T, s *serving, project string, p probe) (int, string, error)
 	case p.dns != "":
 		return lookup(t, s.dns, p.dns)
 	case p.proxy != "":
-		return tunneled(t, s.dns, p)
+		return tunneled(t, s.dns, work, p)
 	}
 	kind := p.kind
 	if kind == "" {
@@ -921,19 +933,41 @@ func resolverOf(n *dream.Node) (*net.Resolver, error) {
 	}}, nil
 }
 
-// tunneled reaches a proxy as a client would: the SRV record of its service, the
-// address of the host it names, a raw connection to that port, and HTTP over it.
-func tunneled(t *testing.T, n *dream.Node, p probe) (int, string, error) {
+// srvName is what `tau domain srv -o json` says.
+type srvName struct{ Fqdn string }
+
+// closedUnanswered is the status of a connection the far end closed before it
+// answered, which is how a proxy refuses: a raw socket has nowhere to say why.
+const closedUnanswered = -1
+
+// closed is an error that says the far end hung up, not that it is still silent.
+func closed(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
+// tunneled reaches a proxy as a client would: the SRV name the cloud gave it, its
+// SRV records, the address of the host one names, a raw connection to that port,
+// and HTTP over it.
+func tunneled(t *testing.T, n *dream.Node, work string, p probe) (int, string, error) {
 	r, err := resolverOf(n)
 	if err != nil {
 		return 0, "", err
 	}
-	_, srvs, err := r.LookupSRV(t.Context(), p.service, "tcp", p.proxy)
+	named := tau("domain", "srv", p.proxy, "--env", "prod", "--dir", work, "-o", "json")
+	if named.code != 0 {
+		return 0, "", fmt.Errorf("tau domain srv %s: %s", p.proxy, named.stderr)
+	}
+	var srv srvName
+	if err := json.Unmarshal([]byte(named.stdout), &srv); err != nil {
+		return 0, "", err
+	}
+	_, srvs, err := r.LookupSRV(t.Context(), "", "", srv.Fqdn)
 	if err != nil {
 		return 0, "", err
 	}
 	if len(srvs) == 0 {
-		return 0, "", fmt.Errorf("no SRV record for %s", p.proxy)
+		return 0, "", fmt.Errorf("no SRV record at %s", srv.Fqdn)
 	}
 	addrs, err := r.LookupHost(t.Context(), strings.TrimSuffix(srvs[0].Target, "."))
 	if err != nil {
@@ -949,16 +983,22 @@ func tunneled(t *testing.T, n *dream.Node, p probe) (int, string, error) {
 	if deadline, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(deadline)
 	}
-	req, err := http.NewRequest(p.method, "http://"+p.proxy+p.path, strings.NewReader(p.body))
+	req, err := http.NewRequest(p.method, "http://"+srv.Fqdn+p.path, strings.NewReader(p.body))
 	if err != nil {
 		return 0, "", err
 	}
 	req.Close = true
 	if err := req.Write(conn); err != nil {
+		if closed(err) {
+			return closedUnanswered, "", nil
+		}
 		return 0, "", err
 	}
 	res, err := http.ReadResponse(bufio.NewReader(conn), req)
 	if err != nil {
+		if closed(err) {
+			return closedUnanswered, "", nil
+		}
 		return 0, "", err
 	}
 	defer res.Body.Close()

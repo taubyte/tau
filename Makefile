@@ -162,7 +162,8 @@ test-containers: test-docker test-containerd test-service test-build test-extern
 
 # test-service runs a real service end to end: a corpus project
 # compiled, published, routed by the gateway and served by a container the
-# container tier started on docker. It needs a docker daemon AND CAP_NET_ADMIN,
+# container tier started on docker, and the same container reached over raw TCP
+# through proxies its authorizer guards. It needs a docker daemon AND CAP_NET_ADMIN,
 # because the tier always restricts egress and the backend refuses to create a
 # container it cannot firewall. So the binary is BUILT as the user and only the
 # binary runs as root -- nothing root-owned lands in the Go cache. Without root
@@ -189,7 +190,7 @@ test-acme-live:
 	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags docker_integration -count=1 -v -timeout 10m -run '^(TestARealCAIssuesThroughARealDelegation|TestTheLeftoverSweepTakesTheAnonymousVolumes)$$' ./instance/boot/
 
 test-service:
-	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -count=1 -v -timeout 10m -run '^(TestAServiceAnswersThroughTheGateway|TestAContainerWorkerRunsToCompletionPerInvocation|TestAContainerWorkerReadsItsSecretThroughTheHelper|TestAChannelServedByAContainerDeliversToItsNamedPort)$$' ./instance/dream/
+	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -count=1 -v -timeout 10m -run '^(TestAServiceAnswersThroughTheGateway|TestAContainerWorkerRunsToCompletionPerInvocation|TestAContainerWorkerReadsItsSecretThroughTheHelper|TestAChannelServedByAContainerDeliversToItsNamedPort|TestAProxysAuthorizerDecidesWhichConnectionIsCarried)$$' ./instance/dream/
 
 # test-build runs the build service's builds in real containers, for the same
 # reason and under the same privilege as test-service: a build runs a

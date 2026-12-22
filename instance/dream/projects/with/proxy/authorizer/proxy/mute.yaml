@@ -1,0 +1,10 @@
+id: f5962b5a-29c0-47fd-9271-613a6ec26db7
+description: the way in the authorizer refuses - the same service behind it, so a closed connection here is the authorizer's answer and not a missing workload
+# THE SERVICE IT SAYS IT SPEAKS is what the authorizer is asked about, and the one
+# it refuses.
+service: mute
+authorizer: bouncer
+forward:
+    service:
+        name: whoami
+        port: http

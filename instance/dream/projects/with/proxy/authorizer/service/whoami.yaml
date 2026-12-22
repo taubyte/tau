@@ -1,0 +1,11 @@
+id: 4a3b484d-b87d-46a0-b189-d99c51bad1ca
+description: echoes the request it was handed, so an answer proves the connection got past the authorizer and reached the container
+package: whoami-code
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB
+scale:
+    min: 1
+    max: 1

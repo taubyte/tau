@@ -1,0 +1,5 @@
+name: proxyauthorizer
+description: two proxies onto one service and the function that decides for both - it is asked about each connection before a byte is carried, and what it says depends on what it was asked, so one proxy carries and the other is refused
+environments:
+    prod:
+        branches: ["*"]

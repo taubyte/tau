@@ -1,0 +1,8 @@
+id: 2f92e1bd-493f-4806-bb6c-4bff98b7168d
+description: who may connect - named by both proxies and reached by neither as a workload, because it is asked once per connection, before it is forwarded
+package: bouncer-code
+implements: proxy-authorizer
+execution:
+    call: authorize
+    timeout: 5s
+    memory: 8MiB

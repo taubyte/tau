@@ -140,7 +140,7 @@ func listening(t *testing.T, c *placements.Client, want int) []placements.Listen
 // for field, and a change to them.
 func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	const project = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"
-	cc, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "..", "instance", "dream", "projects", "with", "proxy")), tcc.WithBranch("main"), tcc.WithProject(project))
+	cc, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "..", "instance", "dream", "projects", "with", "proxy", "raw")), tcc.WithBranch("main"), tcc.WithProject(project))
 	require.NoError(t, err)
 	obj, _, err := cc.Compile(t.Context())
 	require.NoError(t, err)

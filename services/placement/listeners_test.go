@@ -22,7 +22,7 @@ func TestAProxyCarriesWhatPlacementHasItCarry(t *testing.T) {
 	region.PlacementLoad = 10
 	c := newCloud(t, 1, region)
 	const project = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"
-	compiled := corpus(t, project, "with/proxy")
+	compiled := corpus(t, project, "with/proxy/raw")
 
 	first, _ := c.outside()
 	second, _ := c.outside()

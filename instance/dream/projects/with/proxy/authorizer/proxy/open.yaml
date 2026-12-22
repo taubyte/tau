@@ -1,0 +1,8 @@
+id: 5a37ba2c-a41c-4ee7-8237-f39497e8ea2d
+description: the way in the authorizer lets through
+service: http
+authorizer: bouncer
+forward:
+    service:
+        name: whoami
+        port: http
