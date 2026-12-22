@@ -1,0 +1,95 @@
+package client_test
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/services/cm/client"
+)
+
+// clock is a time a test moves by hand.
+type clock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *clock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+// copies are two nodes' copies of the DNS-01 values of a cloud that issues
+// certificates, each on its own node, stamped by at.
+func copies(t *testing.T, at *clock) (*client.Challenges, *client.Challenges) {
+	t.Helper()
+	mn := peertest.Net(t)
+	a := servicetest.New(t, mn)
+	b := servicetest.New(t, mn, a)
+	issuing := client.HostConfig{CM: client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
+	var out []*client.Challenges
+	for _, n := range []*servicetest.Instance{a, b} {
+		c, err := client.New(n).Challenges(t.Context(), issuing, at)
+		require.NoError(t, err)
+		t.Cleanup(func() { c.Close() })
+		out = append(out, c)
+	}
+	return out[0], out[1]
+}
+
+func TestAChallengeIsOnePerPresentationOnEveryCopy(t *testing.T) {
+	at := &clock{at: time.Now()}
+	a, b := copies(t, at)
+	ctx := t.Context()
+	const name = "c.tau.example.io"
+	holds := func(c *client.Challenges, want ...string) func() bool {
+		return func() bool {
+			values, err := c.Challenges(ctx, name)
+			return err == nil && slices.Equal(values, want)
+		}
+	}
+
+	require.NoError(t, a.Present(ctx, name, "v"))
+	require.NoError(t, b.Present(ctx, name, "v"))
+	require.Eventually(t, holds(a, "v", "v"), 5*time.Second, 10*time.Millisecond, "two orders presenting one value hold two entries")
+	require.Eventually(t, holds(b, "v", "v"), 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, b.CleanUp(ctx, name, "v"))
+	require.NoError(t, b.CleanUp(ctx, name, "v"), "withdrawing twice is nothing")
+	require.Eventually(t, holds(a, "v"), 5*time.Second, 10*time.Millisecond, "b withdrew only its own")
+
+	// EXPIRED, nothing answers, after the wait.
+	at.advance(client.ChallengeTTL + time.Second)
+	a.Wait(50 * time.Millisecond)
+	_, err := a.Challenges(ctx, name)
+	require.ErrorIs(t, err, client.ErrNoValue)
+
+	// A VALUE ARRIVING DURING THE WAIT, from the other node, is answered.
+	a.Wait(5 * time.Second)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		b.Present(context.Background(), "late.tau.example.io", "w")
+	}()
+	values, err := a.Challenges(ctx, "late.tau.example.io")
+	require.NoError(t, err)
+	require.Equal(t, []string{"w"}, values)
+}
+
+func TestACloudThatIssuesNothingHoldsNoChallenges(t *testing.T) {
+	c, err := client.New(servicetest.New(t, peertest.Net(t))).Challenges(t.Context(), client.HostConfig{}, &clock{})
+	require.NoError(t, err)
+	require.Nil(t, c)
+}

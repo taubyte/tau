@@ -87,7 +87,7 @@ func (c *Client) Challenges(ctx context.Context, at HostConfig, clock pkgcache.C
 		return nil, err
 	}
 	copies.Hold(replica)
-	ch, err := ChallengesIn(ctx, replica, clock.Now)
+	ch, err := challengesIn(ctx, replica, clock.Now)
 	if err != nil {
 		replica.Close()
 		cancel()

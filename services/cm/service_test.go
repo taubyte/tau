@@ -37,7 +37,6 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -57,8 +56,8 @@ import (
 const zone = "tau.example.io"
 
 // The CA is pebble, in process. Its resolver answers `_acme-challenge` TXT
-// lookups from a copy of the challenge store, which is exactly what a dns
-// node does, and A lookups outside the zone from loopback, where a server
+// lookups from its own node's copy of the challenge values, replicated from the
+// cm nodes', which is exactly what a dns node does, and A lookups outside the zone from loopback, where a server
 // answers HTTP-01 for a custom domain's name.
 
 type fleet struct {
@@ -70,7 +69,6 @@ type fleet struct {
 	others  []*servicetest.Instance
 	db      *raftsql.Database
 	cfg     cmclient.Config
-	chStore *pkgcache.MemStore
 	nodes   []*Store
 	ca      *ca.CAImpl
 	pebble  *httptest.Server
@@ -81,7 +79,8 @@ type fleet struct {
 	nodesMu sync.Mutex
 }
 
-func (f *fleet) clock() time.Time {
+// Now is the fleet's time, which a test moves by hand.
+func (f *fleet) Now() time.Time {
 	f.nowMu.Lock()
 	defer f.nowMu.Unlock()
 	return f.now
@@ -118,10 +117,22 @@ func (f *fleet) node(t *testing.T) *servicetest.Instance {
 	return n
 }
 
+// issuing is what Challenges reads off a node of a cloud issuing certificates.
+var issuing = cmclient.HostConfig{CM: cmclient.Config{Certificate: cmclient.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
+
+// challenges is a copy of the DNS-01 values on a node of the test that runs no cm,
+// as a dns node holds one.
 func (f *fleet) challenges(t *testing.T) *cmclient.Challenges {
 	t.Helper()
-	c, err := cmclient.ChallengesIn(t.Context(), f.chStore, f.clock)
+	return f.copyOn(t, f.node(t))
+}
+
+// copyOn is n's own copy of the DNS-01 values, stamped by the fleet's clock.
+func (f *fleet) copyOn(t *testing.T, n *servicetest.Instance) *cmclient.Challenges {
+	t.Helper()
+	c, err := cmclient.New(n).Challenges(t.Context(), issuing, f)
 	require.NoError(t, err)
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 
@@ -160,7 +171,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
 	t.Setenv("PEBBLE_AUTHZREUSE", "0")
 	mn := peertest.Net(t)
-	f := &fleet{mn: mn, ring: keyringOn(t, mn), now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
+	f := &fleet{mn: mn, ring: keyringOn(t, mn), now: time.Now(), txt: &records{m: map[string][]string{}}}
 	f.db = database(t, f.ring, replicated{f})
 
 	logger := log.New(io.Discard, "", 0)
@@ -168,7 +179,6 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	f.ca = ca.New(logger, store, "", "ecdsa", 0, 1, map[string]ca.Profile{"default": {Description: "default"}})
 
 	reader := f.challenges(t)
-	reader.Wait(0)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	answers := mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
@@ -247,7 +257,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
 	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
-	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.challenges(t), WithClock(f.clock), WithStoreLogger(t.Logf))
+	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.copyOn(t, in), WithClock(f.Now), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	if len(cms) > 0 {
 		s.group = following{Cluster: f.db.Group(), leader: cms[0].ID()}
@@ -761,7 +771,7 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	s := f.nodes[0]
 	h := handler{s}
 	const name = "a." + zone
-	far := f.clock().Add(time.Hour)
+	far := f.Now().Add(time.Hour)
 	row(t, s, name, "a", far, "not a record")
 	_, err := s.newest(t.Context(), name)
 	require.ErrorIs(t, err, ErrNotKept)
@@ -795,40 +805,4 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	require.NoError(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: ref}))
 	_, err = f.nodes[0].secrets.Get(t.Context(), leafPrefix+"old")
 	require.ErrorIs(t, err, secrets.ErrNotFound, "an expired issuance's key was kept")
-}
-
-func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
-	f := newFleet(t, 0, false)
-	a, b := f.challenges(t), f.challenges(t)
-	a.Wait(2 * time.Second)
-	const name = "c." + zone
-	require.NoError(t, a.Present(t.Context(), name, "v"))
-	require.NoError(t, b.Present(t.Context(), name, "v"))
-	values, err := a.Challenges(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, []string{"v", "v"}, values, "two orders presenting one value hold two entries")
-	require.NoError(t, b.CleanUp(t.Context(), name, "v"))
-	require.NoError(t, b.CleanUp(t.Context(), name, "v"), "withdrawing twice is nothing")
-	values, err = a.Challenges(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, []string{"v"}, values, "b withdrew only its own")
-
-	// EXPIRED, nothing answers, after the wait.
-	f.advance(cmclient.ChallengeTTL + time.Second)
-	a.Wait(50 * time.Millisecond)
-	_, err = a.Challenges(t.Context(), name)
-	require.ErrorIs(t, err, cmclient.ErrNoValue)
-
-	// A VALUE ARRIVING DURING THE WAIT is answered.
-	a.Wait(5 * time.Second)
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		b.Present(context.Background(), "late."+zone, "w")
-	}()
-	values, err = a.Challenges(t.Context(), "late."+zone)
-	require.NoError(t, err)
-	require.Equal(t, []string{"w"}, values)
-
-	_, err = cmclient.ChallengesIn(t.Context(), nil, f.clock)
-	require.ErrorIs(t, err, cmclient.ErrNoChallenges)
 }

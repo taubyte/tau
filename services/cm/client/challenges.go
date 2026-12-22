@@ -42,8 +42,7 @@ type Challenges struct {
 	store pkgcache.Store
 	cache *pkgcache.Cache
 	wait  time.Duration
-	// copies is what this node answers another asking for its copy; nil for a
-	// store a caller handed ChallengesIn.
+	// copies is what this node answers another asking for its copy.
 	copies *pkgcache.Copies
 
 	mu      sync.Mutex
@@ -57,8 +56,7 @@ type Challenges struct {
 // place of ChallengeWait.
 func (c *Challenges) Wait(d time.Duration) { c.wait = d }
 
-// Close closes what Client.Challenges opened for these challenges; the store a caller
-// handed ChallengesIn stays the caller's.
+// Close closes what Client.Challenges opened for these challenges.
 func (c *Challenges) Close() error {
 	var errs []error
 	for _, also := range c.also {
@@ -68,15 +66,11 @@ func (c *Challenges) Close() error {
 	return errors.Join(errs...)
 }
 
-// Copies is what this node answers another asking for its copy: nil for a store a
-// caller handed ChallengesIn.
+// Copies is what this node answers another asking for its copy.
 func (c *Challenges) Copies() *pkgcache.Copies { return c.copies }
 
-// ChallengesIn opens the challenge cache over st.
-func ChallengesIn(ctx context.Context, st pkgcache.Store, now func() time.Time) (*Challenges, error) {
-	if st == nil {
-		return nil, ErrNoChallenges
-	}
+// challengesIn opens the challenge cache over st.
+func challengesIn(ctx context.Context, st pkgcache.Store, now func() time.Time) (*Challenges, error) {
 	c, err := pkgcache.Open(ctx, st, pkgcache.Config{Prefix: challengePrefix, TTL: ChallengeTTL}, pkgcache.WithClock(now))
 	if err != nil {
 		return nil, err

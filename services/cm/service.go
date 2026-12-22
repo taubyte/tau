@@ -12,7 +12,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
@@ -119,9 +118,6 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg cmclient.HostConf
 	}
 	if challenges != nil {
 		s.also = append(s.also, challenges)
-		// A NODE STARTING LATER pulls the values presented before it from a cm node's
-		// copy.
-		mux.Handle(cachev1connect.NewCacheSyncServiceHandler(challenges.Copies(), codec.Option()))
 	}
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
