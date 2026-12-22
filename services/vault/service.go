@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/pkg/secrets"
 	cm "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
@@ -28,12 +27,12 @@ var errClosed = errors.New("vault: closed")
 type Option func(*options) error
 
 type options struct {
-	secrets []secrets.Option
+	secrets []keyring.SecretsOption
 	limits  protocolcache.Limits
 }
 
 // Config is the vault's section: how the keys its secrets are sealed under rotate.
-// Unset is pkg/secrets' default.
+// Unset is the keyring client's default.
 type Config struct {
 	// RotateEvery is how often the vault looks for a key to rotate.
 	RotateEvery time.Duration `yaml:"rotateEvery,omitempty"`
@@ -43,13 +42,13 @@ type Config struct {
 }
 
 // keys is the section as the vault's keyring client is configured.
-func (c Config) keys() []secrets.Option {
-	var out []secrets.Option
+func (c Config) keys() []keyring.SecretsOption {
+	var out []keyring.SecretsOption
 	if c.RotateEvery != 0 {
-		out = append(out, secrets.WithRotationEvery(c.RotateEvery))
+		out = append(out, keyring.WithRotationEvery(c.RotateEvery))
 	}
 	if c.Grace != nil {
-		out = append(out, secrets.WithGrace(*c.Grace))
+		out = append(out, keyring.WithGrace(*c.Grace))
 	}
 	return out
 }
@@ -86,8 +85,7 @@ type server struct {
 	region  *cm.Settings
 	db      kvdb.Instance
 	store   *store
-	nodes   secrets.Nodes
-	secrets *secrets.Secrets
+	secrets *keyring.Secrets
 	watches *protocolcache.Server
 	server  *rpc.Server
 
@@ -117,8 +115,7 @@ func (srv *server) Start(ctx context.Context) error {
 	}
 	srv.db = db
 	srv.store = newStore(db)
-	srv.nodes = keyring.New(h.Peer())
-	if srv.secrets, err = secrets.New(srv.nodes, srv.store, Descriptor.Name, o.secrets...); err != nil {
+	if srv.secrets, err = keyring.New(h.Peer()).Secrets(srv.store, Descriptor.Name, o.secrets...); err != nil {
 		srv.Close()
 		return err
 	}
@@ -148,9 +145,6 @@ func (srv *server) Close() error {
 	}
 	if srv.secrets != nil {
 		errs = append(errs, srv.secrets.Close())
-	}
-	if srv.nodes != nil {
-		errs = append(errs, srv.nodes.Close())
 	}
 	if srv.db != nil {
 		srv.db.Close()

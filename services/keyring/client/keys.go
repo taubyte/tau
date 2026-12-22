@@ -1,11 +1,10 @@
-package secrets
+package client
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -13,12 +12,12 @@ import (
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 var (
-	// ErrNoKeyring is a client that finds no keyring node to ask.
-	ErrNoKeyring = errors.New("secrets: no keyring node is reachable")
+	// ErrUnreachable is a client that finds no keyring node to ask.
+	ErrUnreachable = errors.New("secrets: no keyring node is reachable")
 	// ErrNoRing is a keyring that offers no ring to store a key in.
 	ErrNoRing = errors.New("secrets: the keyring offers no ring")
 	// ErrNoGenesis is a keyring that offers no genesis ring: no node it reaches
@@ -28,28 +27,16 @@ var (
 	errNoKey = errors.New("secrets: the keyring holds no such key")
 )
 
-// keyringClient is the keyring as Secrets uses it, over the nodes it reaches.
-type keyringClient struct {
-	nodes Nodes
-
-	mu    sync.Mutex
-	rings map[string]*keyringv1.Ring
-}
-
-func newKeyringClient(nodes Nodes) *keyringClient {
-	return &keyringClient{nodes: nodes, rings: map[string]*keyringv1.Ring{}}
-}
-
 // first calls fn on the keyring's nodes in turn until one answers. An answer about
 // the request -- not found, invalid -- is the answer: another node would give it too.
-func (k *keyringClient) first(fn func(api keyringv1connect.KeyringServiceClient) error) error {
-	known := k.nodes.Known()
+func (c *Client) first(fn func(api keyringv1connect.KeyringServiceClient) error) error {
+	known := c.Known()
 	if len(known) == 0 {
-		return ErrNoKeyring
+		return ErrUnreachable
 	}
 	var failures []error
 	for _, id := range known {
-		api, err := k.nodes.At(id)
+		api, err := c.At(id)
 		if err == nil {
 			err = fn(api)
 		}
@@ -61,13 +48,13 @@ func (k *keyringClient) first(fn func(api keyringv1connect.KeyringServiceClient)
 		}
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrNoKeyring, errors.Join(failures...))
+	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
 }
 
 // offered is the rings the first node that holds any offers, newest first.
-func (k *keyringClient) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
+func (c *Client) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
 	var rings []*keyringv1.Ring
-	err := k.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err != nil {
 			return err
@@ -81,25 +68,25 @@ func (k *keyringClient) offered(ctx context.Context) ([]*keyringv1.Ring, error) 
 	if err != nil {
 		return nil, err
 	}
-	k.mu.Lock()
+	c.ringsMu.Lock()
 	for _, r := range rings {
-		k.rings[r.GetId()] = r
+		c.rings[r.GetId()] = r
 	}
-	k.mu.Unlock()
+	c.ringsMu.Unlock()
 	return rings, nil
 }
 
 // ring is one ring's public half, peers and threshold, asked of the nodes until
 // one holds it. A ring never changes, so what was read once is kept.
-func (k *keyringClient) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
-	k.mu.Lock()
-	r, ok := k.rings[id]
-	k.mu.Unlock()
+func (c *Client) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
+	c.ringsMu.Lock()
+	r, ok := c.rings[id]
+	c.ringsMu.Unlock()
 	if ok {
 		return r, nil
 	}
-	for _, node := range k.nodes.Known() {
-		api, err := k.nodes.At(node)
+	for _, node := range c.Known() {
+		api, err := c.At(node)
 		if err != nil {
 			continue
 		}
@@ -107,17 +94,17 @@ func (k *keyringClient) ring(ctx context.Context, id string) (*keyringv1.Ring, e
 		if err != nil {
 			continue
 		}
-		k.mu.Lock()
+		c.ringsMu.Lock()
 		for _, r := range res.Msg.GetRings() {
-			k.rings[r.GetId()] = r
+			c.rings[r.GetId()] = r
 		}
-		r, ok = k.rings[id]
-		k.mu.Unlock()
+		r, ok = c.rings[id]
+		c.ringsMu.Unlock()
 		if ok {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("ring %s: %w", id, ErrNoKeyring)
+	return nil, fmt.Errorf("ring %s: %w", id, ErrUnreachable)
 }
 
 // keyAAD binds a key encrypted to a ring to the key it is and the ring it is for.
@@ -133,15 +120,15 @@ func keyAAD(ref *keyringv1.KeyRef, ring string) []byte {
 // not applied the retirement or by best preferring it to the newest, and the
 // leader answers that as not found: the key goes to the best ring any node offers
 // of those not refused yet.
-func (k *keyringClient) store(ctx context.Context, ref *keyringv1.KeyRef, key []byte) (*keyringv1.StoredKey, []byte, error) {
+func (c *Client) store(ctx context.Context, ref *keyringv1.KeyRef, key []byte) (*keyringv1.StoredKey, []byte, error) {
 	refused := map[string]bool{}
 	var stored *keyringv1.Stored
 	for stored == nil {
-		ring, err := k.bestOffered(ctx, refused)
+		ring, err := c.bestOffered(ctx, refused)
 		if err != nil {
 			return nil, nil, err
 		}
-		stored, err = k.storeTo(ctx, ring, ref, key)
+		stored, err = c.storeTo(ctx, ring, ref, key)
 		switch {
 		case connect.CodeOf(err) == connect.CodeNotFound:
 			refused[ring.GetId()] = true
@@ -152,7 +139,7 @@ func (k *keyringClient) store(ctx context.Context, ref *keyringv1.KeyRef, key []
 	if stored.GetStored() {
 		return stored.GetNewest(), key, nil
 	}
-	theirs, err := k.open(ctx, stored.GetNewest())
+	theirs, err := c.open(ctx, stored.GetNewest())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -161,8 +148,8 @@ func (k *keyringClient) store(ctx context.Context, ref *keyringv1.KeyRef, key []
 
 // bestOffered is the best ring offered that is not refused: the first node's offer,
 // or once a ring was refused, any node's.
-func (k *keyringClient) bestOffered(ctx context.Context, refused map[string]bool) (*keyringv1.Ring, error) {
-	rings, err := k.offered(ctx)
+func (c *Client) bestOffered(ctx context.Context, refused map[string]bool) (*keyringv1.Ring, error) {
+	rings, err := c.offered(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -172,8 +159,8 @@ func (k *keyringClient) bestOffered(ctx context.Context, refused map[string]bool
 	if len(refused) == 0 {
 		return nil, ErrNoRing
 	}
-	for _, node := range k.nodes.Known() {
-		api, err := k.nodes.At(node)
+	for _, node := range c.Known() {
+		api, err := c.At(node)
 		if err != nil {
 			continue
 		}
@@ -200,7 +187,7 @@ func without(rings []*keyringv1.Ring, refused map[string]bool) []*keyringv1.Ring
 }
 
 // storeTo asks the keyring to keep key, encrypted to ring, as ref's next version.
-func (k *keyringClient) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyringv1.KeyRef, key []byte) (*keyringv1.Stored, error) {
+func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyringv1.KeyRef, key []byte) (*keyringv1.Stored, error) {
 	public := tdh.Group.NewElement()
 	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
 		return nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
@@ -210,7 +197,7 @@ func (k *keyringClient) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *
 		return nil, err
 	}
 	var stored *keyringv1.Stored
-	err = k.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err = c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
 		if err == nil {
 			stored = res.Msg
@@ -221,9 +208,9 @@ func (k *keyringClient) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *
 }
 
 // key is one version of ref, its newest when v is 0; errNoKey when there is none.
-func (k *keyringClient) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
+func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
 	var out *keyringv1.StoredKey
-	err := k.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
 		if err == nil {
 			out = res.Msg
@@ -238,8 +225,8 @@ func (k *keyringClient) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64
 
 // open combines a threshold of partial decryptions of a stored key, asked of its
 // ring's peers, into the key. No peer ever sees it.
-func (k *keyringClient) open(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
-	ring, err := k.ring(ctx, sk.GetRing())
+func (c *Client) open(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
+	ring, err := c.ring(ctx, sk.GetRing())
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +245,7 @@ func (k *keyringClient) open(ctx context.Context, sk *keyringv1.StoredKey) ([]by
 			failures = append(failures, err)
 			continue
 		}
-		api, err := k.nodes.At(id)
+		api, err := c.At(id)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
@@ -277,8 +264,8 @@ func (k *keyringClient) open(ctx context.Context, sk *keyringv1.StoredKey) ([]by
 }
 
 // genesisRing is the genesis ring as the keyring offers it.
-func (k *keyringClient) genesisRing(ctx context.Context) (*keyringv1.Ring, error) {
-	rings, err := k.offered(ctx)
+func (c *Client) genesisRing(ctx context.Context) (*keyringv1.Ring, error) {
+	rings, err := c.offered(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -292,8 +279,8 @@ func (k *keyringClient) genesisRing(ctx context.Context) (*keyringv1.Ring, error
 
 // wrapGenesis encrypts a key to the genesis ring. Nothing is stored: the key goes
 // with every secret sealed under it.
-func (k *keyringClient) wrapGenesis(ctx context.Context, ref *keyringv1.KeyRef, key []byte) (*keyringv1.StoredKey, error) {
-	ring, err := k.genesisRing(ctx)
+func (c *Client) wrapGenesis(ctx context.Context, ref *keyringv1.KeyRef, key []byte) (*keyringv1.StoredKey, error) {
+	ring, err := c.genesisRing(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -311,8 +298,8 @@ func (k *keyringClient) wrapGenesis(ctx context.Context, ref *keyringv1.KeyRef, 
 // openGenesis is a key encrypted to the genesis ring, opened with the one partial
 // decryption any node holding that ring makes: asked of each node in turn, since a
 // node that took no genesis.yaml, or another one, holds none.
-func (k *keyringClient) openGenesis(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
-	ring, err := k.ring(ctx, sk.GetRing())
+func (c *Client) openGenesis(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
+	ring, err := c.ring(ctx, sk.GetRing())
 	if err != nil {
 		return nil, err
 	}
@@ -321,8 +308,8 @@ func (k *keyringClient) openGenesis(ctx context.Context, sk *keyringv1.StoredKey
 		return nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
 	}
 	var failures []error
-	for _, id := range k.nodes.Known() {
-		api, err := k.nodes.At(id)
+	for _, id := range c.Known() {
+		api, err := c.At(id)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", id, err))
 			continue
@@ -335,12 +322,12 @@ func (k *keyringClient) openGenesis(ctx context.Context, sk *keyringv1.StoredKey
 		p := &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()}
 		return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, []*tdh.Partial{p}, 1, keyAAD(sk.GetRef(), sk.GetRing()))
 	}
-	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrNoKeyring)...))
+	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrUnreachable)...))
 }
 
 // delete removes one version of ref from the keyring.
-func (k *keyringClient) delete(ctx context.Context, ref *keyringv1.KeyRef, v uint64) error {
-	return k.first(func(api keyringv1connect.KeyringServiceClient) error {
+func (c *Client) delete(ctx context.Context, ref *keyringv1.KeyRef, v uint64) error {
+	return c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		_, err := api.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
 		return err
 	})
@@ -351,11 +338,11 @@ func (k *keyringClient) delete(ctx context.Context, ref *keyringv1.KeyRef, v uin
 const healthTimeout = 5 * time.Second
 
 // healthy is whether the keyring's raft group has a leader, as a node it reaches says.
-func (k *keyringClient) healthy(ctx context.Context) bool {
+func (c *Client) healthy(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 	healthy := false
-	err := k.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Health(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err == nil {
 			healthy = res.Msg.GetHealthy()

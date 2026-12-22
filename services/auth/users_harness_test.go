@@ -27,9 +27,9 @@ import (
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/keyring"
+	keyringclient "github.com/taubyte/tau/services/keyring/client"
 )
 
 // The users half's fixture: auth started on a node the way an operator runs it,
@@ -346,7 +346,7 @@ func (f *fx) startAuth() {
 
 // cloudSecrets is auth's own secrets as a test sets them, under the key auth keeps
 // an operator's secrets under.
-type cloudSecrets struct{ s *secrets.Secrets }
+type cloudSecrets struct{ s *keyringclient.Secrets }
 
 func (c cloudSecrets) Set(ctx context.Context, name string, v []byte) error {
 	return c.s.Set(ctx, cloudKey, name, v)

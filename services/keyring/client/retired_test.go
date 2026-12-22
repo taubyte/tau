@@ -1,31 +1,52 @@
-package secrets
+package client
 
 import (
 	"bytes"
 	"context"
 	"errors"
-	"strconv"
+	"net/http"
+	"slices"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 // leader keeps a key to any ring it has not retired, and records each ring asked.
 type leader struct {
 	retired map[string]bool
-	asked   []string
+
+	mu    sync.Mutex
+	asked []string
+}
+
+func (l *leader) ask(ring string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.asked = append(l.asked, ring)
+	return !l.retired[ring]
+}
+
+func (l *leader) rings() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.asked)
 }
 
 // offering is one keyring node: it offers the rings it has applied and sends a
 // store on to the leader.
 type offering struct {
-	keyringv1connect.KeyringServiceClient
+	keyringv1connect.UnimplementedKeyringServiceHandler
 	rings  []*keyringv1.Ring
 	leader *leader
 }
@@ -36,33 +57,36 @@ func (o offering) Rings(context.Context, *connect.Request[keyringv1.Empty]) (*co
 
 func (o offering) Store(_ context.Context, req *connect.Request[keyringv1.StoreRequest]) (*connect.Response[keyringv1.Stored], error) {
 	ring := req.Msg.GetRing()
-	o.leader.asked = append(o.leader.asked, ring)
-	if o.leader.retired[ring] {
+	if !o.leader.ask(ring) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("ring "+ring+": keyring: not found"))
 	}
 	return connect.NewResponse(&keyringv1.Stored{Stored: true, Newest: &keyringv1.StoredKey{Ring: ring, Version: 1}}), nil
 }
 
-// reached is the keyring at the nodes given, in order.
-type reached []keyringv1connect.KeyringServiceClient
-
-func (r reached) Known() []peer.ID {
-	out := make([]peer.ID, len(r))
-	for i := range r {
-		out[i] = peer.ID(strconv.Itoa(i))
+// reaching is a client of the keyring nodes answering as offerings do, each on a
+// node of its own. The client is on the first, which its discovery finds first.
+func reaching(t *testing.T, offerings ...offering) *Client {
+	t.Helper()
+	mn := peertest.Net(t)
+	var (
+		nodes []*servicetest.Instance
+		ids   []peer.ID
+	)
+	for _, o := range offerings {
+		n := servicetest.New(t, mn, nodes...)
+		mux := http.NewServeMux()
+		mux.Handle(keyringv1connect.NewKeyringServiceHandler(o, codec.Option()))
+		srv, err := rpc.Listen(t.Context(), n.Host(), Protocol, mux)
+		require.NoError(t, err)
+		t.Cleanup(func() { srv.Close() })
+		nodes = append(nodes, n)
+		ids = append(ids, n.ID())
 	}
-	return out
+	servicetest.Finds(t, nodes[0], Protocol, ids...)
+	c := New(nodes[0])
+	t.Cleanup(func() { c.Close() })
+	return c
 }
-
-func (r reached) At(id peer.ID) (keyringv1connect.KeyringServiceClient, error) {
-	i, err := strconv.Atoi(string(id))
-	if err != nil {
-		return nil, err
-	}
-	return r[i], nil
-}
-
-func (reached) Close() error { return nil }
 
 // twoRings is an older ring over three live peers, which best prefers, and a newer
 // one over two.
@@ -84,13 +108,13 @@ var (
 func TestAKeyGoesToAnotherRingWhenTheOneOfferedWasRetired(t *testing.T) {
 	older, newer := twoRings(t)
 	l := &leader{retired: map[string]bool{"older": true}}
-	kr := newKeyringClient(reached{offering{rings: []*keyringv1.Ring{newer, older}, leader: l}})
+	c := reaching(t, offering{rings: []*keyringv1.Ring{newer, older}, leader: l})
 
-	sk, key, err := kr.store(t.Context(), someRef, dek)
+	sk, key, err := c.store(t.Context(), someRef, dek)
 	require.NoError(t, err)
 	require.Equal(t, "newer", sk.GetRing())
 	require.Equal(t, dek, key)
-	require.Equal(t, []string{"older", "newer"}, l.asked)
+	require.Equal(t, []string{"older", "newer"}, l.rings())
 }
 
 // A node that has not applied the newer ring offers only the retired one, so the
@@ -98,22 +122,23 @@ func TestAKeyGoesToAnotherRingWhenTheOneOfferedWasRetired(t *testing.T) {
 func TestARingRetiredOnTheLeaderIsLookedPastAtEveryNode(t *testing.T) {
 	older, newer := twoRings(t)
 	l := &leader{retired: map[string]bool{"older": true}}
-	kr := newKeyringClient(reached{
+	c := reaching(t,
 		offering{rings: []*keyringv1.Ring{older}, leader: l},
 		offering{rings: []*keyringv1.Ring{newer, older}, leader: l},
-	})
+	)
 
-	sk, _, err := kr.store(t.Context(), someRef, dek)
+	sk, _, err := c.store(t.Context(), someRef, dek)
 	require.NoError(t, err)
 	require.Equal(t, "newer", sk.GetRing())
+	require.Equal(t, []string{"older", "newer"}, l.rings(), "the first node's offer was not the one asked first")
 }
 
 func TestAKeyEveryRingRefusesIsNotStored(t *testing.T) {
 	older, newer := twoRings(t)
 	l := &leader{retired: map[string]bool{"older": true, "newer": true}}
-	kr := newKeyringClient(reached{offering{rings: []*keyringv1.Ring{newer, older}, leader: l}})
+	c := reaching(t, offering{rings: []*keyringv1.Ring{newer, older}, leader: l})
 
-	_, _, err := kr.store(t.Context(), someRef, dek)
+	_, _, err := c.store(t.Context(), someRef, dek)
 	require.ErrorIs(t, err, ErrNoRing)
-	require.Equal(t, []string{"older", "newer"}, l.asked, "each ring is asked once")
+	require.Equal(t, []string{"older", "newer"}, l.rings(), "each ring is asked once")
 }

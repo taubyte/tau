@@ -9,10 +9,10 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
-// one is a sealed secret as pkg/secrets hands it over.
+// one is a sealed secret as the keyring client's Secrets hands it over.
 func one(t *testing.T, ciphertext string) []byte {
 	t.Helper()
 	b, err := (&keyringv1.Sealed{Key: &keyringv1.KeyRef{Owner: Name, Name: []string{"leaf", "x"}}, Version: 2, Ring: "r", Nonce: []byte("n"), Ciphertext: []byte(ciphertext)}).MarshalVT()
@@ -30,12 +30,12 @@ func TestCmsSealedSecretsAreRowsOfItsDatabase(t *testing.T) {
 	s := sealed{&Store{host: p.Host(), db: db, group: db.Group()}}
 
 	_, err := s.Get(ctx, "leaf-1")
-	require.ErrorIs(t, err, secrets.ErrNotFound, "before the tables are made")
+	require.ErrorIs(t, err, keyring.ErrNotFound, "before the tables are made")
 	names, err := s.List(ctx, "")
 	require.NoError(t, err)
 	require.Empty(t, names)
 
-	require.ErrorIs(t, s.Replace(ctx, "leaf-1", one(t, "x"), one(t, "y")), secrets.ErrChanged)
+	require.ErrorIs(t, s.Replace(ctx, "leaf-1", one(t, "x"), one(t, "y")), keyring.ErrChanged)
 	require.NoError(t, s.Put(ctx, "leaf-1", one(t, "one")))
 	require.NoError(t, s.Put(ctx, "leaf-1", one(t, "two")))
 	got, err := s.Get(ctx, "leaf-1")
@@ -46,7 +46,7 @@ func TestCmsSealedSecretsAreRowsOfItsDatabase(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, proto.Equal(want, have), "%v is not %v", have, want)
 
-	require.ErrorIs(t, s.Replace(ctx, "leaf-1", one(t, "one"), one(t, "resealed")), secrets.ErrChanged, "a Replace over a newer set")
+	require.ErrorIs(t, s.Replace(ctx, "leaf-1", one(t, "one"), one(t, "resealed")), keyring.ErrChanged, "a Replace over a newer set")
 	require.NoError(t, s.Replace(ctx, "leaf-1", got, one(t, "two, resealed")))
 	got, err = s.Get(ctx, "leaf-1")
 	require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestCmsSealedSecretsAreRowsOfItsDatabase(t *testing.T) {
 	assert.Equal(t, []string{"domain-key/1", "domain-key/2"}, names)
 	require.NoError(t, s.Delete(ctx, "domain-key/1"))
 	_, err = s.Get(ctx, "domain-key/1")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
 	names, err = s.List(ctx, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"domain-key/2", "leaf-1"}, names, "a listing kept a deleted one")

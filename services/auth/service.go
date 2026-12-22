@@ -21,12 +21,12 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/auth/txn"
 	cm "github.com/taubyte/tau/services/cm/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")
@@ -75,7 +75,7 @@ type Service struct {
 
 	// secrets is auth's sealed secrets: its keys, an operator's, and the links'
 	// credentials.
-	secrets *secrets.Secrets
+	secrets *keyring.Secrets
 
 	// door is what auth serves a client over its node's HTTP (door.go).
 	door http.Handler

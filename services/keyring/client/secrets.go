@@ -1,4 +1,4 @@
-package secrets
+package client
 
 import (
 	"bytes"
@@ -43,8 +43,8 @@ type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
 
-// Option configures Secrets.
-type Option func(*options) error
+// SecretsOption configures Secrets.
+type SecretsOption func(*options) error
 
 type options struct {
 	hotFor, holdFor, every, grace time.Duration
@@ -54,7 +54,7 @@ type options struct {
 
 // WithHotFor is how long a key, and a secret opened with it, stays in memory after
 // its last use.
-func WithHotFor(d time.Duration) Option {
+func WithHotFor(d time.Duration) SecretsOption {
 	return func(o *options) error {
 		if d <= 0 {
 			return errors.New("a key stays hot for a positive time")
@@ -68,7 +68,7 @@ func WithHotFor(d time.Duration) Option {
 // is not healthy, before asking again: time for the cluster to recover, while the
 // key may be all there is to open the secrets with. It is also how soon a rotation
 // tries again to move secrets off the genesis ring.
-func WithHoldFor(d time.Duration) Option {
+func WithHoldFor(d time.Duration) SecretsOption {
 	return func(o *options) error {
 		if d <= 0 {
 			return errors.New("a key is held for a positive time")
@@ -79,7 +79,7 @@ func WithHoldFor(d time.Duration) Option {
 }
 
 // WithRotationEvery is how often Secrets looks for keys to rotate.
-func WithRotationEvery(d time.Duration) Option {
+func WithRotationEvery(d time.Duration) SecretsOption {
 	return func(o *options) error {
 		if d <= 0 {
 			return errors.New("rotation is looked for every positive time")
@@ -91,7 +91,7 @@ func WithRotationEvery(d time.Duration) Option {
 
 // WithGrace is how long after a rotation the old key stays in the keyring, for a
 // writer that read the newest version just before it changed.
-func WithGrace(d time.Duration) Option {
+func WithGrace(d time.Duration) SecretsOption {
 	return func(o *options) error {
 		if d < 0 {
 			return errors.New("a grace cannot be negative")
@@ -106,14 +106,14 @@ func WithGrace(d time.Duration) Option {
 // For the cloud's own secrets only, never a project's: what is sealed under the
 // genesis ring is transient, counted by Transient, and moved to a ring of the
 // keyring by the first rotation that can.
-func WithGenesisFallback() Option {
+func WithGenesisFallback() SecretsOption {
 	return func(o *options) error {
 		o.genesis = true
 		return nil
 	}
 }
 
-func withClock(c Clock) Option {
+func withClock(c Clock) SecretsOption {
 	return func(o *options) error {
 		o.clock = c
 		return nil
@@ -125,7 +125,7 @@ func withClock(c Clock) Option {
 type Secrets struct {
 	owner   string
 	store   Store
-	kr      *keyringClient
+	kr      *Client
 	clock   Clock
 	genesis bool
 
@@ -157,10 +157,10 @@ type hotKey struct {
 	held time.Time
 }
 
-// New is owner's secrets in store, their keys in the keyring nodes reaches. It
+// Secrets is owner's secrets in store, their keys in the keyring c reaches. It
 // starts looking for keys to rotate, at once and then every rotation interval, and
-// keys to forget; Close stops it.
-func New(nodes Nodes, store Store, owner string, opts ...Option) (*Secrets, error) {
+// keys to forget; closing them stops it, and closes c.
+func (c *Client) Secrets(store Store, owner string, opts ...SecretsOption) (*Secrets, error) {
 	if owner == "" || strings.Contains(owner, "/") {
 		return nil, fmt.Errorf("%w: owner %q", ErrInvalid, owner)
 	}
@@ -172,7 +172,7 @@ func New(nodes Nodes, store Store, owner string, opts ...Option) (*Secrets, erro
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Secrets{
-		owner: owner, store: store, kr: newKeyringClient(nodes), clock: o.clock, genesis: o.genesis,
+		owner: owner, store: store, kr: c, clock: o.clock, genesis: o.genesis,
 		hotFor: o.hotFor, holdFor: o.holdFor, every: o.every, grace: o.grace,
 		hot: map[string]*hotKey{}, values: map[string]*heldValue{}, transient: map[string]*keyringv1.StoredKey{}, nudge: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
 	}
@@ -182,7 +182,8 @@ func New(nodes Nodes, store Store, owner string, opts ...Option) (*Secrets, erro
 	return s, nil
 }
 
-// Close stops the background work and forgets every hot key.
+// Close stops the background work, forgets every hot key, and closes the keyring's
+// client.
 func (s *Secrets) Close() error {
 	s.cancel()
 	s.wg.Wait()
@@ -196,7 +197,7 @@ func (s *Secrets) Close() error {
 		clear(v.value)
 		delete(s.values, name)
 	}
-	return nil
+	return s.kr.Close()
 }
 
 // heldValue is a secret held in memory: its value, the sealed record it was opened

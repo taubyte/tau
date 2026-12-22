@@ -12,9 +12,9 @@ import (
 	"connectrpc.com/connect"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/password"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // AdminID is the built-in admin's user id. It is fixed, so every node names
@@ -110,7 +110,7 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 	var pepper []byte
 	if u.Builtin {
 		phc, err := s.keys.Secret(ctx, AdminSecret)
-		if errors.Is(err, secrets.ErrNotFound) {
+		if errors.Is(err, keyring.ErrNotFound) {
 			s.logs().Warnf("admin login refused: the cloud's genesis.yaml gave auth no admin password (%q)", AdminSecret)
 			return connect.NewError(connect.CodeNotFound, fmt.Errorf("auth: the admin has no password: %w", err))
 		}
@@ -129,7 +129,7 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 		}
 		if h.Pepper != "" {
 			p, err := s.keys.PepperNamed(ctx, h.Pepper)
-			if errors.Is(err, secrets.ErrNoVersion) {
+			if errors.Is(err, keyring.ErrNoVersion) {
 				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: this password was hashed under a pepper the cloud no longer holds, so it must be set again: %w", err))
 			}
 			if err != nil {

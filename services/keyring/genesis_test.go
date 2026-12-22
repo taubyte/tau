@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 func newGenesis(t *testing.T) string {

@@ -1,7 +1,6 @@
-package secrets
+package client_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/keyring/client"
 )
 
 func newGenesisKey(t *testing.T) string {
@@ -24,7 +24,7 @@ func newGenesisKey(t *testing.T) string {
 	return key
 }
 
-func sealedAs(t *testing.T, store Store, name string) *keyringv1.Sealed {
+func sealedAs(t *testing.T, store client.Store, name string) *keyringv1.Sealed {
 	t.Helper()
 	raw, err := store.Get(t.Context(), name)
 	require.NoError(t, err)
@@ -39,7 +39,7 @@ func (c *cloud) leaderless() {
 	c.t.Helper()
 	require.NoError(c.t, c.rings[1].Close())
 	require.NoError(c.t, c.rings[2].Close())
-	require.Eventually(c.t, func() bool { return !newKeyringClient(c.nodes).healthy(c.t.Context()) },
+	require.Eventually(c.t, func() bool { return !c.nodes.Healthy(c.t.Context()) },
 		30*time.Second, 50*time.Millisecond, "the keyring kept a leader with one node of three")
 }
 
@@ -48,7 +48,7 @@ func TestTheKeyringTakesGenesisYamlOnceAndOffersTheGenesisRingLast(t *testing.T)
 	_, err := os.Stat(filepath.Join(c.keyed[0].Root(), genesis.Name))
 	require.ErrorIs(t, err, os.ErrNotExist, "genesis.yaml outlived the boot that took it")
 
-	rings, err := newKeyringClient(c.nodes).offered(t.Context())
+	rings, err := c.nodes.Offered(t.Context())
 	require.NoError(t, err)
 	require.Len(t, rings, 2)
 	assert.False(t, rings[0].GetGenesis())
@@ -57,16 +57,14 @@ func TestTheKeyringTakesGenesisYamlOnceAndOffersTheGenesisRingLast(t *testing.T)
 	assert.True(t, strings.HasPrefix(g.GetId(), "genesis-"))
 	assert.EqualValues(t, 1, g.GetThreshold())
 	assert.Empty(t, g.GetPeers(), "every keyring node holds the genesis ring, so it names none")
-	assert.NotEqual(t, g.GetId(), best(rings).GetId(), "the genesis ring was chosen over a ring of the keyring")
+	assert.NotEqual(t, g.GetId(), client.Best(rings).GetId(), "the genesis ring was chosen over a ring of the keyring")
 }
 
 func TestASecretSetWhileTheKeyringHasNoLeaderIsSealedUnderGenesisAndCounted(t *testing.T) {
 	c := newCloudFrom(t, 3, newGenesisKey(t))
 	ctx := t.Context()
 	store := newMemory()
-	auth, err := New(c.nodes, store, "auth", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { auth.Close() })
+	auth := c.as("auth", store, client.WithGenesisFallback())
 	projects := c.secrets(newMemory())
 	c.leaderless()
 
@@ -83,9 +81,7 @@ func TestASecretSetWhileTheKeyringHasNoLeaderIsSealedUnderGenesisAndCounted(t *t
 	assert.Equal(t, signing.GetGenesisR(), pepper.GetGenesisR(), "a second secret under one key minted a second genesis key")
 
 	// A client with nothing hot opens them through the one node left.
-	fresh, err := New(c.nodes, store, "auth", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { fresh.Close() })
+	fresh := c.as("auth", store, client.WithGenesisFallback())
 	got, err := fresh.Get(ctx, "signing")
 	require.NoError(t, err)
 	assert.Equal(t, "ed25519", string(got))
@@ -105,18 +101,14 @@ func TestRotationMovesWhatGenesisSealedToARingOfTheKeyring(t *testing.T) {
 	store := newMemory()
 	ctx := t.Context()
 	down := newCloudFrom(t, 3, key)
-	sealer, err := New(down.nodes, store, "cm", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { sealer.Close() })
+	sealer := down.as("cm", store, client.WithGenesisFallback())
 	down.leaderless()
 	require.NoError(t, sealer.Set(ctx, "domain", "domain", []byte("ec-key")))
 	require.Zero(t, sealedAs(t, store, "domain").GetVersion())
 
 	// A keyring whose nodes took the same genesis.yaml, with a leader and a ring.
 	up := newCloudFrom(t, 1, key)
-	s, err := New(up.nodes, store, "cm", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s := up.as("cm", store, client.WithGenesisFallback())
 	got, err := s.Get(ctx, "domain")
 	require.NoError(t, err)
 	assert.Equal(t, "ec-key", string(got))
@@ -138,41 +130,30 @@ func TestRotationMovesWhatGenesisSealedToARingOfTheKeyring(t *testing.T) {
 
 func TestWithoutAGenesisRingTheFallbackFailsClosed(t *testing.T) {
 	c := newCloud(t, 3)
-	s, err := New(c.nodes, newMemory(), "auth", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s := c.as("auth", newMemory(), client.WithGenesisFallback())
 	c.leaderless()
-	require.ErrorIs(t, s.Set(t.Context(), "signing", "signing", []byte("v")), ErrNoGenesis)
+	require.ErrorIs(t, s.Set(t.Context(), "signing", "signing", []byte("v")), client.ErrNoGenesis)
 }
 
 func TestAGenesisSealedSecretNeedsANodeHoldingThatGenesisRing(t *testing.T) {
 	store := newMemory()
 	ctx := t.Context()
 	down := newCloudFrom(t, 3, newGenesisKey(t))
-	sealer, err := New(down.nodes, store, "auth", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { sealer.Close() })
+	sealer := down.as("auth", store, client.WithGenesisFallback())
 	down.leaderless()
 	require.NoError(t, sealer.Set(ctx, "signing", "signing", []byte("v")))
 
 	// Another cloud, another genesis key: nothing there opens it.
 	other := newCloudFrom(t, 1, newGenesisKey(t))
-	s, err := New(other.nodes, store, "auth", WithGenesisFallback())
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	_, err = s.Get(ctx, "signing")
+	s := other.as("auth", store, client.WithGenesisFallback())
+	_, err := s.Get(ctx, "signing")
 	require.Error(t, err)
 
 	// And with no keyring at all, neither sealing nor opening under genesis works.
-	lone, err := New(none{}, store, "auth", WithGenesisFallback())
+	lone, err := alone(t).Secrets(store, "auth", client.WithGenesisFallback())
 	require.NoError(t, err)
 	t.Cleanup(func() { lone.Close() })
-	require.ErrorIs(t, lone.Set(ctx, "signing", "x", []byte("v")), ErrNoKeyring)
-	_, err = lone.openGenesisKey(ctx, sealedAs(t, store, "signing"))
-	require.ErrorIs(t, err, ErrNoKeyring)
-}
-
-// openGenesisKey opens the key a genesis-sealed secret carries, nothing hot.
-func (s *Secrets) openGenesisKey(ctx context.Context, sealed *keyringv1.Sealed) ([]byte, error) {
-	return s.kr.openGenesis(ctx, &keyringv1.StoredKey{Ref: sealed.GetKey(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()})
+	require.ErrorIs(t, lone.Set(ctx, "signing", "x", []byte("v")), client.ErrUnreachable)
+	_, err = lone.OpenGenesisKey(ctx, sealedAs(t, store, "signing"))
+	require.ErrorIs(t, err, client.ErrUnreachable)
 }

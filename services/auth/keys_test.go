@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // mintLater keeps a version of the key name as if minted an hour from now: newer
 // than any a node of the fixture mints, as a later mint by any node is.
-func mintLater[T any](t *testing.T, f *fx, name string, kind secrets.Kind[T]) {
+func mintLater[T any](t *testing.T, f *fx, name string, kind keyring.Kind[T]) {
 	t.Helper()
 	raw, err := kind.Mint()
 	require.NoError(t, err)
@@ -71,9 +71,9 @@ func TestAnOperatorSecretIsWhatIsKept(t *testing.T) {
 	require.Equal(t, f.forge.secret, string(v))
 	require.NoError(t, f.cloud.Delete(ctx, name))
 	_, err = f.s.keys.Secret(ctx, name)
-	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
 	_, err = f.s.keys.Secret(ctx, "oauth-elsewhere")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
 }
 
 // A newer signing key, minted later, takes over: a token signed before still

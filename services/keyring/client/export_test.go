@@ -1,0 +1,65 @@
+package client
+
+import (
+	"context"
+
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+)
+
+// What the tests running a real keyring, outside the package since the keyring
+// imports its client, read of its insides.
+
+var (
+	ErrNoKey  = errNoKey
+	WithClock = withClock
+	KeyAAD    = keyAAD
+	Best      = best
+)
+
+const (
+	Recheck    = recheck
+	Arrival    = arrival
+	WaitingMax = waitingMax
+)
+
+func (c *Client) Offered(ctx context.Context) ([]*keyringv1.Ring, error) { return c.offered(ctx) }
+
+func (c *Client) Healthy(ctx context.Context) bool { return c.healthy(ctx) }
+
+// Key is one version of ref, as the keyring holds it.
+func (s *Secrets) Key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
+	return s.kr.key(ctx, ref, v)
+}
+
+// Hot is whether sk's key is held in memory.
+func (s *Secrets) Hot(sk *keyringv1.StoredKey) bool {
+	_, ok := s.hotKey(sk)
+	return ok
+}
+
+func (s *Secrets) ForgetIdle(ctx context.Context) { s.forgetIdle(ctx) }
+
+// Cool forgets every key held in memory, and keeps the values opened with them.
+func (s *Secrets) Cool() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, h := range s.hot {
+		clear(h.key)
+		delete(s.hot, name)
+	}
+}
+
+// Held is how many values are held in memory.
+func (s *Secrets) Held() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.values)
+}
+
+// OpenGenesisKey opens the key a genesis-sealed secret carries, nothing hot.
+func (s *Secrets) OpenGenesisKey(ctx context.Context, sealed *keyringv1.Sealed) ([]byte, error) {
+	return s.kr.openGenesis(ctx, &keyringv1.StoredKey{Ref: sealed.GetKey(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()})
+}
+
+// Waiting is the places of the reads waiting for a version.
+func (m *Minted[T]) Waiting() chan struct{} { return m.waiting }

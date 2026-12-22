@@ -15,8 +15,8 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/pkg/secrets"
 	cmclient "github.com/taubyte/tau/services/cm/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // order.go is cm ordering the cloud's certificates: a node asks a cm node for a
@@ -114,7 +114,7 @@ func (s *Store) newestWithKey(ctx context.Context, name string, d *protocolcache
 	}
 	for _, k := range all {
 		key, err := s.secrets.Get(ctx, k.record.GetKey().GetName())
-		if errors.Is(err, secrets.ErrNotFound) {
+		if errors.Is(err, keyring.ErrNotFound) {
 			continue
 		}
 		if err != nil {

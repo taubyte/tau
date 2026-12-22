@@ -1,4 +1,4 @@
-package secrets
+package client_test
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/keyring/client"
 )
 
 // token is a minted key read back as its hex, named by its first eight digits.
@@ -42,8 +44,8 @@ func TestAMintedKeyIsMintedOnceAndReadByEveryNodeByItsID(t *testing.T) {
 	store := newMemory()
 	ctx := t.Context()
 	clock := newFakeClock()
-	mine := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
-	theirs := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
+	mine := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
+	theirs := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
 
 	id, v, err := mine.Current(ctx)
 	require.NoError(t, err)
@@ -57,16 +59,16 @@ func TestAMintedKeyIsMintedOnceAndReadByEveryNodeByItsID(t *testing.T) {
 
 	// A later version, minted by another node: one reading it by its id finds it at
 	// once; the newest is taken up once the versions are listed again.
-	later := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
+	later := c.secrets(store, client.WithClock(clock))
 	raw, err := token{}.Mint()
 	require.NoError(t, err)
 	_, laterID, err := token{}.Parse(raw)
 	require.NoError(t, err)
-	require.NoError(t, later.secrets.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-later", clock.Now().Add(recheck).UnixNano()), raw))
+	require.NoError(t, later.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-later", clock.Now().Add(client.Recheck).UnixNano()), raw))
 	got, err := mine.Named(ctx, laterID)
 	require.NoError(t, err)
 	assert.Equal(t, hex.EncodeToString(raw), got)
-	clock.advance(recheck)
+	clock.advance(client.Recheck)
 	newest, _, err := theirs.Current(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, laterID, newest, "the newer version was not taken up")
@@ -75,7 +77,7 @@ func TestAMintedKeyIsMintedOnceAndReadByEveryNodeByItsID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{v, hex.EncodeToString(raw)}, all, "versions, oldest first")
 	_, err = mine.Named(ctx, "nobody")
-	require.ErrorIs(t, err, ErrNoVersion)
+	require.ErrorIs(t, err, client.ErrNoVersion)
 }
 
 func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
@@ -85,20 +87,20 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 	s := c.secrets(store)
 	require.NoError(t, s.Set(ctx, "cloud", "signing/00000000000000000001-bad", []byte("short")))
 
-	m := NewMinted[string](s, "cloud", "signing", token{})
+	m := client.NewMinted[string](s, "cloud", "signing", token{})
 	_, _, err := m.Current(ctx)
 	require.ErrorContains(t, err, "not a token", "a version that does not parse, and none other, was passed over silently")
 	_, err = m.All(ctx)
 	require.ErrorContains(t, err, "signing/00000000000000000001-bad")
 	_, err = m.Named(ctx, "nobody")
 	require.ErrorContains(t, err, "not a token")
-	require.NotErrorIs(t, err, ErrNoVersion, "a version that failed to read was said to be none")
+	require.NotErrorIs(t, err, client.ErrNoVersion, "a version that failed to read was said to be none")
 
 	// Nothing can be minted when the keyring cannot keep a key.
-	broken, err := New(none{}, newMemory(), "vault")
+	broken, err := alone(t).Secrets(newMemory(), "vault")
 	require.NoError(t, err)
 	t.Cleanup(func() { broken.Close() })
-	_, _, err = NewMinted[string](broken, "cloud", "signing", token{}).Current(ctx)
+	_, _, err = client.NewMinted[string](broken, "cloud", "signing", token{}).Current(ctx)
 	require.Error(t, err)
 }
 
@@ -106,7 +108,7 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 // its own copy.
 func TestWhatParseIsHandedIsClearedAfter(t *testing.T) {
 	c := newCloud(t, 1)
-	m := NewMinted[[]byte](c.secrets(newMemory()), "cloud", "kept", keeping{})
+	m := client.NewMinted[[]byte](c.secrets(newMemory()), "cloud", "kept", keeping{})
 	_, v, err := m.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, make([]byte, len(v)), v, "the bytes a kind kept without copying were left as they were")
@@ -119,8 +121,8 @@ func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
 	store := newMemory()
 	ctx := t.Context()
 	clock := newFakeClock()
-	mine := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
-	theirs := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
+	mine := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
+	theirs := c.secrets(store, client.WithClock(clock))
 	raw, err := token{}.Mint()
 	require.NoError(t, err)
 	_, id, err := token{}.Parse(raw)
@@ -128,7 +130,7 @@ func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
 	landed := make(chan error, 1)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		landed <- theirs.secrets.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-arriving", clock.Now().UnixNano()), raw)
+		landed <- theirs.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-arriving", clock.Now().UnixNano()), raw)
 	}()
 	got, err := mine.Named(ctx, id)
 	require.NoError(t, err, "a version on its way was refused")
@@ -140,22 +142,22 @@ func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
 // once, and one whose caller goes away stops.
 func TestWaitingForAVersionIsBounded(t *testing.T) {
 	c := newCloud(t, 1)
-	m := NewMinted[string](c.secrets(newMemory()), "cloud", "signing", token{})
-	for range waitingMax {
-		m.waiting <- struct{}{}
+	m := client.NewMinted[string](c.secrets(newMemory()), "cloud", "signing", token{})
+	for range client.WaitingMax {
+		m.Waiting() <- struct{}{}
 	}
 	start := time.Now()
 	_, err := m.Named(t.Context(), "nobody")
-	require.ErrorIs(t, err, ErrNoVersion)
-	require.Less(t, time.Since(start), arrival/2, "a read past the cap waited")
-	for range waitingMax {
-		<-m.waiting
+	require.ErrorIs(t, err, client.ErrNoVersion)
+	require.Less(t, time.Since(start), client.Arrival/2, "a read past the cap waited")
+	for range client.WaitingMax {
+		<-m.Waiting()
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	start = time.Now()
 	_, err = m.Named(ctx, "nobody")
-	require.ErrorIs(t, err, ErrNoVersion)
-	require.Less(t, time.Since(start), arrival/2, "a read outlived its caller")
+	require.ErrorIs(t, err, client.ErrNoVersion)
+	require.Less(t, time.Since(start), client.Arrival/2, "a read outlived its caller")
 }

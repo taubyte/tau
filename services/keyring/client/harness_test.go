@@ -1,4 +1,4 @@
-package secrets
+package client_test
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -19,9 +18,9 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 	"github.com/taubyte/tau/services/keyring"
-	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/client"
 )
 
 // memory is a Store in a map, its Replace a compare-and-swap.
@@ -37,7 +36,7 @@ func (m *memory) Get(_ context.Context, name string) ([]byte, error) {
 	defer m.mu.Unlock()
 	v, ok := m.kept[name]
 	if !ok {
-		return nil, ErrNotFound
+		return nil, client.ErrNotFound
 	}
 	return bytes.Clone(v), nil
 }
@@ -53,7 +52,7 @@ func (m *memory) Replace(_ context.Context, name string, old, sealed []byte) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !bytes.Equal(m.kept[name], old) {
-		return ErrChanged
+		return client.ErrChanged
 	}
 	m.kept[name] = bytes.Clone(sealed)
 	return nil
@@ -81,11 +80,12 @@ func (m *memory) List(_ context.Context, prefix string) ([]string, error) {
 
 // cloud is keyring nodes, and a node running none that reaches them by discovery.
 type cloud struct {
-	t      *testing.T
-	keyed  []*servicetest.Instance
-	rings  []interface{ Close() error }
-	client *servicetest.Instance
-	nodes  Nodes
+	t     *testing.T
+	keyed []*servicetest.Instance
+	rings []interface{ Close() error }
+	// node runs no keyring; nodes is the keyring as it reaches it.
+	node  *servicetest.Instance
+	nodes *client.Client
 }
 
 func newCloud(t *testing.T, n int, opts ...keyring.Option) *cloud {
@@ -110,8 +110,8 @@ func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *clou
 		c.keyed = append(c.keyed, in)
 		c.rings = append(c.rings, s)
 	}
-	c.client = servicetest.New(t, mn, c.keyed...)
-	c.nodes = keyringclient.New(c.client)
+	c.node = servicetest.New(t, mn, c.keyed...)
+	c.nodes = client.New(c.node)
 	t.Cleanup(func() { c.nodes.Close() })
 	c.awaitRing(n)
 	return c
@@ -122,7 +122,7 @@ func (c *cloud) awaitRing(n int) *keyringv1.Ring {
 	c.t.Helper()
 	var ring *keyringv1.Ring
 	require.Eventually(c.t, func() bool {
-		rings, err := newKeyringClient(c.nodes).offered(c.t.Context())
+		rings, err := c.nodes.Offered(c.t.Context())
 		if err != nil || len(rings) == 0 || rings[0].GetLive() != uint32(n) || len(rings[0].GetPeers()) != n {
 			return false
 		}
@@ -159,7 +159,7 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 	ref := &keyringv1.KeyRef{Owner: "harness", Name: []string{"one-group"}}
 	public := tdh.Group.NewElement()
 	require.NoError(c.t, public.UnmarshalBinary(ring.GetPublic()))
-	w, err := tdh.Wrap(public, bytes.Repeat([]byte{1}, 32), keyAAD(ref, ring.GetId()))
+	w, err := tdh.Wrap(public, bytes.Repeat([]byte{1}, 32), client.KeyAAD(ref, ring.GetId()))
 	require.NoError(c.t, err)
 	var through keyringv1connect.KeyringServiceClient
 	require.Eventually(c.t, func() bool {
@@ -191,12 +191,26 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 	require.NoError(c.t, err)
 }
 
-func (c *cloud) secrets(store Store, opts ...Option) *Secrets {
+// as is owner's secrets in store, through a client of the node running no keyring.
+func (c *cloud) as(owner string, store client.Store, opts ...client.SecretsOption) *client.Secrets {
 	c.t.Helper()
-	s, err := New(c.nodes, store, "vault", opts...)
+	s, err := client.New(c.node).Secrets(store, owner, opts...)
 	require.NoError(c.t, err)
 	c.t.Cleanup(func() { s.Close() })
 	return s
+}
+
+func (c *cloud) secrets(store client.Store, opts ...client.SecretsOption) *client.Secrets {
+	c.t.Helper()
+	return c.as("vault", store, opts...)
+}
+
+// alone is a client on a node that finds no keyring.
+func alone(t *testing.T) *client.Client {
+	t.Helper()
+	c := client.New(servicetest.New(t, peertest.Net(t)))
+	t.Cleanup(func() { c.Close() })
+	return c
 }
 
 // fakeClock is a clock a test moves by hand.
@@ -218,12 +232,3 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 	c.mu.Unlock()
 }
-
-// none is a client that finds no keyring node.
-type none struct{}
-
-func (none) Known() []peer.ID { return nil }
-func (none) At(peer.ID) (keyringv1connect.KeyringServiceClient, error) {
-	return nil, connect.NewError(connect.CodeUnavailable, ErrNoKeyring)
-}
-func (none) Close() error { return nil }

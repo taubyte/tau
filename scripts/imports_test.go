@@ -50,7 +50,8 @@ func TestNoClientImportsItsServer(t *testing.T) {
 }
 
 // PKG IS SHARED MECHANISM AND KNOWS NO SERVICE. A pkg that imported a service would
-// make every service using it depend on that one.
+// make every service using it depend on that one, and a pkg's test that needed one
+// would be a service's client living in pkg.
 func TestNoPkgImportsAService(t *testing.T) {
 	found, err := findImports(filepath.Join("..", "pkg"), "pkg", func(from, _, pkg string) string {
 		return "pkg/" + from + " -> " + pkg
@@ -58,7 +59,7 @@ func TestNoPkgImportsAService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held(t, found, nil, pkgTestCrossings)
+	held(t, found, nil, nil)
 }
 
 // held fails on a crossing found and not listed, a listed one not found, and a test's
@@ -201,10 +202,4 @@ var testCrossings = map[string]string{
 	"worker -> primitives":   "a test runs the real primitives server",
 	"worker -> storage":      "a test runs the real storage server",
 	"worker -> vault":        "a test reaches into it",
-}
-
-// pkgTestCrossings is every service a pkg's tests import, and why.
-var pkgTestCrossings = map[string]string{
-	"pkg/secrets -> keyring":        "a test runs the real keyring server",
-	"pkg/secrets -> keyring/client": "and reaches it through its client",
 }

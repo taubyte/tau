@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 // quickRaft is raft timed for nodes one process apart.
@@ -217,7 +217,7 @@ func ref(name ...string) *keyringv1.KeyRef {
 	return &keyringv1.KeyRef{Owner: "test", Name: name}
 }
 
-// aad binds a test's key to where it is stored, as pkg/secrets does.
+// aad binds a test's key to where it is stored, as the keyring's client does.
 func aad(r *keyringv1.KeyRef, ring string) []byte {
 	return []byte(keyDir(r) + ring)
 }

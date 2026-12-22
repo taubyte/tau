@@ -47,7 +47,6 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
-	"github.com/taubyte/tau/pkg/secrets"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/keyring"
 	keyringclient "github.com/taubyte/tau/services/keyring/client"
@@ -533,7 +532,7 @@ func TestAFollowerHandsWhatItWritesToTheLeader(t *testing.T) {
 	require.Equal(t, "k", string(got))
 	require.NoError(t, follower.secrets.Delete(t.Context(), leafPrefix+"set-by-a-follower"))
 	_, err = leader.secrets.Get(t.Context(), leafPrefix+"set-by-a-follower")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.ErrorIs(t, err, keyringclient.ErrNotFound)
 
 	// A REQUEST ALREADY SENT ON is not sent again: the leadership is moving.
 	moved := sent(&cmv1.ObtainRequest{Name: "moved." + zone})
@@ -804,5 +803,5 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	f.advance(2 * time.Hour)
 	require.NoError(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: ref}))
 	_, err = f.nodes[0].secrets.Get(t.Context(), leafPrefix+"old")
-	require.ErrorIs(t, err, secrets.ErrNotFound, "an expired issuance's key was kept")
+	require.ErrorIs(t, err, keyringclient.ErrNotFound, "an expired issuance's key was kept")
 }

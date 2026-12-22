@@ -9,7 +9,6 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
@@ -78,7 +77,7 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node opens no raft groups")
 	}
-	if s.secrets, err = secrets.New(keyring.New(h.Peer()), newSealed(db), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
+	if s.secrets, err = keyring.New(h.Peer()).Secrets(newSealed(db), Descriptor.Name, keyring.WithGenesisFallback()); err != nil {
 		return err
 	}
 

@@ -285,8 +285,7 @@ type StoredKey struct {
 	Ref     *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	Version uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	Ring    string                 `protobuf:"bytes,3,opt,name=ring,proto3" json:"ring,omitempty"`
-	// r and encrypted are the key encrypted to the ring: pkg/secrets/tdh's
-	// Wrapping.
+	// r and encrypted are the key encrypted to the ring: pkg/tdh's Wrapping.
 	R         []byte `protobuf:"bytes,4,opt,name=r,proto3" json:"r,omitempty"`
 	Encrypted []byte `protobuf:"bytes,5,opt,name=encrypted,proto3" json:"encrypted,omitempty"`
 	// stored_at is when it was stored, in unix nanoseconds on the leader's clock.
@@ -544,7 +543,7 @@ func (x *KeyRequest) GetVersion() uint64 {
 }
 
 // GenesisRequest names a key a client encrypted to the genesis ring, and carries
-// it: r is pkg/secrets/tdh's Wrapping.R, the half a partial decryption is made of.
+// it: r is pkg/tdh's Wrapping.R, the half a partial decryption is made of.
 type GenesisRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ref           *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`

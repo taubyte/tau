@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // Auth's sealed secrets live in the database it already holds, apart from what else
@@ -28,14 +28,14 @@ func TestAuthsSealedSecretsStayApartInItsDatabase(t *testing.T) {
 	require.NoError(t, db.Put(ctx, "/projects/QmShop", []byte("a project")))
 
 	_, err = s.Get(ctx, "pepper/1")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
-	require.ErrorIs(t, s.Replace(ctx, "pepper/1", nil, []byte("x")), secrets.ErrChanged)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
+	require.ErrorIs(t, s.Replace(ctx, "pepper/1", nil, []byte("x")), keyring.ErrChanged)
 	require.NoError(t, s.Put(ctx, "pepper/1", []byte("one")))
 	require.NoError(t, s.Put(ctx, "pepper/1", []byte("two")))
 	got, err := s.Get(ctx, "pepper/1")
 	require.NoError(t, err)
 	assert.Equal(t, "two", string(got))
-	require.ErrorIs(t, s.Replace(ctx, "pepper/1", []byte("one"), []byte("resealed")), secrets.ErrChanged, "a Replace over a newer set")
+	require.ErrorIs(t, s.Replace(ctx, "pepper/1", []byte("one"), []byte("resealed")), keyring.ErrChanged, "a Replace over a newer set")
 	require.NoError(t, s.Replace(ctx, "pepper/1", []byte("two"), []byte("two, resealed")))
 	require.NoError(t, s.Put(ctx, "links/QmShop/abc", []byte("creds")))
 	require.NoError(t, s.Delete(ctx, "links/QmShop/abc"))

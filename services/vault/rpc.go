@@ -15,7 +15,7 @@ import (
 	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1/vaultv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 func (srv *server) mount() http.Handler {
@@ -88,7 +88,7 @@ func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv1.Ref
 	})
 	audit(ctx, "get", refKey(ref), err)
 	switch {
-	case errors.Is(err, secrets.ErrNotFound):
+	case errors.Is(err, keyring.ErrNotFound):
 	case err != nil:
 		return nil, wire(err)
 	}
@@ -144,7 +144,7 @@ func (h *vaultHandler) Forget(_ context.Context, req *connect.Request[protocolca
 // wire carries the vault's refusals across the transport.
 func wire(err error) error {
 	switch {
-	case errors.Is(err, ErrInvalidRef), errors.Is(err, secrets.ErrInvalid):
+	case errors.Is(err, ErrInvalidRef), errors.Is(err, keyring.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	default:
 		return connect.NewError(connect.CodeUnavailable, err)
@@ -160,7 +160,7 @@ func audit(ctx context.Context, verb, name string, err error) {
 	if id, perr := rpc.RemotePeer(ctx); perr == nil {
 		caller = id.String()
 	}
-	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		auditLog.Infof("caller=%s verb=%s secret=%q outcome=failed error=%q", caller, verb, name, err)
 		return
 	}

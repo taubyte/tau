@@ -5,7 +5,7 @@ import (
 
 	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // watch.go is what the vault's readers' cache needs of the vault itself. The cache and
@@ -17,7 +17,7 @@ import (
 // cache.
 type storeAnswers struct{}
 
-func (storeAnswers) Answer(err error) bool { return errors.Is(err, secrets.ErrNotFound) }
+func (storeAnswers) Answer(err error) bool { return errors.Is(err, keyring.ErrNotFound) }
 
 // dependsOn is what a read of ref depends on: every entry of the secret.
 func dependsOn(ref *vaultv1.Ref) protocolcache.Depends {

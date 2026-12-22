@@ -15,16 +15,16 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
-// sealed is cm's sealed secrets, rows of the sealed table: pkg/secrets' Store.
-// What pkg/secrets hands it is the keyring's sealed message, kept one column per
-// field. A node that does not lead cm's database hands each write to the one that
-// does (SealedService), so any cm node sets a secret.
+// sealed is cm's sealed secrets, rows of the sealed table: the keyring client's
+// Store. What its Secrets hands it is the keyring's sealed message, kept one column
+// per field. A node that does not lead cm's database hands each write to the one
+// that does (SealedService), so any cm node sets a secret.
 type sealed struct{ s *Store }
 
-var _ secrets.Store = sealed{}
+var _ keyring.Store = sealed{}
 
 func decodeSealed(raw []byte) (*keyringv1.Sealed, error) {
 	v := new(keyringv1.Sealed)
@@ -50,7 +50,7 @@ func read(ctx context.Context, q querier, name string) (*keyringv1.Sealed, error
 		Scan(&owner, &key, &version, &ring, &nonce, &ciphertext, &genesisR, &genesisKey)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return nil, secrets.ErrNotFound
+		return nil, keyring.ErrNotFound
 	case err != nil:
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func read(ctx context.Context, q querier, name string) (*keyringv1.Sealed, error
 func (st sealed) Get(ctx context.Context, name string) ([]byte, error) {
 	if ok, err := st.s.ready(ctx); err != nil || !ok {
 		if err == nil {
-			err = secrets.ErrNotFound
+			err = keyring.ErrNotFound
 		}
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (st sealed) Replace(ctx context.Context, name string, old, raw []byte) erro
 	return st.write(ctx, func() error { return st.replace(ctx, name, was, v) }, func(c cmv1connect.SealedServiceClient) error {
 		_, err := c.Replace(ctx, sent(&cmv1.SealedReplace{Name: name, Old: was, Sealed: v}))
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
-			return secrets.ErrChanged
+			return keyring.ErrChanged
 		}
 		return err
 	})
@@ -158,14 +158,14 @@ func (st sealed) put(ctx context.Context, name string, v *keyringv1.Sealed) erro
 func (st sealed) replace(ctx context.Context, name string, was, v *keyringv1.Sealed) error {
 	return st.s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
 		have, err := read(ctx, tx, name)
-		if errors.Is(err, secrets.ErrNotFound) {
-			return nil, secrets.ErrChanged
+		if errors.Is(err, keyring.ErrNotFound) {
+			return nil, keyring.ErrChanged
 		}
 		if err != nil {
 			return nil, err
 		}
 		if !proto.Equal(have, was) {
-			return nil, secrets.ErrChanged
+			return nil, keyring.ErrChanged
 		}
 		_, err = tx.Exec(ctx, `UPDATE sealed SET owner = ?, key = ?, version = ?, ring = ?, nonce = ?, ciphertext = ?, genesis_r = ?, genesis_key = ? WHERE name = ?`,
 			v.GetKey().GetOwner(), strings.Join(v.GetKey().GetName(), "/"), int64(v.GetVersion()), v.GetRing(),
@@ -203,7 +203,7 @@ func answered(err error) (*connect.Response[cmv1.Empty], error) {
 	switch {
 	case err == nil:
 		return connect.NewResponse(&cmv1.Empty{}), nil
-	case errors.Is(err, secrets.ErrChanged):
+	case errors.Is(err, keyring.ErrChanged):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, err)

@@ -1,4 +1,4 @@
-package secrets
+package client_test
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring"
-	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/client"
 )
 
 func TestASecretOpensWithTheKeyItWasSealedUnder(t *testing.T) {
@@ -52,7 +52,7 @@ func TestASecretOpensWithTheKeyItWasSealedUnder(t *testing.T) {
 
 	require.NoError(t, s.Delete(ctx, "shop/prod/stripe"))
 	_, err = s.Get(ctx, "shop/prod/stripe")
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, client.ErrNotFound)
 
 	// A fresh client with nothing hot opens them from the keyring.
 	again := c.secrets(store)
@@ -68,7 +68,7 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 	ctx := t.Context()
 
 	var wg sync.WaitGroup
-	for i, s := range []*Secrets{a, b} {
+	for i, s := range []*client.Secrets{a, b} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -78,7 +78,7 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 	wg.Wait()
 
 	// Each opens the other's: one key, the version the keyring kept.
-	for _, s := range []*Secrets{a, b} {
+	for _, s := range []*client.Secrets{a, b} {
 		for _, name := range []string{"from-a", "from-b"} {
 			got, err := s.Get(ctx, name)
 			require.NoError(t, err, name)
@@ -97,7 +97,7 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := newMemory()
-	s := c.secrets(store, WithGrace(0))
+	s := c.secrets(store, client.WithGrace(0))
 	ctx := t.Context()
 
 	require.NoError(t, s.Set(ctx, "cm/certs", "leaf-1", []byte("private key")))
@@ -130,30 +130,29 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 		if err := s.Rotate(ctx); err != nil {
 			return false
 		}
-		_, err := s.kr.key(ctx, ref, before.GetVersion())
-		return errors.Is(err, errNoKey)
+		_, err := s.Key(ctx, ref, before.GetVersion())
+		return errors.Is(err, client.ErrNoKey)
 	}, 30*time.Second, 200*time.Millisecond, "the old key was never deleted")
-	_, held := s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion()})
-	assert.False(t, held, "the old key stayed in memory")
+	assert.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion()}), "the old key stayed in memory")
 }
 
 // changing is a Store whose secrets change under every Replace: a value set by
 // another node between a rotation's read and its write.
 type changing struct{ *memory }
 
-func (changing) Replace(context.Context, string, []byte, []byte) error { return ErrChanged }
+func (changing) Replace(context.Context, string, []byte, []byte) error { return client.ErrChanged }
 
 func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := changing{newMemory()}
-	s := c.secrets(store, WithGrace(0))
+	s := c.secrets(store, client.WithGrace(0))
 	ctx := t.Context()
 
 	require.NoError(t, s.Set(ctx, "k", "n", []byte("v")))
 	raw, err := store.Get(ctx, "n")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		sk, err := s.kr.key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 0)
+		sk, err := s.Key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 0)
 		if err != nil {
 			return false
 		}
@@ -165,27 +164,25 @@ func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	assert.Equal(t, raw, kept, "a refused Replace was written anyway")
 
 	// And the version that secret is still sealed under is kept in the keyring.
-	_, err = s.kr.key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 1)
+	_, err = s.Key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 1)
 	require.NoError(t, err, "a key a secret is sealed under was deleted")
 }
 
 func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	c := newCloud(t, 1)
 	clock := newFakeClock()
-	s := c.secrets(newMemory(), WithHotFor(time.Minute), WithHoldFor(time.Minute), withClock(clock))
+	s := c.secrets(newMemory(), client.WithHotFor(time.Minute), client.WithHoldFor(time.Minute), client.WithClock(clock))
 	ctx := t.Context()
 	ref := &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}
 
 	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
 	clock.advance(30 * time.Second)
-	s.forgetIdle(ctx)
-	_, held := s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
-	require.True(t, held, "a key in use was forgotten")
+	s.ForgetIdle(ctx)
+	require.True(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}), "a key in use was forgotten")
 
 	clock.advance(time.Minute)
-	s.forgetIdle(ctx)
-	_, held = s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
-	require.False(t, held, "an idle key stayed while the keyring was healthy")
+	s.ForgetIdle(ctx)
+	require.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}), "an idle key stayed while the keyring was healthy")
 
 	// Hot again, then the keyring goes: the key is held, and its secrets still open.
 	_, err := s.Get(ctx, "a")
@@ -194,42 +191,42 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 		require.NoError(t, r.Close())
 	}
 	clock.advance(2 * time.Minute)
-	s.forgetIdle(ctx)
+	s.ForgetIdle(ctx)
 	got, err := s.Get(ctx, "a")
 	require.NoError(t, err, "a key was dropped while the keyring was down")
 	assert.Equal(t, "1", string(got))
 
 	// Held, it waits out the hold before asking again.
 	clock.advance(30 * time.Second)
-	s.forgetIdle(ctx)
-	_, held = s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
-	assert.True(t, held)
+	s.ForgetIdle(ctx)
+	assert.True(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}))
 }
 
 func TestWhatSecretsRefuses(t *testing.T) {
-	_, err := New(none{}, newMemory(), "")
-	require.ErrorIs(t, err, ErrInvalid)
-	_, err = New(none{}, newMemory(), "a/b")
-	require.ErrorIs(t, err, ErrInvalid)
-	for _, o := range []Option{WithHotFor(0), WithHoldFor(0), WithRotationEvery(0), WithGrace(-1)} {
-		_, err := New(none{}, newMemory(), "o", o)
+	none := alone(t)
+	_, err := none.Secrets(newMemory(), "")
+	require.ErrorIs(t, err, client.ErrInvalid)
+	_, err = none.Secrets(newMemory(), "a/b")
+	require.ErrorIs(t, err, client.ErrInvalid)
+	for _, o := range []client.SecretsOption{client.WithHotFor(0), client.WithHoldFor(0), client.WithRotationEvery(0), client.WithGrace(-1)} {
+		_, err := none.Secrets(newMemory(), "o", o)
 		require.Error(t, err)
 	}
 
 	store := newMemory()
-	s, err := New(none{}, store, "o")
+	s, err := none.Secrets(store, "o")
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	ctx := t.Context()
-	require.ErrorIs(t, s.Set(ctx, "k", "", nil), ErrInvalid)
-	require.ErrorIs(t, s.Set(ctx, "a//b", "n", nil), ErrInvalid)
-	require.ErrorIs(t, s.Set(ctx, "..", "n", nil), ErrInvalid)
+	require.ErrorIs(t, s.Set(ctx, "k", "", nil), client.ErrInvalid)
+	require.ErrorIs(t, s.Set(ctx, "a//b", "n", nil), client.ErrInvalid)
+	require.ErrorIs(t, s.Set(ctx, "..", "n", nil), client.ErrInvalid)
 	_, err = s.Get(ctx, "")
-	require.ErrorIs(t, err, ErrInvalid)
-	require.ErrorIs(t, s.Delete(ctx, ""), ErrInvalid)
-	require.ErrorIs(t, s.Set(ctx, "k", "n", []byte("v")), ErrNoKeyring)
+	require.ErrorIs(t, err, client.ErrInvalid)
+	require.ErrorIs(t, s.Delete(ctx, ""), client.ErrInvalid)
+	require.ErrorIs(t, s.Set(ctx, "k", "n", []byte("v")), client.ErrUnreachable)
 	_, err = s.Get(ctx, "absent")
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, client.ErrNotFound)
 
 	require.NoError(t, store.Put(ctx, "garbled", []byte{0xff, 0xff}))
 	_, err = s.Get(ctx, "garbled")
@@ -240,22 +237,6 @@ func TestWhatSecretsRefuses(t *testing.T) {
 	_, err = s.Get(ctx, "foreign")
 	require.ErrorContains(t, err, "not this service's")
 	require.Error(t, s.Rotate(ctx), "a store holding what cannot be read is reported")
-}
-
-func TestTheBestRingIsTheOneMostWorthChoosing(t *testing.T) {
-	ring := func(id string, threshold, live uint32, age time.Duration) *keyringv1.Ring {
-		return &keyringv1.Ring{Id: id, Threshold: threshold, Live: live, Age: age.Nanoseconds()}
-	}
-	assert.InDelta(t, 1.0, score(ring("a", 1, 2, 0)), 1e-9)
-	assert.InDelta(t, 0.6*0.25+0.4, score(ring("a", 1, 1, 0)), 1e-9, "a lone peer is the weakest usable")
-	assert.InDelta(t, 0.6*0.75+0.4, score(ring("a", 2, 3, 0)), 1e-9)
-	assert.InDelta(t, 0.4, score(ring("a", 0, 3, 0)), 1e-9)
-	assert.InDelta(t, 1.0, score(ring("a", 1, 2, -time.Hour)), 1e-9)
-	assert.Greater(t, score(ring("a", 1, 2, time.Hour)), score(ring("a", 1, 2, 2*time.Hour)))
-
-	assert.Equal(t, "newer", best([]*keyringv1.Ring{ring("older", 1, 2, time.Hour), ring("newer", 1, 2, 0), ring("lone", 1, 1, 0)}).GetId())
-	assert.Equal(t, "first", best([]*keyringv1.Ring{ring("first", 1, 2, 0), ring("tie", 1, 2, 0)}).GetId())
-	assert.Nil(t, best(nil))
 }
 
 func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
@@ -274,7 +255,7 @@ func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
 func TestRotationRunsOnItsOwn(t *testing.T) {
 	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := newMemory()
-	s := c.secrets(store, WithRotationEvery(100*time.Millisecond), WithGrace(0))
+	s := c.secrets(store, client.WithRotationEvery(100*time.Millisecond), client.WithGrace(0))
 	require.NoError(t, s.Set(t.Context(), "k", "n", []byte("v")))
 
 	require.Eventually(t, func() bool {
@@ -292,13 +273,13 @@ func TestRotationRunsOnItsOwn(t *testing.T) {
 
 func TestAServiceBesideAKeyringNodeFindsItFirst(t *testing.T) {
 	c := newCloud(t, 1)
-	beside := keyringclient.New(c.keyed[0])
+	beside := client.New(c.keyed[0])
 	t.Cleanup(func() { beside.Close() })
 	known := beside.Known()
 	require.NotEmpty(t, known)
 	require.Equal(t, c.keyed[0].ID(), known[0], "a node serving the keyring finds itself first")
 
-	s, err := New(beside, newMemory(), "cm")
+	s, err := beside.Secrets(newMemory(), "cm")
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Set(t.Context(), "domain", "key", []byte("ec")))
@@ -317,29 +298,6 @@ func TestARotationWithTheKeyringGoneIsReported(t *testing.T) {
 	require.Error(t, s.Rotate(ctx))
 }
 
-func TestASealOpensOnlyWithItsKeyNonceAndBinding(t *testing.T) {
-	key, err := newKey()
-	require.NoError(t, err)
-	nonce, ciphertext, err := seal(key, []byte("v"), []byte("aad"))
-	require.NoError(t, err)
-	got, err := unseal(key, nonce, ciphertext, []byte("aad"))
-	require.NoError(t, err)
-	assert.Equal(t, "v", string(got))
-
-	_, err = unseal(key, nonce, ciphertext, []byte("elsewhere"))
-	assert.Error(t, err)
-	_, err = unseal(key, nonce[:4], ciphertext, []byte("aad"))
-	assert.Error(t, err)
-	other, err := newKey()
-	require.NoError(t, err)
-	_, err = unseal(other, nonce, ciphertext, []byte("aad"))
-	assert.Error(t, err)
-	_, _, err = seal([]byte("short"), []byte("v"), nil)
-	assert.Error(t, err)
-	_, err = unseal([]byte("short"), nonce, ciphertext, nil)
-	assert.Error(t, err)
-}
-
 // A secret read is held in memory while the store keeps the record it was opened
 // from: read again with no key and no keyring, never answered stale once another
 // writer changed the record, gone once deleted or idle past its time.
@@ -347,18 +305,13 @@ func TestASecretIsHeldInMemoryUntilItsRecordChanges(t *testing.T) {
 	c := newCloud(t, 1)
 	clock := newFakeClock()
 	store := newMemory()
-	s := c.secrets(store, WithHotFor(time.Minute), WithHoldFor(time.Minute), withClock(clock))
+	s := c.secrets(store, client.WithHotFor(time.Minute), client.WithHoldFor(time.Minute), client.WithClock(clock))
 	ctx := t.Context()
 	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
 	require.NoError(t, s.Set(ctx, "k", "b", []byte("1")))
 	require.NoError(t, c.secrets(store).Set(ctx, "k", "b", []byte("2")))
 
-	s.mu.Lock()
-	for name, h := range s.hot {
-		clear(h.key)
-		delete(s.hot, name)
-	}
-	s.mu.Unlock()
+	s.Cool()
 	for _, r := range c.rings {
 		require.NoError(t, r.Close())
 	}
@@ -375,12 +328,9 @@ func TestASecretIsHeldInMemoryUntilItsRecordChanges(t *testing.T) {
 
 	require.NoError(t, s.Delete(ctx, "a"))
 	_, err = s.Get(ctx, "a")
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, client.ErrNotFound)
 
 	clock.advance(2 * time.Minute)
-	s.forgetIdle(ctx)
-	s.mu.Lock()
-	held := len(s.values)
-	s.mu.Unlock()
-	assert.Zero(t, held, "a value idle past its time stayed in memory")
+	s.ForgetIdle(ctx)
+	assert.Zero(t, s.Held(), "a value idle past its time stayed in memory")
 }

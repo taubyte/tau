@@ -13,10 +13,11 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/kvdb"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
-// store is the vault's secrets in its replicated database: pkg/secrets' Store.
+// store is the vault's secrets in its replicated database: the keyring client's
+// Store.
 //
 // THE DATABASE KEEPS THE LAST WRITE PER KEY AND HAS NO TRANSACTIONS, so every
 // write of a secret is an entry of its own, never written over another's:
@@ -33,7 +34,7 @@ type store struct {
 	now func() time.Time
 }
 
-var _ secrets.Store = (*store)(nil)
+var _ keyring.Store = (*store)(nil)
 
 // storeRoot is where in the database its secrets are kept.
 const storeRoot = "/"
@@ -127,7 +128,7 @@ func (s *store) newest(ctx context.Context, name string) (entry, []byte, error) 
 		return entry{}, nil, err
 	}
 	if len(all) == 0 || all[len(all)-1].deleted {
-		return entry{}, nil, secrets.ErrNotFound
+		return entry{}, nil, keyring.ErrNotFound
 	}
 	e := all[len(all)-1]
 	v, err := s.db.Get(ctx, e.key)
@@ -179,14 +180,14 @@ func (s *store) prune(ctx context.Context, name string, e entry) error {
 
 func (s *store) Replace(ctx context.Context, name string, old, sealed []byte) error {
 	e, v, err := s.newest(ctx, name)
-	if errors.Is(err, secrets.ErrNotFound) {
-		return secrets.ErrChanged
+	if errors.Is(err, keyring.ErrNotFound) {
+		return keyring.ErrChanged
 	}
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(v, old) {
-		return secrets.ErrChanged
+		return keyring.ErrChanged
 	}
 	return s.db.Put(ctx, e.key, sealed)
 }

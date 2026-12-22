@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // seal.go is the sign-in state auth hands out instead of keeping (D101): a
@@ -93,7 +93,7 @@ func (k *cloudKeys) open(ctx context.Context, purpose, sealed string, m codec.Re
 	}
 	kid, nonce, ciphertext := raw[:kidSize], raw[kidSize:kidSize+chacha20poly1305.NonceSizeX], raw[kidSize+chacha20poly1305.NonceSizeX:]
 	key, err := k.sealing.Named(ctx, string(kid))
-	if errors.Is(err, secrets.ErrNoVersion) {
+	if errors.Is(err, keyring.ErrNoVersion) {
 		return errSealed
 	}
 	if err != nil {

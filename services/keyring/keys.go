@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 // store keeps a new version of a client's key, encrypted to a ring. Only the leader

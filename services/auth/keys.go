@@ -14,8 +14,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/token"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // keys.go is auth's key material and an operator's secrets, kept sealed in the
@@ -25,7 +25,7 @@ import (
 // OIDC client secrets, which genesis.yaml carries for auth on the boot that finds it.
 //
 // EVERY KEY IS THE CLOUD'S, never a node's. Each version is a secret of its own
-// (secrets.Minted): two nodes minting at once keep both, every node then signs,
+// (keyring.Minted): two nodes minting at once keep both, every node then signs,
 // hashes and seals with the same newest, and what any version made is still read by
 // the id it carries -- a token's kid, a hash's pepper, a sealed value's kid.
 
@@ -128,21 +128,21 @@ func random(n int) ([]byte, error) {
 
 // cloudKeys is the cloud's keys and an operator's secrets as auth reads them.
 type cloudKeys struct {
-	secrets *secrets.Secrets
-	signing *secrets.Minted[*token.Signer]
-	pepper  *secrets.Minted[[]byte]
-	sealing *secrets.Minted[sealingKey]
+	secrets *keyring.Secrets
+	signing *keyring.Minted[*token.Signer]
+	pepper  *keyring.Minted[[]byte]
+	sealing *keyring.Minted[sealingKey]
 	// genesis closes once what genesis.yaml carries for auth is kept; nil when it
 	// carries nothing for this node.
 	genesis chan struct{}
 }
 
-func newCloudKeys(s *secrets.Secrets, issuer string) *cloudKeys {
+func newCloudKeys(s *keyring.Secrets, issuer string) *cloudKeys {
 	return &cloudKeys{
 		secrets: s,
-		signing: secrets.NewMinted[*token.Signer](s, cloudKey, SigningSecret, signing{issuer}),
-		pepper:  secrets.NewMinted[[]byte](s, cloudKey, PepperSecret, pepper{}),
-		sealing: secrets.NewMinted[sealingKey](s, cloudKey, SealingSecret, sealing{}),
+		signing: keyring.NewMinted[*token.Signer](s, cloudKey, SigningSecret, signing{issuer}),
+		pepper:  keyring.NewMinted[[]byte](s, cloudKey, PepperSecret, pepper{}),
+		sealing: keyring.NewMinted[sealingKey](s, cloudKey, SealingSecret, sealing{}),
 	}
 }
 
@@ -171,7 +171,7 @@ func (k *cloudKeys) PepperNamed(ctx context.Context, id string) ([]byte, error) 
 	return k.pepper.Named(ctx, id)
 }
 
-// Secret is an operator's secret by name; secrets.ErrNotFound when genesis.yaml
+// Secret is an operator's secret by name; keyring.ErrNotFound when genesis.yaml
 // carried none by that name.
 func (k *cloudKeys) Secret(ctx context.Context, name string) ([]byte, error) {
 	if k.genesis != nil {

@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/secrets"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // store tests run over a real replicated database on one node.
@@ -36,8 +36,8 @@ func TestTheStoreKeepsTheNewestWriteAndReplaceNeverOverwritesANewerOne(t *testin
 	ctx := t.Context()
 
 	_, err := s.Get(ctx, "p/e/n")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
-	require.ErrorIs(t, s.Replace(ctx, "p/e/n", nil, []byte("x")), secrets.ErrChanged)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
+	require.ErrorIs(t, s.Replace(ctx, "p/e/n", nil, []byte("x")), keyring.ErrChanged)
 
 	require.NoError(t, s.Put(ctx, "p/e/n", []byte("one")))
 	require.NoError(t, s.Put(ctx, "p/e/n", []byte("two")))
@@ -53,7 +53,7 @@ func TestTheStoreKeepsTheNewestWriteAndReplaceNeverOverwritesANewerOne(t *testin
 	readEntry, read, err := s.newest(ctx, "p/e/n")
 	require.NoError(t, err)
 	require.NoError(t, s.Put(ctx, "p/e/n", []byte("three")))
-	require.ErrorIs(t, s.Replace(ctx, "p/e/n", read, []byte("two, resealed")), secrets.ErrChanged)
+	require.ErrorIs(t, s.Replace(ctx, "p/e/n", read, []byte("two, resealed")), keyring.ErrChanged)
 	require.NoError(t, s.db.Put(ctx, readEntry.key, []byte("two, resealed")), "even a late rewrite of the entry it read")
 	got, err = s.Get(ctx, "p/e/n")
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestTheStoreKeepsTheNewestWriteAndReplaceNeverOverwritesANewerOne(t *testin
 
 	require.NoError(t, s.Delete(ctx, "p/e/n"))
 	_, err = s.Get(ctx, "p/e/n")
-	require.ErrorIs(t, err, secrets.ErrNotFound)
+	require.ErrorIs(t, err, keyring.ErrNotFound)
 	require.NoError(t, s.Put(ctx, "p/e/n", []byte("back")))
 	got, err = s.Get(ctx, "p/e/n")
 	require.NoError(t, err)

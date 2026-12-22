@@ -9,8 +9,8 @@ import (
 	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // credentials.go is a link's credentials: auth keeps them, one sealed record per
@@ -23,7 +23,7 @@ var ErrNoCredentials = client.ErrNoCredentials
 // links is where orgs keeps a link's credentials: sealed among auth's secrets. New
 // credentials for a link carry the hook secret they replace, for a delivery signed
 // just before.
-type links struct{ s *secrets.Secrets }
+type links struct{ s *keyring.Secrets }
 
 func (l links) Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error {
 	rec := &authv1.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
@@ -50,7 +50,7 @@ func (l links) Drop(ctx context.Context, project, repository string) error {
 
 func (l links) Read(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	raw, err := l.s.Get(ctx, linkcreds.Name(project, repository))
-	if errors.Is(err, secrets.ErrNotFound) {
+	if errors.Is(err, keyring.ErrNotFound) {
 		return nil, fmt.Errorf("%w: %s in %s", ErrNoCredentials, repository, project)
 	}
 	if err != nil {

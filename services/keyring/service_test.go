@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/secrets/tdh"
+	"github.com/taubyte/tau/pkg/tdh"
 )
 
 func newKey(t *testing.T) []byte {
@@ -119,7 +119,7 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 }
 
 // A write refused as unavailable, leadership having moved under it, is sent again, as
-// the keyring's clients do (pkg/secrets).
+// the keyring's clients do.
 func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	c := newCluster(t, 3)
 	ring := c.awaitRing()

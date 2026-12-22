@@ -50,7 +50,6 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
-	"github.com/taubyte/tau/pkg/secrets"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
@@ -110,9 +109,9 @@ type Store struct {
 	server *rpc.Server
 
 	resolver   Resolver
-	secrets    *secrets.Secrets
-	domain     *secrets.Minted[domainKey]
-	account    *secrets.Minted[crypto.Signer]
+	secrets    *keyring.Secrets
+	domain     *keyring.Minted[domainKey]
+	account    *keyring.Minted[crypto.Signer]
 	challenges *cmclient.Challenges
 
 	issueMu sync.Mutex
@@ -179,13 +178,13 @@ func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenge
 	for _, opt := range opts {
 		opt(s)
 	}
-	kept, err := secrets.New(keyring.New(h.Peer()), sealed{s}, Name, secrets.WithGenesisFallback())
+	kept, err := keyring.New(h.Peer()).Secrets(sealed{s}, Name, keyring.WithGenesisFallback())
 	if err != nil {
 		return nil, err
 	}
 	s.secrets = kept
-	s.domain = secrets.NewMinted[domainKey](kept, cloudKey, DomainSecret, domainKind{})
-	s.account = secrets.NewMinted[crypto.Signer](kept, cloudKey, AccountSecret, accountKind{})
+	s.domain = keyring.NewMinted[domainKey](kept, cloudKey, DomainSecret, domainKind{})
+	s.account = keyring.NewMinted[crypto.Signer](kept, cloudKey, AccountSecret, accountKind{})
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }
