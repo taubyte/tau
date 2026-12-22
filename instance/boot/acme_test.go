@@ -24,6 +24,7 @@ import (
 	"github.com/letsencrypt/pebble/v2/db"
 	"github.com/letsencrypt/pebble/v2/va"
 	"github.com/letsencrypt/pebble/v2/wfe"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
@@ -125,15 +126,24 @@ func resolves(t *testing.T, address, name string) {
 	}, time.Minute, 100*time.Millisecond, "the node's dns never answered %s", name)
 }
 
+// handshake is a request to address for name, over a handshake that verifies with
+// roots. A first handshake for a name waits on its order only so long: the order
+// goes on, the cloud's rather than the handshake's, and a later handshake is
+// answered with what it issued.
 func handshake(t *testing.T, address, name string, roots *x509.CertPool) *http.Response {
 	t.Helper()
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: name}}}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/", nil)
-	require.NoError(t, err)
-	req.Host = name
-	res, err := client.Do(req)
-	require.NoError(t, err, "the handshake verified a certificate pebble issued for the name")
-	_, err = io.ReadAll(res.Body)
+	var res *http.Response
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/", nil)
+		if !assert.NoError(c, err) {
+			return
+		}
+		req.Host = name
+		res, err = client.Do(req)
+		assert.NoError(c, err, "the handshake verified a certificate pebble issued for the name")
+	}, 3*time.Minute, 500*time.Millisecond)
+	_, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
 	res.Body.Close()
 	return res

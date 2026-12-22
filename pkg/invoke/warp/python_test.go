@@ -33,8 +33,13 @@ func newPython(t testing.TB, files map[string]string, secrets reader, opts ...wa
 	t.Helper()
 	f := newFixtureReading(t, map[string]string{"worker.js": hello}, secrets, opts...)
 	f.store.put("asset", packPython(t, files))
+	// A start runs its program against the call's own bound.
+	f.spec.Timeout = patient(invoke.DefaultTimeout)
 	return f
 }
+
+// patient is d as long as the interpreter needs it to be in this build.
+func patient(d time.Duration) time.Duration { return d * slowdown }
 
 const echoPy = `from tau import Response
 
@@ -196,7 +201,7 @@ def on_fetch(request):
 
 func TestAPythonCallPastItsDeadlineRetiresTheInstance(t *testing.T) {
 	f := newPython(t, map[string]string{"main.py": "def on_fetch(request):\n    while True:\n        pass\n"}, reader{})
-	f.spec.Timeout = time.Second
+	f.spec.Timeout = patient(time.Second)
 	inst := f.start()
 	_, err := inst.Serve(t.Context(), get("/"))
 	require.ErrorIs(t, err, warp.ErrDeadline)

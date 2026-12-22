@@ -100,13 +100,18 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	defer first.Close()
 	target := libp2ppeer.AddrInfo{ID: first.Host().ID(), Addrs: first.Host().Addrs()}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
+	// Each dial has its time from when it starts: a node starting takes its own,
+	// longer under the race detector than any one dial.
+	dial := func() context.Context {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		t.Cleanup(cancel)
+		return ctx
+	}
 
 	admittedPeer, err := Start(t.Context(), admit(t, bare(t)), dream.Shipped{}.Hand())
 	require.NoError(t, err)
 	defer admittedPeer.Close()
-	require.NoError(t, admittedPeer.Host().Connect(ctx, target))
+	require.NoError(t, admittedPeer.Host().Connect(dial(), target))
 
 	other, err := sectls.NewCA("another", time.Hour)
 	require.NoError(t, err)
@@ -115,8 +120,8 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	stranger, err := Start(t.Context(), strangerFile, dream.Shipped{}.Hand())
 	require.NoError(t, err)
 	defer stranger.Close()
-	require.Error(t, stranger.Host().Connect(ctx, target), "the stranger dials in")
-	require.Error(t, first.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: stranger.Host().ID(), Addrs: stranger.Host().Addrs()}), "and is dialled")
+	require.Error(t, stranger.Host().Connect(dial(), target), "the stranger dials in")
+	require.Error(t, first.Host().Connect(dial(), libp2ppeer.AddrInfo{ID: stranger.Host().ID(), Addrs: stranger.Host().Addrs()}), "and is dialled")
 
 	openFile := bare(t)
 	openFile.Open = true
@@ -126,10 +131,10 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 
 	// A TLS 1.3 client learns that the server refused it on its first read,
 	// so an open node's dial can return before the connection is dropped.
-	open.Host().Connect(ctx, target)
+	open.Host().Connect(dial(), target)
 	require.Eventually(t, func() bool {
 		return open.Host().Network().Connectedness(first.Host().ID()) != network.Connected
 	}, 5*time.Second, 50*time.Millisecond, "an open node is no peer of the swarm")
 	require.NotEqual(t, network.Connected, first.Host().Network().Connectedness(open.Host().ID()))
-	require.Error(t, first.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: open.Host().ID(), Addrs: open.Host().Addrs()}))
+	require.Error(t, first.Host().Connect(dial(), libp2ppeer.AddrInfo{ID: open.Host().ID(), Addrs: open.Host().Addrs()}))
 }

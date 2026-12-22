@@ -77,6 +77,47 @@ func Finds(t testing.TB, from taupeer.Node, id protocol.ID, at ...libp2ppeer.ID)
 	}, 10*time.Second, 10*time.Millisecond, "%s never found %v serving %s", from.ID(), at, id)
 }
 
+// Told waits until each of nodes knows every protocol each other one serves.
+// identify drops the pushes past a burst from one subnet, and every mock peer
+// shares one, so nodes that met before they served may never tell each other. Told
+// reconnects such a pair: identify's answer on a new connection is not limited.
+func Told(t testing.TB, nodes ...taupeer.Node) {
+	t.Helper()
+	for i, a := range nodes {
+		for _, b := range nodes[i+1:] {
+			if knows(a, b) && knows(b, a) {
+				continue
+			}
+			require.NoError(t, a.Host().Network().ClosePeer(b.ID()))
+			require.NoError(t, a.Host().Connect(t.Context(), b.Host().Peerstore().PeerInfo(b.ID())))
+		}
+	}
+	require.Eventually(t, func() bool {
+		for _, a := range nodes {
+			for _, b := range nodes {
+				if a != b && !knows(a, b) {
+					return false
+				}
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "a node was never told what another serves")
+}
+
+// knows reports whether a's book lists every protocol b serves.
+func knows(a, b taupeer.Node) bool {
+	book, err := a.Host().Peerstore().GetProtocols(b.ID())
+	if err != nil {
+		return false
+	}
+	for _, id := range b.Host().Mux().Protocols() {
+		if !slices.Contains(book, id) {
+			return false
+		}
+	}
+	return true
+}
+
 // Meet connects from to at on mn, and waits until from's discovery finds at
 // serving id.
 func Meet(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.ID) {
@@ -89,7 +130,8 @@ func Meet(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.
 // Gone serves id on at, waits until from finds it, then closes at. from's discovery
 // names it again once the doubt its disconnect raised has passed, as discovery names
 // any node it heard from until the node's addresses age out, and nothing answers
-// there.
+// there. Gone waits for that doubt first: discovery hears of the disconnect a moment
+// after it happens, and a node found before then is dropped once it does.
 func Gone(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.ID) {
 	t.Helper()
 	srv, err := rpc.Listen(t.Context(), at.Host(), id, http.NotFoundHandler())
@@ -97,6 +139,9 @@ func Gone(t testing.TB, mn *taupeer.Mocknet, from, at taupeer.Node, id protocol.
 	Meet(t, mn, from, at, id)
 	at.Close()
 	srv.Close()
+	require.Eventually(t, func() bool {
+		return !slices.Contains(discovery.Find(from, id).Known(), at.ID())
+	}, 10*time.Second, time.Millisecond, "%s never doubted %s after it closed", from.ID(), at.ID())
 	Finds(t, from, id, at.ID())
 }
 
