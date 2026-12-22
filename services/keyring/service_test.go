@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 func newKey(t *testing.T) []byte {

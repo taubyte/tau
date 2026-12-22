@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // leader keeps a key to any ring it has not retired, and records each ring asked.

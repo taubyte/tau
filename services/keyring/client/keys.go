@@ -12,7 +12,7 @@ import (
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 var (

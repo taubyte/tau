@@ -3,7 +3,7 @@
 // # How it works
 //
 // A ring is an asymmetric key the keyring's nodes make together: a Pedersen
-// distributed key generation over Ristretto255 (pkg/tdh). No node holds a
+// distributed key generation over Ristretto255 (tdh). No node holds a
 // ring's private scalar; each peer holds one share of it, in its own local
 // storage, sealed at rest. The node leading the keyring's raft group starts every
 // round: when the roster changes, and when the newest ring is older than

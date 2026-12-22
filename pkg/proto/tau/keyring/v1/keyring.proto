@@ -54,7 +54,7 @@ message StoredKey {
   KeyRef ref = 1;
   uint64 version = 2;
   string ring = 3;
-  // r and encrypted are the key encrypted to the ring: pkg/tdh's Wrapping.
+  // r and encrypted are the key encrypted to the ring: the keyring's tdh Wrapping.
   bytes r = 4;
   bytes encrypted = 5;
   // stored_at is when it was stored, in unix nanoseconds on the leader's clock.
@@ -83,7 +83,7 @@ message KeyRequest {
 }
 
 // GenesisRequest names a key a client encrypted to the genesis ring, and carries
-// it: r is pkg/tdh's Wrapping.R, the half a partial decryption is made of.
+// it: r is the keyring's tdh Wrapping.R, the half a partial decryption is made of.
 message GenesisRequest {
   KeyRef ref = 1;
   string ring = 2;

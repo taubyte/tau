@@ -14,7 +14,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // behind is a follower's storage that has applied nothing yet.

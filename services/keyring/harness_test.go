@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // quickRaft is raft timed for nodes one process apart.

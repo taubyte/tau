@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // mute is a node that says it serves the keyring and answers nothing: up, found by

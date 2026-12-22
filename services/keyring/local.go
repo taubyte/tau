@@ -21,7 +21,7 @@ import (
 	"github.com/taubyte/tau/p2p/helpers"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/tdh"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // Local is where a node keeps its shares of the rings it is in: on this node

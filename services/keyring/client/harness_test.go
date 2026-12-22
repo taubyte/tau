@@ -18,9 +18,9 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
-	"github.com/taubyte/tau/pkg/tdh"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 // memory is a Store in a map, its Replace a compare-and-swap.
