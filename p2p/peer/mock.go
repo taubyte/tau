@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	discovery "github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	netmock "github.com/libp2p/go-libp2p/p2p/net/mock"
+	"github.com/libp2p/go-libp2p/p2p/protocol/identify"
 	ma "github.com/multiformats/go-multiaddr"
 
 	helpers "github.com/taubyte/tau/p2p/helpers"
@@ -69,7 +70,11 @@ func (m *Mocknet) host() (host.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	h.Network().SetStreamHandler(negotiating{h}.stream)
+	identified, ok := h.(interface{ IDService() identify.IDService })
+	if !ok {
+		return nil, fmt.Errorf("mock host %T runs no identify", h)
+	}
+	h.Network().SetStreamHandler(negotiating{h, identified.IDService()}.stream)
 	return h, nil
 }
 
@@ -81,9 +86,20 @@ func (m *Mocknet) host() (host.Host, error) {
 // Closing the write side delivers the refusal, and what the caller sent after its
 // proposal is read until it closes: a refused read side would fail the caller's
 // write before it reads the refusal.
-type negotiating struct{ host host.Host }
+//
+// It also has identify track a stream's connection before serving it. A swarm tells
+// its notifiees of a connection before it serves the connection's first stream;
+// mocknet tells the dialed side on a goroutine of its own while the dialer's
+// streams are already served. Identify then answers the dialer on a connection it
+// does not track, and pushes what changes next only to the connections it tracks:
+// a protocol the dialed side served right after the dial never reached the dialer.
+type negotiating struct {
+	host host.Host
+	ids  identify.IDService
+}
 
 func (n negotiating) stream(s network.Stream) {
+	n.ids.IdentifyWait(s.Conn())
 	proto, handle, err := n.host.Mux().Negotiate(s)
 	if err != nil {
 		s.CloseWrite()
