@@ -34,7 +34,7 @@
 // change. See services/manifests' state.go for the same argument at length.
 //
 // WHO A PROJECT IS IS NOT HERE: which repositories claim an id, and who may act
-// on it, is auth's project table (tau/auth/v1's ProjectService). Manifests
+// on it, is auth's orgs (tau/auth/v1's orgs.proto). Manifests
 // holds what a project compiled to, and nothing about who it belongs to.
 //
 // NOTHING ENUMERATES. There is no List of projects, no List of

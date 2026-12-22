@@ -11,7 +11,6 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/auth/projects"
 	cm "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
@@ -84,7 +83,6 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	s.host = h.Peer().Host()
 	s.now, s.http = h.Now, oidc.Client(nil)
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
-	s.projects = projects.New(projects.Over(db), s.now)
 	s.keys = newCloudKeys(s.secrets, s.cfg.Issuer)
 	if f, ok := service.Get[*genesis.File](h); ok {
 		sealing, stop := context.WithCancel(ctx)

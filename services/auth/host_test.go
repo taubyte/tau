@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/auth/projects"
 )
 
 // node is what auth starts on: a peer, its root, its clock, the databases it
@@ -96,30 +95,6 @@ func TestAuthStartsFromItsNodeAndServesItsProtocolThere(t *testing.T) {
 	require.Equal(t, "tau:auth-test", s.cfg.Issuer, "a node naming no issuer issues as its cloud")
 	_, ok = s.identity.(*Users)
 	require.True(t, ok, "with users kept, auth decides admission from them")
-}
-
-func TestTheProjectTableIsAuthsOwnBesideIt(t *testing.T) {
-	mn := peertest.Net(t)
-	require.Equal(t, Protocol, projects.Protocol, "the table is served on auth's listener")
-	n := newNode(t, mn, shared{})
-	s, err := New(n)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context()))
-
-	table := projects.NewClient(n)
-	t.Cleanup(func() { table.Close() })
-	rec, err := table.LinkProject(t.Context(), projects.Link{Project: "QmShop", Config: "github.com/acme/shop", Claimant: "alice"})
-	require.NoError(t, err)
-	held, err := s.Projects().Project(t.Context(), "QmShop")
-	require.NoError(t, err)
-	require.Equal(t, rec, held, "the link landed in auth's own table, with no client between")
-}
-
-func TestAuthKeepsNoTableUntilItStarts(t *testing.T) {
-	s, err := New(newNode(t, peertest.Net(t), shared{}))
-	require.NoError(t, err)
-	require.Nil(t, s.Projects())
 }
 
 func TestAuthTakesTheIdentityItsNodeGivesIt(t *testing.T) {

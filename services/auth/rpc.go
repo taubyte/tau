@@ -15,7 +15,6 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/services/auth/password"
-	"github.com/taubyte/tau/services/auth/projects"
 )
 
 func (s *Service) mount() http.Handler {
@@ -25,9 +24,6 @@ func (s *Service) mount() http.Handler {
 	mux.Handle(authv1connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
 	mux.Handle(authv1connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
 	mux.Handle(authv1connect.NewForgeTokenServiceHandler(forgeTokenHandler{s}, codec.Option()))
-	if s.projects != nil {
-		projects.Serve(mux, s.projects)
-	}
 	if s.orgServer != nil {
 		s.orgServer.Mount(mux)
 		s.orgServer.MountLinks(mux)

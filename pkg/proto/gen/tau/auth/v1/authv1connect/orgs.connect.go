@@ -96,6 +96,8 @@ const (
 	LinkServiceKeyReadProcedure = "/tau.auth.v1.LinkService/KeyRead"
 	// LinkServiceNamedProcedure is the fully-qualified name of the LinkService's Named RPC.
 	LinkServiceNamedProcedure = "/tau.auth.v1.LinkService/Named"
+	// LinkServiceProjectsProcedure is the fully-qualified name of the LinkService's Projects RPC.
+	LinkServiceProjectsProcedure = "/tau.auth.v1.LinkService/Projects"
 )
 
 // OrgServiceClient is a client for the tau.auth.v1.OrgService service.
@@ -664,6 +666,9 @@ type LinkServiceClient interface {
 	// Named is a project's name and its org's, which its generated names are spelled
 	// with. A project there is not is NotFound.
 	Named(context.Context, *connect.Request[v1.NamedRequest]) (*connect.Response[v1.ProjectNames], error)
+	// Projects is every project of every org, sorted by id, for an operator's view of
+	// the cloud (taucorder).
+	Projects(context.Context, *connect.Request[v1.AllProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error)
 }
 
 // NewLinkServiceClient constructs a client for the tau.auth.v1.LinkService service. By default, it
@@ -713,6 +718,12 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Named")),
 			connect.WithClientOptions(opts...),
 		),
+		projects: connect.NewClient[v1.AllProjectsRequest, v1.ListOrgProjectsResponse](
+			httpClient,
+			baseURL+LinkServiceProjectsProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("Projects")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -724,6 +735,7 @@ type linkServiceClient struct {
 	prove       *connect.Client[v1.ProveLinkRequest, v1.RepositoryLink]
 	keyRead     *connect.Client[v1.KeyReadRequest, v1.RepositoryLink]
 	named       *connect.Client[v1.NamedRequest, v1.ProjectNames]
+	projects    *connect.Client[v1.AllProjectsRequest, v1.ListOrgProjectsResponse]
 }
 
 // Links calls tau.auth.v1.LinkService.Links.
@@ -756,6 +768,11 @@ func (c *linkServiceClient) Named(ctx context.Context, req *connect.Request[v1.N
 	return c.named.CallUnary(ctx, req)
 }
 
+// Projects calls tau.auth.v1.LinkService.Projects.
+func (c *linkServiceClient) Projects(ctx context.Context, req *connect.Request[v1.AllProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error) {
+	return c.projects.CallUnary(ctx, req)
+}
+
 // LinkServiceHandler is an implementation of the tau.auth.v1.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
@@ -774,6 +791,9 @@ type LinkServiceHandler interface {
 	// Named is a project's name and its org's, which its generated names are spelled
 	// with. A project there is not is NotFound.
 	Named(context.Context, *connect.Request[v1.NamedRequest]) (*connect.Response[v1.ProjectNames], error)
+	// Projects is every project of every org, sorted by id, for an operator's view of
+	// the cloud (taucorder).
+	Projects(context.Context, *connect.Request[v1.AllProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error)
 }
 
 // NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -819,6 +839,12 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Named")),
 		connect.WithHandlerOptions(opts...),
 	)
+	linkServiceProjectsHandler := connect.NewUnaryHandler(
+		LinkServiceProjectsProcedure,
+		svc.Projects,
+		connect.WithSchema(linkServiceMethods.ByName("Projects")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v1.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
@@ -833,6 +859,8 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 			linkServiceKeyReadHandler.ServeHTTP(w, r)
 		case LinkServiceNamedProcedure:
 			linkServiceNamedHandler.ServeHTTP(w, r)
+		case LinkServiceProjectsProcedure:
+			linkServiceProjectsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -864,4 +892,8 @@ func (UnimplementedLinkServiceHandler) KeyRead(context.Context, *connect.Request
 
 func (UnimplementedLinkServiceHandler) Named(context.Context, *connect.Request[v1.NamedRequest]) (*connect.Response[v1.ProjectNames], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Named is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) Projects(context.Context, *connect.Request[v1.AllProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Projects is not implemented"))
 }

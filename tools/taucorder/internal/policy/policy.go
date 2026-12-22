@@ -106,8 +106,8 @@ var Table = map[string]map[string]Class{
 	},
 	// A link's credentials are its webhook secret and deploy key; proving a link and
 	// saying whether its key reads are forge's writes. A project's names spell its
-	// generated names, which are public.
-	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R, "Prove": W, "KeyRead": W, "Named": R},
+	// generated names, which are public. Every project is the operator's listing.
+	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R, "Prove": W, "KeyRead": W, "Named": R, "Projects": R},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
 	"tau.auth.v1.GitTokenService": {
@@ -115,10 +115,6 @@ var Table = map[string]map[string]Class{
 		"StoreGitToken": W, "GetGitToken": S, "ListGitTokens": S,
 	},
 	"tau.auth.v1.ForgeTokenService": {"PasskeyKeys": S, "StoreGitToken": W},
-	"tau.auth.v1.ProjectService": {
-		"Link": W, "Project": R, "Repository": R, "ProjectsOf": R, "ListProjects": R,
-		"Grant": W, "Revoke": W, "Grants": R, "Role": R,
-	},
 	"tau.auth.v1.UserService": {
 		"ListUsers": S, "CreateUser": W, "DeleteUser": W, "SetRole": W,
 		"SetDisabled": W, "SetPassword": W, "CreateInvite": W, "ListInvites": S,

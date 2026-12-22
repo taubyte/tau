@@ -898,6 +898,23 @@ func (o *Orgs) Projects(ctx context.Context, caller, orgName, spaceName string) 
 	if err != nil {
 		return nil, err
 	}
+	return scanProjects(rows)
+}
+
+// AllProjects is every project of every org, sorted by id, for the cloud's own
+// tools.
+func (o *Orgs) AllProjects(ctx context.Context) ([]Project, error) {
+	if ok, err := o.ready(ctx); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := o.db.Query(ctx, `SELECT `+projectColumns+` ORDER BY p.id`)
+	if err != nil {
+		return nil, err
+	}
+	return scanProjects(rows)
+}
+
+func scanProjects(rows *boost.Rows) ([]Project, error) {
 	defer rows.Close()
 	var out []Project
 	for rows.Next() {

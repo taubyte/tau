@@ -1,7 +1,8 @@
 [
   {
     "id": "p1",
-    "config_repository": "github/10",
+    "org": "acme",
+    "name": "shop",
     "environments": [
       "main",
       "staging"
@@ -9,7 +10,8 @@
   },
   {
     "id": "p2",
-    "config_repository": "github/20",
+    "org": "acme",
+    "name": "blog",
     "environments": null
   }
 ]

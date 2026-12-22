@@ -1,7 +1,11 @@
+// Package mock is auth for tests: its links (Links) and the identities it verifies
+// (Identities), which run on a test host or a dream node so a service reaches them
+// through the same client it reaches auth through.
 package mock
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 
@@ -40,6 +44,7 @@ const (
 	AskProve
 	AskKeyRead
 	AskNamed
+	AskProjects
 )
 
 // FailOn makes every ask of call err, as auth refusing that call alone; nil answers
@@ -237,6 +242,29 @@ func (l *Links) Named(_ context.Context, project string) (org, name string, err 
 		return "", "", connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
 	}
 	return n[0], n[1], nil
+}
+
+// Projects is every project linked or named, sorted by id, with its names when it
+// was named.
+func (l *Links) Projects() ([]*authv1.OrgProject, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if err := l.failing(AskProjects); err != nil {
+		return nil, err
+	}
+	ids := map[string]bool{}
+	for _, k := range l.all {
+		ids[k.GetProject()] = true
+	}
+	for id := range l.names {
+		ids[id] = true
+	}
+	out := make([]*authv1.OrgProject, 0, len(ids))
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		n := l.names[id]
+		out = append(out, &authv1.OrgProject{Id: id, Org: n[0], Name: n[1]})
+	}
+	return out, nil
 }
 
 // Prove marks a link proven, as forge does once it has proven it; a NotFound for

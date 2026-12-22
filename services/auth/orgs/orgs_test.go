@@ -92,6 +92,9 @@ func TestNothingIsReadBeforeTheFirstWriteMakesTheTables(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "nope"})
 	require.ErrorIs(t, err, ErrNotFound)
+	every, err := o.AllProjects(ctx)
+	require.NoError(t, err)
+	require.Empty(t, every)
 }
 
 // A personal org is its user's: named after them, with its id saying whose, and it
@@ -424,6 +427,11 @@ func TestAProjectIsIssuedAUUIDAndANameUniqueInItsOrg(t *testing.T) {
 	require.Equal(t, p, byPath, "a path without a space did not mean the default space")
 	_, err = o.Project(ctx, "u2", ProjectRef{ID: mine.ID})
 	require.ErrorIs(t, err, ErrNotFound, "someone read a project of another's personal org")
+
+	every, err := o.AllProjects(ctx)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []Project{p, other, mine}, every, "the operator's listing is every org's projects, whoever may see them")
+	require.True(t, slices.IsSortedFunc(every, func(a, b Project) int { return strings.Compare(a.ID, b.ID) }), "and in the order of their ids")
 }
 
 func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
@@ -497,6 +505,8 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	require.Error(t, err)
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "x"})
 	require.Error(t, err)
+	_, err = o.AllProjects(ctx)
+	require.Error(t, err)
 
 	other := openRawDB(t, true)
 	before := txn.New(other, "projects", Schema...)
@@ -512,6 +522,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 		func() error { _, err := fresh.Invitations(ctx, "u1", ""); return err },
 		func() error { _, err := fresh.Projects(ctx, "u1", "", ""); return err },
 		func() error { _, err := fresh.Project(ctx, "u1", ProjectRef{ID: "x"}); return err },
+		func() error { _, err := fresh.AllProjects(ctx); return err },
 	} {
 		require.Error(t, read())
 		require.NotErrorIs(t, read(), ErrNotFound)

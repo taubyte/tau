@@ -29,7 +29,7 @@ type Fleet interface {
 
 type Client struct {
 	fleet    Fleet
-	projects authv1connect.ProjectServiceClient
+	projects authv1connect.LinkServiceClient
 	register manifestsv1connect.ManifestsServiceClient
 	jobs     plmv1connect.JobServiceClient
 }
@@ -38,7 +38,7 @@ type Client struct {
 func New(f Fleet, hc connect.HTTPClient, base string) *Client {
 	return &Client{
 		fleet:    f,
-		projects: authv1connect.NewProjectServiceClient(hc, base, codec.Option()),
+		projects: authv1connect.NewLinkServiceClient(hc, base, codec.Option()),
 		register: manifestsv1connect.NewManifestsServiceClient(hc, base, codec.Option()),
 		jobs:     plmv1connect.NewJobServiceClient(hc, base, codec.Option()),
 	}
@@ -94,23 +94,24 @@ func (c *Client) Services() []Service {
 	return out
 }
 
-// Project is one linked project, by id and configuration repository, and the
-// environments it is deployed to.
+// Project is one project, by id, its org and its name, and the environments it is
+// deployed to.
 type Project struct {
 	ID           string   `json:"id"`
-	Config       string   `json:"config_repository"`
+	Org          string   `json:"org"`
+	Name         string   `json:"name"`
 	Environments []string `json:"environments"`
 }
 
-// Projects lists every linked project, with its deployments.
+// Projects lists every project of every org, with its deployments.
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {
-	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
+	list, err := c.projects.Projects(ctx, connect.NewRequest(&authv1.AllProjectsRequest{}))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Project, 0, len(list.Msg.GetProjects()))
 	for _, rec := range list.Msg.GetProjects() {
-		p := Project{ID: rec.GetId(), Config: rec.GetConfigRepository()}
+		p := Project{ID: rec.GetId(), Org: rec.GetOrg(), Name: rec.GetName()}
 		envs, err := c.register.Environments(ctx, connect.NewRequest(&manifestsv1.ProjectRequest{Project: p.ID}))
 		switch {
 		case err == nil:
@@ -222,7 +223,7 @@ func status(s plmv1.JobStatus) string {
 }
 
 func (c *Client) projectIDs(ctx context.Context) ([]string, error) {
-	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
+	list, err := c.projects.Projects(ctx, connect.NewRequest(&authv1.AllProjectsRequest{}))
 	if err != nil {
 		return nil, err
 	}

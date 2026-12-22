@@ -12,8 +12,8 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/auth/projects"
 )
 
 // LinksNode is the links l keeps as a service of one node: once started, they answer
@@ -45,12 +45,12 @@ func (n *LinksNode) Start(ctx context.Context) error {
 	if n.identities != nil {
 		mux.Handle(authv1connect.NewIdentityServiceHandler(identityService{i: n.identities}, codec.Option()))
 	}
-	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), projects.Protocol, mux)
+	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), client.Protocol, mux)
 	if err != nil {
 		return err
 	}
 	n.listener = listener
-	n.h.Serve(projects.Protocol, n)
+	n.h.Serve(client.Protocol, n)
 	return nil
 }
 
@@ -101,6 +101,14 @@ func (s linkService) Named(ctx context.Context, req *connect.Request[authv1.Name
 		return nil, wired(err)
 	}
 	return connect.NewResponse(&authv1.ProjectNames{Org: org, Project: name}), nil
+}
+
+func (s linkService) Projects(context.Context, *connect.Request[authv1.AllProjectsRequest]) (*connect.Response[authv1.ListOrgProjectsResponse], error) {
+	ps, err := s.l.Projects()
+	if err != nil {
+		return nil, wired(err)
+	}
+	return connect.NewResponse(&authv1.ListOrgProjectsResponse{Projects: ps}), nil
 }
 
 func (s linkService) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {

@@ -354,6 +354,15 @@ func (h linkHandler) Named(ctx context.Context, req *connect.Request[authv1.Name
 	return connect.NewResponse(&authv1.ProjectNames{Org: org, Project: project}), nil
 }
 
+// Projects is every project of every org, for the cloud's own tools.
+func (h linkHandler) Projects(ctx context.Context, _ *connect.Request[authv1.AllProjectsRequest]) (*connect.Response[authv1.ListOrgProjectsResponse], error) {
+	ps, err := h.s.orgs.AllProjects(ctx)
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&authv1.ListOrgProjectsResponse{Projects: wireAll(ps, projectToWire)}), nil
+}
+
 // Prove marks a link proven, for forge, on the node writing the orgs database.
 func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {
 	conn, err := h.s.leaderConn(req.Header())

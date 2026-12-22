@@ -62,8 +62,8 @@ func Serve(t testing.TB, h host.Host, mount func() (string, http.Handler)) proto
 
 type Cloud struct {
 	mu       sync.Mutex
-	Projects map[string]string   // id -> config repository
-	Envs     map[string][]string // project -> environments
+	Projects map[string][2]string // id -> its org and its name
+	Envs     map[string][]string  // project -> environments
 	Jobs     map[string][]*plmv1.Job
 	// Ghosts are job ids List names that Get does not know.
 	Ghosts map[string][]string
@@ -76,7 +76,7 @@ type Cloud struct {
 // NewCloud is a cloud with two projects and three jobs.
 func NewCloud() *Cloud {
 	return &Cloud{
-		Projects: map[string]string{"p1": "github/10", "p2": "github/20"},
+		Projects: map[string][2]string{"p1": {"acme", "shop"}, "p2": {"acme", "blog"}},
 		Envs:     map[string][]string{"p1": {"main", "staging"}},
 		Jobs: map[string][]*plmv1.Job{
 			"p1": {
@@ -110,10 +110,10 @@ func (c *Cloud) Manifests() (string, http.Handler) {
 	return manifestsv1connect.ManifestsServiceName, h
 }
 
-// Auth serves ProjectService.
+// Auth serves LinkService.
 func (c *Cloud) Auth() (string, http.Handler) {
-	_, h := authv1connect.NewProjectServiceHandler(&auth{c: c}, codec.Option())
-	return authv1connect.ProjectServiceName, h
+	_, h := authv1connect.NewLinkServiceHandler(&auth{c: c}, codec.Option())
+	return authv1connect.LinkServiceName, h
 }
 
 // PLM serves JobService.
@@ -137,16 +137,16 @@ func (r *manifestsHandler) Environments(_ context.Context, req *connect.Request[
 }
 
 type auth struct {
-	authv1connect.UnimplementedProjectServiceHandler
+	authv1connect.UnimplementedLinkServiceHandler
 	c *Cloud
 }
 
-func (a *auth) ListProjects(_ context.Context, _ *connect.Request[authv1.ListProjectsRequest]) (*connect.Response[authv1.ProjectRecords], error) {
-	a.c.count("ProjectService/ListProjects")
-	out := &authv1.ProjectRecords{}
+func (a *auth) Projects(_ context.Context, _ *connect.Request[authv1.AllProjectsRequest]) (*connect.Response[authv1.ListOrgProjectsResponse], error) {
+	a.c.count("LinkService/Projects")
+	out := &authv1.ListOrgProjectsResponse{}
 	for _, id := range []string{"p1", "p2"} {
-		if repo, ok := a.c.Projects[id]; ok {
-			out.Projects = append(out.Projects, &authv1.ProjectRecord{Id: id, ConfigRepository: repo})
+		if n, ok := a.c.Projects[id]; ok {
+			out.Projects = append(out.Projects, &authv1.OrgProject{Id: id, Org: n[0], Name: n[1]})
 		}
 	}
 	return connect.NewResponse(out), nil

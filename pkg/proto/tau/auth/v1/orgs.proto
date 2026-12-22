@@ -288,7 +288,12 @@ service LinkService {
   // Named is a project's name and its org's, which its generated names are spelled
   // with. A project there is not is NotFound.
   rpc Named(NamedRequest) returns (ProjectNames);
+  // Projects is every project of every org, sorted by id, for an operator's view of
+  // the cloud (taucorder).
+  rpc Projects(AllProjectsRequest) returns (ListOrgProjectsResponse);
 }
+
+message AllProjectsRequest {}
 
 message NamedRequest {
   string project = 1;

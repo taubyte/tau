@@ -426,8 +426,14 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	_, err = c.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: p.ID, User: "u3"}))
 	require.Equal(t, connect.CodeNotFound, code(err), "no role is no project")
 
+	every, err := c.Projects(ctx, connect.NewRequest(&authv1.AllProjectsRequest{}))
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"acme/shop", "acme/admin"}, names(every.Msg.GetProjects(), func(w *authv1.OrgProject) string { return w.GetOrg() + "/" + w.GetName() }))
+
 	require.NoError(t, raw.Close())
 	_, err = o.LinksOf(ctx, p.ID, "")
+	require.Error(t, err)
+	_, err = c.Projects(ctx, connect.NewRequest(&authv1.AllProjectsRequest{}))
 	require.Error(t, err)
 }
 

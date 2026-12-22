@@ -107,7 +107,7 @@ func (w *world) run(t *testing.T, env Env, args ...string) (string, error) {
 func TestReadCommands(t *testing.T) {
 	w := newWorld(t)
 	out, err := w.run(t, Env{}, "projects")
-	if err != nil || !strings.Contains(out, "github/10") || !strings.Contains(out, "main,staging") {
+	if err != nil || !strings.Contains(out, "shop") || !strings.Contains(out, "main,staging") {
 		t.Fatal(out, err)
 	}
 	if w.got.Cloud != "c1" || len(w.got.Bootstrap) != 1 || len(w.got.Key) == 0 || len(w.got.CA) == 0 || len(w.got.Certificate) == 0 {
@@ -185,7 +185,7 @@ func TestProfile(t *testing.T) {
 	if err := App(env).RunContext(context.Background(), []string{"taucorder", "-p", prof, "projects"}); err != nil {
 		t.Fatal(err)
 	}
-	if w.got.Cloud != "c1" || !strings.Contains(out.String(), "github/20") {
+	if w.got.Cloud != "c1" || !strings.Contains(out.String(), "blog") {
 		t.Fatal(w.got, out.String())
 	}
 }

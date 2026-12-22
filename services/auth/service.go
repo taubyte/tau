@@ -2,8 +2,8 @@
 // It keeps this cloud's users (the configured admin, local users, and people signed
 // in through a forge or OIDC provider), issues and verifies their tau tokens,
 // brokers sign-in through the cloud's own OAuth apps, answers whether someone a
-// forge vouched for is admitted, and keeps the project table (projects). auth.proto's
-// package doc says what lives elsewhere.
+// forge vouched for is admitted, and keeps orgs, their projects and the projects'
+// links (orgs). auth.proto's package doc says what lives elsewhere.
 package auth
 
 import (
@@ -23,7 +23,6 @@ import (
 	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/auth/txn"
 	cm "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
@@ -59,9 +58,6 @@ type Service struct {
 
 	// stopGenesis ends keeping what genesis.yaml carries, when Close comes first.
 	stopGenesis context.CancelFunc
-
-	// projects is the project table, kept in the users' store.
-	projects *projects.Table
 
 	// db is auth's own musql database (D86, D95); orgs is its orgs, and orgServer
 	// what serves them, sending a write to the auth node leading the database.
@@ -106,14 +102,6 @@ func (c callers) Caller(ctx context.Context, h http.Header) (string, error) {
 		return "", err
 	}
 	return p.user.ID, nil
-}
-
-// Projects is the project table auth keeps, nil until it starts.
-func (s *Service) Projects() projects.Projects {
-	if s.projects == nil {
-		return nil
-	}
-	return s.projects
 }
 
 // Orgs is the orgs database this node serves, nil until it starts.
