@@ -3,6 +3,7 @@ package specs_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -163,4 +164,15 @@ func TestAProxyAnswersOnItsGeneratedNameAndTheOneItsZoneInjects(t *testing.T) {
 	}
 	require.Equal(t, 1, generated)
 	require.Equal(t, []string{"raw.example.com"}, injected)
+}
+
+func TestAProxysLifetimeIsWhatItsAuthorWrote(t *testing.T) {
+	p := loadFixture(t, "../../instance/dream/projects/with/proxy/raw", "", "main")
+	r, _, err := p.Resource(nil, specs.KindProxy, "raw")
+	require.NoError(t, err)
+	life := specs.ReadProxy(r).Lifetime
+	require.NotNil(t, life.Idle)
+	require.NotNil(t, life.Max)
+	require.Equal(t, 10*time.Minute, *life.Idle)
+	require.Equal(t, 24*time.Hour, *life.Max)
 }

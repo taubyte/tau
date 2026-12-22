@@ -36,6 +36,7 @@ func TestWhatMayBeWrittenPerEnvironment(t *testing.T) {
 		"model/parameters/top_p",
 		"proxy/rate_limit/burst", "proxy/rate_limit/concurrent",
 		"proxy/rate_limit/connections_per_minute",
+		"proxy/lifetime/idle", "proxy/lifetime/max",
 		"sync/queue/visibility_timeout",
 		"sync/queue/retention/age",
 		"sync/queue/retention/size",

@@ -186,6 +186,7 @@ var readers = map[string][]string{
 	"services/proxy/authorize.go": {"proxy"},
 	"services/proxy/socket.go":    {"proxy"},
 	"services/proxy/limits.go":    {"proxy"},
+	"services/proxy/tunnel.go":    {"proxy"},
 	"services/proxy/tls.go":       {"proxy", "certificate"},
 
 	// A zone's own server, which takes the generated Zone it serves.

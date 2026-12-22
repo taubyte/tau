@@ -28,11 +28,13 @@ type Listeners interface {
 // noticed.
 const DefaultSweep = 10 * time.Second
 
-// Sweep serves every proxy placement has this proxy carry and stops the ones it no
-// longer does. It reports how many listeners it started. An unservable proxy is
-// retried by the next sweep, and reported once per reason. While placement cannot be
-// asked, what is served stays served.
+// Sweep ends the connections of every proxy its deployment no longer declares, serves
+// every proxy placement has this proxy carry and stops the ones it no longer does. It
+// reports how many listeners it started. An unservable proxy is retried by the next
+// sweep, and reported once per reason. While placement cannot be asked, what is
+// served stays served.
 func (s *Service) Sweep(ctx context.Context) int {
+	s.endGone(ctx)
 	if s.reach.listeners == nil {
 		return 0
 	}

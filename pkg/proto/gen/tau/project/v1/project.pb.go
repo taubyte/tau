@@ -3498,7 +3498,7 @@ type Sandbox struct {
 	Execution     *SandboxExecution          `protobuf:"bytes,217181945,opt,name=execution,proto3" json:"execution,omitempty"`
 	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
-	Lifetime      *SandboxLifetime           `protobuf:"bytes,303216553,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	Lifetime      *Lifetime                  `protobuf:"bytes,303216553,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
 	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
@@ -3624,7 +3624,7 @@ func (x *Sandbox) GetId() string {
 	return ""
 }
 
-func (x *Sandbox) GetLifetime() *SandboxLifetime {
+func (x *Sandbox) GetLifetime() *Lifetime {
 	if x != nil {
 		return x.Lifetime
 	}
@@ -3782,8 +3782,8 @@ func (x *SandboxExecution) GetMemory() int64 {
 	return 0
 }
 
-// SandboxLifetime is the "lifetime" block of Sandbox.
-type SandboxLifetime struct {
+// Lifetime is the "lifetime" block of Proxy, Sandbox.
+type Lifetime struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idle          *int64                 `protobuf:"varint,50457330,opt,name=idle,proto3,oneof" json:"idle,omitempty"`
 	Max           *int64                 `protobuf:"varint,396557944,opt,name=max,proto3,oneof" json:"max,omitempty"`
@@ -3791,20 +3791,20 @@ type SandboxLifetime struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SandboxLifetime) Reset() {
-	*x = SandboxLifetime{}
+func (x *Lifetime) Reset() {
+	*x = Lifetime{}
 	mi := &file_tau_project_v1_project_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SandboxLifetime) String() string {
+func (x *Lifetime) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SandboxLifetime) ProtoMessage() {}
+func (*Lifetime) ProtoMessage() {}
 
-func (x *SandboxLifetime) ProtoReflect() protoreflect.Message {
+func (x *Lifetime) ProtoReflect() protoreflect.Message {
 	mi := &file_tau_project_v1_project_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3816,19 +3816,19 @@ func (x *SandboxLifetime) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SandboxLifetime.ProtoReflect.Descriptor instead.
-func (*SandboxLifetime) Descriptor() ([]byte, []int) {
+// Deprecated: Use Lifetime.ProtoReflect.Descriptor instead.
+func (*Lifetime) Descriptor() ([]byte, []int) {
 	return file_tau_project_v1_project_proto_rawDescGZIP(), []int{43}
 }
 
-func (x *SandboxLifetime) GetIdle() int64 {
+func (x *Lifetime) GetIdle() int64 {
 	if x != nil && x.Idle != nil {
 		return *x.Idle
 	}
 	return 0
 }
 
-func (x *SandboxLifetime) GetMax() int64 {
+func (x *Lifetime) GetMax() int64 {
 	if x != nil && x.Max != nil {
 		return *x.Max
 	}
@@ -8385,6 +8385,7 @@ type Proxy struct {
 	Forward       *ProxyForward             `protobuf:"bytes,341819280,opt,name=forward,proto3" json:"forward,omitempty"`
 	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Lifetime      *Lifetime                 `protobuf:"bytes,303216553,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
 	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
@@ -8504,6 +8505,13 @@ func (x *Proxy) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *Proxy) GetLifetime() *Lifetime {
+	if x != nil {
+		return x.Lifetime
+	}
+	return nil
 }
 
 func (x *Proxy) GetMcp() map[string]*McpEntry {
@@ -13025,7 +13033,7 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
 	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memory\x12\x1c\n" +
 	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03R\atimeoutB\x06\n" +
-	"\x04_cpu\"\xf8\x16\n" +
+	"\x04_cpu\"\xf1\x16\n" +
 	"\aSandbox\x12;\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Sandbox.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
@@ -13039,8 +13047,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12A\n" +
 	"\texecution\x18\xf9\xdd\xc7g \x01(\v2 .tau.project.v1.SandboxExecutionR\texecution\x12E\n" +
 	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Sandbox.FunctionEntryR\bfunction\x12\x12\n" +
-	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12?\n" +
-	"\blifetime\x18\xa9\xefʐ\x01 \x01(\v2\x1f.tau.project.v1.SandboxLifetimeR\blifetime\x125\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x128\n" +
+	"\blifetime\x18\xa9\xefʐ\x01 \x01(\v2\x18.tau.project.v1.LifetimeR\blifetime\x125\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Sandbox.McpEntryR\x03mcp\x12<\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Sandbox.ModelEntryR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1c\n" +
@@ -13112,8 +13120,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x10SandboxExecution\x12\x19\n" +
 	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
 	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memoryB\x06\n" +
-	"\x04_cpu\"Y\n" +
-	"\x0fSandboxLifetime\x12\x1a\n" +
+	"\x04_cpu\"R\n" +
+	"\bLifetime\x12\x1a\n" +
 	"\x04idle\x18\xf2Շ\x18 \x01(\x03H\x00R\x04idle\x88\x01\x01\x12\x19\n" +
 	"\x03max\x18\xf8\xfc\x8b\xbd\x01 \x01(\x03H\x01R\x03max\x88\x01\x01B\a\n" +
 	"\x05_idleB\x06\n" +
@@ -14227,7 +14235,7 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1e\n" +
 	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\x12\x16\n" +
-	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xf6\x15\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xb0\x16\n" +
 	"\x05Proxy\x129\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Proxy.AgentEntryR\x05agent\x12\"\n" +
 	"\n" +
@@ -14240,7 +14248,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12:\n" +
 	"\aforward\x18\x90\xff\xfe\xa2\x01 \x01(\v2\x1c.tau.project.v1.ProxyForwardR\aforward\x12C\n" +
 	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2#.tau.project.v1.Proxy.FunctionEntryR\bfunction\x12\x12\n" +
-	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x123\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x128\n" +
+	"\blifetime\x18\xa9\xefʐ\x01 \x01(\v2\x18.tau.project.v1.LifetimeR\blifetime\x123\n" +
 	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Proxy.McpEntryR\x03mcp\x12:\n" +
 	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2 .tau.project.v1.Proxy.ModelEntryR\x05model\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12@\n" +
@@ -15410,7 +15419,7 @@ var file_tau_project_v1_project_proto_goTypes = []any{
 	(*WorkerExecution)(nil),           // 40: tau.project.v1.WorkerExecution
 	(*Sandbox)(nil),                   // 41: tau.project.v1.Sandbox
 	(*SandboxExecution)(nil),          // 42: tau.project.v1.SandboxExecution
-	(*SandboxLifetime)(nil),           // 43: tau.project.v1.SandboxLifetime
+	(*Lifetime)(nil),                  // 43: tau.project.v1.Lifetime
 	(*Cron)(nil),                      // 44: tau.project.v1.Cron
 	(*Package)(nil),                   // 45: tau.project.v1.Package
 	(*PackageBuild)(nil),              // 46: tau.project.v1.PackageBuild
@@ -16095,7 +16104,7 @@ var file_tau_project_v1_project_proto_depIdxs = []int32{
 	200,  // 105: tau.project.v1.Sandbox.database:type_name -> tau.project.v1.Sandbox.DatabaseEntry
 	42,   // 106: tau.project.v1.Sandbox.execution:type_name -> tau.project.v1.SandboxExecution
 	201,  // 107: tau.project.v1.Sandbox.function:type_name -> tau.project.v1.Sandbox.FunctionEntry
-	43,   // 108: tau.project.v1.Sandbox.lifetime:type_name -> tau.project.v1.SandboxLifetime
+	43,   // 108: tau.project.v1.Sandbox.lifetime:type_name -> tau.project.v1.Lifetime
 	202,  // 109: tau.project.v1.Sandbox.mcp:type_name -> tau.project.v1.Sandbox.McpEntry
 	203,  // 110: tau.project.v1.Sandbox.model:type_name -> tau.project.v1.Sandbox.ModelEntry
 	204,  // 111: tau.project.v1.Sandbox.sandbox:type_name -> tau.project.v1.Sandbox.SandboxEntry
@@ -16334,742 +16343,743 @@ var file_tau_project_v1_project_proto_depIdxs = []int32{
 	411,  // 344: tau.project.v1.Proxy.database:type_name -> tau.project.v1.Proxy.DatabaseEntry
 	82,   // 345: tau.project.v1.Proxy.forward:type_name -> tau.project.v1.ProxyForward
 	412,  // 346: tau.project.v1.Proxy.function:type_name -> tau.project.v1.Proxy.FunctionEntry
-	413,  // 347: tau.project.v1.Proxy.mcp:type_name -> tau.project.v1.Proxy.McpEntry
-	414,  // 348: tau.project.v1.Proxy.model:type_name -> tau.project.v1.Proxy.ModelEntry
-	83,   // 349: tau.project.v1.Proxy.rate_limit:type_name -> tau.project.v1.ProxyRateLimit
-	415,  // 350: tau.project.v1.Proxy.sandbox:type_name -> tau.project.v1.Proxy.SandboxEntry
-	416,  // 351: tau.project.v1.Proxy.secret:type_name -> tau.project.v1.Proxy.SecretEntry
-	417,  // 352: tau.project.v1.Proxy.storage:type_name -> tau.project.v1.Proxy.StorageEntry
-	418,  // 353: tau.project.v1.Proxy.stream:type_name -> tau.project.v1.Proxy.StreamEntry
-	419,  // 354: tau.project.v1.Proxy.sync:type_name -> tau.project.v1.Proxy.SyncEntry
-	84,   // 355: tau.project.v1.Proxy.tls:type_name -> tau.project.v1.ProxyTls
-	420,  // 356: tau.project.v1.Proxy.volume:type_name -> tau.project.v1.Proxy.VolumeEntry
-	421,  // 357: tau.project.v1.Proxy.worker:type_name -> tau.project.v1.Proxy.WorkerEntry
-	422,  // 358: tau.project.v1.Proxy.workflow:type_name -> tau.project.v1.Proxy.WorkflowEntry
-	423,  // 359: tau.project.v1.Smtp.agent:type_name -> tau.project.v1.Smtp.AgentEntry
-	424,  // 360: tau.project.v1.Smtp.bus:type_name -> tau.project.v1.Smtp.BusEntry
-	425,  // 361: tau.project.v1.Smtp.cache:type_name -> tau.project.v1.Smtp.CacheEntry
-	426,  // 362: tau.project.v1.Smtp.channel:type_name -> tau.project.v1.Smtp.ChannelEntry
-	427,  // 363: tau.project.v1.Smtp.database:type_name -> tau.project.v1.Smtp.DatabaseEntry
-	428,  // 364: tau.project.v1.Smtp.function:type_name -> tau.project.v1.Smtp.FunctionEntry
-	429,  // 365: tau.project.v1.Smtp.mcp:type_name -> tau.project.v1.Smtp.McpEntry
-	430,  // 366: tau.project.v1.Smtp.model:type_name -> tau.project.v1.Smtp.ModelEntry
-	86,   // 367: tau.project.v1.Smtp.routes:type_name -> tau.project.v1.SmtpRoutesEntry
-	431,  // 368: tau.project.v1.Smtp.sandbox:type_name -> tau.project.v1.Smtp.SandboxEntry
-	432,  // 369: tau.project.v1.Smtp.secret:type_name -> tau.project.v1.Smtp.SecretEntry
-	433,  // 370: tau.project.v1.Smtp.storage:type_name -> tau.project.v1.Smtp.StorageEntry
-	434,  // 371: tau.project.v1.Smtp.stream:type_name -> tau.project.v1.Smtp.StreamEntry
-	435,  // 372: tau.project.v1.Smtp.sync:type_name -> tau.project.v1.Smtp.SyncEntry
-	436,  // 373: tau.project.v1.Smtp.volume:type_name -> tau.project.v1.Smtp.VolumeEntry
-	437,  // 374: tau.project.v1.Smtp.worker:type_name -> tau.project.v1.Smtp.WorkerEntry
-	438,  // 375: tau.project.v1.Smtp.workflow:type_name -> tau.project.v1.Smtp.WorkflowEntry
-	87,   // 376: tau.project.v1.SmtpRoutesEntry.target:type_name -> tau.project.v1.Target
-	439,  // 377: tau.project.v1.Ssh.agent:type_name -> tau.project.v1.Ssh.AgentEntry
-	440,  // 378: tau.project.v1.Ssh.bus:type_name -> tau.project.v1.Ssh.BusEntry
-	441,  // 379: tau.project.v1.Ssh.cache:type_name -> tau.project.v1.Ssh.CacheEntry
-	442,  // 380: tau.project.v1.Ssh.channel:type_name -> tau.project.v1.Ssh.ChannelEntry
-	443,  // 381: tau.project.v1.Ssh.database:type_name -> tau.project.v1.Ssh.DatabaseEntry
-	444,  // 382: tau.project.v1.Ssh.function:type_name -> tau.project.v1.Ssh.FunctionEntry
-	445,  // 383: tau.project.v1.Ssh.mcp:type_name -> tau.project.v1.Ssh.McpEntry
-	446,  // 384: tau.project.v1.Ssh.model:type_name -> tau.project.v1.Ssh.ModelEntry
-	89,   // 385: tau.project.v1.Ssh.routes:type_name -> tau.project.v1.SshRoutesEntry
-	447,  // 386: tau.project.v1.Ssh.sandbox:type_name -> tau.project.v1.Ssh.SandboxEntry
-	448,  // 387: tau.project.v1.Ssh.secret:type_name -> tau.project.v1.Ssh.SecretEntry
-	449,  // 388: tau.project.v1.Ssh.storage:type_name -> tau.project.v1.Ssh.StorageEntry
-	450,  // 389: tau.project.v1.Ssh.stream:type_name -> tau.project.v1.Ssh.StreamEntry
-	451,  // 390: tau.project.v1.Ssh.sync:type_name -> tau.project.v1.Ssh.SyncEntry
-	452,  // 391: tau.project.v1.Ssh.volume:type_name -> tau.project.v1.Ssh.VolumeEntry
-	453,  // 392: tau.project.v1.Ssh.worker:type_name -> tau.project.v1.Ssh.WorkerEntry
-	454,  // 393: tau.project.v1.Ssh.workflow:type_name -> tau.project.v1.Ssh.WorkflowEntry
-	87,   // 394: tau.project.v1.SshRoutesEntry.target:type_name -> tau.project.v1.Target
-	455,  // 395: tau.project.v1.Replication.agent:type_name -> tau.project.v1.Replication.AgentEntry
-	456,  // 396: tau.project.v1.Replication.bus:type_name -> tau.project.v1.Replication.BusEntry
-	457,  // 397: tau.project.v1.Replication.cache:type_name -> tau.project.v1.Replication.CacheEntry
-	458,  // 398: tau.project.v1.Replication.channel:type_name -> tau.project.v1.Replication.ChannelEntry
-	459,  // 399: tau.project.v1.Replication.database:type_name -> tau.project.v1.Replication.DatabaseEntry
-	460,  // 400: tau.project.v1.Replication.function:type_name -> tau.project.v1.Replication.FunctionEntry
-	461,  // 401: tau.project.v1.Replication.mcp:type_name -> tau.project.v1.Replication.McpEntry
-	462,  // 402: tau.project.v1.Replication.model:type_name -> tau.project.v1.Replication.ModelEntry
-	91,   // 403: tau.project.v1.Replication.of:type_name -> tau.project.v1.ReplicationOf
-	463,  // 404: tau.project.v1.Replication.sandbox:type_name -> tau.project.v1.Replication.SandboxEntry
-	464,  // 405: tau.project.v1.Replication.secret:type_name -> tau.project.v1.Replication.SecretEntry
-	465,  // 406: tau.project.v1.Replication.storage:type_name -> tau.project.v1.Replication.StorageEntry
-	466,  // 407: tau.project.v1.Replication.stream:type_name -> tau.project.v1.Replication.StreamEntry
-	467,  // 408: tau.project.v1.Replication.sync:type_name -> tau.project.v1.Replication.SyncEntry
-	468,  // 409: tau.project.v1.Replication.volume:type_name -> tau.project.v1.Replication.VolumeEntry
-	469,  // 410: tau.project.v1.Replication.worker:type_name -> tau.project.v1.Replication.WorkerEntry
-	470,  // 411: tau.project.v1.Replication.workflow:type_name -> tau.project.v1.Replication.WorkflowEntry
-	471,  // 412: tau.project.v1.Stream.agent:type_name -> tau.project.v1.Stream.AgentEntry
-	472,  // 413: tau.project.v1.Stream.bus:type_name -> tau.project.v1.Stream.BusEntry
-	473,  // 414: tau.project.v1.Stream.cache:type_name -> tau.project.v1.Stream.CacheEntry
-	474,  // 415: tau.project.v1.Stream.channel:type_name -> tau.project.v1.Stream.ChannelEntry
-	475,  // 416: tau.project.v1.Stream.database:type_name -> tau.project.v1.Stream.DatabaseEntry
-	476,  // 417: tau.project.v1.Stream.function:type_name -> tau.project.v1.Stream.FunctionEntry
-	477,  // 418: tau.project.v1.Stream.mcp:type_name -> tau.project.v1.Stream.McpEntry
-	478,  // 419: tau.project.v1.Stream.model:type_name -> tau.project.v1.Stream.ModelEntry
-	479,  // 420: tau.project.v1.Stream.sandbox:type_name -> tau.project.v1.Stream.SandboxEntry
-	480,  // 421: tau.project.v1.Stream.secret:type_name -> tau.project.v1.Stream.SecretEntry
-	481,  // 422: tau.project.v1.Stream.storage:type_name -> tau.project.v1.Stream.StorageEntry
-	482,  // 423: tau.project.v1.Stream.stream:type_name -> tau.project.v1.Stream.StreamEntry
-	483,  // 424: tau.project.v1.Stream.sync:type_name -> tau.project.v1.Stream.SyncEntry
-	484,  // 425: tau.project.v1.Stream.volume:type_name -> tau.project.v1.Stream.VolumeEntry
-	485,  // 426: tau.project.v1.Stream.worker:type_name -> tau.project.v1.Stream.WorkerEntry
-	486,  // 427: tau.project.v1.Stream.workflow:type_name -> tau.project.v1.Stream.WorkflowEntry
-	487,  // 428: tau.project.v1.Bus.agent:type_name -> tau.project.v1.Bus.AgentEntry
-	488,  // 429: tau.project.v1.Bus.bus:type_name -> tau.project.v1.Bus.BusEntry
-	489,  // 430: tau.project.v1.Bus.cache:type_name -> tau.project.v1.Bus.CacheEntry
-	490,  // 431: tau.project.v1.Bus.channel:type_name -> tau.project.v1.Bus.ChannelEntry
-	491,  // 432: tau.project.v1.Bus.database:type_name -> tau.project.v1.Bus.DatabaseEntry
-	492,  // 433: tau.project.v1.Bus.function:type_name -> tau.project.v1.Bus.FunctionEntry
-	55,   // 434: tau.project.v1.Bus.instances:type_name -> tau.project.v1.Instances
-	493,  // 435: tau.project.v1.Bus.mcp:type_name -> tau.project.v1.Bus.McpEntry
-	494,  // 436: tau.project.v1.Bus.model:type_name -> tau.project.v1.Bus.ModelEntry
-	495,  // 437: tau.project.v1.Bus.sandbox:type_name -> tau.project.v1.Bus.SandboxEntry
-	496,  // 438: tau.project.v1.Bus.secret:type_name -> tau.project.v1.Bus.SecretEntry
-	497,  // 439: tau.project.v1.Bus.storage:type_name -> tau.project.v1.Bus.StorageEntry
-	498,  // 440: tau.project.v1.Bus.stream:type_name -> tau.project.v1.Bus.StreamEntry
-	499,  // 441: tau.project.v1.Bus.sync:type_name -> tau.project.v1.Bus.SyncEntry
-	500,  // 442: tau.project.v1.Bus.volume:type_name -> tau.project.v1.Bus.VolumeEntry
-	501,  // 443: tau.project.v1.Bus.worker:type_name -> tau.project.v1.Bus.WorkerEntry
-	502,  // 444: tau.project.v1.Bus.workflow:type_name -> tau.project.v1.Bus.WorkflowEntry
-	503,  // 445: tau.project.v1.Mcp.agent:type_name -> tau.project.v1.Mcp.AgentEntry
-	504,  // 446: tau.project.v1.Mcp.bus:type_name -> tau.project.v1.Mcp.BusEntry
-	505,  // 447: tau.project.v1.Mcp.cache:type_name -> tau.project.v1.Mcp.CacheEntry
-	506,  // 448: tau.project.v1.Mcp.channel:type_name -> tau.project.v1.Mcp.ChannelEntry
-	507,  // 449: tau.project.v1.Mcp.database:type_name -> tau.project.v1.Mcp.DatabaseEntry
-	508,  // 450: tau.project.v1.Mcp.function:type_name -> tau.project.v1.Mcp.FunctionEntry
-	509,  // 451: tau.project.v1.Mcp.mcp:type_name -> tau.project.v1.Mcp.McpEntry
-	510,  // 452: tau.project.v1.Mcp.model:type_name -> tau.project.v1.Mcp.ModelEntry
-	511,  // 453: tau.project.v1.Mcp.sandbox:type_name -> tau.project.v1.Mcp.SandboxEntry
-	512,  // 454: tau.project.v1.Mcp.secret:type_name -> tau.project.v1.Mcp.SecretEntry
-	513,  // 455: tau.project.v1.Mcp.storage:type_name -> tau.project.v1.Mcp.StorageEntry
-	514,  // 456: tau.project.v1.Mcp.stream:type_name -> tau.project.v1.Mcp.StreamEntry
-	515,  // 457: tau.project.v1.Mcp.sync:type_name -> tau.project.v1.Mcp.SyncEntry
-	95,   // 458: tau.project.v1.Mcp.tools:type_name -> tau.project.v1.McpTools
-	516,  // 459: tau.project.v1.Mcp.volume:type_name -> tau.project.v1.Mcp.VolumeEntry
-	517,  // 460: tau.project.v1.Mcp.worker:type_name -> tau.project.v1.Mcp.WorkerEntry
-	518,  // 461: tau.project.v1.Mcp.workflow:type_name -> tau.project.v1.Mcp.WorkflowEntry
-	519,  // 462: tau.project.v1.Channel.agent:type_name -> tau.project.v1.Channel.AgentEntry
-	520,  // 463: tau.project.v1.Channel.bus:type_name -> tau.project.v1.Channel.BusEntry
-	521,  // 464: tau.project.v1.Channel.cache:type_name -> tau.project.v1.Channel.CacheEntry
-	522,  // 465: tau.project.v1.Channel.channel:type_name -> tau.project.v1.Channel.ChannelEntry
-	523,  // 466: tau.project.v1.Channel.database:type_name -> tau.project.v1.Channel.DatabaseEntry
-	524,  // 467: tau.project.v1.Channel.function:type_name -> tau.project.v1.Channel.FunctionEntry
-	525,  // 468: tau.project.v1.Channel.mcp:type_name -> tau.project.v1.Channel.McpEntry
-	526,  // 469: tau.project.v1.Channel.model:type_name -> tau.project.v1.Channel.ModelEntry
-	527,  // 470: tau.project.v1.Channel.sandbox:type_name -> tau.project.v1.Channel.SandboxEntry
-	528,  // 471: tau.project.v1.Channel.secret:type_name -> tau.project.v1.Channel.SecretEntry
-	97,   // 472: tau.project.v1.Channel.serve:type_name -> tau.project.v1.ChannelServe
-	529,  // 473: tau.project.v1.Channel.storage:type_name -> tau.project.v1.Channel.StorageEntry
-	530,  // 474: tau.project.v1.Channel.stream:type_name -> tau.project.v1.Channel.StreamEntry
-	531,  // 475: tau.project.v1.Channel.sync:type_name -> tau.project.v1.Channel.SyncEntry
-	532,  // 476: tau.project.v1.Channel.volume:type_name -> tau.project.v1.Channel.VolumeEntry
-	533,  // 477: tau.project.v1.Channel.worker:type_name -> tau.project.v1.Channel.WorkerEntry
-	534,  // 478: tau.project.v1.Channel.workflow:type_name -> tau.project.v1.Channel.WorkflowEntry
-	535,  // 479: tau.project.v1.Model.agent:type_name -> tau.project.v1.Model.AgentEntry
-	536,  // 480: tau.project.v1.Model.bus:type_name -> tau.project.v1.Model.BusEntry
-	537,  // 481: tau.project.v1.Model.cache:type_name -> tau.project.v1.Model.CacheEntry
-	538,  // 482: tau.project.v1.Model.channel:type_name -> tau.project.v1.Model.ChannelEntry
-	539,  // 483: tau.project.v1.Model.database:type_name -> tau.project.v1.Model.DatabaseEntry
-	540,  // 484: tau.project.v1.Model.function:type_name -> tau.project.v1.Model.FunctionEntry
-	99,   // 485: tau.project.v1.Model.inference:type_name -> tau.project.v1.ModelInference
-	541,  // 486: tau.project.v1.Model.mcp:type_name -> tau.project.v1.Model.McpEntry
-	542,  // 487: tau.project.v1.Model.model:type_name -> tau.project.v1.Model.ModelEntry
-	100,  // 488: tau.project.v1.Model.parameters:type_name -> tau.project.v1.ModelParameters
-	543,  // 489: tau.project.v1.Model.sandbox:type_name -> tau.project.v1.Model.SandboxEntry
-	544,  // 490: tau.project.v1.Model.secret:type_name -> tau.project.v1.Model.SecretEntry
-	545,  // 491: tau.project.v1.Model.storage:type_name -> tau.project.v1.Model.StorageEntry
-	546,  // 492: tau.project.v1.Model.stream:type_name -> tau.project.v1.Model.StreamEntry
-	547,  // 493: tau.project.v1.Model.sync:type_name -> tau.project.v1.Model.SyncEntry
-	548,  // 494: tau.project.v1.Model.volume:type_name -> tau.project.v1.Model.VolumeEntry
-	549,  // 495: tau.project.v1.Model.worker:type_name -> tau.project.v1.Model.WorkerEntry
-	550,  // 496: tau.project.v1.Model.workflow:type_name -> tau.project.v1.Model.WorkflowEntry
-	551,  // 497: tau.project.v1.Agent.agent:type_name -> tau.project.v1.Agent.AgentEntry
-	552,  // 498: tau.project.v1.Agent.bus:type_name -> tau.project.v1.Agent.BusEntry
-	553,  // 499: tau.project.v1.Agent.cache:type_name -> tau.project.v1.Agent.CacheEntry
-	554,  // 500: tau.project.v1.Agent.channel:type_name -> tau.project.v1.Agent.ChannelEntry
-	555,  // 501: tau.project.v1.Agent.database:type_name -> tau.project.v1.Agent.DatabaseEntry
-	556,  // 502: tau.project.v1.Agent.function:type_name -> tau.project.v1.Agent.FunctionEntry
-	102,  // 503: tau.project.v1.Agent.limits:type_name -> tau.project.v1.AgentLimits
-	557,  // 504: tau.project.v1.Agent.mcp:type_name -> tau.project.v1.Agent.McpEntry
-	103,  // 505: tau.project.v1.Agent.memory:type_name -> tau.project.v1.AgentMemory
-	558,  // 506: tau.project.v1.Agent.sandbox:type_name -> tau.project.v1.Agent.SandboxEntry
-	559,  // 507: tau.project.v1.Agent.secret:type_name -> tau.project.v1.Agent.SecretEntry
-	104,  // 508: tau.project.v1.Agent.source:type_name -> tau.project.v1.AgentSource
-	560,  // 509: tau.project.v1.Agent.storage:type_name -> tau.project.v1.Agent.StorageEntry
-	561,  // 510: tau.project.v1.Agent.stream:type_name -> tau.project.v1.Agent.StreamEntry
-	562,  // 511: tau.project.v1.Agent.sync:type_name -> tau.project.v1.Agent.SyncEntry
-	563,  // 512: tau.project.v1.Agent.variables:type_name -> tau.project.v1.Agent.VariablesEntry
-	564,  // 513: tau.project.v1.Agent.volume:type_name -> tau.project.v1.Agent.VolumeEntry
-	565,  // 514: tau.project.v1.Agent.worker:type_name -> tau.project.v1.Agent.WorkerEntry
-	566,  // 515: tau.project.v1.Agent.workflow:type_name -> tau.project.v1.Agent.WorkflowEntry
-	567,  // 516: tau.project.v1.Agent.database_held:type_name -> tau.project.v1.Agent.DatabaseHeldEntry
-	568,  // 517: tau.project.v1.Agent.function_held:type_name -> tau.project.v1.Agent.FunctionHeldEntry
-	569,  // 518: tau.project.v1.Agent.package:type_name -> tau.project.v1.Agent.PackageEntry
-	570,  // 519: tau.project.v1.Workflow.agent:type_name -> tau.project.v1.Workflow.AgentEntry
-	571,  // 520: tau.project.v1.Workflow.bus:type_name -> tau.project.v1.Workflow.BusEntry
-	572,  // 521: tau.project.v1.Workflow.cache:type_name -> tau.project.v1.Workflow.CacheEntry
-	573,  // 522: tau.project.v1.Workflow.channel:type_name -> tau.project.v1.Workflow.ChannelEntry
-	574,  // 523: tau.project.v1.Workflow.database:type_name -> tau.project.v1.Workflow.DatabaseEntry
-	575,  // 524: tau.project.v1.Workflow.entry:type_name -> tau.project.v1.Workflow.EntryEntry
-	576,  // 525: tau.project.v1.Workflow.function:type_name -> tau.project.v1.Workflow.FunctionEntry
-	577,  // 526: tau.project.v1.Workflow.mcp:type_name -> tau.project.v1.Workflow.McpEntry
-	578,  // 527: tau.project.v1.Workflow.model:type_name -> tau.project.v1.Workflow.ModelEntry
-	579,  // 528: tau.project.v1.Workflow.sandbox:type_name -> tau.project.v1.Workflow.SandboxEntry
-	580,  // 529: tau.project.v1.Workflow.secret:type_name -> tau.project.v1.Workflow.SecretEntry
-	107,  // 530: tau.project.v1.Workflow.steps:type_name -> tau.project.v1.WorkflowStepsEntry
-	581,  // 531: tau.project.v1.Workflow.storage:type_name -> tau.project.v1.Workflow.StorageEntry
-	582,  // 532: tau.project.v1.Workflow.stream:type_name -> tau.project.v1.Workflow.StreamEntry
-	583,  // 533: tau.project.v1.Workflow.sync:type_name -> tau.project.v1.Workflow.SyncEntry
-	584,  // 534: tau.project.v1.Workflow.volume:type_name -> tau.project.v1.Workflow.VolumeEntry
-	585,  // 535: tau.project.v1.Workflow.worker:type_name -> tau.project.v1.Workflow.WorkerEntry
-	586,  // 536: tau.project.v1.Workflow.workflow:type_name -> tau.project.v1.Workflow.WorkflowEntry
-	587,  // 537: tau.project.v1.Workflow.function_held:type_name -> tau.project.v1.Workflow.FunctionHeldEntry
-	588,  // 538: tau.project.v1.Workflow.package:type_name -> tau.project.v1.Workflow.PackageEntry
-	589,  // 539: tau.project.v1.Workflow.sync_held:type_name -> tau.project.v1.Workflow.SyncHeldEntry
-	108,  // 540: tau.project.v1.WorkflowStepsEntry.backoff:type_name -> tau.project.v1.WorkflowStepsEntryBackoff
-	109,  // 541: tau.project.v1.WorkflowStepsEntry.call:type_name -> tau.project.v1.WorkflowStepsEntryCall
-	11,   // 542: tau.project.v1.Namespace.regions:type_name -> tau.project.v1.Regions
-	590,  // 543: tau.project.v1.Namespace.agent:type_name -> tau.project.v1.Namespace.AgentEntry
-	591,  // 544: tau.project.v1.Namespace.bus:type_name -> tau.project.v1.Namespace.BusEntry
-	592,  // 545: tau.project.v1.Namespace.cache:type_name -> tau.project.v1.Namespace.CacheEntry
-	593,  // 546: tau.project.v1.Namespace.certificate:type_name -> tau.project.v1.Namespace.CertificateEntry
-	594,  // 547: tau.project.v1.Namespace.channel:type_name -> tau.project.v1.Namespace.ChannelEntry
-	595,  // 548: tau.project.v1.Namespace.cron:type_name -> tau.project.v1.Namespace.CronEntry
-	596,  // 549: tau.project.v1.Namespace.database:type_name -> tau.project.v1.Namespace.DatabaseEntry
-	597,  // 550: tau.project.v1.Namespace.function:type_name -> tau.project.v1.Namespace.FunctionEntry
-	598,  // 551: tau.project.v1.Namespace.gateway:type_name -> tau.project.v1.Namespace.GatewayEntry
-	599,  // 552: tau.project.v1.Namespace.mcp:type_name -> tau.project.v1.Namespace.McpEntry
-	600,  // 553: tau.project.v1.Namespace.model:type_name -> tau.project.v1.Namespace.ModelEntry
-	601,  // 554: tau.project.v1.Namespace.namespace:type_name -> tau.project.v1.Namespace.NamespaceEntry
-	602,  // 555: tau.project.v1.Namespace.package:type_name -> tau.project.v1.Namespace.PackageEntry
-	603,  // 556: tau.project.v1.Namespace.proxy:type_name -> tau.project.v1.Namespace.ProxyEntry
-	604,  // 557: tau.project.v1.Namespace.replication:type_name -> tau.project.v1.Namespace.ReplicationEntry
-	605,  // 558: tau.project.v1.Namespace.sandbox:type_name -> tau.project.v1.Namespace.SandboxEntry
-	606,  // 559: tau.project.v1.Namespace.secret:type_name -> tau.project.v1.Namespace.SecretEntry
-	607,  // 560: tau.project.v1.Namespace.service:type_name -> tau.project.v1.Namespace.ServiceEntry
-	608,  // 561: tau.project.v1.Namespace.smtp:type_name -> tau.project.v1.Namespace.SmtpEntry
-	609,  // 562: tau.project.v1.Namespace.ssh:type_name -> tau.project.v1.Namespace.SshEntry
-	610,  // 563: tau.project.v1.Namespace.storage:type_name -> tau.project.v1.Namespace.StorageEntry
-	611,  // 564: tau.project.v1.Namespace.stream:type_name -> tau.project.v1.Namespace.StreamEntry
-	612,  // 565: tau.project.v1.Namespace.sync:type_name -> tau.project.v1.Namespace.SyncEntry
-	613,  // 566: tau.project.v1.Namespace.volume:type_name -> tau.project.v1.Namespace.VolumeEntry
-	614,  // 567: tau.project.v1.Namespace.website:type_name -> tau.project.v1.Namespace.WebsiteEntry
-	615,  // 568: tau.project.v1.Namespace.worker:type_name -> tau.project.v1.Namespace.WorkerEntry
-	616,  // 569: tau.project.v1.Namespace.workflow:type_name -> tau.project.v1.Namespace.WorkflowEntry
-	617,  // 570: tau.project.v1.Namespace.zone:type_name -> tau.project.v1.Namespace.ZoneEntry
-	1,    // 571: tau.project.v1.Compiled.IndexesEntry.value:type_name -> tau.project.v1.Strings
-	5,    // 572: tau.project.v1.Compiled.MountedEntry.value:type_name -> tau.project.v1.Fill
-	3,    // 573: tau.project.v1.Lowered.ResourcesEntry.value:type_name -> tau.project.v1.Provenance
-	9,    // 574: tau.project.v1.Root.EnvironmentsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntry
-	101,  // 575: tau.project.v1.Root.AgentEntry.value:type_name -> tau.project.v1.Agent
-	93,   // 576: tau.project.v1.Root.BusEntry.value:type_name -> tau.project.v1.Bus
-	53,   // 577: tau.project.v1.Root.CacheEntry.value:type_name -> tau.project.v1.Cache
-	74,   // 578: tau.project.v1.Root.CertificateEntry.value:type_name -> tau.project.v1.Certificate
-	96,   // 579: tau.project.v1.Root.ChannelEntry.value:type_name -> tau.project.v1.Channel
-	44,   // 580: tau.project.v1.Root.CronEntry.value:type_name -> tau.project.v1.Cron
-	56,   // 581: tau.project.v1.Root.DatabaseEntry.value:type_name -> tau.project.v1.Database
-	37,   // 582: tau.project.v1.Root.FunctionEntry.value:type_name -> tau.project.v1.Function
-	75,   // 583: tau.project.v1.Root.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	94,   // 584: tau.project.v1.Root.McpEntry.value:type_name -> tau.project.v1.Mcp
-	98,   // 585: tau.project.v1.Root.ModelEntry.value:type_name -> tau.project.v1.Model
-	110,  // 586: tau.project.v1.Root.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
-	45,   // 587: tau.project.v1.Root.PackageEntry.value:type_name -> tau.project.v1.Package
-	81,   // 588: tau.project.v1.Root.ProxyEntry.value:type_name -> tau.project.v1.Proxy
-	90,   // 589: tau.project.v1.Root.ReplicationEntry.value:type_name -> tau.project.v1.Replication
-	41,   // 590: tau.project.v1.Root.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
-	67,   // 591: tau.project.v1.Root.SecretEntry.value:type_name -> tau.project.v1.Secret
-	12,   // 592: tau.project.v1.Root.ServiceEntry.value:type_name -> tau.project.v1.Service
-	85,   // 593: tau.project.v1.Root.SmtpEntry.value:type_name -> tau.project.v1.Smtp
-	88,   // 594: tau.project.v1.Root.SshEntry.value:type_name -> tau.project.v1.Ssh
-	61,   // 595: tau.project.v1.Root.StorageEntry.value:type_name -> tau.project.v1.Storage
-	92,   // 596: tau.project.v1.Root.StreamEntry.value:type_name -> tau.project.v1.Stream
-	68,   // 597: tau.project.v1.Root.SyncEntry.value:type_name -> tau.project.v1.Sync
-	65,   // 598: tau.project.v1.Root.VolumeEntry.value:type_name -> tau.project.v1.Volume
-	51,   // 599: tau.project.v1.Root.WebsiteEntry.value:type_name -> tau.project.v1.Website
-	39,   // 600: tau.project.v1.Root.WorkerEntry.value:type_name -> tau.project.v1.Worker
-	105,  // 601: tau.project.v1.Root.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
-	71,   // 602: tau.project.v1.Root.ZoneEntry.value:type_name -> tau.project.v1.Zone
-	10,   // 603: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntryShadowsEntry
-	13,   // 604: tau.project.v1.Service.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 605: tau.project.v1.Service.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 606: tau.project.v1.Service.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 607: tau.project.v1.Service.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 608: tau.project.v1.Service.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 609: tau.project.v1.Service.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 610: tau.project.v1.Service.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 611: tau.project.v1.Service.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	25,   // 612: tau.project.v1.Service.PortsEntry.value:type_name -> tau.project.v1.ServicePortsEntry
-	27,   // 613: tau.project.v1.Service.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 614: tau.project.v1.Service.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 615: tau.project.v1.Service.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 616: tau.project.v1.Service.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 617: tau.project.v1.Service.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 618: tau.project.v1.Service.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 619: tau.project.v1.Service.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 620: tau.project.v1.Service.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 621: tau.project.v1.Service.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 622: tau.project.v1.Function.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 623: tau.project.v1.Function.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 624: tau.project.v1.Function.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 625: tau.project.v1.Function.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 626: tau.project.v1.Function.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 627: tau.project.v1.Function.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 628: tau.project.v1.Function.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 629: tau.project.v1.Function.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 630: tau.project.v1.Function.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 631: tau.project.v1.Function.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 632: tau.project.v1.Function.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 633: tau.project.v1.Function.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 634: tau.project.v1.Function.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 635: tau.project.v1.Function.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 636: tau.project.v1.Function.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 637: tau.project.v1.Function.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 638: tau.project.v1.Function.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 639: tau.project.v1.Worker.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 640: tau.project.v1.Worker.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 641: tau.project.v1.Worker.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 642: tau.project.v1.Worker.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 643: tau.project.v1.Worker.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 644: tau.project.v1.Worker.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 645: tau.project.v1.Worker.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 646: tau.project.v1.Worker.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 647: tau.project.v1.Worker.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 648: tau.project.v1.Worker.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 649: tau.project.v1.Worker.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 650: tau.project.v1.Worker.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 651: tau.project.v1.Worker.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 652: tau.project.v1.Worker.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 653: tau.project.v1.Worker.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 654: tau.project.v1.Worker.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 655: tau.project.v1.Worker.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 656: tau.project.v1.Sandbox.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 657: tau.project.v1.Sandbox.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 658: tau.project.v1.Sandbox.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 659: tau.project.v1.Sandbox.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 660: tau.project.v1.Sandbox.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 661: tau.project.v1.Sandbox.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 662: tau.project.v1.Sandbox.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 663: tau.project.v1.Sandbox.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 664: tau.project.v1.Sandbox.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 665: tau.project.v1.Sandbox.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 666: tau.project.v1.Sandbox.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 667: tau.project.v1.Sandbox.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 668: tau.project.v1.Sandbox.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 669: tau.project.v1.Sandbox.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 670: tau.project.v1.Sandbox.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 671: tau.project.v1.Sandbox.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 672: tau.project.v1.Sandbox.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 673: tau.project.v1.Cron.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 674: tau.project.v1.Cron.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 675: tau.project.v1.Cron.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 676: tau.project.v1.Cron.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 677: tau.project.v1.Cron.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 678: tau.project.v1.Cron.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 679: tau.project.v1.Cron.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 680: tau.project.v1.Cron.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 681: tau.project.v1.Cron.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 682: tau.project.v1.Cron.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 683: tau.project.v1.Cron.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 684: tau.project.v1.Cron.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 685: tau.project.v1.Cron.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 686: tau.project.v1.Cron.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 687: tau.project.v1.Cron.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 688: tau.project.v1.Cron.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 689: tau.project.v1.Package.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 690: tau.project.v1.Package.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 691: tau.project.v1.Package.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 692: tau.project.v1.Package.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 693: tau.project.v1.Package.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 694: tau.project.v1.Package.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 695: tau.project.v1.Package.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 696: tau.project.v1.Package.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 697: tau.project.v1.Package.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 698: tau.project.v1.Package.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 699: tau.project.v1.Package.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 700: tau.project.v1.Package.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 701: tau.project.v1.Package.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 702: tau.project.v1.Package.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 703: tau.project.v1.Package.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 704: tau.project.v1.Package.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 705: tau.project.v1.Package.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	47,   // 706: tau.project.v1.PackageBuild.InputsEntry.value:type_name -> tau.project.v1.PackageBuildInputsEntry
-	13,   // 707: tau.project.v1.Website.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 708: tau.project.v1.Website.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 709: tau.project.v1.Website.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 710: tau.project.v1.Website.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 711: tau.project.v1.Website.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 712: tau.project.v1.Website.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 713: tau.project.v1.Website.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 714: tau.project.v1.Website.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 715: tau.project.v1.Website.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 716: tau.project.v1.Website.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 717: tau.project.v1.Website.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 718: tau.project.v1.Website.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 719: tau.project.v1.Website.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 720: tau.project.v1.Website.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 721: tau.project.v1.Website.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 722: tau.project.v1.Website.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	75,   // 723: tau.project.v1.Website.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	13,   // 724: tau.project.v1.Cache.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 725: tau.project.v1.Cache.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 726: tau.project.v1.Cache.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 727: tau.project.v1.Cache.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 728: tau.project.v1.Cache.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 729: tau.project.v1.Cache.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 730: tau.project.v1.Cache.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 731: tau.project.v1.Cache.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 732: tau.project.v1.Cache.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 733: tau.project.v1.Cache.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 734: tau.project.v1.Cache.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 735: tau.project.v1.Cache.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 736: tau.project.v1.Cache.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 737: tau.project.v1.Cache.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 738: tau.project.v1.Cache.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 739: tau.project.v1.Cache.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 740: tau.project.v1.Database.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 741: tau.project.v1.Database.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 742: tau.project.v1.Database.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 743: tau.project.v1.Database.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 744: tau.project.v1.Database.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 745: tau.project.v1.Database.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 746: tau.project.v1.Database.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 747: tau.project.v1.Database.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 748: tau.project.v1.Database.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 749: tau.project.v1.Database.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 750: tau.project.v1.Database.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 751: tau.project.v1.Database.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 752: tau.project.v1.Database.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 753: tau.project.v1.Database.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 754: tau.project.v1.Database.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 755: tau.project.v1.Database.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 756: tau.project.v1.Storage.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 757: tau.project.v1.Storage.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 758: tau.project.v1.Storage.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 759: tau.project.v1.Storage.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 760: tau.project.v1.Storage.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 761: tau.project.v1.Storage.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 762: tau.project.v1.Storage.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 763: tau.project.v1.Storage.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 764: tau.project.v1.Storage.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 765: tau.project.v1.Storage.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 766: tau.project.v1.Storage.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 767: tau.project.v1.Storage.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 768: tau.project.v1.Storage.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 769: tau.project.v1.Storage.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 770: tau.project.v1.Storage.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 771: tau.project.v1.Storage.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 772: tau.project.v1.Volume.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 773: tau.project.v1.Volume.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 774: tau.project.v1.Volume.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 775: tau.project.v1.Volume.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 776: tau.project.v1.Volume.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 777: tau.project.v1.Volume.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 778: tau.project.v1.Volume.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 779: tau.project.v1.Volume.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 780: tau.project.v1.Volume.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 781: tau.project.v1.Volume.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 782: tau.project.v1.Volume.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 783: tau.project.v1.Volume.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 784: tau.project.v1.Volume.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 785: tau.project.v1.Volume.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 786: tau.project.v1.Volume.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 787: tau.project.v1.Volume.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 788: tau.project.v1.Secret.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 789: tau.project.v1.Secret.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 790: tau.project.v1.Secret.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 791: tau.project.v1.Secret.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 792: tau.project.v1.Secret.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 793: tau.project.v1.Secret.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 794: tau.project.v1.Secret.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 795: tau.project.v1.Secret.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 796: tau.project.v1.Secret.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 797: tau.project.v1.Secret.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 798: tau.project.v1.Secret.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 799: tau.project.v1.Secret.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 800: tau.project.v1.Secret.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 801: tau.project.v1.Secret.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 802: tau.project.v1.Secret.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 803: tau.project.v1.Secret.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 804: tau.project.v1.Sync.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 805: tau.project.v1.Sync.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 806: tau.project.v1.Sync.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 807: tau.project.v1.Sync.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 808: tau.project.v1.Sync.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 809: tau.project.v1.Sync.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 810: tau.project.v1.Sync.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 811: tau.project.v1.Sync.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 812: tau.project.v1.Sync.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 813: tau.project.v1.Sync.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 814: tau.project.v1.Sync.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 815: tau.project.v1.Sync.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 816: tau.project.v1.Sync.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 817: tau.project.v1.Sync.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 818: tau.project.v1.Sync.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 819: tau.project.v1.Sync.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 820: tau.project.v1.Zone.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 821: tau.project.v1.Zone.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 822: tau.project.v1.Zone.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 823: tau.project.v1.Zone.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 824: tau.project.v1.Zone.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 825: tau.project.v1.Zone.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 826: tau.project.v1.Zone.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 827: tau.project.v1.Zone.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 828: tau.project.v1.Zone.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 829: tau.project.v1.Zone.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 830: tau.project.v1.Zone.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 831: tau.project.v1.Zone.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 832: tau.project.v1.Zone.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 833: tau.project.v1.Zone.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 834: tau.project.v1.Zone.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 835: tau.project.v1.Zone.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 836: tau.project.v1.Certificate.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 837: tau.project.v1.Certificate.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 838: tau.project.v1.Certificate.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 839: tau.project.v1.Certificate.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 840: tau.project.v1.Certificate.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 841: tau.project.v1.Certificate.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 842: tau.project.v1.Certificate.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 843: tau.project.v1.Certificate.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 844: tau.project.v1.Certificate.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 845: tau.project.v1.Certificate.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 846: tau.project.v1.Certificate.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 847: tau.project.v1.Certificate.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 848: tau.project.v1.Certificate.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 849: tau.project.v1.Certificate.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 850: tau.project.v1.Certificate.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 851: tau.project.v1.Certificate.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 852: tau.project.v1.Gateway.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 853: tau.project.v1.Gateway.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	17,   // 854: tau.project.v1.Gateway.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 855: tau.project.v1.Gateway.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 856: tau.project.v1.Gateway.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 857: tau.project.v1.Gateway.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 858: tau.project.v1.Gateway.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 859: tau.project.v1.Gateway.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 860: tau.project.v1.Gateway.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 861: tau.project.v1.Gateway.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 862: tau.project.v1.Gateway.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 863: tau.project.v1.Gateway.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 864: tau.project.v1.Gateway.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 865: tau.project.v1.Gateway.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 866: tau.project.v1.Gateway.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 867: tau.project.v1.Proxy.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 868: tau.project.v1.Proxy.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 869: tau.project.v1.Proxy.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 870: tau.project.v1.Proxy.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 871: tau.project.v1.Proxy.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 872: tau.project.v1.Proxy.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 873: tau.project.v1.Proxy.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 874: tau.project.v1.Proxy.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 875: tau.project.v1.Proxy.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 876: tau.project.v1.Proxy.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 877: tau.project.v1.Proxy.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 878: tau.project.v1.Proxy.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 879: tau.project.v1.Proxy.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 880: tau.project.v1.Proxy.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 881: tau.project.v1.Proxy.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 882: tau.project.v1.Proxy.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 883: tau.project.v1.Smtp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 884: tau.project.v1.Smtp.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 885: tau.project.v1.Smtp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 886: tau.project.v1.Smtp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 887: tau.project.v1.Smtp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 888: tau.project.v1.Smtp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 889: tau.project.v1.Smtp.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 890: tau.project.v1.Smtp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 891: tau.project.v1.Smtp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 892: tau.project.v1.Smtp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 893: tau.project.v1.Smtp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 894: tau.project.v1.Smtp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 895: tau.project.v1.Smtp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 896: tau.project.v1.Smtp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 897: tau.project.v1.Smtp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 898: tau.project.v1.Smtp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 899: tau.project.v1.Ssh.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 900: tau.project.v1.Ssh.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 901: tau.project.v1.Ssh.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 902: tau.project.v1.Ssh.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 903: tau.project.v1.Ssh.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 904: tau.project.v1.Ssh.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 905: tau.project.v1.Ssh.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 906: tau.project.v1.Ssh.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 907: tau.project.v1.Ssh.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 908: tau.project.v1.Ssh.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 909: tau.project.v1.Ssh.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 910: tau.project.v1.Ssh.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 911: tau.project.v1.Ssh.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 912: tau.project.v1.Ssh.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 913: tau.project.v1.Ssh.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 914: tau.project.v1.Ssh.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 915: tau.project.v1.Replication.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 916: tau.project.v1.Replication.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 917: tau.project.v1.Replication.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 918: tau.project.v1.Replication.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 919: tau.project.v1.Replication.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 920: tau.project.v1.Replication.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 921: tau.project.v1.Replication.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 922: tau.project.v1.Replication.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 923: tau.project.v1.Replication.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 924: tau.project.v1.Replication.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 925: tau.project.v1.Replication.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 926: tau.project.v1.Replication.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 927: tau.project.v1.Replication.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 928: tau.project.v1.Replication.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 929: tau.project.v1.Replication.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 930: tau.project.v1.Replication.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 931: tau.project.v1.Stream.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 932: tau.project.v1.Stream.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 933: tau.project.v1.Stream.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 934: tau.project.v1.Stream.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 935: tau.project.v1.Stream.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 936: tau.project.v1.Stream.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 937: tau.project.v1.Stream.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 938: tau.project.v1.Stream.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 939: tau.project.v1.Stream.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 940: tau.project.v1.Stream.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 941: tau.project.v1.Stream.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 942: tau.project.v1.Stream.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 943: tau.project.v1.Stream.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 944: tau.project.v1.Stream.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 945: tau.project.v1.Stream.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 946: tau.project.v1.Stream.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 947: tau.project.v1.Bus.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 948: tau.project.v1.Bus.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 949: tau.project.v1.Bus.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 950: tau.project.v1.Bus.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 951: tau.project.v1.Bus.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 952: tau.project.v1.Bus.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 953: tau.project.v1.Bus.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 954: tau.project.v1.Bus.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 955: tau.project.v1.Bus.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 956: tau.project.v1.Bus.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 957: tau.project.v1.Bus.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 958: tau.project.v1.Bus.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 959: tau.project.v1.Bus.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 960: tau.project.v1.Bus.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 961: tau.project.v1.Bus.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 962: tau.project.v1.Bus.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 963: tau.project.v1.Mcp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 964: tau.project.v1.Mcp.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 965: tau.project.v1.Mcp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 966: tau.project.v1.Mcp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 967: tau.project.v1.Mcp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 968: tau.project.v1.Mcp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 969: tau.project.v1.Mcp.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 970: tau.project.v1.Mcp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 971: tau.project.v1.Mcp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 972: tau.project.v1.Mcp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 973: tau.project.v1.Mcp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 974: tau.project.v1.Mcp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 975: tau.project.v1.Mcp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 976: tau.project.v1.Mcp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 977: tau.project.v1.Mcp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 978: tau.project.v1.Mcp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 979: tau.project.v1.Channel.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 980: tau.project.v1.Channel.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 981: tau.project.v1.Channel.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 982: tau.project.v1.Channel.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 983: tau.project.v1.Channel.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 984: tau.project.v1.Channel.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 985: tau.project.v1.Channel.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 986: tau.project.v1.Channel.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 987: tau.project.v1.Channel.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 988: tau.project.v1.Channel.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 989: tau.project.v1.Channel.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 990: tau.project.v1.Channel.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 991: tau.project.v1.Channel.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 992: tau.project.v1.Channel.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 993: tau.project.v1.Channel.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 994: tau.project.v1.Channel.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 995: tau.project.v1.Model.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 996: tau.project.v1.Model.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 997: tau.project.v1.Model.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 998: tau.project.v1.Model.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 999: tau.project.v1.Model.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 1000: tau.project.v1.Model.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 1001: tau.project.v1.Model.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 1002: tau.project.v1.Model.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 1003: tau.project.v1.Model.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 1004: tau.project.v1.Model.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 1005: tau.project.v1.Model.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 1006: tau.project.v1.Model.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 1007: tau.project.v1.Model.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 1008: tau.project.v1.Model.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 1009: tau.project.v1.Model.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 1010: tau.project.v1.Model.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	13,   // 1011: tau.project.v1.Agent.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 1012: tau.project.v1.Agent.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 1013: tau.project.v1.Agent.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 1014: tau.project.v1.Agent.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 1015: tau.project.v1.Agent.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	20,   // 1016: tau.project.v1.Agent.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 1017: tau.project.v1.Agent.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	27,   // 1018: tau.project.v1.Agent.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 1019: tau.project.v1.Agent.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 1020: tau.project.v1.Agent.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 1021: tau.project.v1.Agent.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 1022: tau.project.v1.Agent.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	33,   // 1023: tau.project.v1.Agent.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
-	34,   // 1024: tau.project.v1.Agent.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 1025: tau.project.v1.Agent.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 1026: tau.project.v1.Agent.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	56,   // 1027: tau.project.v1.Agent.DatabaseHeldEntry.value:type_name -> tau.project.v1.Database
-	37,   // 1028: tau.project.v1.Agent.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
-	45,   // 1029: tau.project.v1.Agent.PackageEntry.value:type_name -> tau.project.v1.Package
-	13,   // 1030: tau.project.v1.Workflow.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
-	14,   // 1031: tau.project.v1.Workflow.BusEntry.value:type_name -> tau.project.v1.BusEntry
-	16,   // 1032: tau.project.v1.Workflow.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
-	17,   // 1033: tau.project.v1.Workflow.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
-	18,   // 1034: tau.project.v1.Workflow.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
-	106,  // 1035: tau.project.v1.Workflow.EntryEntry.value:type_name -> tau.project.v1.WorkflowEntryEntry
-	20,   // 1036: tau.project.v1.Workflow.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
-	23,   // 1037: tau.project.v1.Workflow.McpEntry.value:type_name -> tau.project.v1.McpEntry
-	24,   // 1038: tau.project.v1.Workflow.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
-	27,   // 1039: tau.project.v1.Workflow.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
-	29,   // 1040: tau.project.v1.Workflow.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
-	30,   // 1041: tau.project.v1.Workflow.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
-	31,   // 1042: tau.project.v1.Workflow.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
-	32,   // 1043: tau.project.v1.Workflow.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
-	34,   // 1044: tau.project.v1.Workflow.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
-	35,   // 1045: tau.project.v1.Workflow.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
-	36,   // 1046: tau.project.v1.Workflow.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
-	37,   // 1047: tau.project.v1.Workflow.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
-	45,   // 1048: tau.project.v1.Workflow.PackageEntry.value:type_name -> tau.project.v1.Package
-	68,   // 1049: tau.project.v1.Workflow.SyncHeldEntry.value:type_name -> tau.project.v1.Sync
-	101,  // 1050: tau.project.v1.Namespace.AgentEntry.value:type_name -> tau.project.v1.Agent
-	93,   // 1051: tau.project.v1.Namespace.BusEntry.value:type_name -> tau.project.v1.Bus
-	53,   // 1052: tau.project.v1.Namespace.CacheEntry.value:type_name -> tau.project.v1.Cache
-	74,   // 1053: tau.project.v1.Namespace.CertificateEntry.value:type_name -> tau.project.v1.Certificate
-	96,   // 1054: tau.project.v1.Namespace.ChannelEntry.value:type_name -> tau.project.v1.Channel
-	44,   // 1055: tau.project.v1.Namespace.CronEntry.value:type_name -> tau.project.v1.Cron
-	56,   // 1056: tau.project.v1.Namespace.DatabaseEntry.value:type_name -> tau.project.v1.Database
-	37,   // 1057: tau.project.v1.Namespace.FunctionEntry.value:type_name -> tau.project.v1.Function
-	75,   // 1058: tau.project.v1.Namespace.GatewayEntry.value:type_name -> tau.project.v1.Gateway
-	94,   // 1059: tau.project.v1.Namespace.McpEntry.value:type_name -> tau.project.v1.Mcp
-	98,   // 1060: tau.project.v1.Namespace.ModelEntry.value:type_name -> tau.project.v1.Model
-	110,  // 1061: tau.project.v1.Namespace.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
-	45,   // 1062: tau.project.v1.Namespace.PackageEntry.value:type_name -> tau.project.v1.Package
-	81,   // 1063: tau.project.v1.Namespace.ProxyEntry.value:type_name -> tau.project.v1.Proxy
-	90,   // 1064: tau.project.v1.Namespace.ReplicationEntry.value:type_name -> tau.project.v1.Replication
-	41,   // 1065: tau.project.v1.Namespace.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
-	67,   // 1066: tau.project.v1.Namespace.SecretEntry.value:type_name -> tau.project.v1.Secret
-	12,   // 1067: tau.project.v1.Namespace.ServiceEntry.value:type_name -> tau.project.v1.Service
-	85,   // 1068: tau.project.v1.Namespace.SmtpEntry.value:type_name -> tau.project.v1.Smtp
-	88,   // 1069: tau.project.v1.Namespace.SshEntry.value:type_name -> tau.project.v1.Ssh
-	61,   // 1070: tau.project.v1.Namespace.StorageEntry.value:type_name -> tau.project.v1.Storage
-	92,   // 1071: tau.project.v1.Namespace.StreamEntry.value:type_name -> tau.project.v1.Stream
-	68,   // 1072: tau.project.v1.Namespace.SyncEntry.value:type_name -> tau.project.v1.Sync
-	65,   // 1073: tau.project.v1.Namespace.VolumeEntry.value:type_name -> tau.project.v1.Volume
-	51,   // 1074: tau.project.v1.Namespace.WebsiteEntry.value:type_name -> tau.project.v1.Website
-	39,   // 1075: tau.project.v1.Namespace.WorkerEntry.value:type_name -> tau.project.v1.Worker
-	105,  // 1076: tau.project.v1.Namespace.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
-	71,   // 1077: tau.project.v1.Namespace.ZoneEntry.value:type_name -> tau.project.v1.Zone
-	1078, // [1078:1078] is the sub-list for method output_type
-	1078, // [1078:1078] is the sub-list for method input_type
-	1078, // [1078:1078] is the sub-list for extension type_name
-	1078, // [1078:1078] is the sub-list for extension extendee
-	0,    // [0:1078] is the sub-list for field type_name
+	43,   // 347: tau.project.v1.Proxy.lifetime:type_name -> tau.project.v1.Lifetime
+	413,  // 348: tau.project.v1.Proxy.mcp:type_name -> tau.project.v1.Proxy.McpEntry
+	414,  // 349: tau.project.v1.Proxy.model:type_name -> tau.project.v1.Proxy.ModelEntry
+	83,   // 350: tau.project.v1.Proxy.rate_limit:type_name -> tau.project.v1.ProxyRateLimit
+	415,  // 351: tau.project.v1.Proxy.sandbox:type_name -> tau.project.v1.Proxy.SandboxEntry
+	416,  // 352: tau.project.v1.Proxy.secret:type_name -> tau.project.v1.Proxy.SecretEntry
+	417,  // 353: tau.project.v1.Proxy.storage:type_name -> tau.project.v1.Proxy.StorageEntry
+	418,  // 354: tau.project.v1.Proxy.stream:type_name -> tau.project.v1.Proxy.StreamEntry
+	419,  // 355: tau.project.v1.Proxy.sync:type_name -> tau.project.v1.Proxy.SyncEntry
+	84,   // 356: tau.project.v1.Proxy.tls:type_name -> tau.project.v1.ProxyTls
+	420,  // 357: tau.project.v1.Proxy.volume:type_name -> tau.project.v1.Proxy.VolumeEntry
+	421,  // 358: tau.project.v1.Proxy.worker:type_name -> tau.project.v1.Proxy.WorkerEntry
+	422,  // 359: tau.project.v1.Proxy.workflow:type_name -> tau.project.v1.Proxy.WorkflowEntry
+	423,  // 360: tau.project.v1.Smtp.agent:type_name -> tau.project.v1.Smtp.AgentEntry
+	424,  // 361: tau.project.v1.Smtp.bus:type_name -> tau.project.v1.Smtp.BusEntry
+	425,  // 362: tau.project.v1.Smtp.cache:type_name -> tau.project.v1.Smtp.CacheEntry
+	426,  // 363: tau.project.v1.Smtp.channel:type_name -> tau.project.v1.Smtp.ChannelEntry
+	427,  // 364: tau.project.v1.Smtp.database:type_name -> tau.project.v1.Smtp.DatabaseEntry
+	428,  // 365: tau.project.v1.Smtp.function:type_name -> tau.project.v1.Smtp.FunctionEntry
+	429,  // 366: tau.project.v1.Smtp.mcp:type_name -> tau.project.v1.Smtp.McpEntry
+	430,  // 367: tau.project.v1.Smtp.model:type_name -> tau.project.v1.Smtp.ModelEntry
+	86,   // 368: tau.project.v1.Smtp.routes:type_name -> tau.project.v1.SmtpRoutesEntry
+	431,  // 369: tau.project.v1.Smtp.sandbox:type_name -> tau.project.v1.Smtp.SandboxEntry
+	432,  // 370: tau.project.v1.Smtp.secret:type_name -> tau.project.v1.Smtp.SecretEntry
+	433,  // 371: tau.project.v1.Smtp.storage:type_name -> tau.project.v1.Smtp.StorageEntry
+	434,  // 372: tau.project.v1.Smtp.stream:type_name -> tau.project.v1.Smtp.StreamEntry
+	435,  // 373: tau.project.v1.Smtp.sync:type_name -> tau.project.v1.Smtp.SyncEntry
+	436,  // 374: tau.project.v1.Smtp.volume:type_name -> tau.project.v1.Smtp.VolumeEntry
+	437,  // 375: tau.project.v1.Smtp.worker:type_name -> tau.project.v1.Smtp.WorkerEntry
+	438,  // 376: tau.project.v1.Smtp.workflow:type_name -> tau.project.v1.Smtp.WorkflowEntry
+	87,   // 377: tau.project.v1.SmtpRoutesEntry.target:type_name -> tau.project.v1.Target
+	439,  // 378: tau.project.v1.Ssh.agent:type_name -> tau.project.v1.Ssh.AgentEntry
+	440,  // 379: tau.project.v1.Ssh.bus:type_name -> tau.project.v1.Ssh.BusEntry
+	441,  // 380: tau.project.v1.Ssh.cache:type_name -> tau.project.v1.Ssh.CacheEntry
+	442,  // 381: tau.project.v1.Ssh.channel:type_name -> tau.project.v1.Ssh.ChannelEntry
+	443,  // 382: tau.project.v1.Ssh.database:type_name -> tau.project.v1.Ssh.DatabaseEntry
+	444,  // 383: tau.project.v1.Ssh.function:type_name -> tau.project.v1.Ssh.FunctionEntry
+	445,  // 384: tau.project.v1.Ssh.mcp:type_name -> tau.project.v1.Ssh.McpEntry
+	446,  // 385: tau.project.v1.Ssh.model:type_name -> tau.project.v1.Ssh.ModelEntry
+	89,   // 386: tau.project.v1.Ssh.routes:type_name -> tau.project.v1.SshRoutesEntry
+	447,  // 387: tau.project.v1.Ssh.sandbox:type_name -> tau.project.v1.Ssh.SandboxEntry
+	448,  // 388: tau.project.v1.Ssh.secret:type_name -> tau.project.v1.Ssh.SecretEntry
+	449,  // 389: tau.project.v1.Ssh.storage:type_name -> tau.project.v1.Ssh.StorageEntry
+	450,  // 390: tau.project.v1.Ssh.stream:type_name -> tau.project.v1.Ssh.StreamEntry
+	451,  // 391: tau.project.v1.Ssh.sync:type_name -> tau.project.v1.Ssh.SyncEntry
+	452,  // 392: tau.project.v1.Ssh.volume:type_name -> tau.project.v1.Ssh.VolumeEntry
+	453,  // 393: tau.project.v1.Ssh.worker:type_name -> tau.project.v1.Ssh.WorkerEntry
+	454,  // 394: tau.project.v1.Ssh.workflow:type_name -> tau.project.v1.Ssh.WorkflowEntry
+	87,   // 395: tau.project.v1.SshRoutesEntry.target:type_name -> tau.project.v1.Target
+	455,  // 396: tau.project.v1.Replication.agent:type_name -> tau.project.v1.Replication.AgentEntry
+	456,  // 397: tau.project.v1.Replication.bus:type_name -> tau.project.v1.Replication.BusEntry
+	457,  // 398: tau.project.v1.Replication.cache:type_name -> tau.project.v1.Replication.CacheEntry
+	458,  // 399: tau.project.v1.Replication.channel:type_name -> tau.project.v1.Replication.ChannelEntry
+	459,  // 400: tau.project.v1.Replication.database:type_name -> tau.project.v1.Replication.DatabaseEntry
+	460,  // 401: tau.project.v1.Replication.function:type_name -> tau.project.v1.Replication.FunctionEntry
+	461,  // 402: tau.project.v1.Replication.mcp:type_name -> tau.project.v1.Replication.McpEntry
+	462,  // 403: tau.project.v1.Replication.model:type_name -> tau.project.v1.Replication.ModelEntry
+	91,   // 404: tau.project.v1.Replication.of:type_name -> tau.project.v1.ReplicationOf
+	463,  // 405: tau.project.v1.Replication.sandbox:type_name -> tau.project.v1.Replication.SandboxEntry
+	464,  // 406: tau.project.v1.Replication.secret:type_name -> tau.project.v1.Replication.SecretEntry
+	465,  // 407: tau.project.v1.Replication.storage:type_name -> tau.project.v1.Replication.StorageEntry
+	466,  // 408: tau.project.v1.Replication.stream:type_name -> tau.project.v1.Replication.StreamEntry
+	467,  // 409: tau.project.v1.Replication.sync:type_name -> tau.project.v1.Replication.SyncEntry
+	468,  // 410: tau.project.v1.Replication.volume:type_name -> tau.project.v1.Replication.VolumeEntry
+	469,  // 411: tau.project.v1.Replication.worker:type_name -> tau.project.v1.Replication.WorkerEntry
+	470,  // 412: tau.project.v1.Replication.workflow:type_name -> tau.project.v1.Replication.WorkflowEntry
+	471,  // 413: tau.project.v1.Stream.agent:type_name -> tau.project.v1.Stream.AgentEntry
+	472,  // 414: tau.project.v1.Stream.bus:type_name -> tau.project.v1.Stream.BusEntry
+	473,  // 415: tau.project.v1.Stream.cache:type_name -> tau.project.v1.Stream.CacheEntry
+	474,  // 416: tau.project.v1.Stream.channel:type_name -> tau.project.v1.Stream.ChannelEntry
+	475,  // 417: tau.project.v1.Stream.database:type_name -> tau.project.v1.Stream.DatabaseEntry
+	476,  // 418: tau.project.v1.Stream.function:type_name -> tau.project.v1.Stream.FunctionEntry
+	477,  // 419: tau.project.v1.Stream.mcp:type_name -> tau.project.v1.Stream.McpEntry
+	478,  // 420: tau.project.v1.Stream.model:type_name -> tau.project.v1.Stream.ModelEntry
+	479,  // 421: tau.project.v1.Stream.sandbox:type_name -> tau.project.v1.Stream.SandboxEntry
+	480,  // 422: tau.project.v1.Stream.secret:type_name -> tau.project.v1.Stream.SecretEntry
+	481,  // 423: tau.project.v1.Stream.storage:type_name -> tau.project.v1.Stream.StorageEntry
+	482,  // 424: tau.project.v1.Stream.stream:type_name -> tau.project.v1.Stream.StreamEntry
+	483,  // 425: tau.project.v1.Stream.sync:type_name -> tau.project.v1.Stream.SyncEntry
+	484,  // 426: tau.project.v1.Stream.volume:type_name -> tau.project.v1.Stream.VolumeEntry
+	485,  // 427: tau.project.v1.Stream.worker:type_name -> tau.project.v1.Stream.WorkerEntry
+	486,  // 428: tau.project.v1.Stream.workflow:type_name -> tau.project.v1.Stream.WorkflowEntry
+	487,  // 429: tau.project.v1.Bus.agent:type_name -> tau.project.v1.Bus.AgentEntry
+	488,  // 430: tau.project.v1.Bus.bus:type_name -> tau.project.v1.Bus.BusEntry
+	489,  // 431: tau.project.v1.Bus.cache:type_name -> tau.project.v1.Bus.CacheEntry
+	490,  // 432: tau.project.v1.Bus.channel:type_name -> tau.project.v1.Bus.ChannelEntry
+	491,  // 433: tau.project.v1.Bus.database:type_name -> tau.project.v1.Bus.DatabaseEntry
+	492,  // 434: tau.project.v1.Bus.function:type_name -> tau.project.v1.Bus.FunctionEntry
+	55,   // 435: tau.project.v1.Bus.instances:type_name -> tau.project.v1.Instances
+	493,  // 436: tau.project.v1.Bus.mcp:type_name -> tau.project.v1.Bus.McpEntry
+	494,  // 437: tau.project.v1.Bus.model:type_name -> tau.project.v1.Bus.ModelEntry
+	495,  // 438: tau.project.v1.Bus.sandbox:type_name -> tau.project.v1.Bus.SandboxEntry
+	496,  // 439: tau.project.v1.Bus.secret:type_name -> tau.project.v1.Bus.SecretEntry
+	497,  // 440: tau.project.v1.Bus.storage:type_name -> tau.project.v1.Bus.StorageEntry
+	498,  // 441: tau.project.v1.Bus.stream:type_name -> tau.project.v1.Bus.StreamEntry
+	499,  // 442: tau.project.v1.Bus.sync:type_name -> tau.project.v1.Bus.SyncEntry
+	500,  // 443: tau.project.v1.Bus.volume:type_name -> tau.project.v1.Bus.VolumeEntry
+	501,  // 444: tau.project.v1.Bus.worker:type_name -> tau.project.v1.Bus.WorkerEntry
+	502,  // 445: tau.project.v1.Bus.workflow:type_name -> tau.project.v1.Bus.WorkflowEntry
+	503,  // 446: tau.project.v1.Mcp.agent:type_name -> tau.project.v1.Mcp.AgentEntry
+	504,  // 447: tau.project.v1.Mcp.bus:type_name -> tau.project.v1.Mcp.BusEntry
+	505,  // 448: tau.project.v1.Mcp.cache:type_name -> tau.project.v1.Mcp.CacheEntry
+	506,  // 449: tau.project.v1.Mcp.channel:type_name -> tau.project.v1.Mcp.ChannelEntry
+	507,  // 450: tau.project.v1.Mcp.database:type_name -> tau.project.v1.Mcp.DatabaseEntry
+	508,  // 451: tau.project.v1.Mcp.function:type_name -> tau.project.v1.Mcp.FunctionEntry
+	509,  // 452: tau.project.v1.Mcp.mcp:type_name -> tau.project.v1.Mcp.McpEntry
+	510,  // 453: tau.project.v1.Mcp.model:type_name -> tau.project.v1.Mcp.ModelEntry
+	511,  // 454: tau.project.v1.Mcp.sandbox:type_name -> tau.project.v1.Mcp.SandboxEntry
+	512,  // 455: tau.project.v1.Mcp.secret:type_name -> tau.project.v1.Mcp.SecretEntry
+	513,  // 456: tau.project.v1.Mcp.storage:type_name -> tau.project.v1.Mcp.StorageEntry
+	514,  // 457: tau.project.v1.Mcp.stream:type_name -> tau.project.v1.Mcp.StreamEntry
+	515,  // 458: tau.project.v1.Mcp.sync:type_name -> tau.project.v1.Mcp.SyncEntry
+	95,   // 459: tau.project.v1.Mcp.tools:type_name -> tau.project.v1.McpTools
+	516,  // 460: tau.project.v1.Mcp.volume:type_name -> tau.project.v1.Mcp.VolumeEntry
+	517,  // 461: tau.project.v1.Mcp.worker:type_name -> tau.project.v1.Mcp.WorkerEntry
+	518,  // 462: tau.project.v1.Mcp.workflow:type_name -> tau.project.v1.Mcp.WorkflowEntry
+	519,  // 463: tau.project.v1.Channel.agent:type_name -> tau.project.v1.Channel.AgentEntry
+	520,  // 464: tau.project.v1.Channel.bus:type_name -> tau.project.v1.Channel.BusEntry
+	521,  // 465: tau.project.v1.Channel.cache:type_name -> tau.project.v1.Channel.CacheEntry
+	522,  // 466: tau.project.v1.Channel.channel:type_name -> tau.project.v1.Channel.ChannelEntry
+	523,  // 467: tau.project.v1.Channel.database:type_name -> tau.project.v1.Channel.DatabaseEntry
+	524,  // 468: tau.project.v1.Channel.function:type_name -> tau.project.v1.Channel.FunctionEntry
+	525,  // 469: tau.project.v1.Channel.mcp:type_name -> tau.project.v1.Channel.McpEntry
+	526,  // 470: tau.project.v1.Channel.model:type_name -> tau.project.v1.Channel.ModelEntry
+	527,  // 471: tau.project.v1.Channel.sandbox:type_name -> tau.project.v1.Channel.SandboxEntry
+	528,  // 472: tau.project.v1.Channel.secret:type_name -> tau.project.v1.Channel.SecretEntry
+	97,   // 473: tau.project.v1.Channel.serve:type_name -> tau.project.v1.ChannelServe
+	529,  // 474: tau.project.v1.Channel.storage:type_name -> tau.project.v1.Channel.StorageEntry
+	530,  // 475: tau.project.v1.Channel.stream:type_name -> tau.project.v1.Channel.StreamEntry
+	531,  // 476: tau.project.v1.Channel.sync:type_name -> tau.project.v1.Channel.SyncEntry
+	532,  // 477: tau.project.v1.Channel.volume:type_name -> tau.project.v1.Channel.VolumeEntry
+	533,  // 478: tau.project.v1.Channel.worker:type_name -> tau.project.v1.Channel.WorkerEntry
+	534,  // 479: tau.project.v1.Channel.workflow:type_name -> tau.project.v1.Channel.WorkflowEntry
+	535,  // 480: tau.project.v1.Model.agent:type_name -> tau.project.v1.Model.AgentEntry
+	536,  // 481: tau.project.v1.Model.bus:type_name -> tau.project.v1.Model.BusEntry
+	537,  // 482: tau.project.v1.Model.cache:type_name -> tau.project.v1.Model.CacheEntry
+	538,  // 483: tau.project.v1.Model.channel:type_name -> tau.project.v1.Model.ChannelEntry
+	539,  // 484: tau.project.v1.Model.database:type_name -> tau.project.v1.Model.DatabaseEntry
+	540,  // 485: tau.project.v1.Model.function:type_name -> tau.project.v1.Model.FunctionEntry
+	99,   // 486: tau.project.v1.Model.inference:type_name -> tau.project.v1.ModelInference
+	541,  // 487: tau.project.v1.Model.mcp:type_name -> tau.project.v1.Model.McpEntry
+	542,  // 488: tau.project.v1.Model.model:type_name -> tau.project.v1.Model.ModelEntry
+	100,  // 489: tau.project.v1.Model.parameters:type_name -> tau.project.v1.ModelParameters
+	543,  // 490: tau.project.v1.Model.sandbox:type_name -> tau.project.v1.Model.SandboxEntry
+	544,  // 491: tau.project.v1.Model.secret:type_name -> tau.project.v1.Model.SecretEntry
+	545,  // 492: tau.project.v1.Model.storage:type_name -> tau.project.v1.Model.StorageEntry
+	546,  // 493: tau.project.v1.Model.stream:type_name -> tau.project.v1.Model.StreamEntry
+	547,  // 494: tau.project.v1.Model.sync:type_name -> tau.project.v1.Model.SyncEntry
+	548,  // 495: tau.project.v1.Model.volume:type_name -> tau.project.v1.Model.VolumeEntry
+	549,  // 496: tau.project.v1.Model.worker:type_name -> tau.project.v1.Model.WorkerEntry
+	550,  // 497: tau.project.v1.Model.workflow:type_name -> tau.project.v1.Model.WorkflowEntry
+	551,  // 498: tau.project.v1.Agent.agent:type_name -> tau.project.v1.Agent.AgentEntry
+	552,  // 499: tau.project.v1.Agent.bus:type_name -> tau.project.v1.Agent.BusEntry
+	553,  // 500: tau.project.v1.Agent.cache:type_name -> tau.project.v1.Agent.CacheEntry
+	554,  // 501: tau.project.v1.Agent.channel:type_name -> tau.project.v1.Agent.ChannelEntry
+	555,  // 502: tau.project.v1.Agent.database:type_name -> tau.project.v1.Agent.DatabaseEntry
+	556,  // 503: tau.project.v1.Agent.function:type_name -> tau.project.v1.Agent.FunctionEntry
+	102,  // 504: tau.project.v1.Agent.limits:type_name -> tau.project.v1.AgentLimits
+	557,  // 505: tau.project.v1.Agent.mcp:type_name -> tau.project.v1.Agent.McpEntry
+	103,  // 506: tau.project.v1.Agent.memory:type_name -> tau.project.v1.AgentMemory
+	558,  // 507: tau.project.v1.Agent.sandbox:type_name -> tau.project.v1.Agent.SandboxEntry
+	559,  // 508: tau.project.v1.Agent.secret:type_name -> tau.project.v1.Agent.SecretEntry
+	104,  // 509: tau.project.v1.Agent.source:type_name -> tau.project.v1.AgentSource
+	560,  // 510: tau.project.v1.Agent.storage:type_name -> tau.project.v1.Agent.StorageEntry
+	561,  // 511: tau.project.v1.Agent.stream:type_name -> tau.project.v1.Agent.StreamEntry
+	562,  // 512: tau.project.v1.Agent.sync:type_name -> tau.project.v1.Agent.SyncEntry
+	563,  // 513: tau.project.v1.Agent.variables:type_name -> tau.project.v1.Agent.VariablesEntry
+	564,  // 514: tau.project.v1.Agent.volume:type_name -> tau.project.v1.Agent.VolumeEntry
+	565,  // 515: tau.project.v1.Agent.worker:type_name -> tau.project.v1.Agent.WorkerEntry
+	566,  // 516: tau.project.v1.Agent.workflow:type_name -> tau.project.v1.Agent.WorkflowEntry
+	567,  // 517: tau.project.v1.Agent.database_held:type_name -> tau.project.v1.Agent.DatabaseHeldEntry
+	568,  // 518: tau.project.v1.Agent.function_held:type_name -> tau.project.v1.Agent.FunctionHeldEntry
+	569,  // 519: tau.project.v1.Agent.package:type_name -> tau.project.v1.Agent.PackageEntry
+	570,  // 520: tau.project.v1.Workflow.agent:type_name -> tau.project.v1.Workflow.AgentEntry
+	571,  // 521: tau.project.v1.Workflow.bus:type_name -> tau.project.v1.Workflow.BusEntry
+	572,  // 522: tau.project.v1.Workflow.cache:type_name -> tau.project.v1.Workflow.CacheEntry
+	573,  // 523: tau.project.v1.Workflow.channel:type_name -> tau.project.v1.Workflow.ChannelEntry
+	574,  // 524: tau.project.v1.Workflow.database:type_name -> tau.project.v1.Workflow.DatabaseEntry
+	575,  // 525: tau.project.v1.Workflow.entry:type_name -> tau.project.v1.Workflow.EntryEntry
+	576,  // 526: tau.project.v1.Workflow.function:type_name -> tau.project.v1.Workflow.FunctionEntry
+	577,  // 527: tau.project.v1.Workflow.mcp:type_name -> tau.project.v1.Workflow.McpEntry
+	578,  // 528: tau.project.v1.Workflow.model:type_name -> tau.project.v1.Workflow.ModelEntry
+	579,  // 529: tau.project.v1.Workflow.sandbox:type_name -> tau.project.v1.Workflow.SandboxEntry
+	580,  // 530: tau.project.v1.Workflow.secret:type_name -> tau.project.v1.Workflow.SecretEntry
+	107,  // 531: tau.project.v1.Workflow.steps:type_name -> tau.project.v1.WorkflowStepsEntry
+	581,  // 532: tau.project.v1.Workflow.storage:type_name -> tau.project.v1.Workflow.StorageEntry
+	582,  // 533: tau.project.v1.Workflow.stream:type_name -> tau.project.v1.Workflow.StreamEntry
+	583,  // 534: tau.project.v1.Workflow.sync:type_name -> tau.project.v1.Workflow.SyncEntry
+	584,  // 535: tau.project.v1.Workflow.volume:type_name -> tau.project.v1.Workflow.VolumeEntry
+	585,  // 536: tau.project.v1.Workflow.worker:type_name -> tau.project.v1.Workflow.WorkerEntry
+	586,  // 537: tau.project.v1.Workflow.workflow:type_name -> tau.project.v1.Workflow.WorkflowEntry
+	587,  // 538: tau.project.v1.Workflow.function_held:type_name -> tau.project.v1.Workflow.FunctionHeldEntry
+	588,  // 539: tau.project.v1.Workflow.package:type_name -> tau.project.v1.Workflow.PackageEntry
+	589,  // 540: tau.project.v1.Workflow.sync_held:type_name -> tau.project.v1.Workflow.SyncHeldEntry
+	108,  // 541: tau.project.v1.WorkflowStepsEntry.backoff:type_name -> tau.project.v1.WorkflowStepsEntryBackoff
+	109,  // 542: tau.project.v1.WorkflowStepsEntry.call:type_name -> tau.project.v1.WorkflowStepsEntryCall
+	11,   // 543: tau.project.v1.Namespace.regions:type_name -> tau.project.v1.Regions
+	590,  // 544: tau.project.v1.Namespace.agent:type_name -> tau.project.v1.Namespace.AgentEntry
+	591,  // 545: tau.project.v1.Namespace.bus:type_name -> tau.project.v1.Namespace.BusEntry
+	592,  // 546: tau.project.v1.Namespace.cache:type_name -> tau.project.v1.Namespace.CacheEntry
+	593,  // 547: tau.project.v1.Namespace.certificate:type_name -> tau.project.v1.Namespace.CertificateEntry
+	594,  // 548: tau.project.v1.Namespace.channel:type_name -> tau.project.v1.Namespace.ChannelEntry
+	595,  // 549: tau.project.v1.Namespace.cron:type_name -> tau.project.v1.Namespace.CronEntry
+	596,  // 550: tau.project.v1.Namespace.database:type_name -> tau.project.v1.Namespace.DatabaseEntry
+	597,  // 551: tau.project.v1.Namespace.function:type_name -> tau.project.v1.Namespace.FunctionEntry
+	598,  // 552: tau.project.v1.Namespace.gateway:type_name -> tau.project.v1.Namespace.GatewayEntry
+	599,  // 553: tau.project.v1.Namespace.mcp:type_name -> tau.project.v1.Namespace.McpEntry
+	600,  // 554: tau.project.v1.Namespace.model:type_name -> tau.project.v1.Namespace.ModelEntry
+	601,  // 555: tau.project.v1.Namespace.namespace:type_name -> tau.project.v1.Namespace.NamespaceEntry
+	602,  // 556: tau.project.v1.Namespace.package:type_name -> tau.project.v1.Namespace.PackageEntry
+	603,  // 557: tau.project.v1.Namespace.proxy:type_name -> tau.project.v1.Namespace.ProxyEntry
+	604,  // 558: tau.project.v1.Namespace.replication:type_name -> tau.project.v1.Namespace.ReplicationEntry
+	605,  // 559: tau.project.v1.Namespace.sandbox:type_name -> tau.project.v1.Namespace.SandboxEntry
+	606,  // 560: tau.project.v1.Namespace.secret:type_name -> tau.project.v1.Namespace.SecretEntry
+	607,  // 561: tau.project.v1.Namespace.service:type_name -> tau.project.v1.Namespace.ServiceEntry
+	608,  // 562: tau.project.v1.Namespace.smtp:type_name -> tau.project.v1.Namespace.SmtpEntry
+	609,  // 563: tau.project.v1.Namespace.ssh:type_name -> tau.project.v1.Namespace.SshEntry
+	610,  // 564: tau.project.v1.Namespace.storage:type_name -> tau.project.v1.Namespace.StorageEntry
+	611,  // 565: tau.project.v1.Namespace.stream:type_name -> tau.project.v1.Namespace.StreamEntry
+	612,  // 566: tau.project.v1.Namespace.sync:type_name -> tau.project.v1.Namespace.SyncEntry
+	613,  // 567: tau.project.v1.Namespace.volume:type_name -> tau.project.v1.Namespace.VolumeEntry
+	614,  // 568: tau.project.v1.Namespace.website:type_name -> tau.project.v1.Namespace.WebsiteEntry
+	615,  // 569: tau.project.v1.Namespace.worker:type_name -> tau.project.v1.Namespace.WorkerEntry
+	616,  // 570: tau.project.v1.Namespace.workflow:type_name -> tau.project.v1.Namespace.WorkflowEntry
+	617,  // 571: tau.project.v1.Namespace.zone:type_name -> tau.project.v1.Namespace.ZoneEntry
+	1,    // 572: tau.project.v1.Compiled.IndexesEntry.value:type_name -> tau.project.v1.Strings
+	5,    // 573: tau.project.v1.Compiled.MountedEntry.value:type_name -> tau.project.v1.Fill
+	3,    // 574: tau.project.v1.Lowered.ResourcesEntry.value:type_name -> tau.project.v1.Provenance
+	9,    // 575: tau.project.v1.Root.EnvironmentsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntry
+	101,  // 576: tau.project.v1.Root.AgentEntry.value:type_name -> tau.project.v1.Agent
+	93,   // 577: tau.project.v1.Root.BusEntry.value:type_name -> tau.project.v1.Bus
+	53,   // 578: tau.project.v1.Root.CacheEntry.value:type_name -> tau.project.v1.Cache
+	74,   // 579: tau.project.v1.Root.CertificateEntry.value:type_name -> tau.project.v1.Certificate
+	96,   // 580: tau.project.v1.Root.ChannelEntry.value:type_name -> tau.project.v1.Channel
+	44,   // 581: tau.project.v1.Root.CronEntry.value:type_name -> tau.project.v1.Cron
+	56,   // 582: tau.project.v1.Root.DatabaseEntry.value:type_name -> tau.project.v1.Database
+	37,   // 583: tau.project.v1.Root.FunctionEntry.value:type_name -> tau.project.v1.Function
+	75,   // 584: tau.project.v1.Root.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	94,   // 585: tau.project.v1.Root.McpEntry.value:type_name -> tau.project.v1.Mcp
+	98,   // 586: tau.project.v1.Root.ModelEntry.value:type_name -> tau.project.v1.Model
+	110,  // 587: tau.project.v1.Root.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
+	45,   // 588: tau.project.v1.Root.PackageEntry.value:type_name -> tau.project.v1.Package
+	81,   // 589: tau.project.v1.Root.ProxyEntry.value:type_name -> tau.project.v1.Proxy
+	90,   // 590: tau.project.v1.Root.ReplicationEntry.value:type_name -> tau.project.v1.Replication
+	41,   // 591: tau.project.v1.Root.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
+	67,   // 592: tau.project.v1.Root.SecretEntry.value:type_name -> tau.project.v1.Secret
+	12,   // 593: tau.project.v1.Root.ServiceEntry.value:type_name -> tau.project.v1.Service
+	85,   // 594: tau.project.v1.Root.SmtpEntry.value:type_name -> tau.project.v1.Smtp
+	88,   // 595: tau.project.v1.Root.SshEntry.value:type_name -> tau.project.v1.Ssh
+	61,   // 596: tau.project.v1.Root.StorageEntry.value:type_name -> tau.project.v1.Storage
+	92,   // 597: tau.project.v1.Root.StreamEntry.value:type_name -> tau.project.v1.Stream
+	68,   // 598: tau.project.v1.Root.SyncEntry.value:type_name -> tau.project.v1.Sync
+	65,   // 599: tau.project.v1.Root.VolumeEntry.value:type_name -> tau.project.v1.Volume
+	51,   // 600: tau.project.v1.Root.WebsiteEntry.value:type_name -> tau.project.v1.Website
+	39,   // 601: tau.project.v1.Root.WorkerEntry.value:type_name -> tau.project.v1.Worker
+	105,  // 602: tau.project.v1.Root.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
+	71,   // 603: tau.project.v1.Root.ZoneEntry.value:type_name -> tau.project.v1.Zone
+	10,   // 604: tau.project.v1.RootEnvironmentsEntry.ShadowsEntry.value:type_name -> tau.project.v1.RootEnvironmentsEntryShadowsEntry
+	13,   // 605: tau.project.v1.Service.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 606: tau.project.v1.Service.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 607: tau.project.v1.Service.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 608: tau.project.v1.Service.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 609: tau.project.v1.Service.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 610: tau.project.v1.Service.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 611: tau.project.v1.Service.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 612: tau.project.v1.Service.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	25,   // 613: tau.project.v1.Service.PortsEntry.value:type_name -> tau.project.v1.ServicePortsEntry
+	27,   // 614: tau.project.v1.Service.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 615: tau.project.v1.Service.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 616: tau.project.v1.Service.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 617: tau.project.v1.Service.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 618: tau.project.v1.Service.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 619: tau.project.v1.Service.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 620: tau.project.v1.Service.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 621: tau.project.v1.Service.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 622: tau.project.v1.Service.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 623: tau.project.v1.Function.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 624: tau.project.v1.Function.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 625: tau.project.v1.Function.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 626: tau.project.v1.Function.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 627: tau.project.v1.Function.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 628: tau.project.v1.Function.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 629: tau.project.v1.Function.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 630: tau.project.v1.Function.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 631: tau.project.v1.Function.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 632: tau.project.v1.Function.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 633: tau.project.v1.Function.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 634: tau.project.v1.Function.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 635: tau.project.v1.Function.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 636: tau.project.v1.Function.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 637: tau.project.v1.Function.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 638: tau.project.v1.Function.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 639: tau.project.v1.Function.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 640: tau.project.v1.Worker.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 641: tau.project.v1.Worker.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 642: tau.project.v1.Worker.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 643: tau.project.v1.Worker.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 644: tau.project.v1.Worker.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 645: tau.project.v1.Worker.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 646: tau.project.v1.Worker.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 647: tau.project.v1.Worker.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 648: tau.project.v1.Worker.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 649: tau.project.v1.Worker.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 650: tau.project.v1.Worker.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 651: tau.project.v1.Worker.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 652: tau.project.v1.Worker.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 653: tau.project.v1.Worker.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 654: tau.project.v1.Worker.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 655: tau.project.v1.Worker.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 656: tau.project.v1.Worker.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 657: tau.project.v1.Sandbox.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 658: tau.project.v1.Sandbox.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 659: tau.project.v1.Sandbox.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 660: tau.project.v1.Sandbox.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 661: tau.project.v1.Sandbox.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 662: tau.project.v1.Sandbox.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 663: tau.project.v1.Sandbox.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 664: tau.project.v1.Sandbox.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 665: tau.project.v1.Sandbox.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 666: tau.project.v1.Sandbox.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 667: tau.project.v1.Sandbox.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 668: tau.project.v1.Sandbox.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 669: tau.project.v1.Sandbox.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 670: tau.project.v1.Sandbox.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 671: tau.project.v1.Sandbox.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 672: tau.project.v1.Sandbox.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 673: tau.project.v1.Sandbox.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 674: tau.project.v1.Cron.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 675: tau.project.v1.Cron.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 676: tau.project.v1.Cron.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 677: tau.project.v1.Cron.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 678: tau.project.v1.Cron.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 679: tau.project.v1.Cron.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 680: tau.project.v1.Cron.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 681: tau.project.v1.Cron.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 682: tau.project.v1.Cron.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 683: tau.project.v1.Cron.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 684: tau.project.v1.Cron.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 685: tau.project.v1.Cron.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 686: tau.project.v1.Cron.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 687: tau.project.v1.Cron.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 688: tau.project.v1.Cron.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 689: tau.project.v1.Cron.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 690: tau.project.v1.Package.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 691: tau.project.v1.Package.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 692: tau.project.v1.Package.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 693: tau.project.v1.Package.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 694: tau.project.v1.Package.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 695: tau.project.v1.Package.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 696: tau.project.v1.Package.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 697: tau.project.v1.Package.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 698: tau.project.v1.Package.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 699: tau.project.v1.Package.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 700: tau.project.v1.Package.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 701: tau.project.v1.Package.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 702: tau.project.v1.Package.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 703: tau.project.v1.Package.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 704: tau.project.v1.Package.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 705: tau.project.v1.Package.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 706: tau.project.v1.Package.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	47,   // 707: tau.project.v1.PackageBuild.InputsEntry.value:type_name -> tau.project.v1.PackageBuildInputsEntry
+	13,   // 708: tau.project.v1.Website.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 709: tau.project.v1.Website.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 710: tau.project.v1.Website.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 711: tau.project.v1.Website.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 712: tau.project.v1.Website.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 713: tau.project.v1.Website.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 714: tau.project.v1.Website.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 715: tau.project.v1.Website.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 716: tau.project.v1.Website.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 717: tau.project.v1.Website.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 718: tau.project.v1.Website.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 719: tau.project.v1.Website.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 720: tau.project.v1.Website.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 721: tau.project.v1.Website.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 722: tau.project.v1.Website.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 723: tau.project.v1.Website.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	75,   // 724: tau.project.v1.Website.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	13,   // 725: tau.project.v1.Cache.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 726: tau.project.v1.Cache.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 727: tau.project.v1.Cache.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 728: tau.project.v1.Cache.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 729: tau.project.v1.Cache.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 730: tau.project.v1.Cache.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 731: tau.project.v1.Cache.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 732: tau.project.v1.Cache.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 733: tau.project.v1.Cache.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 734: tau.project.v1.Cache.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 735: tau.project.v1.Cache.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 736: tau.project.v1.Cache.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 737: tau.project.v1.Cache.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 738: tau.project.v1.Cache.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 739: tau.project.v1.Cache.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 740: tau.project.v1.Cache.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 741: tau.project.v1.Database.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 742: tau.project.v1.Database.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 743: tau.project.v1.Database.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 744: tau.project.v1.Database.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 745: tau.project.v1.Database.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 746: tau.project.v1.Database.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 747: tau.project.v1.Database.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 748: tau.project.v1.Database.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 749: tau.project.v1.Database.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 750: tau.project.v1.Database.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 751: tau.project.v1.Database.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 752: tau.project.v1.Database.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 753: tau.project.v1.Database.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 754: tau.project.v1.Database.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 755: tau.project.v1.Database.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 756: tau.project.v1.Database.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 757: tau.project.v1.Storage.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 758: tau.project.v1.Storage.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 759: tau.project.v1.Storage.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 760: tau.project.v1.Storage.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 761: tau.project.v1.Storage.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 762: tau.project.v1.Storage.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 763: tau.project.v1.Storage.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 764: tau.project.v1.Storage.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 765: tau.project.v1.Storage.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 766: tau.project.v1.Storage.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 767: tau.project.v1.Storage.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 768: tau.project.v1.Storage.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 769: tau.project.v1.Storage.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 770: tau.project.v1.Storage.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 771: tau.project.v1.Storage.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 772: tau.project.v1.Storage.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 773: tau.project.v1.Volume.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 774: tau.project.v1.Volume.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 775: tau.project.v1.Volume.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 776: tau.project.v1.Volume.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 777: tau.project.v1.Volume.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 778: tau.project.v1.Volume.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 779: tau.project.v1.Volume.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 780: tau.project.v1.Volume.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 781: tau.project.v1.Volume.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 782: tau.project.v1.Volume.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 783: tau.project.v1.Volume.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 784: tau.project.v1.Volume.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 785: tau.project.v1.Volume.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 786: tau.project.v1.Volume.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 787: tau.project.v1.Volume.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 788: tau.project.v1.Volume.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 789: tau.project.v1.Secret.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 790: tau.project.v1.Secret.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 791: tau.project.v1.Secret.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 792: tau.project.v1.Secret.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 793: tau.project.v1.Secret.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 794: tau.project.v1.Secret.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 795: tau.project.v1.Secret.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 796: tau.project.v1.Secret.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 797: tau.project.v1.Secret.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 798: tau.project.v1.Secret.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 799: tau.project.v1.Secret.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 800: tau.project.v1.Secret.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 801: tau.project.v1.Secret.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 802: tau.project.v1.Secret.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 803: tau.project.v1.Secret.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 804: tau.project.v1.Secret.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 805: tau.project.v1.Sync.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 806: tau.project.v1.Sync.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 807: tau.project.v1.Sync.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 808: tau.project.v1.Sync.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 809: tau.project.v1.Sync.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 810: tau.project.v1.Sync.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 811: tau.project.v1.Sync.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 812: tau.project.v1.Sync.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 813: tau.project.v1.Sync.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 814: tau.project.v1.Sync.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 815: tau.project.v1.Sync.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 816: tau.project.v1.Sync.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 817: tau.project.v1.Sync.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 818: tau.project.v1.Sync.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 819: tau.project.v1.Sync.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 820: tau.project.v1.Sync.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 821: tau.project.v1.Zone.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 822: tau.project.v1.Zone.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 823: tau.project.v1.Zone.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 824: tau.project.v1.Zone.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 825: tau.project.v1.Zone.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 826: tau.project.v1.Zone.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 827: tau.project.v1.Zone.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 828: tau.project.v1.Zone.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 829: tau.project.v1.Zone.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 830: tau.project.v1.Zone.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 831: tau.project.v1.Zone.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 832: tau.project.v1.Zone.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 833: tau.project.v1.Zone.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 834: tau.project.v1.Zone.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 835: tau.project.v1.Zone.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 836: tau.project.v1.Zone.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 837: tau.project.v1.Certificate.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 838: tau.project.v1.Certificate.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 839: tau.project.v1.Certificate.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 840: tau.project.v1.Certificate.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 841: tau.project.v1.Certificate.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 842: tau.project.v1.Certificate.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 843: tau.project.v1.Certificate.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 844: tau.project.v1.Certificate.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 845: tau.project.v1.Certificate.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 846: tau.project.v1.Certificate.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 847: tau.project.v1.Certificate.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 848: tau.project.v1.Certificate.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 849: tau.project.v1.Certificate.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 850: tau.project.v1.Certificate.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 851: tau.project.v1.Certificate.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 852: tau.project.v1.Certificate.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 853: tau.project.v1.Gateway.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 854: tau.project.v1.Gateway.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	17,   // 855: tau.project.v1.Gateway.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 856: tau.project.v1.Gateway.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 857: tau.project.v1.Gateway.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 858: tau.project.v1.Gateway.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 859: tau.project.v1.Gateway.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 860: tau.project.v1.Gateway.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 861: tau.project.v1.Gateway.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 862: tau.project.v1.Gateway.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 863: tau.project.v1.Gateway.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 864: tau.project.v1.Gateway.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 865: tau.project.v1.Gateway.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 866: tau.project.v1.Gateway.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 867: tau.project.v1.Gateway.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 868: tau.project.v1.Proxy.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 869: tau.project.v1.Proxy.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 870: tau.project.v1.Proxy.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 871: tau.project.v1.Proxy.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 872: tau.project.v1.Proxy.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 873: tau.project.v1.Proxy.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 874: tau.project.v1.Proxy.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 875: tau.project.v1.Proxy.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 876: tau.project.v1.Proxy.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 877: tau.project.v1.Proxy.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 878: tau.project.v1.Proxy.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 879: tau.project.v1.Proxy.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 880: tau.project.v1.Proxy.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 881: tau.project.v1.Proxy.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 882: tau.project.v1.Proxy.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 883: tau.project.v1.Proxy.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 884: tau.project.v1.Smtp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 885: tau.project.v1.Smtp.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 886: tau.project.v1.Smtp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 887: tau.project.v1.Smtp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 888: tau.project.v1.Smtp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 889: tau.project.v1.Smtp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 890: tau.project.v1.Smtp.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 891: tau.project.v1.Smtp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 892: tau.project.v1.Smtp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 893: tau.project.v1.Smtp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 894: tau.project.v1.Smtp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 895: tau.project.v1.Smtp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 896: tau.project.v1.Smtp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 897: tau.project.v1.Smtp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 898: tau.project.v1.Smtp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 899: tau.project.v1.Smtp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 900: tau.project.v1.Ssh.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 901: tau.project.v1.Ssh.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 902: tau.project.v1.Ssh.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 903: tau.project.v1.Ssh.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 904: tau.project.v1.Ssh.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 905: tau.project.v1.Ssh.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 906: tau.project.v1.Ssh.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 907: tau.project.v1.Ssh.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 908: tau.project.v1.Ssh.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 909: tau.project.v1.Ssh.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 910: tau.project.v1.Ssh.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 911: tau.project.v1.Ssh.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 912: tau.project.v1.Ssh.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 913: tau.project.v1.Ssh.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 914: tau.project.v1.Ssh.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 915: tau.project.v1.Ssh.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 916: tau.project.v1.Replication.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 917: tau.project.v1.Replication.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 918: tau.project.v1.Replication.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 919: tau.project.v1.Replication.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 920: tau.project.v1.Replication.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 921: tau.project.v1.Replication.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 922: tau.project.v1.Replication.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 923: tau.project.v1.Replication.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 924: tau.project.v1.Replication.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 925: tau.project.v1.Replication.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 926: tau.project.v1.Replication.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 927: tau.project.v1.Replication.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 928: tau.project.v1.Replication.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 929: tau.project.v1.Replication.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 930: tau.project.v1.Replication.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 931: tau.project.v1.Replication.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 932: tau.project.v1.Stream.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 933: tau.project.v1.Stream.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 934: tau.project.v1.Stream.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 935: tau.project.v1.Stream.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 936: tau.project.v1.Stream.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 937: tau.project.v1.Stream.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 938: tau.project.v1.Stream.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 939: tau.project.v1.Stream.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 940: tau.project.v1.Stream.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 941: tau.project.v1.Stream.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 942: tau.project.v1.Stream.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 943: tau.project.v1.Stream.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 944: tau.project.v1.Stream.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 945: tau.project.v1.Stream.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 946: tau.project.v1.Stream.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 947: tau.project.v1.Stream.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 948: tau.project.v1.Bus.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 949: tau.project.v1.Bus.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 950: tau.project.v1.Bus.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 951: tau.project.v1.Bus.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 952: tau.project.v1.Bus.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 953: tau.project.v1.Bus.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 954: tau.project.v1.Bus.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 955: tau.project.v1.Bus.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 956: tau.project.v1.Bus.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 957: tau.project.v1.Bus.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 958: tau.project.v1.Bus.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 959: tau.project.v1.Bus.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 960: tau.project.v1.Bus.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 961: tau.project.v1.Bus.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 962: tau.project.v1.Bus.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 963: tau.project.v1.Bus.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 964: tau.project.v1.Mcp.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 965: tau.project.v1.Mcp.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 966: tau.project.v1.Mcp.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 967: tau.project.v1.Mcp.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 968: tau.project.v1.Mcp.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 969: tau.project.v1.Mcp.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 970: tau.project.v1.Mcp.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 971: tau.project.v1.Mcp.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 972: tau.project.v1.Mcp.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 973: tau.project.v1.Mcp.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 974: tau.project.v1.Mcp.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 975: tau.project.v1.Mcp.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 976: tau.project.v1.Mcp.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 977: tau.project.v1.Mcp.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 978: tau.project.v1.Mcp.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 979: tau.project.v1.Mcp.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 980: tau.project.v1.Channel.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 981: tau.project.v1.Channel.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 982: tau.project.v1.Channel.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 983: tau.project.v1.Channel.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 984: tau.project.v1.Channel.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 985: tau.project.v1.Channel.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 986: tau.project.v1.Channel.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 987: tau.project.v1.Channel.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 988: tau.project.v1.Channel.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 989: tau.project.v1.Channel.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 990: tau.project.v1.Channel.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 991: tau.project.v1.Channel.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 992: tau.project.v1.Channel.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 993: tau.project.v1.Channel.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 994: tau.project.v1.Channel.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 995: tau.project.v1.Channel.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 996: tau.project.v1.Model.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 997: tau.project.v1.Model.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 998: tau.project.v1.Model.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 999: tau.project.v1.Model.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 1000: tau.project.v1.Model.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 1001: tau.project.v1.Model.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 1002: tau.project.v1.Model.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 1003: tau.project.v1.Model.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 1004: tau.project.v1.Model.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 1005: tau.project.v1.Model.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 1006: tau.project.v1.Model.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 1007: tau.project.v1.Model.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 1008: tau.project.v1.Model.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 1009: tau.project.v1.Model.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 1010: tau.project.v1.Model.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 1011: tau.project.v1.Model.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	13,   // 1012: tau.project.v1.Agent.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 1013: tau.project.v1.Agent.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 1014: tau.project.v1.Agent.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 1015: tau.project.v1.Agent.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 1016: tau.project.v1.Agent.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	20,   // 1017: tau.project.v1.Agent.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 1018: tau.project.v1.Agent.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	27,   // 1019: tau.project.v1.Agent.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 1020: tau.project.v1.Agent.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 1021: tau.project.v1.Agent.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 1022: tau.project.v1.Agent.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 1023: tau.project.v1.Agent.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	33,   // 1024: tau.project.v1.Agent.VariablesEntry.value:type_name -> tau.project.v1.VariablesEntry
+	34,   // 1025: tau.project.v1.Agent.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 1026: tau.project.v1.Agent.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 1027: tau.project.v1.Agent.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	56,   // 1028: tau.project.v1.Agent.DatabaseHeldEntry.value:type_name -> tau.project.v1.Database
+	37,   // 1029: tau.project.v1.Agent.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
+	45,   // 1030: tau.project.v1.Agent.PackageEntry.value:type_name -> tau.project.v1.Package
+	13,   // 1031: tau.project.v1.Workflow.AgentEntry.value:type_name -> tau.project.v1.AgentEntry
+	14,   // 1032: tau.project.v1.Workflow.BusEntry.value:type_name -> tau.project.v1.BusEntry
+	16,   // 1033: tau.project.v1.Workflow.CacheEntry.value:type_name -> tau.project.v1.CacheEntry
+	17,   // 1034: tau.project.v1.Workflow.ChannelEntry.value:type_name -> tau.project.v1.ChannelEntry
+	18,   // 1035: tau.project.v1.Workflow.DatabaseEntry.value:type_name -> tau.project.v1.DatabaseEntry
+	106,  // 1036: tau.project.v1.Workflow.EntryEntry.value:type_name -> tau.project.v1.WorkflowEntryEntry
+	20,   // 1037: tau.project.v1.Workflow.FunctionEntry.value:type_name -> tau.project.v1.FunctionEntry
+	23,   // 1038: tau.project.v1.Workflow.McpEntry.value:type_name -> tau.project.v1.McpEntry
+	24,   // 1039: tau.project.v1.Workflow.ModelEntry.value:type_name -> tau.project.v1.ModelEntry
+	27,   // 1040: tau.project.v1.Workflow.SandboxEntry.value:type_name -> tau.project.v1.SandboxEntry
+	29,   // 1041: tau.project.v1.Workflow.SecretEntry.value:type_name -> tau.project.v1.SecretEntry
+	30,   // 1042: tau.project.v1.Workflow.StorageEntry.value:type_name -> tau.project.v1.StorageEntry
+	31,   // 1043: tau.project.v1.Workflow.StreamEntry.value:type_name -> tau.project.v1.StreamEntry
+	32,   // 1044: tau.project.v1.Workflow.SyncEntry.value:type_name -> tau.project.v1.SyncEntry
+	34,   // 1045: tau.project.v1.Workflow.VolumeEntry.value:type_name -> tau.project.v1.VolumeEntry
+	35,   // 1046: tau.project.v1.Workflow.WorkerEntry.value:type_name -> tau.project.v1.WorkerEntry
+	36,   // 1047: tau.project.v1.Workflow.WorkflowEntry.value:type_name -> tau.project.v1.WorkflowEntry
+	37,   // 1048: tau.project.v1.Workflow.FunctionHeldEntry.value:type_name -> tau.project.v1.Function
+	45,   // 1049: tau.project.v1.Workflow.PackageEntry.value:type_name -> tau.project.v1.Package
+	68,   // 1050: tau.project.v1.Workflow.SyncHeldEntry.value:type_name -> tau.project.v1.Sync
+	101,  // 1051: tau.project.v1.Namespace.AgentEntry.value:type_name -> tau.project.v1.Agent
+	93,   // 1052: tau.project.v1.Namespace.BusEntry.value:type_name -> tau.project.v1.Bus
+	53,   // 1053: tau.project.v1.Namespace.CacheEntry.value:type_name -> tau.project.v1.Cache
+	74,   // 1054: tau.project.v1.Namespace.CertificateEntry.value:type_name -> tau.project.v1.Certificate
+	96,   // 1055: tau.project.v1.Namespace.ChannelEntry.value:type_name -> tau.project.v1.Channel
+	44,   // 1056: tau.project.v1.Namespace.CronEntry.value:type_name -> tau.project.v1.Cron
+	56,   // 1057: tau.project.v1.Namespace.DatabaseEntry.value:type_name -> tau.project.v1.Database
+	37,   // 1058: tau.project.v1.Namespace.FunctionEntry.value:type_name -> tau.project.v1.Function
+	75,   // 1059: tau.project.v1.Namespace.GatewayEntry.value:type_name -> tau.project.v1.Gateway
+	94,   // 1060: tau.project.v1.Namespace.McpEntry.value:type_name -> tau.project.v1.Mcp
+	98,   // 1061: tau.project.v1.Namespace.ModelEntry.value:type_name -> tau.project.v1.Model
+	110,  // 1062: tau.project.v1.Namespace.NamespaceEntry.value:type_name -> tau.project.v1.Namespace
+	45,   // 1063: tau.project.v1.Namespace.PackageEntry.value:type_name -> tau.project.v1.Package
+	81,   // 1064: tau.project.v1.Namespace.ProxyEntry.value:type_name -> tau.project.v1.Proxy
+	90,   // 1065: tau.project.v1.Namespace.ReplicationEntry.value:type_name -> tau.project.v1.Replication
+	41,   // 1066: tau.project.v1.Namespace.SandboxEntry.value:type_name -> tau.project.v1.Sandbox
+	67,   // 1067: tau.project.v1.Namespace.SecretEntry.value:type_name -> tau.project.v1.Secret
+	12,   // 1068: tau.project.v1.Namespace.ServiceEntry.value:type_name -> tau.project.v1.Service
+	85,   // 1069: tau.project.v1.Namespace.SmtpEntry.value:type_name -> tau.project.v1.Smtp
+	88,   // 1070: tau.project.v1.Namespace.SshEntry.value:type_name -> tau.project.v1.Ssh
+	61,   // 1071: tau.project.v1.Namespace.StorageEntry.value:type_name -> tau.project.v1.Storage
+	92,   // 1072: tau.project.v1.Namespace.StreamEntry.value:type_name -> tau.project.v1.Stream
+	68,   // 1073: tau.project.v1.Namespace.SyncEntry.value:type_name -> tau.project.v1.Sync
+	65,   // 1074: tau.project.v1.Namespace.VolumeEntry.value:type_name -> tau.project.v1.Volume
+	51,   // 1075: tau.project.v1.Namespace.WebsiteEntry.value:type_name -> tau.project.v1.Website
+	39,   // 1076: tau.project.v1.Namespace.WorkerEntry.value:type_name -> tau.project.v1.Worker
+	105,  // 1077: tau.project.v1.Namespace.WorkflowEntry.value:type_name -> tau.project.v1.Workflow
+	71,   // 1078: tau.project.v1.Namespace.ZoneEntry.value:type_name -> tau.project.v1.Zone
+	1079, // [1079:1079] is the sub-list for method output_type
+	1079, // [1079:1079] is the sub-list for method input_type
+	1079, // [1079:1079] is the sub-list for extension type_name
+	1079, // [1079:1079] is the sub-list for extension extendee
+	0,    // [0:1079] is the sub-list for field type_name
 }
 
 func init() { file_tau_project_v1_project_proto_init() }

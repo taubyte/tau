@@ -58,6 +58,7 @@ type declared struct {
 	tls        string
 	rateLimit  string
 	authorizer string
+	lifetime   string
 
 	// injected is the labels the project's zone injects onto the proxy.
 	injected []string
@@ -83,7 +84,7 @@ func (d *declared) yaml() string {
 	if d.service != "" {
 		out += "service: " + d.service + "\n"
 	}
-	return out + d.routing + d.tls + d.rateLimit + d.authorizer
+	return out + d.routing + d.tls + d.rateLimit + d.authorizer + d.lifetime
 }
 
 // uncompilable is a change to a compiled proxy that no declaration makes: a shape

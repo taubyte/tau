@@ -14615,6 +14615,27 @@
           },
           "type": "object"
         },
+        "lifetime": {
+          "properties": {
+            "idle": {
+              "description": "Close a connection after this long with nothing sent either way. Absent means a quiet connection stays open.",
+              "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+              "title": "Idle Timeout",
+              "type": "string",
+              "x-tau-scalar": "duration",
+              "x-tau-section": "limits"
+            },
+            "max": {
+              "description": "Close a connection this long after it was opened, however busy. Absent means no ceiling.",
+              "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+              "title": "Max Lifetime",
+              "type": "string",
+              "x-tau-scalar": "duration",
+              "x-tau-section": "limits"
+            }
+          },
+          "type": "object"
+        },
         "authorizer": {
           "description": "A function that decides whether a connection may be opened, before it is forwarded or routed. It must be built against the proxy-authorizer world.",
           "pattern": "^/?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
@@ -15550,7 +15571,7 @@
           "title": "Policy"
         },
         {
-          "description": "What one source may open, and how fast.",
+          "description": "What one source may open, how fast, and how long a connection may last.",
           "id": "limits",
           "title": "Limits"
         }

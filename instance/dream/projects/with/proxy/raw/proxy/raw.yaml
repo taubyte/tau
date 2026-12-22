@@ -5,3 +5,6 @@ forward:
     service:
         name: whoami
         port: http
+lifetime:
+    idle: 10m
+    max: 24h

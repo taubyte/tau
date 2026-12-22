@@ -1223,6 +1223,14 @@ var V2Resources = []*Node{
 				String(Key("rate_limit", "key"), InSet("ip", "subnet"), Default("ip"), InSection("limits"),
 					Doc("Counted Per", "ip: each address separately. subnet: per /24 and /64, which is what stops one host with an address range from being many clients.")),
 
+				// A connection ends when one end hangs up, or when its proxy's deployment no
+				// longer declares it, unless the author says sooner. Idle and max differ as a
+				// sandbox's do: a silent connection and a runaway one are different failures.
+				Duration(Key("lifetime", "idle"), PerEnv(), InSection("limits"),
+					Doc("Idle Timeout", "Close a connection after this long with nothing sent either way. Absent means a quiet connection stays open.")),
+				Duration(Key("lifetime", "max"), PerEnv(), InSection("limits"),
+					Doc("Max Lifetime", "Close a connection this long after it was opened, however busy. Absent means no ceiling.")),
+
 				// Asked before a connection is forwarded or routed, so it guards both.
 				String("authorizer", IsReference(), Ref("function", ByName()), InSection("policy"),
 					Doc("Authorizer", "A function that decides whether a connection may be opened, before it is forwarded or routed. It must be built against the proxy-authorizer world.")),
@@ -1233,7 +1241,7 @@ var V2Resources = []*Node{
 			Section("listener", "Listener", "The protocol carried, the name it is reached by, and whether TLS stops here."),
 			Section("forward", "Forward", "The workload on the other end."),
 			Section("policy", "Policy", "Who may connect."),
-			Section("limits", "Limits", "What one source may open, and how fast."),
+			Section("limits", "Limits", "What one source may open, how fast, and how long a connection may last."),
 			Resource("proxy", "Proxy", "Proxy", "proxy"),
 			checks(startTLS{}),
 		)),

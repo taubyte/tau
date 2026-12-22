@@ -7067,7 +7067,7 @@ func (m *SandboxExecution) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
-func (m *SandboxLifetime) MarshalVT() (dAtA []byte, err error) {
+func (m *Lifetime) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -7080,12 +7080,12 @@ func (m *SandboxLifetime) MarshalVT() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *SandboxLifetime) MarshalToVT(dAtA []byte) (int, error) {
+func (m *Lifetime) MarshalToVT(dAtA []byte) (int, error) {
 	size := m.SizeVT()
 	return m.MarshalToSizedBufferVT(dAtA[:size])
 }
 
-func (m *SandboxLifetime) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+func (m *Lifetime) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	if m == nil {
 		return 0, nil
 	}
@@ -17499,6 +17499,24 @@ func (m *Proxy) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0xdf
 		i--
 		dAtA[i] = 0x9a
+	}
+	if m.Lifetime != nil {
+		size, err := m.Lifetime.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x9
+		i--
+		dAtA[i] = 0x84
+		i--
+		dAtA[i] = 0xd6
+		i--
+		dAtA[i] = 0xfa
+		i--
+		dAtA[i] = 0xca
 	}
 	if len(m.Workflow) > 0 {
 		for k := range m.Workflow {
@@ -29299,7 +29317,7 @@ func (m *SandboxExecution) SizeVT() (n int) {
 	return n
 }
 
-func (m *SandboxLifetime) SizeVT() (n int) {
+func (m *Lifetime) SizeVT() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -33190,6 +33208,10 @@ func (m *Proxy) SizeVT() (n int) {
 			mapEntrySize := 1 + len(k) + protohelpers.SizeOfVarint(uint64(len(k))) + l
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
+	}
+	if m.Lifetime != nil {
+		l = m.Lifetime.SizeVT()
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Authorizer)
 	if l > 0 {
@@ -56179,7 +56201,7 @@ func (m *Sandbox) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Lifetime == nil {
-				m.Lifetime = &SandboxLifetime{}
+				m.Lifetime = &Lifetime{}
 			}
 			if err := m.Lifetime.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
@@ -57102,7 +57124,7 @@ func (m *SandboxExecution) UnmarshalVT(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *SandboxLifetime) UnmarshalVT(dAtA []byte) error {
+func (m *Lifetime) UnmarshalVT(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -57125,10 +57147,10 @@ func (m *SandboxLifetime) UnmarshalVT(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: SandboxLifetime: wiretype end group for non-group")
+			return fmt.Errorf("proto: Lifetime: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: SandboxLifetime: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: Lifetime: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 50457330:
@@ -91812,6 +91834,42 @@ func (m *Proxy) UnmarshalVT(dAtA []byte) error {
 				}
 			}
 			m.Workflow[mapkey] = mapvalue
+			iNdEx = postIndex
+		case 303216553:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Lifetime", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Lifetime == nil {
+				m.Lifetime = &Lifetime{}
+			}
+			if err := m.Lifetime.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
 			iNdEx = postIndex
 		case 313470451:
 			if wireType != 2 {

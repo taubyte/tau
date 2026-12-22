@@ -632,7 +632,7 @@ type Sandbox struct {
 	Egress      []string
 	Execution   SandboxExecution
 	Id          string
-	Lifetime    SandboxLifetime
+	Lifetime    Lifetime
 	Name        string
 	Package     string
 	Tags        []string
@@ -663,7 +663,7 @@ func fromSandbox(m *pb.Sandbox) Sandbox {
 	out.Egress = slices.Clone(m.GetEgress())
 	out.Execution = fromSandboxExecution(m.GetExecution())
 	out.Id = m.GetId()
-	out.Lifetime = fromSandboxLifetime(m.GetLifetime())
+	out.Lifetime = fromLifetime(m.GetLifetime())
 	out.Name = m.GetName()
 	out.Package = m.GetPackage()
 	out.Tags = slices.Clone(m.GetTags())
@@ -721,8 +721,8 @@ func ReadSandboxExecution(r Resource) SandboxExecution {
 	return SandboxExecution{}
 }
 
-// SandboxLifetime is the "lifetime" block of Sandbox, read from a compiled object.
-type SandboxLifetime struct {
+// Lifetime is the "lifetime" block of Proxy, Sandbox, read from a compiled object.
+type Lifetime struct {
 	Idle *time.Duration
 	Max  *time.Duration
 
@@ -731,14 +731,14 @@ type SandboxLifetime struct {
 	Declared bool
 }
 
-// SandboxLifetime's keys, and the values its fields may hold.
+// Lifetime's keys, and the values its fields may hold.
 const (
-	SandboxLifetimeKeyIdle = "lifetime/idle"
-	SandboxLifetimeKeyMax  = "lifetime/max"
+	LifetimeKeyIdle = "lifetime/idle"
+	LifetimeKeyMax  = "lifetime/max"
 )
 
-func fromSandboxLifetime(m *pb.SandboxLifetime) SandboxLifetime {
-	var out SandboxLifetime
+func fromLifetime(m *pb.Lifetime) Lifetime {
+	var out Lifetime
 	if m == nil {
 		return out
 	}
@@ -755,13 +755,15 @@ func fromSandboxLifetime(m *pb.SandboxLifetime) SandboxLifetime {
 	return out
 }
 
-// ReadSandboxLifetime decodes one from a resource.
-func ReadSandboxLifetime(r Resource) SandboxLifetime {
+// ReadLifetime decodes one from a resource.
+func ReadLifetime(r Resource) Lifetime {
 	switch m := r.msg.(type) {
 	case *pb.Sandbox:
-		return fromSandboxLifetime(m.GetLifetime())
+		return fromLifetime(m.GetLifetime())
+	case *pb.Proxy:
+		return fromLifetime(m.GetLifetime())
 	}
-	return SandboxLifetime{}
+	return Lifetime{}
 }
 
 // Cron is that kind, read from a compiled object.
@@ -2627,6 +2629,7 @@ type Proxy struct {
 	Description string
 	Forward     ProxyForward
 	Id          string
+	Lifetime    Lifetime
 	Name        string
 	RateLimit   ProxyRateLimit
 	Router      string
@@ -2642,6 +2645,7 @@ const (
 	ProxyKeyDescription = "description"
 	ProxyKeyForward     = "forward"
 	ProxyKeyId          = "id"
+	ProxyKeyLifetime    = "lifetime"
 	ProxyKeyName        = "name"
 	ProxyKeyRateLimit   = "rate_limit"
 	ProxyKeyRouter      = "router"
@@ -2662,6 +2666,7 @@ func fromProxy(m *pb.Proxy) Proxy {
 	out.Description = m.GetDescription()
 	out.Forward = fromProxyForward(m.GetForward())
 	out.Id = m.GetId()
+	out.Lifetime = fromLifetime(m.GetLifetime())
 	out.Name = m.GetName()
 	out.RateLimit = fromProxyRateLimit(m.GetRateLimit())
 	out.Router = m.GetRouter()

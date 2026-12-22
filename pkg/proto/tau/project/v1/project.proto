@@ -424,7 +424,7 @@ message Sandbox {
   .tau.project.v1.SandboxExecution execution = 217181945;
   map<string, .tau.project.v1.FunctionEntry> function = 517363158;
   string id = 389575346;
-  .tau.project.v1.SandboxLifetime lifetime = 303216553;
+  .tau.project.v1.Lifetime lifetime = 303216553;
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;
@@ -447,8 +447,8 @@ message SandboxExecution {
   int64 memory = 82445627;
 }
 
-// SandboxLifetime is the "lifetime" block of Sandbox.
-message SandboxLifetime {
+// Lifetime is the "lifetime" block of Proxy, Sandbox.
+message Lifetime {
   optional int64 idle = 50457330;
   optional int64 max = 396557944;
 }
@@ -1009,6 +1009,7 @@ message Proxy {
   .tau.project.v1.ProxyForward forward = 341819280;
   map<string, .tau.project.v1.FunctionEntry> function = 517363158;
   string id = 389575346;
+  .tau.project.v1.Lifetime lifetime = 303216553;
   map<string, .tau.project.v1.McpEntry> mcp = 195623874;
   map<string, .tau.project.v1.ModelEntry> model = 277577168;
   string name = 221892979;

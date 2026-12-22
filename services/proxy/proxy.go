@@ -171,6 +171,8 @@ type Service struct {
 	mu     sync.Mutex
 	served map[string]*bound
 	closed bool
+	// tunnels is every connection being carried, by the proxy it came through.
+	tunnels map[string]*carrying
 
 	// handling is how many connections it is carrying now, for placement.
 	handling atomic.Int64
@@ -254,7 +256,7 @@ func (s *Service) assemble(cfg Config, p parts) {
 		cfg.ConnectTimeout = DefaultConnectTimeout
 	}
 	s.cfg, s.reach = cfg, p
-	s.served, s.refusals = map[string]*bound{}, map[string]string{}
+	s.served, s.refusals, s.tunnels = map[string]*bound{}, map[string]string{}, map[string]*carrying{}
 	s.buckets, s.open = ratelimit.NewBuckets(nil, cfg.maxSources()), ratelimit.NewGauge()
 }
 
@@ -423,7 +425,10 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 			return
 		}
 	}
-	splice.Both(from, to)
+	t := newTunnel(from, to, specs.ReadProxy(r).Lifetime)
+	defer s.opened(b, t)()
+	defer t.end()
+	splice.Both(t.ends())
 }
 
 // connectionOf is what a router or an authorizer is told about this connection: a

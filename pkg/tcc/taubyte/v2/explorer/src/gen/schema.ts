@@ -2794,6 +2794,26 @@ export class ProxyConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["rate_limit", "key"]);
   }
 
+  async idle(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["lifetime", "idle"])) as string | undefined;
+  }
+  setIdle(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["lifetime", "idle"], v);
+  }
+  unsetIdle(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["lifetime", "idle"]);
+  }
+
+  async max(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["lifetime", "max"])) as string | undefined;
+  }
+  setMax(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["lifetime", "max"], v);
+  }
+  unsetMax(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["lifetime", "max"]);
+  }
+
   async authorizer(): Promise<string | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["authorizer"])) as string | undefined;
   }
@@ -4288,6 +4308,8 @@ export interface Proxy {
   burst?: number;
   concurrent?: number;
   key?: ProxyKey;
+  idle?: number;
+  max?: number;
   authorizer?: string;
 }
 

@@ -2988,7 +2988,7 @@ func fillSandbox(s mapping.Source, at string, out *pb.Sandbox) error {
 				out.Function[key] = x
 			}
 		case "lifetime":
-			x, err := mapSandboxLifetime(c, mapping.Under(at, k))
+			x, err := mapLifetime(c, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
@@ -3165,15 +3165,15 @@ func fillSandboxExecution(s mapping.Source, at string, out *pb.SandboxExecution)
 	return nil
 }
 
-func mapSandboxLifetime(s mapping.Source, at string) (*pb.SandboxLifetime, error) {
-	out := &pb.SandboxLifetime{}
-	if err := fillSandboxLifetime(s, at, out); err != nil {
+func mapLifetime(s mapping.Source, at string) (*pb.Lifetime, error) {
+	out := &pb.Lifetime{}
+	if err := fillLifetime(s, at, out); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func fillSandboxLifetime(s mapping.Source, at string, out *pb.SandboxLifetime) error {
+func fillLifetime(s mapping.Source, at string, out *pb.Lifetime) error {
 	for k, v := range s.Values() {
 		switch k {
 		case "idle":
@@ -7804,6 +7804,12 @@ func fillProxy(s mapping.Source, at string, out *pb.Proxy) error {
 				}
 				out.Function[key] = x
 			}
+		case "lifetime":
+			x, err := mapLifetime(c, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Lifetime = x
 		case "mcp":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
