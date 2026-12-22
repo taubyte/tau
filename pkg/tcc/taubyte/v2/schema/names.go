@@ -37,9 +37,6 @@ type Reachable struct {
 	// Generated says the rest is the deployment's place in the cloud, so a consumer
 	// shows that rather than presenting a label as a whole name.
 	Generated bool
-	// Srv is the service label the zone publishes an SRV record under beside an
-	// injected name, e.g. "postgres" for _postgres._tcp; empty for none.
-	Srv string
 }
 
 // ReachableNames is every name a resource of the project answers at, ordered by
@@ -66,7 +63,7 @@ func ReachableNames(obj map[string]any) []Reachable {
 			if !ok {
 				continue
 			}
-			r := Reachable{ID: target.id, Kind: target.kind, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex, Srv: field(el, "srv")}
+			r := Reachable{ID: target.id, Kind: target.kind, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex}
 			if name := field(el, "name"); name != "@" {
 				r.Name = strings.ToLower(name)
 				if apex != "" {
@@ -139,13 +136,6 @@ func (p located) answering(kind, scope, name string) (compiled, bool) {
 		}
 	}
 	return compiled{}, false
-}
-
-// Injects says a zone at apex injecting the name written as name answers for
-// fqdn: "@" is the apex itself, anything else a label under it.
-func Injects(apex, name, fqdn string) bool {
-	apex, fqdn = canonicalName(apex), canonicalName(fqdn)
-	return name == "@" && fqdn == apex || strings.ToLower(name)+"."+apex == fqdn
 }
 
 // GeneratedLabelLength is how many hex digits of its id's hash a resource's

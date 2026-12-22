@@ -11,7 +11,6 @@ import (
 
 func TestARegionThisCloudDoesNotServeIsRefusedByDefault(t *testing.T) {
 	d, err := deploy.New(
-		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
 		deploy.WithDomains(provenAll()),
 	)

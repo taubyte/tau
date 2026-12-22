@@ -1,0 +1,80 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/pkg/proto/codec"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
+)
+
+var (
+	// ErrBadDeployment is a deployment that is not a project id and an environment, or
+	// a resource of one that is not a resource id.
+	ErrBadDeployment = errors.New("cm: a deployment is a project id and an environment, and its resource a resource id")
+	// ErrNotAssigned is a deployment cm has given no generated domain yet, or a proxy no
+	// SRV id.
+	ErrNotAssigned = errors.New("cm: nothing is assigned to it yet")
+)
+
+// Generated is each deployment's generated domain, as whichever cm node answers
+// says.
+type Generated struct{ *conns }
+
+// Assign is the deployment's generated domain, made on the first ask.
+func (g *Generated) Assign(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Assign)
+}
+
+// Get is the deployment's generated domain; ErrNotAssigned before one is made.
+func (g *Generated) Get(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Get)
+}
+
+// Srv is the SRV id of each proxy resource of a deployment, as whichever cm node
+// answers says.
+type Srv struct{ *conns }
+
+// Assign is the proxy's SRV id, made on the first ask.
+func (s *Srv) Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Assign)
+}
+
+// Get is the proxy's SRV id; ErrNotAssigned before one is made.
+func (s *Srv) Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Get)
+}
+
+// ask is msg asked of each cm node found until one answers it.
+func ask[C, Req, Res any](
+	ctx context.Context, c *conns, msg *Req,
+	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
+	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
+) (*Res, error) {
+	targets := found(c.node)
+	if len(targets) == 0 {
+		return nil, ErrNoPeers
+	}
+	var errs []error
+	for _, p := range targets {
+		conn, err := c.to(p)
+		if err == nil {
+			var res *connect.Response[Res]
+			if res, err = call(client(conn.HTTP(), conn.URL(), codec.Option()), ctx, connect.NewRequest(msg)); err == nil {
+				return res.Msg, nil
+			}
+			switch connect.CodeOf(err) {
+			case connect.CodeInvalidArgument:
+				return nil, ErrBadDeployment
+			case connect.CodeNotFound:
+				return nil, ErrNotAssigned
+			}
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", p, err))
+	}
+	return nil, errors.Join(errs...)
+}

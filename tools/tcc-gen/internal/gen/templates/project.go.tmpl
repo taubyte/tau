@@ -660,9 +660,9 @@ func (p *Project) Deployments(branch string) []string {
 // would agree with that one by coincidence, and diverge on the first edit to
 // either.
 //
-// THE REST OF A GENERATED NAME IS NOT HERE. The project's, environment's and
-// org's names and the cloud's zone are not in the config, so a generated host
-// carries its label and the deploy, which knows them, completes it: see Place.
+// THE REST OF A GENERATED NAME IS NOT HERE. The label cm assigns the deployment
+// and the cloud's zone are not in the config, so a generated host carries its own
+// label and the deploy, which knows them, completes it: see Place.
 
 // Host is one name a project answers on, and what answers it.
 type Host struct {
@@ -677,10 +677,6 @@ type Host struct {
 	// answers on it, and this cloud publishes nothing for it.
 	External bool
 
-	// Srv is the service label the zone publishes an SRV record under beside this
-	// name, e.g. "postgres"; empty for a generated name or an entry naming none.
-	Srv string
-
 	// Kind, Scope and Name address the resource that answers, in the form
 	// Resource takes — so a gateway that matched a name can look up what it
 	// matched without holding an id.
@@ -691,18 +687,19 @@ type Host struct {
 
 // Place is where a deployment's generated names sit in a cloud:
 //
-//	<label>.<project>.<environment>.<org>.<region>.<cloud>
+//	<label>.<deployment>.<region>.<cloud>
 //
-// The region is left out for a cloud with no regions. Each part is one DNS label in
-// lower case, as the schema and auth hold every one of these names to.
+// Deployment is the label cm assigned the deployment, under which each of its
+// resources has its own. The region is left out for a cloud with no regions. Each
+// part is one DNS label in lower case.
 type Place struct {
-	Project, Environment, Org, Region, Cloud string
+	Deployment, Region, Cloud string
 }
 
 // Name is the complete generated name of the resource labelled label. Empty when
 // the cloud has no zone, or a part is missing or is not one DNS label.
 func (p Place) Name(label string) string {
-	parts := []string{label, p.Project, p.Environment, p.Org}
+	parts := []string{label, p.Deployment}
 	if p.Region != "" && p.Region != schema.DefaultRegion {
 		parts = append(parts, p.Region)
 	}
@@ -813,6 +810,18 @@ func (p *Project) Declared(kind string) []string {
 	return out
 }
 
+// IDs is the id of every resource of one kind, sorted.
+func (p *Project) IDs(kind string) []string {
+	var out []string
+	for id, where := range p.located {
+		if where.kind == kind {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Locate is where a resource id lives: its kind, the scope chain it is in, and
 // its name.
 //
@@ -907,15 +916,7 @@ func (p *Project) injected(fqdn string, links []string) []Host {
 		if err != nil {
 			continue
 		}
-		z := ReadZone(zone)
-		var srv string
-		for _, e := range z.Inject {
-			if schema.Injects(z.Fqdn, e.Name, fqdn) {
-				srv = e.Srv
-				break
-			}
-		}
-		out = append(out, Host{Fqdn: fqdn, External: z.Type == ZoneTypeExternal, Srv: srv, Kind: answering.kind, Scope: answering.scope, Name: answering.name})
+		out = append(out, Host{Fqdn: fqdn, External: ReadZone(zone).Type == ZoneTypeExternal, Kind: answering.kind, Scope: answering.scope, Name: answering.name})
 	}
 	return out
 }

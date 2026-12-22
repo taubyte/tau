@@ -11,20 +11,20 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// The cloud's own names: `<label>.<project label>.<cloud>`, the hosts a project
-// answers on without a zone of its own. Any gateway serves one, so the addresses are
-// the nodes reporting the gateway service, unless nodes report serving the name
-// itself, as a proxy does each host it serves.
+// The cloud's own names: `<label>.<deployment>.<cloud>`, the hosts a project answers
+// on without a zone of its own, under the label cm assigned its deployment. Any
+// gateway serves one, so the addresses are the nodes reporting the gateway service,
+// unless nodes report serving the name itself, as a proxy does each host it serves.
 //
 // Only a published name resolves; answering every name would make the zone a
 // wildcard a CA would validate. Manifests' host index decides, as it does for
 // the gateway, and a name it does not hold is NXDOMAIN.
 //
-// A generated name is `<label>.<project>.<environment>.<org>[.<region>].<cloud>`, so
-// every name above that depth is an empty non-terminal: a resolver minimising query
-// names (RFC 9156) asks each on the way down, and NXDOMAIN would cut off every name
-// below (RFC 8020). An unpublished name shallower than a generated one is NOERROR
-// with no records; only one as deep or deeper is NXDOMAIN.
+// A generated name is `<label>.<deployment>[.<region>].<cloud>`, so every name above
+// that depth is an empty non-terminal: a resolver minimising query names (RFC 9156)
+// asks each on the way down, and NXDOMAIN would cut off every name below (RFC 8020).
+// An unpublished name shallower than a generated one is NOERROR with no records;
+// only one as deep or deeper is NXDOMAIN.
 
 // Hosts is manifests' host index: which project answers on a name.
 // manifests.ErrNoHost is the answer "nobody"; any other error is a manifests node
@@ -51,8 +51,8 @@ type Generated struct {
 }
 
 // GeneratedDepth is the labels below the cloud's zone of a generated name in a cloud
-// with no regions: the resource's, the project's, the environment's and the org's.
-const GeneratedDepth = 4
+// with no regions: the resource's and the deployment's.
+const GeneratedDepth = 2
 
 // generatedIn is the cloud's names under zone in region, answered by service; none
 // without a zone. A named region is one label more.
@@ -98,7 +98,7 @@ func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name stri
 	// gateways, which all serve it, those holding its certificate first.
 	nodes := s.served(ctx, name)
 	if len(nodes) == 0 {
-		nodes = s.gateways(ctx, name, g.Service)
+		nodes = s.advised(ctx, name, g.Service)
 	}
 	if len(nodes) == 0 {
 		// Published, and nothing serving it is reporting: unserved, not absent.

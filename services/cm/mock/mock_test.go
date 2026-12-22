@@ -246,3 +246,98 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " ", project + " shop.example.com"}, m.Claims())
 }
+
+// The mock gives each deployment the label LabelOf says, under the zone it is told,
+// keeps it, refuses what is no deployment and fails as a test says.
+func TestTheMockAssignsEachDeploymentItsLabel(t *testing.T) {
+	const project = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13"
+	m := mock.New(cmclient.Defaults()).InZone("G.Example.IO.")
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	reader := servicetest.New(t, mn, in)
+	servicetest.Finds(t, reader, cmclient.Protocol, in.ID())
+	g := cmclient.New(reader).Generated()
+	t.Cleanup(func() { g.Close() })
+	ctx := t.Context()
+	prod := &cmv1.DeploymentRef{Project: project, Environment: "prod"}
+	canary := &cmv1.DeploymentRef{Project: project, Environment: "prod", Shadow: "canary"}
+
+	_, err := g.Get(ctx, prod)
+	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
+	for range 2 {
+		d, err := g.Assign(ctx, prod)
+		require.NoError(t, err)
+		label := mock.LabelOf(project, "prod", "")
+		require.Equal(t, label, d.GetLabel())
+		require.Equal(t, label+".g.example.io", d.GetFqdn())
+	}
+	d, err := g.Assign(ctx, canary)
+	require.NoError(t, err)
+	require.Equal(t, mock.LabelOf(project, "prod", "canary"), d.GetLabel())
+	read, err := g.Get(ctx, canary)
+	require.NoError(t, err)
+	require.Equal(t, d.GetFqdn(), read.GetFqdn())
+	require.Equal(t, []string{project + "/prod", project + "/prod/canary"}, m.Assigned())
+
+	_, err = g.Assign(ctx, &cmv1.DeploymentRef{Project: "not a project", Environment: "prod"})
+	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
+	_, err = g.Get(ctx, &cmv1.DeploymentRef{Project: project})
+	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
+	m.Fail(errors.New("gone"))
+	_, err = g.Get(ctx, prod)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, cmclient.ErrNotAssigned)
+
+	unzoned := mock.New(cmclient.Defaults())
+	apart := servicetest.New(t, mn)
+	apart.Start(t, service.CM, unzoned.On(apart.For(t, service.CM)))
+	far := servicetest.New(t, mn, apart)
+	servicetest.Finds(t, far, cmclient.Protocol, apart.ID())
+	bare := cmclient.New(far).Generated()
+	t.Cleanup(func() { bare.Close() })
+	d, err = bare.Assign(ctx, prod)
+	require.NoError(t, err)
+	require.Empty(t, d.GetFqdn(), "a mock told no zone named one")
+}
+
+// The mock gives each proxy the SRV id SrvOf says, named under the services zone it is
+// told, keeps it, refuses what is no resource and fails as a test says.
+func TestTheMockGivesEachProxyItsSrvID(t *testing.T) {
+	const (
+		project = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13"
+		proxy   = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+	)
+	m := mock.New(cmclient.Defaults()).UnderServices("Tau.Example.IO.")
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	reader := servicetest.New(t, mn, in)
+	servicetest.Finds(t, reader, cmclient.Protocol, in.ID())
+	s := cmclient.New(reader).Srv()
+	t.Cleanup(func() { s.Close() })
+	ctx := t.Context()
+	ref := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: project, Environment: "prod"}, Resource: proxy}
+
+	_, err := s.Get(ctx, ref)
+	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
+	want := m.AssignSrv(project, "prod", "", proxy)
+	require.Equal(t, mock.SrvOf(project, "prod", "", proxy), want)
+	for range 2 {
+		got, err := s.Get(ctx, ref)
+		require.NoError(t, err)
+		require.Equal(t, want, got.GetId())
+		require.Equal(t, want+".srv.tau.example.io", got.GetFqdn())
+	}
+	got, err := s.Assign(ctx, &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: project, Environment: "prod", Shadow: "canary"}, Resource: proxy})
+	require.NoError(t, err)
+	require.Equal(t, mock.SrvOf(project, "prod", "canary", proxy), got.GetId())
+	require.Equal(t, []string{project + "/prod/" + proxy, project + "/prod/canary/" + proxy}, m.Assigned())
+
+	_, err = s.Assign(ctx, &cmv1.ResourceRef{Deployment: ref.GetDeployment(), Resource: "pgwire"})
+	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
+	m.Fail(errors.New("gone"))
+	_, err = s.Get(ctx, ref)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, cmclient.ErrNotAssigned)
+}

@@ -890,7 +890,6 @@ message Zone {
 // ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
 message ZoneInjectEntry {
   string name = 221892979;
-  string srv = 104655025;
   .tau.project.v1.ZoneInjectEntryTo to = 38097887;
 }
 

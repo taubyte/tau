@@ -5,30 +5,31 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/invoke"
-
 	"github.com/miekg/dns"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/dns/zone"
 )
 
-// zones.go answers from the records an author wrote.
+// zones.go answers the zones projects declare: the records an author wrote, the
+// names a zone points at a gateway or a proxy, and the zone's resolver for the rest.
 //
-// # The half of this service that is not routing
+// # The zone is the whole statement
 //
-// Everything else here answers from live measurements: who is serving this
-// name, how loaded are they, which port did their proxy get. A `zone` resource
-// is the opposite — it is a static assertion, in zone-file notation, about
-// names this project owns. `www 300 IN A 1.2.3.4` is not a routing decision and
-// no amount of discovery will produce it.
-//
-// It is also the only way this cloud answers a type it cannot route: MX, TXT,
-// CNAME, NS, CAA. A project that moves its domain here and loses its mail
-// records has not moved its domain.
+// A name in a hosted zone exists because the zone says so: written down as a
+// record, pointed at a resource, or answered by the zone's resolver. A name it says
+// none of is NXDOMAIN, except one with a name of the zone below it, which is an
+// empty non-terminal: a resolver minimising query names (RFC 9156) asks each on the
+// way down, and NXDOMAIN would cut off every name below (RFC 8020).
 //
 // # An authored record wins
 //
-// Where both could answer — an A record for a name a gateway also serves — the
-// authored one is served. It is the more specific statement: somebody wrote it
-// down, about that exact name, on purpose.
+// It is the more specific statement: somebody wrote it down, about that exact
+// name, on purpose. It is also the only way this cloud answers a type it cannot
+// route: MX, TXT, CNAME, NS, CAA. A project that moves its domain here and loses
+// its mail records has not moved its domain.
 //
 // # It is parsed per query, and per line
 //
@@ -41,130 +42,121 @@ import (
 // PER LINE, because a zone parser stops at the first syntax error and loses
 // every good line after it — so one typo would take a whole zone off the air.
 
-// resolved asks the zone's resolver about one question.
-//
-// IT IS ASKED ONLY FOR WHAT THE RECORDS DID NOT ANSWER, which is the precedence
-// the vocabulary states: a record an author can read in their own repository is
-// not overridden by code. It is also the expensive arm -- a component
-// instantiated per question -- so asking it first would put a wasm start on every
-// query this server can already answer.
-//
-// AN ERROR IS NOT AN ANSWER. A resolver that failed has said nothing, so the
-// query carries on to routing rather than becoming an absence somebody caches.
-func (s *Service) resolved(ctx context.Context, qname string, qtype uint16) *invoke.Resolution {
-	if s.from.zones == nil {
-		return nil
+// answerZone answers name from in, the hosted zone that covers it.
+func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Covered, name string, q dns.Question) *dns.Msg {
+	at, below := s.declared(in, q.Name)
+	for _, rr := range at {
+		if rr.Header().Rrtype == q.Qtype {
+			reply.Answer = append(reply.Answer, rr)
+		}
+	}
+	if len(reply.Answer) > 0 {
+		return reply
+	}
+	if q.Qtype == dns.TypeCAA {
+		if records := s.caa(name, q.Name); records != nil {
+			reply.Answer = records
+			return reply
+		}
 	}
 
-	name := strings.ToLower(dns.Fqdn(qname))
-	kind, ok := dns.TypeToString[qtype]
-	if !ok {
-		// A type this build has no name for cannot be put to a guest that
-		// matches on the text form.
-		return nil
+	// A NAME THE ZONE POINTS AT A RESOURCE is answered by the nodes serving it:
+	// unserved, not absent, when none is.
+	injected := in.Injected(name)
+	if len(injected) > 0 && (q.Qtype == dns.TypeA || q.Qtype == dns.TypeAAAA) {
+		nodes := s.serving(ctx, name, injected[0].Kind)
+		if len(nodes) == 0 {
+			reply.Rcode = dns.RcodeServerFailure
+			return reply
+		}
+		reply.Answer = s.records(nodes, q.Name, q.Qtype == dns.TypeAAAA)
+		return reply
 	}
 
-	answer, err := s.from.zones.Resolve(ctx, invoke.Question{Name: name, Type: kind})
-	if err != nil || answer == nil {
-		return nil
+	// THEN THE ZONE'S RESOLVER, for what the zone does not say itself: a record an
+	// author can read in their own repository is not overridden by code, and asking
+	// first would put a component start on every query the zone already answers.
+	answer, err := s.resolved(ctx, in, q)
+	if err == nil && answer != nil && answer.Exists {
+		reply.Answer = s.resolvedRecords(in.Zone.Fqdn, q.Name, answer.Records)
+		return reply
 	}
-	return answer
+
+	// WHAT THE ZONE NAMES AT ANOTHER TYPE, OR BELOW, EXISTS: NOERROR with nothing.
+	if len(at) > 0 || len(injected) > 0 || below || in.Below(name) {
+		return reply
+	}
+	// A RESOLVER THAT FAILED HAS SAID NOTHING, and NXDOMAIN is cached as an absence.
+	if err != nil {
+		reply.Rcode = dns.RcodeServerFailure
+		return reply
+	}
+	reply.Rcode = dns.RcodeNameError
+	return reply
 }
 
-// apexOf is the zone that covers a name, whatever it declares.
-//
-// SEPARATE FROM declared() BECAUSE A ZONE WITH NO LINES IS STILL A ZONE. declared
-// bails when there are none -- it has nothing to parse -- but a resolver's answer
-// needs the apex its lines are relative to, and that zone may carry no file at
-// all. Costing one more Records call is the same trade the package doc already
-// makes for authored/answersFor: whoever backs this caches the project, which is
-// where the expense is.
-func (s *Service) apexOf(ctx context.Context, qname string) string {
-	if s.from.zones == nil {
-		return ""
+// serving is the nodes answering on a name a zone points at a resource of kind: the
+// proxies holding a socket for it, or the gateways, those holding its certificate
+// first.
+func (s *Service) serving(ctx context.Context, name, kind string) []node {
+	if kind == specs.KindProxy {
+		return s.served(ctx, name)
 	}
-	apex, _, err := s.from.zones.Records(ctx, strings.ToLower(strings.TrimSuffix(qname, ".")))
-	if err != nil {
-		return ""
+	return s.advised(ctx, name, service.Gateway)
+}
+
+// resolved asks the zone's resolver about one question: nil with no error when the
+// zone names none, or when the type has no name a guest could match on.
+func (s *Service) resolved(ctx context.Context, in *zone.Covered, q dns.Question) (*invoke.Resolution, error) {
+	kind, ok := dns.TypeToString[q.Qtype]
+	if !ok {
+		return nil, nil
 	}
-	return apex
+	return s.from.zones.Resolve(ctx, in, invoke.Question{Name: strings.ToLower(dns.Fqdn(q.Name)), Type: kind})
 }
 
 // resolvedRecords parses what a resolver answered, through the SAME path the
-// records arm uses -- one dns.NewRR per line under the zone's $ORIGIN.
+// records take -- one dns.NewRR per line under the zone's $ORIGIN.
 //
 // THE APEX COMES FROM THE ZONE AND NOT THE ANSWER, because a resolver answers in
 // lines relative to the zone it belongs to and has no business naming a
-// different one. A line that resolves to some other name is dropped, which is
-// the same filter declared() applies to the file.
+// different one. A line that resolves to some other name is dropped.
 func (s *Service) resolvedRecords(apex, qname string, lines []string) []dns.RR {
+	at, _ := s.parsed(apex, qname, lines)
+	return at
+}
+
+// declared is every record an author wrote at this exact name, and whether one is
+// written below it.
+func (s *Service) declared(in *zone.Covered, qname string) ([]dns.RR, bool) {
+	return s.parsed(in.Zone.Fqdn, qname, in.Zone.Records)
+}
+
+// parsed is the lines under apex that are at qname, and whether one is below it.
+func (s *Service) parsed(apex, qname string, lines []string) (at []dns.RR, below bool) {
+	if len(lines) == 0 {
+		return nil, false
+	}
 	want := dns.Fqdn(qname)
+	suffix := "." + want
 	origin := "$ORIGIN " + dns.Fqdn(apex) + "\n$TTL " + strconv.FormatUint(uint64(s.ttlSeconds()), 10) + "\n"
-
-	var out []dns.RR
-	for _, line := range lines {
-		rr, parseErr := dns.NewRR(origin + line)
-		if parseErr != nil || rr == nil {
-			continue
-		}
-		if strings.EqualFold(rr.Header().Name, want) {
-			out = append(out, rr)
-		}
-	}
-	return out
-}
-
-// authored is every record a project declares that matches this question.
-func (s *Service) authored(ctx context.Context, qname string, qtype uint16) []dns.RR {
-	var out []dns.RR
-	for _, rr := range s.declared(ctx, qname) {
-		if rr.Header().Rrtype == qtype {
-			out = append(out, rr)
-		}
-	}
-	return out
-}
-
-// answersFor says whether a project declares anything at all at this name,
-// whatever the type.
-//
-// IT IS WHAT SEPARATES NOERROR FROM SERVFAIL. A name a zone declares only an MX
-// for, asked for an A, exists and has no A — which is NOERROR with no records.
-// Answering SERVFAIL there would tell a resolver this server is broken, and it
-// would go and ask somebody else.
-func (s *Service) answersFor(ctx context.Context, qname string) bool {
-	return len(s.declared(ctx, qname)) > 0
-}
-
-// declared is every record an author wrote at this exact name.
-func (s *Service) declared(ctx context.Context, qname string) []dns.RR {
-	if s.from.zones == nil {
-		return nil
-	}
-
-	name := strings.ToLower(strings.TrimSuffix(qname, "."))
-	apex, lines, err := s.from.zones.Records(ctx, name)
-	if err != nil || apex == "" || len(lines) == 0 {
-		return nil
-	}
-
-	want := dns.Fqdn(qname)
-	origin := "$ORIGIN " + dns.Fqdn(apex) + "\n$TTL " + strconv.FormatUint(uint64(s.ttlSeconds()), 10) + "\n"
-
-	var out []dns.RR
 	for _, line := range lines {
 		// ONE LINE AT A TIME, AND THAT IS THE WHOLE REASON THIS IS NOT A ZONE
 		// PARSER. A zone parser stops at the first syntax error and every good
 		// line after it is lost — so one typo would take a zone off the air,
 		// which is worse than one record missing. The author is the only party
 		// who can fix either.
-		rr, parseErr := dns.NewRR(origin + line)
-		if parseErr != nil || rr == nil {
+		rr, err := dns.NewRR(origin + line)
+		if err != nil || rr == nil {
 			continue
 		}
-		if strings.EqualFold(rr.Header().Name, want) {
-			out = append(out, rr)
+		owner := rr.Header().Name
+		switch {
+		case strings.EqualFold(owner, want):
+			at = append(at, rr)
+		case len(owner) > len(suffix) && strings.EqualFold(owner[len(owner)-len(suffix):], suffix):
+			below = true
 		}
 	}
-	return out
+	return at, below
 }

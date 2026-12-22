@@ -530,11 +530,11 @@ func mappedWantZone() *pb.Zone {
 }
 
 func mappedDocZoneInjectEntry() map[string]any {
-	return map[string]any{"name": "ZoneInjectEntry.Name", "srv": "ZoneInjectEntry.Srv", "to": mappedDocZoneInjectEntryTo()}
+	return map[string]any{"name": "ZoneInjectEntry.Name", "to": mappedDocZoneInjectEntryTo()}
 }
 
 func mappedWantZoneInjectEntry() *pb.ZoneInjectEntry {
-	return &pb.ZoneInjectEntry{Name: "ZoneInjectEntry.Name", Srv: "ZoneInjectEntry.Srv", To: mappedWantZoneInjectEntryTo()}
+	return &pb.ZoneInjectEntry{Name: "ZoneInjectEntry.Name", To: mappedWantZoneInjectEntryTo()}
 }
 
 func mappedDocZoneInjectEntryTo() map[string]any {
@@ -2492,7 +2492,6 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"ZoneInjectEntry", []string{"zz_undeclared"}, "x"},
 		{"ZoneInjectEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"ZoneInjectEntry", []string{"name"}, struct{}{}},
-		{"ZoneInjectEntry", []string{"srv"}, struct{}{}},
 		{"ZoneInjectEntry", []string{"to"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"ZoneInjectEntryTo", []string{"zz_undeclared"}, "x"},
 		{"ZoneInjectEntryTo", []string{"zz_undeclared"}, map[string]any{}},

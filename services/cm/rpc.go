@@ -29,13 +29,15 @@ func (s *Store) mount() http.Handler {
 	return mux
 }
 
-// handle mounts the certificate and domain services on mux, the sealed service
-// cm's other nodes hand this one their writes on, and this node's copy of the
-// DNS-01 values, which a node starting later pulls the values presented before it
-// from.
+// handle mounts the certificate, domain and generated-domain services on mux, the
+// sealed service cm's other nodes hand this one their writes on, and this node's
+// copy of the DNS-01 values, which a node starting later pulls the values presented
+// before it from.
 func (s *Store) handle(mux *http.ServeMux) {
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(handler{s}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(handler{s}, codec.Option()))
+	mux.Handle(cmv1connect.NewGeneratedDomainServiceHandler(generatedHandler{s}, codec.Option()))
+	mux.Handle(cmv1connect.NewSrvServiceHandler(srvHandler{s}, codec.Option()))
 	mux.Handle(cmv1connect.NewSealedServiceHandler(sealedHandler{s}, codec.Option()))
 	if s.challenges != nil {
 		mux.Handle(cachev1connect.NewCacheSyncServiceHandler(s.challenges.Copies(), codec.Option()))
@@ -128,9 +130,9 @@ func audit(ctx context.Context, name string, err error) {
 
 func wire(err error) error {
 	switch {
-	case errors.Is(err, ErrNotKept):
+	case errors.Is(err, ErrNotKept), errors.Is(err, cmclient.ErrNotAssigned):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim):
+	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim), errors.Is(err, cmclient.ErrBadDeployment):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, cmclient.ErrUnproven):
 		return connect.NewError(connect.CodeFailedPrecondition, err)

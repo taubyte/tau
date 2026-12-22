@@ -1,5 +1,0 @@
-name: zonesrv
-description: a zone publishing an SRV record for a gateway, which has no port of its own, which must be refused
-environments:
-    prod:
-        branches: ["*"]

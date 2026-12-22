@@ -114,6 +114,29 @@ func TestNoCmInReachIsAnErrorAndNeverTheDefaults(t *testing.T) {
 	require.Error(t, err, "a reader that never heard cm computed with numbers it guessed")
 }
 
+// Known asks once and never waits: with no cm in reach it is an error at once, where
+// Settings waits out its retries.
+func TestKnownNeverWaitsForCm(t *testing.T) {
+	mn := peertest.Net(t)
+	c := client.New(newNode(t, mn)).Settings()
+	t.Cleanup(func() { c.Close() })
+	began := time.Now()
+	_, err := c.Known(t.Context())
+	require.Error(t, err)
+	require.Less(t, time.Since(began), 10*time.Second, "it waited for cm")
+
+	cm := cmmock.New(region(4, 2))
+	c = client.New(beside(t, mn, newNode(t, mn, cm))).Settings()
+	t.Cleanup(func() { c.Close() })
+	got, err := c.Known(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, region(4, 2), got)
+	cm.Fail(errors.New("down"))
+	got, err = c.Known(t.Context())
+	require.NoError(t, err, "what it heard is kept")
+	require.Equal(t, region(4, 2), got)
+}
+
 func TestWaitReturnsOnceCmAnswers(t *testing.T) {
 	mn := peertest.Net(t)
 	cm := cmmock.New(region(3, 2))

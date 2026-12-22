@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net"
-	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -25,7 +24,6 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
@@ -39,6 +37,9 @@ import (
 type cloud struct {
 	nodes map[string][]node
 	err   error
+
+	// srv is the proxies placement says hold each SRV id.
+	srv map[string][]node
 
 	// placement is what answers it once it is on the network.
 	placement *placementtest.Placement
@@ -66,7 +67,7 @@ func candidates(t testing.TB, rows []node, name string) []placements.Candidate {
 				continue
 			}
 			held = true
-			c.Port, c.Protocol, c.Transport = int(sock.Port), sock.Protocol, sock.Transport
+			c.Port = int(sock.Port)
 			out = append(out, c)
 		}
 		if !held {
@@ -121,16 +122,6 @@ func (l *lan) instance(t testing.TB) *servicetest.Instance {
 	return in
 }
 
-// serving is a node on l serving protocol id, as a node runs a service.
-func (l *lan) serving(t testing.TB, id protocol.ID) *servicetest.Instance {
-	t.Helper()
-	in := l.instance(t)
-	srv, err := rpc.Listen(t.Context(), in.Host(), id, http.NewServeMux())
-	require.NoError(t, err)
-	t.Cleanup(func() { srv.Close() })
-	return in
-}
-
 // dns is dns started on an instance of its own beside placement answering c, its
 // section cfg, the instance knowing each node's addresses as identify records what a
 // node announces, with what runs beside it: a worker holding projects, or a part
@@ -146,6 +137,13 @@ func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (*Servi
 		} else {
 			c.placement.SetEvery(key, advice(t, rows, ""))
 		}
+		for _, n := range rows {
+			announced(in, peerOfRow(t, n.Peer), n.Addresses...)
+		}
+	}
+	for id, rows := range c.srv {
+		rows = named(id, rows)
+		c.placement.Set(service.Proxy, id, advice(t, rows, id))
 		for _, n := range rows {
 			announced(in, peerOfRow(t, n.Peer), n.Addresses...)
 		}
@@ -213,14 +211,16 @@ func serving(name string, nodes ...node) *cloud {
 	return &cloud{nodes: map[string][]node{name: nodes}}
 }
 
+// newService is dns over c answering for example.com, a zone pointing
+// shop.example.com at its project's proxy, its section adjusted.
 func newService(t testing.TB, c *cloud, adjust func(*Config)) *Service {
 	t.Helper()
 	var cfg hostConfig
 	if adjust != nil {
 		adjust(&cfg.Config)
 	}
-	s, _ := newLAN(t).dns(t, c, cfg)
-	return s
+	z := zoneOf("example.com", "").pointing("shop")
+	return publishedZone(t, c, cfg, z.hosts(), compiledWith(t, z), nil)
 }
 
 func query(name string, qtype uint16) *dns.Msg {
@@ -443,44 +443,90 @@ func TestListenReportsAFailureToBind(t *testing.T) {
 // host port and a proxy on that node forwards to it over p2p. Nobody authors
 // the port a client dials either — the kernel gives it to whichever listener
 // asked — so SRV is the only way a client ever learns it, and an A record
-// structurally cannot carry it.
+// structurally cannot carry it. A proxy's SRV records are at its SRV name.
 
-// on is one listener this node reports, in the terms an SRV query asks in.
-func on(host, protocol string, port uint16) []socket {
-	return []socket{{Host: host, Protocol: protocol, Transport: "tcp", Port: port}}
+// srvID is the SRV id cm gave a proxy, and srvName its name under the services zone.
+const (
+	srvID   = "s7v2k4qa"
+	srvName = srvID + ".srv.tau.servicetest"
+)
+
+// on is the socket a node holds for an SRV id, at port.
+func on(id string, port uint16) []socket {
+	return []socket{{Host: id, Port: port}}
 }
 
-func TestSrvCarriesTheProxyPortAndPointsAtTheName(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "idle"), Load: 0.1, Sockets: on("shop.example.com", "https", 8443),
-			Addresses: []string{"203.0.113.1"}},
-		node{Peer: peerNamed(t, "busy"), Load: 0.9, Sockets: on("shop.example.com", "https", 8443),
-			Addresses: []string{"203.0.113.2"}},
-	), nil)
+// srvService is dns beside the cloud's services, the proxies placement says hold the
+// SRV id srvID being nodes.
+func srvService(t *testing.T, cfg hostConfig, nodes ...node) (*Service, *cloud) {
+	t.Helper()
+	c := &cloud{srv: map[string][]node{srvID: nodes}}
+	s, _ := newLAN(t).dns(t, c, cfg, catalog)
+	return s, c
+}
 
-	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
+func TestSrvCarriesEachHoldersPortAndPointsAtTheSrvName(t *testing.T) {
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "idle"), Load: 0.1, Sockets: on(srvID, 8443), Addresses: []string{"203.0.113.1"}},
+		node{Peer: peerNamed(t, "busy"), Load: 0.9, Sockets: on(srvID, 41337), Addresses: []string{"203.0.113.2"}},
+	)
+
+	reply := s.Answer(query(srvName, dns.TypeSRV))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 2)
 
 	first := reply.Answer[0].(*dns.SRV)
 	require.Equal(t, uint16(8443), first.Port, "the port an A record cannot carry")
-	require.Equal(t, "shop.example.com.", first.Target, "the name asked about, whose nodes placement says serve it")
+	require.Equal(t, srvName+".", first.Target, "the SRV name, whose addresses are the holders'")
 	require.Equal(t, uint16(0), first.Priority, "one priority, so weight is what decides")
 
 	second := reply.Answer[1].(*dns.SRV)
+	require.Equal(t, uint16(41337), second.Port, "each holder at the port its kernel gave it")
 	require.Greater(t, first.Weight, second.Weight,
 		"the idle node gets the larger share — the load ordering survives into the answer")
+}
+
+func TestTheSrvNameAnswersItsHoldersAddresses(t *testing.T) {
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "one"), Sockets: on(srvID, 9000), Addresses: []string{"203.0.113.7", "2001:db8::1"}},
+		node{Peer: peerNamed(t, "two"), Sockets: on(srvID, 9001), Addresses: []string{"203.0.113.8"}},
+	)
+
+	var v4 []string
+	for _, rr := range s.Answer(query(srvName, dns.TypeA)).Answer {
+		v4 = append(v4, rr.(*dns.A).A.String())
+	}
+	require.ElementsMatch(t, []string{"203.0.113.7", "203.0.113.8"}, v4)
+	aaaa := s.Answer(query(srvName, dns.TypeAAAA)).Answer
+	require.Len(t, aaaa, 1)
+	require.Equal(t, "2001:db8::1", aaaa[0].(*dns.AAAA).AAAA.String())
+
+	mx := s.Answer(query(srvName, dns.TypeMX))
+	require.Equal(t, dns.RcodeSuccess, mx.Rcode, "the name exists and holds no MX")
+	require.Empty(t, mx.Answer)
+}
+
+// The label SRV names sit under is an empty non-terminal: a resolver minimising what
+// it asks asks it first, and NXDOMAIN there would hide every SRV name below it.
+func TestTheSrvLabelExistsAndNothingIsNamedBelowAnSrvName(t *testing.T) {
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "p"), Sockets: on(srvID, 9000), Addresses: []string{"203.0.113.1"}})
+
+	for _, qtype := range []uint16{dns.TypeA, dns.TypeNS, dns.TypeSRV} {
+		reply := s.Answer(query("srv.tau.servicetest", qtype))
+		require.Equal(t, dns.RcodeSuccess, reply.Rcode)
+		require.Empty(t, reply.Answer)
+	}
+	require.Equal(t, dns.RcodeNameError, s.Answer(query("_https._tcp."+srvName, dns.TypeSRV)).Rcode)
 }
 
 // TestTheSrvTargetsAddressesRideAlong, so a client does not pay a second round
 // trip for something this server already had in hand.
 func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000),
-			Addresses: []string{"203.0.113.7", "2001:db8::1"}},
-	), nil)
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "one"), Sockets: on(srvID, 9000), Addresses: []string{"203.0.113.7", "2001:db8::1"}})
 
-	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
+	reply := s.Answer(query(srvName, dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
 	require.Len(t, reply.Extra, 2, "one A and one AAAA for the target")
 
@@ -488,61 +534,66 @@ func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 	for _, rr := range reply.Extra {
 		names = append(names, rr.Header().Name)
 	}
-	require.Equal(t, []string{"shop.example.com.", "shop.example.com."}, names)
+	require.Equal(t, []string{srvName + ".", srvName + "."}, names)
 }
 
-// TestANodeWithNoListenerForThisServiceIsNotAnSrvAnswer. A node still warming
-// up reports no socket for the name; routing to it would be routing to a
-// refusal.
+// A node still warming up reports no socket for the id; routing to it would be
+// routing to a refusal.
 func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "up"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
-		node{Peer: peerNamed(t, "warming"), Sockets: nil, Addresses: []string{"203.0.113.2"}},
-	), nil)
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "up"), Sockets: on(srvID, 8443), Addresses: []string{"203.0.113.1"}},
+		node{Peer: peerNamed(t, "warming"), Addresses: []string{"203.0.113.2"}},
+	)
 
-	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
+	reply := s.Answer(query(srvName, dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
 	require.Len(t, reply.Extra, 1)
 	require.Equal(t, "203.0.113.1", reply.Extra[0].(*dns.A).A.String(), "only the node with a listener for it")
 }
 
 func TestSrvWithNothingServingIsServfail(t *testing.T) {
-	s := newService(t, &cloud{}, nil)
-	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
-	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
+	s, _ := srvService(t, hostConfig{})
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeSRV)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeA)).Rcode, "unserved is not absent")
 
-	// And when every serving node lacks a port, which is the same outcome for a
-	// different reason.
-	s2 := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "p"), Sockets: nil, Addresses: []string{"203.0.113.1"}}), nil)
-	require.Equal(t, dns.RcodeServerFailure,
-		s2.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode)
+	// And when every holder lacks a port, which is the same outcome for a different
+	// reason.
+	s2, _ := srvService(t, hostConfig{}, node{Peer: peerNamed(t, "p"), Addresses: []string{"203.0.113.1"}})
+	require.Equal(t, dns.RcodeServerFailure, s2.Answer(query(srvName, dns.TypeSRV)).Rcode)
 }
 
-// TestTheServiceNameIsWhatPlacementIsAskedAbout — the two underscore labels are the
-// service and protocol, and the rest is the name a workload is deployed under.
-func TestTheServiceNameIsWhatPlacementIsAskedAbout(t *testing.T) {
-	r := serving("shop.example.com",
-		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}})
-	s := newService(t, r, nil)
+func TestTheSrvIDIsWhatPlacementIsAskedAbout(t *testing.T) {
+	s, c := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "p"), Sockets: on(srvID, 8443), Addresses: []string{"203.0.113.1"}})
 
-	s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
-	name := r.asked()
-	require.Equal(t, "shop.example.com", name,
-		"placement is asked about the workload, not about the underscore labels")
+	s.Answer(query(strings.ToUpper(srvName), dns.TypeSRV))
+	require.Equal(t, srvID, c.asked())
 }
 
 func TestAnSrvAnswerIsCapped(t *testing.T) {
 	var nodes []node
 	for i := range 20 {
 		nodes = append(nodes, node{
-			Peer: peerNamed(t, fmt.Sprintf("peer%02d", i)), Sockets: on("shop.example.com", "https", 8443),
+			Peer: peerNamed(t, fmt.Sprintf("peer%02d", i)), Sockets: on(srvID, 8443),
 			Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String()},
 		})
 	}
-	s := newService(t, serving("shop.example.com", nodes...), func(c *Config) { c.MaxRecords = 3 })
+	s, _ := srvService(t, hostConfig{Config: Config{MaxRecords: 3}}, nodes...)
 
-	require.Len(t, s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Answer, 3)
+	require.Len(t, s.Answer(query(srvName, dns.TypeSRV)).Answer, 3)
+}
+
+// An SRV question anywhere else is a zone's: no proxy is ever looked up by the name
+// a client asks under.
+func TestAnSrvQuestionElsewhereIsNeverAProxysPort(t *testing.T) {
+	s := newService(t, serving("shop.example.com",
+		node{Peer: peerNamed(t, "p"), Sockets: []socket{{Host: "shop.example.com", Port: 8443}}, Addresses: []string{"203.0.113.1"}}), nil)
+
+	reply := s.Answer(query("shop.example.com", dns.TypeSRV))
+	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
+	require.Empty(t, reply.Answer, "the name is served and holds no SRV record")
+	require.Equal(t, dns.RcodeNameError, s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode,
+		"a name its zone does not declare")
 }
 
 func TestWeightNeverReachesZero(t *testing.T) {
@@ -554,55 +605,13 @@ func TestWeightNeverReachesZero(t *testing.T) {
 	require.Greater(t, weightOf(0.1), weightOf(0.9))
 }
 
-// TestONENAMETWOLISTENERS is what a single port per node could not express: a
-// postgres proxy and an https gateway on `db.example.com` are two listeners on
-// two ports, and the underscore labels are the only thing that tells them
-// apart — a raw TCP stream carries no name to demultiplex on.
-func TestTwoServicesOnOneNameAnswerWithTheirOwnPorts(t *testing.T) {
-	s := newService(t, serving("db.example.com",
-		node{Peer: peerNamed(t, "both"), Addresses: []string{"203.0.113.9"},
-			Sockets: []socket{
-				{Host: "db.example.com", Protocol: "https", Transport: "tcp", Port: 8443},
-				{Host: "db.example.com", Protocol: "postgres", Transport: "tcp", Port: 41337},
-			}},
-	), nil)
+// A node runs proxies for every project it holds, so a socket for another id is
+// never an answer: one proxy's port is not another's.
+func TestASocketForAnotherIDIsNotAnAnswer(t *testing.T) {
+	s, _ := srvService(t, hostConfig{},
+		node{Peer: peerNamed(t, "mixed"), Addresses: []string{"203.0.113.9"}, Sockets: on("q4m7x2ka", 41337)})
 
-	pg := s.Answer(query("_postgres._tcp.db.example.com", dns.TypeSRV))
-	require.Len(t, pg.Answer, 1)
-	require.Equal(t, uint16(41337), pg.Answer[0].(*dns.SRV).Port)
-
-	web := s.Answer(query("_https._tcp.db.example.com", dns.TypeSRV))
-	require.Len(t, web.Answer, 1)
-	require.Equal(t, uint16(8443), web.Answer[0].(*dns.SRV).Port)
-
-	none := s.Answer(query("_redis._tcp.db.example.com", dns.TypeSRV))
-	require.Equal(t, dns.RcodeServerFailure, none.Rcode, "nothing here speaks redis")
-}
-
-// TestAPROXYONANOTHERPROJECTSNAME: a node runs proxies for every project it
-// holds, so the host is matched too — service alone would hand out one
-// project's port under another project's name.
-func TestASocketForAnotherNameIsNotAnAnswer(t *testing.T) {
-	s := newService(t, serving("db.example.com",
-		node{Peer: peerNamed(t, "mixed"), Addresses: []string{"203.0.113.9"},
-			Sockets: on("other.example.com", "postgres", 41337)},
-	), nil)
-
-	reply := s.Answer(query("_postgres._tcp.db.example.com", dns.TypeSRV))
-	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
-}
-
-// TestANAMEWITHONEUNDERSCORELABEL is not an SRV question, and answering it as
-// one would route `_tcp.example.com` to whatever `_tcp` happened to match.
-func TestAMalformedSrvNameIsAFormatError(t *testing.T) {
-	s := newService(t, serving("example.com",
-		node{Peer: peerNamed(t, "p"), Addresses: []string{"203.0.113.1"},
-			Sockets: on("example.com", "tcp", 8443)}), nil)
-
-	for _, name := range []string{"_tcp.example.com", "_postgres.tcp.example.com", "_postgres._tcp."} {
-		reply := s.Answer(query(name, dns.TypeSRV))
-		require.Equal(t, dns.RcodeFormatError, reply.Rcode, name)
-	}
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeSRV)).Rcode)
 }
 
 // peerNamed mints a REAL peer id, deterministically, from a readable name, as

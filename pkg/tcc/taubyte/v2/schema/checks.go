@@ -916,11 +916,6 @@ func (injects) Check(a *audit, in []interp.Instance) []Finding {
 		}
 		for _, el := range z.elements(injectKey) {
 			kind, name := injectTarget(el)
-			if srv := field(el, "srv"); srv != "" && kind != "proxy" {
-				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
-					fmt.Sprintf("publishes _%s._tcp.%s for %s %s", srv, field(el, "name"), kind, name),
-					"An SRV record says which port a protocol is on, and only a proxy has a port of its own. Drop srv, or point the entry at a proxy.", z.id})
-			}
 			if _, ok := injected(el, z.scope, found); !ok {
 				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
 					fmt.Sprintf("injects %s onto %s %s, which this project does not have", field(el, "name"), kind, name),

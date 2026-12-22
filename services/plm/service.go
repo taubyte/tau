@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	cm "github.com/taubyte/tau/services/cm/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
@@ -44,8 +45,10 @@ type server struct {
 	control jobs.Service
 	also    []io.Closer
 
-	// named is the certificate its routes answer plm.tau.<cloud> with.
-	named *cm.Named
+	// named is the certificate its routes answer plm.tau.<cloud> with, and reports
+	// the routes as placement is told of them.
+	named   *cm.Named
+	reports *placements.Door
 }
 
 var _ Service = (*server)(nil)
@@ -84,6 +87,9 @@ func (f *server) Start(ctx context.Context) error {
 	}
 	f.Service = svc
 	f.also = append(f.also, svc)
+	// ITS NAME IS ANSWERED BY PLACEMENT, from the nodes reporting these routes.
+	f.reports = placements.New(h.Peer()).Door(plmclient.Descriptor.Name, svc.Handler())
+	f.also = append(f.also, f.reports)
 	return nil
 }
 
@@ -118,8 +124,8 @@ func (f *server) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, erro
 // Public is plm's routes, which the node's HTTP serves at plm.tau.<cloud>; nil
 // before Start.
 func (f *server) Public() http.Handler {
-	if f.Service == nil {
+	if f.reports == nil {
 		return nil
 	}
-	return f.Service.Handler()
+	return f.reports
 }

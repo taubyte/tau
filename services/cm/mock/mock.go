@@ -1,6 +1,6 @@
 // Package mock is cm for tests: the region's settings, which a test sets and changes,
-// the certificates it issues and the domain claims it signs, answered the way cm
-// answers them. It runs on a test
+// the certificates it issues, the domain claims it signs, and the generated domains
+// and SRV ids it assigns, answered the way cm answers them. It runs on a test
 // host or a dream node, so a service reads it through the same client it reads cm
 // through.
 package mock
@@ -28,6 +28,12 @@ type CM struct {
 	failing error
 	certs   certs
 	claims  []string
+	// zone is the cloud's generated zone and services its services zone; labels is
+	// each deployment's label and each proxy's SRV id, by assigned's key, in the order
+	// assigned.
+	zone, services string
+	labels         map[string]string
+	assigned       []string
 }
 
 var (
@@ -37,7 +43,7 @@ var (
 
 // New is cm answering region.
 func New(region cmclient.Region) *CM {
-	return &CM{region: region, certs: certs{
+	return &CM{region: region, labels: map[string]string{}, certs: certs{
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 		issued:  map[string]Issued{}, refused: map[string]string{},
 	}}
@@ -100,6 +106,8 @@ func (n *Node) Start(ctx context.Context) error {
 	mux.Handle(cmv1connect.NewSettingsServiceHandler(settings{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(domains{c: n.CM}, codec.Option()))
+	mux.Handle(cmv1connect.NewGeneratedDomainServiceHandler(generated{c: n.CM}, codec.Option()))
+	mux.Handle(cmv1connect.NewSrvServiceHandler(srv{c: n.CM}, codec.Option()))
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), cmclient.Protocol, mux)
 	if err != nil {
 		return err

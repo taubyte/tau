@@ -76,7 +76,7 @@ func fixtureWithHosts(t *testing.T, cloud string) ([]byte, []string, string) {
 
 	p, err := specs.Load(compiled)
 	require.NoError(t, err)
-	at := specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloud}
+	at := specs.Place{Deployment: "k3x9q2mf", Cloud: cloud}
 	var hosts []string
 	var generated string
 	for _, h := range p.Hosts() {

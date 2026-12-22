@@ -22,11 +22,12 @@ import (
 	auth "github.com/taubyte/tau/services/auth/client"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	vault "github.com/taubyte/tau/services/vault/client"
 )
 
 // Protocol is "/tau/control/v1", derived from the schema: what discovery finds
-// control's nodes by, which dns names control.tau.<cloud> after.
+// control's nodes by.
 var Protocol = rpc.Protocol(controlv1connect.ControlServiceName)
 
 // Descriptor is control's: public, on every node that runs everything.
@@ -66,23 +67,28 @@ func New(h service.Host) (service.Service, error) {
 
 // reached is what control forwards to.
 type reached struct {
-	callers *auth.Identities
-	roles   *auth.Links
-	secrets *vault.Client
-	table   *manifests.Reached
-	domains *cm.Domains
+	callers   *auth.Identities
+	roles     *auth.Links
+	secrets   *vault.Client
+	table     *manifests.Reached
+	domains   *cm.Domains
+	generated *cm.Generated
+	srv       *cm.Srv
 }
 
 func reach(h service.Host) (reached, []io.Closer) {
 	authority := auth.New(h.Peer())
+	certs := cm.New(h.Peer())
 	r := reached{
-		callers: authority.Identities(),
-		roles:   authority.Links(),
-		secrets: vault.New(h.Peer()),
-		table:   manifests.New(h.Peer()).Table(),
-		domains: cm.New(h.Peer()).Domains(),
+		callers:   authority.Identities(),
+		roles:     authority.Links(),
+		secrets:   vault.New(h.Peer()),
+		table:     manifests.New(h.Peer()).Table(),
+		domains:   certs.Domains(),
+		generated: certs.Generated(),
+		srv:       certs.Srv(),
 	}
-	return r, []io.Closer{r.callers, r.roles, r.secrets, r.table, r.domains}
+	return r, []io.Closer{r.callers, r.roles, r.secrets, r.table, r.domains, r.generated, r.srv}
 }
 
 // Start takes its certificate from cm and listens, so discovery finds it.
@@ -99,6 +105,10 @@ func (s *server) Start(ctx context.Context) error {
 		return err
 	}
 	s.also = append(s.also, s.named)
+	// ITS NAME IS ANSWERED BY PLACEMENT, from the nodes reporting this door.
+	door := placements.New(s.h.Peer()).Door(Descriptor.Name, s.door)
+	s.door = door
+	s.also = append(s.also, door)
 	mux := http.NewServeMux()
 	mux.Handle(controlv1connect.NewControlServiceHandler(controlv1connect.UnimplementedControlServiceHandler{}, codec.Option()))
 	if s.listen, err = rpc.Listen(ctx, s.h.Peer().Host(), Protocol, mux); err != nil {

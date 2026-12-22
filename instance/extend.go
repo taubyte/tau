@@ -49,12 +49,13 @@ func (s handed) names() []string {
 }
 
 // public is every public service that answers a protocol, by name: what a client
-// outside the cloud is told the name of.
-func (s handed) public() map[string]protocol.ID {
-	out := map[string]protocol.ID{}
+// outside the cloud is told the name of. The gateway answers none, and is reached
+// at the names it serves, never its own.
+func (s handed) public() []string {
+	var out []string
 	for _, d := range s {
 		if d.Public && d.Protocol != "" {
-			out[d.Name] = d.Protocol
+			out = append(out, d.Name)
 		}
 	}
 	return out

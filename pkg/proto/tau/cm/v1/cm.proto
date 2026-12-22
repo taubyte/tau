@@ -161,6 +161,58 @@ message DomainClaim {
   string token = 3;
 }
 
+// GeneratedDomainService is each deployment's generated domain: a random label
+// under the cloud's generated zone, kept across the deployment's deploys and
+// never another's. A config uses it as it is or adds names below it.
+service GeneratedDomainService {
+  // Assign is the deployment's domain, its label made on the first ask.
+  rpc Assign(DeploymentRef) returns (GeneratedDomain);
+
+  // Get is the deployment's domain; NotFound before one is assigned.
+  rpc Get(DeploymentRef) returns (GeneratedDomain);
+}
+
+// DeploymentRef is one deployment: an environment of a project, or one of its
+// shadows.
+message DeploymentRef {
+  string project = 1;
+  string environment = 2;
+  // shadow is empty for the environment itself.
+  string shadow = 3;
+}
+
+message GeneratedDomain {
+  // label is the deployment's own label.
+  string label = 1;
+  // fqdn is label under the cloud's generated zone.
+  string fqdn = 2;
+}
+
+// SrvService is the id each proxy resource of a deployment is found at: a random
+// label, kept across the deployment's deploys and never another's. dns answers its
+// SRV records at <id>.srv.<the cloud's services zone>, one per node holding the
+// proxy's socket, at that node's port.
+service SrvService {
+  // Assign is the resource's id, made on the first ask.
+  rpc Assign(ResourceRef) returns (SrvName);
+
+  // Get is the resource's id; NotFound before one is assigned.
+  rpc Get(ResourceRef) returns (SrvName);
+}
+
+// ResourceRef is one resource of a deployment, by its compiled id.
+message ResourceRef {
+  DeploymentRef deployment = 1;
+  string resource = 2;
+}
+
+message SrvName {
+  // id is the resource's own label.
+  string id = 1;
+  // fqdn is <id>.srv under the cloud's services zone.
+  string fqdn = 2;
+}
+
 // SealedService is cm's own, between its nodes: a node that does not lead cm's
 // database hands the one that does each write of cm's sealed secrets.
 service SealedService {

@@ -7,8 +7,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 )
 
-// The cloud's own services are named under tau.<cloud> (D108): cm certifies each
-// name there on its own, beside the generated zone it certifies already.
+// The cloud's own services are named under tau.<cloud>: cm certifies each name
+// there on its own, beside the generated zone it certifies already.
 func TestTheServicesZoneIsCertifiedNameByName(t *testing.T) {
 
 	c := CertificateConfig{Zone: "g.example.io", Services: service.Zone("Example.com"), Wildcard: true}
@@ -27,4 +27,36 @@ func TestTheServicesZoneIsCertifiedNameByName(t *testing.T) {
 
 	none := CertificateConfig{Zone: "g.example.io"}
 	require.False(t, none.InZone("auth.tau.example.com"), "a node naming no cloud certifies no service name")
+}
+
+// Every name a deployment's generated domain holds shares the domain's wildcard,
+// proved by DNS-01; a cloud proving by HTTP-01 has no wildcard to share.
+func TestADeploymentsNamesShareItsDomainsWildcard(t *testing.T) {
+	c := CertificateConfig{Zone: "g.example.io", Services: service.Zone("g.example.io")}
+	for name, served := range map[string]string{
+		"k3x9q2mf.g.example.io":             "k3x9q2mf.g.example.io",
+		"a1b2c3d4.k3x9q2mf.g.example.io":    "*.k3x9q2mf.g.example.io",
+		"api.k3x9q2mf.g.example.io":         "*.k3x9q2mf.g.example.io",
+		"a1b2c3d4.k3x9q2mf.eu.g.example.io": "*.k3x9q2mf.eu.g.example.io",
+		"*.k3x9q2mf.g.example.io":           "*.k3x9q2mf.g.example.io",
+		"auth.tau.g.example.io":             "auth.tau.g.example.io",
+		"elsewhere.example.com":             "elsewhere.example.com",
+		"g.example.io":                      "g.example.io",
+	} {
+		require.Equal(t, served, c.Served(name), name)
+	}
+
+	c.Wildcard = true
+	require.Equal(t, "*.g.example.io", c.Served("k3x9q2mf.g.example.io"), "one label under the zone is the zone's wildcard")
+
+	byHTTP := CertificateConfig{Zone: "g.example.io", Challenge: ChallengeHTTP}
+	require.Equal(t, "a1b2c3d4.k3x9q2mf.g.example.io", byHTTP.Served("a1b2c3d4.k3x9q2mf.g.example.io"))
+
+	// A CLOUD WHOSE SERVICES ZONE IS ITS ZONE has its services' names one label under
+	// it, beside its deployments' labels, and its generated names still under theirs.
+	same := CertificateConfig{Zone: "tau.example.io", Services: "tau.example.io"}
+	require.Equal(t, "auth.tau.example.io", same.Served("auth.tau.example.io"))
+	require.Equal(t, "*.k3x9q2mf.tau.example.io", same.Served("api.k3x9q2mf.tau.example.io"))
+	same.Wildcard = true
+	require.Equal(t, "*.tau.example.io", same.Served("auth.tau.example.io"))
 }

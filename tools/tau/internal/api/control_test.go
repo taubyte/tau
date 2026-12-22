@@ -91,6 +91,31 @@ func (f *fakeControl) Claim(_ context.Context, req *connect.Request[controlv1.Cl
 	return connect.NewResponse(&controlv1.DomainClaim{Entry: "0123abcd." + req.Msg.GetFqdn(), Type: "txt", Token: "proof-of-" + req.Msg.GetProject()}), nil
 }
 
+// Generated is every deployed environment's domain, one label under g.example.io.
+func (f *fakeControl) Generated(_ context.Context, req *connect.Request[controlv1.Scope]) (*connect.Response[controlv1.GeneratedDomain], error) {
+	if err := f.admit(req.Header()); err != nil {
+		return nil, err
+	}
+	if _, ok := f.deployed[req.Msg.GetEnvironment()]; !ok {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("not found"))
+	}
+	return connect.NewResponse(&controlv1.GeneratedDomain{Label: "k3x9q2mf", Fqdn: "k3x9q2mf.g.example.io"}), nil
+}
+
+// Srv is the one proxy of every deployed environment, s7v2k4qa under srv.tau.example.io.
+func (f *fakeControl) Srv(_ context.Context, req *connect.Request[controlv1.ProxyRef]) (*connect.Response[controlv1.SrvName], error) {
+	if err := f.admit(req.Header()); err != nil {
+		return nil, err
+	}
+	if _, ok := f.deployed[req.Msg.GetEnvironment()]; !ok || req.Msg.GetProxy() != fakeProxy {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("not found"))
+	}
+	return connect.NewResponse(&controlv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}), nil
+}
+
+// fakeProxy is the one proxy the fake's deployments hold.
+const fakeProxy = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+
 func controlled(t *testing.T) (*Client, *fakeControl) {
 	t.Helper()
 	f := &fakeControl{secrets: map[string][]byte{}, deployed: map[string][]byte{"prod": []byte("compiled")}}
@@ -137,6 +162,24 @@ func TestADomainIsClaimedThroughControl(t *testing.T) {
 	require.Equal(t, &DomainClaim{Entry: "0123abcd.shop.example.com", Type: "txt", Token: "proof-of-p"}, claim)
 }
 
+func TestAGeneratedDomainIsReadThroughControl(t *testing.T) {
+	c, _ := controlled(t)
+	got, err := c.Generated(t.Context(), "p", "prod")
+	require.NoError(t, err)
+	require.Equal(t, &GeneratedDomain{Label: "k3x9q2mf", Fqdn: "k3x9q2mf.g.example.io"}, got)
+	_, err = c.Generated(t.Context(), "p", "preview")
+	require.EqualError(t, err, notYoursText)
+}
+
+func TestAProxysSrvNameIsReadThroughControl(t *testing.T) {
+	c, _ := controlled(t)
+	got, err := c.Srv(t.Context(), "p", "prod", fakeProxy)
+	require.NoError(t, err)
+	require.Equal(t, &SrvName{ID: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}, got)
+	_, err = c.Srv(t.Context(), "p", "preview", fakeProxy)
+	require.EqualError(t, err, notYoursText)
+}
+
 // A refusal is said as the CLI says it, and still carries control's code.
 func TestControlsRefusalsAreSaidPlainly(t *testing.T) {
 	c, f := controlled(t)
@@ -157,6 +200,10 @@ func TestControlsRefusalsAreSaidPlainly(t *testing.T) {
 		_, err = c.Published(t.Context(), "p", "prod")
 		calls = append(calls, err)
 		_, err = c.ClaimDomain(t.Context(), "p", "shop.example.com")
+		calls = append(calls, err)
+		_, err = c.Generated(t.Context(), "p", "prod")
+		calls = append(calls, err)
+		_, err = c.Srv(t.Context(), "p", "prod", fakeProxy)
 		calls = append(calls, err)
 		for _, err := range calls {
 			require.EqualError(t, err, said)

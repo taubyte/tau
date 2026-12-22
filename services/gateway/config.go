@@ -109,8 +109,8 @@ type Config struct {
 	// CloudFqdn is the zone this cloud serves, e.g. "tau.example.io".
 	//
 	// IT IS OPERATOR CONFIG AND NOT PROJECT CONFIG, which is the whole reason a
-	// generated host is incomplete in a compiled project: `<label>.<project
-	// label>` is what the config can know, and this is the rest. A gateway with
+	// generated host is incomplete in a compiled project: its `<label>` is what the
+	// config can know, and the deployment's label and this are the rest. A gateway with
 	// none serves only the names whose zones the projects themselves declare. It is
 	// the node's cloudfqdn, set by the instance, never a key of its own.
 	CloudFqdn string `yaml:"-"`

@@ -15347,21 +15347,6 @@ func (m *ZoneInjectEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x9a
 	}
-	if len(m.Srv) > 0 {
-		i -= len(m.Srv)
-		copy(dAtA[i:], m.Srv)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Srv)))
-		i--
-		dAtA[i] = 0x3
-		i--
-		dAtA[i] = 0x8f
-		i--
-		dAtA[i] = 0x9d
-		i--
-		dAtA[i] = 0x8b
-		i--
-		dAtA[i] = 0x8a
-	}
 	if m.To != nil {
 		size, err := m.To.MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
@@ -32377,10 +32362,6 @@ func (m *ZoneInjectEntry) SizeVT() (n int) {
 	_ = l
 	if m.To != nil {
 		l = m.To.SizeVT()
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	l = len(m.Srv)
-	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Name)
@@ -84550,38 +84531,6 @@ func (m *ZoneInjectEntry) UnmarshalVT(dAtA []byte) error {
 			if err := m.To.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
-			iNdEx = postIndex
-		case 104655025:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Srv", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Srv = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 221892979:
 			if wireType != 2 {

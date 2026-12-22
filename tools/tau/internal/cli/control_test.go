@@ -118,3 +118,28 @@ func (c controlDomains) Claim(_ context.Context, req *connect.Request[controlv1.
 	}
 	return connect.NewResponse(&controlv1.DomainClaim{Entry: "proj-1xx." + req.Msg.GetFqdn(), Type: "txt", Token: "signed"}), nil
 }
+
+// Generated is proj-1's prod domain; every other deployment was given none.
+func (c controlDomains) Generated(_ context.Context, req *connect.Request[controlv1.Scope]) (*connect.Response[controlv1.GeneratedDomain], error) {
+	if err := c.f.admitControl(req.Header(), req.Spec().Procedure); err != nil {
+		return nil, err
+	}
+	if req.Msg.GetProject() != "proj-1" || req.Msg.GetEnvironment() != "prod" {
+		return nil, notFound()
+	}
+	return connect.NewResponse(&controlv1.GeneratedDomain{Label: "k3x9q2mf", Fqdn: "k3x9q2mf.g.example.io"}), nil
+}
+
+// Srv is the SRV name of proj-1's prod proxy testProxyID; every other proxy was given
+// none.
+func (c controlDomains) Srv(_ context.Context, req *connect.Request[controlv1.ProxyRef]) (*connect.Response[controlv1.SrvName], error) {
+	if err := c.f.admitControl(req.Header(), req.Spec().Procedure); err != nil {
+		return nil, err
+	}
+	if req.Msg.GetProject() != "proj-1" || req.Msg.GetEnvironment() != "prod" || req.Msg.GetProxy() != testProxyID {
+		return nil, notFound()
+	}
+	return connect.NewResponse(&controlv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}), nil
+}
+
+const testProxyID = "93045188-aa64-809f-839d-cfa4d8aa77bb"

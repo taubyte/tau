@@ -361,16 +361,21 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	f := newFleet(t, 2, false)
 	c := f.client(t)
 
-	for _, name := range []string{"build.tau.example.io", "api.shop.tau.example.io"} {
+	// A NAME IN A DEPLOYMENT'S DOMAIN is answered by the domain's wildcard.
+	for name, served := range map[string]string{
+		"build.tau.example.io":    "build.tau.example.io",
+		"api.shop.tau.example.io": "*.shop.tau.example.io",
+	} {
 		cert, err := c.GetCertificate(&tls.ClientHelloInfo{ServerName: strings.ToUpper(name) + "."})
 		require.NoError(t, err, name)
 		f.verify(t, *cert, name)
+		require.Equal(t, []string{served}, cert.Leaf.DNSNames)
 
 		// ANOTHER NODE IS HANDED THE SAME ONE: cm orders once.
 		again, err := f.client(t).Certificate(t.Context(), name)
 		require.NoError(t, err)
 		require.Equal(t, cert.Certificate[0], again.Certificate[0])
-		require.Equal(t, 1, f.kept(t, name))
+		require.Equal(t, 1, f.kept(t, served))
 	}
 
 	// THE KEYS ARE CM'S, sealed: one per issuance, none in the clear.
@@ -426,9 +431,11 @@ func TestTheWildcardAnswersEveryServiceName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, cert.Certificate[0], other.Certificate[0], "the one wildcard, not a second issuance")
 
+	// A deployment's names share its domain's wildcard, not the zone's.
 	generated, err := c.Certificate(t.Context(), "api.shop.tau.example.io")
 	require.NoError(t, err)
-	require.Equal(t, []string{"api.shop.tau.example.io"}, generated.Leaf.DNSNames)
+	require.Equal(t, []string{"*.shop.tau.example.io"}, generated.Leaf.DNSNames)
+	f.verify(t, generated, "api.shop.tau.example.io")
 }
 
 func TestNodesAskingOneCmNodeAtOnceGetOneIssuance(t *testing.T) {

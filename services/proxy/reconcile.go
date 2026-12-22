@@ -174,9 +174,12 @@ func (s *Service) follow(ctx context.Context, key string, b Bind) {
 		return
 	}
 	if err == nil {
-		now := bindingOf(s.socketOf(proj, hosts, r, id, b.Name), r)
-		if held.binding == (binding{}) || held.binding == now {
+		sock := s.socketOf(proj, hosts, r, id, b.Name)
+		if now := bindingOf(sock, r); held.binding == (binding{}) || held.binding == now {
 			held.limits = limitsOf(r)
+			if held.binding != (binding{}) {
+				held.socket.Names = sock.Names
+			}
 			return
 		}
 	}

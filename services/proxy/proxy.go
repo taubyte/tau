@@ -29,6 +29,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
@@ -49,6 +50,12 @@ type Workers interface {
 // Projects reads a deployment's compiled project.
 type Projects interface {
 	At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error)
+}
+
+// Srvs reads the SRV id cm gave a proxy of a deployment when it was deployed.
+// services/cm's Srv is one.
+type Srvs interface {
+	Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error)
 }
 
 // Bind is one socket and the proxy resource it serves. At L4 there is no Host header
@@ -97,7 +104,7 @@ type Config struct {
 	MaxSources int `yaml:"maxSources"`
 
 	// CloudFqdn is the zone this cloud serves, e.g. "tau.example.io". A generated host
-	// compiles to `<label>.<project label>` and the rest is not the project's to assert.
+	// compiles to its `<label>` and the rest is not the project's to assert.
 	// With none, only names in zones the projects declare can be published. It is the
 	// node's cloudfqdn, set by the instance, never a key of its own.
 	CloudFqdn string `yaml:"-"`
@@ -147,6 +154,7 @@ type parts struct {
 	workers   Workers
 	projects  Projects
 	listeners Listeners
+	srvs      Srvs
 }
 
 // Service accepts connections for proxy resources.
@@ -211,22 +219,22 @@ func bindingOf(sock Socket, r specs.Resource) binding {
 }
 
 // Serving is every proxy this node accepts connections for: what DNS needs, the
-// name, what a client looks up, and the port the kernel gave it.
+// SRV id and the name a client looks up, and the port the kernel gave it.
 func (s *Service) Serving() []Socket {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	out := make([]Socket, 0, len(s.served))
 	for _, b := range s.served {
-		if b.socket.Host != "" {
+		if b.socket.ID != "" || b.socket.Host != "" {
 			out = append(out, b.socket)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Host != out[j].Host {
-			return out[i].Host < out[j].Host
+		if out[i].ID != out[j].ID {
+			return out[i].ID < out[j].ID
 		}
-		return out[i].Protocol < out[j].Protocol
+		return out[i].Host < out[j].Host
 	})
 	return out
 }
@@ -251,16 +259,22 @@ func (s *Service) assemble(cfg Config, p parts) {
 }
 
 // Serve binds this proxy and carries every connection on it. It answers where it
-// landed, which DNS publishes as an SRV record.
+// landed, which DNS publishes as an SRV record at the proxy's SRV id. One whose id
+// cannot be read holds no port: nothing could find it.
 func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 	proj, hosts, r, id, err := s.resource(ctx, b)
 	if err != nil {
 		return Socket{}, err
 	}
+	srv, err := s.reach.srvs.Get(ctx, &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: b.Project, Environment: b.Environment}, Resource: id})
+	if err != nil {
+		return Socket{}, fmt.Errorf("proxy: %s's SRV id: %w", b.Name, err)
+	}
 	l, sock, err := s.listen(proj, hosts, r, id, b.Name)
 	if err != nil {
 		return Socket{}, err
 	}
+	sock.ID = srv.GetId()
 
 	// The certificate is resolved after the bind and before anything is accepted, so a
 	// proxy that asked for TLS and cannot have it holds no port.

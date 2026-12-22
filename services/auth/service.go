@@ -26,6 +26,7 @@ import (
 	"github.com/taubyte/tau/services/auth/txn"
 	cm "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")
@@ -73,8 +74,10 @@ type Service struct {
 	// credentials.
 	secrets *keyring.Secrets
 
-	// door is what auth serves a client over its node's HTTP (door.go).
-	door http.Handler
+	// door is what auth serves a client over its node's HTTP (door.go), and
+	// reports the same door as placement is told of it.
+	door    http.Handler
+	reports *placements.Door
 
 	startMu   sync.Mutex
 	server    *rpc.Server
@@ -145,7 +148,7 @@ func (s *Service) Close() error {
 		if s.db != nil {
 			s.closeErr = errors.Join(s.closeErr, s.db.Close())
 		}
-		s.closeErr = errors.Join(s.closeErr, s.named.Close())
+		s.closeErr = errors.Join(s.closeErr, s.reports.Close(), s.named.Close())
 		if s.region != nil {
 			s.closeErr = errors.Join(s.closeErr, s.region.Close())
 		}

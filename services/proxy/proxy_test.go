@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
@@ -25,6 +26,8 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	cmclient "github.com/taubyte/tau/services/cm/client"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	placements "github.com/taubyte/tau/services/placement/client"
@@ -56,9 +59,8 @@ type declared struct {
 	rateLimit  string
 	authorizer string
 
-	// injected is a label the project's zone injects onto the proxy, and srv the
-	// SRV label that entry gives it.
-	injected, srv string
+	// injected is the labels the project's zone injects onto the proxy.
+	injected []string
 
 	// uncompilable is what no compile produces, made of the compiled proxy after it.
 	uncompilable []uncompilable
@@ -70,16 +72,10 @@ func servable() *declared {
 
 const forwarding = "forward:\n    service:\n        name: db\n        port: pg\n"
 
-// injected is d with the project's zone injecting label onto it.
-func injected(d *declared, label string) *declared {
-	d.injected = label
+// injected is d with the project's zone injecting labels onto it.
+func injected(d *declared, labels ...string) *declared {
+	d.injected = labels
 	return d
-}
-
-// speaking is d injected as label, the zone publishing it under srv.
-func speaking(d *declared, label, srv string) *declared {
-	d.srv = srv
-	return injected(d, label)
 }
 
 func (d *declared) yaml() string {
@@ -128,10 +124,10 @@ func compiledBytes(t *testing.T, d *declared) []byte {
 	}
 	if d != nil {
 		docs["/proxy/pgwire.yaml"] = d.yaml()
-		if d.injected != "" {
-			zone += "inject:\n    - name: " + d.injected + "\n      to:\n          proxy: pgwire\n"
-			if d.srv != "" {
-				zone += "      srv: " + d.srv + "\n"
+		if len(d.injected) > 0 {
+			zone += "inject:\n"
+			for _, label := range d.injected {
+				zone += "    - name: " + label + "\n      to:\n          proxy: pgwire\n"
 			}
 		}
 	}
@@ -283,24 +279,37 @@ func (w *warnings) len() int {
 }
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
-// discovery: manifests holding the project, the worker, and placement once
-// placing has added it.
+// discovery: manifests holding the project, the worker, cm giving each proxy its SRV
+// id, and placement once placing has added it.
 type cloud struct {
 	mn        *peer.Mocknet
 	nodes     []*servicetest.Instance
 	register  *manifeststest.Register
+	cm        *cmmock.CM
 	placement *placementtest.Placement
 	revision  uint64
 }
 
+// servicesZone is the zone the tests' cloud names its services under.
+const servicesZone = "tau.example.io"
+
 // newCloud is a cloud deploying res, its worker w.
 func newCloud(t *testing.T, res *declared, w *workers) *cloud {
 	t.Helper()
-	mn := peertest.Net(t)
-	reg, worker := servicetest.New(t, mn), servicetest.New(t, mn)
-	c := &cloud{mn: mn, nodes: []*servicetest.Instance{reg, worker}, register: manifeststest.Serve(t, reg)}
-	workertest.Serve(t, worker, w)
+	c := cloudOf(t, w)
 	c.deploy(t, res)
+	return c
+}
+
+// cloudOf is a cloud that has deployed nothing, its worker w.
+func cloudOf(t *testing.T, w *workers) *cloud {
+	t.Helper()
+	mn := peertest.Net(t)
+	reg, worker, cm := servicetest.New(t, mn), servicetest.New(t, mn), servicetest.New(t, mn)
+	c := &cloud{mn: mn, nodes: []*servicetest.Instance{reg, worker, cm}, register: manifeststest.Serve(t, reg),
+		cm: cmmock.New(cmclient.Defaults()).UnderServices(servicesZone)}
+	workertest.Serve(t, worker, w)
+	cm.Start(t, service.CM, c.cm.On(cm.For(t, service.CM)))
 	return c
 }
 
@@ -308,7 +317,7 @@ func newCloud(t *testing.T, res *declared, w *workers) *cloud {
 // the project's deployment sits in it.
 const cloudZone = "tau.example.io"
 
-var placed = specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloudZone}
+var placed = specs.Place{Deployment: "k3x9q2mf", Cloud: cloudZone}
 
 // hostsOf is every name compiled answers on, a generated one completed in placed,
 // as a deploy publishes them.
@@ -341,9 +350,21 @@ func generatedName(t *testing.T, res *declared) string {
 	return ""
 }
 
-// deploy publishes res as the project's next revision, with the names a deploy
-// gives it.
+// deploy publishes res as the project's next revision, with the names and the SRV
+// ids a deploy gives it.
 func (c *cloud) deploy(t *testing.T, res *declared) {
+	t.Helper()
+	p, err := specs.Load(compiledBytes(t, res.compilable()))
+	require.NoError(t, err)
+	for _, id := range p.IDs(specs.KindProxy) {
+		c.cm.AssignSrv(projectID, "prod", "", id)
+	}
+	c.publish(t, res)
+}
+
+// publish publishes res as the project's next revision, with the names a deploy
+// gives it and no SRV id.
+func (c *cloud) publish(t *testing.T, res *declared) {
 	t.Helper()
 	c.revision++
 	// The names are the declaration's: a change no compile makes leaves an object Load
@@ -391,7 +412,7 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
-	found := []protocol.ID{manifests.Protocol, worker.Protocol}
+	found := []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol}
 	if c.placement != nil {
 		found = append(found, placements.Protocol)
 	}
@@ -525,8 +546,45 @@ func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 	require.Equal(t, "postgres", sock.Protocol)
 	require.Equal(t, "tcp", sock.Transport)
 	require.Equal(t, generatedName(t, servable()), sock.Host, "the proxy's generated name, completed by the cloud's own zone")
+	require.Equal(t, cmmock.SrvOf(projectID, "prod", "", proxyID), sock.ID, "the SRV id cm gave it")
 
 	require.Equal(t, []Socket{sock}, s.Serving(), "and that is what this node reports")
+}
+
+// A proxy is found by its SRV id, whatever name it answers on: one with none is
+// still reported.
+func TestAProxyWithNoNameIsFoundByItsSrvID(t *testing.T) {
+	s, said := served(t, Config{}, servable(), &workers{})
+
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.NotZero(t, sock.Port)
+	require.Empty(t, sock.Host, "a generated name with no cloud zone cannot be spelled")
+	require.Equal(t, cmmock.SrvOf(projectID, "prod", "", proxyID), sock.ID)
+	require.Equal(t, []Socket{sock}, s.Serving())
+	require.Zero(t, said.len())
+}
+
+// A proxy cm gave no SRV id, or one whose id cm cannot say, holds no port: nothing
+// could find it.
+func TestAProxyWithNoSrvIDIsNotServed(t *testing.T) {
+	c := cloudOf(t, &workers{})
+	c.publish(t, servable())
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	_, err := s.Serve(t.Context(), pgwire())
+	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
+	require.Empty(t, s.Serving())
+
+	c.cm.AssignSrv(projectID, "prod", "", proxyID)
+	c.cm.Fail(errors.New("cm is out"))
+	_, err = s.Serve(t.Context(), pgwire())
+	require.ErrorContains(t, err, "SRV id")
+	require.Empty(t, s.Serving())
+
+	c.cm.Fail(nil)
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.Equal(t, cmmock.SrvOf(projectID, "prod", "", proxyID), sock.ID)
 }
 
 func TestAProxyAnswersOnV4AndV6(t *testing.T) {
@@ -556,35 +614,26 @@ func TestAProxyAnswersOnV4AndV6(t *testing.T) {
 	}
 }
 
-func TestAGeneratedNameWithNoCloudZoneIsReportedNowhere(t *testing.T) {
-	s, said := served(t, Config{}, servable(), &workers{})
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-	require.NotZero(t, sock.Port)
-	require.Empty(t, sock.Host)
-	require.Empty(t, s.Serving(), "nothing is published for a name that cannot be spelled")
-	require.Equal(t, 1, said.len(), "and the operator is told")
-}
-
 func TestANameAZoneInjectsIsCompleteOnItsOwn(t *testing.T) {
 	s, _ := served(t, Config{}, injected(servable(), "db"), &workers{})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.Equal(t, "db.shop.example.com", sock.Host)
-	require.Equal(t, "postgres", sock.Protocol, "an entry naming no service leaves the proxy's own")
+	require.Equal(t, []string{"db.shop.example.com"}, sock.Names)
+	require.Equal(t, "postgres", sock.Protocol, "the proxy's own service")
 }
 
-func TestTheZoneInjectingANameSaysWhatItSpeaks(t *testing.T) {
-	res := speaking(servable(), "db", "postgresql")
-	s, _ := served(t, Config{}, res, &workers{})
+// Every name a proxy answers on is its socket's, so each resolves to its holders: the
+// names its zone points at it, then its generated one.
+func TestEveryNameAProxyAnswersOnIsItsSockets(t *testing.T) {
+	res := injected(servable(), "db", "pg")
+	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.Equal(t, "db.shop.example.com", sock.Host)
-	require.Equal(t, "postgresql", sock.Protocol, "published as _postgresql._tcp.db.shop.example.com")
-	require.Equal(t, Transport, sock.Transport)
+	require.Equal(t, []string{"db.shop.example.com", "pg.shop.example.com", generatedName(t, res)}, sock.Names)
 }
 
 func TestServeRefusesBeforeItBinds(t *testing.T) {

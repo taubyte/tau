@@ -11,6 +11,7 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/fsys"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/mapping"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -43,7 +45,10 @@ var (
 	ErrNoDeployment = errors.New("deploy: no deployment is fed by that branch")
 
 	ErrNoCheckout = errors.New("deploy: no way to read a repository")
-	ErrNoProjects = errors.New("deploy: no way to tell a configuration repository from a code one")
+
+	// ErrNoGenerated is a cloud with a zone and nothing to assign a deployment its
+	// generated domain.
+	ErrNoGenerated = errors.New("deploy: the cloud has a zone and nothing assigns a deployment its generated domain")
 
 	// ErrBroken is a project the audit calls broken, or cannot cut into views here.
 	ErrBroken = errors.New("deploy: broken, so nothing is published")
@@ -56,7 +61,8 @@ var (
 	// ErrNotServed is a declaration this cloud would serve weaker than written:
 	// an external zone, whose updater nothing calls, so its provider would never
 	// be told the names the cloud serves in it; mail received by an smtp resource,
-	// which postmaster does not take yet; and an ssh gateway, which nothing runs.
+	// which postmaster does not take yet; an ssh gateway, which nothing runs; and a
+	// proxy on a node with nothing to assign its SRV id.
 	ErrNotServed = errors.New("deploy: this cloud cannot serve the project as declared")
 )
 
@@ -65,11 +71,16 @@ type Domains interface {
 	Prove(ctx context.Context, project, fqdn string) error
 }
 
-// Projects names a project.
-type Projects interface {
-	// Named is the project's name and its org's, which its generated names are
-	// spelled with.
-	Named(ctx context.Context, projectID string) (org, project string, err error)
+// Generated assigns each deployment its generated domain, whose label its
+// generated names sit under. services/cm's Generated is one.
+type Generated interface {
+	Assign(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error)
+}
+
+// Srv assigns each proxy of a deployment the id its SRV records are found at.
+// services/cm's Srv is one.
+type Srv interface {
+	Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error)
 }
 
 // Checkout puts one commit (never just the branch head) of a repository in a
@@ -96,8 +107,9 @@ type Builder interface {
 
 // Deploy is a builderclient.Builder.
 type Deploy struct {
-	projects Projects
-	checkout Checkout
+	generated Generated
+	srv       Srv
+	checkout  Checkout
 
 	// builder runs a push to a code repository, when this node was given one.
 	builder Builder
@@ -124,10 +136,10 @@ func New(opts ...Option) (*Deploy, error) {
 	}
 
 	switch {
-	case o.projects == nil:
-		return nil, ErrNoProjects
 	case o.checkout == nil:
 		return nil, ErrNoCheckout
+	case o.cloudFqdn != "" && o.generated == nil:
+		return nil, ErrNoGenerated
 	}
 
 	regions := o.regions
@@ -136,7 +148,8 @@ func New(opts ...Option) (*Deploy, error) {
 	}
 
 	return &Deploy{
-		projects:  o.projects,
+		generated: o.generated,
+		srv:       o.srv,
 		checkout:  o.checkout,
 		builder:   o.builder,
 		cloudFqdn: o.cloudFqdn,
@@ -218,7 +231,6 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 			return fmt.Errorf("%w: %s %s, and nothing in this cloud serves %s yet", ErrNotServed, kind, declared[0], kind)
 		}
 	}
-
 	proven := map[string]bool{}
 	for _, z := range p.Zones() {
 		if err := d.prove(ctx, w.ProjectID, z.Fqdn, proven); err != nil {
@@ -226,11 +238,16 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 		}
 	}
 
-	org, project, err := d.projects.Named(ctx, w.ProjectID)
-	if err != nil {
-		return fmt.Errorf("deploy: naming %s: %w", w.ProjectID, err)
+	// A CLOUD WITH A ZONE GIVES THE DEPLOYMENT ITS DOMAIN, kept across its deploys,
+	// which its generated names sit under.
+	place := specs.Place{Cloud: d.cloudFqdn}
+	if d.cloudFqdn != "" {
+		domain, err := d.generated.Assign(ctx, &cmv1.DeploymentRef{Project: w.ProjectID, Environment: name})
+		if err != nil {
+			return fmt.Errorf("deploy: %s's generated domain: %w", name, err)
+		}
+		place.Deployment = domain.GetLabel()
 	}
-	place := specs.Place{Project: project, Environment: name, Org: org, Cloud: d.cloudFqdn}
 	regions := []string{""}
 	if len(views) > 0 {
 		regions = regions[:0]
@@ -242,9 +259,24 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 		at := place
 		at.Region = region
 		if d.cloudFqdn != "" && at.Name("label") == "" {
-			return fmt.Errorf("%w: %s: a generated name is spelled with project %q, environment %q, org %q and region %q, and one of them is not a DNS label", ErrBroken, name, project, name, org, region)
+			return fmt.Errorf("%w: %s: a generated name is spelled with the deployment's label %q and region %q, and one of them is not a DNS label", ErrBroken, name, place.Deployment, region)
 		}
 	}
+	// EACH PROXY IS GIVEN ITS SRV ID before anything is published, so a node serving
+	// it finds the id its port is answered at.
+	proxies := p.IDs(specs.KindProxy)
+	if len(proxies) > 0 && d.srv == nil {
+		return fmt.Errorf("%w: proxy %s, and nothing here assigns its SRV id", ErrNotServed, p.Declared(specs.KindProxy)[0])
+	}
+	srvs := make([]*cmv1.SrvName, 0, len(proxies))
+	for _, id := range proxies {
+		srv, err := d.srv.Assign(ctx, &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: w.ProjectID, Environment: name}, Resource: id})
+		if err != nil {
+			return fmt.Errorf("deploy: %s's SRV id for proxy %s: %w", name, id, err)
+		}
+		srvs = append(srvs, srv)
+	}
+
 	hosts, incomplete := hostsOf(p, place, views)
 	if err := out.Deploy(manifests.Publication{Compiled: compiled, Hosts: hosts, Views: views}); err != nil {
 		return err
@@ -254,7 +286,11 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 		say(out, "    %s", host)
 	}
 	for _, host := range incomplete {
-		say(out, "    %s.%s.%s.%s.<cloud fqdn> — not published; this cloud was not told its own zone", host, project, name, org)
+		say(out, "    %s.<deployment>.<cloud fqdn> — not published; this cloud was not told its own zone", host)
+	}
+	for i, id := range proxies {
+		_, scope, proxy, _ := p.Locate(id)
+		say(out, "    SRV %s — proxy %s", cmp.Or(srvs[i].GetFqdn(), srvs[i].GetId()), specs.PathOf(scope, proxy))
 	}
 
 	// A BARE PATH IS IN THIS REPOSITORY, so what it backs is built from this

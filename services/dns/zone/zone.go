@@ -1,11 +1,12 @@
 // Package zone answers DNS for the zones a project declares: an adapter between the
-// DNS server, the projects it reads and the workers that run a zone's resolver. Both
-// arms, the records an author wrote and the resolver function they named, share one
-// walk up the labels to the covering zone.
+// DNS server, the projects it reads and the workers that run a zone's resolver. A
+// name is walked up its labels once, to the zone that covers it, and everything the
+// server answers about the name comes off that one zone.
 package zone
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,8 @@ import (
 )
 
 // Hosts maps a name somebody owns to the deployment that answers for it.
+// manifests.ErrNoHost is the answer "nobody"; any other error is an index that could
+// not be asked.
 type Hosts interface {
 	ResolveHost(ctx context.Context, fqdn string) (project string, environment string, err error)
 }
@@ -52,25 +55,60 @@ func New(hosts Hosts, projects Projects, lookups Lookups) (*Zones, error) {
 	return &Zones{hosts: hosts, projects: projects, lookups: lookups}, nil
 }
 
-// covered is the zone that answers for a name, and the deployment it came from.
-type covered struct {
-	zone        specs.Zone
+// Covered is the hosted zone a name is in, and the deployment that declares it.
+type Covered struct {
+	// Zone is the zone: its apex, the records its author wrote and its resolver.
+	Zone specs.Zone
+
 	project     string
 	environment string
+	declared    *specs.Project
 }
 
-// covering walks a query name up its labels to the zone that declares it, most
+// Injected is the resources the deployment answers on name with: the names a hosted
+// zone points at a gateway or a proxy. Never a generated name, nor one another
+// provider answers for.
+func (c *Covered) Injected(name string) []specs.Host {
+	var out []specs.Host
+	for _, h := range c.declared.At(strings.TrimSuffix(name, ".")) {
+		if !h.Generated && !h.External {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Below reports whether the deployment answers on a name under name, which makes
+// name a node of the zone even when nothing is written at it.
+func (c *Covered) Below(name string) bool {
+	suffix := "." + strings.ToLower(strings.TrimSuffix(name, "."))
+	for _, h := range c.declared.Hosts() {
+		if !h.Generated && !h.External && len(h.Fqdn) > len(suffix) && strings.EqualFold(h.Fqdn[len(h.Fqdn)-len(suffix):], suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Covering walks name up its labels to the hosted zone that declares it, most
 // specific first, stopping at two labels so a miss does not query every public
-// suffix. A miss costs one index lookup per label.
-func (z *Zones) covering(ctx context.Context, name string) (*covered, error) {
+// suffix. A miss costs one index lookup per label. Nil, with no error, when no zone
+// covers the name.
+//
+// AN INDEX OR A PROJECT THAT CANNOT BE READ IS AN ERROR, never a miss: it says
+// nothing about whether a zone covers the name.
+func (z *Zones) Covering(ctx context.Context, name string) (*Covered, error) {
 	labels := strings.Split(strings.ToLower(strings.TrimSuffix(name, ".")), ".")
 
 	for i := 0; i+1 < len(labels); i++ {
 		apex := strings.Join(labels[i:], ".")
 
 		projectName, environment, err := z.hosts.ResolveHost(ctx, apex)
-		if err != nil {
+		if errors.Is(err, manifests.ErrNoHost) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("zone: asking who answers on %s: %w", apex, err)
 		}
 
 		proj, _, err := z.projects.At(ctx, manifests.Deployment{Project: projectName, Environment: environment})
@@ -83,52 +121,38 @@ func (z *Zones) covering(ctx context.Context, name string) (*covered, error) {
 
 		for _, declared := range proj.Zones() {
 			if declared.Fqdn == apex {
-				return &covered{zone: declared, project: projectName, environment: environment}, nil
+				return &Covered{Zone: declared, project: projectName, environment: environment, declared: proj}, nil
 			}
 		}
 
 		// THE INDEX MATCHED AND THE PROJECT DECLARES NO SUCH ZONE. That is a
-		// gateway host at this name rather than a zone apex, so the walk
-		// carries on: a project may serve `shop.example.com` from a gateway
-		// and still declare `example.com` as a zone.
+		// name a resource answers on rather than a zone apex, so the walk
+		// carries on: a project may answer on `shop.example.com` and declare
+		// `example.com` as its zone.
 	}
 	return nil, nil
 }
 
-// Records is the arm an author wrote down.
-func (z *Zones) Records(ctx context.Context, name string) (string, []string, error) {
-	at, err := z.covering(ctx, name)
-	if err != nil || at == nil {
-		return "", nil, err
-	}
-	return at.zone.Fqdn, at.zone.Records, nil
-}
-
-// Resolve asks the zone's own function about one name, on a worker over p2p.
+// Resolve asks c's own function about one name, on a worker over p2p.
 //
-// NIL WITH NO ERROR IS "NOBODY WAS ASKED": no zone covers the name, or the zone named
-// no resolver. Neither is a statement about the name, so the server carries on to
-// whatever else it can do.
-func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolution, error) {
-	at, err := z.covering(ctx, q.Name)
-	if err != nil || at == nil {
-		return nil, err
-	}
-	if at.zone.Resolver == "" {
+// NIL WITH NO ERROR IS "NOBODY WAS ASKED": the zone named no resolver, which is no
+// statement about the name.
+func (z *Zones) Resolve(ctx context.Context, c *Covered, q invoke.Question) (*invoke.Resolution, error) {
+	if c.Zone.Resolver == "" {
 		return nil, nil
 	}
 
 	// The path arrives from the root (pkg/specs), so the asker is nobody.
-	scope, name := specs.RefPath(nil, at.zone.Resolver)
+	scope, name := specs.RefPath(nil, c.Zone.Resolver)
 	out, err := z.lookups.Lookup(ctx, worker.Target{
-		Project:     at.project,
-		Environment: at.environment,
+		Project:     c.project,
+		Environment: c.environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
 	}, q)
 	if err != nil {
-		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", at.zone.Resolver, at.zone.Fqdn, err)
+		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", c.Zone.Resolver, c.Zone.Fqdn, err)
 	}
 	return out, nil
 }

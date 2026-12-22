@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/mock"
 )
@@ -108,4 +109,80 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	m.Fail(errors.New("cm is down"))
 	_, err := mocked.Claim(t.Context(), project, fqdn)
 	require.Error(t, err)
+}
+
+// assignsAsCm checks g assigns as cm does: nothing before the first ask, then one
+// label under zone, kept; what is no deployment refused.
+func assignsAsCm(t *testing.T, g *cmclient.Generated, zone string) {
+	t.Helper()
+	ctx := t.Context()
+	prod := &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}
+	_, err := g.Get(ctx, prod)
+	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
+	first, err := g.Assign(ctx, prod)
+	require.NoError(t, err)
+	require.Regexp(t, aLabel, first.GetLabel())
+	require.Equal(t, first.GetLabel()+"."+zone, first.GetFqdn())
+	again, err := g.Get(ctx, prod)
+	require.NoError(t, err)
+	require.Equal(t, first.GetFqdn(), again.GetFqdn())
+	_, err = g.Assign(ctx, &cmv1.DeploymentRef{Project: "proj-1", Environment: "prod"})
+	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
+}
+
+// The mock assigns a deployment's generated domain as cm does.
+func TestTheMockAssignsAsCmDoes(t *testing.T) {
+	f := newFleet(t, 1, false)
+	real := cmclient.New(f.cms[0]).Generated()
+	t.Cleanup(func() { real.Close() })
+	assignsAsCm(t, real, zone)
+
+	m := mock.New(cmclient.Defaults()).InZone(zone)
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := cmclient.New(reader).Generated()
+	t.Cleanup(func() { mocked.Close() })
+	assignsAsCm(t, mocked, zone)
+}
+
+// srvAsCm checks s gives SRV ids as cm does: nothing before the first ask, then one
+// id, kept, apart for each deployment; what is no resource refused.
+func srvAsCm(t *testing.T, s *cmclient.Srv) {
+	t.Helper()
+	ctx := t.Context()
+	prod := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}, Resource: proxyID}
+	_, err := s.Get(ctx, prod)
+	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
+	first, err := s.Assign(ctx, prod)
+	require.NoError(t, err)
+	require.Regexp(t, aLabel, first.GetId())
+	again, err := s.Get(ctx, prod)
+	require.NoError(t, err)
+	require.Equal(t, first.GetId(), again.GetId())
+	staging, err := s.Assign(ctx, &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "staging"}, Resource: proxyID})
+	require.NoError(t, err)
+	require.NotEqual(t, first.GetId(), staging.GetId())
+	_, err = s.Assign(ctx, &cmv1.ResourceRef{Deployment: prod.GetDeployment(), Resource: "pgwire"})
+	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
+}
+
+// The mock gives a proxy its SRV id as cm does.
+func TestTheMockGivesSrvIDsAsCmDoes(t *testing.T) {
+	f := newFleet(t, 1, false)
+	real := cmclient.New(f.cms[0]).Srv()
+	t.Cleanup(func() { real.Close() })
+	srvAsCm(t, real)
+
+	m := mock.New(cmclient.Defaults())
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := cmclient.New(reader).Srv()
+	t.Cleanup(func() { mocked.Close() })
+	srvAsCm(t, mocked)
 }

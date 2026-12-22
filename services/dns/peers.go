@@ -1,14 +1,5 @@
 package dns
 
-import (
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
-
-	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
-	"github.com/taubyte/tau/p2p/peer"
-)
-
 // node is one node an answer names: who it is, where clients reach it, the sockets
 // it holds for the name asked, and how loaded placement says it is.
 type node struct {
@@ -18,32 +9,9 @@ type node struct {
 	Load      float64
 }
 
-// socket is one name a client can open a connection to on a node, and the port.
+// socket is what a node holds a listener for, a proxy's SRV id or the name it is
+// resolved by, and the port.
 type socket struct {
-	Host      string
-	Protocol  string
-	Transport string
-	Port      uint16
-}
-
-// discovered is who runs a service and where clients reach its nodes, as libp2p
-// knows them: discovery for the first, what each node announces for the second.
-type discovered struct{ h service.Host }
-
-func (d discovered) Serving(id protocol.ID) []node {
-	var out []node
-	for _, p := range discovery.Find(d.h.Peer(), id).Known() {
-		if n, ok := d.of(p); ok {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func (d discovered) of(p libp2ppeer.ID) (node, bool) {
-	addrs := peer.ClientAddressesOf(d.h.Peer().Host(), p)
-	if len(addrs) == 0 {
-		return node{}, false
-	}
-	return node{Peer: p.String(), Addresses: addrs}, true
+	Host string
+	Port uint16
 }

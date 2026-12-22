@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	builderclient "github.com/taubyte/tau/services/builder/client"
@@ -26,13 +27,41 @@ const (
 	envsFixture  = "../../../pkg/tcc/taubyte/v2/fixtures/environments"
 )
 
-// projects answers the one question a deploy asks of auth.
-type projects struct {
-	err error
+// testLabel is the generated label labels gives every deployment.
+const testLabel = "k3x9q2mf"
+
+// labels answers the one question a deploy asks of cm, and keeps each deployment it
+// was asked for, as "project/environment".
+type labels struct {
+	err   error
+	asked []string
 }
 
-func (p projects) Named(context.Context, string) (string, string, error) {
-	return "acme", "shop", p.err
+func (l *labels) Assign(_ context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+	l.asked = append(l.asked, d.GetProject()+"/"+d.GetEnvironment())
+	if l.err != nil {
+		return nil, l.err
+	}
+	return &cmv1.GeneratedDomain{Label: testLabel}, nil
+}
+
+// testSrv is the SRV id srvIDs gives every proxy.
+const testSrv = "s7v2k4qa"
+
+// srvIDs answers the SRV id a deploy asks of cm for each proxy, and keeps each it
+// was asked for, as "project/environment/resource".
+type srvIDs struct {
+	err   error
+	asked []string
+}
+
+func (s *srvIDs) Assign(_ context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+	d := r.GetDeployment()
+	s.asked = append(s.asked, d.GetProject()+"/"+d.GetEnvironment()+"/"+r.GetResource())
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &cmv1.SrvName{Id: testSrv, Fqdn: testSrv + ".srv.tau.acme.example"}, nil
 }
 
 // domains proves the zones it holds, for any project, and counts the asks.
@@ -175,7 +204,8 @@ func builder(t *testing.T, c *checkout, opts ...deploy.Option) *deploy.Deploy {
 	t.Helper()
 
 	base := []deploy.Option{
-		deploy.WithProjects(projects{}),
+		deploy.WithGenerated(&labels{}),
+		deploy.WithSrv(&srvIDs{}),
 		deploy.WithCheckout(c),
 		// The fixture is written for a cloud with region-1 and region-2; these deploys are region-1.
 		deploy.WithRegions(schema.WithRegion("region-1")),
@@ -251,15 +281,17 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	require.Contains(t, without.String(), "<cloud fqdn>")
 
 	var with out
+	asked := &labels{}
 	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir},
-		deploy.WithCloudFqdn("acme.example")), work(), &with))
+		deploy.WithCloudFqdn("acme.example"), deploy.WithGenerated(asked)), work(), &with))
 
 	require.Contains(t, with.String(), "acme.example")
 	require.NotContains(t, with.String(), "<cloud fqdn>")
+	require.Equal(t, []string{shopID + "/prod"}, asked.asked, "cm is asked for the deployment's domain")
 
-	// And the completed name — the label under the project, environment, org and the
-	// region it is placed in, in the cloud's zone — is what the deployment answers on,
-	// which manifests claims for it.
+	// And the completed name — the label under the deployment's and the region it is
+	// placed in, in the cloud's zone — is what the deployment answers on, which
+	// manifests claims for it.
 	compiled, err := deploy.Compiled(shopID, dir, "main")
 	require.NoError(t, err)
 	var label string
@@ -269,10 +301,43 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 		}
 	}
 	require.Len(t, label, schema.GeneratedLabelLength)
-	name := label + ".shop.prod.acme.region-1.acme.example"
+	name := label + "." + testLabel + ".region-1.acme.example"
 
 	require.Contains(t, with.deployed["prod"].Hosts, name, "%s", with.String())
 	require.NotContains(t, without.deployed["prod"].Hosts, name)
+}
+
+// Each proxy is given its SRV id before anything is published, and the deploy says
+// where its SRV records are; a deploy cm cannot give one fails, and a node with
+// nothing to give one refuses a project declaring a proxy.
+func TestEachProxyIsGivenItsSrvID(t *testing.T) {
+	dir := fixture(t, basicFixture)
+	compiled, err := deploy.Compiled(shopID, dir, "main")
+	require.NoError(t, err)
+	proxies := compiled["prod"].IDs(specs.KindProxy)
+	require.NotEmpty(t, proxies, "the fixture declares a proxy")
+
+	var log out
+	asked := &srvIDs{}
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, deploy.WithSrv(asked)), work(), &log))
+	want := make([]string, 0, len(proxies))
+	for _, id := range proxies {
+		want = append(want, shopID+"/prod/"+id)
+	}
+	require.Equal(t, want, asked.asked)
+	require.Contains(t, log.String(), "SRV "+testSrv+".srv.tau.acme.example — proxy /")
+
+	var none out
+	err = pushed(t.Context(), builder(t, &checkout{dir: dir}, deploy.WithSrv(&srvIDs{err: errors.New("cm is down")})), work(), &none)
+	require.ErrorContains(t, err, "cm is down")
+	require.NotErrorIs(t, err, deploy.ErrNotServed, "cm out of reach is not a refusal")
+	require.Empty(t, none.deployed, "nothing is published without its proxies' ids")
+
+	d, err := deploy.New(deploy.WithGenerated(&labels{}), deploy.WithCheckout(&checkout{dir: dir}), deploy.WithRegions(schema.WithRegion("region-1")), deploy.WithDomains(provenAll()))
+	require.NoError(t, err)
+	err = pushed(t.Context(), d, work(), &out{})
+	require.ErrorIs(t, err, deploy.ErrNotServed)
+	require.ErrorContains(t, err, "SRV id")
 }
 
 // A cloud with no regions spells a generated name with no region in it.
@@ -285,7 +350,7 @@ func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
 		"gateway/front.yaml":  "id: " + gatewayID + "\nroutes:\n    - path: /\n      match: prefix\n      handler:\n          service:\n              name: whoami\n              port: http\n",
 	})}
 	d, err := deploy.New(
-		deploy.WithProjects(projects{}),
+		deploy.WithGenerated(&labels{}),
 		deploy.WithCheckout(co),
 		deploy.WithDomains(provenAll()),
 		deploy.WithCloudFqdn("acme.example"))
@@ -293,7 +358,7 @@ func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
 	var log out
 	require.NoError(t, pushed(t.Context(), d, work(), &log))
 
-	name := schema.GeneratedLabel(gatewayID) + ".shop.prod.acme.acme.example"
+	name := schema.GeneratedLabel(gatewayID) + "." + testLabel + ".acme.example"
 	require.Equal(t, []string{name}, log.deployed["prod"].Hosts, "%s", log.String())
 }
 
@@ -339,13 +404,19 @@ func TestWhatElseItRefuses(t *testing.T) {
 
 func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	_, err := deploy.New()
-	require.ErrorIs(t, err, deploy.ErrNoProjects)
-
-	_, err = deploy.New(deploy.WithProjects(projects{}))
 	require.ErrorIs(t, err, deploy.ErrNoCheckout)
 
-	_, err = deploy.New(deploy.WithProjects(nil))
-	require.ErrorContains(t, err, "projects")
+	// A cloud with a zone gives each deployment its domain, which takes cm.
+	_, err = deploy.New(deploy.WithCheckout(&checkout{}), deploy.WithCloudFqdn("acme.example"))
+	require.ErrorIs(t, err, deploy.ErrNoGenerated)
+	_, err = deploy.New(deploy.WithCheckout(&checkout{}))
+	require.NoError(t, err, "a cloud with no zone has no domain to give")
+
+	_, err = deploy.New(deploy.WithGenerated(nil))
+	require.ErrorContains(t, err, "generated")
+
+	_, err = deploy.New(deploy.WithSrv(nil))
+	require.ErrorContains(t, err, "srv")
 
 	_, err = deploy.New(deploy.WithCheckout(nil))
 	require.ErrorContains(t, err, "checkout")
@@ -368,20 +439,40 @@ func TestConfigThatDoesNotCompile(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAuthFailingIsNotARefusal(t *testing.T) {
+func TestCmFailingIsNotARefusal(t *testing.T) {
 	dir := fixture(t, basicFixture)
 
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{err: errors.New("auth is down")}),
+		deploy.WithGenerated(&labels{err: errors.New("cm is down")}),
+		deploy.WithCloudFqdn("acme.example"),
 		deploy.WithCheckout(&checkout{dir: dir}),
 	)
 	require.NoError(t, err)
 
-	err = pushed(t.Context(), d, work(), &out{})
-	require.ErrorContains(t, err, "auth is down")
+	var log out
+	err = pushed(t.Context(), d, work(), &log)
+	require.ErrorContains(t, err, "cm is down")
+	require.ErrorContains(t, err, "prod's generated domain")
 	require.NotErrorIs(t, err, deploy.ErrNotConfiguration)
+	require.NotErrorIs(t, err, deploy.ErrBroken)
+	require.Empty(t, log.deployed, "nothing is handed over without its names")
+}
+
+// misspelled hands out a label that is no DNS label, which no generated name can be
+// spelled with.
+type misspelled struct{}
+
+func (misspelled) Assign(context.Context, *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+	return &cmv1.GeneratedDomain{Label: "Not_A.Label"}, nil
+}
+
+func TestALabelThatIsNoDNSLabelIsRefused(t *testing.T) {
+	d := builder(t, &checkout{dir: fixture(t, basicFixture)}, deploy.WithCloudFqdn("acme.example"), deploy.WithGenerated(misspelled{}))
+	err := pushed(t.Context(), d, work(), &out{})
+	require.ErrorIs(t, err, deploy.ErrBroken)
+	require.ErrorContains(t, err, `"Not_A.Label"`)
 }
 
 // A RUN THAT CANNOT HAND OVER WHAT IT COMPILED FAILS, after the compile said so.
@@ -399,7 +490,8 @@ func TestACodePushIsDelegated(t *testing.T) {
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{}),
+		deploy.WithGenerated(&labels{}),
+		deploy.WithSrv(&srvIDs{}),
 		deploy.WithCheckout(&checkout{dir: dir}),
 		deploy.WithBuilder(b),
 	)
@@ -433,7 +525,8 @@ func TestACodePushThatFails(t *testing.T) {
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
-		deploy.WithProjects(projects{}),
+		deploy.WithGenerated(&labels{}),
+		deploy.WithSrv(&srvIDs{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
 		deploy.WithBuilder(&builderStub{err: errors.New("the toolchain is not installed")}),
 	)
@@ -484,7 +577,7 @@ func TestAPushCompilesUnderTheProjectItsRepositoryIsLinkedTo(t *testing.T) {
 	w := work()
 	w.ProjectID = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 	var log out
-	require.NoError(t, pushed(t.Context(), builder(t, c, deploy.WithProjects(projects{})), w, &log))
+	require.NoError(t, pushed(t.Context(), builder(t, c), w, &log))
 	require.Equal(t, w.ProjectID, log.compiledProject(t, "prod").ID())
 }
 
@@ -499,7 +592,6 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingCompiles(t *testing.T) {
 
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
-		deploy.WithProjects(projects{}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
 	)
 	require.NoError(t, err)

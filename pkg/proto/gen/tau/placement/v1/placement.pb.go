@@ -33,7 +33,8 @@ const (
 type UpdateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// service is which of the node's services reports: worker, gateway, proxy,
-	// primitives or streams.
+	// primitives, streams, or one clients reach over HTTP at its name under
+	// tau.<cloud>.
 	Service string `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
 	// room is the service's own estimate of its free capacity, between 0 and 1: a
 	// proxy's free ports, a worker's room for more projects.
@@ -45,7 +46,8 @@ type UpdateRequest struct {
 	// calls in flight.
 	Handling uint64 `protobuf:"varint,4,opt,name=handling,proto3" json:"handling,omitempty"`
 	// addresses is where clients reach the node, for a service they reach
-	// directly, a gateway or a proxy: what dns answers with.
+	// directly, a gateway, a proxy or one at its name under tau.<cloud>: what dns
+	// answers with.
 	Addresses     []string `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

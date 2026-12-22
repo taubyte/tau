@@ -3,6 +3,7 @@ package proxy
 import (
 	"errors"
 	"net"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -146,6 +147,22 @@ func TestAProxyWhoseSocketChangedIsDrainedAndServedAgain(t *testing.T) {
 		return len(got) == 1 && got[0].Host != first.Host
 	}, 5*time.Second, 5*time.Millisecond, "a proxy a zone now injects a name onto was not served under it")
 	require.False(t, listening(t, first.Port), "the socket bound for the old name is closed")
+}
+
+// A name a zone adds to a proxy, behind the one it is bound with, is taken on the
+// socket it has: what it reports is every name, and its listener stays.
+func TestANameAddedBehindTheBoundOneIsTakenOnTheSocket(t *testing.T) {
+	s, c, _ := sweeping(t, injected(servable(), "db"), pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	first := s.Serving()[0]
+
+	c.deploy(t, injected(servable(), "db", "pg"))
+	require.Eventually(t, func() bool {
+		got := s.Serving()
+		return len(got) == 1 && slices.Contains(got[0].Names, "pg.shop.example.com")
+	}, 5*time.Second, 5*time.Millisecond, "the added name never reached the socket")
+	require.Equal(t, first.Port, s.Serving()[0].Port, "on the listener it had")
+	require.Equal(t, first.Host, s.Serving()[0].Host)
 }
 
 // A proxy sweeps when placement or manifests tells it what it read changed, not on

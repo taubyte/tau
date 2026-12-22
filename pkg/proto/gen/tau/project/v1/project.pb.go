@@ -7451,7 +7451,6 @@ func (x *Zone) GetWorkflow() map[string]*WorkflowEntry {
 type ZoneInjectEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
-	Srv           string                 `protobuf:"bytes,104655025,opt,name=srv,proto3" json:"srv,omitempty"`
 	To            *ZoneInjectEntryTo     `protobuf:"bytes,38097887,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7490,13 +7489,6 @@ func (*ZoneInjectEntry) Descriptor() ([]byte, []int) {
 func (x *ZoneInjectEntry) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *ZoneInjectEntry) GetSrv() string {
-	if x != nil {
-		return x.Srv
 	}
 	return ""
 }
@@ -14045,10 +14037,9 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"s\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"^\n" +
 	"\x0fZoneInjectEntry\x12\x15\n" +
-	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x13\n" +
-	"\x03srv\x18\xb1\xd1\xf31 \x01(\tR\x03srv\x124\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x124\n" +
 	"\x02to\x18ߧ\x95\x12 \x01(\v2!.tau.project.v1.ZoneInjectEntryToR\x02to\"\x80\x01\n" +
 	"\x11ZoneInjectEntryTo\x12\x1b\n" +
 	"\agateway\x18\xc1©> \x01(\tR\agateway\x12\x16\n" +

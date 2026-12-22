@@ -13,7 +13,8 @@ import "tau/protocolcache/v1/protocolcache.proto";
 // the peer the call came from.
 message UpdateRequest {
   // service is which of the node's services reports: worker, gateway, proxy,
-  // primitives or streams.
+  // primitives, streams, or one clients reach over HTTP at its name under
+  // tau.<cloud>.
   string service = 1;
   // room is the service's own estimate of its free capacity, between 0 and 1: a
   // proxy's free ports, a worker's room for more projects.
@@ -25,7 +26,8 @@ message UpdateRequest {
   // calls in flight.
   uint64 handling = 4;
   // addresses is where clients reach the node, for a service they reach
-  // directly, a gateway or a proxy: what dns answers with.
+  // directly, a gateway, a proxy or one at its name under tau.<cloud>: what dns
+  // answers with.
   repeated string addresses = 5;
 }
 

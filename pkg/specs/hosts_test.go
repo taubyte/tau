@@ -106,28 +106,29 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 }
 
 // A host is complete in a place: its own name when its zone is the project's, and
-// for a generated one its label under the project, environment, org and region,
-// in the cloud's zone. Nothing when a part is missing or is no DNS label.
+// for a generated one its label under the deployment's and the region's, in the
+// cloud's zone. Nothing when a part is missing or is no DNS label.
 func TestAHostIsCompleteInAPlace(t *testing.T) {
-	at := specs.Place{Project: "shop", Environment: "prod-eu", Org: "acme", Cloud: "tau.example.io."}
+	at := specs.Place{Deployment: "k3x9q2mf", Cloud: "tau.example.io."}
 	generated := specs.Host{Fqdn: "1a2b3c4d", Generated: true}
 
 	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In(at))
-	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.tau.example.io", generated.In(at), "a cloud with no regions names none")
+	require.Equal(t, "1a2b3c4d.k3x9q2mf.tau.example.io", generated.In(at), "a cloud with no regions names none")
 
 	at.Region = schema.DefaultRegion
-	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.tau.example.io", generated.In(at), "the one region of a build with none is not named")
+	require.Equal(t, "1a2b3c4d.k3x9q2mf.tau.example.io", generated.In(at), "the one region of a build with none is not named")
 	at.Region = "eu-west"
-	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.eu-west.tau.example.io", generated.In(at))
+	require.Equal(t, "1a2b3c4d.k3x9q2mf.eu-west.tau.example.io", generated.In(at))
 
 	for _, broken := range []specs.Place{
-		{Project: "shop", Environment: "prod", Org: "acme"},
-		{Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
-		{Project: "shop", Environment: "prod.eu", Org: "acme", Cloud: "tau.example.io"},
-		{Project: "shop", Environment: "prod", Org: "-acme", Cloud: "tau.example.io"},
-		{Project: "shop", Environment: "prod_eu", Org: "acme", Cloud: "tau.example.io"},
-		{Project: "shop", Environment: "prod", Org: "Acme", Cloud: "tau.example.io"},
-		{Project: strings.Repeat("a", 64), Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
+		{Deployment: "k3x9q2mf"},
+		{Cloud: "tau.example.io"},
+		{Deployment: "k3x.9q2mf", Cloud: "tau.example.io"},
+		{Deployment: "-k3x9q2mf", Cloud: "tau.example.io"},
+		{Deployment: "k3x_9q2mf", Cloud: "tau.example.io"},
+		{Deployment: "K3x9q2mf", Cloud: "tau.example.io"},
+		{Deployment: "k3x9q2mf", Region: "eu_west", Cloud: "tau.example.io"},
+		{Deployment: strings.Repeat("a", 64), Cloud: "tau.example.io"},
 	} {
 		require.Empty(t, generated.In(broken), "%+v", broken)
 	}
@@ -138,30 +139,28 @@ func TestAHostIsCompleteInAPlace(t *testing.T) {
 // to begin with it.
 func TestAHostIsFoundAmongThePublishedNames(t *testing.T) {
 	generated := specs.Host{Fqdn: "1a2b3c4d", Generated: true}
-	published := []string{"1a2b3c4d.example.com", "1a2b3c4d.shop.prod.acme.tau.example.io", "ffffffff.shop.prod.acme.tau.example.io"}
+	published := []string{"1a2b3c4d.example.com", "1a2b3c4d.k3x9q2mf.tau.example.io", "ffffffff.k3x9q2mf.tau.example.io"}
 
-	require.Equal(t, "1a2b3c4d.shop.prod.acme.tau.example.io", generated.Among(published, "tau.example.io."))
+	require.Equal(t, "1a2b3c4d.k3x9q2mf.tau.example.io", generated.Among(published, "tau.example.io."))
 	require.Empty(t, generated.Among(published, ""), "no zone, no generated name")
 	require.Empty(t, generated.Among(published[:1], "tau.example.io"))
 	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.Among(nil, "tau.example.io"))
 }
 
-func TestAnInjectedNameCarriesTheServiceItsZoneSays(t *testing.T) {
+func TestAProxyAnswersOnItsGeneratedNameAndTheOneItsZoneInjects(t *testing.T) {
 	p := loadFixture(t, "../../instance/dream/projects/with/proxy", "", "main")
 
-	var raw []specs.Host
+	var injected []string
+	generated := 0
 	for _, h := range p.Hosts() {
-		if h.Kind == "proxy" && h.Name == "raw" {
-			raw = append(raw, h)
+		switch {
+		case h.Kind != "proxy" || h.Name != "raw":
+		case h.Generated:
+			generated++
+		default:
+			injected = append(injected, h.Fqdn)
 		}
 	}
-	require.Len(t, raw, 2, "the generated name and the injected one")
-	for _, h := range raw {
-		if h.Generated {
-			require.Empty(t, h.Srv, "no zone speaks for the generated name")
-			continue
-		}
-		require.Equal(t, "raw.example.com", h.Fqdn)
-		require.Equal(t, "http", h.Srv)
-	}
+	require.Equal(t, 1, generated)
+	require.Equal(t, []string{"raw.example.com"}, injected)
 }

@@ -69,7 +69,7 @@ type setup struct {
 
 // placed is where the harness's deployment sits in a cloud whose zone is cloud.
 func placed(cloud string) specs.Place {
-	return specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloud}
+	return specs.Place{Deployment: "k3x9q2mf", Cloud: cloud}
 }
 
 // hosts is the fixture's own names, which is what a publisher would hand the

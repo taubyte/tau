@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/services/auth/orgs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	keyring "github.com/taubyte/tau/services/keyring/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // hostConfig is what auth reads off its node: its configuration and the forges
@@ -109,7 +110,9 @@ func (s *Service) Start(ctx context.Context) (err error) {
 	if s.named, err = cm.New(h.Peer()).Named(at, h.Cloud()); err != nil {
 		return fmt.Errorf("auth: %w", err)
 	}
-	s.door = s.public()
+	// ITS NAME IS ANSWERED BY PLACEMENT, from the nodes reporting this door.
+	s.reports = placements.New(h.Peer()).Door(Descriptor.Name, s.public())
+	s.door = s.reports
 	h.Serve(Protocol, s)
 	return nil
 }

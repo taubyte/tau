@@ -205,7 +205,8 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 	const id = "cc72ff5c-3c37-8f56-9225-3cf486bab3df"
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(named{}),
+		buildDeploy.WithGenerated(labelled{}),
+		buildDeploy.WithSrv(srvLabelled{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/regions/standby")}),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 		buildDeploy.WithRegions(schema.WithRegion("region-2")),

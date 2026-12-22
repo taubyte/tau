@@ -59,7 +59,7 @@ var (
 
 	watchEveryPush = excuse{notServed, "which paths' change rebuilds a package. This build rebuilds every package a pushed repository backs on every push, a superset of what watch would select: slower, never stale."}
 
-	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, with the SRV label it gives the name, and pkg/specs walks that for every name it reports (Hosts, At; Host.Srv is what a proxy publishes its socket under). The schema package does not import pkg/specs, so this test cannot see the read."}
+	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, and pkg/specs walks that for every name it reports (Hosts, At). The schema package does not import pkg/specs, so this test cannot see the read."}
 
 	externalZoneRefused = excuse{handled, "an external zone's updater. plm refuses a project with an external zone by name (ErrNotServed): nothing calls the updater yet, so its provider would never be told the names the cloud serves in it."}
 

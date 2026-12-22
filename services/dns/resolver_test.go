@@ -126,15 +126,21 @@ func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
 	require.Empty(t, reply.Answer)
 }
 
-func TestAbsentStillLetsRoutingAnswer(t *testing.T) {
-	router := serving("shop.example.com", node{Peer: "node1", Addresses: []string{"203.0.113.5"}})
-	s := zoned(t, router, zoneOf("example.com", "warren"), &asked{answers: map[string]*invoke.Resolution{
-		"shop.example.com.": {Exists: false},
-	}})
+// A name the zone points at a resource is the zone's word, so its resolver is not
+// asked for its addresses, and saying it is absent does not unmake it.
+func TestTheResolverIsNotAskedWhatTheZonePointsAtAResource(t *testing.T) {
+	proxies := serving("shop.example.com", node{Peer: "node1", Addresses: []string{"203.0.113.5"}})
+	r := &asked{answers: map[string]*invoke.Resolution{"shop.example.com.": {Exists: false}}}
+	s := zoned(t, proxies, zoneOf("example.com", "warren").pointing("shop"), r)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Len(t, reply.Answer, 1, "the gateway still serves it")
+	require.Len(t, reply.Answer, 1, "the proxy serving it")
+	require.Empty(t, r.questions())
+
+	mx := s.Answer(query("shop.example.com", dns.TypeMX))
+	require.Equal(t, dns.RcodeSuccess, mx.Rcode, "absent from the resolver, the name is still the zone's")
+	require.Len(t, r.questions(), 1, "asked only about the type the zone does not answer")
 }
 
 func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
@@ -146,11 +152,12 @@ func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 }
 
-func TestAZoneWithNoResolverIsUnchanged(t *testing.T) {
+func TestAResolverGivingNoAnswerLeavesTheZonesWord(t *testing.T) {
 	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{}},
 		"www 300 IN A 1.2.3.4")
 
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("nope.example.com", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("nope.example.com", dns.TypeA)).Rcode,
+		"a resolver that gave no answer has said nothing about a name the zone does not hold")
 
 	reply := s.Answer(query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1, "and the file still answers")

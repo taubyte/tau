@@ -6841,12 +6841,6 @@ func fillZoneInjectEntry(s mapping.Source, at string, out *pb.ZoneInjectEntry) e
 				return err
 			}
 			out.Name = x
-		case "srv":
-			x, err := mapping.Text(v, mapping.Under(at, k))
-			if err != nil {
-				return err
-			}
-			out.Srv = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}

@@ -2190,14 +2190,12 @@ func ReadZone(r Resource) Zone {
 // ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
 type ZoneInjectEntry struct {
 	Name string
-	Srv  string
 	To   ZoneInjectEntryTo
 }
 
 // ZoneInjectEntry's keys, and the values its fields may hold.
 const (
 	ZoneInjectEntryKeyName = "name"
-	ZoneInjectEntryKeySrv  = "srv"
 	ZoneInjectEntryKeyTo   = "to"
 )
 
@@ -2207,7 +2205,6 @@ func fromZoneInjectEntry(m *pb.ZoneInjectEntry) ZoneInjectEntry {
 		return out
 	}
 	out.Name = m.GetName()
-	out.Srv = m.GetSrv()
 	out.To = fromZoneInjectEntryTo(m.GetTo())
 	return out
 }

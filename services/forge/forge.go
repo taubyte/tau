@@ -24,11 +24,12 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 	auth "github.com/taubyte/tau/services/auth/client"
 	cm "github.com/taubyte/tau/services/cm/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 // Protocol is "/tau/forge/v1", derived from the schema: what discovery finds
-// forge's nodes by, which dns names forge.tau.<cloud> after.
+// forge's nodes by.
 var Protocol = rpc.Protocol(forgev1connect.ForgeServiceName)
 
 // Descriptor is forge's: public, and, like plm, run only where a node names it.
@@ -39,6 +40,7 @@ var Descriptor = service.Descriptor{Name: service.Forge, Protocol: Protocol, Pub
 type server struct {
 	h      service.Host
 	door   *door
+	public http.Handler
 	listen *rpc.Server
 	named  *cm.Named
 	also   []io.Closer
@@ -83,6 +85,7 @@ func New(h service.Host) (service.Service, error) {
 		p.streams = hosts
 	}
 	s.door = newDoor(cfg, p)
+	s.public = s.door.router
 	return s, nil
 }
 
@@ -111,6 +114,10 @@ func (s *server) Start(ctx context.Context) error {
 		return err
 	}
 	s.also = append(s.also, s.named)
+	// ITS NAME IS ANSWERED BY PLACEMENT, from the nodes reporting this door.
+	door := placements.New(s.h.Peer()).Door(Descriptor.Name, s.public)
+	s.public = door
+	s.also = append(s.also, door)
 	mux := http.NewServeMux()
 	mux.Handle(forgev1connect.NewForgeServiceHandler(forgev1connect.UnimplementedForgeServiceHandler{}, codec.Option()))
 	if s.listen, err = rpc.Listen(ctx, s.h.Peer().Host(), Protocol, mux); err != nil {
@@ -151,7 +158,7 @@ func (f discovered) Peers() []rendezvous.Peer {
 }
 
 // Public is forge's routes, which the node's HTTP serves at forge.tau.<cloud>.
-func (s *server) Public() http.Handler { return s.door.router }
+func (s *server) Public() http.Handler { return s.public }
 
 // Certificate is what a handshake for forge.tau.<cloud> is answered with.
 func (s *server) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {

@@ -23,9 +23,10 @@ func (s *Service) served(ctx context.Context, name string) []node {
 	return nodesOf(cs, name, true)
 }
 
-// gateways is the gateways answering name, those holding its certificate first, on
-// placement's advice (D34); none when placement cannot be asked.
-func (s *Service) gateways(ctx context.Context, name, service string) []node {
+// advised is the nodes of service placement advises for name: those holding it first
+// (a gateway holding its certificate), then the least loaded of those reporting;
+// none when placement cannot be asked.
+func (s *Service) advised(ctx context.Context, name, service string) []node {
 	cs, err := s.from.advice.Advise(ctx, service, name)
 	if err != nil {
 		return nil
@@ -50,7 +51,7 @@ func nodesOf(cs []placements.Candidate, name string, holding bool) []node {
 			out = append(out, node{Peer: id, Addresses: c.Addresses, Load: 1 - c.Room})
 		}
 		if c.Holds && c.Port != 0 {
-			out[i].Sockets = append(out[i].Sockets, socket{Host: name, Protocol: c.Protocol, Transport: c.Transport, Port: uint16(c.Port)})
+			out[i].Sockets = append(out[i].Sockets, socket{Host: name, Port: uint16(c.Port)})
 		}
 	}
 	return out

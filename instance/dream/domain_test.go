@@ -34,10 +34,19 @@ const (
 	stolenDomainID = "e82206a5-6ae5-81ce-8a88-a1419f00e503"
 )
 
-// named names every project acme's shop.
-type named struct{}
+// labelled gives every deployment one generated label, as cm would one deployment.
+type labelled struct{}
 
-func (named) Named(context.Context, string) (string, string, error) { return "acme", "shop", nil }
+func (labelled) Assign(context.Context, *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+	return &cmv1.GeneratedDomain{Label: "k3x9q2mf"}, nil
+}
+
+// srvLabelled gives every proxy one SRV id, as cm would one proxy.
+type srvLabelled struct{}
+
+func (srvLabelled) Assign(context.Context, *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+	return &cmv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.dream.test"}, nil
+}
 
 type corpus struct{ dir string }
 
@@ -117,12 +126,17 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	servicetest.Finds(t, caller, cmclient.Protocol, peers...)
 	domains := cmclient.New(caller).Domains()
 	t.Cleanup(func() { domains.Close() })
+	generated := cmclient.New(caller).Generated()
+	t.Cleanup(func() { generated.Close() })
+	srv := cmclient.New(caller).Srv()
+	t.Cleanup(func() { srv.Close() })
 
 	deployed := func(project, id string) (*manifestsService.State, error) {
 		r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
 		require.NoError(t, err)
 		d, err := buildDeploy.New(
-			buildDeploy.WithProjects(named{}),
+			buildDeploy.WithGenerated(generated),
+			buildDeploy.WithSrv(srv),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
 			buildDeploy.WithCloudFqdn("tau.dream.test"),
 			buildDeploy.WithDomains(domains),

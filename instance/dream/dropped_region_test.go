@@ -20,10 +20,6 @@ import (
 
 const viewsID = "2ab6378e-7b4a-81ac-b7dd-1eee3b5c1b73"
 
-type configRepo struct{}
-
-func (configRepo) Named(context.Context, string) (string, string, error) { return "acme", "views", nil }
-
 type corpusCheckout struct{ dir string }
 
 func (c corpusCheckout) Checkout(context.Context, string, string, string, string) (string, func(), error) {
@@ -39,7 +35,6 @@ func (anyZone) Prove(context.Context, string, string) error { return nil }
 func deployAs(t *testing.T, n *nodeDream.Node, regions schema.Regions, revision uint64) {
 	t.Helper()
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(configRepo{}),
 		buildDeploy.WithCheckout(corpusCheckout{dir: projectDir("with/views")}),
 		buildDeploy.WithRegions(regions),
 		buildDeploy.WithDomains(anyZone{}),

@@ -480,20 +480,6 @@ func IsZoneName() engine.Option {
 
 var zoneNameRegex = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
-// IsServiceName validates an IANA service name as an SRV record's label carries it
-// (RFC 6335): up to 15 letters, digits and single hyphens, at least one letter, in
-// lower case, since DNS compares them without case.
-func IsServiceName() engine.Option {
-	return Validator(func(v string) error {
-		if len(v) <= 15 && serviceNameRegex.MatchString(v) && strings.ContainsAny(v, "abcdefghijklmnopqrstuvwxyz") {
-			return nil
-		}
-		return fmt.Errorf("%q is not an IANA service name: up to 15 lower-case letters, digits and single hyphens, e.g. postgres", v)
-	})
-}
-
-var serviceNameRegex = regexp.MustCompile(`^[a-z0-9](-?[a-z0-9])*$`)
-
 // IsPathTemplate validates a key a storage is written at, filled from placeholders:
 // only those named, and required among them when it is not empty. A placeholder is
 // a word in braces.

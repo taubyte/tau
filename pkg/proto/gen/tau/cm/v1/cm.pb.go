@@ -702,6 +702,230 @@ func (x *DomainClaim) GetToken() string {
 	return ""
 }
 
+// DeploymentRef is one deployment: an environment of a project, or one of its
+// shadows.
+type DeploymentRef struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Project     string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Environment string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	// shadow is empty for the environment itself.
+	Shadow        string `protobuf:"bytes,3,opt,name=shadow,proto3" json:"shadow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeploymentRef) Reset() {
+	*x = DeploymentRef{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeploymentRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeploymentRef) ProtoMessage() {}
+
+func (x *DeploymentRef) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeploymentRef.ProtoReflect.Descriptor instead.
+func (*DeploymentRef) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DeploymentRef) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *DeploymentRef) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *DeploymentRef) GetShadow() string {
+	if x != nil {
+		return x.Shadow
+	}
+	return ""
+}
+
+type GeneratedDomain struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// label is the deployment's own label.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// fqdn is label under the cloud's generated zone.
+	Fqdn          string `protobuf:"bytes,2,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeneratedDomain) Reset() {
+	*x = GeneratedDomain{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeneratedDomain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeneratedDomain) ProtoMessage() {}
+
+func (x *GeneratedDomain) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeneratedDomain.ProtoReflect.Descriptor instead.
+func (*GeneratedDomain) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GeneratedDomain) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *GeneratedDomain) GetFqdn() string {
+	if x != nil {
+		return x.Fqdn
+	}
+	return ""
+}
+
+// ResourceRef is one resource of a deployment, by its compiled id.
+type ResourceRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deployment    *DeploymentRef         `protobuf:"bytes,1,opt,name=deployment,proto3" json:"deployment,omitempty"`
+	Resource      string                 `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourceRef) Reset() {
+	*x = ResourceRef{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourceRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourceRef) ProtoMessage() {}
+
+func (x *ResourceRef) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourceRef.ProtoReflect.Descriptor instead.
+func (*ResourceRef) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ResourceRef) GetDeployment() *DeploymentRef {
+	if x != nil {
+		return x.Deployment
+	}
+	return nil
+}
+
+func (x *ResourceRef) GetResource() string {
+	if x != nil {
+		return x.Resource
+	}
+	return ""
+}
+
+type SrvName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the resource's own label.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// fqdn is <id>.srv under the cloud's services zone.
+	Fqdn          string `protobuf:"bytes,2,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SrvName) Reset() {
+	*x = SrvName{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SrvName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SrvName) ProtoMessage() {}
+
+func (x *SrvName) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SrvName.ProtoReflect.Descriptor instead.
+func (*SrvName) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SrvName) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SrvName) GetFqdn() string {
+	if x != nil {
+		return x.Fqdn
+	}
+	return ""
+}
+
 type SealedPut struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -712,7 +936,7 @@ type SealedPut struct {
 
 func (x *SealedPut) Reset() {
 	*x = SealedPut{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +948,7 @@ func (x *SealedPut) String() string {
 func (*SealedPut) ProtoMessage() {}
 
 func (x *SealedPut) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +961,7 @@ func (x *SealedPut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedPut.ProtoReflect.Descriptor instead.
 func (*SealedPut) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{10}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SealedPut) GetName() string {
@@ -765,7 +989,7 @@ type SealedReplace struct {
 
 func (x *SealedReplace) Reset() {
 	*x = SealedReplace{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -777,7 +1001,7 @@ func (x *SealedReplace) String() string {
 func (*SealedReplace) ProtoMessage() {}
 
 func (x *SealedReplace) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -790,7 +1014,7 @@ func (x *SealedReplace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedReplace.ProtoReflect.Descriptor instead.
 func (*SealedReplace) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{11}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SealedReplace) GetName() string {
@@ -823,7 +1047,7 @@ type SealedName struct {
 
 func (x *SealedName) Reset() {
 	*x = SealedName{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +1059,7 @@ func (x *SealedName) String() string {
 func (*SealedName) ProtoMessage() {}
 
 func (x *SealedName) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +1072,7 @@ func (x *SealedName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedName.ProtoReflect.Descriptor instead.
 func (*SealedName) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{12}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SealedName) GetName() string {
@@ -910,7 +1134,22 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\vDomainClaim\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token\"O\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"c\n" +
+	"\rDeploymentRef\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x16\n" +
+	"\x06shadow\x18\x03 \x01(\tR\x06shadow\";\n" +
+	"\x0fGeneratedDomain\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x12\n" +
+	"\x04fqdn\x18\x02 \x01(\tR\x04fqdn\"c\n" +
+	"\vResourceRef\x128\n" +
+	"\n" +
+	"deployment\x18\x01 \x01(\v2\x18.tau.cm.v1.DeploymentRefR\n" +
+	"deployment\x12\x1a\n" +
+	"\bresource\x18\x02 \x01(\tR\bresource\"-\n" +
+	"\aSrvName\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04fqdn\x18\x02 \x01(\tR\x04fqdn\"O\n" +
 	"\tSealedPut\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
 	"\x06sealed\x18\x02 \x01(\v2\x16.tau.keyring.v1.SealedR\x06sealed\"}\n" +
@@ -932,7 +1171,14 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\aCurrent\x12\x10.tau.cm.v1.Empty\x1a\x13.tau.cm.v1.Settings2}\n" +
 	"\rDomainService\x128\n" +
 	"\x05Claim\x12\x17.tau.cm.v1.ClaimRequest\x1a\x16.tau.cm.v1.DomainClaim\x122\n" +
-	"\x05Prove\x12\x17.tau.cm.v1.ClaimRequest\x1a\x10.tau.cm.v1.Empty2\xa8\x01\n" +
+	"\x05Prove\x12\x17.tau.cm.v1.ClaimRequest\x1a\x10.tau.cm.v1.Empty2\x95\x01\n" +
+	"\x16GeneratedDomainService\x12>\n" +
+	"\x06Assign\x12\x18.tau.cm.v1.DeploymentRef\x1a\x1a.tau.cm.v1.GeneratedDomain\x12;\n" +
+	"\x03Get\x12\x18.tau.cm.v1.DeploymentRef\x1a\x1a.tau.cm.v1.GeneratedDomain2u\n" +
+	"\n" +
+	"SrvService\x124\n" +
+	"\x06Assign\x12\x16.tau.cm.v1.ResourceRef\x1a\x12.tau.cm.v1.SrvName\x121\n" +
+	"\x03Get\x12\x16.tau.cm.v1.ResourceRef\x1a\x12.tau.cm.v1.SrvName2\xa8\x01\n" +
 	"\rSealedService\x12-\n" +
 	"\x03Put\x12\x14.tau.cm.v1.SealedPut\x1a\x10.tau.cm.v1.Empty\x125\n" +
 	"\aReplace\x12\x18.tau.cm.v1.SealedReplace\x1a\x10.tau.cm.v1.Empty\x121\n" +
@@ -951,7 +1197,7 @@ func file_tau_cm_v1_cm_proto_rawDescGZIP() []byte {
 	return file_tau_cm_v1_cm_proto_rawDescData
 }
 
-var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*Empty)(nil),              // 0: tau.cm.v1.Empty
 	(*Settings)(nil),           // 1: tau.cm.v1.Settings
@@ -963,49 +1209,62 @@ var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*AccountThumbprint)(nil),  // 7: tau.cm.v1.AccountThumbprint
 	(*ClaimRequest)(nil),       // 8: tau.cm.v1.ClaimRequest
 	(*DomainClaim)(nil),        // 9: tau.cm.v1.DomainClaim
-	(*SealedPut)(nil),          // 10: tau.cm.v1.SealedPut
-	(*SealedReplace)(nil),      // 11: tau.cm.v1.SealedReplace
-	(*SealedName)(nil),         // 12: tau.cm.v1.SealedName
-	nil,                        // 13: tau.cm.v1.Settings.ServiceRetentionMsEntry
-	(*v1.Sealed)(nil),          // 14: tau.keyring.v1.Sealed
-	(*v11.WatchRequest)(nil),   // 15: tau.protocolcache.v1.WatchRequest
-	(*v11.ForgetRequest)(nil),  // 16: tau.protocolcache.v1.ForgetRequest
-	(*v11.WatchEvent)(nil),     // 17: tau.protocolcache.v1.WatchEvent
-	(*v11.ForgetResponse)(nil), // 18: tau.protocolcache.v1.ForgetResponse
+	(*DeploymentRef)(nil),      // 10: tau.cm.v1.DeploymentRef
+	(*GeneratedDomain)(nil),    // 11: tau.cm.v1.GeneratedDomain
+	(*ResourceRef)(nil),        // 12: tau.cm.v1.ResourceRef
+	(*SrvName)(nil),            // 13: tau.cm.v1.SrvName
+	(*SealedPut)(nil),          // 14: tau.cm.v1.SealedPut
+	(*SealedReplace)(nil),      // 15: tau.cm.v1.SealedReplace
+	(*SealedName)(nil),         // 16: tau.cm.v1.SealedName
+	nil,                        // 17: tau.cm.v1.Settings.ServiceRetentionMsEntry
+	(*v1.Sealed)(nil),          // 18: tau.keyring.v1.Sealed
+	(*v11.WatchRequest)(nil),   // 19: tau.protocolcache.v1.WatchRequest
+	(*v11.ForgetRequest)(nil),  // 20: tau.protocolcache.v1.ForgetRequest
+	(*v11.WatchEvent)(nil),     // 21: tau.protocolcache.v1.WatchEvent
+	(*v11.ForgetResponse)(nil), // 22: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_cm_v1_cm_proto_depIdxs = []int32{
-	13, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
+	17, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
 	4,  // 1: tau.cm.v1.Issued.key:type_name -> tau.cm.v1.SecretRef
-	14, // 2: tau.cm.v1.SealedPut.sealed:type_name -> tau.keyring.v1.Sealed
-	14, // 3: tau.cm.v1.SealedReplace.old:type_name -> tau.keyring.v1.Sealed
-	14, // 4: tau.cm.v1.SealedReplace.sealed:type_name -> tau.keyring.v1.Sealed
-	2,  // 5: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
-	5,  // 6: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
-	0,  // 7: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
-	15, // 8: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	16, // 9: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	0,  // 10: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
-	8,  // 11: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
-	8,  // 12: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
-	10, // 13: tau.cm.v1.SealedService.Put:input_type -> tau.cm.v1.SealedPut
-	11, // 14: tau.cm.v1.SealedService.Replace:input_type -> tau.cm.v1.SealedReplace
-	12, // 15: tau.cm.v1.SealedService.Delete:input_type -> tau.cm.v1.SealedName
-	3,  // 16: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
-	6,  // 17: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
-	7,  // 18: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
-	17, // 19: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	18, // 20: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	1,  // 21: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
-	9,  // 22: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
-	0,  // 23: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
-	0,  // 24: tau.cm.v1.SealedService.Put:output_type -> tau.cm.v1.Empty
-	0,  // 25: tau.cm.v1.SealedService.Replace:output_type -> tau.cm.v1.Empty
-	0,  // 26: tau.cm.v1.SealedService.Delete:output_type -> tau.cm.v1.Empty
-	16, // [16:27] is the sub-list for method output_type
-	5,  // [5:16] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	10, // 2: tau.cm.v1.ResourceRef.deployment:type_name -> tau.cm.v1.DeploymentRef
+	18, // 3: tau.cm.v1.SealedPut.sealed:type_name -> tau.keyring.v1.Sealed
+	18, // 4: tau.cm.v1.SealedReplace.old:type_name -> tau.keyring.v1.Sealed
+	18, // 5: tau.cm.v1.SealedReplace.sealed:type_name -> tau.keyring.v1.Sealed
+	2,  // 6: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
+	5,  // 7: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
+	0,  // 8: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
+	19, // 9: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	20, // 10: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	0,  // 11: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
+	8,  // 12: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
+	8,  // 13: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
+	10, // 14: tau.cm.v1.GeneratedDomainService.Assign:input_type -> tau.cm.v1.DeploymentRef
+	10, // 15: tau.cm.v1.GeneratedDomainService.Get:input_type -> tau.cm.v1.DeploymentRef
+	12, // 16: tau.cm.v1.SrvService.Assign:input_type -> tau.cm.v1.ResourceRef
+	12, // 17: tau.cm.v1.SrvService.Get:input_type -> tau.cm.v1.ResourceRef
+	14, // 18: tau.cm.v1.SealedService.Put:input_type -> tau.cm.v1.SealedPut
+	15, // 19: tau.cm.v1.SealedService.Replace:input_type -> tau.cm.v1.SealedReplace
+	16, // 20: tau.cm.v1.SealedService.Delete:input_type -> tau.cm.v1.SealedName
+	3,  // 21: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
+	6,  // 22: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
+	7,  // 23: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
+	21, // 24: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	22, // 25: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	1,  // 26: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
+	9,  // 27: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
+	0,  // 28: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
+	11, // 29: tau.cm.v1.GeneratedDomainService.Assign:output_type -> tau.cm.v1.GeneratedDomain
+	11, // 30: tau.cm.v1.GeneratedDomainService.Get:output_type -> tau.cm.v1.GeneratedDomain
+	13, // 31: tau.cm.v1.SrvService.Assign:output_type -> tau.cm.v1.SrvName
+	13, // 32: tau.cm.v1.SrvService.Get:output_type -> tau.cm.v1.SrvName
+	0,  // 33: tau.cm.v1.SealedService.Put:output_type -> tau.cm.v1.Empty
+	0,  // 34: tau.cm.v1.SealedService.Replace:output_type -> tau.cm.v1.Empty
+	0,  // 35: tau.cm.v1.SealedService.Delete:output_type -> tau.cm.v1.Empty
+	21, // [21:36] is the sub-list for method output_type
+	6,  // [6:21] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_tau_cm_v1_cm_proto_init() }
@@ -1019,9 +1278,9 @@ func file_tau_cm_v1_cm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_cm_v1_cm_proto_rawDesc), len(file_tau_cm_v1_cm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   18,
 			NumExtensions: 0,
-			NumServices:   4,
+			NumServices:   6,
 		},
 		GoTypes:           file_tau_cm_v1_cm_proto_goTypes,
 		DependencyIndexes: file_tau_cm_v1_cm_proto_depIdxs,

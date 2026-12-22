@@ -49,4 +49,67 @@ func TestCMOutOfReachIsUnavailable(t *testing.T) {
 	h := newHarness(t, Config{})
 	_, err := h.domains.Claim(t.Context(), as(testToken, shop))
 	require.Equal(t, connect.CodeUnavailable, codeOf(err))
+	_, err = h.domains.Generated(t.Context(), as(testToken, &controlv1.Scope{Project: testProject, Environment: "prod"}))
+	require.Equal(t, connect.CodeUnavailable, codeOf(err))
+	_, err = h.domains.Srv(t.Context(), as(testToken, &controlv1.ProxyRef{Project: testProject, Environment: "prod", Proxy: testProxy}))
+	require.Equal(t, connect.CodeUnavailable, codeOf(err))
+}
+
+// testProxy is a proxy resource of testProject.
+const testProxy = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+
+// A viewer reads the SRV name cm gave a proxy; one cm gave none, a resource that is
+// no proxy id, or a project the caller holds no role on, is refused as cm or the
+// door refuses it.
+func TestAViewerReadsAProxysSrvName(t *testing.T) {
+	h := newHarness(t, Config{})
+	d := h.claiming(t)
+	d.UnderServices("tau.example.io")
+	id := d.AssignSrv(testProject, "prod", "", testProxy)
+	h.links.Grant(testProject, testUser, authclient.Viewer)
+	prod := &controlv1.ProxyRef{Project: testProject, Environment: "prod", Proxy: testProxy}
+
+	got, err := h.domains.Srv(t.Context(), as(testToken, prod))
+	require.NoError(t, err)
+	require.Equal(t, id, got.Msg.GetId())
+	require.Equal(t, id+".srv.tau.example.io", got.Msg.GetFqdn())
+
+	_, err = h.domains.Srv(t.Context(), as(testToken, &controlv1.ProxyRef{Project: testProject, Environment: "staging", Proxy: testProxy}))
+	require.Equal(t, connect.CodeNotFound, codeOf(err), "a proxy cm gave no id")
+	_, err = h.domains.Srv(t.Context(), as(testToken, &controlv1.ProxyRef{Project: testProject, Environment: "prod", Proxy: "pgwire"}))
+	require.Equal(t, connect.CodeInvalidArgument, codeOf(err), "a proxy is named by its id")
+	_, err = h.domains.Srv(t.Context(), as(strangerTok, prod))
+	require.Equal(t, connect.CodeNotFound, codeOf(err), "a caller with no role")
+	_, err = h.domains.Srv(t.Context(), as("", prod))
+	require.Equal(t, connect.CodeUnauthenticated, codeOf(err))
+	require.Equal(t, []string{testProject + "/prod/" + testProxy}, d.Assigned(), "reading assigns nothing")
+}
+
+// A viewer reads the domain cm gave a deployment; one cm gave none, or a project
+// the caller holds no role on, is not found alike.
+func TestAViewerReadsADeploymentsGeneratedDomain(t *testing.T) {
+	h := newHarness(t, Config{})
+	d := h.claiming(t)
+	d.InZone("g.example.io")
+	label := d.Assign(testProject, "prod", "")
+	h.links.Grant(testProject, testUser, authclient.Viewer)
+	prod := &controlv1.Scope{Project: testProject, Environment: "prod"}
+
+	got, err := h.domains.Generated(t.Context(), as(testToken, prod))
+	require.NoError(t, err)
+	require.Equal(t, label, got.Msg.GetLabel())
+	require.Equal(t, label+".g.example.io", got.Msg.GetFqdn())
+
+	_, err = h.domains.Generated(t.Context(), as(testToken, &controlv1.Scope{Project: testProject, Environment: "staging"}))
+	require.Equal(t, connect.CodeNotFound, codeOf(err), "a deployment cm gave no domain")
+	_, err = h.domains.Generated(t.Context(), as(strangerTok, prod))
+	require.Equal(t, connect.CodeNotFound, codeOf(err), "a caller with no role")
+	_, err = h.domains.Generated(t.Context(), as("", prod))
+	require.Equal(t, connect.CodeUnauthenticated, codeOf(err))
+	require.Equal(t, []string{testProject + "/prod"}, d.Assigned(), "reading assigns nothing")
+
+	d.Fail(errors.New("cm is down"))
+	_, err = h.domains.Generated(t.Context(), as(testToken, prod))
+	require.Equal(t, connect.CodeUnavailable, codeOf(err))
+	require.NotContains(t, err.Error(), "cm is down")
 }

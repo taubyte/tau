@@ -14536,7 +14536,7 @@
           "x-tau-section": "forward"
         },
         "service": {
-          "description": "The IANA service this speaks, e.g. \"postgres\". Publishes _<service>._tcp beside this name in DNS, and is how a client that cannot look up SRV knows which conventional port to dial. Defaults to the resource's name.",
+          "description": "The IANA service this speaks, e.g. \"postgres\": what a router is told a connection carries, and how a client that cannot look up SRV knows which conventional port to dial. Defaults to the resource's name.",
           "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
           "title": "Service",
           "type": "string",
@@ -30194,12 +30194,6 @@
                   }
                 },
                 "type": "object"
-              },
-              "srv": {
-                "description": "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.",
-                "title": "Service",
-                "type": "string",
-                "x-tau-section": "inject"
               }
             },
             "required": [

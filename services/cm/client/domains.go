@@ -5,13 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	taupeer "github.com/taubyte/tau/p2p/peer"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -21,34 +18,12 @@ import (
 var ErrBadClaim = errors.New("cm: a claim needs an fqdn and a project id")
 
 // Domains issues claims and proves them, against whichever cm nodes answer.
-type Domains struct {
-	node taupeer.Node
-
-	mu    sync.Mutex
-	conns map[peer.ID]*rpc.Client
-}
-
-// Close releases every stream.
-func (d *Domains) Close() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for id, conn := range d.conns {
-		conn.Close()
-		delete(d.conns, id)
-	}
-	return nil
-}
+type Domains struct{ *conns }
 
 func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	conn, ok := d.conns[p]
-	if !ok {
-		var err error
-		if conn, err = rpc.NewClient(d.node.Host(), p, Protocol); err != nil {
-			return nil, err
-		}
-		d.conns[p] = conn
+	conn, err := d.to(p)
+	if err != nil {
+		return nil, err
 	}
 	return cmv1connect.NewDomainServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }

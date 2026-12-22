@@ -74,15 +74,17 @@ func TestAnAllowedConnectionIsCarried(t *testing.T) {
 	require.Equal(t, "db", to.Name)
 }
 
-func TestTheAuthorizerIsToldTheServiceItsSocketIsPublishedUnder(t *testing.T) {
+func TestTheAuthorizerIsToldTheServiceAndTheNameItsSocketIsPublishedUnder(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
-	sock, _, _ := guarded(t, b, speaking(guardedProxy(), "db", "postgresql"))
+	res := injected(guardedProxy(), "db")
+	res.service = "postgresql"
+	sock, _, _ := guarded(t, b, res)
 
 	require.Equal(t, "pong:ping", says(t, sock, "ping"))
 	_, conns := b.asked()
 	require.Len(t, conns, 1)
-	require.Equal(t, "postgresql", conns[0].Protocol, "the zone's label, not the proxy's own")
-	require.Equal(t, "db.shop.example.com", conns[0].Host)
+	require.Equal(t, "postgresql", conns[0].Protocol, "the service the proxy declares")
+	require.Equal(t, "db.shop.example.com", conns[0].Host, "the name its zone injects")
 }
 
 func TestARefusedConnectionReachesNothing(t *testing.T) {

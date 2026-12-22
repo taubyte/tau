@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"sort"
@@ -45,23 +46,23 @@ func secretName(args []string) (string, error) {
 	return "", errors.New("a secret name is required")
 }
 
-// configuration is the project a secret is named in. The vault keeps a value under the
-// secret's id, which is what a workload's grant reads, so a name means nothing without
-// the configuration that declares it.
-func configuration(cmd *cobra.Command) (*project.Project, error) {
+// configuration is the project a resource of kind is named in. The cloud keeps what
+// it holds for one under its id, so a name means nothing without the configuration
+// that declares it.
+func configuration(cmd *cobra.Command, kind string) (*project.Project, error) {
 	p, err := project.Open(flagString(cmd, "dir"))
 	if err != nil {
 		return nil, err
 	}
 	if !p.IsProject() {
-		return nil, errors.New("a secret is named in the project's configuration: run this in the project, or pass --dir")
+		return nil, fmt.Errorf("a %s is named in the project's configuration: run this in the project, or pass --dir", kind)
 	}
 	return p, nil
 }
 
 // secretID is the id the vault keeps a named secret's value under.
 func secretID(cmd *cobra.Command, name string) (string, error) {
-	p, err := configuration(cmd)
+	p, err := configuration(cmd, secretKind)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +92,7 @@ func secretsCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := configuration(cmd)
+			p, err := configuration(cmd, secretKind)
 			if err != nil {
 				return err
 			}

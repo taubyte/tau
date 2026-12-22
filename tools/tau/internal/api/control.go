@@ -84,6 +84,39 @@ func (c *Client) ClaimDomain(ctx context.Context, projectID, fqdn string) (*Doma
 	return &DomainClaim{Entry: resp.Msg.GetEntry(), Type: resp.Msg.GetType(), Token: resp.Msg.GetToken()}, nil
 }
 
+// GeneratedDomain is the domain the cloud gave a deployment on its first deploy,
+// which its generated names sit under.
+type GeneratedDomain struct {
+	Label string `json:"label"`
+	Fqdn  string `json:"fqdn"`
+}
+
+// Generated is a deployment's generated domain; its project's viewers and up.
+func (c *Client) Generated(ctx context.Context, projectID, environment string) (*GeneratedDomain, error) {
+	resp, err := c.domains().Generated(ctx, connect.NewRequest(&controlv1.Scope{Project: projectID, Environment: environment}))
+	if err != nil {
+		return nil, refused(err)
+	}
+	return &GeneratedDomain{Label: resp.Msg.GetLabel(), Fqdn: resp.Msg.GetFqdn()}, nil
+}
+
+// SrvName is where the cloud answers a proxy's port: its SRV id under srv in the
+// cloud's services zone.
+type SrvName struct {
+	ID   string `json:"id"`
+	Fqdn string `json:"fqdn"`
+}
+
+// Srv is the SRV name the cloud gave a deployment's proxy, by its resource id; its
+// project's viewers and up.
+func (c *Client) Srv(ctx context.Context, projectID, environment, proxyID string) (*SrvName, error) {
+	resp, err := c.domains().Srv(ctx, connect.NewRequest(&controlv1.ProxyRef{Project: projectID, Environment: environment, Proxy: proxyID}))
+	if err != nil {
+		return nil, refused(err)
+	}
+	return &SrvName{ID: resp.Msg.GetId(), Fqdn: resp.Msg.GetFqdn()}, nil
+}
+
 // Refusal is a call control refused, said the way the CLI says a refusal. A
 // control that never answered is no refusal: that error is connect's own.
 type Refusal struct{ cause *connect.Error }

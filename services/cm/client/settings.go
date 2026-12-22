@@ -199,18 +199,10 @@ type Settings struct {
 func (c *Settings) Settings(ctx context.Context) (Region, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.heard && c.now().Sub(c.askedAt) < Recheck {
-		return c.held, nil
-	}
 	// AN ANSWER HELD IS KEPT RATHER THAN WAITED PAST: once cm has answered, asking
 	// again is one attempt, and the wait for cm is only before its first answer.
 	if c.heard {
-		if src, err := c.reach.Try(ctx); err == nil {
-			if s, err := src.Settings(ctx); err == nil {
-				c.held, c.askedAt = s, c.now()
-			}
-		}
-		return c.held, nil
+		return c.known(ctx)
 	}
 	var s Region
 	err := c.reach.Do(ctx, func(src Source) error {
@@ -223,6 +215,40 @@ func (c *Settings) Settings(ctx context.Context) (Region, error) {
 		return s, nil
 	}
 	return Region{}, err
+}
+
+// Known is the region's settings as far as they are known now: those Settings
+// keeps, asking cm once when they are stale or there are none, and never waiting
+// for it. It is for work a later call redoes, which a wait would only delay.
+func (c *Settings) Known(ctx context.Context) (Region, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.known(ctx)
+}
+
+func (c *Settings) known(ctx context.Context) (Region, error) {
+	if c.heard && c.now().Sub(c.askedAt) < Recheck {
+		return c.held, nil
+	}
+	err := c.askOnce(ctx)
+	if err != nil && !c.heard {
+		return Region{}, err
+	}
+	return c.held, nil
+}
+
+// askOnce asks cm once, keeping its answer.
+func (c *Settings) askOnce(ctx context.Context) error {
+	src, err := c.reach.Try(ctx)
+	if err != nil {
+		return err
+	}
+	s, err := src.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	c.held, c.heard, c.askedAt = s, true, c.now()
+	return nil
 }
 
 // Wait returns once cm has answered, asking again every second: a service does not

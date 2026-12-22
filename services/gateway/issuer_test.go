@@ -3,6 +3,7 @@ package gateway
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,25 +19,33 @@ func issuing(t *testing.T, cfg Config) *harness {
 	return newHarnessWith(t, compiled(t), cfg, setup{issuing: true})
 }
 
+// wildcardOf is the certificate a generated name is issued under: its deployment's
+// domain's wildcard.
+func wildcardOf(name string) string {
+	_, domain, _ := strings.Cut(name, ".")
+	return "*." + domain
+}
+
 func TestAGeneratedNameTheWildcardDoesNotHoldIsIssued(t *testing.T) {
 	name := generatedName(t)
-	cert, key, _ := issued(t, name)
+	served := wildcardOf(name)
+	cert, key, _ := issued(t, served)
 	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
-	h.CM.Issue(name, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
+	h.CM.Issue(served, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
 
 	got, err := h.Gateway.Certificate(hello(name))
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
-	require.Equal(t, []string{name}, h.CM.Asked())
+	require.Equal(t, []string{served}, h.CM.Asked(), "cm is asked for the deployment's wildcard")
 
 	// A name outside the cloud's zone is never asked for under it: cm is asked for it
 	// under its project's own zone, which issued nothing here.
 	_, err = h.Gateway.Certificate(hello("shop.example.com"))
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.Equal(t, []string{name, "shop.example.com"}, h.CM.Asked())
+	require.Equal(t, []string{served, "shop.example.com"}, h.CM.Asked())
 
 	// An issuance that fails is the handshake's failure.
-	h.CM.Refuse(name, "ca down")
+	h.CM.Refuse(served, "ca down")
 	require.Eventually(t, func() bool {
 		_, err := h.Gateway.Certificate(hello(name))
 		return err != nil
@@ -94,8 +103,8 @@ func TestACustomNameIsIssuedForItsProjectAndZone(t *testing.T) {
 
 	// A generated name still goes the zone's way.
 	name := generatedName(t)
-	cert, key, _ = issued(t, name)
-	h.CM.Issue(name, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
+	cert, key, _ = issued(t, wildcardOf(name))
+	h.CM.Issue(wildcardOf(name), cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
 	_, err = h.Gateway.Certificate(hello(name))
 	require.NoError(t, err)
 }

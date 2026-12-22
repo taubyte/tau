@@ -109,13 +109,23 @@ func (c CertificateConfig) InZone(name string) bool {
 	return bare == c.Zone || strings.HasSuffix(bare, "."+c.Zone) || c.Services != "" && strings.HasSuffix(name, "."+c.Services)
 }
 
-// Served is the certificate that answers name: the wildcard, when there is
-// one and name is one label under the zone, and name's own otherwise.
+// Served is the certificate that answers name. Deeper than one label under the
+// zone, a name is answered by the wildcard of the domain it sits in, so every name a
+// deployment's generated domain holds shares one, which DNS-01 proves. One label
+// under the zone, it is answered by the zone's wildcard when the operator has one.
+// Anything else has its own, and so does a service's name in a services zone apart
+// from the zone.
 func (c CertificateConfig) Served(name string) string {
-	if c.Wildcard {
-		if label, ok := strings.CutSuffix(name, "."+c.Zone); ok && label != "" && !strings.Contains(label, ".") {
-			return "*." + c.Zone
-		}
+	below, ok := strings.CutSuffix(name, "."+c.Zone)
+	if !ok || below == "" || c.Services != c.Zone && Under(c.Services, name) {
+		return name
+	}
+	_, parent, deeper := strings.Cut(below, ".")
+	switch {
+	case !deeper && c.Wildcard:
+		return "*." + c.Zone
+	case deeper && c.Challenge != ChallengeHTTP:
+		return "*." + parent + "." + c.Zone
 	}
 	return name
 }

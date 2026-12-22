@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"slices"
@@ -20,13 +21,21 @@ import (
 // servable.
 const Transport = "tcp"
 
-// Socket is where a proxy ended up listening, and how a client finds it: an
-// SRV lookup of `_<Protocol>._<Transport>.<Host>` answers with Port.
+// Socket is where a proxy ended up listening, and how a client finds it: an SRV
+// lookup of `<ID>.srv.tau.<cloud>` answers with Port.
 type Socket struct {
-	// Host is the name a client resolves, e.g. "db.shop.example.com".
+	// ID is the SRV id cm gave the proxy when its deployment was deployed.
+	ID string
+
+	// Host is the name a client resolves, e.g. "db.shop.example.com": the first of
+	// Names.
 	Host string
 
-	// Protocol is the IANA service label, e.g. "postgres".
+	// Names is every complete name it answers on: those hosted zones point at it,
+	// then its generated one.
+	Names []string
+
+	// Protocol is the IANA service the proxy declares it speaks, e.g. "postgres".
 	Protocol string
 
 	// Transport is what carries it, e.g. "tcp".
@@ -49,47 +58,38 @@ func (s *Service) listen(proj *specs.Project, hosts []string, r specs.Resource, 
 	if a, ok := l.Addr().(*net.TCPAddr); ok {
 		sock.Port = uint16(a.Port)
 	}
-	if sock.Host == "" {
-		// It listens, and nothing can find it: its deployment was published with no
-		// generated name, or this node was told no zone to find one under.
-		s.warn("proxy: %s answers on no name this cloud can spell, so nothing will resolve it", name)
-	}
 	return l, sock, nil
 }
 
-// socketOf is how a client looks this proxy up: under the service the zone injecting
-// its name says it speaks, else the one it declares. An omitted service is the
-// resource's own name, not the name it was looked up by through a parent scope.
+// socketOf is the name a client resolves this proxy by, and the service it declares
+// it speaks. An omitted service is the resource's own name, not the name it was
+// looked up by through a parent scope.
 func (s *Service) socketOf(proj *specs.Project, hosts []string, r specs.Resource, id, name string) Socket {
 	declared := specs.ReadProxy(r)
-	host, srv := s.hostOf(proj, hosts, id)
 	sock := Socket{
-		Host:      host,
-		Protocol:  srv,
+		Names:     s.publishedOf(proj, hosts, id),
+		Protocol:  cmp.Or(declared.Service, declared.Name, name),
 		Transport: Transport,
 	}
-	if sock.Protocol == "" {
-		sock.Protocol = declared.Service
-	}
-	if sock.Protocol == "" {
-		sock.Protocol = declared.Name
-	}
-	if sock.Protocol == "" {
-		sock.Protocol = name
+	if len(sock.Names) > 0 {
+		sock.Host = sock.Names[0]
 	}
 	return sock
 }
 
-// hostOf is the complete name this proxy publishes, and the SRV label its zone
-// gives it: the first name a hosted zone injects onto it, else its generated one as
-// its deployment was published with it. Empty when there is none.
-func (s *Service) hostOf(proj *specs.Project, hosts []string, id string) (fqdn, srv string) {
+// publishedOf is every complete name this proxy publishes: the names hosted zones
+// point at it, then its generated one as its deployment was published with it.
+func (s *Service) publishedOf(proj *specs.Project, hosts []string, id string) []string {
+	var out []string
 	for _, h := range s.namesOf(proj, id) {
 		if !h.Generated && !h.External {
-			return h.Fqdn, h.Srv
+			out = append(out, h.Fqdn)
 		}
 	}
-	return s.generatedOf(proj, hosts, id), ""
+	if g := s.generatedOf(proj, hosts, id); g != "" {
+		out = append(out, g)
+	}
+	return out
 }
 
 // generatedOf is the complete name the cloud generated for this proxy, among the

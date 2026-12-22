@@ -22,6 +22,7 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/placement/placementtest"
 )
 
 // lone is an instance on mn alone, as forge is made on it, its section written as
@@ -51,7 +52,7 @@ func TestForgeStartsFromItsInstance(t *testing.T) {
 	require.NoError(t, s.Start(t.Context()))
 	require.ErrorContains(t, s.Start(t.Context()), "already started")
 
-	// IT IS FOUND BY ITS PROTOCOL, which dns names forge.tau.<cloud> after.
+	// IT IS FOUND BY ITS PROTOCOL by the other tau nodes.
 	require.Contains(t, n.Peer().Host().Mux().Protocols(), Protocol)
 	local, ok := n.Local(Protocol)
 	require.True(t, ok)
@@ -70,6 +71,23 @@ func TestForgeStartsFromItsInstance(t *testing.T) {
 	require.Error(t, err, "a cloud that issues none has no certificate to answer with")
 
 	require.NoError(t, s.Close())
+}
+
+// Its name is answered from placement, so forge reports its door there once it
+// listens.
+func TestForgeReportsItsDoorToPlacement(t *testing.T) {
+	mn := peertest.Net(t)
+	at := servicetest.New(t, mn)
+	p := placementtest.Serve(t, at)
+	in := servicetest.New(t, mn, at)
+	in.Configure(Descriptor.Name, func(any) error { return nil })
+	s, err := New(in.For(t, Descriptor.Name))
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.Start(t.Context()))
+
+	require.Eventually(t, func() bool { return len(p.Updates(Descriptor.Name)) > 0 }, 10*time.Second, 20*time.Millisecond)
+	require.Equal(t, 1.0, p.Updates(Descriptor.Name)[0].GetRoom())
 }
 
 func TestForgeRefusesWhatItCannotServeWith(t *testing.T) {

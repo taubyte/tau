@@ -17,16 +17,15 @@ import (
 	placements "github.com/taubyte/tau/services/placement/client"
 )
 
-// A name a proxy holds a socket for is answered with that proxy's addresses, and
-// its SRV with the socket's port, on placement's advice (D34); a proxy not holding
-// it answers nothing at it.
+// A name a zone points at a proxy is answered with the addresses of the proxies
+// holding a socket for it, on placement's advice; a proxy not holding it answers
+// nothing at it.
 func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 	holder, other := peerOfRow(t, "holder"), peerOfRow(t, "other")
 	c := &cloud{}
-	s, _ := newLAN(t).dns(t, c, hostConfig{})
+	s := zoned(t, c, zoneOf("shop.example.com", "").pointing("db"), nil)
 	c.placement.Set(service.Proxy, "db.shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{
-		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"},
-		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40002, Protocol: "https", Transport: "tcp"},
+		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40001},
 		{Peer: other, Room: 1, Addresses: []string{"203.0.113.8"}},
 	}})
 
@@ -34,10 +33,6 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1, "a proxy not holding the name was answered")
 	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String())
-
-	reply = s.Answer(query("_postgres._tcp.db.shop.example.com", dns.TypeSRV))
-	require.Len(t, reply.Answer, 1)
-	require.Equal(t, uint16(40001), reply.Answer[0].(*dns.SRV).Port)
 }
 
 // A generated name nobody holds a socket for is answered by the gateways, those
@@ -53,13 +48,13 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 
 	c := &cloud{err: errors.New("placement is out")}
 	s, _ := newLAN(t).dns(t, c, hostConfig{})
-	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "placement out, nothing answers")
+	require.Empty(t, s.advised(t.Context(), "shop.example.com", "gateway"), "placement out, nothing answers")
 	require.Empty(t, s.served(t.Context(), "shop.example.com"))
 
 	c.placement.Fail(nil)
 	c.placement.Set("gateway", "shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{{Peer: warm, Holds: true}}})
 	require.Eventually(t, func() bool {
-		got := s.gateways(t.Context(), "shop.example.com", "gateway")
+		got := s.advised(t.Context(), "shop.example.com", "gateway")
 		return len(got) == 1 && got[0].Peer == warm.String()
 	}, 10*time.Second, 10*time.Millisecond)
 }

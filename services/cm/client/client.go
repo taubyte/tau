@@ -8,7 +8,6 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
-	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // Client is cm as a client on a node reaches it: the cm nodes the node's discovery
@@ -24,9 +23,14 @@ func (c *Client) Settings() *Settings {
 }
 
 // Domains is cm's domain claims, made of whichever cm node answers.
-func (c *Client) Domains() *Domains {
-	return &Domains{node: c.node, conns: map[peer.ID]*rpc.Client{}}
-}
+func (c *Client) Domains() *Domains { return &Domains{connsOf(c.node)} }
+
+// Generated is each deployment's generated domain, assigned by whichever cm node
+// answers.
+func (c *Client) Generated() *Generated { return &Generated{connsOf(c.node)} }
+
+// Srv is each proxy's SRV id, assigned by whichever cm node answers.
+func (c *Client) Srv() *Srv { return &Srv{connsOf(c.node)} }
 
 // found is the cm nodes n's discovery finds, n first when it runs cm.
 func found(n taupeer.Node) []peer.ID { return discovery.Find(n, Protocol).Known() }

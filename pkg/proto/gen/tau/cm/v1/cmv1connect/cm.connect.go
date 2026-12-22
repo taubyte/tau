@@ -36,6 +36,10 @@ const (
 	SettingsServiceName = "tau.cm.v1.SettingsService"
 	// DomainServiceName is the fully-qualified name of the DomainService service.
 	DomainServiceName = "tau.cm.v1.DomainService"
+	// GeneratedDomainServiceName is the fully-qualified name of the GeneratedDomainService service.
+	GeneratedDomainServiceName = "tau.cm.v1.GeneratedDomainService"
+	// SrvServiceName is the fully-qualified name of the SrvService service.
+	SrvServiceName = "tau.cm.v1.SrvService"
 	// SealedServiceName is the fully-qualified name of the SealedService service.
 	SealedServiceName = "tau.cm.v1.SealedService"
 )
@@ -69,6 +73,16 @@ const (
 	DomainServiceClaimProcedure = "/tau.cm.v1.DomainService/Claim"
 	// DomainServiceProveProcedure is the fully-qualified name of the DomainService's Prove RPC.
 	DomainServiceProveProcedure = "/tau.cm.v1.DomainService/Prove"
+	// GeneratedDomainServiceAssignProcedure is the fully-qualified name of the GeneratedDomainService's
+	// Assign RPC.
+	GeneratedDomainServiceAssignProcedure = "/tau.cm.v1.GeneratedDomainService/Assign"
+	// GeneratedDomainServiceGetProcedure is the fully-qualified name of the GeneratedDomainService's
+	// Get RPC.
+	GeneratedDomainServiceGetProcedure = "/tau.cm.v1.GeneratedDomainService/Get"
+	// SrvServiceAssignProcedure is the fully-qualified name of the SrvService's Assign RPC.
+	SrvServiceAssignProcedure = "/tau.cm.v1.SrvService/Assign"
+	// SrvServiceGetProcedure is the fully-qualified name of the SrvService's Get RPC.
+	SrvServiceGetProcedure = "/tau.cm.v1.SrvService/Get"
 	// SealedServicePutProcedure is the fully-qualified name of the SealedService's Put RPC.
 	SealedServicePutProcedure = "/tau.cm.v1.SealedService/Put"
 	// SealedServiceReplaceProcedure is the fully-qualified name of the SealedService's Replace RPC.
@@ -443,6 +457,207 @@ func (UnimplementedDomainServiceHandler) Claim(context.Context, *connect.Request
 
 func (UnimplementedDomainServiceHandler) Prove(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.DomainService.Prove is not implemented"))
+}
+
+// GeneratedDomainServiceClient is a client for the tau.cm.v1.GeneratedDomainService service.
+type GeneratedDomainServiceClient interface {
+	// Assign is the deployment's domain, its label made on the first ask.
+	Assign(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error)
+	// Get is the deployment's domain; NotFound before one is assigned.
+	Get(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error)
+}
+
+// NewGeneratedDomainServiceClient constructs a client for the tau.cm.v1.GeneratedDomainService
+// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
+// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
+// the connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewGeneratedDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) GeneratedDomainServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	generatedDomainServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("GeneratedDomainService").Methods()
+	return &generatedDomainServiceClient{
+		assign: connect.NewClient[v1.DeploymentRef, v1.GeneratedDomain](
+			httpClient,
+			baseURL+GeneratedDomainServiceAssignProcedure,
+			connect.WithSchema(generatedDomainServiceMethods.ByName("Assign")),
+			connect.WithClientOptions(opts...),
+		),
+		get: connect.NewClient[v1.DeploymentRef, v1.GeneratedDomain](
+			httpClient,
+			baseURL+GeneratedDomainServiceGetProcedure,
+			connect.WithSchema(generatedDomainServiceMethods.ByName("Get")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// generatedDomainServiceClient implements GeneratedDomainServiceClient.
+type generatedDomainServiceClient struct {
+	assign *connect.Client[v1.DeploymentRef, v1.GeneratedDomain]
+	get    *connect.Client[v1.DeploymentRef, v1.GeneratedDomain]
+}
+
+// Assign calls tau.cm.v1.GeneratedDomainService.Assign.
+func (c *generatedDomainServiceClient) Assign(ctx context.Context, req *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error) {
+	return c.assign.CallUnary(ctx, req)
+}
+
+// Get calls tau.cm.v1.GeneratedDomainService.Get.
+func (c *generatedDomainServiceClient) Get(ctx context.Context, req *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error) {
+	return c.get.CallUnary(ctx, req)
+}
+
+// GeneratedDomainServiceHandler is an implementation of the tau.cm.v1.GeneratedDomainService
+// service.
+type GeneratedDomainServiceHandler interface {
+	// Assign is the deployment's domain, its label made on the first ask.
+	Assign(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error)
+	// Get is the deployment's domain; NotFound before one is assigned.
+	Get(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error)
+}
+
+// NewGeneratedDomainServiceHandler builds an HTTP handler from the service implementation. It
+// returns the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewGeneratedDomainServiceHandler(svc GeneratedDomainServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	generatedDomainServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("GeneratedDomainService").Methods()
+	generatedDomainServiceAssignHandler := connect.NewUnaryHandler(
+		GeneratedDomainServiceAssignProcedure,
+		svc.Assign,
+		connect.WithSchema(generatedDomainServiceMethods.ByName("Assign")),
+		connect.WithHandlerOptions(opts...),
+	)
+	generatedDomainServiceGetHandler := connect.NewUnaryHandler(
+		GeneratedDomainServiceGetProcedure,
+		svc.Get,
+		connect.WithSchema(generatedDomainServiceMethods.ByName("Get")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.cm.v1.GeneratedDomainService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case GeneratedDomainServiceAssignProcedure:
+			generatedDomainServiceAssignHandler.ServeHTTP(w, r)
+		case GeneratedDomainServiceGetProcedure:
+			generatedDomainServiceGetHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedGeneratedDomainServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedGeneratedDomainServiceHandler struct{}
+
+func (UnimplementedGeneratedDomainServiceHandler) Assign(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.GeneratedDomainService.Assign is not implemented"))
+}
+
+func (UnimplementedGeneratedDomainServiceHandler) Get(context.Context, *connect.Request[v1.DeploymentRef]) (*connect.Response[v1.GeneratedDomain], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.GeneratedDomainService.Get is not implemented"))
+}
+
+// SrvServiceClient is a client for the tau.cm.v1.SrvService service.
+type SrvServiceClient interface {
+	// Assign is the resource's id, made on the first ask.
+	Assign(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error)
+	// Get is the resource's id; NotFound before one is assigned.
+	Get(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error)
+}
+
+// NewSrvServiceClient constructs a client for the tau.cm.v1.SrvService service. By default, it uses
+// the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and sends
+// uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or
+// connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSrvServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SrvServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	srvServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("SrvService").Methods()
+	return &srvServiceClient{
+		assign: connect.NewClient[v1.ResourceRef, v1.SrvName](
+			httpClient,
+			baseURL+SrvServiceAssignProcedure,
+			connect.WithSchema(srvServiceMethods.ByName("Assign")),
+			connect.WithClientOptions(opts...),
+		),
+		get: connect.NewClient[v1.ResourceRef, v1.SrvName](
+			httpClient,
+			baseURL+SrvServiceGetProcedure,
+			connect.WithSchema(srvServiceMethods.ByName("Get")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// srvServiceClient implements SrvServiceClient.
+type srvServiceClient struct {
+	assign *connect.Client[v1.ResourceRef, v1.SrvName]
+	get    *connect.Client[v1.ResourceRef, v1.SrvName]
+}
+
+// Assign calls tau.cm.v1.SrvService.Assign.
+func (c *srvServiceClient) Assign(ctx context.Context, req *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error) {
+	return c.assign.CallUnary(ctx, req)
+}
+
+// Get calls tau.cm.v1.SrvService.Get.
+func (c *srvServiceClient) Get(ctx context.Context, req *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error) {
+	return c.get.CallUnary(ctx, req)
+}
+
+// SrvServiceHandler is an implementation of the tau.cm.v1.SrvService service.
+type SrvServiceHandler interface {
+	// Assign is the resource's id, made on the first ask.
+	Assign(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error)
+	// Get is the resource's id; NotFound before one is assigned.
+	Get(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error)
+}
+
+// NewSrvServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSrvServiceHandler(svc SrvServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	srvServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("SrvService").Methods()
+	srvServiceAssignHandler := connect.NewUnaryHandler(
+		SrvServiceAssignProcedure,
+		svc.Assign,
+		connect.WithSchema(srvServiceMethods.ByName("Assign")),
+		connect.WithHandlerOptions(opts...),
+	)
+	srvServiceGetHandler := connect.NewUnaryHandler(
+		SrvServiceGetProcedure,
+		svc.Get,
+		connect.WithSchema(srvServiceMethods.ByName("Get")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.cm.v1.SrvService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SrvServiceAssignProcedure:
+			srvServiceAssignHandler.ServeHTTP(w, r)
+		case SrvServiceGetProcedure:
+			srvServiceGetHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSrvServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSrvServiceHandler struct{}
+
+func (UnimplementedSrvServiceHandler) Assign(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.SrvService.Assign is not implemented"))
+}
+
+func (UnimplementedSrvServiceHandler) Get(context.Context, *connect.Request[v1.ResourceRef]) (*connect.Response[v1.SrvName], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.SrvService.Get is not implemented"))
 }
 
 // SealedServiceClient is a client for the tau.cm.v1.SealedService service.

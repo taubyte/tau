@@ -1,8 +1,0 @@
-id: e0eaa9c5-6a91-4974-a426-8505b355aaa4
-description: points www at the gateway and says it speaks postgres
-fqdn: example.com
-inject:
-    - name: www
-      to:
-          gateway: front
-      srv: postgres

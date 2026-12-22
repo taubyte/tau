@@ -10,15 +10,10 @@ import (
 	auth "github.com/taubyte/tau/services/auth/client"
 )
 
-// links is auth's links as a run reads them: a project's names, its main repository,
-// and the deploy key a link keeps.
+// links is auth's links as a run reads them: a project's main repository, and the
+// deploy key a link keeps.
 type links struct {
 	auth *auth.Links
-}
-
-// Named is a project's name and its org's.
-func (l links) Named(ctx context.Context, projectID string) (org, project string, err error) {
-	return l.auth.Named(ctx, projectID)
 }
 
 // MainRepository is the repository a bare-path resource is built from: the project's

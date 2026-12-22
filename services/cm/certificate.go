@@ -104,6 +104,7 @@ type Store struct {
 	group raft.Cluster
 	// made is set once the tables exist.
 	made   atomic.Bool
+	labels labeler
 	now    func() time.Time
 	logf   func(string, ...any)
 	server *rpc.Server
@@ -170,7 +171,7 @@ func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenge
 		return nil, err
 	}
 	s := &Store{
-		cfg: cfg, host: h.Peer().Host(), db: db, group: db.Group(), now: time.Now, logf: func(string, ...any) {}, resolver: resolver,
+		cfg: cfg, host: h.Peer().Host(), db: db, group: db.Group(), labels: randomLabels{}, now: time.Now, logf: func(string, ...any) {}, resolver: resolver,
 		challenges: challenges,
 		custom:     map[string]custom{}, renewing: map[string]bool{},
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),

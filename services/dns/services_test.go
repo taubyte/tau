@@ -1,97 +1,102 @@
 package dns
 
 import (
-	"net/netip"
+	"errors"
+	"maps"
 	"testing"
 
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
-
-	"github.com/taubyte/tau/core/service/servicetest"
-	taupeer "github.com/taubyte/tau/p2p/peer"
 )
 
-// The cloud's services, by name and the protocol discovery finds each by. The cloud
-// is servicetest's, so they are named under tau.servicetest.
-var catalog = names{"build": "/test/build/v1", "auth": "/test/auth/v1"}
+// The cloud's services clients reach at their name. The cloud is servicetest's, so
+// they are named under tau.servicetest.
+var catalog = names{"build", "auth"}
 
-// servicesService is dns over r on l, beside a node running build that announces
-// 203.0.113.7 beside the address the network gave it, and the node it runs on.
-func servicesService(t *testing.T, l *lan, r *cloud, cfg hostConfig) (*Service, *servicetest.Instance, *servicetest.Instance) {
+// builders is the nodes reporting build, the least loaded first, and where clients
+// reach each, as placement advises them.
+var builders = []node{
+	{Peer: "idle", Load: 0.1, Addresses: []string{"203.0.113.7", "2001:db8::7"}},
+	{Peer: "busy", Load: 0.8, Addresses: []string{"203.0.113.8"}},
+}
+
+// servicesService is dns over c on l, placement advising builders for build's name
+// beside what c says.
+func servicesService(t *testing.T, l *lan, c *cloud, cfg hostConfig) (*Service, *cloud) {
 	t.Helper()
-	builder := l.serving(t, catalog["build"])
-	s, in := l.dns(t, r, cfg, catalog)
-	announced(in, builder.ID(), "203.0.113.7")
-	return s, in, builder
-}
-
-// v6 is the IPv6 addresses in knows for p.
-func v6(in *servicetest.Instance, p *servicetest.Instance) []string {
-	var out []string
-	for _, a := range taupeer.ClientAddressesOf(in.Host(), p.ID()) {
-		if ip, err := netip.ParseAddr(a); err == nil && !ip.Unmap().Is4() {
-			out = append(out, ip.String())
-		}
+	nodes := maps.Clone(c.nodes)
+	if nodes == nil {
+		nodes = map[string][]node{}
 	}
-	return out
+	nodes["build"] = builders
+	r := &cloud{nodes: nodes, srv: c.srv, err: c.err}
+	s, _ := l.dns(t, r, cfg, catalog)
+	return s, r
 }
 
-func TestAServiceIsAnsweredWithTheNodesRunningIt(t *testing.T) {
-	s, in, builder := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
+func TestAServiceIsAnsweredWithTheNodesPlacementAdvises(t *testing.T) {
+	s, r := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
 
 	reply := s.Answer(query("Build.tau.servicetest", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Len(t, reply.Answer, 1)
-	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String())
+	require.Len(t, reply.Answer, 2)
+	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String(), "the least loaded first")
+	require.Equal(t, "203.0.113.8", reply.Answer[1].(*dns.A).A.String())
+	require.Equal(t, "build.tau.servicetest", r.asked(), "placement is asked about the service's own name")
 
 	reply = s.Answer(query("build.tau.servicetest", dns.TypeAAAA))
-	var got []string
-	for _, rr := range reply.Answer {
-		got = append(got, rr.(*dns.AAAA).AAAA.String())
-	}
-	require.ElementsMatch(t, v6(in, builder), got, "the addresses it announced")
+	require.Len(t, reply.Answer, 1)
+	require.Equal(t, "2001:db8::7", reply.Answer[0].(*dns.AAAA).AAAA.String())
 
-	// Another type at a service's name exists and holds nothing.
+	// Another type at a service's name exists, holds nothing, and asks nobody.
+	asked := len(r.placement.Asked())
 	reply = s.Answer(query("build.tau.servicetest", dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
+	require.Len(t, r.placement.Asked(), asked)
 }
 
-func TestAKnownServiceNobodyRunsIsSERVFAIL(t *testing.T) {
-	s, _, _ := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
+func TestAKnownServiceNobodyReportsIsSERVFAIL(t *testing.T) {
+	s, _ := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("auth.tau.servicetest", dns.TypeA)).Rcode)
 }
 
+func TestAServicePlacementCannotBeAskedAboutIsSERVFAIL(t *testing.T) {
+	s, _ := servicesService(t, newLAN(t), &cloud{err: errors.New("placement is out")}, hostConfig{})
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("build.tau.servicetest", dns.TypeA)).Rcode)
+}
+
 func TestAnUnknownServiceIsNXDOMAIN(t *testing.T) {
-	s, _, _ := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
+	s, _ := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
 	reply := s.Answer(query("patrick.tau.servicetest", dns.TypeA))
 	require.Equal(t, dns.RcodeNameError, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
 
-func TestAnUnknownLabelBesideGeneratedNamesIsAnOrgLabel(t *testing.T) {
+func TestAnUnknownLabelBesideGeneratedNamesIsADeploymentLabel(t *testing.T) {
 	l := newLAN(t)
-	published(t, l, "api.shop.prod.acme.tau.servicetest")
-	s, _, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "tau.servicetest"})
+	published(t, l, "api.k3x9q2mf.tau.servicetest")
+	s, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "tau.servicetest"})
 
 	// The service still wins its name...
 	require.Equal(t, "203.0.113.7", s.Answer(query("build.tau.servicetest", dns.TypeA)).Answer[0].(*dns.A).A.String())
 	// ...and a label that is none is an empty non-terminal, never NXDOMAIN.
-	reply := s.Answer(query("acme.tau.servicetest", dns.TypeA))
+	reply := s.Answer(query("k3x9q2mf.tau.servicetest", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 	// Generated names below are answered as before.
-	require.Len(t, s.Answer(query("api.shop.prod.acme.tau.servicetest", dns.TypeA)).Answer, 2)
+	require.Len(t, s.Answer(query("api.k3x9q2mf.tau.servicetest", dns.TypeA)).Answer, 2)
 }
 
 func TestNamesThatAreNotOneLabelUnderTheZoneAreNotServices(t *testing.T) {
-	s, _, _ := servicesService(t, newLAN(t), &cloud{}, hostConfig{})
-	// The apex and a name outside are routed as any other name, which nothing
-	// reports.
-	for _, name := range []string{"tau.servicetest", "build.servicetest"} {
-		require.Equal(t, dns.RcodeServerFailure, s.Answer(query(name, dns.TypeA)).Rcode, name)
-	}
+	l := newLAN(t)
+	published(t, l)
+	s, _ := servicesService(t, l, &cloud{}, hostConfig{})
+	// The apex exists and holds nothing; a name beside the zone is not this server's.
+	apex := s.Answer(query("tau.servicetest", dns.TypeA))
+	require.Equal(t, dns.RcodeSuccess, apex.Rcode)
+	require.Empty(t, apex.Answer)
+	require.Equal(t, dns.RcodeRefused, s.Answer(query("build.servicetest", dns.TypeA)).Rcode)
 	// Below a service nothing is named: absent, not unserved.
 	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.build.tau.servicetest", dns.TypeA)).Rcode)
 }
@@ -100,16 +105,17 @@ func TestNamesThatAreNotOneLabelUnderTheZoneAreNotServices(t *testing.T) {
 // however deep.
 func TestGeneratedNamesUnderTheServicesZoneAreTheirs(t *testing.T) {
 	l := newLAN(t)
-	published(t, l, "api.shop.prod.acme.g.tau.servicetest")
-	s, _, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "g.tau.servicetest"})
+	published(t, l, "api.k3x9q2mf.g.tau.servicetest")
+	s, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "g.tau.servicetest"})
 
-	require.Len(t, s.Answer(query("api.shop.prod.acme.g.tau.servicetest", dns.TypeA)).Answer, 2)
+	require.Len(t, s.Answer(query("api.k3x9q2mf.g.tau.servicetest", dns.TypeA)).Answer, 2)
 	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.build.tau.servicetest", dns.TypeA)).Rcode)
 	require.Equal(t, dns.RcodeNameError, s.Answer(query("nope.tau.servicetest", dns.TypeA)).Rcode)
 }
 
 func TestAServicesZoneNeedsBothParts(t *testing.T) {
-	require.Nil(t, servicesIn("", map[string]protocol.ID{"auth": "auth"}))
+	require.Nil(t, servicesIn("", []string{"auth"}))
 	require.Nil(t, servicesIn("tau.example.io", nil))
-	require.Equal(t, &Services{Zone: "tau.example.io", Protocols: map[string]protocol.ID{"auth": "auth"}}, servicesIn("Tau.Example.io.", map[string]protocol.ID{"auth": "auth"}))
+	require.Equal(t, &Services{Zone: "tau.example.io", Names: []string{"auth", "build"}},
+		servicesIn("Tau.Example.io.", []string{"build", "auth", "build"}), "sorted, once each")
 }

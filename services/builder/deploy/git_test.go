@@ -150,7 +150,8 @@ func TestAPushOfARealRepositoryDeploys(t *testing.T) {
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
-		deploy.WithProjects(projects{}),
+		deploy.WithGenerated(&labels{}),
+		deploy.WithSrv(&srvIDs{}),
 		deploy.WithCheckout(clone),
 		deploy.WithDomains(provenAll()),
 		deploy.WithCloudFqdn("acme.example"),

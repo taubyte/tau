@@ -1172,10 +1172,11 @@ var V2Resources = []*Node{
 	// The front door for what is not HTTP: a raw TCP connection accepted at the edge
 	// and streamed over p2p to a workload. No port and no address are authored: at
 	// L4 the port is the address, and an authored one would collide across projects.
-	// The proxy gets its own address, and the platform publishes both records:
+	// The proxy gets its own address, and the platform publishes its port at the SRV
+	// name cm gives it, whose addresses are the proxy's:
 	//
-	//	db.shop.example.com.              30 IN AAAA 2001:db8::7
-	//	_postgres._tcp.db.shop.example.com. 30 IN SRV 0 0 5432 db.shop.example.com.
+	//	db.shop.example.com.          30 IN AAAA 2001:db8::7
+	//	s7v2k4qa.srv.tau.example.com. 30 IN SRV  0 0 40001 s7v2k4qa.srv.tau.example.com.
 	//
 	// Few clients do SRV lookups, so a dedicated address frees the protocol's
 	// conventional port (`service`) and `psql -h db.shop.example.com` just works.
@@ -1188,7 +1189,7 @@ var V2Resources = []*Node{
 				// No `protocol` field: a tunnel is a reliable ordered stream, so only TCP is
 				// servable, and the transport is the kind's.
 				String("service", IsVariableName(), InSection("listener"),
-					Doc("Service", "The IANA service this speaks, e.g. \"postgres\". Publishes _<service>._tcp beside this name in DNS, and is how a client that cannot look up SRV knows which conventional port to dial. Defaults to the resource's name.")),
+					Doc("Service", "The IANA service this speaks, e.g. \"postgres\": what a router is told a connection carries, and how a client that cannot look up SRV knows which conventional port to dial. Defaults to the resource's name.")),
 
 				// No passthrough mode: one proxy owns its address, so nothing is multiplexed and
 				// there is nothing to pass through to.
@@ -1907,7 +1908,6 @@ const (
 //	      to: {gateway: shop}
 //	    - name: "@"           # the apex
 //	      to: {proxy: /eu/edge}
-//	      srv: postgres       # _postgres._tcp.example.com, at the proxy's port
 func injectGroup() *Node {
 	targets := []injectable{
 		{"gateway", "Gateway", "The gateway answering on this name."},
@@ -1927,9 +1927,7 @@ func injectGroup() *Node {
 		String(Key("to", "kind"), Path("to", Either(kinds...)), Captures(), Required(), InSection("inject"),
 			Doc("To", "Which kind answers on this name (the key selects it): a gateway, a website or a proxy.")),
 	}
-	attrs = append(append(attrs, refs...),
-		String("srv", IsServiceName(), InSection("inject"),
-			Doc("Service", "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.")))
+	attrs = append(attrs, refs...)
 	return DefineList("inject", attrs, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
 }
 

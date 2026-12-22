@@ -58,12 +58,10 @@ const (
 	DefaultMaxRecords = 8
 )
 
-// parts is what dns answers from, each built from its host by Start: the nodes
-// discovery finds, placement's advice, the zones projects declare, read through
-// manifests, the cloud's generated names and services, and the DNS-01 values a cm
-// node presents.
+// parts is what dns answers from, each built from its host by Start: placement's
+// advice, the zones projects declare, read through manifests, the cloud's generated
+// names and services, and the DNS-01 values a cm node presents.
 type parts struct {
-	peers      discovered
 	advice     *placements.Client
 	zones      *zone.Zones
 	generated  *Generated

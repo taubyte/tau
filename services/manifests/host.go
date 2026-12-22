@@ -51,11 +51,12 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-// regionKept is the region's count of revisions to keep.
-type regionKept struct{ cm.Source }
+// regionKept is the region's count of revisions to keep, as far as it is known: a
+// prune is redone by the next publish, so it never waits for cm.
+type regionKept struct{ region *cm.Settings }
 
 func (k regionKept) Kept(ctx context.Context) (int, error) {
-	r, err := k.Settings(ctx)
+	r, err := k.region.Known(ctx)
 	if err != nil {
 		return 0, err
 	}

@@ -5,13 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service/servicetest"
-	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/certificate"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
@@ -29,10 +27,10 @@ func roundTrip(from, into any) error {
 	return yaml.Unmarshal(raw, into)
 }
 
-// names is a node's catalog: each service by name, with its protocol.
-type names map[string]protocol.ID
+// names is a node's catalog: each service clients reach at its name.
+type names []string
 
-func (n names) ServiceProtocols() map[string]protocol.ID { return n }
+func (n names) PublicServices() []string { return n }
 
 // issuing is a cloud that issues certificates.
 var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
@@ -40,8 +38,8 @@ var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME
 func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 	l := newLAN(t)
 	l.cm = issuing
-	builder := l.serving(t, catalog["build"])
-	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io"}, catalog)
+	builder := serving("build", node{Peer: "builder", Addresses: []string{"2001:db8::7"}})
+	s, in := l.dns(t, builder, hostConfig{CloudFqdn: "tau.example.io"}, catalog)
 
 	// A DNS-01 VALUE PRESENTED IN THE NODE'S COPY OF THE CHALLENGE STORE, as a cm
 	// client on the node presents one, is what dns answers.
@@ -67,11 +65,11 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 		return reply
 	}
 
-	// A SERVICE THE CATALOG NAMES, under tau.<cloud>, answered with the nodes discovery
-	// finds serving its protocol, at the address each announces.
+	// A SERVICE THE CATALOG NAMES, under tau.<cloud>, answered with the nodes placement
+	// advises from those reporting it, at the address each reports.
 	reply := ask("build.tau.servicetest", dns.TypeAAAA)
 	require.Len(t, reply.Answer, 1)
-	require.Equal(t, peer.ClientAddressesOf(in.Host(), builder.ID())[0], reply.Answer[0].(*dns.AAAA).AAAA.String())
+	require.Equal(t, "2001:db8::7", reply.Answer[0].(*dns.AAAA).AAAA.String())
 
 	reply = ask("_acme-challenge.build.tau.servicetest", dns.TypeTXT)
 	require.Len(t, reply.Answer, 1, "DNS-01 from the node's copy of the challenge store")
@@ -89,11 +87,11 @@ func TestACloudIssuingNothingAnswersNoChallenge(t *testing.T) {
 }
 
 // A node that knows no generated zone answers no generated name, and still names
-// the cloud's services under tau.<cloud>, which the zone has no part in (D108).
+// the cloud's services under tau.<cloud>, which the zone has no part in.
 func TestANodeWithNoZoneAnswersNoGeneratedName(t *testing.T) {
-	s, _ := newLAN(t).dns(t, &cloud{}, hostConfig{}, names{"build": "/test/build/v1"})
+	s, _ := newLAN(t).dns(t, &cloud{}, hostConfig{}, names{"build"})
 	require.Nil(t, s.from.generated)
-	require.Equal(t, &Services{Zone: "tau.servicetest", Protocols: map[string]protocol.ID{"build": "/test/build/v1"}}, s.from.services)
+	require.Equal(t, &Services{Zone: "tau.servicetest", Names: []string{"build"}}, s.from.services)
 	require.NotNil(t, s.from.zones, "a zone is read through manifests, with nothing beside dns")
 }
 

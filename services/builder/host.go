@@ -134,17 +134,27 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
-	r.also = append(r.also, domains)
-	r.exec, err = compose(h.Region(), cfg, links{auth: linkedTo}, table, projectSecrets, domains)
+	certs := cmclient.New(h.Peer())
+	asked := fromCM{domains: domains, generated: certs.Generated(), srv: certs.Srv()}
+	r.also = append(r.also, domains, asked.generated, asked.srv)
+	r.exec, err = compose(h.Region(), cfg, links{auth: linkedTo}, table, projectSecrets, asked)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 	return r, nil
 }
 
+// fromCM is what a deploy asks cm: a zone's proof, the deployment's generated domain
+// and its proxies' SRV ids.
+type fromCM struct {
+	domains   deploy.Domains
+	generated *cmclient.Generated
+	srv       *cmclient.Srv
+}
+
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, projects links, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains) (builderclient.Executor, error) {
+func compose(region string, cfg Config, projects links, table manifests.Table, secrets artifact.Secrets, cm fromCM) (builderclient.Executor, error) {
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
 		return nil, err
@@ -196,11 +206,12 @@ func compose(region string, cfg Config, projects links, table manifests.Table, s
 		regions = schema.WithRegion(region)
 	}
 	options := []deploy.Option{
-		deploy.WithProjects(projects),
+		deploy.WithGenerated(cm.generated),
+		deploy.WithSrv(cm.srv),
 		deploy.WithCheckout(checkout),
 		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
-		deploy.WithDomains(domains),
+		deploy.WithDomains(cm.domains),
 	}
 	if engine != nil {
 		builder, err := artifact.New(

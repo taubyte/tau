@@ -10,12 +10,25 @@ import (
 type Option func(*options) error
 
 type options struct {
-	projects  Projects
+	generated Generated
+	srv       Srv
 	checkout  Checkout
 	builder   Builder
 	cloudFqdn string
 	regions   schema.Regions
 	domains   Domains
+}
+
+// WithSrv is what assigns each proxy of a deployment the id its SRV records are found
+// at. Without it a project declaring a proxy is refused.
+func WithSrv(s Srv) Option {
+	return func(o *options) error {
+		if s == nil {
+			return errors.New("srv must not be nil")
+		}
+		o.srv = s
+		return nil
+	}
 }
 
 // WithDomains is what proves a project's zones are its own. Without it a
@@ -30,14 +43,14 @@ func WithDomains(d Domains) Option {
 	}
 }
 
-// WithProjects is how a deploy tells a configuration repository from a code
-// one.
-func WithProjects(p Projects) Option {
+// WithGenerated is what assigns each deployment its generated domain, which a cloud
+// with a zone needs.
+func WithGenerated(g Generated) Option {
 	return func(o *options) error {
-		if p == nil {
-			return errors.New("projects must not be nil")
+		if g == nil {
+			return errors.New("generated must not be nil")
 		}
-		o.projects = p
+		o.generated = g
 		return nil
 	}
 }
@@ -53,9 +66,9 @@ func WithCheckout(c Checkout) Option {
 	}
 }
 
-// WithCloudFqdn is the zone this cloud serves. Without it a generated name is
-// reported rather than published: half a name in a routing table is one no
-// request will ever carry.
+// WithCloudFqdn is the zone this cloud serves, and a cloud with one needs
+// WithGenerated. Without it a generated name is reported rather than published:
+// half a name in a routing table is one no request will ever carry.
 func WithCloudFqdn(fqdn string) Option {
 	return func(o *options) error {
 		o.cloudFqdn = fqdn

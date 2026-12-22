@@ -85,9 +85,40 @@ message DomainClaim {
   string token = 3;
 }
 
+// GeneratedDomain is a deployment's generated domain.
+message GeneratedDomain {
+  // label is the deployment's own label.
+  string label = 1;
+  // fqdn is the label under the cloud's generated zone.
+  string fqdn = 2;
+}
+
+// ProxyRef names one proxy resource of a project environment, by its id.
+message ProxyRef {
+  string project = 1;
+  string environment = 2;
+  string proxy = 3;
+}
+
+// SrvName is where a proxy's port is looked up.
+message SrvName {
+  // id is the SRV id cm gave the proxy.
+  string id = 1;
+  // fqdn is the id under srv in the cloud's services zone, where its SRV records are.
+  string fqdn = 2;
+}
+
 // DomainService signs the claim that proves a custom domain is a project's, at the
 // admin role: whoever decides what the project answers on. A deploy declaring the
-// domain is refused until a lookup finds the record.
+// domain is refused until a lookup finds the record. It also reads a deployment's
+// generated domain and its proxies' SRV names, at the viewer role.
 service DomainService {
   rpc Claim(ClaimRequest) returns (DomainClaim);
+
+  // Generated is the domain cm gave the deployment on its first deploy, which its
+  // generated names sit under.
+  rpc Generated(Scope) returns (GeneratedDomain);
+
+  // Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
+  rpc Srv(ProxyRef) returns (SrvName);
 }

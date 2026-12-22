@@ -59,6 +59,10 @@ const (
 	DeploymentServiceGetProcedure = "/tau.control.v1.DeploymentService/Get"
 	// DomainServiceClaimProcedure is the fully-qualified name of the DomainService's Claim RPC.
 	DomainServiceClaimProcedure = "/tau.control.v1.DomainService/Claim"
+	// DomainServiceGeneratedProcedure is the fully-qualified name of the DomainService's Generated RPC.
+	DomainServiceGeneratedProcedure = "/tau.control.v1.DomainService/Generated"
+	// DomainServiceSrvProcedure is the fully-qualified name of the DomainService's Srv RPC.
+	DomainServiceSrvProcedure = "/tau.control.v1.DomainService/Srv"
 )
 
 // ControlServiceClient is a client for the tau.control.v1.ControlService service.
@@ -328,6 +332,11 @@ func (UnimplementedDeploymentServiceHandler) Get(context.Context, *connect.Reque
 // DomainServiceClient is a client for the tau.control.v1.DomainService service.
 type DomainServiceClient interface {
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.DomainClaim], error)
+	// Generated is the domain cm gave the deployment on its first deploy, which its
+	// generated names sit under.
+	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
+	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
+	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
 }
 
 // NewDomainServiceClient constructs a client for the tau.control.v1.DomainService service. By
@@ -347,12 +356,26 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(domainServiceMethods.ByName("Claim")),
 			connect.WithClientOptions(opts...),
 		),
+		generated: connect.NewClient[v1.Scope, v1.GeneratedDomain](
+			httpClient,
+			baseURL+DomainServiceGeneratedProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("Generated")),
+			connect.WithClientOptions(opts...),
+		),
+		srv: connect.NewClient[v1.ProxyRef, v1.SrvName](
+			httpClient,
+			baseURL+DomainServiceSrvProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("Srv")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // domainServiceClient implements DomainServiceClient.
 type domainServiceClient struct {
-	claim *connect.Client[v1.ClaimRequest, v1.DomainClaim]
+	claim     *connect.Client[v1.ClaimRequest, v1.DomainClaim]
+	generated *connect.Client[v1.Scope, v1.GeneratedDomain]
+	srv       *connect.Client[v1.ProxyRef, v1.SrvName]
 }
 
 // Claim calls tau.control.v1.DomainService.Claim.
@@ -360,9 +383,24 @@ func (c *domainServiceClient) Claim(ctx context.Context, req *connect.Request[v1
 	return c.claim.CallUnary(ctx, req)
 }
 
+// Generated calls tau.control.v1.DomainService.Generated.
+func (c *domainServiceClient) Generated(ctx context.Context, req *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error) {
+	return c.generated.CallUnary(ctx, req)
+}
+
+// Srv calls tau.control.v1.DomainService.Srv.
+func (c *domainServiceClient) Srv(ctx context.Context, req *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error) {
+	return c.srv.CallUnary(ctx, req)
+}
+
 // DomainServiceHandler is an implementation of the tau.control.v1.DomainService service.
 type DomainServiceHandler interface {
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.DomainClaim], error)
+	// Generated is the domain cm gave the deployment on its first deploy, which its
+	// generated names sit under.
+	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
+	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
+	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
 }
 
 // NewDomainServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -378,10 +416,26 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(domainServiceMethods.ByName("Claim")),
 		connect.WithHandlerOptions(opts...),
 	)
+	domainServiceGeneratedHandler := connect.NewUnaryHandler(
+		DomainServiceGeneratedProcedure,
+		svc.Generated,
+		connect.WithSchema(domainServiceMethods.ByName("Generated")),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceSrvHandler := connect.NewUnaryHandler(
+		DomainServiceSrvProcedure,
+		svc.Srv,
+		connect.WithSchema(domainServiceMethods.ByName("Srv")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.control.v1.DomainService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DomainServiceClaimProcedure:
 			domainServiceClaimHandler.ServeHTTP(w, r)
+		case DomainServiceGeneratedProcedure:
+			domainServiceGeneratedHandler.ServeHTTP(w, r)
+		case DomainServiceSrvProcedure:
+			domainServiceSrvHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -393,4 +447,12 @@ type UnimplementedDomainServiceHandler struct{}
 
 func (UnimplementedDomainServiceHandler) Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.DomainClaim], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DomainService.Claim is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DomainService.Generated is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DomainService.Srv is not implemented"))
 }

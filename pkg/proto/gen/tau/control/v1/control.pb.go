@@ -558,6 +558,177 @@ func (x *DomainClaim) GetToken() string {
 	return ""
 }
 
+// GeneratedDomain is a deployment's generated domain.
+type GeneratedDomain struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// label is the deployment's own label.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// fqdn is the label under the cloud's generated zone.
+	Fqdn          string `protobuf:"bytes,2,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeneratedDomain) Reset() {
+	*x = GeneratedDomain{}
+	mi := &file_tau_control_v1_control_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeneratedDomain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeneratedDomain) ProtoMessage() {}
+
+func (x *GeneratedDomain) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_control_v1_control_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeneratedDomain.ProtoReflect.Descriptor instead.
+func (*GeneratedDomain) Descriptor() ([]byte, []int) {
+	return file_tau_control_v1_control_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GeneratedDomain) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *GeneratedDomain) GetFqdn() string {
+	if x != nil {
+		return x.Fqdn
+	}
+	return ""
+}
+
+// ProxyRef names one proxy resource of a project environment, by its id.
+type ProxyRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	Proxy         string                 `protobuf:"bytes,3,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProxyRef) Reset() {
+	*x = ProxyRef{}
+	mi := &file_tau_control_v1_control_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProxyRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProxyRef) ProtoMessage() {}
+
+func (x *ProxyRef) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_control_v1_control_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProxyRef.ProtoReflect.Descriptor instead.
+func (*ProxyRef) Descriptor() ([]byte, []int) {
+	return file_tau_control_v1_control_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ProxyRef) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ProxyRef) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ProxyRef) GetProxy() string {
+	if x != nil {
+		return x.Proxy
+	}
+	return ""
+}
+
+// SrvName is where a proxy's port is looked up.
+type SrvName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the SRV id cm gave the proxy.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// fqdn is the id under srv in the cloud's services zone, where its SRV records are.
+	Fqdn          string `protobuf:"bytes,2,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SrvName) Reset() {
+	*x = SrvName{}
+	mi := &file_tau_control_v1_control_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SrvName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SrvName) ProtoMessage() {}
+
+func (x *SrvName) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_control_v1_control_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SrvName.ProtoReflect.Descriptor instead.
+func (*SrvName) Descriptor() ([]byte, []int) {
+	return file_tau_control_v1_control_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SrvName) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SrvName) GetFqdn() string {
+	if x != nil {
+		return x.Fqdn
+	}
+	return ""
+}
+
 var File_tau_control_v1_control_proto protoreflect.FileDescriptor
 
 const file_tau_control_v1_control_proto_rawDesc = "" +
@@ -590,7 +761,17 @@ const file_tau_control_v1_control_proto_rawDesc = "" +
 	"\vDomainClaim\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token2\x10\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\";\n" +
+	"\x0fGeneratedDomain\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x12\n" +
+	"\x04fqdn\x18\x02 \x01(\tR\x04fqdn\"\\\n" +
+	"\bProxyRef\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x14\n" +
+	"\x05proxy\x18\x03 \x01(\tR\x05proxy\"-\n" +
+	"\aSrvName\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04fqdn\x18\x02 \x01(\tR\x04fqdn2\x10\n" +
 	"\x0eControlService2\xdd\x01\n" +
 	"\rSecretService\x12:\n" +
 	"\x04List\x12\x15.tau.control.v1.Scope\x1a\x1b.tau.control.v1.SecretNames\x12J\n" +
@@ -598,9 +779,11 @@ const file_tau_control_v1_control_proto_rawDesc = "" +
 	"\x05Unset\x12\x16.tau.control.v1.Secret\x1a#.tau.control.v1.UnsetSecretResponse2\x93\x01\n" +
 	"\x11DeploymentService\x12D\n" +
 	"\x04List\x12\x1e.tau.control.v1.ProjectRequest\x1a\x1c.tau.control.v1.Environments\x128\n" +
-	"\x03Get\x12\x15.tau.control.v1.Scope\x1a\x1a.tau.control.v1.Deployment2S\n" +
+	"\x03Get\x12\x15.tau.control.v1.Scope\x1a\x1a.tau.control.v1.Deployment2\xd2\x01\n" +
 	"\rDomainService\x12B\n" +
-	"\x05Claim\x12\x1c.tau.control.v1.ClaimRequest\x1a\x1b.tau.control.v1.DomainClaimB\xbb\x01\n" +
+	"\x05Claim\x12\x1c.tau.control.v1.ClaimRequest\x1a\x1b.tau.control.v1.DomainClaim\x12C\n" +
+	"\tGenerated\x12\x15.tau.control.v1.Scope\x1a\x1f.tau.control.v1.GeneratedDomain\x128\n" +
+	"\x03Srv\x12\x18.tau.control.v1.ProxyRef\x1a\x17.tau.control.v1.SrvNameB\xbb\x01\n" +
 	"\x12com.tau.control.v1B\fControlProtoP\x01Z=github.com/taubyte/tau/pkg/proto/gen/tau/control/v1;controlv1\xa2\x02\x03TCX\xaa\x02\x0eTau.Control.V1\xca\x02\x0eTau\\Control\\V1\xe2\x02\x1aTau\\Control\\V1\\GPBMetadata\xea\x02\x10Tau::Control::V1b\x06proto3"
 
 var (
@@ -615,7 +798,7 @@ func file_tau_control_v1_control_proto_rawDescGZIP() []byte {
 	return file_tau_control_v1_control_proto_rawDescData
 }
 
-var file_tau_control_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_control_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_tau_control_v1_control_proto_goTypes = []any{
 	(*Scope)(nil),               // 0: tau.control.v1.Scope
 	(*Secret)(nil),              // 1: tau.control.v1.Secret
@@ -628,6 +811,9 @@ var file_tau_control_v1_control_proto_goTypes = []any{
 	(*Deployment)(nil),          // 8: tau.control.v1.Deployment
 	(*ClaimRequest)(nil),        // 9: tau.control.v1.ClaimRequest
 	(*DomainClaim)(nil),         // 10: tau.control.v1.DomainClaim
+	(*GeneratedDomain)(nil),     // 11: tau.control.v1.GeneratedDomain
+	(*ProxyRef)(nil),            // 12: tau.control.v1.ProxyRef
+	(*SrvName)(nil),             // 13: tau.control.v1.SrvName
 }
 var file_tau_control_v1_control_proto_depIdxs = []int32{
 	1,  // 0: tau.control.v1.SetSecretRequest.secret:type_name -> tau.control.v1.Secret
@@ -637,14 +823,18 @@ var file_tau_control_v1_control_proto_depIdxs = []int32{
 	6,  // 4: tau.control.v1.DeploymentService.List:input_type -> tau.control.v1.ProjectRequest
 	0,  // 5: tau.control.v1.DeploymentService.Get:input_type -> tau.control.v1.Scope
 	9,  // 6: tau.control.v1.DomainService.Claim:input_type -> tau.control.v1.ClaimRequest
-	2,  // 7: tau.control.v1.SecretService.List:output_type -> tau.control.v1.SecretNames
-	4,  // 8: tau.control.v1.SecretService.Set:output_type -> tau.control.v1.SetSecretResponse
-	5,  // 9: tau.control.v1.SecretService.Unset:output_type -> tau.control.v1.UnsetSecretResponse
-	7,  // 10: tau.control.v1.DeploymentService.List:output_type -> tau.control.v1.Environments
-	8,  // 11: tau.control.v1.DeploymentService.Get:output_type -> tau.control.v1.Deployment
-	10, // 12: tau.control.v1.DomainService.Claim:output_type -> tau.control.v1.DomainClaim
-	7,  // [7:13] is the sub-list for method output_type
-	1,  // [1:7] is the sub-list for method input_type
+	0,  // 7: tau.control.v1.DomainService.Generated:input_type -> tau.control.v1.Scope
+	12, // 8: tau.control.v1.DomainService.Srv:input_type -> tau.control.v1.ProxyRef
+	2,  // 9: tau.control.v1.SecretService.List:output_type -> tau.control.v1.SecretNames
+	4,  // 10: tau.control.v1.SecretService.Set:output_type -> tau.control.v1.SetSecretResponse
+	5,  // 11: tau.control.v1.SecretService.Unset:output_type -> tau.control.v1.UnsetSecretResponse
+	7,  // 12: tau.control.v1.DeploymentService.List:output_type -> tau.control.v1.Environments
+	8,  // 13: tau.control.v1.DeploymentService.Get:output_type -> tau.control.v1.Deployment
+	10, // 14: tau.control.v1.DomainService.Claim:output_type -> tau.control.v1.DomainClaim
+	11, // 15: tau.control.v1.DomainService.Generated:output_type -> tau.control.v1.GeneratedDomain
+	13, // 16: tau.control.v1.DomainService.Srv:output_type -> tau.control.v1.SrvName
+	9,  // [9:17] is the sub-list for method output_type
+	1,  // [1:9] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -661,7 +851,7 @@ func file_tau_control_v1_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_control_v1_control_proto_rawDesc), len(file_tau_control_v1_control_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

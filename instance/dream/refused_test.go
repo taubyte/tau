@@ -24,7 +24,8 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 
 	const id = "f00b3864-8b9c-8f8e-8df4-6a104cd36e88"
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(named{}),
+		buildDeploy.WithGenerated(labelled{}),
+		buildDeploy.WithSrv(srvLabelled{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
@@ -45,7 +46,8 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 
 	const id = "1114e607-9f6b-84d5-9759-9846fde4bba4"
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(named{}),
+		buildDeploy.WithGenerated(labelled{}),
+		buildDeploy.WithSrv(srvLabelled{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
@@ -89,7 +91,8 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, "required group 'environments'")
 
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(named{}),
+		buildDeploy.WithGenerated(labelled{}),
+		buildDeploy.WithSrv(srvLabelled{}),
 		buildDeploy.WithCheckout(corpus{dir}),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
@@ -196,7 +199,6 @@ func TestAGatewayThatServesNothingReachableIsRefused(t *testing.T) {
 	type testCase struct{ project, says string }
 	for _, c := range []testCase{
 		{"refused/gateway/shadowed", "gateway: route #2 (/api) is never reached"},
-		{"refused/zone/srv", "zone: publishes _postgres._tcp.www for gateway front"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
@@ -305,7 +307,8 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 func refusedAtDeploy(t *testing.T, tc refusal) {
 	t.Helper()
 	d, err := buildDeploy.New(
-		buildDeploy.WithProjects(named{}),
+		buildDeploy.WithGenerated(labelled{}),
+		buildDeploy.WithSrv(srvLabelled{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)

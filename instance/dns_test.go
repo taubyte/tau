@@ -26,8 +26,8 @@ import (
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Placement, service.Proxy, service.DNS}}
-	cfg.CloudFqdn = "tau.example.io"
+	cfg := Config{Services: []string{service.Manifests, service.CM, service.Worker, service.Placement, service.Proxy, service.DNS}}
+	cfg.Cloud, cfg.CloudFqdn = "example.com", "tau.example.io"
 
 	// The proxy's sweep is wound down rather than waited out.
 	cfg.Sections = map[string]any{
@@ -36,6 +36,8 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 
 	n, _, _, handed := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
+	c := &composed{Instance: n, has: handed}
+	assignedSrv(t, c)
 
 	// THE HOSTS ARE WHAT TURNS A QUERY INTO A PROJECT. A deploy publishes
 	// them beside the object — see services/builder/deploy — and a zone's apex
@@ -46,21 +48,20 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 	// Placed in the node's region, as a deploy places it, which is what the proxy
 	// listens for.
 	_, err := handed.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
+		Project: proxyProjectID, Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled, Hosts: hosts}},
 	})
 	require.NoError(t, err)
-
-	return &composed{Instance: n, has: handed}
+	return c
 }
 
 // generatedHosts is a compiled project's generated names, completed in the default
-// region under cloud as a deploy of shop/prod for acme completes them.
+// region under cloud as a deploy completes them, under the label cm gave it.
 func generatedHosts(t *testing.T, compiled []byte, cloud string) []string {
 	t.Helper()
 	p, err := specs.Load(compiled)
 	require.NoError(t, err)
-	at := specs.Place{Project: "shop", Environment: "prod", Org: "acme", Region: schema.DefaultRegion, Cloud: cloud}
+	at := specs.Place{Deployment: "k3x9q2mf", Region: schema.DefaultRegion, Cloud: cloud}
 	var hosts []string
 	for _, h := range p.Hosts() {
 		if h.Generated {
@@ -103,19 +104,21 @@ func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	sock := n.has.proxy.Serving()[0]
+	name := assignedSrv(t, n).GetFqdn()
+	require.Equal(t, sock.ID+".srv.tau.example.com", name, "the SRV name is the id under the services zone")
 
 	ask := resolver(t, n)
 
 	// The report has to reach the view first — it is broadcast on a tick.
 	var answer *dns.Msg
 	require.Eventually(t, func() bool {
-		answer = ask("_postgres._tcp."+sock.Host, dns.TypeSRV)
+		answer = ask(name, dns.TypeSRV)
 		return answer.Rcode == dns.RcodeSuccess && len(answer.Answer) == 1
-	}, 15*time.Second, 100*time.Millisecond, "no SRV answer for the proxy's name")
+	}, 15*time.Second, 100*time.Millisecond, "no SRV answer at the proxy's SRV name")
 
 	srv := answer.Answer[0].(*dns.SRV)
 	require.Equal(t, sock.Port, srv.Port, "the port this node's kernel handed the listener")
-	require.Equal(t, dns.Fqdn(sock.Host), srv.Target, "the proxy's own name, which placement's nodes answer")
+	require.Equal(t, dns.Fqdn(name), srv.Target, "the SRV name, whose addresses are the holders'")
 	require.NotEmpty(t, answer.Extra, "the target's addresses ride along")
 }
 
@@ -133,12 +136,15 @@ func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 	}, 15*time.Second, 100*time.Millisecond, "the proxy's own name does not resolve")
 }
 
-func TestANameNothingServesIsServfail(t *testing.T) {
+// A name in no zone the cloud answers for is not its to answer, and a name of the
+// cloud's own nothing serves is unserved, not absent.
+func TestANameInNoZoneIsRefusedAndAnUnservedOneIsServfail(t *testing.T) {
 	mn := peertest.Net(t)
 	n := serving(t, mn, projectDeclaringAProxy(t, ""))
 	ask := resolver(t, n)
 
-	require.Equal(t, dns.RcodeServerFailure, ask("nothing.example.com", dns.TypeA).Rcode)
+	require.Equal(t, dns.RcodeRefused, ask("nothing.example.net", dns.TypeA).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, ask("auth.tau.example.com", dns.TypeA).Rcode)
 }
 
 func TestANodeRunningDnsAnswersOnItsAddresses(t *testing.T) {
@@ -232,9 +238,9 @@ func TestANameDeepInAZoneFindsIt(t *testing.T) {
 func TestEveryPublicServiceAnsweringAProtocolIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: handed(shipped(as{name: "billing", Service: started{}}).Descriptors())}
-	got := catalog{n}.ServiceProtocols()
+	got := catalog{n}.PublicServices()
 	for _, want := range []string{service.PLM, service.Auth, service.Forge, service.Control} {
-		require.NotEmpty(t, got[want], want)
+		require.Contains(t, got, want)
 	}
 	for _, private := range []string{service.Worker, service.CM, service.Keyring, service.Manifests, service.DNS} {
 		require.NotContains(t, got, private, "a private service is no name")

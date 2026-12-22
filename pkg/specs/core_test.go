@@ -56,6 +56,20 @@ func TestAnIdLocatesBackToItsAddress(t *testing.T) {
 	require.False(t, ok, "an id nobody filed is not an address")
 }
 
+// Every resource of a kind is listed by its id, each locating back to that kind.
+func TestEveryResourceOfAKindIsListedByItsID(t *testing.T) {
+	p := load(t)
+	ids := p.IDs("function")
+	require.Len(t, ids, len(p.Declared("function")))
+	require.IsIncreasing(t, ids)
+	for _, id := range ids {
+		kind, _, _, ok := p.Locate(id)
+		require.True(t, ok)
+		require.Equal(t, "function", kind)
+	}
+	require.Empty(t, p.IDs("nothing"))
+}
+
 // TestAHANDLEISTHEDEPLOYMENTANDTHERESOURCE, which is what a tier opens a
 // backing by — two deployments of one resource are two backings.
 func TestAHandleCarriesTheDeployment(t *testing.T) {

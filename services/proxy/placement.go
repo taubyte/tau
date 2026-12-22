@@ -55,10 +55,21 @@ func (r reporting) Report() placements.Report {
 		Handling:  r.s.Handling(),
 		Addresses: peer.ClientAddresses(r.h.Peer().Host()),
 	}
+	// A SOCKET IS PLACED UNDER ITS SRV ID, which dns answers its port at, and under
+	// every name it is resolved by, which dns answers its addresses for.
 	for _, sock := range held {
-		out.Placements = append(out.Placements, placements.Placement{Resource: sock.Host, Port: int(sock.Port), Protocol: sock.Protocol, Transport: sock.Transport})
+		if sock.ID != "" {
+			out.Placements = append(out.Placements, placementOf(sock, sock.ID))
+		}
+		for _, name := range sock.Names {
+			out.Placements = append(out.Placements, placementOf(sock, name))
+		}
 	}
 	return out
+}
+
+func placementOf(sock Socket, resource string) placements.Placement {
+	return placements.Placement{Resource: resource, Port: int(sock.Port), Protocol: sock.Protocol, Transport: sock.Transport}
 }
 
 // Handling is how many connections this proxy is carrying now.

@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
 )
 
 func TestControlStartsFromItsInstance(t *testing.T) {
@@ -21,7 +22,7 @@ func TestControlStartsFromItsInstance(t *testing.T) {
 	require.Equal(t, service.Control, Descriptor.Name)
 	require.ErrorContains(t, h.srv.Start(t.Context()), "already started")
 
-	// IT IS FOUND BY ITS PROTOCOL, which dns names control.tau.<cloud> after.
+	// IT IS FOUND BY ITS PROTOCOL by the other tau nodes.
 	host := servicetest.As(h.in, Descriptor.Name)
 	require.Contains(t, host.Peer().Host().Mux().Protocols(), Protocol)
 	local, ok := host.Local(Protocol)
@@ -31,6 +32,21 @@ func TestControlStartsFromItsInstance(t *testing.T) {
 	// A cloud that issues no certificate answers no handshake for its name.
 	_, err := h.srv.(service.Public).Certificate(&tls.ClientHelloInfo{ServerName: "control.tau.example"})
 	require.ErrorIs(t, err, cm.ErrIssuesNone)
+}
+
+// Its name is answered from placement, so control reports itself there once it
+// listens: a door with whole room, the requests in flight on it, and where clients
+// reach its node.
+func TestControlReportsItsDoorToPlacement(t *testing.T) {
+	mn := peertest.Net(t)
+	at := servicetest.New(t, mn)
+	p := placementtest.Serve(t, at)
+	started(t, mn, Config{}, at)
+
+	require.Eventually(t, func() bool { return len(p.Updates(Descriptor.Name)) > 0 }, 10*time.Second, 20*time.Millisecond)
+	report := p.Updates(Descriptor.Name)[0]
+	require.Equal(t, 1.0, report.GetRoom())
+	require.Zero(t, report.GetHandling())
 }
 
 func TestControlClosesWhatItOpened(t *testing.T) {

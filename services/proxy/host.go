@@ -8,6 +8,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/specs"
+	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	proxyclient "github.com/taubyte/tau/services/proxy/client"
@@ -42,7 +43,9 @@ func (s *Service) Start(ctx context.Context) error {
 	advice := placements.New(h.Peer())
 	views.Tell(s.told)
 	advice.Tell(s.told)
-	s.assemble(cfg.Config, parts{projects: projects, workers: workers, listeners: carried{advice}})
+	srvs := cm.New(h.Peer()).Srv()
+	s.owned = append(s.owned, srvs)
+	s.assemble(cfg.Config, parts{projects: projects, workers: workers, listeners: carried{advice}, srvs: srvs})
 	s.reportTo(h, advice)
 	s.owned = append(s.owned, advice)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))

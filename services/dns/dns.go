@@ -1,26 +1,29 @@
 // Package dns answers queries, and does nothing else.
 //
-// It is one half of v1's seer; discovery is the other. v1's seer answered DNS AND
+// It is one half of v1's seer; placement is the other. v1's seer answered DNS AND
 // accumulated where everything is, and the two have different shapes: this half
 // is read-mostly and latency-bound, the other is write-heavy and
 // staleness-tolerant. Splitting them lets each be sized, deployed and reasoned
 // about on its own, and it is why this package has no swarm identity, no
 // gossip, and one dependency — a read.
 //
-// # Answering is a projection of a discovery read
+// # What it answers
 //
-// A query for `shop.example.com` is the question "who serves shop.example.com",
-// which is exactly Route. Everything below is the translation of that answer
-// into records: which addresses are A and which are AAAA, how many fit, and
-// what to say when the answer is empty.
+//   - the cloud's services by name, `<service>.tau.<cloud>` (services.go);
+//   - a proxy's SRV name, `<id>.srv.tau.<cloud>` (srv.go);
+//   - the names the cloud generates for deployments (generated.go);
+//   - DNS-01 challenges (challenges.go), and CAA for the operator's zones;
+//   - the zones projects declare: their records, the names they point at gateways
+//     and proxies, and their resolver (zones.go).
 //
-// # The three refusals, which are the whole design
+// Any other name is REFUSED: this server is authoritative for no zone holding it.
 //
-// NOTHING SERVES THIS NAME IS NOT "THIS NAME DOES NOT EXIST". A name whose
-// nodes are all restarting is a name that exists and is momentarily unserved,
-// and NXDOMAIN is cached negatively by every resolver between here and the
-// client — turning a ten-second gap into minutes of hard failure. SERVFAIL is
-// the honest answer and it is the cheap one to recover from.
+// # Unserved is not absent
+//
+// A name that exists and that nothing serves right now is SERVFAIL. Its nodes may
+// all be restarting, and NXDOMAIN is cached negatively by every resolver between
+// here and the client, turning a ten-second gap into minutes of hard failure.
+// NXDOMAIN is only for a name the cloud's configuration says does not exist.
 //
 // A QUERY FOR A TYPE THIS SERVICE DOES NOT SERVE IS NOERROR WITH NO ANSWERS,
 // never NXDOMAIN. The name exists; this server has no MX for it. Saying
@@ -37,10 +40,9 @@
 // learns it, and an A record structurally cannot carry a port.
 //
 // SRV can — `priority weight port target` — and its weight field is where the
-// load ordering survives into the answer instead of being flattened away. The
-// two underscore labels are part of the question and not decoration: one name
-// can have several listeners on one node, and the service and transport are all
-// that tell them apart.
+// load ordering survives into the answer instead of being flattened away. A proxy's
+// SRV records are at its own name, `<id>.srv.tau.<cloud>`, the id cm gave it (see
+// srv.go).
 //
 // An SRV target is a NAME and not an address (RFC 2782): it is the name asked
 // about, whose addresses are the nodes placement says serve it, and they ride along
@@ -67,10 +69,12 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/services/dns/zone"
 )
 
-// Service answers DNS queries from a discovery view.
+// Service answers DNS queries from placement's advice and the zones projects declare.
 type Service struct {
 	h       service.Host
 	section hostConfig
@@ -116,10 +120,9 @@ func (s *Service) Answer(req *dns.Msg) *dns.Msg {
 
 // AnswerContext is Answer with a deadline on whatever it has to look up.
 //
-// THE CONTEXT IS FOR THE AUTHORED RECORDS and nothing else: routing reads a
-// local view and cannot block, where finding which project owns a name is a
-// lookup somebody else answers. A resolver gives up in seconds, so a query that
-// outlives its client is work nobody will read.
+// THE CONTEXT BOUNDS EVERY LOOKUP a query makes: which project owns a name, what
+// placement advises, what a zone's resolver says. A resolver gives up in seconds,
+// so a query that outlives its client is work nobody will read.
 func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 	reply := new(dns.Msg)
 	reply.SetReply(req)
@@ -146,8 +149,9 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 		return reply
 	}
 
-	if q.Qtype == dns.TypeSRV {
-		return s.answerSRV(ctx, reply, name, q.Name)
+	// A PROXY'S SRV NAME, the cloud's own: its port and its holders. See srv.go.
+	if below, ok := s.underSrv(name); ok {
+		return s.answerSrv(ctx, reply, below, name, q)
 	}
 
 	// A DNS-01 CHALLENGE, before anything an author wrote: the cloud's zone
@@ -157,13 +161,32 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 		return reply
 	}
 
-	// AN AUTHORED RECORD WINS, before anything is routed. It is the more
-	// specific statement — somebody wrote it down, about that exact name, on
-	// purpose — and it is the only way this server answers a type it cannot
-	// route at all.
-	if records := s.authored(ctx, q.Name, q.Qtype); len(records) > 0 {
-		reply.Answer = records
+	// THE CLOUD'S OWN ZONES, where no project declares a zone: its services by
+	// name, and the names it generates for deployments. See services.go and
+	// generated.go.
+	if s.inCloud(name) {
+		if q.Qtype == dns.TypeCAA {
+			if records := s.caa(name, q.Name); records != nil {
+				reply.Answer = records
+				return reply
+			}
+		}
+		if s.answerService(ctx, reply, name, q) || s.answerGenerated(ctx, reply, name, q) {
+			return reply
+		}
+		// The apex of one of them: it exists, and holds nothing this server writes.
 		return reply
+	}
+
+	// A ZONE A PROJECT DECLARES. See zones.go.
+	in, err := s.covering(ctx, name)
+	if err != nil {
+		// Which zone the name is in could not be learnt, which says nothing about it.
+		reply.Rcode = dns.RcodeServerFailure
+		return reply
+	}
+	if in != nil {
+		return s.answerZone(ctx, reply, in, name, q)
 	}
 
 	if q.Qtype == dns.TypeCAA {
@@ -173,163 +196,47 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 		}
 	}
 
-	// THEN THE ZONE'S RESOLVER, for the names its file does not carry. Second
-	// because the file is the more specific statement and first would put a
-	// component start on every query the lines already answer.
-	//
-	// `absent` is NOT answered here. It is a positive statement that the name
-	// does not exist IN THAT ZONE, and a project may serve a name from a gateway
-	// while declaring the zone above it -- so the query carries on, and the
-	// verdict is spent at the bottom where nothing else answered either.
-	absent := false
-	if answer := s.resolved(ctx, q.Name, q.Qtype); answer != nil {
-		switch {
-		case !answer.Exists:
-			absent = true
-		case len(answer.Records) == 0:
-			// The name is there and holds nothing of this type: NOERROR with no
-			// records, which is what stops a client looking elsewhere.
-			return reply
-		default:
-			if records := s.resolvedRecords(s.apexOf(ctx, q.Name), q.Name, answer.Records); len(records) > 0 {
-				reply.Answer = records
-				return reply
-			}
-			// Answered lines that parse to nothing at this name is the same
-			// shape as `empty`: it said something, and none of it was about this.
-			return reply
-		}
-	}
-
-	// A SERVICE OF THE CLOUD, by name. Before the generated names because it
-	// sits where a project label does, and a project label is never a service's
-	// name. See services.go.
-	if s.answerService(reply, name, q) {
-		return reply
-	}
-
-	// A NAME UNDER THE CLOUD'S OWN ZONE is a generated one: published or not,
-	// and answered by the gateways. See generated.go.
-	if s.answerGenerated(ctx, reply, name, q) {
-		return reply
-	}
-
-	nodes := s.served(ctx, name)
-	if len(nodes) == 0 {
-		// A NAME A ZONE DECLARES BUT NOT AT THIS TYPE EXISTS. Asked for an A
-		// where only an MX was written, the answer is NOERROR with no records —
-		// SERVFAIL would tell a resolver this server is broken and send it to
-		// ask somebody else.
-		if s.answersFor(ctx, q.Name) {
-			return reply
-		}
-
-		// A ZONE'S OWN RESOLVER SAID NO, and nothing else served it either. That
-		// is the one thing this server hears that is a statement about
-		// EXISTENCE rather than about what happens to be running, so it is the
-		// one case that earns NXDOMAIN -- which a resolver caches as an absence.
-		if absent {
-			reply.Rcode = dns.RcodeNameError
-			return reply
-		}
-
-		// See the package doc: this is SERVFAIL and not NXDOMAIN, because
-		// "nothing is serving it right now" is not "it does not exist", and
-		// the difference is how long a resolver remembers.
-		reply.Rcode = dns.RcodeServerFailure
-		return reply
-	}
-
-	switch q.Qtype {
-	case dns.TypeA:
-		reply.Answer = s.records(nodes, q.Name, false)
-	case dns.TypeAAAA:
-		reply.Answer = s.records(nodes, q.Name, true)
-	default:
-		// The name exists and this server has nothing of that type for it.
-		// NOERROR with an empty answer says exactly that; NXDOMAIN would say
-		// the name is absent, which a resolver may apply to every other type.
-	}
+	// ANY OTHER NAME IS NOT THIS SERVER'S to answer: it is authoritative for no zone
+	// holding it.
+	reply.Authoritative = false
+	reply.Rcode = dns.RcodeRefused
 	return reply
 }
 
-// answerSRV answers `_service._proto.name` with one record per node placement says
-// serves name, at the port that node's listener for this service got, each
-// targeting name itself.
-//
-// THE UNDERSCORE LABELS ARE THE QUESTION, not decoration to be stripped. A node
-// can serve one name at several ports — a postgres proxy and an https gateway
-// on `db.example.com` are two listeners — and only the service and transport
-// tell them apart, because a raw stream carries nothing else that could.
-func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname string) *dns.Msg {
-	// A name with no service label has no SRV record; the name may exist, so that is
-	// no data, not a malformed question.
-	if !strings.HasPrefix(name, "_") {
-		return reply
-	}
-	// _postgres._tcp.db.example.com -> postgres, tcp, db.example.com.
-	protocol, transport, svc, ok := splitSRV(name)
-	if !ok {
-		reply.Rcode = dns.RcodeFormatError
-		return reply
-	}
-
-	nodes := s.served(ctx, svc)
-	if len(nodes) == 0 {
-		reply.Rcode = dns.RcodeServerFailure
-		return reply
-	}
-
-	ttl := s.ttlSeconds()
-	target := dns.Fqdn(svc)
-	for _, n := range nodes {
-		port := portOf(n, svc, protocol, transport)
-		if port == 0 {
-			// This node serves the name but has no listener for THIS service:
-			// a proxy that has not come up, or a name whose postgres lives on
-			// another node entirely. Routing to it would be routing to a
-			// refusal.
-			continue
-		}
-		reply.Answer = append(reply.Answer, &dns.SRV{
-			Hdr:      dns.RR_Header{Name: qname, Rrtype: dns.TypeSRV, Class: dns.ClassINET, Ttl: ttl},
-			Priority: 0,
-			Weight:   weightOf(n.Load),
-			Port:     port,
-			Target:   target,
-		})
-		// The target's addresses ride along, so a client does not pay a second
-		// round trip for something this server already has in hand.
-		reply.Extra = append(reply.Extra, s.records([]node{n}, target, false)...)
-		reply.Extra = append(reply.Extra, s.records([]node{n}, target, true)...)
-
-		if len(reply.Answer) >= s.cfg.MaxRecords {
-			break
+// inCloud reports whether name is in one of the cloud's own zones: the one its
+// services are named under, or the one it generates names in.
+func (s *Service) inCloud(name string) bool {
+	for _, zone := range []string{s.servicesZone(), s.generatedZone()} {
+		if zone != "" && (name == zone || strings.HasSuffix(name, "."+zone)) {
+			return true
 		}
 	}
-	if len(reply.Answer) == 0 {
-		reply.Rcode = dns.RcodeServerFailure
-	}
-	return reply
+	return false
 }
 
-// weightOf turns a load into an SRV weight.
-//
-// SRV WEIGHT IS PROPORTIONAL SHARE AMONG EQUAL PRIORITIES, so an idle node
-// should get a bigger number than a busy one — the inverse of load. A saturated
-// node keeps weight 1 rather than 0, because RFC 2782 treats zero as "use only
-// if nothing else is available", and this server already refuses to return a
-// node it does not want traffic on: not-ready nodes are filtered out entirely,
-// so anything still in the list IS an acceptable answer.
-func weightOf(load float64) uint16 {
-	w := int((1 - load) * 100)
-	if w < 1 {
-		return 1
+func (s *Service) servicesZone() string {
+	if s.from.services == nil {
+		return ""
 	}
-	return uint16(w)
+	return s.from.services.Zone
 }
 
-// records turns nodes into A or AAAA records, in the order discovery gave them —
+func (s *Service) generatedZone() string {
+	if s.from.generated == nil {
+		return ""
+	}
+	return s.from.generated.Zone
+}
+
+// covering is the hosted zone a project declares that name is in, nil when none is.
+func (s *Service) covering(ctx context.Context, name string) (*zone.Covered, error) {
+	if s.from.zones == nil {
+		return nil, nil
+	}
+	return s.from.zones.Covering(ctx, name)
+}
+
+// records turns nodes into A or AAAA records, in the order placement advised them —
 // least loaded first — capped at MaxRecords.
 //
 // THE ORDER IS THE ROUTING DECISION. Many clients take the first address, and
@@ -484,36 +391,6 @@ func (s *Service) Close() error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// splitSRV takes the two underscore labels off an SRV name and hands back all
-// three parts. A name with fewer than two is not an SRV question.
-func splitSRV(name string) (protocol, transport, rest string, ok bool) {
-	protocol, after, found := strings.Cut(name, ".")
-	if !found || !strings.HasPrefix(protocol, "_") {
-		return "", "", "", false
-	}
-	transport, rest, found = strings.Cut(after, ".")
-	if !found || !strings.HasPrefix(transport, "_") || rest == "" {
-		return "", "", "", false
-	}
-	return protocol[1:], transport[1:], rest, true
-}
-
-// portOf is where this node answers that exact question, or zero.
-//
-// EVERY PART IS MATCHED, host included: a node reports one socket per proxy it
-// runs, across every project it holds, so matching on the service alone would
-// hand out another project's postgres port under this name.
-func portOf(n node, host, protocol, transport string) uint16 {
-	for _, sock := range n.Sockets {
-		if strings.EqualFold(sock.Host, host) &&
-			strings.EqualFold(sock.Protocol, protocol) &&
-			strings.EqualFold(sock.Transport, transport) {
-			return sock.Port
-		}
-	}
-	return 0
 }
 
 // caa is the operator's CAA records for a name at or under one of its zones,
