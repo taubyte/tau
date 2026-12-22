@@ -9,12 +9,12 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
-	proxyclient "github.com/taubyte/tau/services/proxy/client"
 )
 
 // A name a proxy holds a socket for is answered with that proxy's addresses, and
@@ -24,7 +24,7 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 	holder, other := peerOfRow(t, "holder"), peerOfRow(t, "other")
 	c := &cloud{}
 	s, _ := newLAN(t).dns(t, c, hostConfig{})
-	c.placement.Set(proxyclient.Name, "db.shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{
+	c.placement.Set(service.Proxy, "db.shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"},
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40002, Protocol: "https", Transport: "tcp"},
 		{Peer: other, Room: 1, Addresses: []string{"203.0.113.8"}},

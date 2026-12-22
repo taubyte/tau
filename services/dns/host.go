@@ -9,7 +9,6 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/dns/zone"
-	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
@@ -66,7 +65,7 @@ func (s *Service) Start(ctx context.Context) error {
 
 	// THE CLOUD'S GENERATED NAMES, when the node knows the cloud's zone, and its own
 	// services by name under tau.<cloud> (D108).
-	p.generated = generatedIn(cfg.CloudFqdn, h.Region(), views, gatewayclient.Descriptor.Name)
+	p.generated = generatedIn(cfg.CloudFqdn, h.Region(), views, service.Gateway)
 	if catalog, ok := service.Get[Catalog](h); ok && h.Cloud() != "" {
 		p.services = servicesIn(service.Zone(h.Cloud()), catalog.ServiceProtocols())
 	}

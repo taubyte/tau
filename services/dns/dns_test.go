@@ -20,6 +20,7 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
@@ -29,7 +30,6 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
-	proxyclient "github.com/taubyte/tau/services/proxy/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 )
 
@@ -142,7 +142,7 @@ func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (*Servi
 	for key, rows := range c.nodes {
 		rows = named(key, rows)
 		if strings.Contains(key, ".") {
-			c.placement.Set(proxyclient.Name, key, advice(t, rows, key))
+			c.placement.Set(service.Proxy, key, advice(t, rows, key))
 		} else {
 			c.placement.SetEvery(key, advice(t, rows, ""))
 		}

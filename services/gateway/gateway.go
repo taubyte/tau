@@ -37,7 +37,6 @@ import (
 	"github.com/taubyte/tau/pkg/objectcache"
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
-	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/utils/regex"
 )
@@ -50,7 +49,7 @@ type Service struct {
 	hosts   Hosts
 	workers Workers
 	buses   Buses
-	admits  gatewayclient.Admits
+	admits  Admits
 
 	projects *manifests.Cache[*specs.Project]
 	limits   *ratelimit.Buckets

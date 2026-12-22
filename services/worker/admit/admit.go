@@ -26,7 +26,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
-	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -101,8 +100,8 @@ type Admissions struct {
 }
 
 var (
-	_ wasmtier.Admitter    = (*Admissions)(nil)
-	_ gatewayclient.Admits = (*Admissions)(nil)
+	_ wasmtier.Admitter = (*Admissions)(nil)
+	_ engine.Admits     = (*Admissions)(nil)
 )
 
 // New wires the adapter. tier and functions are functions because the component tier
@@ -145,8 +144,8 @@ func (a *Admissions) Admit(ctx context.Context, spec invoke.Spec, grant invoke.G
 	}, grant, instance)
 }
 
-// AdmitInstance is the gateway's Admits: the same decision asked about a browser, one
-// implementation so one config block has one policy.
+// AdmitInstance is the worker's admission as a gateway asks it: the same decision
+// asked about a browser, one implementation so one config block has one policy.
 func (a *Admissions) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	// A BROWSER IS NOT A WORKLOAD AND SAYS SO BY ITS KIND BEING EMPTY, which
 	// the world declares as the rule rather than leaving it to be inferred.
@@ -159,8 +158,8 @@ func (a *Admissions) AdmitInstance(ctx context.Context, handle string, settings 
 	}, instance)
 }
 
-// AdmitRequest is the gateway's other Admits: whether a request may pass, and with
-// what ops. It runs on the node that took the connection: a guard has no warmth to
+// AdmitRequest is the worker's other admission a gateway asks: whether a request may
+// pass, and with what ops. It runs on the node that took the connection: a guard has no warmth to
 // route toward.
 func (a *Admissions) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
 	tier, functions, can := a.controls()

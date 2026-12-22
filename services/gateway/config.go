@@ -11,7 +11,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
-	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -24,6 +23,19 @@ import (
 // both wires them together with no network.
 type Hosts interface {
 	ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error)
+}
+
+// Admits decides whether a browser may attach to one instance of a bus, and whether a
+// request a route guards may pass, with what ops: a worker's admission
+// (services/worker/client.Admits), asked of whichever worker answers.
+//
+// IT IS THE VOCABULARY'S OWN CONTROL and the only one a bus has. A bus with a
+// `host:` is reachable from the internet; `instances:` is where the project says
+// which of them may exist and who decides. Without this, the only buses a cloud
+// could serve were the ones that named nobody.
+type Admits interface {
+	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
+	AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error)
 }
 
 // Workers runs a request against a resource.
@@ -153,7 +165,7 @@ type parts struct {
 	hosts   Hosts
 	source  manifests.Source
 	workers Workers
-	admits  gatewayclient.Admits
+	admits  Admits
 	buses   Buses
 	issuer  Issuer
 }

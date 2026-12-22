@@ -51,9 +51,24 @@ type Answers interface {
 
 // Admits is what a worker answering admission adds to its protocol: who may attach to
 // one instance of a store, and what a route's guard lets a request do. The worker
-// service answers it beside its engine; an engine on its own does not.
+// service answers it beside its engine; an engine on its own does not. A gateway asks
+// it of a browser attaching to a bus, and of a request a route guards.
 type Admits interface {
+	// AdmitInstance runs the bus's validator for one instance. The handle is
+	// the resolved resource; the settings are the compiled `instances:` block.
+	//
+	// THE METHOD IS NAMED FOR WHAT IT ADMITS rather than being a bare Admit,
+	// for the reason KVs.OpenKV is: one type answers this and the tier's own
+	// admission at once, and Go cannot have two methods of one name.
 	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
+
+	// AdmitRequest asks a route's guard whether one request may pass, and with
+	// what ops. `at` names the function the gateway declared.
+	//
+	// IT ANSWERS WITH A SET rather than a bool because a route to a bus needs
+	// "may listen, may not send" to be sayable: an attachment is a standing
+	// subscription, and granting it wholesale is not the same decision as
+	// letting somebody read.
 	AdmitRequest(ctx context.Context, at Target, req *invoke.Request) (*invoke.Admission, error)
 }
 
