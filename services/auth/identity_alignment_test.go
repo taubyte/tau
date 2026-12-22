@@ -35,7 +35,7 @@ func verified(t *testing.T, n peer.Node, at libp2ppeer.ID, token string) []strin
 // The identities mock tells a service who a token is as auth does.
 func TestTheIdentitiesMockAnswersAsAuthDoes(t *testing.T) {
 	f := newFx(t)
-	user, token := f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	user, token := f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	want := verified(t, f.n, f.n.ID(), token)
 
 	ids := authmock.NewIdentities()

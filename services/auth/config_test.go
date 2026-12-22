@@ -117,7 +117,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	admin := f.adminToken()
-	u, tok := f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
+	u, tok := f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
 	api, err := f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{Name: "x"}, tok))
 	require.NoError(t, err)
 	inv, err := f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{}, admin))

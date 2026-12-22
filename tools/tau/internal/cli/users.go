@@ -16,8 +16,8 @@ func roleName(r authv1.Role) string {
 	switch r {
 	case authv1.Role_ROLE_ADMIN:
 		return "admin"
-	case authv1.Role_ROLE_MEMBER:
-		return "member"
+	case authv1.Role_ROLE_USER:
+		return "user"
 	}
 	return ""
 }
@@ -26,10 +26,10 @@ func parseRole(s string) (authv1.Role, error) {
 	switch s {
 	case "admin":
 		return authv1.Role_ROLE_ADMIN, nil
-	case "member", "":
-		return authv1.Role_ROLE_MEMBER, nil
+	case "user", "":
+		return authv1.Role_ROLE_USER, nil
 	}
-	return 0, fmt.Errorf("a role is admin or member, not %q", s)
+	return 0, fmt.Errorf("a role is admin or user, not %q", s)
 }
 
 type userJSON struct {
@@ -120,7 +120,7 @@ func usersCommand(env Env) *cobra.Command {
 		},
 	}
 	create.Flags().String("email", "", "the user's email")
-	create.Flags().String("role", "member", "admin or member")
+	create.Flags().String("role", "user", "admin or user")
 	create.Flags().Bool("login", false, "may sign in with a password")
 	create.Flags().Bool("apikey", false, "may hold API tokens")
 	create.Flags().Bool("password-stdin", false, "read the password from stdin")
@@ -169,7 +169,7 @@ func usersCommand(env Env) *cobra.Command {
 		return nil, err
 	})
 	role := &cobra.Command{
-		Use:   "role <id> <admin|member>",
+		Use:   "role <id> <admin|user>",
 		Short: "set a user's role",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -233,7 +233,7 @@ func usersCommand(env Env) *cobra.Command {
 			return emit(cmd, env, inviteOut(i), theme(env).Done("invite "+i.GetId())+"  code (shown once): "+i.GetCode()+"\n")
 		},
 	}
-	invite.Flags().String("role", "member", "the role the invite grants")
+	invite.Flags().String("role", "user", "the role the invite grants")
 	invite.Flags().Duration("ttl", 0, "how long the invite lasts (default the cloud's, seven days)")
 	invite.Flags().String("note", "", "who the invite is for")
 

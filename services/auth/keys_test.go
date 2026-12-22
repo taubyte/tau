@@ -109,7 +109,7 @@ func TestANewerSigningKeyTakesOver(t *testing.T) {
 func TestANewerPepperLeavesOlderHashesSigningIn(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	mintLater(t, f, PepperSecret, pepper{})
 	p := f.peer()
 	// A node joining holds the account once its copy of auth's database caught up.

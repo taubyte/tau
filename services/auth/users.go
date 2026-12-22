@@ -23,10 +23,10 @@ const AdminID = "admin"
 
 // Roles and capabilities as stored.
 const (
-	roleAdmin  = "admin"
-	roleMember = "member"
-	capLogin   = "login"
-	capAPIKey  = "apikey"
+	roleAdmin = "admin"
+	roleUser  = "user"
+	capLogin  = "login"
+	capAPIKey = "apikey"
 )
 
 // user is an account. Name is its username, unique in the cloud and never
@@ -148,7 +148,7 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 
 func (s *Service) toProto(ctx context.Context, u user) (*authv1.User, error) {
 	p := &authv1.User{Id: u.ID, Name: u.Name, Email: u.Email, Disabled: u.Disabled, Builtin: u.Builtin, CreatedUnix: u.Created / 1e9}
-	p.Role = authv1.Role_ROLE_MEMBER
+	p.Role = authv1.Role_ROLE_USER
 	if u.Role == roleAdmin {
 		p.Role = authv1.Role_ROLE_ADMIN
 	}

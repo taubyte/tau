@@ -41,12 +41,14 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Role is a user's standing on this cloud. There are two.
+// Role is a user's standing on this cloud, apart from any role in an org or a
+// space. There are two: an admin manages the cloud's users and settings, a user
+// does not.
 type Role int32
 
 const (
 	Role_ROLE_UNSPECIFIED Role = 0
-	Role_ROLE_MEMBER      Role = 1
+	Role_ROLE_USER        Role = 1
 	Role_ROLE_ADMIN       Role = 2
 )
 
@@ -54,12 +56,12 @@ const (
 var (
 	Role_name = map[int32]string{
 		0: "ROLE_UNSPECIFIED",
-		1: "ROLE_MEMBER",
+		1: "ROLE_USER",
 		2: "ROLE_ADMIN",
 	}
 	Role_value = map[string]int32{
 		"ROLE_UNSPECIFIED": 0,
-		"ROLE_MEMBER":      1,
+		"ROLE_USER":        1,
 		"ROLE_ADMIN":       2,
 	}
 )
@@ -3078,10 +3080,10 @@ const file_tau_auth_v1_auth_proto_rawDesc = "" +
 	"\x12ListTokensResponse\x12*\n" +
 	"\x06tokens\x18\x01 \x03(\v2\x12.tau.auth.v1.TokenR\x06tokens\"$\n" +
 	"\x12RevokeTokenRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id*=\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id*;\n" +
 	"\x04Role\x12\x14\n" +
-	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
-	"\vROLE_MEMBER\x10\x01\x12\x0e\n" +
+	"\x10ROLE_UNSPECIFIED\x10\x00\x12\r\n" +
+	"\tROLE_USER\x10\x01\x12\x0e\n" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02*U\n" +
 	"\n" +

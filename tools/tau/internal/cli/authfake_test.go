@@ -57,7 +57,7 @@ func newFakeAuth(now func() int64) *fakeAuth {
 	a := &fakeAuth{sessions: map[string]*fakeSession{}, refresh: map[string]string{}, pending: map[string]fakePending{}, now: now}
 	a.users = []*authv1.User{
 		{Id: "u-admin", Name: "root", Role: authv1.Role_ROLE_ADMIN, Builtin: true},
-		{Id: "u-dev", Name: "dev", Role: authv1.Role_ROLE_MEMBER},
+		{Id: "u-dev", Name: "dev", Role: authv1.Role_ROLE_USER},
 	}
 	// goodToken is an API token: a session nothing renews.
 	a.sessions[goodToken] = &fakeSession{user: a.users[1]}
@@ -265,7 +265,7 @@ func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv1.SignU
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("that name is taken"))
 		}
 	}
-	u := &authv1.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv1.Role_ROLE_MEMBER}
+	u := &authv1.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv1.Role_ROLE_USER}
 	a.users = append(a.users, u)
 	if a.orgs != nil {
 		if err := a.orgs.personal(ctx, u); err != nil {
@@ -396,7 +396,7 @@ func (a *fakeAuth) ListInvites(_ context.Context, req *connect.Request[authv1.Em
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv1.ListInvitesResponse{Invites: []*authv1.Invite{{Id: "inv-1", Role: authv1.Role_ROLE_MEMBER, Note: "for ada", ExpiresUnix: 1700604800}}}), nil
+	return connect.NewResponse(&authv1.ListInvitesResponse{Invites: []*authv1.Invite{{Id: "inv-1", Role: authv1.Role_ROLE_USER, Note: "for ada", ExpiresUnix: 1700604800}}}), nil
 }
 
 func (a *fakeAuth) DeleteInvite(_ context.Context, req *connect.Request[authv1.UserRequest]) (*connect.Response[authv1.Empty], error) {

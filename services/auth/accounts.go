@@ -405,7 +405,7 @@ func (s *Service) signUp(ctx context.Context, m *authv1.SignUpRequest) (user, er
 	var id string
 	err = s.tables.Write(ctx, func(tx *boost.Tx) error {
 		var err error
-		if id, err = s.insertUser(ctx, tx, newUser{Name: m.GetUsername(), Email: m.GetEmail(), Role: roleMember, Caps: []string{capLogin, capAPIKey}}, pw); err != nil {
+		if id, err = s.insertUser(ctx, tx, newUser{Name: m.GetUsername(), Email: m.GetEmail(), Role: roleUser, Caps: []string{capLogin, capAPIKey}}, pw); err != nil {
 			return err
 		}
 		if m.GetInvite() == "" && s.cfg.SignUp == SignUpOpen {

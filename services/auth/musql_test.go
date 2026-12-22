@@ -63,7 +63,7 @@ func TestAuthServesItsOrgsAndTheirSyncOnItsProtocol(t *testing.T) {
 
 func TestAnOrgsCallerIsTheUserItsTokenNames(t *testing.T) {
 	f := newFx(t)
-	alice, token := f.local("alice", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	alice, token := f.local("alice", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	h := http.Header{}
 	h.Set("Authorization", "Bearer "+token)
 	user, err := callers{f.s}.Caller(t.Context(), h)

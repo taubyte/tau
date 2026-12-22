@@ -169,7 +169,7 @@ func TestLocalUsers(t *testing.T) {
 	ctx := t.Context()
 	admin := f.adminToken()
 
-	u, tok := f.local("ci-bot", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
+	u, tok := f.local("ci-bot", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
 	require.Equal(t, "ci-bot", u.GetName())
 	require.ElementsMatch(t, []authv1.Capability{authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY}, u.GetCapabilities())
 
@@ -181,7 +181,7 @@ func TestLocalUsers(t *testing.T) {
 	require.Equal(t, pepperID, h.Pepper)
 	require.Equal(t, cheap, h.Params)
 
-	// A member is not an admin.
+	// A user is not an admin.
 	_, err = f.users().ListUsers(ctx, req(&authv1.ListUsersRequest{}, tok))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
@@ -203,7 +203,7 @@ func TestLocalUsers(t *testing.T) {
 	}
 
 	// A machine account cannot log in with a password.
-	m, _ := f.local("machine", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_APIKEY)
+	m, _ := f.local("machine", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_APIKEY)
 	_, err = f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "machine", Password: "anything at all"}, ""))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = f.users().SetPassword(ctx, req(&authv1.SetPasswordRequest{Id: m.GetId(), Password: "a new password"}, admin))
@@ -244,7 +244,7 @@ func TestLocalUsers(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, tok))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
-	f.local("ci-bot", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_APIKEY)
+	f.local("ci-bot", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_APIKEY)
 
 	for _, id := range []string{"nope", "a/b", u.GetId()} {
 		_, err = f.users().SetRole(ctx, req(&authv1.SetRoleRequest{Id: id}, admin))
@@ -258,7 +258,7 @@ func TestAUsernameSharesTheOrgsNamespace(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	admin := f.adminToken()
-	owner, _ := f.local("owner", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	owner, _ := f.local("owner", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	_, err := f.s.orgs.CreateOrg(ctx, owner.GetId(), "acme")
 	require.NoError(t, err)
 	_, err = f.users().CreateUser(ctx, req(&authv1.CreateUserRequest{Name: "ACME", Capabilities: []authv1.Capability{authv1.Capability_CAPABILITY_APIKEY}}, admin))
@@ -276,8 +276,8 @@ func TestAPITokens(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	admin := f.adminToken()
-	_, tok := f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
-	machine, _ := f.local("robot", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_APIKEY)
+	_, tok := f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
+	machine, _ := f.local("robot", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_APIKEY)
 
 	made, err := f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{Name: "laptop", TtlSeconds: 3600}, tok))
 	require.NoError(t, err)
@@ -299,13 +299,13 @@ func TestAPITokens(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.identity().Verify(ctx, req(&authv1.VerifyRequest{Token: robot.Msg.GetSecret()}, ""))
 	require.NoError(t, err)
-	// A member cannot mint one for someone else.
+	// A user cannot mint one for someone else.
 	_, err = f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{User: machine.GetId()}, tok))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	_, err = f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{User: "nope"}, admin))
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 
-	// Listing: own, and an admin's view of another's; not a member's.
+	// Listing: own, and an admin's view of another's; not a user's.
 	list, err := f.users().ListTokens(ctx, req(&authv1.ListTokensRequest{}, tok))
 	require.NoError(t, err)
 	require.Len(t, list.Msg.GetTokens(), 1)
@@ -323,7 +323,7 @@ func TestAPITokens(t *testing.T) {
 		require.Equal(t, connect.CodeUnauthenticated, code(t, err), bad)
 	}
 
-	// Revoking: a member may not revoke another's token, but their own.
+	// Revoking: a user may not revoke another's token, but their own.
 	_, err = f.users().RevokeToken(ctx, req(&authv1.RevokeTokenRequest{Id: robot.Msg.GetId()}, tok))
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 	_, err = f.users().RevokeToken(ctx, req(&authv1.RevokeTokenRequest{Id: "nope"}, tok))
@@ -348,7 +348,7 @@ func TestAPITokens(t *testing.T) {
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 
 	// A login-only local user may not hold API tokens.
-	_, loginOnly := f.local("human", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	_, loginOnly := f.local("human", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	_, err = f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{Name: "x"}, loginOnly))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 }
@@ -356,7 +356,7 @@ func TestAPITokens(t *testing.T) {
 func TestRefreshAndLogout(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	in, err := f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
 	require.NoError(t, err)
 	sess := in.Msg.GetSession()
@@ -428,9 +428,9 @@ func TestInvites(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	admin := f.adminToken()
-	_, member := f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	_, nonAdmin := f.local("dev", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 
-	_, err := f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{}, member))
+	_, err := f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{}, nonAdmin))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	_, err = f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{Note: string(make([]byte, 257))}, admin))
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
@@ -475,9 +475,9 @@ func TestInvites(t *testing.T) {
 	require.NoError(t, err)
 	_, err = signUp("bob", inv3.Msg.GetCode())
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
-	_, err = f.users().ListInvites(ctx, req(&authv1.Empty{}, member))
+	_, err = f.users().ListInvites(ctx, req(&authv1.Empty{}, nonAdmin))
 	require.Error(t, err)
-	_, err = f.users().DeleteInvite(ctx, req(&authv1.UserRequest{}, member))
+	_, err = f.users().DeleteInvite(ctx, req(&authv1.UserRequest{}, nonAdmin))
 	require.Error(t, err)
 }
 
@@ -519,7 +519,7 @@ func TestSignUp(t *testing.T) {
 	ada := in.Msg.GetSession().GetUser()
 	require.Equal(t, "ada", ada.GetName())
 	require.Equal(t, "ada@example.com", ada.GetEmail())
-	require.Equal(t, authv1.Role_ROLE_MEMBER, ada.GetRole())
+	require.Equal(t, authv1.Role_ROLE_USER, ada.GetRole())
 	require.ElementsMatch(t, []authv1.Capability{authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY}, ada.GetCapabilities())
 	_, err = f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, in.Msg.GetSession().GetAccessToken()))
 	require.NoError(t, err)

@@ -263,7 +263,7 @@ func TestWhoami(t *testing.T) {
 	require.Contains(t, x.ok("whoami"), "dev")
 	var got sessionJSON
 	require.NoError(t, json.Unmarshal([]byte(x.ok("whoami", "-o", "json")), &got))
-	require.Equal(t, "member", got.Role)
+	require.Equal(t, "user", got.Role)
 	require.Equal(t, "u-dev", got.ID, "the id a grant names")
 	require.Nil(t, got.Connection)
 }
@@ -295,15 +295,15 @@ func TestUsers(t *testing.T) {
 	r = x.run("users", "create", "bot")
 	require.Contains(t, r.stderr, "--login, --apikey")
 	r = x.run("users", "create", "bot", "--role", "owner", "--apikey")
-	require.Contains(t, r.stderr, "admin or member")
+	require.Contains(t, r.stderr, "admin or user")
 	r = x.run("users", "create", "bot", "--login")
 	require.Contains(t, r.stderr, "--password-stdin is required")
 	x.ok("users", "create", "bot", "--apikey")
 
 	require.Contains(t, x.ok("users", "role", "u-dev", "admin"), "dev is admin")
-	x.ok("users", "role", "u-dev", "member")
+	x.ok("users", "role", "u-dev", "user")
 	r = x.run("users", "role", "u-dev", "owner")
-	require.Contains(t, r.stderr, "admin or member")
+	require.Contains(t, r.stderr, "admin or user")
 	r = x.run("users", "role", "u-nobody", "admin")
 	require.Contains(t, r.stderr, "no such user")
 	require.Contains(t, x.ok("users", "disable", "u-dev"), "disabled dev")
@@ -345,7 +345,7 @@ func TestUsers(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(x.ok("users", "invite", "-o", "json")), &inv))
 	require.Equal(t, "taui_code", inv["code"])
 	r = x.run("users", "invite", "--role", "owner")
-	require.Contains(t, r.stderr, "admin or member")
+	require.Contains(t, r.stderr, "admin or user")
 	require.Contains(t, x.ok("users", "invites"), "for ada")
 	require.Contains(t, x.ok("users", "uninvite", "inv-1"), "withdrew inv-1")
 

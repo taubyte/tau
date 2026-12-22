@@ -292,7 +292,7 @@ func role(r authv1.Role) string {
 	if r == authv1.Role_ROLE_ADMIN {
 		return roleAdmin
 	}
-	return roleMember
+	return roleUser
 }
 
 func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv1.CreateUserRequest]) (*connect.Response[authv1.User], error) {

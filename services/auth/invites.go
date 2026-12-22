@@ -53,7 +53,7 @@ type invite struct {
 }
 
 func (inv invite) proto() *authv1.Invite {
-	p := &authv1.Invite{Id: inv.id, Role: authv1.Role_ROLE_MEMBER, ExpiresUnix: inv.expires / 1e9, Note: inv.note, CreatedBy: inv.by}
+	p := &authv1.Invite{Id: inv.id, Role: authv1.Role_ROLE_USER, ExpiresUnix: inv.expires / 1e9, Note: inv.note, CreatedBy: inv.by}
 	if inv.role == roleAdmin {
 		p.Role = authv1.Role_ROLE_ADMIN
 	}

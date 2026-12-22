@@ -65,10 +65,12 @@ message Principal {
   string token_id = 2;
 }
 
-// Role is a user's standing on this cloud. There are two.
+// Role is a user's standing on this cloud, apart from any role in an org or a
+// space. There are two: an admin manages the cloud's users and settings, a user
+// does not.
 enum Role {
   ROLE_UNSPECIFIED = 0;
-  ROLE_MEMBER = 1;
+  ROLE_USER = 1;
   ROLE_ADMIN = 2;
 }
 

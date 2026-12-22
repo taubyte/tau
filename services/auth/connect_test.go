@@ -50,7 +50,7 @@ func TestConnectWithABadTokenIsRefused(t *testing.T) {
 func TestConnectWithAnAPIToken(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	u, _ := f.local("bot", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_APIKEY)
+	u, _ := f.local("bot", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_APIKEY)
 	tok, err := f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{Name: "ci", User: u.GetId()}, f.adminToken()))
 	require.NoError(t, err)
 	key := tok.Msg.GetSecret()
@@ -78,7 +78,7 @@ func TestConnectLinksEveryAccountThatAsks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, authv1.SignInLink_SIGN_IN_LINK_THIS_USER, in.Msg.GetConnection().GetSignIn())
 
-	carol, carolToken := f.local("carol", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	carol, carolToken := f.local("carol", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	d, err := f.s.describe(ctx, carol.GetId(), &authv1.ForgeToken{Host: f.forge.host, Subject: "1"})
 	require.NoError(t, err)
 	require.Equal(t, authv1.SignInLink_SIGN_IN_LINK_OTHER_USER, d.GetSignIn())
@@ -156,7 +156,7 @@ func TestRenew(t *testing.T) {
 func TestRenewWithoutTheSecret(t *testing.T) {
 	f := newFx(t)
 	require.NoError(t, f.cloud.Delete(t.Context(), OAuthSecretName(f.forge.host)))
-	_, tok := f.local("dave", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
+	_, tok := f.local("dave", authv1.Role_ROLE_USER, authv1.Capability_CAPABILITY_LOGIN)
 	_, err := f.sessions().Renew(t.Context(), req(&authv1.RenewRequest{Host: f.forge.host, RefreshToken: "forge-refresh"}, tok))
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
 }
