@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
+	githost "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/githost"
 )
 
-// registry answers forge's git-host questions through pkg/githost: whether a
+// registry answers forge's git-host questions through pkg/clients/git: whether a
 // delivery is genuine and what it means, and the hosts' push feeds. The git host
 // is the repository key's host in the registry, so none is named here.
 // Verification uses only the repository's scheme and secret, never a credential.
@@ -95,7 +95,7 @@ func (r registry) verifyOne(key repokey.Key, secret []byte, header http.Header, 
 func (r registry) Hosts() []string { return r.forges.EventHosts() }
 
 // Stream holds one subscription to host's feed. Each push has already been checked
-// by pkg/githost the way a verified delivery's is.
+// by pkg/clients/git the way a verified delivery's is.
 func (r registry) Stream(ctx context.Context, host string, ready func(), emit func(Push, error)) error {
 	return r.forges.StreamPushes(ctx, host, ready, func(p githost.Push, err error) {
 		emit(toPush(p), err)

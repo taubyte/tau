@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
 )
 
 // forgeWork is what `tau link` and `tau unlink` do at the forges, one session per host under

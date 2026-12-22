@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/gitea"
 	"github.com/taubyte/tau/pkg/containers/core"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/gitea"
 )
 
 // The images, pinned. Both are the ROOTLESS variants: one process, the

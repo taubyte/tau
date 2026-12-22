@@ -15,8 +15,8 @@ import (
 
 	"github.com/taubyte/tau/services/plm/ingress"
 
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"

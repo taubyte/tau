@@ -208,7 +208,7 @@ test-external-databases:
 # Forgejo for the gitea driver, GitLab CE for the gitlab driver, at the images
 # pinned in services/forge/live. Each walks one repository through identity,
 # access, membership, create, list, a deploy key, a hook, a real push whose
-# signed delivery pkg/githost verifies, and a clone with the deploy key. It needs
+# signed delivery pkg/clients/git verifies, and a clone with the deploy key. It needs
 # a docker daemon and no sudo; GitLab alone takes minutes to boot.
 test-forges: forge-images
 	go test -exec $(LEAKCHECK) -tags docker_integration -run '^TestAReal' -count=1 -v -p 1 -timeout 30m $(FLAGS) ./services/forge/live/

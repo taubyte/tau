@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	forge "github.com/taubyte/tau/pkg/githost"
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/services/builder/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
@@ -39,7 +39,7 @@ type Env struct {
 	Prompter    ui.Prompter
 	HTTP        *http.Client
 	// Forges are the forges `tau link` works at, with the profile's own
-	// credentials. Nil is the public forges (pkg/githost/public).
+	// credentials. Nil is the public forges (pkg/clients/git/public).
 	Forges *forge.Registry
 	// Browse opens a URL in the developer's browser, for a sign-in. Nil
 	// only prints it.

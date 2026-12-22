@@ -16,9 +16,9 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/taubyte/tau/core/service"
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/public"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"

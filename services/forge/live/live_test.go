@@ -31,12 +31,12 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
 )
 
 // instance is one booted forge, set up the way the scenario needs it: an admin

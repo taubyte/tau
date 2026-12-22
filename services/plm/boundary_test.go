@@ -167,6 +167,6 @@ func TestTheIdentityAdapterKnowsNoProvider(t *testing.T) {
 	require.True(t, ok)
 	requireNoImport(t, ingressImports, "github.com/google/go-github",
 		"ingress knows Identity, not a provider")
-	requireNoImport(t, ingressImports, "github.com/taubyte/tau/pkg/githost",
+	requireNoImport(t, ingressImports, "github.com/taubyte/tau/pkg/clients/git",
 		"ingress knows Identity, not how it is answered")
 }

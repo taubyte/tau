@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 

@@ -20,7 +20,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	forge "github.com/taubyte/tau/pkg/githost"
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"

@@ -6,8 +6,8 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"

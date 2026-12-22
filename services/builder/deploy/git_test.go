@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/drivers"
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/builder/deploy"
 	manifests "github.com/taubyte/tau/services/manifests/client"

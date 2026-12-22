@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/containers"
-	"github.com/taubyte/tau/pkg/githost/drivers"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"

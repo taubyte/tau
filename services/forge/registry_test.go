@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	githost "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/fake"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )

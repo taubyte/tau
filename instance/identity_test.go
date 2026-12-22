@@ -7,7 +7,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 
-	"github.com/taubyte/tau/pkg/githost/fake"
+	"github.com/taubyte/tau/pkg/clients/git/fake"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"

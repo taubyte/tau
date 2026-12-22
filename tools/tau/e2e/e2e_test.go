@@ -27,16 +27,16 @@ import (
 	"github.com/taubyte/tau/core/service"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 
-	"github.com/taubyte/tau/pkg/githost/drivers"
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/fake"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/tools/tau/internal/cli"
 	"github.com/taubyte/tau/tools/tau/internal/config"

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/githost/drivers"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"

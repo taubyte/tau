@@ -13,9 +13,9 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gossh "golang.org/x/crypto/ssh"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	forge "github.com/taubyte/tau/pkg/githost"
 )
 
 // git.go is the Checkout a node runs: a real clone at the pushed commit, never the

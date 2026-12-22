@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/containers"
-	"github.com/taubyte/tau/pkg/githost/drivers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/uploads"
 	auth "github.com/taubyte/tau/services/auth/client"

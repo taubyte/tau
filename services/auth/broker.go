@@ -17,7 +17,7 @@ import (
 	"connectrpc.com/connect"
 	"golang.org/x/oauth2"
 
-	forge "github.com/taubyte/tau/pkg/githost"
+	forge "github.com/taubyte/tau/pkg/clients/git"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/oidc"
 )

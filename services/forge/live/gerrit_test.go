@@ -14,9 +14,9 @@ import (
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/require"
 
+	forge "github.com/taubyte/tau/pkg/clients/git"
+	"github.com/taubyte/tau/pkg/clients/git/gerrit"
 	"github.com/taubyte/tau/pkg/containers/core"
-	forge "github.com/taubyte/tau/pkg/githost"
-	"github.com/taubyte/tau/pkg/githost/gerrit"
 )
 
 // gerritImage is pinned. Its site is initialised in the image in
