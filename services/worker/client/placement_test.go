@@ -185,14 +185,14 @@ func (c *cloud) worker(t *testing.T, a worker.Answers) *servicetest.Instance {
 
 // reaching is the workers as a gateway on a node of this cloud reaches them, that
 // node's own worker answering local when there is one.
-func (c *cloud) reaching(t *testing.T, local worker.Answers, opts ...worker.Option) (*worker.Client, *servicetest.Instance) {
+func (c *cloud) reaching(t *testing.T, local worker.Answers) (*worker.Client, *servicetest.Instance) {
 	t.Helper()
 	in := c.node(t)
 	if local != nil {
 		workertest.Serve(t, in, local)
 	}
 	finds(t, in, placements.Protocol)
-	w, err := worker.New(in.Node, opts...)
+	w, err := worker.New(in.Node)
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
 	return w, in
@@ -248,17 +248,45 @@ func TestNothingReadyIsSaidPlainly(t *testing.T) {
 	require.ErrorIs(t, err, worker.ErrNoneReady)
 }
 
-func TestTheAttemptBudgetIsBounded(t *testing.T) {
+// A FULL WORKER RAN NOTHING, so the call goes on to the next candidate, however far
+// down the advice the one with room is.
+func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 	c := newCloud(t)
 	local := &answering{}
-	w, in := c.reaching(t, local, worker.WithAttempts(2))
-	c.advise(absent(t), absent(t), in.ID())
+	w, in := c.reaching(t, local)
+	full := make([]*answering, 4)
+	advised := make([]libp2ppeer.ID, 0, len(full)+1)
+	for i := range full {
+		full[i] = &answering{err: invoke.ErrAtCapacity}
+		advised = append(advised, c.worker(t, full[i]).ID())
+	}
+	c.advise(append(advised, in.ID())...)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	_, err := w.Invoke(ctx, at(), &invoke.Request{})
-	require.Error(t, err)
-	require.Equal(t, 0, local.count(), "the third candidate is past the budget")
+	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.NoError(t, err)
+	require.Equal(t, 1, local.count(), "the one with room took it")
+	for i, f := range full {
+		require.Equal(t, 1, f.count(), "full worker %d was asked once", i)
+	}
+}
+
+// EVERY CANDIDATE IS ASKED before the caller hears that none had room.
+func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
+	c := newCloud(t)
+	w, _ := c.reaching(t, nil)
+	full := make([]*answering, 5)
+	advised := make([]libp2ppeer.ID, 0, len(full))
+	for i := range full {
+		full[i] = &answering{err: invoke.ErrAtCapacity}
+		advised = append(advised, c.worker(t, full[i]).ID())
+	}
+	c.advise(advised...)
+
+	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.ErrorIs(t, err, invoke.ErrAtCapacity)
+	for i, f := range full {
+		require.Equal(t, 1, f.count(), "worker %d was asked", i)
+	}
 }
 
 // A node that answered is the answer: the next candidate is not asked to run the
@@ -312,9 +340,6 @@ func TestWithoutAdviceEveryDiscoveredWorkerIsTried(t *testing.T) {
 func TestWhatItRefuses(t *testing.T) {
 	_, err := worker.New(nil)
 	require.ErrorIs(t, err, worker.ErrNoHost)
-
-	_, err = worker.New(elsewhere(t), worker.WithAttempts(0))
-	require.Error(t, err)
 }
 
 func TestCloseIsIdempotentAndFinal(t *testing.T) {

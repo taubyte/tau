@@ -1,7 +1,9 @@
 package primitives
 
 import (
+	"context"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,6 +77,43 @@ func TestACronThatFiresNothingStillCrosses(t *testing.T) {
 type deaf struct{ firing }
 
 func (deaf) Crons() {}
+
+// filling is a worker that has no room when it is the first a fire reaches: the
+// workers share one room, which the first to be asked finds taken.
+type filling struct {
+	firing
+	taken *atomic.Bool
+}
+
+func (f *filling) Invoke(ctx context.Context, at worker.Target, req *invoke.Request) (*invoke.Response, error) {
+	if f.taken.CompareAndSwap(false, true) {
+		return nil, invoke.ErrAtCapacity
+	}
+	return f.firing.Invoke(ctx, at, req)
+}
+
+// A FIRE A FULL WORKER REFUSED RAN NOTHING, so it goes on to a worker with room,
+// whichever the clock reaches first.
+func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
+	n := newNetwork(t)
+	taken := &atomic.Bool{}
+	ran := &fires{status: 200}
+	for range 2 {
+		workertest.Serve(t, n.instance(t), &filling{firing: firing{held: &listing{}, fired: ran}, taken: taken})
+	}
+	in := n.instance(t)
+	w := workersAt(t, in)
+	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+
+	for i := range 4 {
+		taken.Store(false)
+		res, err := w.Fire(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "nightly"}, &invoke.Request{})
+		require.NoError(t, err, "fire %d", i)
+		require.Equal(t, 200, res.Status)
+		require.True(t, taken.Load(), "fire %d reached a full worker first", i)
+	}
+	require.Len(t, ran.seen(), 4, "every fire ran once, on the worker with room")
+}
 
 // workersAt is the workers as the clock on in reaches them.
 func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {

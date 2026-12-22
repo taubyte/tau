@@ -37,6 +37,8 @@ import (
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -50,8 +52,10 @@ type harness struct {
 	Gateway *Service
 	Reg     *manifeststest.Register
 	Workers *recordingWorkers
-	CM      *cmmock.CM
-	clock   *fakeClock
+	// Full is the worker with no room setup.full advises first, nil without it.
+	Full  *recordingWorkers
+	CM    *cmmock.CM
+	clock *fakeClock
 
 	mn       *taupeer.Mocknet
 	nodes    []*servicetest.Instance
@@ -65,6 +69,9 @@ type setup struct {
 	meter   Meter
 	logger  Logger
 	issuing bool
+	// full puts a worker with no room ahead of the harness's own in placement's
+	// advice, as Full.
+	full bool
 }
 
 // placed is where the harness's deployment sits in a cloud whose zone is cloud.
@@ -104,14 +111,26 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 		CM: cmmock.New(cm.Defaults()), clock: &fakeClock{at: time.Unix(1_700_000_000, 0)},
 	}
 	h.Reg = manifeststest.Serve(t, h.instance(t))
-	workertest.Serve(t, h.instance(t), h.Workers)
+	workers := h.instance(t)
+	workertest.Serve(t, workers, h.Workers)
+	found := []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol}
+	if set.full {
+		h.Full = &recordingWorkers{err: invoke.ErrAtCapacity}
+		full := h.instance(t)
+		workertest.Serve(t, full, h.Full)
+		placement := placementtest.Serve(t, h.instance(t))
+		placement.Set(service.Worker, placements.Deployment("shop", "prod"), placements.Advice{Candidates: []placements.Candidate{
+			{Peer: full.ID(), Holds: true}, {Peer: workers.ID()},
+		}})
+		found = append(found, placements.Protocol)
+	}
 	certs := h.instance(t)
 	certs.Start(t, service.CM, h.CM.On(certs.For(t, service.CM)))
 	h.publish(t, bytes, cfg.CloudFqdn)
 
 	h.in = h.instance(t)
 	h.in.Configure(gatewayclient.Descriptor.Name, section(cfg, set.issuing))
-	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol} {
+	for _, id := range found {
 		require.Eventually(t, func() bool { return len(discovery.Find(h.in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	s, err := New(h.in.For(t, gatewayclient.Descriptor.Name))

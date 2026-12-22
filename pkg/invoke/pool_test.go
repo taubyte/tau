@@ -244,11 +244,15 @@ func TestConcurrencyAboveOneSharesAnInstance(t *testing.T) {
 	wg.Wait()
 }
 
-func TestABurstQueuesRatherThanFailing(t *testing.T) {
+// A FULL SPEC REFUSES the request beyond its room at once, rather than holding it
+// until a slot frees: the request did not run, so the caller can take it to another
+// worker. Room freed is the next request's.
+func TestABurstPastCapacityIsRefusedNotQueued(t *testing.T) {
 	e := newFakeRuntime("fake")
 	gate := make(chan struct{})
-	var served atomic.Int32
+	var entered, served atomic.Int32
 	e.serve = func(ctx context.Context, req *Request) (*Response, error) {
+		entered.Add(1)
 		<-gate
 		served.Add(1)
 		return &Response{Status: 200}, nil
@@ -259,8 +263,8 @@ func TestABurstQueuesRatherThanFailing(t *testing.T) {
 	s.Concurrency = 1
 
 	var wg sync.WaitGroup
-	errs := make(chan error, 6)
-	for range 6 {
+	errs := make(chan error, 2)
+	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -268,39 +272,24 @@ func TestABurstQueuesRatherThanFailing(t *testing.T) {
 			errs <- err
 		}()
 	}
+	require.Eventually(t, func() bool { return entered.Load() == 2 }, 3*time.Second, time.Millisecond)
 
-	require.Eventually(t, func() bool { return p.Warm(s) == 2 }, 3*time.Second, time.Millisecond)
+	for range 4 {
+		_, err := p.Do(t.Context(), s, &Request{})
+		require.ErrorIs(t, err, ErrAtCapacity, "a request past the spec's room is refused")
+	}
+	require.LessOrEqual(t, e.maxLive, 2, "and the instance cap held throughout")
+
 	close(gate)
 	wg.Wait()
 	close(errs)
-
 	for err := range errs {
-		require.NoError(t, err, "every request eventually ran; none was refused")
+		require.NoError(t, err, "the requests that had room ran")
 	}
-	require.Equal(t, int32(6), served.Load())
-	require.LessOrEqual(t, e.maxLive, 2, "and the instance cap held throughout")
-}
+	require.Equal(t, int32(2), served.Load(), "and the refused ones never did")
 
-func TestAWaitingCallerThatGivesUpStopsWaiting(t *testing.T) {
-	e := newFakeRuntime("fake")
-	block := make(chan struct{})
-	defer close(block)
-	e.serve = func(ctx context.Context, req *Request) (*Response, error) {
-		<-block
-		return &Response{Status: 200}, nil
-	}
-	p, _ := newPool(t, e, func() []Option { return []Option{WithMaxInstances(1)} })
-
-	s := spec("shop", "r1")
-	s.Concurrency = 1
-
-	go p.Do(context.Background(), s, &Request{})
-	require.Eventually(t, func() bool { return p.Warm(s) == 1 }, 3*time.Second, time.Millisecond)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	_, err := p.Do(ctx, s, &Request{})
-	require.ErrorIs(t, err, context.DeadlineExceeded)
+	_, err := p.Do(t.Context(), s, &Request{})
+	require.NoError(t, err, "room freed is the next request's")
 }
 
 func TestAnIdleSpecCostsNothing(t *testing.T) {
@@ -847,25 +836,15 @@ func TestAConnectionHoldsItsInstance(t *testing.T) {
 	first, err := p.Conn(t.Context(), connSpec(), "pg")
 	require.NoError(t, err)
 
-	// A SECOND CONNECTION CANNOT PROCEED while the first is open — the ceiling
-	// means the same thing for a socket as it does for a request.
-	second := make(chan error, 1)
-	go func() {
-		c, err := p.Conn(t.Context(), connSpec(), "pg")
-		if c != nil {
-			c.Close()
-		}
-		second <- err
-	}()
-
-	select {
-	case <-second:
-		t.Fatal("a second connection was served while the first held the only slot")
-	case <-time.After(150 * time.Millisecond):
-	}
+	// A SECOND CONNECTION IS REFUSED while the first is open — the ceiling means the
+	// same thing for a socket as it does for a request.
+	_, err = p.Conn(t.Context(), connSpec(), "pg")
+	require.ErrorIs(t, err, ErrAtCapacity, "a second connection was served while the first held the only slot")
 
 	require.NoError(t, first.Close())
-	require.NoError(t, <-second, "closing the first handed the slot back")
+	second, err := p.Conn(t.Context(), connSpec(), "pg")
+	require.NoError(t, err, "closing the first handed the slot back")
+	require.NoError(t, second.Close())
 
 	started, _ := e.counts()
 	require.Equal(t, 1, started, "one instance served both, one after the other")
@@ -890,19 +869,8 @@ func TestClosingAConnectionTwiceReleasesOnce(t *testing.T) {
 	require.NoError(t, err)
 	defer held.Close()
 
-	blocked := make(chan struct{})
-	go func() {
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-		defer cancel()
-		if _, err := p.Conn(ctx, connSpec(), "pg"); err != nil {
-			close(blocked)
-		}
-	}()
-	select {
-	case <-blocked:
-	case <-time.After(time.Second):
-		t.Fatal("the ceiling was two, so a release happened twice")
-	}
+	_, err = p.Conn(t.Context(), connSpec(), "pg")
+	require.ErrorIs(t, err, ErrAtCapacity, "the ceiling was two, so a release happened twice")
 }
 
 func TestAFailedDialReleasesTheSlot(t *testing.T) {
@@ -914,10 +882,8 @@ func TestAFailedDialReleasesTheSlot(t *testing.T) {
 	_, err = p.Conn(t.Context(), connSpec(), "refused")
 	require.Error(t, err)
 
-	// The slot came back, so this proceeds rather than queueing forever.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	c, err := p.Conn(ctx, connSpec(), "pg")
+	// The slot came back, so this proceeds rather than being refused.
+	c, err := p.Conn(t.Context(), connSpec(), "pg")
 	require.NoError(t, err)
 	c.Close()
 }
@@ -1015,19 +981,14 @@ func TestALingeringCallAnswersAtOnceAndHoldsItsSlot(t *testing.T) {
 	clock.advance(time.Hour)
 	require.Zero(t, p.Reap(), "a lingering instance is still in use")
 
-	second := make(chan error, 1)
-	go func() {
-		_, err := p.Do(t.Context(), s, &Request{})
-		second <- err
-	}()
-	select {
-	case <-second:
-		t.Fatal("a second request was served while the first one's work held the only slot")
-	case <-time.After(150 * time.Millisecond):
-	}
+	_, err = p.Do(t.Context(), s, &Request{})
+	require.ErrorIs(t, err, ErrAtCapacity, "a second request was served while the first one's work held the only slot")
 
 	done(false)
-	require.NoError(t, <-second, "settling the work handed the slot back")
+	require.Eventually(t, func() bool {
+		_, err := p.Do(t.Context(), s, &Request{})
+		return err == nil
+	}, 3*time.Second, time.Millisecond, "settling the work handed the slot back")
 	(<-settle)(false)
 
 	started, closed := e.counts()

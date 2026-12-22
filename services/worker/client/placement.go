@@ -32,36 +32,11 @@ var (
 	ErrNoneReady = errors.New("placement: no worker is ready to take this")
 )
 
-const (
-	// DefaultAttempts is how many nodes are tried before giving up. It is small
-	// on purpose: a request that has been refused three times is not going to
-	// be taken by the fourth, and the caller is waiting.
-	DefaultAttempts = 3
-)
-
-type Option func(*options) error
-
-type options struct {
-	attempts int
-}
-
-// WithAttempts is how many nodes are tried before giving up.
-func WithAttempts(n int) Option {
-	return func(o *options) error {
-		if n < 1 {
-			return fmt.Errorf("placement: %d attempts is not a try", n)
-		}
-		o.attempts = n
-		return nil
-	}
-}
-
 // Client is the workers as n reaches them: a request routed to a worker and run
 // there.
 type Client struct {
 	n      taupeer.Node
 	advice *placements.Client
-	opts   options
 
 	// nodes is a peer id's *node, read without a lock. A node is one libp2p stream
 	// multiplexing every call to that peer, so it is worth keeping and worth not
@@ -76,20 +51,13 @@ type Client struct {
 
 // New is the workers as a client on n reaches them: chosen on the advice of the
 // placement n finds, else among the workers n finds, each through a stream to it, the
-// one on n included.
-func New(n taupeer.Node, opts ...Option) (*Client, error) {
+// one on n included. A call goes to each candidate in turn until one takes it: a
+// worker that could not be reached, or had no room, did not run it.
+func New(n taupeer.Node) (*Client, error) {
 	if n == nil {
 		return nil, ErrNoHost
 	}
-
-	o := options{attempts: DefaultAttempts}
-	for _, apply := range opts {
-		if err := apply(&o); err != nil {
-			return nil, err
-		}
-	}
-
-	return &Client{n: n, advice: placements.New(n), opts: o, self: n.ID()}, nil
+	return &Client{n: n, advice: placements.New(n), self: n.ID()}, nil
 }
 
 // found is every worker discovery finds, this node first when it runs one.
@@ -247,11 +215,7 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 	}
 
 	var last error
-	for i, peer := range candidates {
-		if i >= w.opts.attempts {
-			break
-		}
-
+	for _, peer := range candidates {
 		conn, err := dialWorkload(ctx, w.n, peer, at, port)
 		if err == nil {
 			return conn, nil
@@ -273,7 +237,8 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 }
 
 // somewhere runs call against the warmest node that will take this address,
-// trying the next one only when a node could not be REACHED.
+// trying the next one only when a node could not be REACHED or had no room, until
+// every candidate has been asked.
 func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*node) error) error {
 	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
@@ -282,11 +247,7 @@ func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*nod
 	}
 
 	var last error
-	for i, peer := range candidates {
-		if i >= w.opts.attempts {
-			break
-		}
-
+	for _, peer := range candidates {
 		c, err := w.nodeFor(peer)
 		if err != nil {
 			last = err
@@ -385,8 +346,8 @@ func (w *Client) Close() error {
 	return w.advice.Close()
 }
 
-// unreachable reports whether a failure was about getting to the node rather
-// than about the request.
+// unreachable reports whether a failure was about the node rather than about the
+// request: getting to it, or its room.
 //
 // IT IS A WHITELIST OF SENTINELS AND NOT A STRING MATCH. worker's client maps
 // every status it recognises back to a sentinel, so "the deployment is missing
@@ -394,6 +355,9 @@ func (w *Client) Close() error {
 // second is worth another node.
 func unreachable(err error) bool {
 	switch {
+	case errors.Is(err, invoke.ErrAtCapacity):
+		// The node had no room and ran nothing, so another may take it.
+		return true
 	case errors.Is(err, ErrNoTarget),
 		errors.Is(err, ErrNoRuntime),
 		errors.Is(err, ErrAmbiguous),

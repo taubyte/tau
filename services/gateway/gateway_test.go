@@ -309,6 +309,17 @@ func TestABodyLargerThanTheBudgetIsRefused(t *testing.T) {
 	require.Empty(t, h.Workers.seen())
 }
 
+// A FULL WORKER RAN NOTHING, so the request goes on to the next worker placement
+// advises, and the client never hears the first had no room.
+func TestAFullWorkerHandsTheRequestOn(t *testing.T) {
+	h := newHarnessWith(t, compiled(t), Config{}, setup{full: true})
+
+	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Len(t, h.Full.seen(), 1, "the full worker was asked first")
+	require.Len(t, h.Workers.seen(), 1, "the worker with room answered")
+}
+
 func TestWhatTheWorkerSaysBecomesWhatTheClientIsTold(t *testing.T) {
 	type testCase struct {
 		err  error

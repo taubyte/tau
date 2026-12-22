@@ -471,6 +471,40 @@ func TestAConnectionIsCarriedToTheWorkload(t *testing.T) {
 	require.Equal(t, "pg", w.port, "the workload's own port, by the name the author declared")
 }
 
+// A FULL WORKER CARRIES NOTHING, so the connection goes on to the next worker
+// placement advises: a refusal for room ran nothing.
+func TestAFullWorkerHandsTheConnectionOn(t *testing.T) {
+	w := &workers{said: "pong:"}
+	c := newCloud(t, servable(), w)
+	c.placing(t)
+	busy := &workers{err: invoke.ErrAtCapacity}
+	full := servicetest.New(t, c.mn, c.nodes...)
+	workertest.Serve(t, full, busy)
+	c.nodes = append(c.nodes, full)
+	c.placement.Set(service.Worker, placements.Deployment(projectID, "prod"), placements.Advice{Candidates: []placements.Candidate{
+		{Peer: full.ID(), Holds: true}, {Peer: c.nodes[1].ID()},
+	}})
+
+	s, _ := c.proxy(t, Config{})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = conn.Write([]byte("ping"))
+	require.NoError(t, err)
+	require.NoError(t, conn.(*net.TCPConn).CloseWrite())
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	got, err := io.ReadAll(conn)
+	require.NoError(t, err)
+	require.Equal(t, "pong:ping", string(got), "the worker with room carried it")
+
+	at, _ := busy.asked()
+	require.Equal(t, "db", at.Name, "the full worker was asked first")
+}
+
 func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {
 	w := &workers{}
 	l, _ := serve(t, servable(), w)

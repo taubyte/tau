@@ -3,19 +3,23 @@ package worker
 import (
 	"context"
 	"errors"
+	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/client"
+	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // Drives the claim loop synchronously; every branch here decides whether work is
@@ -383,6 +387,63 @@ func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
 	// delivery, so the queue keeps it for the budget its author wrote.
 	ready, claimed := depth(t, n)
 	require.Equal(t, 1, ready+claimed, "the item is still the queue's")
+}
+
+// noRoom is a worker that is full: it runs nothing it is asked to.
+type noRoom struct{ asked atomic.Int32 }
+
+func (r *noRoom) refused() error {
+	r.asked.Add(1)
+	return invoke.ErrAtCapacity
+}
+
+func (r *noRoom) Invoke(context.Context, client.Target, *invoke.Request) (*invoke.Response, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Transform(context.Context, client.Target, *invoke.Request) (*invoke.Outcome, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Route(context.Context, client.Target, *invoke.Request) (*invoke.Routing, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Direct(context.Context, client.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Authorize(context.Context, client.Target, *invoke.Connection) (*invoke.Verdict, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Lookup(context.Context, client.Target, invoke.Question) (*invoke.Resolution, error) {
+	return nil, r.refused()
+}
+
+func (r *noRoom) Conn(context.Context, client.Target, string) (net.Conn, error) {
+	return nil, r.refused()
+}
+
+// A DELIVERY A FULL WORKER REFUSED RAN NOTHING, so it goes on to the next worker, here
+// the node's own, which a node asks after the others, and the item is acknowledged
+// rather than left to expire.
+func TestADeliveryAFullWorkerRefusesRunsOnTheNext(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &answering{name: "wasm", status: 200}
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
+
+	busy := &noRoom{}
+	full := servicetest.New(t, mn)
+	workertest.Serve(t, full, busy)
+	require.NoError(t, full.Host().Connect(t.Context(), n.host.Node.Host().Peerstore().PeerInfo(n.host.ID())))
+	servicetest.Finds(t, n.host.Node, client.Protocol, full.ID(), n.host.ID())
+
+	push(t, n, "1", []byte("hello"))
+	require.Equal(t, 1, d.step(t.Context()))
+	require.EqualValues(t, 1, busy.asked.Load(), "the full worker was asked first")
+	require.Len(t, answers.seen(), 1, "the node's own worker ran it")
+	require.Equal(t, 0, d.step(t.Context()), "and the item was acknowledged")
 }
 
 func TestANodeThatCanOnlyReachItselfStillRunsWhatItHolds(t *testing.T) {

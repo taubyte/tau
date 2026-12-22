@@ -2,6 +2,7 @@ package warp_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -394,35 +395,47 @@ func TestWaitUntilAnswersAtOnceAndHoldsTheInstance(t *testing.T) {
 	require.Equal(t, "0", string(resp.Body))
 
 	// THE WORK CANNOT END UNTIL THE TEST LETS IT, so an answer at all is one that
-	// did not wait for it.
+	// did not wait for it, and the instance it holds has no room for another.
 	resp, err = p.Do(t.Context(), f.spec, get("/held"))
 	require.NoError(t, err)
 	require.Equal(t, "answered", string(resp.Body), "the answer waited for the work")
+	_, err = p.Do(t.Context(), f.spec, get("/count"))
+	require.ErrorIs(t, err, invoke.ErrAtCapacity, "the instance is held for the work")
 	f.letGo()
-	resp, err = p.Do(t.Context(), f.spec, get("/count"))
-	require.NoError(t, err)
-	require.Equal(t, "1", string(resp.Body))
+	require.Equal(t, "1", countOnceFree(t, p, f.spec))
 
 	began := time.Now()
 	resp, err = p.Do(t.Context(), f.spec, get("/later"))
 	require.NoError(t, err)
 	require.Equal(t, "answered", string(resp.Body))
-	resp, err = p.Do(t.Context(), f.spec, get("/count"))
-	require.NoError(t, err)
-	require.Equal(t, "2", string(resp.Body), "the next request ran after the work settled")
+	require.Equal(t, "2", countOnceFree(t, p, f.spec), "the next request ran after the work settled")
 	require.GreaterOrEqual(t, time.Since(began), 200*time.Millisecond, "the instance was not held for the work")
 
 	resp, err = p.Do(t.Context(), f.spec, get("/chain"))
 	require.NoError(t, err)
 	require.Equal(t, "answered", string(resp.Body))
-	resp, err = p.Do(t.Context(), f.spec, get("/count"))
-	require.NoError(t, err)
-	require.Equal(t, "12", string(resp.Body), "work handed to waitUntil by earlier work is waited for too")
+	require.Equal(t, "12", countOnceFree(t, p, f.spec), "work handed to waitUntil by earlier work is waited for too")
 
 	resp, err = p.Do(t.Context(), f.spec, get("/done"))
 	require.NoError(t, err)
 	require.Equal(t, "answered", string(resp.Body), "work already settled holds nothing")
 	require.Equal(t, 1, p.Warm(f.spec))
+}
+
+// countOnceFree is /count as p answers it once its one instance is free again: until
+// the work holding it settles, a request is refused for room, not queued.
+func countOnceFree(t *testing.T, p *invoke.Pool, spec invoke.Spec) string {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		resp, err := p.Do(t.Context(), spec, get("/count"))
+		if !errors.Is(err, invoke.ErrAtCapacity) {
+			require.NoError(t, err)
+			return string(resp.Body)
+		}
+		require.True(t, time.Now().Before(deadline), "the instance was never free again")
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func TestWaitUntilWithoutAPoolFinishesFirst(t *testing.T) {

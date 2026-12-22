@@ -139,9 +139,9 @@ type group struct {
 	standing bool
 
 	// sem bounds total in-flight requests for this group at
-	// MaxInstances * Concurrency. Holding a token guarantees a slot is
-	// available or can be created, by pigeonhole, so the code under the mutex
-	// never has to wait.
+	// MaxInstances * Concurrency, refusing past it. Holding a token guarantees a
+	// slot is available or can be created, by pigeonhole, so the code under the
+	// mutex never has to wait for room.
 	sem *gate
 
 	// starting is closed when the in-flight cold start finishes, nil when none is.
@@ -179,7 +179,7 @@ func NewPool(opts ...Option) (*Pool, error) {
 }
 
 // Do runs one request against spec, starting an instance if nothing warm can
-// take it, and waiting if the spec is at capacity.
+// take it. A spec at capacity refuses it with ErrAtCapacity.
 func (p *Pool) Do(ctx context.Context, spec Spec, req *Request) (*Response, error) {
 	var out *Response
 	err := p.on(ctx, spec, func(ctx context.Context, inst Instance) error {
@@ -295,8 +295,8 @@ func (p *Pool) Conn(ctx context.Context, spec Spec, port string) (net.Conn, erro
 	}
 	g := p.groupFor(spec)
 	sem := g.sem
-	if err := sem.enter(ctx); err != nil {
-		return nil, err
+	if !sem.take() {
+		return nil, ErrAtCapacity
 	}
 
 	s, g, err := p.acquire(ctx, rt, g)
@@ -374,10 +374,11 @@ func (p *Pool) on(ctx context.Context, spec Spec, fn func(context.Context, Insta
 	g := p.groupFor(spec)
 	sem := g.sem
 
-	// Wait for room: a burst queues rather than failing, bounded by the caller's
-	// context.
-	if err := sem.enter(ctx); err != nil {
-		return err
+	// NO ROOM IS A REFUSAL, never a wait: the call did not run, so the caller takes it
+	// to another worker, and one that queued here would hold its caller to this
+	// worker's backlog while another has room.
+	if !sem.take() {
+		return ErrAtCapacity
 	}
 
 	s, g, err := p.acquire(ctx, rt, g)
