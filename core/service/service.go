@@ -193,21 +193,40 @@ func Get[T any](h Host) (T, bool) {
 	return zero, false
 }
 
-// Reach is the service serving id as a client on node reaches it: a client dial
-// opens to the node discovery names first, which is this one when it serves id,
-// reached in memory (rpc.Self).
-func Reach[T any](node peer.Node, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	self := node.Host()
-	return rpc.Reach(rpc.RetryOf(node),
-		func(context.Context) (libp2ppeer.ID, error) {
-			found, err := Found(node, id)
-			if err != nil {
-				return "", err
-			}
-			return found[0], nil
-		},
-		func(p libp2ppeer.ID) (T, error) { return dial(self, p) })
+// Dialer opens a client of T from h onto the node at p: how a client package speaks
+// its service's protocol.
+type Dialer[T any] interface {
+	Dial(h host.Host, p libp2ppeer.ID) (T, error)
 }
+
+// Reach is the service serving id as a client on node reaches it: dial opens it on
+// the node discovery names first, which is this one when it serves id, reached in
+// memory (rpc.Self).
+func Reach[T any](node peer.Node, id protocol.ID, dial Dialer[T]) *rpc.Reacher[T] {
+	return rpc.Reach(rpc.RetryOf(node), discovered{node: node, id: id}, from[T]{h: node.Host(), dial: dial})
+}
+
+// discovered picks the node discovery names first for id.
+type discovered struct {
+	node peer.Node
+	id   protocol.ID
+}
+
+func (d discovered) Pick(context.Context) (libp2ppeer.ID, error) {
+	found, err := Found(d.node, d.id)
+	if err != nil {
+		return "", err
+	}
+	return found[0], nil
+}
+
+// from dials from one host.
+type from[T any] struct {
+	h    host.Host
+	dial Dialer[T]
+}
+
+func (f from[T]) Dial(p libp2ppeer.ID) (T, error) { return f.dial.Dial(f.h, p) }
 
 // Local is the service h's node serves id with, as a T, when it serves id with one.
 func Local[T any](h Host, id protocol.ID) (T, bool) {

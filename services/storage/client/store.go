@@ -76,7 +76,10 @@ func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	return &Remote{conn: conn, svc: storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
-func dialStore(h host.Host, id libp2ppeer.ID) (Store, error) { return dial(h, id) }
+// stores dials storage as a Store.
+type stores struct{}
+
+func (stores) Dial(h host.Host, id libp2ppeer.ID) (Store, error) { return dial(h, id) }
 
 func (c *Remote) Close() error { c.conn.Close(); return nil }
 
@@ -296,7 +299,7 @@ type Client struct {
 
 // New is the storage service as a client on n reaches it.
 func New(n taupeer.Node) *Client {
-	return &Client{node: n, reach: service.Reach(n, Protocol, dialStore)}
+	return &Client{node: n, reach: service.Reach(n, Protocol, stores{})}
 }
 
 // At is the storage node id.

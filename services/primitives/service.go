@@ -52,11 +52,11 @@ type server struct {
 	caches  *caches
 
 	// crons is the clock. It fires through the workers discovery finds, and with none
-	// it runs no clock; task hands a minute's window to the node placement advises.
-	// See cron.go.
+	// it runs no clock; tasking is the node placement advises, which a minute's window
+	// is handed to. See cron.go.
 	crons     *crons
 	workloads *workersOn
-	task      func(context.Context, time.Time, time.Time) error
+	tasking   *rpc.Reacher[Clocks]
 
 	// deliveries is every fire still being invoked, so Close waits for them. The loop is
 	// waited out first (cycling): an Add racing the drained Wait panics.
@@ -224,9 +224,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	}
 	advice := placements.New(h.Peer())
 	others := client.New(h.Peer())
-	tasking := rpc.Reach(rpc.RetryOf(h.Peer()),
-		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
-		func(p libp2ppeer.ID) (Clocks, error) { return clocksAt(others, p) })
+	tasking := rpc.Reach(rpc.RetryOf(h.Peer()), clockNode{h: h, advice: advice}, clocksOn{others})
 	s.owned = append(s.owned, views, workers, advice, tasking, others)
 	s.others = others
 	s.advice = advice
@@ -245,13 +243,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	s.groups, s.stores = o.groups, o.stores
 	s.now, s.sweep, s.dead = now, sweep, o.dead
 	s.workloads = &workersOn{node: h.Peer(), placed: workers}
-	s.task = func(ctx context.Context, since, upto time.Time) error {
-		to, err := tasking.Now(ctx)
-		if err != nil {
-			return err
-		}
-		return to.CronTask(ctx, since, upto)
-	}
+	s.tasking = tasking
 	s.records = &records{service: s}
 	s.work = &work{service: s}
 	s.caches = &caches{service: s, copies: pkgcache.NewCopies()}

@@ -48,7 +48,7 @@ func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host
 
 // Table is manifests' table, each call made on the node discovery names first.
 func (c *Client) Table() *Reached {
-	return &Reached{reach: service.Reach(c.node, Protocol, dialTable)}
+	return &Reached{reach: service.Reach(c.node, Protocol, tables{})}
 }
 
 // Views is manifests read in region through what this node keeps, within

@@ -103,11 +103,11 @@ type Client struct {
 
 // New is the primitives service as a client on n reaches it.
 func New(n taupeer.Node) *Client {
-	return &Client{node: n, reach: service.Reach(n, Protocol, dial)}
+	return &Client{node: n, reach: service.Reach(n, Protocol, remotes{})}
 }
 
 // At is the primitives node id.
-func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host(), id) }
+func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return remotes{}.Dial(c.node.Host(), id) }
 
 // Now is the primitives node reached now, waited for while none answers.
 func (c *Client) Now(ctx context.Context) (*Remote, error) { return c.reach.Now(ctx) }
@@ -122,7 +122,10 @@ type Remote struct {
 	svc  primitivesv1connect.PrimitivesServiceClient
 }
 
-func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
+// remotes dials primitives nodes.
+type remotes struct{}
+
+func (remotes) Dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err

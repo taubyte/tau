@@ -74,7 +74,7 @@ func refusing(t *testing.T) (*Remote, *refusingService) {
 	require.NoError(t, err)
 	t.Cleanup(func() { listener.Close() })
 
-	client, err := dial(caller, server.ID())
+	client, err := remotes{}.Dial(caller, server.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 

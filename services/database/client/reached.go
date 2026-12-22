@@ -25,11 +25,11 @@ var _ wasmtier.KVs = (*Client)(nil)
 
 // New is the database service as a client on n reaches it.
 func New(n taupeer.Node) *Client {
-	return &Client{node: n, reach: service.Reach(n, Protocol, dial)}
+	return &Client{node: n, reach: service.Reach(n, Protocol, remotes{})}
 }
 
 // At is the database node id.
-func (r *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(r.node.Host(), id) }
+func (r *Client) At(id libp2ppeer.ID) (*Remote, error) { return remotes{}.Dial(r.node.Host(), id) }
 
 // OpenKV opens nothing: each call reaches the service and names the handle.
 func (r *Client) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {

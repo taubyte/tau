@@ -20,7 +20,7 @@ func New(n taupeer.Node) *Client { return &Client{node: n} }
 
 // Settings is the region's settings, read from the cm discovery names first.
 func (c *Client) Settings() *Settings {
-	return &Settings{reach: service.Reach(c.node, Protocol, dial), now: time.Now}
+	return &Settings{reach: service.Reach(c.node, Protocol, sources{}), now: time.Now}
 }
 
 // Domains is cm's domain claims, made of whichever cm node answers.

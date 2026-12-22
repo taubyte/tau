@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ type dials struct {
 
 func newDials() *dials { return &dials{arms: map[peer.ID]*arm{}} }
 
-func (d *dials) dial(id peer.ID) (*arm, error) {
+func (d *dials) Dial(id peer.ID) (*arm, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.made = append(d.made, id)
@@ -64,20 +65,41 @@ func (d *dials) count() int {
 	return len(d.made)
 }
 
-// refuse is a dial that must never happen.
-func refuse(t *testing.T) func(peer.ID) (*arm, error) {
-	return func(id peer.ID) (*arm, error) {
-		t.Helper()
-		t.Fatalf("it dialled %s with nobody to dial", id)
-		return nil, nil
+// refused is a dial that must never happen.
+type refused struct{ t *testing.T }
+
+func (r refused) Dial(id peer.ID) (*arm, error) {
+	r.t.Helper()
+	r.t.Fatalf("it dialled %s with nobody to dial", id)
+	return nil, nil
+}
+
+// broken is a dial that fails with its error.
+type broken struct{ err error }
+
+func (b broken) Dial(peer.ID) (*arm, error) { return nil, b.err }
+
+// at is a route that always names one node.
+type at peer.ID
+
+func (a at) Pick(context.Context) (peer.ID, error) { return peer.ID(a), nil }
+
+// moving is a route whose answer a test moves.
+type moving struct{ answer atomic.Pointer[peer.ID] }
+
+func (m *moving) to(id peer.ID) *moving { m.answer.Store(&id); return m }
+
+func (m *moving) Pick(context.Context) (peer.ID, error) {
+	if id := m.answer.Load(); id != nil {
+		return *id, nil
 	}
+	return "", errNobody
 }
 
-func at(id peer.ID) func(context.Context) (peer.ID, error) {
-	return func(context.Context) (peer.ID, error) { return id, nil }
-}
+// nobody is a route with nothing in it.
+type nobody struct{}
 
-func nobody(context.Context) (peer.ID, error) { return "", errNobody }
+func (nobody) Pick(context.Context) (peer.ID, error) { return "", errNobody }
 
 // quick is a retry short enough for a test that expects to be refused.
 var quick = rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 20 * time.Millisecond}
@@ -86,7 +108,7 @@ func TestAReachDialsTheNodeTheRouteNames(t *testing.T) {
 	other := newHost(t)
 	d := newDials()
 
-	r := rpc.Reach(quick, at(other.ID()), d.dial)
+	r := rpc.Reach(quick, at(other.ID()), d)
 	defer r.Close()
 
 	got, err := r.Now(t.Context())
@@ -105,7 +127,7 @@ func TestTheStreamIsKeptWhileTheRouteHolds(t *testing.T) {
 	other := newHost(t)
 	d := newDials()
 
-	r := rpc.Reach(quick, at(other.ID()), d.dial)
+	r := rpc.Reach(quick, at(other.ID()), d)
 	defer r.Close()
 
 	first, err := r.Now(t.Context())
@@ -123,16 +145,14 @@ func TestAMovedRouteReleasesWhatItDialled(t *testing.T) {
 	first, second := newHost(t), newHost(t)
 	d := newDials()
 
-	answer := first.ID()
-	pick := func(context.Context) (peer.ID, error) { return answer, nil }
-
-	r := rpc.Reach(quick, pick, d.dial)
+	route := new(moving).to(first.ID())
+	r := rpc.Reach(quick, route, d)
 	defer r.Close()
 
 	one, err := r.Now(t.Context())
 	require.NoError(t, err)
 
-	answer = second.ID()
+	route.to(second.ID())
 	two, err := r.Now(t.Context())
 	require.NoError(t, err)
 
@@ -150,7 +170,7 @@ func TestAMovedRouteReleasesWhatItDialled(t *testing.T) {
 // caller's own: a composition tests for its sentinel and must still find it.
 // An empty route is the route's own refusal, said once the retry runs out.
 func TestAnEmptyRouteIsTheRoutesOwnRefusal(t *testing.T) {
-	r := rpc.Reach(quick, nobody, refuse(t))
+	r := rpc.Reach(quick, nobody{}, refused{t})
 	defer r.Close()
 
 	_, err := r.Now(t.Context())
@@ -163,7 +183,7 @@ func TestACallAfterCloseOpensANewStream(t *testing.T) {
 	other := newHost(t)
 	d := newDials()
 
-	r := rpc.Reach(quick, at(other.ID()), d.dial)
+	r := rpc.Reach(quick, at(other.ID()), d)
 	defer r.Close()
 
 	_, err := r.Now(t.Context())
@@ -179,7 +199,7 @@ func TestACallAfterCloseOpensANewStream(t *testing.T) {
 func TestACallerThatHasAlreadyGoneGetsNoStream(t *testing.T) {
 	other := newHost(t)
 
-	r := rpc.Reach(quick, at(other.ID()), refuse(t))
+	r := rpc.Reach(quick, at(other.ID()), refused{t})
 	defer r.Close()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -194,12 +214,12 @@ func TestACallerThatHasAlreadyGoneGetsNoStream(t *testing.T) {
 func TestADialThatFailedIsNotHeld(t *testing.T) {
 	other := newHost(t)
 
-	broken := errors.New("the stream would not open")
-	r := rpc.Reach(quick, at(other.ID()), func(peer.ID) (*arm, error) { return nil, broken })
+	failed := errors.New("the stream would not open")
+	r := rpc.Reach(quick, at(other.ID()), broken{failed})
 	defer r.Close()
 
 	_, err := r.Now(t.Context())
-	require.ErrorIs(t, err, broken)
+	require.ErrorIs(t, err, failed)
 
 	_, held := r.At()
 	assert.False(t, held)

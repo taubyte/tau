@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
@@ -34,35 +35,37 @@ func TestARetryFillsItsDefaultsAndRefusesWhatCannotWork(t *testing.T) {
 
 func TestAServiceNobodyServesYetIsWaitedFor(t *testing.T) {
 	other := newHost(t)
-	var found atomic.Bool
-	pick := func(context.Context) (peer.ID, error) {
-		if found.Load() {
-			return other.ID(), nil
-		}
-		return "", errNobody
-	}
+	route := new(moving)
 	d := newDials()
-	r := rpc.Reach(patient, pick, d.dial)
+	r := rpc.Reach(patient, route, d)
 
-	time.AfterFunc(50*time.Millisecond, func() { found.Store(true) })
+	time.AfterFunc(50*time.Millisecond, func() { route.to(other.ID()) })
 	got, err := r.Now(t.Context())
 	require.NoError(t, err, "a call made before the service was anywhere failed instead of waiting")
 	require.NotNil(t, got)
 	require.Equal(t, 1, d.count())
 }
 
+// echoes dials the echo service from h, closing what it opened when the test ends.
+type echoes struct {
+	t *testing.T
+	h host.Host
+}
+
+func (e echoes) Dial(p peer.ID) (echov1connect.EchoServiceClient, error) {
+	conn, err := rpc.NewClient(e.h, p, testProtocol)
+	if err != nil {
+		return nil, err
+	}
+	e.t.Cleanup(conn.Close)
+	return echov1connect.NewEchoServiceClient(conn.HTTP(), conn.URL()), nil
+}
+
 // A service this node starts later is waited for here, reached over the route the
 // node keeps to itself.
 func TestAServiceThisNodeStartsLaterIsWaitedForHere(t *testing.T) {
 	h := rpc.Self(newHost(t))
-	r := rpc.Reach(patient, at(h.ID()), func(p peer.ID) (echov1connect.EchoServiceClient, error) {
-		conn, err := rpc.NewClient(h, p, testProtocol)
-		if err != nil {
-			return nil, err
-		}
-		t.Cleanup(conn.Close)
-		return echov1connect.NewEchoServiceClient(conn.HTTP(), conn.URL()), nil
-	})
+	r := rpc.Reach(patient, at(h.ID()), echoes{t: t, h: h})
 	t.Cleanup(func() { r.Close() })
 
 	listened := make(chan error, 1)
@@ -82,7 +85,7 @@ func TestAServiceThisNodeStartsLaterIsWaitedForHere(t *testing.T) {
 }
 
 func TestAWaitEndsWhenTheRetryRunsOut(t *testing.T) {
-	r := rpc.Reach(rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 50 * time.Millisecond}, nobody, refuse(t))
+	r := rpc.Reach(rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 50 * time.Millisecond}, nobody{}, refused{t})
 
 	began := time.Now()
 	_, err := r.Now(t.Context())
@@ -91,7 +94,7 @@ func TestAWaitEndsWhenTheRetryRunsOut(t *testing.T) {
 }
 
 func TestAWaitEndsWithItsCaller(t *testing.T) {
-	r := rpc.Reach(patient, nobody, refuse(t))
+	r := rpc.Reach(patient, nobody{}, refused{t})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -104,7 +107,7 @@ func TestAWaitEndsWithItsCaller(t *testing.T) {
 func TestACallThatNeverReachedTheServiceIsMadeAgain(t *testing.T) {
 	other := newHost(t)
 	d := newDials()
-	r := rpc.Reach(patient, at(other.ID()), d.dial)
+	r := rpc.Reach(patient, at(other.ID()), d)
 
 	calls := 0
 	err := r.Do(t.Context(), func(*arm) error {
@@ -121,7 +124,7 @@ func TestACallThatNeverReachedTheServiceIsMadeAgain(t *testing.T) {
 
 func TestACallThatReachedTheServiceIsNeverMadeAgain(t *testing.T) {
 	other := newHost(t)
-	r := rpc.Reach(patient, at(other.ID()), newDials().dial)
+	r := rpc.Reach(patient, at(other.ID()), newDials())
 
 	answered := errors.New("the service said no")
 	calls := 0
@@ -129,12 +132,12 @@ func TestACallThatReachedTheServiceIsNeverMadeAgain(t *testing.T) {
 	require.ErrorIs(t, err, answered)
 	require.Equal(t, 1, calls, "a call the service answered was repeated")
 
-	require.ErrorIs(t, rpc.Reach(quick, nobody, refuse(t)).Do(t.Context(), func(*arm) error { return nil }), errNobody)
+	require.ErrorIs(t, rpc.Reach(quick, nobody{}, refused{t}).Do(t.Context(), func(*arm) error { return nil }), errNobody)
 }
 
 func TestARetryThatRunsOutAnswersTheLastUnreachedCall(t *testing.T) {
 	other := newHost(t)
-	r := rpc.Reach(quick, at(other.ID()), newDials().dial)
+	r := rpc.Reach(quick, at(other.ID()), newDials())
 	err := r.Do(t.Context(), func(*arm) error { return unreachedError(t) })
 	require.True(t, rpc.Unreached(err))
 }

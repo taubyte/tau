@@ -56,6 +56,28 @@ func (store) Close() error                { return nil }
 
 const storeProtocol = "/tau/store/v2"
 
+// answering dials a store answering with its answer, noting the node it was dialled
+// at.
+type answering struct {
+	answer answer
+	at     *libp2ppeer.ID
+}
+
+func (a answering) Dial(_ host.Host, p libp2ppeer.ID) (answer, error) {
+	if a.at != nil {
+		*a.at = p
+	}
+	return a.answer, nil
+}
+
+// stores dials the store a lone peer runs, noting the node it was dialled at.
+type stores struct{ at *libp2ppeer.ID }
+
+func (s stores) Dial(_ host.Host, p libp2ppeer.ID) (store, error) {
+	*s.at = p
+	return store{}, nil
+}
+
 // listen serves storeProtocol on h, as a service's Start does.
 func listen(t *testing.T, h host.Host) {
 	t.Helper()
@@ -88,7 +110,7 @@ func TestAServiceThisNodeServesIsDialledHere(t *testing.T) {
 	listen(t, h.Host())
 
 	var at libp2ppeer.ID
-	got, err := Reach(h, storeProtocol, func(_ host.Host, id libp2ppeer.ID) (answer, error) { at = id; return "here", nil }).Now(t.Context())
+	got, err := Reach(h, storeProtocol, answering{answer: "here", at: &at}).Now(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, answer("here"), got)
 	require.Equal(t, h.ID(), at)
@@ -101,7 +123,7 @@ func TestAServiceElsewhereIsDialledOnANodeDiscoveryNames(t *testing.T) {
 	far := elsewhere(t, mn, h)
 
 	var at libp2ppeer.ID
-	r := Reach(h, storeProtocol, func(_ host.Host, id libp2ppeer.ID) (answer, error) { at = id; return "far", nil })
+	r := Reach(h, storeProtocol, answering{answer: "far", at: &at})
 	got, err := r.Now(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, answer("far"), got)
@@ -109,7 +131,7 @@ func TestAServiceElsewhereIsDialledOnANodeDiscoveryNames(t *testing.T) {
 	require.Equal(t, []libp2ppeer.ID{far.ID()}, Serving(h, storeProtocol))
 
 	alone := newFake(t, mn)
-	nowhere := Reach(alone, storeProtocol, func(host.Host, libp2ppeer.ID) (answer, error) { return "", nil })
+	nowhere := Reach(alone, storeProtocol, answering{})
 	_, err = nowhere.Now(t.Context())
 	require.ErrorIs(t, err, ErrNoneRuns)
 }
@@ -153,7 +175,7 @@ func TestANodeWithNoP2PHoldsWhatItServes(t *testing.T) {
 func TestNobodyFoundIsNobodyToAsk(t *testing.T) {
 	mn := peertest.Net(t)
 	h := newFake(t, mn)
-	r := Reach(h, storeProtocol, func(host.Host, libp2ppeer.ID) (answer, error) { return "", nil })
+	r := Reach(h, storeProtocol, answering{})
 	_, err := r.Now(t.Context())
 	require.ErrorIs(t, err, ErrNoneRuns)
 	require.Empty(t, Serving(h, storeProtocol))
@@ -223,7 +245,7 @@ func TestAServiceOnALonePeerIsReachedByTheNextOnThatPeer(t *testing.T) {
 	next := &recorder{host: l.Host()}
 	require.NoError(t, l.Start(t.Context(), "next", next))
 	var at libp2ppeer.ID
-	_, err := Reach(next.host.Peer(), storeProtocol, func(_ host.Host, id libp2ppeer.ID) (store, error) { at = id; return store{}, nil }).Now(t.Context())
+	_, err := Reach(next.host.Peer(), storeProtocol, stores{at: &at}).Now(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, p.ID(), at)
 	found, err := Found(next.host.Peer(), storeProtocol)

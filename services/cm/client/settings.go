@@ -113,7 +113,10 @@ type settingsAt struct {
 	svc  cmv1connect.SettingsServiceClient
 }
 
-func dial(h host.Host, id libp2ppeer.ID) (Source, error) {
+// sources dials cm's settings.
+type sources struct{}
+
+func (sources) Dial(h host.Host, id libp2ppeer.ID) (Source, error) {
 	conn, err := rpc.NewClient(h, id, Protocol)
 	if err != nil {
 		return nil, err

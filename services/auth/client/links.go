@@ -34,7 +34,10 @@ func (c linkClient) Close() {
 	}
 }
 
-func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {
+// linkDialer dials auth's links.
+type linkDialer struct{}
+
+func (linkDialer) Dial(h host.Host, id libp2ppeer.ID) (linkClient, error) {
 	conn, err := rpc.NewClient(h, id, Protocol)
 	if err != nil {
 		return linkClient{}, err

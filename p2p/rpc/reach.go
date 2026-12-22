@@ -14,7 +14,7 @@ import (
 //
 // # What this does not decide
 //
-// WHO to call is the caller's: `pick` names the peer, from p2p discovery. A
+// WHO to call is the caller's: its [Picker] names the peer, from p2p discovery. A
 // transport package that imported a service to answer it would have the dependency
 // backwards.
 //
@@ -27,15 +27,25 @@ import (
 // discovery and being wrong costs a retry. A forward that reached a node because
 // it merely RUNS the service would be a write to a follower.
 
+// Picker names the node a service is reached at, from p2p discovery.
+type Picker interface {
+	Pick(ctx context.Context) (peer.ID, error)
+}
+
+// Dialer opens a client of T onto the node at p.
+type Dialer[T any] interface {
+	Dial(p peer.ID) (T, error)
+}
+
 // Reacher is one service, reached through whichever node currently answers for it.
 // It is safe for concurrent use.
 //
-// The two functions it is built from are each asked at CALL time and not at
-// construction: services on a node start concurrently, a node can go, and which
-// one answers is a routing question rather than a wiring one.
+// Its picker and dialer are each asked at CALL time and not at construction:
+// services on a node start concurrently, a node can go, and which one answers is a
+// routing question rather than a wiring one.
 type Reacher[T any] struct {
-	pick func(context.Context) (peer.ID, error)
-	dial func(peer.ID) (T, error)
+	pick Picker
+	dial Dialer[T]
 
 	// retry is how long a call waits for the service to be reachable.
 	retry Retry
@@ -48,14 +58,11 @@ type Reacher[T any] struct {
 	held   bool
 }
 
-// Reach is a service as `pick` names its node and `dial` opens a client onto it;
-// whatever `dial` returns is closed by [Reacher.Close] if it has a Close method.
-// `pick`'s error is returned as it came, once retry runs out, so the caller's own
+// Reach is a service as pick names its node and dial opens a client onto it;
+// whatever dial returns is closed by [Reacher.Close] if it has a Close method.
+// pick's error is returned as it came, once retry runs out, so the caller's own
 // sentinel survives.
-func Reach[T any](retry Retry,
-	pick func(context.Context) (peer.ID, error),
-	dial func(peer.ID) (T, error),
-) *Reacher[T] {
+func Reach[T any](retry Retry, pick Picker, dial Dialer[T]) *Reacher[T] {
 	return &Reacher[T]{retry: retry, pick: pick, dial: dial}
 }
 
@@ -116,7 +123,7 @@ func (r *Reacher[T]) once(ctx context.Context) (T, error) {
 		var zero T
 		return zero, err
 	}
-	at, err := r.pick(ctx)
+	at, err := r.pick.Pick(ctx)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -159,7 +166,7 @@ func (r *Reacher[T]) clientAt(at peer.ID) (T, error) {
 	// failing to close is not that caller's problem.
 	r.release()
 
-	c, err := r.dial(at)
+	c, err := r.dial.Dial(at)
 	if err != nil {
 		var zero T
 		return zero, err

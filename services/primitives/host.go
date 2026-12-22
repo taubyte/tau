@@ -85,8 +85,11 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-func clocksAt(c *client.Client, id libp2ppeer.ID) (Clocks, error) {
-	remote, err := c.At(id)
+// clocksOn dials the clocks of a primitives node through c.
+type clocksOn struct{ c *client.Client }
+
+func (o clocksOn) Dial(id libp2ppeer.ID) (Clocks, error) {
+	remote, err := o.c.At(id)
 	if err != nil {
 		return nil, err
 	}

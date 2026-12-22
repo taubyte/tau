@@ -247,6 +247,15 @@ func (c *crons) assign(ctx context.Context, since, upto time.Time) error {
 	return c.service.task(tasking, since, upto)
 }
 
+// task hands the window from since to upto to the node placement advises.
+func (s *server) task(ctx context.Context, since, upto time.Time) error {
+	to, err := s.tasking.Now(ctx)
+	if err != nil {
+		return err
+	}
+	return to.CronTask(ctx, since, upto)
+}
+
 // accept is the one door for a tasking, local and remote. The barrier is here: a
 // stale fire-queue depth would make `skip` and `queue` behave as `allow`, and a new
 // leader may hold unapplied entries.

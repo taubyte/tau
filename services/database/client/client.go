@@ -39,7 +39,10 @@ type Remote struct {
 	svc  databasev1connect.DatabaseServiceClient
 }
 
-func dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
+// remotes dials database nodes.
+type remotes struct{}
+
+func (remotes) Dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err

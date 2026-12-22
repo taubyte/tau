@@ -47,13 +47,19 @@ type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
 }
 
-// clockFor is the node a minute of the clock goes to: the one placement advises
+// clockNode picks the node a minute of the clock goes to: the one placement advises
 // that is not this one, since a node handing work out should not keep it while
 // others can take it; when placement cannot be asked, another node discovery names,
 // and this one when it names none but this one serves.
-func clockFor(ctx context.Context, h service.Host, advice Advisor) (libp2ppeer.ID, error) {
+type clockNode struct {
+	h      service.Host
+	advice Advisor
+}
+
+func (n clockNode) Pick(ctx context.Context) (libp2ppeer.ID, error) {
+	h := n.h
 	self := h.Peer().ID()
-	if cs, err := advice.Advise(ctx, Descriptor.Name, clockWindow); err == nil && len(cs) > 0 {
+	if cs, err := n.advice.Advise(ctx, Descriptor.Name, clockWindow); err == nil && len(cs) > 0 {
 		for _, c := range cs {
 			if c.Peer != self {
 				return c.Peer, nil

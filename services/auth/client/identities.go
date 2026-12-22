@@ -19,7 +19,10 @@ type Remote struct {
 	svc  authv1connect.IdentityServiceClient
 }
 
-func dialIdentity(h host.Host, at libp2ppeer.ID) (*Remote, error) {
+// identityDialer dials auth's identities.
+type identityDialer struct{}
+
+func (identityDialer) Dial(h host.Host, at libp2ppeer.ID) (*Remote, error) {
 	conn, err := rpc.NewClient(h, at, Protocol)
 	if err != nil {
 		return nil, err

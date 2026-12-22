@@ -24,7 +24,10 @@ type Reader interface {
 
 var _ Reader = (*Remote)(nil)
 
-func dialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return dial(h, id) }
+// readers dials manifests as a node reads it.
+type readers struct{}
+
+func (readers) Dial(h host.Host, id libp2ppeer.ID) (Reader, error) { return dial(h, id) }
 
 // Views is manifests as a node reads it: the manifests nodes discovery names, this
 // one first when it runs manifests, and every deployment as the view placed in one
@@ -59,7 +62,7 @@ func newViews(n taupeer.Node, region string, kl protocolcache.CacheLimits) *View
 	}
 	w := protocolcache.NewWatcher(discovered{n}, protocolcache.DefaultWatcherLimits)
 	return &Views{
-		reach: service.Reach(n, Protocol, dialReader), region: region, w: w,
+		reach: service.Reach(n, Protocol, readers{}), region: region, w: w,
 		hosts:     protocolcache.NewCache[*Remote, hostRead, hostAnswer](w, kl, Answers{}),
 		views:     protocolcache.NewCache[*Remote, viewRead, ViewPointer](w, kl, Answers{}),
 		assigned:  protocolcache.NewCache[*Remote, assignedRead, []Assignment](w, kl, Answers{}),

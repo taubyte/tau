@@ -163,7 +163,10 @@ type at struct {
 	svc  authv1connect.ProjectServiceClient
 }
 
-func dial(h host.Host, id libp2ppeer.ID) (Projects, error) {
+// tables dials auth's project table.
+type tables struct{}
+
+func (tables) Dial(h host.Host, id libp2ppeer.ID) (Projects, error) {
 	conn, err := rpc.NewClient(h, id, Protocol)
 	if err != nil {
 		return nil, fmt.Errorf("auth: dialling %s: %w", id, err)

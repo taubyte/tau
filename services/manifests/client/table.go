@@ -23,7 +23,10 @@ type Table interface {
 
 var _ Table = (*Remote)(nil)
 
-func dialTable(h host.Host, id libp2ppeer.ID) (Table, error) { return dial(h, id) }
+// tables dials manifests' table.
+type tables struct{}
+
+func (tables) Dial(h host.Host, id libp2ppeer.ID) (Table, error) { return dial(h, id) }
 
 // Reached is manifests' table on the node discovery names for each call, this one
 // when it runs manifests.

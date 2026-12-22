@@ -47,7 +47,7 @@ type Client struct {
 
 // NewClient is the table as a client on n reaches it.
 func NewClient(n taupeer.Node) *Client {
-	return &Client{reach: service.Reach(n, Protocol, dial)}
+	return &Client{reach: service.Reach(n, Protocol, tables{})}
 }
 
 // Close releases the stream to auth on another node.

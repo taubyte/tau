@@ -40,13 +40,13 @@ func TestTheClockGoesWherePlacementAdvises(t *testing.T) {
 	other := mn.Mock(ctx)
 	t.Cleanup(other.Close)
 
-	to, err := clockFor(ctx, h, advising{peers: []libp2ppeer.ID{in.ID(), other.ID()}})
+	to, err := clockNode{h: h, advice: advising{peers: []libp2ppeer.ID{in.ID(), other.ID()}}}.Pick(ctx)
 	require.NoError(t, err)
 	require.Equal(t, other.ID(), to, "the node handing the clock out kept it")
-	to, err = clockFor(ctx, h, advising{peers: []libp2ppeer.ID{in.ID()}})
+	to, err = clockNode{h: h, advice: advising{peers: []libp2ppeer.ID{in.ID()}}}.Pick(ctx)
 	require.NoError(t, err)
 	require.Equal(t, in.ID(), to)
-	_, err = clockFor(ctx, h, advising{err: errors.New("placement is out")})
+	_, err = clockNode{h: h, advice: advising{err: errors.New("placement is out")}}.Pick(ctx)
 	require.Error(t, err, "with placement out and nobody discovered, a node was named")
 }
 

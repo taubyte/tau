@@ -73,7 +73,7 @@ func TestPrimitivesRefusesWhatItCannotStartWith(t *testing.T) {
 func TestTheClockIsDialledAsItsTasking(t *testing.T) {
 	mn := peertest.Net(t)
 	a, b := servicetest.New(t, mn), servicetest.New(t, mn)
-	c, err := clocksAt(primitivesclient.New(a), b.ID())
+	c, err := clocksOn{primitivesclient.New(a)}.Dial(b.ID())
 	require.NoError(t, err)
 	c.(*primitivesclient.Remote).Close()
 }
