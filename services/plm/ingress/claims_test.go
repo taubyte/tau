@@ -8,35 +8,26 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/raftsql"
-	"github.com/taubyte/tau/services/cm"
 	cmclient "github.com/taubyte/tau/services/cm/client"
-	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/cm/cmtest"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 )
 
 func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	// A cm node, finding the keyring it seals under by discovery, and a caller on it.
 	mn := peertest.Net(t)
 	kr := servicetest.New(t, mn)
-	k, err := keyring.New(kr.For(t, keyring.Descriptor.Name))
-	require.NoError(t, err)
-	kr.Start(t, keyring.Descriptor.Name, k)
+	keyringtest.Serve(t, kr)
 	in := servicetest.New(t, mn, kr)
-	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: cm.Name, Protocol: cm.Protocol, Groups: raft.MockGroups{}, Node: in})
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example"}}, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { svc.Close() })
-	require.NoError(t, svc.Start(t.Context()))
+	cmtest.Serve(t, in, cmclient.HostConfig{CloudFqdn: "tau.example", CM: cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example"}}})
 
-	servicetest.Finds(t, in, cm.Protocol, in.ID())
+	servicetest.Finds(t, in, cmclient.Protocol, in.ID())
 	d := cmclient.New(in).Domains()
 	t.Cleanup(func() { d.Close() })
 
 	// The first claim mints the cloud's domain key, once the keyring has a ring.
 	var c DomainClaim
+	var err error
 	require.Eventually(t, func() bool {
 		c, err = claims{d}.Claim(t.Context(), claimingProject, "shop.test")
 		return err == nil

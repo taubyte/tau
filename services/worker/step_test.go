@@ -61,11 +61,9 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
 		WithRuntimes(answers), prebuilt())
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withStepFunction(t),
 	})
-	require.NoError(t, err)
-	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
 
 	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
 	// asking before it does answers "no worker is ready to take this".

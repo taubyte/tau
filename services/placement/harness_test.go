@@ -24,8 +24,8 @@ import (
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/placement/client"
 )
 
@@ -87,7 +87,7 @@ type cloud struct {
 	nodes  []*servicetest.Instance
 	places []*server
 	shop   project
-	reg    manifestsService.Service
+	reg    *manifeststest.Register
 	region cm.Region
 	// deployments is what the test deployed, by project/environment, as the kernel
 	// asks about it.
@@ -174,10 +174,7 @@ func newCloud(t *testing.T, n int, region cm.Region, opts ...Option) *cloud {
 		in := servicetest.New(tb, c.mn, c.nodes...)
 		in.Start(tb, service.CM, cmmock.New(region).On(in.For(tb, service.CM)))
 		if i == 0 {
-			reg, err := manifestsService.New(in.For(tb, manifests.Descriptor.Name))
-			require.NoError(t, err)
-			c.reg = reg
-			in.Start(tb, manifests.Descriptor.Name, c.reg)
+			c.reg = manifeststest.Serve(tb, in)
 			c.publish(c.shop.id, c.shop.compiled(t), scales{c.shop.log: {least: 1}})
 		}
 		p, err := New(in.For(tb, client.Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
@@ -196,8 +193,7 @@ func newCloud(t *testing.T, n int, region cm.Region, opts ...Option) *cloud {
 func (c *cloud) publish(id string, compiled []byte, resources scales) {
 	c.t.Helper()
 	c.complete(compiled, resources)
-	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
-	require.NoError(c.t, err)
+	c.reg.Publish(c.t, manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
 	c.deployed(id, true, resources)
 }
 
@@ -225,8 +221,7 @@ func (c *cloud) withdraw(id string, revision uint64, compiled []byte) {
 
 func (c *cloud) publishViews(id string, revision uint64, compiled []byte, views []manifests.View) {
 	c.t.Helper()
-	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: revision, Compiled: compiled, Views: views})
-	require.NoError(c.t, err)
+	c.reg.Publish(c.t, manifests.Publication{Project: id, Environment: "prod", Revision: revision, Compiled: compiled, Views: views})
 }
 
 // corpus is a project of instance/dream/projects compiled as a push of project would,

@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -20,25 +18,29 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
-	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/keyring"
-	keyringclient "github.com/taubyte/tau/services/keyring/client"
-	manifestsService "github.com/taubyte/tau/services/manifests"
-	primitivesService "github.com/taubyte/tau/services/primitives"
-	vaultService "github.com/taubyte/tau/services/vault"
+	keyring "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	primitives "github.com/taubyte/tau/services/primitives/client"
+	"github.com/taubyte/tau/services/primitives/primitivestest"
+	vault "github.com/taubyte/tau/services/vault/client"
+	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
-// A worker is tested on a test host beside the real services it reaches — the
-// manifests, the vault and the primitives service — with fake resources: an
-// in-memory kvdb, raft groups of one and a recording tier.
+// A worker is tested on a test host, with the real services it reaches — the
+// manifests, the vault and the primitives service — each on a node of its own,
+// found by discovery as in a cloud, and with fake resources: an in-memory kvdb and
+// a recording tier.
 
-// The services a test's node runs, as a node's config names them.
+// The services a test's cloud runs, as a node's config names them: the worker on
+// the node under test, every other on a node of its own.
 const (
 	Manifests  = "manifests"
 	Keyring    = "keyring"
@@ -74,7 +76,6 @@ type options struct {
 	runtimes []invoke.Runtime
 	built    bool
 	factory  opensDatabases
-	groups   raft.Groups
 	now      func() time.Time
 }
 
@@ -97,25 +98,30 @@ func withKVDB(f opensDatabases) Option { return func(o *options) { o.factory = f
 // WithClock is the node's clock.
 func WithClock(now func() time.Time) Option { return func(o *options) { o.now = now } }
 
-// node is a worker started on a test host beside the services it reaches. Its
-// Service is unstarted when the config does not run a worker.
+// node is a worker started on a test host, with the services it reaches on nodes of
+// their own. Its Service is unstarted when the config does not run a worker.
 type node struct {
 	*Service
-	host       *testHost
-	manifests  manifestsService.Service
-	primitives primitivesService.Service
-	// The keyring and the vault this node runs, apart from the worker's own vault
-	// client.
-	keyrings service.Service
-	vaults   service.Service
+	host      *testHost
+	manifests *manifeststest.Register
 }
 
-func (n *node) Manifests() manifestsService.Service   { return n.manifests }
-func (n *node) Primitives() primitivesService.Service { return n.primitives }
+// Manifests is the manifests the worker reads, as a build publishes to it.
+func (n *node) Manifests() *manifeststest.Register { return n.manifests }
 
-// makeNode starts the services cfg names on a fresh peer, in a node's order, and the
-// worker last; each closes with the test. Its databases are a double the test can see
-// into, and its raft groups are in memory.
+// Primitives is the primitives service the worker sends to, as a client reaches it.
+func (n *node) Primitives(t *testing.T) *primitives.Remote {
+	t.Helper()
+	c := primitives.New(n.host.Node)
+	t.Cleanup(func() { c.Close() })
+	r, err := c.Now(t.Context())
+	require.NoError(t, err)
+	return r
+}
+
+// makeNode starts the services cfg names, each on a node of its own in a node's
+// order, then the worker on a fresh peer that finds them; each closes with the test.
+// The worker's databases are a double the test can see into.
 func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, host.Host, *memFactory) {
 	t.Helper()
 	n, factory, err := startNode(t, mn, cfg, opts...)
@@ -123,11 +129,11 @@ func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node
 	return n, n.host.Peer().Host(), factory
 }
 
-// startNode is makeNode, saying why a service would not start.
+// startNode is makeNode, saying why the worker would not start.
 func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, *memFactory, error) {
 	t.Helper()
 	factory := &memFactory{}
-	o := options{factory: factory, groups: mockGroups{}, runtimes: []invoke.Runtime{&tier{name: "oci"}}}
+	o := options{factory: factory, runtimes: []invoke.Runtime{&tier{name: "oci"}}}
 	for _, apply := range opts {
 		apply(&o)
 	}
@@ -142,44 +148,38 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	}
 	rpc.SetRetry(p, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond})
 	h.provide("", databases{o.factory})
-	if o.groups != nil {
-		h.provide("", o.groups)
-	}
 	n := &node{host: h}
-	var err error
+	var cloud []*servicetest.Instance
 	if cfg.runs(Manifests) {
-		if n.manifests, err = manifestsService.New(h.as(Manifests)); err != nil {
-			return n, factory, err
-		}
+		in := servicetest.New(t, mn)
+		n.manifests = manifeststest.Serve(t, in)
+		servicetest.Meet(t, mn, p, in.Node, manifests.Protocol)
+		cloud = append(cloud, in)
 	}
+	var ring *servicetest.Instance
 	if cfg.runs(Keyring) {
-		if n.keyrings, err = keyring.New(h.as(Keyring)); err != nil {
-			return n, factory, err
-		}
+		ring = servicetest.New(t, mn, cloud...)
+		keyringtest.Serve(t, ring).Ringed(t)
+		cloud = append(cloud, ring)
 	}
 	if cfg.runs(Vault) {
-		if n.vaults, err = vaultService.New(h.as(Vault)); err != nil {
-			return n, factory, err
+		in := servicetest.New(t, mn, cloud...)
+		if ring != nil {
+			servicetest.Finds(t, in, keyring.Protocol, ring.ID())
 		}
+		vaulttest.Real(t, in)
+		servicetest.Meet(t, mn, p, in.Node, vault.Protocol)
+		cloud = append(cloud, in)
 	}
 	if cfg.runs(Primitives) {
-		if n.primitives, err = primitivesService.New(h.as(Primitives)); err != nil {
-			return n, factory, err
+		in := servicetest.New(t, mn, cloud...)
+		if n.manifests != nil {
+			servicetest.Finds(t, in, manifests.Protocol, cloud[0].ID())
 		}
+		primitivestest.Serve(t, in)
+		servicetest.Meet(t, mn, p, in.Node, primitives.Protocol)
 	}
-	for _, s := range []named{{Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
-		if s.service == nil {
-			continue
-		}
-		t.Cleanup(func() { s.service.Close() })
-		if err := s.service.Start(t.Context()); err != nil {
-			return n, factory, fmt.Errorf("starting %s: %w", s.name, err)
-		}
-		h.provide(s.name, s.service)
-	}
-	if n.keyrings != nil {
-		awaitRing(t, h)
-	}
+	var err error
 	if n.Service, err = New(h.as(Worker)); err != nil {
 		return n, factory, err
 	}
@@ -195,27 +195,6 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		h.provide(Worker, n.Service)
 	}
 	return n, factory, nil
-}
-
-// awaitRing waits for the keyring on h to offer a ring, before a test seals anything.
-func awaitRing(t *testing.T, h *testHost) {
-	t.Helper()
-	nodes := keyringclient.New(h.as("ring").Peer())
-	t.Cleanup(func() { nodes.Close() })
-	require.Eventually(t, func() bool {
-		api, err := nodes.At(h.ID())
-		if err != nil {
-			return false
-		}
-		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
-		return err == nil && len(res.Msg.GetRings()) > 0
-	}, 30*time.Second, 10*time.Millisecond, "the keyring never offered a ring")
-}
-
-// named is one service a test's node runs, under its name.
-type named struct {
-	name    string
-	service service.Service
 }
 
 // testHost is a node as the services on it see it.
@@ -297,18 +276,6 @@ func (databases) Paths(context.Context, string, int) ([]string, error) {
 type opensDatabases interface {
 	New(logger log.StandardLogger, path string, rebroadcastIntervalSec int) (kvdb.Instance, error)
 }
-
-// mockGroups opens a fresh group of one, in memory, for every namespace.
-type mockGroups struct{}
-
-func (mockGroups) Group(string, ...raft.Option) (raft.Cluster, error) {
-	return raft.NewMockCluster(), nil
-}
-
-// oneGroup answers every namespace with the same group.
-type oneGroup struct{ raft.Cluster }
-
-func (g oneGroup) Group(string, ...raft.Option) (raft.Cluster, error) { return g.Cluster, nil }
 
 // memFactory is a kvdb.Factory over maps: what matters here is that one is asked for
 // and used.

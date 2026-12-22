@@ -1,5 +1,6 @@
 // Package vaulttest is a vault on the network for the tests of services that keep or
-// read secrets: it answers the ones set, found by discovery as the vault is.
+// read secrets, found by discovery as the vault is: one answering the secrets a test
+// sets, or the vault itself.
 package vaulttest
 
 import (

@@ -34,8 +34,8 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
+	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/builder/buildertest"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -782,7 +782,7 @@ func (n *network) manifesting(t testing.TB) {
 func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *servicetest.Instance, error) {
 	t.Helper()
 	in := n.instance(t)
-	for _, id := range []protocol.ID{projects.Protocol, builderclient.Protocol, manifests.Protocol} {
+	for _, id := range []protocol.ID{auth.Protocol, builderclient.Protocol, manifests.Protocol} {
 		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
 			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}

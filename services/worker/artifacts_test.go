@@ -37,9 +37,9 @@ func TestAResourceRunsWhatManifestsSaysWasBuilt(t *testing.T) {
 	require.ErrorContains(t, err, "shop/prod's res", "and it names what was not built")
 
 	for _, cid := range []string{"bafyone", "bafytwo"} {
-		require.NoError(t, n.Manifests().Local().PublishArtifact(t.Context(), manifests.Artifact{
+		n.Manifests().PublishArtifact(t, manifests.Artifact{
 			Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee", Cid: cid,
-		}))
+		})
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			got, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "res")
 			assert.NoError(c, err)

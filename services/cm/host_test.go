@@ -18,7 +18,8 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 	cmclient "github.com/taubyte/tau/services/cm/client"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 )
 
 // instance is what cm starts on: a peer, a directory, its config.
@@ -116,9 +117,7 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	mn := peertest.Net(t)
 	kr := servicetest.New(t, mn)
-	k, err := keyring.New(kr.For(t, keyring.Descriptor.Name))
-	require.NoError(t, err)
-	kr.Start(t, keyring.Descriptor.Name, k)
+	keyringtest.Serve(t, kr)
 	domain, err := NewDomainKey()
 	require.NoError(t, err)
 	brought, broughtID, err := domainKind{}.Parse(domain)

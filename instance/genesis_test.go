@@ -14,8 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
-	"github.com/taubyte/tau/services/keyring"
-	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
@@ -38,7 +37,7 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	_, held := service.Get[*genesis.File](n.HostOf("test"))
 	assert.False(t, held, "the node still holds genesis.yaml after its services kept it")
 
-	nodes := keyringclient.New(n.HostOf("test").Peer())
+	nodes := keyring.New(n.HostOf("test").Peer())
 	t.Cleanup(func() { nodes.Close() })
 	api, err := nodes.At(n.ID())
 	require.NoError(t, err)
@@ -77,7 +76,7 @@ func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
 	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist, "a genesis.yaml after the first boot stayed")
 
-	nodes := keyringclient.New(n.HostOf("test").Peer())
+	nodes := keyring.New(n.HostOf("test").Peer())
 	t.Cleanup(func() { nodes.Close() })
 	api, err := nodes.At(n.ID())
 	require.NoError(t, err)

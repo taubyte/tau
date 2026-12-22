@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 	database "github.com/taubyte/tau/services/database/client"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 	"github.com/taubyte/tau/services/storage"
 )
 

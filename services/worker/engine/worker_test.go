@@ -141,7 +141,7 @@ func TestADeployTakesEffectOnTheNextRequest(t *testing.T) {
 
 	// A second deploy: the same project with one number changed.
 	next := withAPIMemory(t, compiled(t), 1_024_000_000)
-	_, err := h.Manifests.State.Publish(t.Context(), manifests.Publication{
+	_, err := h.Manifests.Table.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 2, Compiled: next,
 	})
 	require.NoError(t, err)
@@ -178,7 +178,7 @@ func TestTheProjectCacheIsBounded(t *testing.T) {
 
 	for revision := range uint64(5) {
 		next := withAPIMemory(t, compiled(t), 100_000_000+int64(revision))
-		_, err := h.Manifests.State.Publish(t.Context(), manifests.Publication{
+		_, err := h.Manifests.Table.Publish(t.Context(), manifests.Publication{
 			Project: "shop", Environment: "prod", Revision: revision + 2, Compiled: next,
 		})
 		require.NoError(t, err)
@@ -277,7 +277,7 @@ func TestTheClientIsTheSameWorker(t *testing.T) {
 
 func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
-	h.Manifests.State = publishedDocs(t, map[string]string{
+	h.Manifests.Table = publishedDocs(t, map[string]string{
 		"/package/module.yaml": "id: 10b9d632-8f55-828d-a0fe-6d903729369e\nwarp:\n    language: javascript\n    entry: worker.js\n",
 		"/function/greet.yaml": "id: a3e54c72-6d75-8a73-916f-a40b75d75420\npackage: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
 	})

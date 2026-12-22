@@ -32,7 +32,7 @@ import (
 
 	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 
 	"github.com/containerd/errdefs"
 	"github.com/miekg/dns"

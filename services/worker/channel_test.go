@@ -72,10 +72,9 @@ func TestANodeThatCanReachNoWorkerAnswersNothing(t *testing.T) {
 func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channels {
 	t.Helper()
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
-	require.NoError(t, err)
 	return &channels{node: n.Service}
 }
 

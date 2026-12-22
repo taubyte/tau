@@ -11,6 +11,7 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -18,7 +19,6 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -91,11 +91,7 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	m := newMachine(t, mn)
 	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg, err := manifestsService.New(as{machine: m, name: manifests.Descriptor.Name})
-	require.NoError(t, err)
-	m.start(t, manifests.Descriptor.Name, reg)
-	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})
-	require.NoError(t, err)
+	servicetest.Meet(t, mn, m.Node, registered(t, mn), manifests.Protocol)
 
 	d, err := New(as{machine: m, name: Descriptor.Name})
 	require.NoError(t, err)

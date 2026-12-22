@@ -20,8 +20,8 @@ import (
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 )
 
 const (
@@ -210,17 +210,15 @@ func perEnvironment(t *testing.T) string {
 
 // deployed compiles a configuration for each environment and publishes it,
 // which is exactly what a configuration repository's deploy leaves behind.
-func deployed(t *testing.T, dir string, environments ...string) *manifestsService.State {
+func deployed(t *testing.T, dir string, environments ...string) manifests.Table {
 	t.Helper()
 
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
-
+	r := manifeststest.Memory(t)
 	if len(environments) == 0 {
 		environments = []string{"prod"}
 	}
 	for _, environment := range environments {
-		_, err = r.Publish(t.Context(), manifests.Publication{
+		_, err := r.Publish(t.Context(), manifests.Publication{
 			Project: projectID, Environment: environment, Revision: 1, Compiled: compiledFor(t, dir, environment),
 		})
 		require.NoError(t, err)
@@ -469,10 +467,7 @@ func keysOf(m map[string]string) []string {
 }
 
 func TestAProjectThatWasNeverDeployed(t *testing.T) {
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
-
-	err = planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), work(mainRepo), newOut())
+	err := planned(t.Context(), builder(t, manifeststest.Memory(t), &checkout{dir: t.TempDir()}, &engine{}, mainRepo), work(mainRepo), newOut())
 	require.ErrorIs(t, err, artifact.ErrNeverDeployed)
 }
 

@@ -32,7 +32,7 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dnsService "github.com/taubyte/tau/services/dns"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 

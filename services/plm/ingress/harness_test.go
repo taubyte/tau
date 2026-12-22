@@ -29,8 +29,8 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
-	"github.com/taubyte/tau/services/storage"
 	storageclient "github.com/taubyte/tau/services/storage/client"
+	"github.com/taubyte/tau/services/storage/storagetest"
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 )
@@ -298,10 +298,8 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 	t.Helper()
 	in := h.instance(t)
 	in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
-	st, err := storage.New(in.For(t, storage.Descriptor.Name))
-	require.NoError(t, err)
-	in.Start(t, storage.Descriptor.Name, st)
-	h.found(t, storage.Protocol)
+	storagetest.Serve(t, in)
+	h.found(t, storageclient.Protocol)
 
 	assets := storageclient.New(h.instance(t))
 	t.Cleanup(func() { assets.Close() })

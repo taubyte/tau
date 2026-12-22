@@ -1,5 +1,6 @@
-// Package cmtest is the public DNS a custom domain's proof is looked up in, for a
-// test: cm asks it through its `resolver` config.
+// Package cmtest is cm for the tests of services that reach it: a real cm node, found
+// by discovery as cm is (Serve), and the public DNS a custom domain's proof is looked
+// up in (ServeZone), which cm asks through its `resolver` config.
 package cmtest
 
 import (
@@ -20,8 +21,8 @@ type Zone struct {
 	m  map[string]string
 }
 
-// Serve starts a Zone, shut down with the test.
-func Serve(t testing.TB) *Zone {
+// ServeZone starts a Zone, shut down with the test.
+func ServeZone(t testing.TB) *Zone {
 	t.Helper()
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {

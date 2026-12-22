@@ -17,8 +17,8 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/keyring"
 	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 	"github.com/taubyte/tau/services/vault"
 	vaultclient "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
@@ -118,9 +118,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, cmmock.New(cm.Defaults()).On(node.For(t, service.CM)))
-	k, err := keyring.New(node.For(t, keyring.Descriptor.Name))
-	require.NoError(t, err)
-	node.Start(t, keyring.Descriptor.Name, k)
+	keyringtest.Serve(t, node)
 	v, err := vault.New(node.For(t, vault.Descriptor.Name))
 	require.NoError(t, err)
 	node.Start(t, vault.Descriptor.Name, v)

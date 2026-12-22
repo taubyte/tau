@@ -975,7 +975,7 @@ type said struct{ at *string }
 func (s said) String() string { return *s.at }
 
 func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
-	dns := cmtest.Serve(t)
+	dns := cmtest.ServeZone(t)
 	u := signedIn(t, together, func(c *instance.Config) {
 		built := c.Sections[service.Builder].(builder.Config)
 		built.Domains.Trusted = false

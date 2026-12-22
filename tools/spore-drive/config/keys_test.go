@@ -9,7 +9,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 func keyNamed(t *testing.T, p Parser, name string) Key {

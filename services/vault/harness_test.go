@@ -14,8 +14,8 @@ import (
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/keyring"
 	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 	vaultclient "github.com/taubyte/tau/services/vault/client"
 )
 
@@ -26,7 +26,7 @@ type cloud struct {
 	mn       *taupeer.Mocknet
 	nodes    []*servicetest.Instance
 	vaults   []*server
-	keyrings []interface{ Close() error }
+	keyrings []*keyringtest.Keyring
 }
 
 func newCloud(t *testing.T, n int, opts ...Option) *cloud {
@@ -35,16 +35,13 @@ func newCloud(t *testing.T, n int, opts ...Option) *cloud {
 }
 
 // newCloudWith is newCloud with its keyring configured.
-func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, opts ...Option) *cloud {
+func newCloudWith(t *testing.T, n int, rings []keyringtest.Option, section Config, opts ...Option) *cloud {
 	t.Helper()
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
 		in.Start(t, service.CM, cmmock.New(cm.Defaults()).On(in.For(t, service.CM)))
-		k, err := keyring.New(in.For(t, keyring.Descriptor.Name), rings...)
-		require.NoError(t, err)
-		in.Start(t, keyring.Descriptor.Name, k)
-		c.keyrings = append(c.keyrings, k)
+		c.keyrings = append(c.keyrings, keyringtest.Serve(t, in, rings...))
 		in.Configure(Descriptor.Name, func(into any) error {
 			*into.(*Config) = section
 			return nil

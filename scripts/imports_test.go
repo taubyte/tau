@@ -17,16 +17,16 @@ const servicesPath = "github.com/taubyte/tau/services/"
 // package, its internals, a name, an error or a type of it. A test may also import
 // y's test double (services/y/mock, services/y/ytest).
 //
-// This reads the imports of every Go file under services and fails on a crossing not
-// listed below, on a listed one no longer there, and on one listed as a test's that
-// code outside the tests has taken up. Each is debt, said for what it is, to be
-// removed.
+// This reads the imports of every Go file under services and fails on any crossing.
+// A test that needs y running runs it through y's double, on a node of its own.
 func TestNoServiceImportsAnotherButItsClient(t *testing.T) {
 	found, err := findImports(filepath.Join("..", "services"), "services", serviceCrossing)
 	if err != nil {
 		t.Fatal(err)
 	}
-	held(t, found, crossings, testCrossings)
+	refused(t, found,
+		"a service reaches another only through that service's client package",
+		"a test reaches another service only through its client or its double")
 }
 
 // A CLIENT PACKAGE IS ITS SERVICE'S CONTRACT, never a door into the server: whoever
@@ -59,39 +59,18 @@ func TestNoPkgImportsAService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held(t, found, nil, nil)
+	refused(t, found, "pkg imports no service", "a pkg's test reaches a service only through its double")
 }
 
-// held fails on a crossing found and not listed, a listed one not found, and a test's
-// that code outside the tests has taken up.
-func held(t *testing.T, found map[string]imported, inCode, inTests map[string]string) {
+// refused fails on every crossing found, saying why for code's and for a test's.
+func refused(t *testing.T, found map[string]imported, code, test string) {
 	t.Helper()
 	for key, at := range found {
-		listed, why := inCode, inCode[key]
+		why := code
 		if at.test {
-			listed, why = inTests, inTests[key]
+			why = test
 		}
-		if _, ok := listed[key]; !ok {
-			if at.test {
-				t.Errorf("%s: %s: a test reaches another service only through its client or its double", at.file, key)
-			} else {
-				t.Errorf("%s: %s: a service reaches another only through that service's client package", at.file, key)
-			}
-		} else if why == "" {
-			t.Errorf("%s is listed with no reason", key)
-		}
-	}
-	for key := range inCode {
-		if at, ok := found[key]; !ok {
-			t.Errorf("crossings names %s, which is no longer there", key)
-		} else if at.test {
-			t.Errorf("crossings names %s, which only tests import now: list it with the tests'", key)
-		}
-	}
-	for key := range inTests {
-		if at, ok := found[key]; !ok || !at.test {
-			t.Errorf("the tests' crossings name %s, which no test alone imports", key)
-		}
+		t.Errorf("%s: %s: %s", at.file, key, why)
 	}
 }
 
@@ -178,28 +157,4 @@ func client(sub string) bool { return sub == "client" || strings.HasPrefix(sub, 
 func double(sub string) bool {
 	last := sub[strings.LastIndex(sub, "/")+1:]
 	return last == "mock" || strings.HasSuffix(last, "test")
-}
-
-// crossings is every import from one service into another that is not its client,
-// and why it is there.
-var crossings = map[string]string{}
-
-// testCrossings is the same, imported only by tests.
-var testCrossings = map[string]string{
-	"auth -> keyring":        "a test reaches into it",
-	"builder -> manifests":   "a test reaches into it",
-	"cm -> keyring":          "a test reaches into it",
-	"database -> manifests":  "a test reaches into it",
-	"placement -> manifests": "a test reaches into it",
-	"plm -> auth/projects":   "a test reaches into it",
-	"plm -> cm":              "a test runs the real cm server",
-	"plm -> keyring":         "a test reaches into it",
-	"plm -> manifests":       "a test reaches into it",
-	"plm -> storage":         "a test runs the real storage server",
-	"vault -> keyring":       "a test reaches into it",
-	"worker -> keyring":      "a test reaches into it",
-	"worker -> manifests":    "a test reaches into it",
-	"worker -> primitives":   "a test runs the real primitives server",
-	"worker -> storage":      "a test runs the real storage server",
-	"worker -> vault":        "a test reaches into it",
 }

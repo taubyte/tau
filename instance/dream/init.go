@@ -27,7 +27,7 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/dns"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/mesh"

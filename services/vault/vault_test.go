@@ -19,7 +19,7 @@ import (
 	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 	vaultclient "github.com/taubyte/tau/services/vault/client"
 )
 
@@ -212,7 +212,7 @@ func TestASecretsReadDependsOnItsEntries(t *testing.T) {
 func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 	var grace time.Duration
 	c := newCloudWith(t, 1,
-		[]keyring.Option{keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100 * time.Millisecond)},
+		[]keyringtest.Option{keyringtest.Rotating(time.Second)},
 		Config{RotateEvery: 100 * time.Millisecond, Grace: &grace})
 	cl := c.client()
 	ctx := t.Context()

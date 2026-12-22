@@ -7,14 +7,13 @@ import (
 
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
-	r, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
+	r := manifeststest.Memory(t)
 	p := published{r}
 
 	// A project nobody published has no deployments, and asking is not an error.

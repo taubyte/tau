@@ -28,8 +28,8 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	worker "github.com/taubyte/tau/services/worker/client"
 
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
@@ -80,16 +80,13 @@ func newBareHarness(t testing.TB, opts ...Option) *harness {
 func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	t.Helper()
 
-	store := manifestsService.NewMemStore()
-	reg, err := manifestsService.NewState(manifestsService.WithStore(store))
-	require.NoError(t, err)
-
-	_, err = reg.Publish(t.Context(), manifests.Publication{
+	reg := manifeststest.Memory(t)
+	_, err := reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
-	counting := &countingManifests{State: reg}
+	counting := &countingManifests{Table: reg}
 	// Two of the tiers, named by the package types they run, so a package's type
 	// decides which runs a resource.
 	rt := &fakeRuntime{name: "oci"}
@@ -211,12 +208,11 @@ func catalogue(t testing.TB) *pb.Compiled {
 
 // publishedDocs is a project of its own, compiled by tcc from the documents given and
 // published as shop/prod, for a test about something the fixture does not hold.
-func publishedDocs(t testing.TB, docs map[string]string) *manifestsService.State {
+func publishedDocs(t testing.TB, docs map[string]string) manifests.Table {
 	t.Helper()
 
-	reg, err := manifestsService.NewState(manifestsService.WithStore(manifestsService.NewMemStore()))
-	require.NoError(t, err)
-	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: encoded(t, compiledDocs(t, docs))})
+	reg := manifeststest.Memory(t)
+	_, err := reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: encoded(t, compiledDocs(t, docs))})
 	require.NoError(t, err)
 	return reg
 }
@@ -288,7 +284,7 @@ func servable(t testing.TB, c *pb.Compiled) *pb.Compiled {
 // countingManifests is manifests with a tally, so a test can say how many
 // times a whole compiled project crossed the wire.
 type countingManifests struct {
-	*manifestsService.State
+	manifests.Table
 
 	mu       sync.Mutex
 	resolves int
@@ -306,7 +302,7 @@ func (r *countingManifests) Resolve(ctx context.Context, project, environment st
 	r.mu.Lock()
 	r.resolves++
 	r.mu.Unlock()
-	return r.State.Resolve(ctx, project, environment)
+	return r.Table.Resolve(ctx, project, environment)
 }
 
 func (r *countingManifests) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
@@ -317,7 +313,7 @@ func (r *countingManifests) Object(ctx context.Context, id manifests.ObjectID) (
 	if broken {
 		return nil, errUnreachable
 	}
-	return r.State.Object(ctx, id)
+	return r.Table.Object(ctx, id)
 }
 
 var errUnreachable = errors.New("manifests is unreachable")

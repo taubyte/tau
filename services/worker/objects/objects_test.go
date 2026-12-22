@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,42 +14,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/storage"
+	storage "github.com/taubyte/tau/services/storage/client"
+	"github.com/taubyte/tau/services/storage/storagetest"
 	"github.com/taubyte/tau/services/worker/objects"
 )
 
-// node is the instance a storage service runs on for these tests: a peer, cm's mocked
-// version answering the region's settings, discovery finding no other storage node.
-type node struct {
-	peer.Node
-	*service.Served
-	root    string
-	mu      sync.Mutex
-	running []service.Running
-}
-
-func (n *node) Peer() peer.Node { return n.Node }
-func (n *node) Running() []service.Running {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return slices.Clone(n.running)
-}
-func (*node) Config(any) error { return nil }
-func (n *node) Root() string   { return n.root }
-func (*node) Cloud() string    { return "objects-test" }
-func (*node) Region() string   { return "" }
-func (*node) Now() time.Time   { return time.Now() }
-
-// served is a storage service on a fresh peer, with a failure each call can be made
-// to answer.
+// served is the storage service on a node of its own, as its client reaches it from
+// another, with a failure each call can be made to answer.
 type served struct {
 	storage.Store
 
@@ -113,20 +91,14 @@ func (s *served) Current(ctx context.Context, at storage.Address, name string) (
 
 func serving(t *testing.T, mn *peer.Mocknet) *served {
 	t.Helper()
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: &service.Served{}, root: t.TempDir()}
-	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	cm := cmmock.New(cmclient.Defaults()).On(n)
-	require.NoError(t, cm.Start(t.Context()))
-	t.Cleanup(func() { cm.Close() })
-	s, err := storage.New(n)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context()))
-	require.Eventually(t, func() bool { return rpc.Serves(n.Host(), storage.Protocol) }, 10*time.Second, 10*time.Millisecond,
-		"storage never served")
-	return &served{Store: s}
+	at := servicetest.New(t, mn)
+	at.Start(t, service.CM, cmmock.New(cmclient.Defaults()).On(at.For(t, service.CM)))
+	storagetest.Serve(t, at)
+	caller := servicetest.New(t, mn, at)
+	servicetest.Finds(t, caller, storage.Protocol, at.ID())
+	c := storage.New(caller)
+	t.Cleanup(func() { c.Close() })
+	return &served{Store: c}
 }
 
 // bucketGrant is what services/worker hands the tier for one `storage:` entry.

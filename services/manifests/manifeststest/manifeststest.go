@@ -33,14 +33,34 @@ func Serve(t testing.TB, in *servicetest.Instance) *Register {
 // Publish is p published, as a build publishes one.
 func (r *Register) Publish(t testing.TB, p client.Publication) client.ObjectID {
 	t.Helper()
+	var id client.ObjectID
+	r.until(t, "publishing "+p.Project+"/"+p.Environment, func() (err error) {
+		id, err = r.table.Publish(t.Context(), p)
+		return err
+	})
+	return id
+}
+
+// PublishArtifact is a's pointer published, as plm publishes a build that returned.
+func (r *Register) PublishArtifact(t testing.TB, a client.Artifact) {
+	t.Helper()
+	r.until(t, "publishing "+a.Project+"/"+a.Environment+"'s "+a.Resource, func() error {
+		return r.table.PublishArtifact(t.Context(), a)
+	})
+}
+
+// until retries do while manifests is still being found, failing the test on what
+// it last answered.
+func (r *Register) until(t testing.TB, what string, do func() error) {
+	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		id, err := r.table.Publish(t.Context(), p)
+		err := do()
 		if err == nil {
-			return id
+			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("manifeststest: publishing %s/%s: %v", p.Project, p.Environment, err)
+			t.Fatalf("manifeststest: %s: %v", what, err)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

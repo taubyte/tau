@@ -40,22 +40,16 @@ func handleOf(id string) invoke.Grant {
 	return invoke.Grant{Kind: "sync", Label: id, Handle: "shop/prod/" + id}
 }
 
-// holdingSync is a node that runs the service, with the project published and the
-// group formed — the two things every send below rests on.
+// holdingSync is a node that reaches the service, with the project published and the
+// group formed — the two things every send below rests on. The group forms off the
+// request path, so the cloud's primitives node is started once it has a leader.
 func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 	t.Helper()
 
 	n, _, _ := makeNode(t, mn, cfg)
-
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(t),
 	})
-	require.NoError(t, err)
-
-	// THE GROUP FORMS OFF THE REQUEST PATH, so a test that called straight into
-	// it would be testing ErrForming. The mock is instant; waiting for it is
-	// what makes the assertions below deterministic rather than fast.
-	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
 	return n
 }
 
@@ -66,7 +60,7 @@ func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 
 	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
 
-	depth, err := n.Primitives().Local().Depth(t.Context(), jobs)
+	depth, err := n.Primitives(t).Depth(t.Context(), jobs)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready, "the service does not hold the item")
 }
@@ -107,7 +101,7 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	_, err = n.syncs.Append(t.Context(), audit, []byte("second"))
 	require.NoError(t, err)
 
-	read, err := n.Primitives().Local().Read(t.Context(), audit, "", 10)
+	read, err := n.Primitives(t).Read(t.Context(), audit, "", 10)
 	require.NoError(t, err)
 	require.Len(t, read, 2)
 	require.Equal(t, "first", string(read[0].Data))
@@ -140,11 +134,10 @@ func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	require.Empty(t, crons, "nothing deployed, nothing scheduled")
 
 	compiled := cronProject(t)
-	_, err = n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled,
 		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
 	})
-	require.NoError(t, err)
 
 	crons, err = c.Crons(t.Context())
 	require.NoError(t, err)

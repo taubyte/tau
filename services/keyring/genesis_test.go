@@ -13,12 +13,13 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/services/keyring/client"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
 func newGenesis(t *testing.T) string {
 	t.Helper()
-	key, err := GenerateGenesis()
+	key, err := client.GenerateGenesis()
 	require.NoError(t, err)
 	return key
 }

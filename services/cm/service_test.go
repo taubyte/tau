@@ -48,8 +48,8 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cmclient "github.com/taubyte/tau/services/cm/client"
-	"github.com/taubyte/tau/services/keyring"
 	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 )
 
 const zone = "tau.example.io"
@@ -140,19 +140,7 @@ func (f *fleet) copyOn(t *testing.T, n *servicetest.Instance) *cmclient.Challeng
 func keyringOn(t *testing.T, mn *taupeer.Mocknet) *servicetest.Instance {
 	t.Helper()
 	ring := servicetest.New(t, mn)
-	k, err := keyring.New(ring.For(t, keyring.Descriptor.Name))
-	require.NoError(t, err)
-	ring.Start(t, keyring.Descriptor.Name, k)
-	nodes := keyringclient.New(ring)
-	t.Cleanup(func() { nodes.Close() })
-	require.Eventually(t, func() bool {
-		api, err := nodes.At(ring.ID())
-		if err != nil {
-			return false
-		}
-		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
-		return err == nil && slices.ContainsFunc(res.Msg.GetRings(), func(r *keyringv1.Ring) bool { return !r.GetGenesis() })
-	}, 30*time.Second, 20*time.Millisecond, "the keyring never made a ring")
+	keyringtest.Serve(t, ring).Ringed(t)
 	return ring
 }
 

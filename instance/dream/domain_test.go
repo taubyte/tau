@@ -95,7 +95,7 @@ func planThenRun(ctx context.Context, d *buildDeploy.Deploy, w builderclient.Wor
 }
 
 func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
-	zone := cmtest.Serve(t)
+	zone := cmtest.ServeZone(t)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
 		Services: []string{service.Keyring, service.CM},

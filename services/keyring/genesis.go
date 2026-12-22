@@ -2,7 +2,6 @@ package keyring
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -27,16 +26,8 @@ const genesisShare = "genesis"
 // ErrNotGenesis is a genesis key that does not decode.
 var ErrNotGenesis = errors.New("keyring: not a genesis key")
 
-// GenerateGenesis makes a genesis key, as genesis.yaml carries it.
-func GenerateGenesis() (string, error) {
-	raw, err := tdh.Group.RandomNonZeroScalar(rand.Reader).MarshalBinary()
-	if err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(raw), nil
-}
-
-// parseGenesis is a genesis key as the one share of the genesis ring.
+// parseGenesis is a genesis key, as the keyring client's GenerateGenesis makes one,
+// as the one share of the genesis ring.
 func parseGenesis(encoded string) (secretsharing.Share, error) {
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {

@@ -11,8 +11,9 @@ import (
 
 	"github.com/spf13/afero"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/keyring"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 // KeysParser is the keys a cloud's genesis.yaml carries, files inside the config
@@ -59,7 +60,7 @@ func (c *cloud) Keys() KeysParser {
 
 func (k *keys) List() []Key {
 	return []Key{
-		{Service: keyring.Descriptor.Name, Name: GenesisKey, at: []string{"keys", GenesisKey}, file: "keys/genesis.key"},
+		{Service: service.Keyring, Name: GenesisKey, at: []string{"keys", GenesisKey}, file: "keys/genesis.key"},
 		{Service: cm.Name, Name: cm.DomainSecret, PEM: true, Optional: true, at: []string{"domain", "validation", "key", "private"}, file: "keys/dv_private.key"},
 	}
 }

@@ -168,10 +168,9 @@ func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, 
 		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
 	n.decider = answers
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withValidator(t),
 	})
-	require.NoError(t, err)
 
 	return n, &authorizers{node: n.Service}
 }

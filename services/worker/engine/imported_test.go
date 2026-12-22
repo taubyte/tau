@@ -19,8 +19,8 @@ import (
 	"github.com/taubyte/tau/pkg/importer/vercel"
 	"github.com/taubyte/tau/pkg/invoke"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 )
 
 // A foreign descriptor through an importer, tcc and manifests, out as something
@@ -92,7 +92,7 @@ var filled = map[string]any{
 // imported runs one importer's output to a published project, filling in exactly
 // what the import said it could not. If it still does not compile, the to-do list
 // was incomplete.
-func imported(t *testing.T, results ...importer.Result) *manifestsService.State {
+func imported(t *testing.T, results ...importer.Result) manifests.Table {
 	t.Helper()
 
 	fs := fsys.NewMem()
@@ -126,10 +126,7 @@ func imported(t *testing.T, results ...importer.Result) *manifestsService.State 
 
 	raw := encoded(t, mapped(t, obj))
 
-	store := manifestsService.NewMemStore()
-	reg, err := manifestsService.NewState(manifestsService.WithStore(store))
-	require.NoError(t, err)
-
+	reg := manifeststest.Memory(t)
 	_, err = reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: raw,
 	})
@@ -139,11 +136,11 @@ func imported(t *testing.T, results ...importer.Result) *manifestsService.State 
 
 // runnable resolves every workload an imported project declares and says what
 // this cloud would do with it.
-func runnable(t *testing.T, reg *manifestsService.State) map[string]invoke.Spec {
+func runnable(t *testing.T, reg manifests.Table) map[string]invoke.Spec {
 	t.Helper()
 
 	h := build(t, Config{}, resolvers()...)
-	h.Manifests.State = reg
+	h.Manifests.Table = reg
 
 	proj, _, err := h.Worker.projects.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
 	require.NoError(t, err)

@@ -28,8 +28,8 @@ import (
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/password"
-	"github.com/taubyte/tau/services/keyring"
-	keyringclient "github.com/taubyte/tau/services/keyring/client"
+	keyring "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
 )
 
 // The users half's fixture: auth started on a node the way an operator runs it,
@@ -269,7 +269,8 @@ type fx struct {
 	mn     *peer.Mocknet
 	db     kvdb.Instance
 	cloud  cloudSecrets
-	ring   service.Service
+	ringAt *servicetest.Instance
+	ring   *keyringtest.Keyring
 	forge  *mockForge
 	plain  *mockForge
 	cfg    hostConfig
@@ -277,10 +278,10 @@ type fx struct {
 	adminP string
 }
 
-// newFx is auth started on a node, its users in a store of their own, beside a
-// keyring, on the boot its node found a genesis.yaml giving auth the admin's
-// password and the forge app's secret. A forge that signs in and one that does not
-// are configured, and the clock stands still until the test moves it.
+// newFx is auth started on a node, its users in a store of their own, with a keyring
+// on a node of its own, on the boot their nodes found a genesis.yaml giving auth the
+// admin's password and the forge app's secret. A forge that signs in and one that
+// does not are configured, and the clock stands still until the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
 	f := unstarted(t, mutate...)
@@ -320,17 +321,16 @@ func unstarted(t *testing.T, mutate ...func(*Config)) *fx {
 	f.n.running = append(f.n.running, service.Running{Service: &genesis.File{Key: key, Secrets: map[string]map[string]string{
 		Descriptor.Name: {OAuthSecretName(f.forge.host): f.forge.secret, AdminSecret: phc},
 	}}})
+	f.ringAt = servicetest.New(t, f.mn)
+	f.ringAt.Carry(&genesis.File{Key: key})
 	return f
 }
 
-// startRing starts the fixture's keyring.
+// startRing starts the fixture's keyring, and waits until auth's node finds it.
 func (f *fx) startRing() {
 	f.t.Helper()
-	ring, err := keyring.New(f.n)
-	require.NoError(f.t, err)
-	f.ring = ring
-	f.t.Cleanup(func() { f.ring.Close() })
-	require.NoError(f.t, f.ring.Start(f.t.Context()))
+	f.ring = keyringtest.Serve(f.t, f.ringAt)
+	servicetest.Meet(f.t, f.mn, f.n, f.ringAt.Node, keyring.Protocol)
 }
 
 // startAuth starts auth on the fixture's node.
@@ -346,7 +346,7 @@ func (f *fx) startAuth() {
 
 // cloudSecrets is auth's own secrets as a test sets them, under the key auth keeps
 // an operator's secrets under.
-type cloudSecrets struct{ s *keyringclient.Secrets }
+type cloudSecrets struct{ s *keyring.Secrets }
 
 func (c cloudSecrets) Set(ctx context.Context, name string, v []byte) error {
 	return c.s.Set(ctx, cloudKey, name, v)
@@ -365,14 +365,16 @@ func (f *fx) node() *node {
 }
 
 // peer is auth on another node of the same cloud: the same users store and sealed
-// secrets, the fixture's keyring found through discovery, and its own config.
+// secrets, the fixture's keyring and auth's first node found through discovery, and
+// its own config. Its copy of auth's database catches up from that first node.
 func (f *fx) peer(mutate ...func(*Config)) *Service {
 	f.t.Helper()
 	n := f.node()
 	for _, m := range mutate {
 		m(&n.auth.Auth)
 	}
-	servicetest.Meet(f.t, f.mn, n, f.n, keyring.Protocol)
+	servicetest.Meet(f.t, f.mn, n, f.ringAt.Node, keyring.Protocol)
+	servicetest.Meet(f.t, f.mn, n, f.n, Protocol)
 	s, err := New(n)
 	require.NoError(f.t, err)
 	f.t.Cleanup(func() { s.Close() })

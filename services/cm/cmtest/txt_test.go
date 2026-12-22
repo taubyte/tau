@@ -8,7 +8,7 @@ import (
 )
 
 func TestAZoneAnswersWhatWasSetThroughAResolver(t *testing.T) {
-	z := Serve(t)
+	z := ServeZone(t)
 	long := strings.Repeat("claim", 100)
 	z.Set("_tau.Shop.Test", long)
 

@@ -1064,10 +1064,12 @@ func TestTheKernelWaitsForAWithdrawalToReachEveryNode(t *testing.T) {
 	c.deployed(c.shop.id, false, nil)
 	withdrawal := manifests.Publication{Project: c.shop.id, Environment: "prod", Revision: 2, Compiled: c.shop.compiled(t), Views: []manifests.View{}}
 	lasting := context.WithoutCancel(ctx)
+	table := manifests.New(c.nodes[0]).Table()
 	withdrawn = make(chan error, 1)
 	go func() {
+		defer table.Close()
 		time.Sleep(time.Second)
-		_, err := c.reg.Local().Publish(lasting, withdrawal)
+		_, err := table.Publish(lasting, withdrawal)
 		withdrawn <- err
 	}()
 }

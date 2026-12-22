@@ -14,8 +14,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	dbclient "github.com/taubyte/tau/services/database/client"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 )
 
 // finds connects every database node of nodes to every other and waits until each
@@ -55,23 +55,9 @@ func outranks(at address, id libp2ppeer.ID, s *server) bool {
 // through manifests' client as a build publishes one.
 func registered(t *testing.T, mn *peer.Mocknet) peer.Node {
 	t.Helper()
-	m := newMachine(t, mn)
-	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg, err := manifestsService.New(as{machine: m, name: manifests.Descriptor.Name})
-	require.NoError(t, err)
-	m.start(t, manifests.Descriptor.Name, reg)
-
-	caller := mn.Mock(t.Context())
-	t.Cleanup(caller.Close)
-	require.NoError(t, mn.LinkAll())
-	client, err := manifests.New(caller).At(m.ID())
-	require.NoError(t, err)
-	t.Cleanup(func() { client.Close() })
-	require.Eventually(t, func() bool {
-		_, err := client.Publish(t.Context(), manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})
-		return err == nil
-	}, 10*time.Second, 20*time.Millisecond, "manifests never took the fixture")
-	return m.Node
+	in := servicetest.New(t, mn)
+	manifeststest.Serve(t, in).Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})
+	return in.Node
 }
 
 // databaseOn is a database node on mn that has found the register at reg, built

@@ -90,20 +90,15 @@ func consumingAs(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
 		WithRuntimes(answers), prebuilt())
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
 	})
-	require.NoError(t, err)
 
 	// The dispatcher drains what the worker HOLDS, and a project is held once
 	// something has resolved it — which is the enumeration rule, stated in
 	// services/worker/engine/consume.go and pinned by TestANodeDrainsOnlyWhatItHolds.
-	_, err = n.Worker().Resolve(t.Context(), target)
+	_, err := n.Worker().Resolve(t.Context(), target)
 	require.NoError(t, err)
-
-	// Start forms the primitives service's group in the background; the mock
-	// one is instant, so waiting for it is what makes a step deterministic.
-	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
 
 	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
 	// asking before it does answers "no worker is ready to take this".
@@ -227,14 +222,13 @@ func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}},
 		WithRuntimes(answers), prebuilt())
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withConsumer(t, consumer{Attempts: 5}),
 	})
-	require.NoError(t, err)
 
 	require.Empty(t, n.Worker().Consumers(t.Context()), "nothing has asked for this deployment yet")
 
-	_, err = n.Worker().Resolve(t.Context(), workerTarget())
+	_, err := n.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 	require.Len(t, n.Worker().Consumers(t.Context()), 1, "and now the node holds it")
 }
