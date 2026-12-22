@@ -15,6 +15,7 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/raftsql"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
@@ -80,7 +81,7 @@ func (st sealed) Put(ctx context.Context, name string, raw []byte) error {
 		return err
 	}
 	return st.write(ctx, func() error { return st.put(ctx, name, v) }, func(c cmv1connect.SealedServiceClient) error {
-		_, err := c.Put(ctx, sent(&cmv1.SealedPut{Name: name, Sealed: v}))
+		_, err := c.Put(ctx, raftsql.Sent(&cmv1.SealedPut{Name: name, Sealed: v}))
 		return err
 	})
 }
@@ -95,7 +96,7 @@ func (st sealed) Replace(ctx context.Context, name string, old, raw []byte) erro
 		return err
 	}
 	return st.write(ctx, func() error { return st.replace(ctx, name, was, v) }, func(c cmv1connect.SealedServiceClient) error {
-		_, err := c.Replace(ctx, sent(&cmv1.SealedReplace{Name: name, Old: was, Sealed: v}))
+		_, err := c.Replace(ctx, raftsql.Sent(&cmv1.SealedReplace{Name: name, Old: was, Sealed: v}))
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 			return keyring.ErrChanged
 		}
@@ -105,7 +106,7 @@ func (st sealed) Replace(ctx context.Context, name string, old, raw []byte) erro
 
 func (st sealed) Delete(ctx context.Context, name string) error {
 	return st.write(ctx, func() error { return st.delete(ctx, name) }, func(c cmv1connect.SealedServiceClient) error {
-		_, err := c.Delete(ctx, sent(&cmv1.SealedName{Name: name}))
+		_, err := c.Delete(ctx, raftsql.Sent(&cmv1.SealedName{Name: name}))
 		return err
 	})
 }

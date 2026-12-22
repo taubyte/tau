@@ -10,6 +10,7 @@ import (
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/raftsql"
 )
 
 // following is a member of auth's group that another leads.
@@ -111,17 +112,17 @@ func TestAWriteWithNoLeaderToReachIsUnavailable(t *testing.T) {
 
 	p.db.group = following{MockCluster: raft.NewMockCluster(), err: errors.New("electing")}
 	require.Equal(t, connect.CodeUnavailable, code(t, signUp()))
-	require.ErrorContains(t, signUp(), errNoLeader.Error())
+	require.ErrorIs(t, signUp(), raftsql.ErrNoLeader)
 
 	p.db.group = following{MockCluster: raft.NewMockCluster(), leader: "not a peer id"}
 	require.Equal(t, connect.CodeUnavailable, code(t, signUp()))
 
 	p.db.group = following{MockCluster: raft.NewMockCluster(), leader: f.s.host.ID()}
 	sent := req(&authv1.SignUpRequest{Username: "ada", Password: "ada password"}, "")
-	sent.Header().Set(sentHeader, "1")
+	sent.Header().Set(raftsql.SentHeader, "1")
 	_, err := (&sessionHandler{p}).SignUp(ctx, sent)
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
-	require.ErrorContains(t, err, errMoving.Error())
+	require.ErrorIs(t, err, raftsql.ErrMoving)
 	_, err = f.s.byName(ctx, "ada")
 	require.ErrorIs(t, err, ErrNotFound)
 }

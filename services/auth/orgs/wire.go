@@ -6,15 +6,13 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/samyfodil/musql/replication"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
-	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/raftsql"
 )
 
 // Callers is who a request comes from: auth verifies the tau token it carries.
@@ -28,15 +26,13 @@ type Server struct {
 	orgs    *Orgs
 	callers Callers
 
-	// group is the orgs database's raft group, and host and protocol are how its
-	// leader's auth is reached. Without a group, this node writes.
-	group    raft.Cluster
-	host     host.Host
-	protocol protocol.ID
+	// leading is the database orgs are kept in as a write reaches the node leading
+	// it. Without a group, this node writes.
+	leading raftsql.Leading
 }
 
-func NewServer(o *Orgs, callers Callers, group raft.Cluster, h host.Host, id protocol.ID) *Server {
-	return &Server{orgs: o, callers: callers, group: group, host: h, protocol: id}
+func NewServer(o *Orgs, callers Callers, leading raftsql.Leading) *Server {
+	return &Server{orgs: o, callers: callers, leading: leading}
 }
 
 // Mount serves OrgService on mux.
@@ -56,18 +52,6 @@ func (s *Server) Links() authv1connect.LinkServiceClient { return linkHandler{s}
 // Orgs is the database this node serves.
 func (s *Server) Orgs() *Orgs { return s.orgs }
 
-// Leads says whether this node writes the orgs database.
-func (s *Server) Leads() bool { return s.group == nil || s.group.IsLeader() }
-
-// sentHeader marks a write one node sent on to the leader. Sent again, it would be
-// chasing leadership round the group; it is refused instead, to be retried.
-const sentHeader = "Tau-Orgs-Sent"
-
-var (
-	errNoLeader = errors.New("orgs: the orgs database has no leader to write it")
-	errMoving   = errors.New("orgs: the orgs database's leadership is moving")
-)
-
 // leader is a client of the node leading the orgs database, when that is another.
 func (s *Server) leader(h http.Header) (authv1connect.OrgServiceClient, *rpc.Client, error) {
 	conn, err := s.leaderConn(h)
@@ -77,24 +61,16 @@ func (s *Server) leader(h http.Header) (authv1connect.OrgServiceClient, *rpc.Cli
 	return authv1connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn, nil
 }
 
+// Leads reports whether this node writes the orgs database itself.
+func (s *Server) Leads() bool { return s.leading.Group == nil || s.leading.Group.IsLeader() }
+
 // leaderConn is a connection to the node leading the orgs database, nil when this
 // node leads it.
 func (s *Server) leaderConn(h http.Header) (*rpc.Client, error) {
-	if s.Leads() {
+	if s.leading.Group == nil {
 		return nil, nil
 	}
-	if h.Get(sentHeader) != "" {
-		return nil, connect.NewError(connect.CodeUnavailable, errMoving)
-	}
-	id, err := s.group.Leader()
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
-	}
-	conn, err := rpc.NewClient(s.host, id, s.protocol)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
-	}
-	return conn, nil
+	return s.leading.Writer(h)
 }
 
 // write makes a write here when this node leads, and on the leader otherwise.
@@ -109,9 +85,8 @@ func write[Req, Res any](
 	}
 	if client != nil {
 		defer conn.Close()
-		sent := connect.NewRequest(req.Msg)
+		sent := raftsql.Sent(req.Msg)
 		sent.Header().Set("Authorization", req.Header().Get("Authorization"))
-		sent.Header().Set(sentHeader, "1")
 		return remote(client, ctx, sent)
 	}
 	return read(ctx, s, req, local)
@@ -371,9 +346,7 @@ func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.Prov
 	}
 	if conn != nil {
 		defer conn.Close()
-		sent := connect.NewRequest(req.Msg)
-		sent.Header().Set(sentHeader, "1")
-		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Prove(ctx, sent)
+		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Prove(ctx, raftsql.Sent(req.Msg))
 	}
 	project, repository := req.Msg.GetProject(), req.Msg.GetRepository()
 	if err := h.s.orgs.Prove(ctx, project, repository); err != nil {
@@ -391,9 +364,7 @@ func (h linkHandler) KeyRead(ctx context.Context, req *connect.Request[authv1.Ke
 	}
 	if conn != nil {
 		defer conn.Close()
-		sent := connect.NewRequest(req.Msg)
-		sent.Header().Set(sentHeader, "1")
-		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).KeyRead(ctx, sent)
+		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).KeyRead(ctx, raftsql.Sent(req.Msg))
 	}
 	project, repository := req.Msg.GetProject(), req.Msg.GetRepository()
 	if err := h.s.orgs.KeyRead(ctx, project, repository, req.Msg.GetRefused()); err != nil {

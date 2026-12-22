@@ -158,9 +158,7 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 		return err == nil && ok && seen.room == 0.4
 	}, 10*time.Second, 20*time.Millisecond, "the leader never kept the report for the node that sent it")
 
-	moving := connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4})
-	moving.Header().Set(forHeader, at.ID().String())
-	_, err = api.Update(ctx, moving)
+	_, err = api.Update(ctx, sentFor(&placementv1.UpdateRequest{Service: "worker", Room: 0.4}, at.ID()))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group")
 }
 

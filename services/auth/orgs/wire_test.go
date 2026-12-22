@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/samyfodil/musql/replication"
@@ -21,6 +22,7 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/raftsql"
 )
 
 // bearer takes the bearer token as the caller's user id.
@@ -62,7 +64,7 @@ func TestOrgServiceAnswersEachCallOverTheWire(t *testing.T) {
 	ctx := t.Context()
 	o := openOrgs(t)
 	people(t, o, "u1", "u2")
-	c := serveHTTP(t, NewServer(o, bearer{}, nil, nil, ""))
+	c := serveHTTP(t, NewServer(o, bearer{}, raftsql.Leading{}))
 
 	_, err := c.ListOrgs(ctx, as("", &authv1.ListOrgsRequest{}))
 	require.Equal(t, connect.CodeUnauthenticated, code(err))
@@ -145,7 +147,7 @@ func TestEachRefusalIsItsOwnCode(t *testing.T) {
 
 // A node musql says may not write yet refuses a write as one to retry.
 func TestAWriteThisNodeMayNotMakeYetIsToBeRetried(t *testing.T) {
-	c := serveHTTP(t, NewServer(New(openDB(t, false), &ticking{}, &memCreds{}), bearer{}, nil, nil, ""))
+	c := serveHTTP(t, NewServer(New(openDB(t, false), &ticking{}, &memCreds{}), bearer{}, raftsql.Leading{}))
 	_, err := c.CreateOrg(t.Context(), as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "%v", err)
 }
@@ -159,6 +161,11 @@ type follower struct {
 
 func (f follower) IsLeader() bool           { return false }
 func (f follower) Leader() (peer.ID, error) { return f.leader, f.err }
+
+// leadingFrom is the orgs database as f's member reaches its leader, from h.
+func leadingFrom(f follower, h host.Host) raftsql.Leading {
+	return raftsql.Leading{Group: f, Host: h, Protocol: testProtocol, Name: "orgs"}
+}
 
 // A write reaching a node that does not lead is made on the leader, with the
 // caller's token, once; a read is answered where it lands.
@@ -174,13 +181,13 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	leading := openOrgs(t)
 	people(t, leading, "u1")
 	mux := http.NewServeMux()
-	NewServer(leading, bearer{}, nil, nil, "").Mount(mux)
+	NewServer(leading, bearer{}, raftsql.Leading{}).Mount(mux)
 	srv, err := rpc.Listen(ctx, a.Host(), testProtocol, mux)
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
 
 	following := openOrgs(t)
-	c := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host(), testProtocol))
+	c := serveHTTP(t, NewServer(following, bearer{}, leadingFrom(follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host())))
 
 	g, err := c.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.NoError(t, err)
@@ -196,15 +203,15 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, code(err), "the leader made a write with no caller")
 
 	sent := as("u1", &authv1.CreateOrgRequest{Name: "again"})
-	sent.Header().Set(sentHeader, "1")
+	sent.Header().Set(raftsql.SentHeader, "1")
 	_, err = c.CreateOrg(ctx, sent)
 	require.Equal(t, connect.CodeUnavailable, code(err), "a write already sent on was sent again")
 
-	lost := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host(), testProtocol))
+	lost := serveHTTP(t, NewServer(following, bearer{}, leadingFrom(follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host())))
 	_, err = lost.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "other"}))
 	require.Equal(t, connect.CodeUnavailable, code(err))
 
-	nowhere := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, nil, testProtocol))
+	nowhere := serveHTTP(t, NewServer(following, bearer{}, raftsql.Leading{Group: follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, Protocol: testProtocol}))
 	_, err = nowhere.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "other"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "a node with no host to dial from sent a write on")
 }
@@ -226,13 +233,13 @@ func TestALinkWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	p, err := leading.Import(ctx, "u1", "acme", "", "shop", "github.com/acme/shop")
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	NewServer(leading, bearer{}, nil, nil, "").MountLinks(mux)
+	NewServer(leading, bearer{}, raftsql.Leading{}).MountLinks(mux)
 	srv, err := rpc.Listen(ctx, a.Host(), testProtocol, mux)
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
 
 	following := http.NewServeMux()
-	NewServer(openOrgs(t), bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host(), testProtocol).MountLinks(following)
+	NewServer(openOrgs(t), bearer{}, leadingFrom(follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host())).MountLinks(following)
 	fsrv := httptest.NewServer(following)
 	t.Cleanup(fsrv.Close)
 	c := authv1connect.NewLinkServiceClient(fsrv.Client(), fsrv.URL, codec.Option())
@@ -249,7 +256,7 @@ func TestALinkWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	require.NotZero(t, ls[0].KeyRefused, "the writes landed on the leader")
 
 	lost := http.NewServeMux()
-	NewServer(openOrgs(t), bearer{}, follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host(), testProtocol).MountLinks(lost)
+	NewServer(openOrgs(t), bearer{}, leadingFrom(follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host())).MountLinks(lost)
 	lsrv := httptest.NewServer(lost)
 	t.Cleanup(lsrv.Close)
 	lc := authv1connect.NewLinkServiceClient(lsrv.Client(), lsrv.URL, codec.Option())

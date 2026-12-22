@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/auth/txn"
 )
 
@@ -307,7 +308,7 @@ func TestLinksOverTheWire(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
 	member(t, o, "u2", "", Viewer)
-	c := serveHTTP(t, NewServer(o, bearer{}, nil, nil, ""))
+	c := serveHTTP(t, NewServer(o, bearer{}, raftsql.Leading{}))
 
 	l, err := c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.NoError(t, err)
@@ -378,7 +379,7 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 
 	mux := http.NewServeMux()
-	NewServer(o, bearer{}, nil, nil, "").MountLinks(mux)
+	NewServer(o, bearer{}, raftsql.Leading{}).MountLinks(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c := authv1connect.NewLinkServiceClient(srv.Client(), srv.URL, codec.Option())

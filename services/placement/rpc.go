@@ -17,21 +17,15 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/pkg/raftsql"
 )
 
 // forHeader names the node a report is from, when a placement node passes it on to
-// the node leading placement's database. Passed on again, it would be chasing
-// leadership round the group; it is refused instead, to be sent again.
+// the node leading placement's database.
 const forHeader = "Tau-Placement-For"
 
 // maxResources bounds one Advise.
 const maxResources = 256
-
-var (
-	errMoving   = errors.New("placement: the leadership of placement's database is moving")
-	errNoLeader = errors.New("placement: placement's database has no leader to write it")
-)
 
 type handler struct{ srv *server }
 
@@ -49,25 +43,12 @@ func (srv *server) from(ctx context.Context, h http.Header) (libp2ppeer.ID, erro
 	return srv.host.ID(), nil
 }
 
-// leader is a connection to the placement node leading placement's database, when
-// that is another; nil when this node leads.
-func (srv *server) leader(h http.Header) (*rpc.Client, error) {
-	group := srv.db.Group()
-	if group.IsLeader() {
-		return nil, nil
-	}
-	if h.Get(forHeader) != "" {
-		return nil, connect.NewError(connect.CodeUnavailable, errMoving)
-	}
-	id, err := group.Leader()
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
-	}
-	conn, err := rpc.NewClient(srv.host, id, client.Protocol)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
-	}
-	return conn, nil
+// sentFor is msg sent on to the node leading placement's database, for the node it
+// speaks for.
+func sentFor[T any](msg *T, from libp2ppeer.ID) *connect.Request[T] {
+	out := raftsql.Sent(msg)
+	out.Header().Set(forHeader, from.String())
+	return out
 }
 
 // Update is a service's report, kept by the collector on the node leading
@@ -87,15 +68,13 @@ func (h handler) Update(ctx context.Context, req *connect.Request[placementv1.Up
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	conn, err := h.srv.leader(req.Header())
+	conn, err := h.srv.db.Writer(req.Header())
 	if err != nil {
 		return nil, err
 	}
 	if conn != nil {
 		defer conn.Close()
-		out := connect.NewRequest(r)
-		out.Header().Set(forHeader, from.String())
-		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, out)
+		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, sentFor(r, from))
 	}
 	if err := h.srv.store.keep(ctx, report{
 		peer: from.String(), service: r.GetService(), room: r.GetRoom(), handling: r.GetHandling(),
@@ -197,15 +176,13 @@ func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1
 	}
 	// A CEILING IS COUNTED WHERE IT IS WRITTEN: on the leader, the grant recorded in
 	// the commit that counted the others.
-	conn, err := h.srv.leader(req.Header())
+	conn, err := h.srv.db.Writer(req.Header())
 	if err != nil {
 		return nil, err
 	}
 	if conn != nil {
 		defer conn.Close()
-		out := connect.NewRequest(req.Msg)
-		out.Header().Set(forHeader, from.String())
-		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Provision(ctx, out)
+		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Provision(ctx, sentFor(req.Msg, from))
 	}
 	granted, err := h.srv.store.grant(ctx, from.String(), service, resource, b.most)
 	if err != nil {

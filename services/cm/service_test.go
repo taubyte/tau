@@ -523,17 +523,18 @@ func TestAFollowerHandsWhatItWritesToTheLeader(t *testing.T) {
 	require.ErrorIs(t, err, keyringclient.ErrNotFound)
 
 	// A REQUEST ALREADY SENT ON is not sent again: the leadership is moving.
-	moved := sent(&cmv1.ObtainRequest{Name: "moved." + zone})
+	moved := raftsql.Sent(&cmv1.ObtainRequest{Name: "moved." + zone})
 	_, err = handler{follower}.Obtain(t.Context(), moved)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.ErrorContains(t, err, errMoving.Error())
-	_, err = sealedHandler{follower}.Put(t.Context(), sent(&cmv1.SealedPut{Name: "x", Sealed: &keyringv1.Sealed{}}))
+	require.ErrorIs(t, err, raftsql.ErrMoving)
+	_, err = sealedHandler{follower}.Put(t.Context(), raftsql.Sent(&cmv1.SealedPut{Name: "x", Sealed: &keyringv1.Sealed{}}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a follower wrote a sealed secret handed to it")
 
 	// A FOLLOWER WHOSE LEADER IS UNKNOWN writes nothing.
 	lost := &Store{host: follower.host, group: lostLeader{f.db.Group()}}
 	_, err = lost.leader(nil)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.ErrorIs(t, err, raftsql.ErrNoLeader)
 }
 
 // lostLeader is a member of a group with no leader it knows of.
