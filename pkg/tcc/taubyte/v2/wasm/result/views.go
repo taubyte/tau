@@ -27,7 +27,7 @@ type Listed []string
 func (l Listed) Regions(map[string]any) schema.Regions { return schema.Preview(l...) }
 
 // Views is the views cut by region, refused or one per region.
-func Views(flat map[string]any, environment string, r schema.Regions) ViewsResult {
+func Views(flat map[string]any, environment string, r schema.Regions) ViewSet {
 	opts := []schema.AuditOption{schema.WithRegions(r)}
 	if environment != "" {
 		opts = append(opts, schema.AuditIn(environment))
@@ -36,8 +36,8 @@ func Views(flat map[string]any, environment string, r schema.Regions) ViewsResul
 	return viewsResult(flat, r, views, notes, err)
 }
 
-func viewsResult(flat map[string]any, r schema.Regions, views map[string]schema.View, notes []schema.Finding, err error) ViewsResult {
-	out := ViewsResult{
+func viewsResult(flat map[string]any, r schema.Regions, views map[string]schema.View, notes []schema.Finding, err error) ViewSet {
+	out := ViewSet{
 		Destinations: r.Serves(),
 		Named:        schema.RegionsNamed(flat),
 		Notes:        findings(notes),

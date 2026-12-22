@@ -78,7 +78,7 @@ func revokeKey(project, id string) string { return revokePrefix + project + sep 
 
 // GrantRole gives grantee role on a linked project, recorded as given by by.
 func (t *Table) GrantRole(ctx context.Context, project, grantee string, role Role, by string) (Grant, error) {
-	if err := checkName(project, ErrNoProject); err != nil {
+	if err := checkName(project, ErrNoID); err != nil {
 		return Grant{}, err
 	}
 	grantee = strings.TrimSpace(grantee)
@@ -107,7 +107,7 @@ func (t *Table) GrantRole(ctx context.Context, project, grantee string, role Rol
 // Revoke withdraws one grant for good. An id the project never granted is
 // ErrNoGrant.
 func (t *Table) Revoke(ctx context.Context, project, id, by string) error {
-	if err := checkName(project, ErrNoProject); err != nil {
+	if err := checkName(project, ErrNoID); err != nil {
 		return err
 	}
 	if err := checkName(id, ErrNoGrant); err != nil {
@@ -125,7 +125,7 @@ func (t *Table) Revoke(ctx context.Context, project, id, by string) error {
 
 // Grants is every live grant on a project, oldest first, the id breaking ties.
 func (t *Table) Grants(ctx context.Context, project string) ([]Grant, error) {
-	if err := checkName(project, ErrNoProject); err != nil {
+	if err := checkName(project, ErrNoID); err != nil {
 		return nil, err
 	}
 	return t.grants(ctx, project, grantPrefix+project+sep, true)
@@ -195,7 +195,7 @@ func (t *Table) grant(ctx context.Context, project, grantee, id string, live boo
 // otherwise the highest live grant, otherwise none. An unknown project is
 // ErrNotLinked.
 func (t *Table) RoleOf(ctx context.Context, project, user string) (Role, error) {
-	if err := checkName(project, ErrNoProject); err != nil {
+	if err := checkName(project, ErrNoID); err != nil {
 		return RoleNone, err
 	}
 	user = strings.TrimSpace(user)

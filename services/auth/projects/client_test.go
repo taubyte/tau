@@ -100,10 +100,10 @@ func TestAuthOnAnotherNodeIsReachedOverItsProtocol(t *testing.T) {
 	require.Equal(t, projects.RepositoryRecord{Project: shop, Repository: "github.com/acme/web"}, repo)
 	mine, err := c.ProjectsOf(ctx, alice)
 	require.NoError(t, err)
-	require.Equal(t, []projects.ProjectRecord{rec}, mine)
+	require.Equal(t, []projects.Record{rec}, mine)
 	all, err := c.ListProjects(ctx)
 	require.NoError(t, err)
-	require.Equal(t, []projects.ProjectRecord{rec}, all)
+	require.Equal(t, []projects.Record{rec}, all)
 
 	g, err := c.GrantRole(ctx, shop, "bob", projects.RoleBuilder, alice)
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestARefusalCrossesTheWireAsItsSentinel(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = c.LinkProject(ctx, projects.Link{Project: shop, Config: "github.com/other/config", Claimant: "github.com/2"})
-	require.ErrorIs(t, err, projects.ErrProjectClaimed)
+	require.ErrorIs(t, err, projects.ErrIDClaimed)
 	require.ErrorContains(t, err, "already claimed by "+config, "the owner is named")
 	_, err = c.LinkProject(ctx, projects.Link{Project: "QmOther", Config: config, Claimant: alice})
 	require.ErrorIs(t, err, projects.ErrRepositoryClaimed)

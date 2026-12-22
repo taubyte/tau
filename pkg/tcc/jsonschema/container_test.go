@@ -35,7 +35,7 @@ func containerRoot(singular bool) []*engine.Node {
 }
 
 func TestAContainerIsADefOfItsOwn(t *testing.T) {
-	raw, err := GenerateJSONSchema(containerRoot(true), JSONSchemaOptions{ID: "https://example.test/s"})
+	raw, err := Generate(containerRoot(true), Options{ID: "https://example.test/s"})
 	assert.NilError(t, err)
 	type schemaDoc struct {
 		ID         string                     `json:"$id"`
@@ -64,12 +64,12 @@ func TestAContainerIsADefOfItsOwn(t *testing.T) {
 	entry := clouds["additionalProperties"].(map[string]any)
 	assert.Assert(t, entry["properties"].(map[string]any)["v"] != nil)
 
-	_, err = GenerateJSONSchema(containerRoot(false), JSONSchemaOptions{})
+	_, err = Generate(containerRoot(false), Options{})
 	assert.ErrorContains(t, err, `container group "scopes" has no Singular() declaration`)
 }
 
 func TestDerivedFieldsAndBareValuesArePublished(t *testing.T) {
-	raw, err := GenerateJSONSchema(containerRoot(true), JSONSchemaOptions{ExtPrefix: "x-t-"})
+	raw, err := Generate(containerRoot(true), Options{ExtPrefix: "x-t-"})
 	assert.NilError(t, err)
 	type defSchema struct {
 		Properties map[string]map[string]any `json:"properties"`

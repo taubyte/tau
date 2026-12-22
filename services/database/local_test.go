@@ -101,7 +101,7 @@ func TestTheWireCodeSaysWhatToDoAboutIt(t *testing.T) {
 		{ErrNoEnvironment, connect.CodeInvalidArgument},
 		{dbclient.ErrNoID, connect.CodeInvalidArgument},
 		{ErrNoKey, connect.CodeInvalidArgument},
-		{ErrNotADatabase, connect.CodeFailedPrecondition},
+		{ErrWrongKind, connect.CodeFailedPrecondition},
 		{ErrWrongModel, connect.CodeFailedPrecondition},
 
 		// Nothing the caller can change makes these succeed.

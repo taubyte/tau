@@ -51,7 +51,7 @@ func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
 	require.Equal(t, Record{ID: linkedID, Config: linkedCfg, Code: []string{linkedCode}}, rec)
 
 	_, err = p.ProjectRecord(ctx, "nobody")
-	require.ErrorIs(t, err, ErrNotLinked)
+	require.ErrorIs(t, err, ErrNotFound)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	// SEVERAL CODE REPOSITORIES, in an order that is not sorted: the configuration is
@@ -67,7 +67,7 @@ func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
 	l.Pending("headless", "github.com/acme/headless")
 	l.Link("headless", "github.com/acme/headless-code")
 	_, err = p.ProjectRecord(ctx, "headless")
-	require.ErrorIs(t, err, ErrNotLinked)
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
@@ -82,7 +82,7 @@ func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
 	_, err = p.Linking(ctx, "github.com/acme/pending")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link configures nothing")
 	_, err = p.ProjectRecord(ctx, "pending")
-	require.ErrorIs(t, err, ErrNotLinked)
+	require.ErrorIs(t, err, ErrNotFound)
 
 	rec, err := p.ProjectRecord(ctx, linkedID)
 	require.NoError(t, err)

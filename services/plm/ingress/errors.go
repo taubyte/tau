@@ -93,14 +93,14 @@ func respond(w http.ResponseWriter, err error) {
 // outOfReach is whether err says no node answers for a service a route asks: out of
 // reach, not refused.
 func outOfReach(err error) bool {
-	return errors.Is(err, service.ErrNoneRuns) || errors.Is(err, vault.ErrNoVault) || errors.Is(err, cm.ErrNoPeers)
+	return errors.Is(err, service.ErrNoneRuns) || errors.Is(err, vault.ErrUnreachable) || errors.Is(err, cm.ErrNoPeers)
 }
 
 // translate maps a connect code onto a status. ErrNoBackend wraps with %w, so its
 // Unavailable still becomes a 503.
 func translate(err error) (int, string) {
 	// A project manifests has no record of is the same 404 a denial is.
-	if errors.Is(err, linked.ErrNotLinked) {
+	if errors.Is(err, linked.ErrNotFound) {
 		return errDenied.status, errDenied.msg
 	}
 	if outOfReach(err) {

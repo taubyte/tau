@@ -12,7 +12,7 @@ import (
 )
 
 func TestSchemaAndCompilerAgree(t *testing.T) {
-	b, err := jsonschema.GenerateJSONSchema(v2.V2Resources, jsonschema.JSONSchemaOptions{})
+	b, err := jsonschema.Generate(v2.V2Resources, jsonschema.Options{})
 	assert.NilError(t, err)
 	if out := os.Getenv("SCHEMA_OUT"); out != "" {
 		assert.NilError(t, os.WriteFile(out, b, 0o644))

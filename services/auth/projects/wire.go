@@ -110,7 +110,7 @@ func (h handler) Role(ctx context.Context, req *connect.Request[authv1.RoleReque
 	return connect.NewResponse(&authv1.RoleAnswer{Role: string(role)}), nil
 }
 
-func recordToWire(rec ProjectRecord) *authv1.ProjectRecord {
+func recordToWire(rec Record) *authv1.ProjectRecord {
 	return &authv1.ProjectRecord{
 		Id:               rec.ID,
 		ConfigRepository: rec.Config,
@@ -120,7 +120,7 @@ func recordToWire(rec ProjectRecord) *authv1.ProjectRecord {
 	}
 }
 
-func recordsToWire(recs []ProjectRecord) *authv1.ProjectRecords {
+func recordsToWire(recs []Record) *authv1.ProjectRecords {
 	out := &authv1.ProjectRecords{}
 	for _, rec := range recs {
 		out.Projects = append(out.Projects, recordToWire(rec))
@@ -128,8 +128,8 @@ func recordsToWire(recs []ProjectRecord) *authv1.ProjectRecords {
 	return out
 }
 
-func recordFromWire(rec *authv1.ProjectRecord) ProjectRecord {
-	return ProjectRecord{
+func recordFromWire(rec *authv1.ProjectRecord) Record {
+	return Record{
 		ID:        rec.GetId(),
 		Config:    rec.GetConfigRepository(),
 		Code:      rec.GetCodeRepositories(),
@@ -138,8 +138,8 @@ func recordFromWire(rec *authv1.ProjectRecord) ProjectRecord {
 	}
 }
 
-func recordsFromWire(recs *authv1.ProjectRecords) []ProjectRecord {
-	var out []ProjectRecord
+func recordsFromWire(recs *authv1.ProjectRecords) []Record {
+	var out []Record
 	for _, rec := range recs.GetProjects() {
 		out = append(out, recordFromWire(rec))
 	}
@@ -179,20 +179,20 @@ func (a at) Close() error {
 	return nil
 }
 
-func (a at) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) {
+func (a at) LinkProject(ctx context.Context, l Link) (Record, error) {
 	res, err := a.svc.Link(ctx, connect.NewRequest(&authv1.LinkRequest{
 		Project: l.Project, ConfigRepository: l.Config, CodeRepositories: l.Code, Claimant: l.Claimant, Replace: l.Replace,
 	}))
 	if err != nil {
-		return ProjectRecord{}, unwire(err)
+		return Record{}, unwire(err)
 	}
 	return recordFromWire(res.Msg), nil
 }
 
-func (a at) Project(ctx context.Context, id string) (ProjectRecord, error) {
+func (a at) Project(ctx context.Context, id string) (Record, error) {
 	res, err := a.svc.Project(ctx, connect.NewRequest(&authv1.ProjectRequest{Project: id}))
 	if err != nil {
-		return ProjectRecord{}, unwire(err)
+		return Record{}, unwire(err)
 	}
 	return recordFromWire(res.Msg), nil
 }
@@ -207,7 +207,7 @@ func (a at) Repository(ctx context.Context, repository string) (RepositoryRecord
 	}, nil
 }
 
-func (a at) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, error) {
+func (a at) ProjectsOf(ctx context.Context, claimant string) ([]Record, error) {
 	res, err := a.svc.ProjectsOf(ctx, connect.NewRequest(&authv1.ClaimantRequest{Claimant: claimant}))
 	if err != nil {
 		return nil, unwire(err)
@@ -215,7 +215,7 @@ func (a at) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, e
 	return recordsFromWire(res.Msg), nil
 }
 
-func (a at) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
+func (a at) ListProjects(ctx context.Context) ([]Record, error) {
 	res, err := a.svc.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, unwire(err)
@@ -261,7 +261,7 @@ func (a at) RoleOf(ctx context.Context, project, user string) (Role, error) {
 // elsewhere.
 func wire(err error) error {
 	switch {
-	case errors.Is(err, ErrNoProject),
+	case errors.Is(err, ErrNoID),
 		errors.Is(err, ErrSeparator),
 		errors.Is(err, ErrNoRepository),
 		errors.Is(err, ErrNoClaimant),
@@ -273,7 +273,7 @@ func wire(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	// An id or a repository another project holds is a well-formed link the state
 	// refuses, and the same link will never succeed.
-	case errors.Is(err, ErrProjectClaimed),
+	case errors.Is(err, ErrIDClaimed),
 		errors.Is(err, ErrRepositoryClaimed):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	default:
@@ -292,11 +292,11 @@ func unwire(err error) error {
 	var candidates []error
 	switch cerr.Code() {
 	case connect.CodeInvalidArgument:
-		candidates = []error{ErrNoProject, ErrSeparator, ErrNoRepository, ErrNoClaimant, ErrNoRole, ErrNoGrantee}
+		candidates = []error{ErrNoID, ErrSeparator, ErrNoRepository, ErrNoClaimant, ErrNoRole, ErrNoGrantee}
 	case connect.CodeNotFound:
 		candidates = []error{ErrNotLinked, ErrNoGrant}
 	case connect.CodeAlreadyExists:
-		candidates = []error{ErrProjectClaimed, ErrRepositoryClaimed}
+		candidates = []error{ErrIDClaimed, ErrRepositoryClaimed}
 	}
 	for _, c := range candidates {
 		if strings.HasPrefix(cerr.Message(), c.Error()) {

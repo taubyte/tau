@@ -27,7 +27,7 @@ func ExampleDockerImage_Instantiate() {
 	}
 
 	// declare container options to set environment variable, and command to be run by container
-	options := []containers.ContainerOption{
+	options := []containers.RunOption{
 		containers.Variable("KEY", "value"),
 		containers.Command([]string{"echo", "Hello World"}),
 	}

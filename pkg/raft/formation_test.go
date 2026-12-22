@@ -111,7 +111,7 @@ func TestABindingTheStoreRefusesIsNone(t *testing.T) {
 	mn := peertest.Net(t)
 	const namespace = "bind-refused"
 	store := newFaultStore()
-	store.failPut(path.Join(RaftStoragePrefix, namespace, "engine", "formation"), errNoSpace)
+	store.failPut(path.Join(StoragePrefix, namespace, "engine", "formation"), errNoSpace)
 	node := storeNode{Node: newMockNode(t, mn), store: store}
 	theirs := newFormation()
 	c, m := formationMember(t, node, namespace, &offering{offers: map[peer.ID]offer{node.ID(): {}}})
@@ -133,7 +133,7 @@ func TestAGroupOnAStoppedEngineBindsToNothing(t *testing.T) {
 	mn := peertest.Net(t)
 	node := newMockNode(t, mn)
 	e := engineFor(node)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "stopped"), nil)
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(StoragePrefix, "stopped"), nil)
 	g, err := e.open("stopped", groupConfig{timeouts: quickTimeouts, machine: fsm, store: node.Store()})
 	require.NoError(t, err)
 	require.NoError(t, g.Close())

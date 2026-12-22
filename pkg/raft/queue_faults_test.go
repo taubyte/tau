@@ -29,7 +29,7 @@ func queueOnFaults(t *testing.T, mn *taupeer.Mocknet, name string) (Queue, Clust
 	t.Cleanup(func() { q.Close() })
 
 	storeKey := func(key string) string {
-		return path.Join(RaftStoragePrefix, queueFaultsNamespace, "data", key)
+		return path.Join(StoragePrefix, queueFaultsNamespace, "data", key)
 	}
 	return q, cl, store, storeKey
 }
@@ -199,7 +199,7 @@ func TestQueue_AKeyListingTheStoreFailsIsAnError(t *testing.T) {
 	require.NoError(t, q.Push("first", []byte("1"), time.Second))
 	require.NotEmpty(t, keysOf(t, cl, "_q/jobs/"))
 
-	store.failScan(path.Join(RaftStoragePrefix, queueFaultsNamespace, "data"), errDisk)
+	store.failScan(path.Join(StoragePrefix, queueFaultsNamespace, "data"), errDisk)
 	_, err := cl.Keys("")
 	require.ErrorIs(t, err, errDisk)
 	_, _, err = q.Pop(time.Second)
@@ -208,7 +208,7 @@ func TestQueue_AKeyListingTheStoreFailsIsAnError(t *testing.T) {
 	_, err = q.Len()
 	require.ErrorIs(t, err, errDisk)
 
-	store.failScan(path.Join(RaftStoragePrefix, queueFaultsNamespace, "data"), nil)
+	store.failScan(path.Join(StoragePrefix, queueFaultsNamespace, "data"), nil)
 	require.NoError(t, store.Put(t.Context(), ds.NewKey(storeKey("_q/jobs/garbled")), []byte{0xff}))
 	_, err = cl.Keys("_q/")
 	require.ErrorContains(t, err, "garbled")

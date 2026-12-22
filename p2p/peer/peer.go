@@ -36,7 +36,8 @@ const (
 	DiscoveryBackoffMax = time.Hour
 )
 
-func DefaultBootstrapPeers() []peer.AddrInfo {
+// DefaultBootstrap is the public IPFS bootstrap nodes.
+func DefaultBootstrap() []peer.AddrInfo {
 	peers, _ := peer.AddrInfosFromP2pAddrs(dht.DefaultBootstrapPeers...)
 	return peers
 }

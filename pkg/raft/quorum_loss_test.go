@@ -180,7 +180,7 @@ func TestHealing_AnArchiveTheStoreRefusesIsReplayedOnceItCan(t *testing.T) {
 	c := &cluster{Node: node, namespace: namespace, ctx: t.Context()}
 	archive := c.archiveKey().String()
 	require.NoError(t, store.Put(t.Context(), c.archiveKey(), data))
-	carried := path.Join(RaftStoragePrefix, namespace, "data", "carried")
+	carried := path.Join(StoragePrefix, namespace, "data", "carried")
 	store.failGet(archive, errDisk)
 	store.failPut(carried, errNoSpace)
 	store.failDelete(archive, errNoSpace)
@@ -221,8 +221,8 @@ func TestHealing_AMemberCarryingAnArchiveHandsItOverWithItsState(t *testing.T) {
 	// when it is taken, as one taken before its first election does.
 	cl, cli := callerOf(t, mn, namespace, func(ds.Batching) ds.Batching {
 		store := newFaultStore()
-		require.NoError(t, store.Put(t.Context(), ds.NewKey(path.Join(RaftStoragePrefix, namespace, "archive")), data))
-		store.failPut(path.Join(RaftStoragePrefix, namespace, "data", "carried"), errNoSpace)
+		require.NoError(t, store.Put(t.Context(), ds.NewKey(path.Join(StoragePrefix, namespace, "archive")), data))
+		store.failPut(path.Join(StoragePrefix, namespace, "data", "carried"), errNoSpace)
 		return store
 	})
 	c := cl.(*cluster)
@@ -252,7 +252,7 @@ func TestHealing_WhatAMemberHoldsFoldsInItsArchive(t *testing.T) {
 	const namespace = "holding-folds"
 	store := newFaultStore()
 	c := &cluster{Node: storeNode{Node: newMockNode(t, mn), store: store}, namespace: namespace, ctx: t.Context()}
-	m := &member{fsm: newKVFSM(t.Context(), store, path.Join(RaftStoragePrefix, namespace), nil)}
+	m := &member{fsm: newKVFSM(t.Context(), store, path.Join(StoragePrefix, namespace), nil)}
 	set, err := encodeSetCommand("held", []byte("new"))
 	require.NoError(t, err)
 	require.NoError(t, m.fsm.Apply(1, set).Error)
@@ -298,7 +298,7 @@ func TestHealing_ASurvivorThatCannotArchiveWipesNothing(t *testing.T) {
 	}
 	group := joinedGroup(t, mn, namespace, wrap, 3, WithQuorumLossRecovery(300*time.Millisecond), probe)
 	leaderTook(t, group, func(l Cluster) error { return l.Set("kept", []byte("v"), 5*time.Second) })
-	archive := path.Join(RaftStoragePrefix, namespace, "archive")
+	archive := path.Join(StoragePrefix, namespace, "archive")
 	stores[0].failPut(archive, errNoSpace)
 	survivor := survivorsOf(t, group, "kept", 1)[0]
 	formed, before := survivor.current().raft.Formation(), survivor.current()
@@ -327,7 +327,7 @@ func TestHealing_AGroupCarryingAnArchiveTakesNoWriteUntilItIsIn(t *testing.T) {
 	require.NoError(t, err)
 	c := &cluster{Node: node, namespace: namespace, ctx: t.Context()}
 	require.NoError(t, store.Put(t.Context(), c.archiveKey(), data))
-	carried := path.Join(RaftStoragePrefix, namespace, "data", "carried")
+	carried := path.Join(StoragePrefix, namespace, "data", "carried")
 	store.failPut(carried, errNoSpace)
 
 	cl, err := New(node, namespace, WithTimeouts(testTimeoutConfig()), WithBootstrapTimeout(time.Second))
@@ -379,7 +379,7 @@ func TestHealing_AReplayLeavesAnArchiveWrittenSince(t *testing.T) {
 	next, err := encodeMergeCommand(map[string]CRDTEntry{"b": {Value: []byte("v"), Timestamp: 1}})
 	require.NoError(t, err)
 	node := newMockNode(t, mn)
-	archive := ds.NewKey(path.Join(RaftStoragePrefix, namespace, "archive"))
+	archive := ds.NewKey(path.Join(StoragePrefix, namespace, "archive"))
 	store := &rearchiving{Batching: node.Store(), key: archive, next: next}
 	cl, err := New(storeNode{Node: node, store: store}, namespace, WithTimeouts(testTimeoutConfig()), WithForceBootstrap())
 	require.NoError(t, err)

@@ -51,5 +51,5 @@ func TestAStreamCredentialNeedsAVault(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
 	_, err := vaultSecrets{node: n.Service}.Secret(t.Context(), "shop", "prod", "dbpass")
-	require.ErrorIs(t, err, vault.ErrNoVault)
+	require.ErrorIs(t, err, vault.ErrUnreachable)
 }

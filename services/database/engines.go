@@ -29,10 +29,10 @@ type Database struct {
 	Driver string `yaml:"driver"`
 }
 
-// DefaultDatabases is every external engine the vocabulary names over its usual
+// DefaultEngines is every external engine the vocabulary names over its usual
 // driver: postgres over pgx (the name jackc/pgx/v5/stdlib registers) and mysql over
 // go-sql-driver's.
-func DefaultDatabases() []Database {
+func DefaultEngines() []Database {
 	return []Database{{Engine: "postgres", Driver: "pgx"}, {Engine: "mysql", Driver: "mysql"}}
 }
 
@@ -58,7 +58,7 @@ var external = map[string]externalEngine{"postgres": postgres{}, "mysql": mysql{
 func registerExternal(ctx context.Context, registry *database.Registry, wanted []Database, linked []string) error {
 	named := true
 	if len(wanted) == 0 {
-		wanted, named = DefaultDatabases(), false
+		wanted, named = DefaultEngines(), false
 	}
 	for _, db := range wanted {
 		engine, ok := external[db.Engine]

@@ -620,7 +620,7 @@ type linkedProject struct {
 // signedIn starts a forge and a cloud laid out as l says, and signs in to it.
 func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTest {
 	t.Helper()
-	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "config.yaml"))
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv(config.EnvToken, "")
 	t.Setenv(config.EnvCloud, "")
 	gitEnv(t)

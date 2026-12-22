@@ -1808,7 +1808,7 @@ func TestThereIsNoEntityKind(t *testing.T) {
 }
 
 func TestNoShippedStringNamesADeletedKind(t *testing.T) {
-	b, err := schema.JSONSchema()
+	b, err := schema.JSON()
 	assert.NilError(t, err)
 	shipped := string(b)
 

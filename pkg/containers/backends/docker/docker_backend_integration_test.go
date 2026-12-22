@@ -21,7 +21,7 @@ import (
 
 const conformanceImage = "alpine:latest"
 
-func newTestBackend(t *testing.T) *DockerBackend {
+func newTestBackend(t *testing.T) *Backend {
 	t.Helper()
 
 	backend, err := New(core.DockerConfig{})

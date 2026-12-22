@@ -155,7 +155,7 @@ func (a openAsk) run(e *engine) {
 }
 
 func (e *engine) newGroup(namespace string, cfg groupConfig) (*group, error) {
-	log, err := openEngineLog(e.ctx, cfg.store, path.Join(RaftStoragePrefix, namespace, "engine"))
+	log, err := openEngineLog(e.ctx, cfg.store, path.Join(StoragePrefix, namespace, "engine"))
 	if err != nil {
 		return nil, err
 	}

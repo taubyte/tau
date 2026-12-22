@@ -15,12 +15,12 @@ import (
 func TestCapabilities(t *testing.T) {
 	// Callers route Dockerfile builds by this flag, and the docker daemon is
 	// the backend that can serve them.
-	assert.True(t, (&DockerBackend{}).Capabilities().SupportsBuild)
+	assert.True(t, (&Backend{}).Capabilities().SupportsBuild)
 }
 
 func TestInitClient(t *testing.T) {
 	t.Run("DefaultHost", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{},
 		}
 
@@ -41,7 +41,7 @@ func TestInitClient(t *testing.T) {
 	})
 
 	t.Run("CustomHost", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{
 				Host: "unix:///var/run/docker.sock",
 			},
@@ -54,7 +54,7 @@ func TestInitClient(t *testing.T) {
 	})
 
 	t.Run("EnvHost", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{},
 		}
 
@@ -75,7 +75,7 @@ func TestInitClient(t *testing.T) {
 	})
 
 	t.Run("APIVersion", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{
 				APIVersion: "1.40",
 			},
@@ -87,7 +87,7 @@ func TestInitClient(t *testing.T) {
 	})
 
 	t.Run("InitClientFailure", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{
 				Host: "invalid://host:9999",
 			},
@@ -103,7 +103,7 @@ func TestInitClient(t *testing.T) {
 
 func TestNew(t *testing.T) {
 	t.Run("HealthCheckError", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			config: core.DockerConfig{
 				Host: "tcp://127.0.0.1:1",
 			},
@@ -121,7 +121,7 @@ func TestNew(t *testing.T) {
 
 func TestHealthCheck(t *testing.T) {
 	t.Run("NoClient", func(t *testing.T) {
-		backend := &DockerBackend{
+		backend := &Backend{
 			client: nil,
 		}
 
@@ -132,7 +132,7 @@ func TestHealthCheck(t *testing.T) {
 }
 
 func TestBackendImage(t *testing.T) {
-	backend := &DockerBackend{}
+	backend := &Backend{}
 
 	image := backend.Image("alpine:latest")
 	assert.NotNil(t, image, "Image should return a non-nil image")
@@ -146,7 +146,7 @@ func TestBackendImage(t *testing.T) {
 func TestOperationsWithoutClient(t *testing.T) {
 	// Every entry point must refuse rather than panic when the backend was
 	// never connected. These need no daemon, so they run in the default suite.
-	backend := &DockerBackend{}
+	backend := &Backend{}
 	ctx := context.Background()
 
 	_, err := backend.Create(ctx, &core.ContainerConfig{Image: "alpine"})
@@ -165,7 +165,7 @@ func TestOperationsWithoutClient(t *testing.T) {
 }
 
 func TestImageWithoutClient(t *testing.T) {
-	image := (&DockerBackend{}).Image("alpine:latest")
+	image := (&Backend{}).Image("alpine:latest")
 
 	assert.Equal(t, "alpine:latest", image.Name())
 	assert.False(t, image.Exists(context.Background()))
@@ -182,7 +182,7 @@ func TestImageWithoutClient(t *testing.T) {
 
 func TestGetDockerIDFromMap(t *testing.T) {
 	// A known container resolves from the map without asking the daemon.
-	backend := &DockerBackend{containers: map[core.ContainerID]string{"tau-1": "deadbeef"}}
+	backend := &Backend{containers: map[core.ContainerID]string{"tau-1": "deadbeef"}}
 
 	dockerID, err := backend.getDockerID(context.Background(), "tau-1")
 	require.NoError(t, err)

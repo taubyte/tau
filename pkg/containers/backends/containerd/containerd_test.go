@@ -32,7 +32,7 @@ import (
 func TestDetectRootlessMode(t *testing.T) {
 	t.Run("explicit modes are preserved", func(t *testing.T) {
 		for _, mode := range []core.RootlessMode{core.RootlessModeEnabled, core.RootlessModeDisabled} {
-			backend := &ContainerdBackend{config: core.ContainerdConfig{RootlessMode: mode}}
+			backend := &Backend{config: core.ContainerdConfig{RootlessMode: mode}}
 
 			// Enabling rootless mode as root is a conflict, and this suite is
 			// not run as root; every other combination must be left alone.
@@ -47,7 +47,7 @@ func TestDetectRootlessMode(t *testing.T) {
 	})
 
 	t.Run("auto resolves by euid", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeAuto}}
+		backend := &Backend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeAuto}}
 
 		require.NoError(t, backend.detectRootlessMode())
 
@@ -62,7 +62,7 @@ func TestDetectRootlessMode(t *testing.T) {
 
 func TestGetSocketPath(t *testing.T) {
 	t.Run("explicit path wins", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{
+		backend := &Backend{config: core.ContainerdConfig{
 			SocketPath:   "/tmp/explicit.sock",
 			RootlessMode: core.RootlessModeEnabled,
 		}}
@@ -73,7 +73,7 @@ func TestGetSocketPath(t *testing.T) {
 	})
 
 	t.Run("rootful uses the system socket", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeDisabled}}
+		backend := &Backend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeDisabled}}
 
 		path, err := backend.getSocketPath()
 		require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestGetSocketPath(t *testing.T) {
 	})
 
 	t.Run("rootless uses a per-user socket", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeEnabled}}
+		backend := &Backend{config: core.ContainerdConfig{RootlessMode: core.RootlessModeEnabled}}
 
 		path, err := backend.getSocketPath()
 		require.NoError(t, err)
@@ -93,12 +93,12 @@ func TestGetSocketPath(t *testing.T) {
 func TestCapabilities(t *testing.T) {
 	// Builds run BuildKit in a container, so this backend can build wherever it
 	// can run. Callers route Dockerfile builds by this flag.
-	assert.True(t, (&ContainerdBackend{}).Capabilities().SupportsBuild)
+	assert.True(t, (&Backend{}).Capabilities().SupportsBuild)
 }
 
 func TestEnsureContainerdRunningWithoutSocket(t *testing.T) {
 	t.Run("rootful reports the system daemon is missing", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{
+		backend := &Backend{config: core.ContainerdConfig{
 			RootlessMode: core.RootlessModeDisabled,
 			SocketPath:   filepath.Join(t.TempDir(), "containerd.sock"),
 		}}
@@ -109,7 +109,7 @@ func TestEnsureContainerdRunningWithoutSocket(t *testing.T) {
 	})
 
 	t.Run("rootless without autostart says so", func(t *testing.T) {
-		backend := &ContainerdBackend{config: core.ContainerdConfig{
+		backend := &Backend{config: core.ContainerdConfig{
 			RootlessMode: core.RootlessModeEnabled,
 			AutoStart:    false,
 			SocketPath:   filepath.Join(t.TempDir(), "containerd.sock"),
@@ -123,7 +123,7 @@ func TestEnsureContainerdRunningWithoutSocket(t *testing.T) {
 
 func TestTestSocketConnection(t *testing.T) {
 	socket := filepath.Join(socketDir(t), "containerd.sock")
-	backend := &ContainerdBackend{config: core.ContainerdConfig{SocketPath: socket}}
+	backend := &Backend{config: core.ContainerdConfig{SocketPath: socket}}
 
 	err := backend.testSocketConnection()
 	require.Error(t, err, "a missing socket must not look connectable")
@@ -344,16 +344,16 @@ func findMount(t *testing.T, spec *specs.Spec, destination string) specs.Mount {
 }
 
 func TestLogs(t *testing.T) {
-	newBackend := func(stdout, stderr io.ReadCloser) *ContainerdBackend {
+	newBackend := func(stdout, stderr io.ReadCloser) *Backend {
 		tio := &taskIO{stdout: stdout, stderr: stderr}
 		tio.drain()
-		return &ContainerdBackend{
+		return &Backend{
 			client: &Client{},
 			tasks:  map[core.ContainerID]*taskIO{"c": tio},
 		}
 	}
 
-	readAll := func(t *testing.T, backend *ContainerdBackend) (string, string) {
+	readAll := func(t *testing.T, backend *Backend) (string, string) {
 		t.Helper()
 		logs, err := backend.Logs(context.Background(), "c")
 		require.NoError(t, err)
@@ -429,7 +429,7 @@ func TestLogs(t *testing.T) {
 
 		tio := &taskIO{stdout: stdout}
 		tio.drain()
-		backend := &ContainerdBackend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"c": tio}}
+		backend := &Backend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"c": tio}}
 
 		logs, err := backend.Logs(context.Background(), "c")
 		require.NoError(t, err)
@@ -462,7 +462,7 @@ func TestLogs(t *testing.T) {
 	})
 
 	t.Run("unknown container", func(t *testing.T) {
-		backend := &ContainerdBackend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{}}
+		backend := &Backend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{}}
 
 		_, err := backend.Logs(context.Background(), "missing")
 		assert.Error(t, err)
@@ -498,7 +498,7 @@ func TestStreamFramerConcurrentWriters(t *testing.T) {
 func TestOperationsWithoutClient(t *testing.T) {
 	// Every entry point must refuse rather than panic when the backend was
 	// never connected.
-	backend := &ContainerdBackend{}
+	backend := &Backend{}
 	ctx := context.Background()
 
 	_, err := backend.Create(ctx, &core.ContainerConfig{Image: "alpine"})
@@ -518,7 +518,7 @@ func TestOperationsWithoutClient(t *testing.T) {
 }
 
 func TestImageWithoutClient(t *testing.T) {
-	image := (&ContainerdBackend{}).Image("alpine:latest")
+	image := (&Backend{}).Image("alpine:latest")
 
 	assert.Equal(t, "alpine:latest", image.Name())
 	assert.False(t, image.Exists(context.Background()), "an unconnected backend cannot have images")

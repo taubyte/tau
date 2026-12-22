@@ -246,7 +246,7 @@ func (s *sim) start(n *simNode) {
 			n.groups[name] = sg
 		}
 		machine := recorder{
-			FSM:    newKVFSM(context.Background(), n.store, path.Join(RaftStoragePrefix, name), nil),
+			FSM:    newKVFSM(context.Background(), n.store, path.Join(StoragePrefix, name), nil),
 			kernel: s.kernel,
 			member: simMember{node: n.id, group: name},
 		}

@@ -32,7 +32,7 @@ import (
 // The base image is checked by id and built by id, since a tag can move between the
 // check and the build: the Dockerfile is appended to the context with each FROM
 // naming the checked image, on the original FROM's lines.
-func (b *DockerBackend) restrictContext(ctx context.Context, buildContext io.Reader, name, dir string, floor reserve.Floor) (*buildContext, error) {
+func (b *Backend) restrictContext(ctx context.Context, buildContext io.Reader, name, dir string, floor reserve.Floor) (*buildContext, error) {
 	spooled, err := spoolContext(buildContext, dir, floor)
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func (b *DockerBackend) restrictContext(ctx context.Context, buildContext io.Rea
 	return spooled, nil
 }
 
-func (b *DockerBackend) pinDockerfile(ctx context.Context, spooled *buildContext, name string) error {
+func (b *Backend) pinDockerfile(ctx context.Context, spooled *buildContext, name string) error {
 	header, dockerfile, at, err := spooled.dockerfile(name)
 	if err != nil || header == nil {
 		return err
@@ -72,7 +72,7 @@ func (b *DockerBackend) pinDockerfile(ctx context.Context, spooled *buildContext
 // scratch as their names, with nothing left for the daemon to expand: what the
 // daemon resolves is then what was resolved here, whatever its parser version
 // makes of a variable.
-func (b *DockerBackend) pin(ctx context.Context, dockerfile []byte) ([]byte, error) {
+func (b *Backend) pin(ctx context.Context, dockerfile []byte) ([]byte, error) {
 	parsed, err := checkDockerfile(dockerfile)
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ var stageName = regexp.MustCompile(`^[a-z][a-z0-9-_.]*$`)
 // from resolves one FROM the way the classic builder does: an earlier stage of
 // that name, scratch, or an image, used where it is and pulled where it is not.
 // It answers the FROM to build instead and the name of the stage it begins.
-func (b *DockerBackend) from(ctx context.Context, lex *shell.Lex, n *parser.Node, meta []string, stages map[string]bool) (string, string, error) {
+func (b *Backend) from(ctx context.Context, lex *shell.Lex, n *parser.Node, meta []string, stages map[string]bool) (string, string, error) {
 	var words []string
 	for word := n.Next; word != nil; word = word.Next {
 		words = append(words, word.Value)
@@ -209,7 +209,7 @@ func (b *DockerBackend) from(ctx context.Context, lex *shell.Lex, n *parser.Node
 
 // checkedBase answers the id of the image a stage builds FROM, once the build
 // triggers it carries are checked.
-func (b *DockerBackend) checkedBase(ctx context.Context, name string, platform *ocispec.Platform) (string, error) {
+func (b *Backend) checkedBase(ctx context.Context, name string, platform *ocispec.Platform) (string, error) {
 	var options []client.ImageInspectOption
 	var pull []ocispec.Platform
 	if platform != nil {

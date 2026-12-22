@@ -264,7 +264,7 @@ func listen(t *testing.T, r serve.Repositories) (*serve.SSH, string) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	s, err := serve.ServeSSH(ln, r)
+	s, err := serve.Start(ln, r)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	return s, ln.Addr().String()

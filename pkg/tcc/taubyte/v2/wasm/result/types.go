@@ -4,8 +4,8 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
-// CompileResult is compile's answer, keyed as the client reads it.
-type CompileResult struct {
+// Compiled is compile's answer, keyed as the client reads it.
+type Compiled struct {
 	// Object and Indexes are the compiled object as written, as Flat() keys them.
 	Object  any `json:"object,omitzero"`
 	Indexes any `json:"indexes,omitzero"`
@@ -19,7 +19,7 @@ type CompileResult struct {
 	Resources   []Instance      `json:"resources"`
 	Scopes      []Instance      `json:"scopes"`
 	Relations   []Relation      `json:"relations"`
-	Views       ViewsResult     `json:"views"`
+	Views       ViewSet         `json:"views"`
 	Validations []Validation    `json:"validations"`
 }
 
@@ -99,8 +99,8 @@ type Validation struct {
 	Validator string `json:"validator"`
 }
 
-// ViewsResult is the views cut by region: refused, or one view each.
-type ViewsResult struct {
+// ViewSet is the views cut by region: refused, or one view each.
+type ViewSet struct {
 	Destinations []string  `json:"destinations"`
 	Named        []string  `json:"named"`
 	Notes        []Finding `json:"notes"`

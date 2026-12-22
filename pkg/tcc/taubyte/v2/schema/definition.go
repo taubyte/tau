@@ -1809,7 +1809,7 @@ var v2Root = Root(
 		handlerPorts{}, accessTargets{}, accessDuplicates{}, scopeRegions{}, meshes{}, authoredBuiltins{},
 		loweringCollisions{}, loweredLinks{}, pullableImages{}))
 
-var TaubyteProject = SchemaDefinition(v2Root)
+var TaubyteProject = Definition(v2Root)
 
 // GenerationRoot is the node list a generator walks: the resource groups plus the
 // namespace container, read off the real root so no curated list can drift.

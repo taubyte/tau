@@ -28,8 +28,8 @@ import (
 var Protocol = rpc.Protocol(vaultv1connect.VaultServiceName)
 
 var (
-	// ErrNoVault is a client that finds no vault node to ask.
-	ErrNoVault = errors.New("vault: no vault node is reachable")
+	// ErrUnreachable is a client that finds no vault node to ask.
+	ErrUnreachable = errors.New("vault: no vault node is reachable")
 	// ErrNotSet is a secret that is not set.
 	ErrNotSet = errors.New("vault: not set")
 )
@@ -92,7 +92,7 @@ type vaults struct{ n taupeer.Node }
 func (v vaults) Found() ([]peer.ID, error) {
 	ids := discovery.Find(v.n, Protocol).Known()
 	if len(ids) == 0 {
-		return nil, ErrNoVault
+		return nil, ErrUnreachable
 	}
 	return ids, nil
 }
@@ -195,7 +195,7 @@ func (c *Client) first(fn func(api unary) error) error {
 		}
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrNoVault, errors.Join(failures...))
+	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
 }
 
 func ref(project, environment, name string) *vaultv1.Ref {

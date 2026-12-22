@@ -26,7 +26,7 @@ import (
 const Source = "compose"
 
 var (
-	ErrNotCompose = errors.New("compose: no services in this file")
+	ErrNoServices = errors.New("compose: no services in this file")
 	ErrNoKind     = errors.New("compose: this vocabulary has no kind that runs a container")
 )
 
@@ -127,7 +127,7 @@ func Import(data []byte) (importer.Result, error) {
 		return importer.Result{}, fmt.Errorf("compose: %w", err)
 	}
 	if len(f.Services) == 0 {
-		return importer.Result{}, ErrNotCompose
+		return importer.Result{}, ErrNoServices
 	}
 
 	r := importer.Result{Source: Source}

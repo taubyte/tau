@@ -445,14 +445,14 @@ func TestConfine(t *testing.T) {
 }
 
 func TestBuildRequiresContext(t *testing.T) {
-	image := (&ContainerdBackend{client: &Client{}}).Image("x:latest")
+	image := (&Backend{client: &Client{}}).Image("x:latest")
 
 	assert.Error(t, image.Build(t.Context(), nil), "a nil input must not panic")
 	assert.Error(t, image.Build(t.Context(), &core.DockerfileBuild{}), "a nil context must be refused")
 }
 
 func TestBuildWithoutClient(t *testing.T) {
-	err := (&ContainerdBackend{}).Image("x:latest").
+	err := (&Backend{}).Image("x:latest").
 		Build(t.Context(), &core.DockerfileBuild{Context: strings.NewReader("")})
 
 	assert.Error(t, err)

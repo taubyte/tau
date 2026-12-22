@@ -32,7 +32,7 @@ func sealedOn(t *testing.T, node taupeer.Node, namespace string, gcm cipher.AEAD
 	t.Helper()
 	e := engineFor(node)
 	t.Cleanup(e.release)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, namespace), nil)
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(StoragePrefix, namespace), nil)
 	g, err := e.open(namespace, groupConfig{timeouts: quickTimeouts, machine: fsm, cipher: gcm, store: node.Store()})
 	require.NoError(t, err)
 	t.Cleanup(func() { g.Close() })

@@ -43,7 +43,7 @@ func TestCluster_AWriteInFlightWhenTheRaftShutsDownIsAnswered(t *testing.T) {
 		queued    = 10
 	)
 	node := newMockNode(t, mn)
-	held := newHeldStore(node.Store(), ds.NewKey(path.Join(RaftStoragePrefix, namespace, "data", "held")))
+	held := newHeldStore(node.Store(), ds.NewKey(path.Join(StoragePrefix, namespace, "data", "held")))
 	defer held.letGo()
 	c, err := New(storeNode{Node: node, store: held}, namespace,
 		WithTimeouts(testTimeoutConfig()), WithForceBootstrap())
@@ -308,7 +308,7 @@ func TestNew_AFailedNewLeavesNothingRunning(t *testing.T) {
 		mn := peertest.Net(t)
 		const namespace = "new-bootstrap-refused"
 		store := newFaultStore()
-		store.failPut(fmt.Sprintf("%s/%020d", path.Join(RaftStoragePrefix, namespace, "engine", "log"), 1), errNoSpace)
+		store.failPut(fmt.Sprintf("%s/%020d", path.Join(StoragePrefix, namespace, "engine", "log"), 1), errNoSpace)
 		node := newMockNode(t, mn)
 
 		cl, err := New(storeNode{Node: node, store: store}, namespace,

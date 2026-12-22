@@ -27,7 +27,7 @@ type Instance struct {
 	path    string
 	closed  bool
 	factory *Factory
-	stats   *MockStats
+	stats   *Stats
 }
 
 type Factory struct {
@@ -41,7 +41,7 @@ type Batch struct {
 	mutex      sync.Mutex
 }
 
-type MockStats struct {
+type Stats struct {
 	heads []cid.Cid
 }
 
@@ -80,7 +80,7 @@ func (f *Factory) New(logger log.StandardLogger, path string, rebroadcastInterva
 		logger:  logger,
 		path:    path,
 		factory: f,
-		stats:   &MockStats{},
+		stats:   &Stats{},
 	}
 
 	f.databases[path] = db
@@ -256,10 +256,10 @@ func (b *Batch) Commit() error {
 	return nil
 }
 
-func (s *MockStats) Type() kvdb.Type {
+func (s *Stats) Type() kvdb.Type {
 	return kvdb.TypeCRDT
 }
 
-func (s *MockStats) Heads() []cid.Cid {
+func (s *Stats) Heads() []cid.Cid {
 	return s.heads
 }

@@ -127,7 +127,7 @@ nslookup example.com >/dev/null 2>&1 && echo DNS_OK || echo DNS_FAIL
 
 // restrictedGateway returns the host address containers on tau's restricted
 // network reach host services on, creating the network if this is the first run.
-func restrictedGateway(t *testing.T, backend *DockerBackend) string {
+func restrictedGateway(t *testing.T, backend *Backend) string {
 	t.Helper()
 
 	ctx := context.Background()

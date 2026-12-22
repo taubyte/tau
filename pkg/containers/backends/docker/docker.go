@@ -21,7 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/netguard"
 )
 
-type DockerBackend struct {
+type Backend struct {
 	config core.DockerConfig
 	client *client.Client
 
@@ -37,27 +37,27 @@ type DockerBackend struct {
 	stdins map[core.ContainerID]io.Reader
 }
 
-func (b *DockerBackend) putContainer(id core.ContainerID, dockerID string) {
+func (b *Backend) putContainer(id core.ContainerID, dockerID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.containers[id] = dockerID
 }
 
-func (b *DockerBackend) lookupContainer(id core.ContainerID) (string, bool) {
+func (b *Backend) lookupContainer(id core.ContainerID) (string, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	dockerID, ok := b.containers[id]
 	return dockerID, ok
 }
 
-func (b *DockerBackend) forgetContainer(id core.ContainerID) {
+func (b *Backend) forgetContainer(id core.ContainerID) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.containers, id)
 }
 
-func New(config core.DockerConfig) (*DockerBackend, error) {
-	backend := &DockerBackend{
+func New(config core.DockerConfig) (*Backend, error) {
+	backend := &Backend{
 		config:     config,
 		containers: make(map[core.ContainerID]string),
 	}
@@ -159,7 +159,7 @@ func resolveDockerHost(configHost string) (host string, use bool) {
 	return meta.Endpoints.Docker.Host, true
 }
 
-func (b *DockerBackend) initClient() error {
+func (b *Backend) initClient() error {
 	var opts []client.Opt
 
 	host, useHost := resolveDockerHost(b.config.Host)
@@ -180,18 +180,18 @@ func (b *DockerBackend) initClient() error {
 	return nil
 }
 
-func (b *DockerBackend) BackendType() core.BackendType {
+func (b *Backend) BackendType() core.BackendType {
 	return core.BackendTypeDocker
 }
 
-func (b *DockerBackend) Image(name string) core.Image {
+func (b *Backend) Image(name string) core.Image {
 	return &dockerImage{
 		backend: b,
 		name:    name,
 	}
 }
 
-func (b *DockerBackend) Create(ctx context.Context, config *core.ContainerConfig) (core.ContainerID, error) {
+func (b *Backend) Create(ctx context.Context, config *core.ContainerConfig) (core.ContainerID, error) {
 	if b.client == nil {
 		return "", fmt.Errorf("Docker client not initialized")
 	}
@@ -258,7 +258,7 @@ const (
 	restrictedBridge  = "tau-netguard0" // must fit IFNAMSIZ (16 with the NUL)
 )
 
-func (b *DockerBackend) ensureRestrictedNetwork(ctx context.Context) error {
+func (b *Backend) ensureRestrictedNetwork(ctx context.Context) error {
 	if _, err := b.client.NetworkInspect(ctx, restrictedNetwork, client.NetworkInspectOptions{}); err == nil {
 		return nil
 	}
@@ -276,7 +276,7 @@ func (b *DockerBackend) ensureRestrictedNetwork(ctx context.Context) error {
 	return nil
 }
 
-func (b *DockerBackend) createDockerConfig(config *core.ContainerConfig) (*container.Config, *container.HostConfig, *network.NetworkingConfig, error) {
+func (b *Backend) createDockerConfig(config *core.ContainerConfig) (*container.Config, *container.HostConfig, *network.NetworkingConfig, error) {
 	containerConfig := &container.Config{
 		Image: config.Image,
 		Cmd:   config.Command,
@@ -431,7 +431,7 @@ func applyPrivileges(hostConfig *container.HostConfig, privileges *core.Privileg
 }
 
 // getDockerID maps a container ID to docker's, falling back to a lookup by name.
-func (b *DockerBackend) getDockerID(ctx context.Context, id core.ContainerID) (string, error) {
+func (b *Backend) getDockerID(ctx context.Context, id core.ContainerID) (string, error) {
 	if dockerID, ok := b.lookupContainer(id); ok {
 		return dockerID, nil
 	}
@@ -452,7 +452,7 @@ func (b *DockerBackend) getDockerID(ctx context.Context, id core.ContainerID) (s
 	return "", fmt.Errorf("container %s not found", id)
 }
 
-func (b *DockerBackend) Start(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Start(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -497,7 +497,7 @@ func (b *DockerBackend) Start(ctx context.Context, id core.ContainerID) error {
 	return nil
 }
 
-func (b *DockerBackend) Stop(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Stop(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -515,7 +515,7 @@ func (b *DockerBackend) Stop(ctx context.Context, id core.ContainerID) error {
 	return nil
 }
 
-func (b *DockerBackend) Remove(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Remove(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -535,7 +535,7 @@ func (b *DockerBackend) Remove(ctx context.Context, id core.ContainerID) error {
 }
 
 // Clean removes images older than age, optionally scoped to one reference.
-func (b *DockerBackend) Clean(ctx context.Context, age time.Duration, reference string) error {
+func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -568,7 +568,7 @@ func (b *DockerBackend) Clean(ctx context.Context, age time.Duration, reference 
 	return errors.Join(errs...)
 }
 
-func (b *DockerBackend) Wait(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Wait(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -595,7 +595,7 @@ func (b *DockerBackend) Wait(ctx context.Context, id core.ContainerID) error {
 	return nil
 }
 
-func (b *DockerBackend) Logs(ctx context.Context, id core.ContainerID) (io.ReadCloser, error) {
+func (b *Backend) Logs(ctx context.Context, id core.ContainerID) (io.ReadCloser, error) {
 	if b.client == nil {
 		return nil, fmt.Errorf("Docker client not initialized")
 	}
@@ -617,7 +617,7 @@ func (b *DockerBackend) Logs(ctx context.Context, id core.ContainerID) (io.ReadC
 	return logs, nil
 }
 
-func (b *DockerBackend) Inspect(ctx context.Context, id core.ContainerID) (*core.ContainerInfo, error) {
+func (b *Backend) Inspect(ctx context.Context, id core.ContainerID) (*core.ContainerInfo, error) {
 	if b.client == nil {
 		return nil, fmt.Errorf("Docker client not initialized")
 	}
@@ -667,7 +667,7 @@ func (b *DockerBackend) Inspect(ctx context.Context, id core.ContainerID) (*core
 	return containerInfo, nil
 }
 
-func (b *DockerBackend) HealthCheck(ctx context.Context) error {
+func (b *Backend) HealthCheck(ctx context.Context) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -680,6 +680,6 @@ func (b *DockerBackend) HealthCheck(ctx context.Context) error {
 	return nil
 }
 
-func (b *DockerBackend) Capabilities() core.BackendCapabilities {
+func (b *Backend) Capabilities() core.BackendCapabilities {
 	return core.BackendCapabilities{SupportsBuild: true}
 }

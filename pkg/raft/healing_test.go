@@ -291,7 +291,7 @@ func TestHealing_AYieldWaitsForTheRaftItReplaces(t *testing.T) {
 	mn := peertest.Net(t)
 	node := newMockNode(t, mn)
 	namespace := "yield-waits"
-	held := newHeldStore(node.Store(), ds.NewKey(path.Join(RaftStoragePrefix, namespace, "data", "held")))
+	held := newHeldStore(node.Store(), ds.NewKey(path.Join(StoragePrefix, namespace, "data", "held")))
 	defer held.letGo()
 
 	c, err := New(storeNode{Node: node, store: held}, namespace,
@@ -481,7 +481,7 @@ func TestCluster_CloseWaitsForAYieldInProgress(t *testing.T) {
 	namespace := "close-during-yield"
 	wipe := &heldWipe{
 		Batching: node.Store(),
-		prefix:   path.Join(RaftStoragePrefix, namespace) + "/",
+		prefix:   path.Join(StoragePrefix, namespace) + "/",
 		entered:  make(chan struct{}),
 		release:  make(chan struct{}),
 	}
@@ -862,7 +862,7 @@ func TestHealing_AMergeTheStoreRefusesTellsNobodyToYield(t *testing.T) {
 	// ONLY THE CALLS BELOW: a merge started by identify would be counted with theirs.
 	winner, otherID := facing(t, mn, namespace, store, other, withoutMeetingIdentified())
 	other.members = []string{otherID.String()}
-	theirs := path.Join(RaftStoragePrefix, namespace, "data", "theirs")
+	theirs := path.Join(StoragePrefix, namespace, "data", "theirs")
 	store.failPut(theirs, errNoSpace)
 
 	winner.current().healer.Load().executeMerge(t.Context(), otherID)
@@ -901,7 +901,7 @@ func TestHealing_AnOrphanWhoseStateIsNotTakenIsNotToldToYield(t *testing.T) {
 		store := newFaultStore()
 		other := &exportingPeer{state: oneWriteOfTheirs(t)}
 		winner, orphan := facing(t, mn, namespace, store, other)
-		store.failScan(path.Join(RaftStoragePrefix, namespace, "data"), errDisk)
+		store.failScan(path.Join(StoragePrefix, namespace, "data"), errDisk)
 
 		winner.current().healer.Load().absorbOrphan(t.Context(), orphan)
 		assert.Zero(t, other.healAcks.Load(), "an orphan whose state was never merged was told to yield")
@@ -1024,7 +1024,7 @@ func TestHealing_AWipeFinishesWhateverCancelsItsContext(t *testing.T) {
 	cancel()
 	m.healer.Load().wipeRaftState(ctx, false)
 
-	results, err := node.Store().Query(t.Context(), query.Query{Prefix: path.Join(RaftStoragePrefix, namespace), KeysOnly: true})
+	results, err := node.Store().Query(t.Context(), query.Query{Prefix: path.Join(StoragePrefix, namespace), KeysOnly: true})
 	require.NoError(t, err)
 	left, err := results.Rest()
 	require.NoError(t, err)
@@ -1197,7 +1197,7 @@ func TestHealing_AMemberWhoseRebuildFailsIsRebuiltOnceItCanBe(t *testing.T) {
 	waitLeader(t, cl, 5*time.Second)
 	c := cl.(*cluster)
 
-	snapshot := path.Join(RaftStoragePrefix, namespace, "engine", "snapshot")
+	snapshot := path.Join(StoragePrefix, namespace, "engine", "snapshot")
 	store.failGet(snapshot, errNoSpace)
 	c.current().healer.Load().yieldAndRejoin(t.Context(), "", covering(c.current()))
 	require.Equal(t, Shutdown, c.current().raft.State(), "the rebuild did not fail")
@@ -1306,7 +1306,7 @@ func TestHealing_ARebuildThatKeepsFailingIsTriedUntilItLands(t *testing.T) {
 	waitLeader(t, cl, 5*time.Second)
 	c := cl.(*cluster)
 
-	snapshot := path.Join(RaftStoragePrefix, namespace, "engine", "snapshot")
+	snapshot := path.Join(StoragePrefix, namespace, "engine", "snapshot")
 	store.failGet(snapshot, errNoSpace)
 	c.current().healer.Load().yieldAndRejoin(t.Context(), "", covering(c.current()))
 	require.Never(t, func() bool { return c.current().raft.State() == Leader }, 800*time.Millisecond, 20*time.Millisecond,
@@ -1532,7 +1532,7 @@ func TestHealing_AWipeTheStoreRefusesTakesNothing(t *testing.T) {
 	c := cl.(*cluster)
 	formation := c.current().raft.Formation()
 
-	store.failStaging(path.Join(RaftStoragePrefix, namespace, "data", "kept"), errNoSpace)
+	store.failStaging(path.Join(StoragePrefix, namespace, "data", "kept"), errNoSpace)
 	c.current().healer.Load().yieldAndRejoin(t.Context(), "", covering(c.current()))
 	waitLeader(t, cl, 5*time.Second)
 	require.Equal(t, formation, c.current().raft.Formation(), "the wipe took the log and left the data")

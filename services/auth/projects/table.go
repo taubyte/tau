@@ -71,7 +71,7 @@ func New(store Store, now func() time.Time) *Table {
 const sep = "/"
 
 var (
-	ErrNoProject = errors.New("auth: a link names no project")
+	ErrNoID      = errors.New("auth: a link names no project")
 	ErrSeparator = errors.New("auth: a name may not contain the key separator")
 )
 

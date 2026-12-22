@@ -144,7 +144,7 @@ func TestWhatALoweringBecomesKeepsItsKindAndTakesTheContainerRole(t *testing.T) 
 	assert.Assert(t, !invented, "group became a vocabulary kind again")
 
 	// ...so it is not in the document an editor validates against either.
-	js, err := jsonschema.GenerateJSONSchema(schema.GenerationRoot(), jsonschema.JSONSchemaOptions{})
+	js, err := jsonschema.Generate(schema.GenerationRoot(), jsonschema.Options{})
 	assert.NilError(t, err)
 	type schemaDoc struct {
 		Properties map[string]any `json:"properties"`

@@ -29,7 +29,7 @@ func TestImage_Integration(t *testing.T) {
 	t.Run("Exists", func(t *testing.T) {
 		t.Run("NoClient", func(t *testing.T) {
 			image := &dockerImage{
-				backend: &DockerBackend{
+				backend: &Backend{
 					client: nil,
 				},
 				name: "alpine:latest",
@@ -85,7 +85,7 @@ func TestImage_Pull_Integration(t *testing.T) {
 
 	t.Run("NoClient", func(t *testing.T) {
 		image := &dockerImage{
-			backend: &DockerBackend{
+			backend: &Backend{
 				client: nil,
 			},
 			name: "alpine:latest",
@@ -150,7 +150,7 @@ func TestImage_Build_Integration(t *testing.T) {
 
 	t.Run("NoClient", func(t *testing.T) {
 		image := &dockerImage{
-			backend: &DockerBackend{
+			backend: &Backend{
 				client: nil,
 			},
 			name: "test-image:latest",
@@ -312,7 +312,7 @@ func TestImage_Remove_Integration(t *testing.T) {
 
 	t.Run("NoClient", func(t *testing.T) {
 		image := &dockerImage{
-			backend: &DockerBackend{
+			backend: &Backend{
 				client: nil,
 			},
 			name: "alpine:latest",
@@ -352,7 +352,7 @@ func TestImage_Digest_Integration(t *testing.T) {
 
 	t.Run("NoClient", func(t *testing.T) {
 		image := &dockerImage{
-			backend: &DockerBackend{
+			backend: &Backend{
 				client: nil,
 			},
 			name: "alpine:latest",
@@ -403,7 +403,7 @@ func TestImage_Tags_Integration(t *testing.T) {
 
 	t.Run("NoClient", func(t *testing.T) {
 		image := &dockerImage{
-			backend: &DockerBackend{
+			backend: &Backend{
 				client: nil,
 			},
 			name: "alpine:latest",

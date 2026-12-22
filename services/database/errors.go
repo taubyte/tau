@@ -24,8 +24,8 @@ var (
 	// not exist would write into a store that is not there.
 	ErrNotDeclared = errors.New("database: this deployment declares no such database")
 
-	// ErrNotADatabase is an id that names something else — a cache, a bucket.
-	ErrNotADatabase = errors.New("database: that id is not a database")
+	// ErrWrongKind is an id that names something else — a cache, a bucket.
+	ErrWrongKind = errors.New("database: that id is not a database")
 
 	// ErrWrongModel is a kv call on a database the author declared as something
 	// else. The four models are four operation surfaces and a sql store has no

@@ -14,7 +14,7 @@ import (
 // document proves.
 func resolved(t *testing.T) *gjs.Resolved {
 	t.Helper()
-	b, err := jsonschema.GenerateJSONSchema(v2.V2Resources, jsonschema.JSONSchemaOptions{})
+	b, err := jsonschema.Generate(v2.V2Resources, jsonschema.Options{})
 	assert.NilError(t, err)
 	var s gjs.Schema
 	assert.NilError(t, json.Unmarshal(b, &s))

@@ -675,7 +675,7 @@ type tester struct {
 }
 
 func newTester(t *testing.T) *tester {
-	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "tau", "config.yaml"))
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "tau", "config.yaml"))
 	t.Setenv(config.EnvToken, "")
 	t.Setenv(config.EnvCloud, "")
 	t.Setenv("TAU_PROFILE", "")

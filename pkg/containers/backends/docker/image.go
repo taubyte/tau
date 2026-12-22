@@ -18,7 +18,7 @@ import (
 )
 
 type dockerImage struct {
-	backend *DockerBackend
+	backend *Backend
 	name    string
 }
 
@@ -32,7 +32,7 @@ func (i *dockerImage) Pull(ctx context.Context) error {
 
 // pull fetches an image from its registry, for the platforms given or the
 // daemon's own.
-func (b *DockerBackend) pull(ctx context.Context, name string, platforms []ocispec.Platform) error {
+func (b *Backend) pull(ctx context.Context, name string, platforms []ocispec.Platform) error {
 	reader, err := b.client.ImagePull(ctx, name, client.ImagePullOptions{Platforms: platforms})
 	if err != nil {
 		return fmt.Errorf("failed to pull image %s: %w", name, err)
@@ -116,7 +116,7 @@ func (i *dockerImage) Build(ctx context.Context, input *core.DockerfileBuild) er
 // restrictBuild readies a restricted build once its firewall is in place: on
 // the restricted network, with the classic builder, from the context
 // restrictContext makes of the one given.
-func (b *DockerBackend) restrictBuild(ctx context.Context, input *core.DockerfileBuild, buildOptions *client.ImageBuildOptions, dir string, floor reserve.Floor) (*buildContext, error) {
+func (b *Backend) restrictBuild(ctx context.Context, input *core.DockerfileBuild, buildOptions *client.ImageBuildOptions, dir string, floor reserve.Floor) (*buildContext, error) {
 	buildOptions.NetworkMode = restrictedNetwork
 	// What restrictContext holds a Dockerfile to is what the classic builder
 	// fetches; BuildKit is another builder with other rules.
@@ -126,7 +126,7 @@ func (b *DockerBackend) restrictBuild(ctx context.Context, input *core.Dockerfil
 
 // build sends the daemon a build and answers once it has finished, with the
 // error the build stream reports.
-func (b *DockerBackend) build(ctx context.Context, buildContext io.Reader, buildOptions client.ImageBuildOptions) error {
+func (b *Backend) build(ctx context.Context, buildContext io.Reader, buildOptions client.ImageBuildOptions) error {
 	buildOptions.Context = buildContext
 
 	buildResponse, err := b.client.ImageBuild(ctx, buildContext, buildOptions)

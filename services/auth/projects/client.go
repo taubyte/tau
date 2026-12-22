@@ -17,11 +17,11 @@ var Protocol protocol.ID = rpc.Protocol(authv1connect.ProjectServiceName)
 // Projects is the project table as its readers and writers hold it: a Table on
 // the node that keeps it, a client anywhere else.
 type Projects interface {
-	LinkProject(ctx context.Context, l Link) (ProjectRecord, error)
-	Project(ctx context.Context, id string) (ProjectRecord, error)
+	LinkProject(ctx context.Context, l Link) (Record, error)
+	Project(ctx context.Context, id string) (Record, error)
 	Repository(ctx context.Context, repository string) (RepositoryRecord, error)
-	ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, error)
-	ListProjects(ctx context.Context) ([]ProjectRecord, error)
+	ProjectsOf(ctx context.Context, claimant string) ([]Record, error)
+	ListProjects(ctx context.Context) ([]Record, error)
 	GrantRole(ctx context.Context, project, grantee string, role Role, by string) (Grant, error)
 	Revoke(ctx context.Context, project, id, by string) error
 	Grants(ctx context.Context, project string) ([]Grant, error)
@@ -64,24 +64,24 @@ func do[T any](ctx context.Context, c *Client, fn func(Projects) (T, error)) (T,
 	return out, err
 }
 
-func (c *Client) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) {
-	return do(ctx, c, func(p Projects) (ProjectRecord, error) { return p.LinkProject(ctx, l) })
+func (c *Client) LinkProject(ctx context.Context, l Link) (Record, error) {
+	return do(ctx, c, func(p Projects) (Record, error) { return p.LinkProject(ctx, l) })
 }
 
-func (c *Client) Project(ctx context.Context, id string) (ProjectRecord, error) {
-	return do(ctx, c, func(p Projects) (ProjectRecord, error) { return p.Project(ctx, id) })
+func (c *Client) Project(ctx context.Context, id string) (Record, error) {
+	return do(ctx, c, func(p Projects) (Record, error) { return p.Project(ctx, id) })
 }
 
 func (c *Client) Repository(ctx context.Context, repository string) (RepositoryRecord, error) {
 	return do(ctx, c, func(p Projects) (RepositoryRecord, error) { return p.Repository(ctx, repository) })
 }
 
-func (c *Client) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, error) {
-	return do(ctx, c, func(p Projects) ([]ProjectRecord, error) { return p.ProjectsOf(ctx, claimant) })
+func (c *Client) ProjectsOf(ctx context.Context, claimant string) ([]Record, error) {
+	return do(ctx, c, func(p Projects) ([]Record, error) { return p.ProjectsOf(ctx, claimant) })
 }
 
-func (c *Client) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
-	return do(ctx, c, func(p Projects) ([]ProjectRecord, error) { return p.ListProjects(ctx) })
+func (c *Client) ListProjects(ctx context.Context) ([]Record, error) {
+	return do(ctx, c, func(p Projects) ([]Record, error) { return p.ListProjects(ctx) })
 }
 
 func (c *Client) GrantRole(ctx context.Context, project, grantee string, role Role, by string) (Grant, error) {

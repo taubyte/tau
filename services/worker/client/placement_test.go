@@ -242,10 +242,10 @@ func TestNothingReadyIsSaidPlainly(t *testing.T) {
 	w, _ := newCloud(t).reaching(t, nil)
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.ErrorIs(t, err, worker.ErrNoWorkers)
+	require.ErrorIs(t, err, worker.ErrNoneReady)
 
 	_, err = w.Conn(t.Context(), at(), "http")
-	require.ErrorIs(t, err, worker.ErrNoWorkers)
+	require.ErrorIs(t, err, worker.ErrNoneReady)
 }
 
 func TestTheAttemptBudgetIsBounded(t *testing.T) {

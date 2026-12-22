@@ -71,7 +71,7 @@ func NewEngine(backend core.Backend, opts ...EngineOption) (*Containers, error) 
 // Every step has the vault at /.taubyte when the spec has one, and the log masks each
 // value it serves from then on, across steps.
 func (c *Containers) Make(ctx context.Context, spec Spec, log io.Writer) (io.ReadCloser, error) {
-	var mounts []containers.ContainerOption
+	var mounts []containers.RunOption
 	flush := func() {}
 	if spec.Vault != nil {
 		redact := vault.NewRedactor(log)
@@ -97,7 +97,7 @@ func (c *Containers) Make(ctx context.Context, spec Spec, log io.Writer) (io.Rea
 
 // run is one step: its image over the checkout, its commands in one shell. What it
 // leaves in the checkout is what the next step finds.
-func (c *Containers) run(ctx context.Context, spec Spec, step Step, mounts []containers.ContainerOption, log io.Writer) error {
+func (c *Containers) run(ctx context.Context, spec Spec, step Step, mounts []containers.RunOption, log io.Writer) error {
 	// Image pulls, and keeps an image the machine already holds when the pull
 	// fails — a toolchain built on this machine, or a registry that is down.
 	image, err := c.client.Image(ctx, step.Image, containers.Output(log))
@@ -105,7 +105,7 @@ func (c *Containers) run(ctx context.Context, spec Spec, step Step, mounts []con
 		return err
 	}
 
-	options := []containers.ContainerOption{
+	options := []containers.RunOption{
 		containers.Volume(spec.Dir, mount),
 		containers.WorkDir(path.Join(mount, filepath.ToSlash(within(spec.Path)))),
 		containers.Command(append(shell, strings.Join(step.Commands, " && "))),

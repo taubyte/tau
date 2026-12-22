@@ -65,7 +65,7 @@ func Serve(sh Shape) (*Served, error) {
 	}
 	s := &Served{Forge: f, ln: ln, ca: ca,
 		plain: newConnQueue(ln.Addr()), safe: newConnQueue(ln.Addr()), shell: newConnQueue(ln.Addr())}
-	if s.ssh, err = serve.ServeSSH(s.shell, f.c); err != nil {
+	if s.ssh, err = serve.Start(s.shell, f.c); err != nil {
 		ln.Close()
 		return nil, err
 	}

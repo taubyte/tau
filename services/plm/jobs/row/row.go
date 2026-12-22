@@ -25,10 +25,10 @@ type Batcher interface {
 	Batch(ctx context.Context) (kvdb.Batch, error)
 }
 
-// ErrNoRows is an entry applied with nothing in it: a replicated delta for a
+// ErrEmpty is an entry applied with nothing in it: a replicated delta for a
 // transition that decided nothing. It is refused rather than sent, because an
 // empty delta is indistinguishable at the store from one that was applied.
-var ErrNoRows = errors.New("row: an entry with no rows")
+var ErrEmpty = errors.New("row: an entry with no rows")
 
 // op is one row: a value at a key, or the key removed.
 type op struct {
@@ -63,7 +63,7 @@ func (e Entry) Len() int { return len(e.ops) }
 // counted by the using package.
 func (e Entry) Apply(ctx context.Context, to Batcher) error {
 	if len(e.ops) == 0 {
-		return ErrNoRows
+		return ErrEmpty
 	}
 	b, err := to.Batch(ctx)
 	if err != nil {

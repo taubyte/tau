@@ -731,7 +731,7 @@ func (h *healer) healAckMembersOf(members []peer.ID, exp export) {
 // archiveKey is where a member keeps the state it carries out of a formation that
 // lost its quorum, until the group it forms with it has taken it.
 func (c *cluster) archiveKey() ds.Key {
-	return ds.NewKey(path.Join(RaftStoragePrefix, c.namespace, "archive"))
+	return ds.NewKey(path.Join(StoragePrefix, c.namespace, "archive"))
 }
 
 func (c *cluster) hasArchive() bool {
@@ -1049,7 +1049,7 @@ func (c *cluster) reinitialize(wait time.Duration) {
 // It finishes whatever cancels ctx, as Close does.
 func (h *healer) wipeRaftState(ctx context.Context, archive bool) bool {
 	ctx = context.WithoutCancel(ctx)
-	storagePrefix := path.Join(RaftStoragePrefix, h.cluster.namespace)
+	storagePrefix := path.Join(StoragePrefix, h.cluster.namespace)
 	if err := wipePrefixes(ctx, h.cluster.Store(), path.Join(storagePrefix, "engine"), path.Join(storagePrefix, "data")); err != nil {
 		healLogger.Warnf("[%s] failed to wipe during a yield, which keeps everything it held: %v", h.cluster.ID().ShortString(), err)
 		return false

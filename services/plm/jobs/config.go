@@ -45,8 +45,8 @@ const (
 	// arrive through raft, records through kvdb, and kvdb can lag).
 	DefaultRecordReads        = 5
 	DefaultRecordReadInterval = 200 * time.Millisecond
-	// DefaultJobRetention is how long a finished job is kept.
-	DefaultJobRetention = 30 * 24 * time.Hour
+	// DefaultRetention is how long a finished job is kept.
+	DefaultRetention = 30 * 24 * time.Hour
 )
 
 // Config is what an operator declared. A plain value: no live objects, no
@@ -97,7 +97,7 @@ type Config struct {
 	// JobRetention is how long a finished job is kept before reconcile erases it: its
 	// events, its log's name and its rows. A job whose build a deployment still runs
 	// is kept however old, since what runs is resolved through it. Zero means
-	// DefaultJobRetention.
+	// DefaultRetention.
 	JobRetention time.Duration `yaml:"jobRetention"`
 
 	// EligibleRefs are the refs a push is built for; nil means
@@ -164,7 +164,7 @@ func (c Config) withDefaults() (Config, error) {
 		c.ReconcileEvery = DefaultReconcileEvery
 	}
 	if c.JobRetention == 0 {
-		c.JobRetention = DefaultJobRetention
+		c.JobRetention = DefaultRetention
 	}
 	if c.MaxQueueDepth == 0 {
 		c.MaxQueueDepth = DefaultMaxQueueDepth

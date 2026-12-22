@@ -198,11 +198,11 @@ func TestInstantiate(t *testing.T) {
 	assert.True(t, backend.created.Network.RestrictEgress)
 
 	_, err = image.Instantiate(context.Background(), func(*Container) error { return errors.New("nope") })
-	assert.ErrorIs(t, err, ErrorContainerOptions)
+	assert.ErrorIs(t, err, ErrorOptions)
 
 	backend.createErr = errors.New("no room")
 	_, err = image.Instantiate(context.Background())
-	assert.ErrorIs(t, err, ErrorContainerCreate)
+	assert.ErrorIs(t, err, ErrorCreate)
 	assert.ErrorContains(t, err, "no room")
 }
 

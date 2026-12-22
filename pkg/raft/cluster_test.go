@@ -389,7 +389,7 @@ func inConfiguration(g *group, id peer.ID) bool {
 func TestCluster_CloseWaitsForALeaderThatRemovedItself(t *testing.T) {
 	mn := peertest.Net(t)
 	namespace := "close-after-self-removal"
-	key := ds.NewKey(path.Join(RaftStoragePrefix, namespace, "data", "held"))
+	key := ds.NewKey(path.Join(StoragePrefix, namespace, "data", "held"))
 	a, b := joinedPair(t, mn, namespace, func(store ds.Batching) ds.Batching { return newHeldStore(store, key) })
 	heldOf := func(cl Cluster) *heldStore { return cl.(*cluster).Store().(*heldStore) }
 	defer heldOf(a).letGo()
@@ -1672,7 +1672,7 @@ func TestCluster_AMemberBackWithItsLogLostIsCaughtUp(t *testing.T) {
 	}
 	node := lost.Node
 	require.NoError(t, lost.Close())
-	require.NoError(t, wipePrefixes(t.Context(), node.Store(), path.Join(RaftStoragePrefix, namespace)))
+	require.NoError(t, wipePrefixes(t.Context(), node.Store(), path.Join(StoragePrefix, namespace)))
 
 	back, err := New(node, namespace, WithTimeouts(testTimeoutConfig()), WithBootstrapTimeout(2*time.Second))
 	require.NoError(t, err)

@@ -91,12 +91,12 @@ func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 	// forgot the vault produces.
 	v := vaultOf(t, n)
 
-	require.ErrorIs(t, v.Set(t.Context(), "shop", "prod", secretID, []byte("x")), vault.ErrNoVault)
-	require.ErrorIs(t, v.Delete(t.Context(), "shop", "prod", secretID), vault.ErrNoVault)
+	require.ErrorIs(t, v.Set(t.Context(), "shop", "prod", secretID, []byte("x")), vault.ErrUnreachable)
+	require.ErrorIs(t, v.Delete(t.Context(), "shop", "prod", secretID), vault.ErrUnreachable)
 
 	_, err := v.List(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, vault.ErrNoVault)
+	require.ErrorIs(t, err, vault.ErrUnreachable)
 
 	_, err = v.Secret(t.Context(), "shop", "prod", secretID)
-	require.ErrorIs(t, err, vault.ErrNoVault)
+	require.ErrorIs(t, err, vault.ErrUnreachable)
 }

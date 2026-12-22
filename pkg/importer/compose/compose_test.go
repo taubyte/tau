@@ -398,7 +398,7 @@ services:
 
 func TestAFileWithNoServicesIsNotACompose(t *testing.T) {
 	_, err := Import([]byte("version: '3'\n"))
-	require.ErrorIs(t, err, ErrNotCompose)
+	require.ErrorIs(t, err, ErrNoServices)
 
 	_, err = Import([]byte("this: [is not: valid yaml"))
 	require.Error(t, err)

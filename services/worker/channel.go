@@ -145,7 +145,7 @@ func (c *channels) conn(ctx context.Context, at specs.Address, port string) (net
 	if c.node.worker != nil {
 		return c.node.worker.Conn(ctx, at, port)
 	}
-	return nil, client.ErrNoWorkers
+	return nil, client.ErrNoneReady
 }
 
 func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
@@ -155,13 +155,13 @@ func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Req
 	if c.node.worker != nil {
 		return c.node.worker.Invoke(ctx, at, req)
 	}
-	return nil, client.ErrNoWorkers
+	return nil, client.ErrNoneReady
 }
 
 // unanswered is "the far end is not there", as against "the far end said no".
 // A deployment that holds no such resource is the far end not being there too:
 // the dialer can do nothing about it but ask again once something serves it.
 func unanswered(err error) bool {
-	return errors.Is(err, client.ErrNoWorkers) || errors.Is(err, engine.ErrNoTarget) ||
+	return errors.Is(err, client.ErrNoneReady) || errors.Is(err, engine.ErrNoTarget) ||
 		errors.Is(err, specs.ErrNotFound)
 }

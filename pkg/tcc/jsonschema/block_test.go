@@ -26,7 +26,7 @@ func TestABlockIsAnObjectOfItsOwn(t *testing.T) {
 			)),
 		)),
 	}
-	raw, err := GenerateJSONSchema(root, JSONSchemaOptions{ExtPrefix: "x-t-"})
+	raw, err := Generate(root, Options{ExtPrefix: "x-t-"})
 	assert.NilError(t, err)
 
 	type object struct {

@@ -58,7 +58,7 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 	}
 	out[filepath.FromSlash(tsGenPath)] = ts
 	out[filepath.FromSlash(clientTSPath)] = ts
-	js, err := schema.JSONSchema()
+	js, err := schema.JSON()
 	if err != nil {
 		return nil, err
 	}

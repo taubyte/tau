@@ -23,8 +23,8 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
-// ErrNoPlacement is a client that finds no placement node to ask.
-var ErrNoPlacement = errors.New("placement: no placement node is reachable")
+// ErrUnreachable is a client that finds no placement node to ask.
+var ErrUnreachable = errors.New("placement: no placement node is reachable")
 
 var reportLog = logging.Logger("tau.placement.report")
 
@@ -145,7 +145,7 @@ func (p placements) Found() ([]peer.ID, error) { return found(p.node) }
 func found(node taupeer.Node) ([]peer.ID, error) {
 	ids := discovery.Find(node, Protocol).Known()
 	if len(ids) == 0 {
-		return nil, ErrNoPlacement
+		return nil, ErrUnreachable
 	}
 	return ids, nil
 }
@@ -368,7 +368,7 @@ func (c *Client) first(fn func(api unary) error) error {
 		}
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrNoPlacement, errors.Join(failures...))
+	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
 }
 
 func (c *Client) conn(id peer.ID) (*rpc.Client, error) {

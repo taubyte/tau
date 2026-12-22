@@ -17,9 +17,9 @@ import (
 // Env names the variables that override the file — what a CI job sets instead
 // of logging in.
 const (
-	EnvConfig = "TAU_CONFIG"
-	EnvToken  = "TAU_TOKEN"
-	EnvCloud  = "TAU_CLOUD"
+	EnvPath  = "TAU_CONFIG"
+	EnvToken = "TAU_TOKEN"
+	EnvCloud = "TAU_CLOUD"
 )
 
 // DefaultProfile is the profile a first login creates.
@@ -65,7 +65,7 @@ type Config struct {
 
 // Path is where the config lives: $TAU_CONFIG, else the user config dir.
 func Path() (string, error) {
-	if p := os.Getenv(EnvConfig); p != "" {
+	if p := os.Getenv(EnvPath); p != "" {
 		return p, nil
 	}
 	dir, err := os.UserConfigDir()

@@ -41,7 +41,7 @@ const testImage = "docker.io/library/alpine:latest"
 // newTestBackend connects to whatever containerd this machine has: the system
 // daemon when it is reachable, otherwise a rootless one started for the test.
 // configure, if given, sets what a node's own configuration would.
-func newTestBackend(t *testing.T, configure ...func(*core.ContainerdConfig)) *ContainerdBackend {
+func newTestBackend(t *testing.T, configure ...func(*core.ContainerdConfig)) *Backend {
 	t.Helper()
 
 	config := core.ContainerdConfig{Namespace: "tau-test"}
@@ -493,7 +493,7 @@ func cgroupWithin(cgroup, ancestor string) bool {
 // runningBuild waits for the builder of image name to be running a RUN step
 // that sleeps, and returns the cgroup containerd created the builder in, and
 // the cgroups buildkitd and the step are in, as the host sees them.
-func runningBuild(t *testing.T, ctx context.Context, backend *ContainerdBackend, name string, built <-chan error) (own, kit, step string) {
+func runningBuild(t *testing.T, ctx context.Context, backend *Backend, name string, built <-chan error) (own, kit, step string) {
 	t.Helper()
 	nsCtx := namespaces.WithNamespace(ctx, backend.config.Namespace)
 	ticker := time.NewTicker(100 * time.Millisecond)

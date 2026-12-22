@@ -24,9 +24,9 @@ import (
 
 var streamLogger = logging.Logger("raft-stream")
 
-// ProtocolRaftPrefix is the protocol id every group's calls and transport
+// ProtocolPrefix is the protocol id every group's calls and transport
 // are found under; a group appends its namespace to it.
-var ProtocolRaftPrefix = string(rpc.Protocol(raftv1connect.RaftServiceName))
+var ProtocolPrefix = string(rpc.Protocol(raftv1connect.RaftServiceName))
 
 // defaultApplyTimeout is how long the leader may take to apply a write whose
 // request names no timeout.
@@ -43,7 +43,7 @@ type raftStreamService struct {
 var _ raftv1connect.RaftServiceHandler = (*raftStreamService)(nil)
 
 func Protocol(namespace string) string {
-	return path.Join(ProtocolRaftPrefix, namespace)
+	return path.Join(ProtocolPrefix, namespace)
 }
 
 // codecOption is the group's codec: tau's own, sealed under the group's key when

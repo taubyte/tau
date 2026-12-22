@@ -12,7 +12,7 @@ import (
 
 func TestCreateDockerConfig(t *testing.T) {
 	t.Run("Basic", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		config := &core.ContainerConfig{
 			Image:   "alpine:latest",
@@ -33,7 +33,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("Command", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Nil", func(t *testing.T) {
 			config := &core.ContainerConfig{
@@ -59,7 +59,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("Environment", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Default", func(t *testing.T) {
 			config := &core.ContainerConfig{
@@ -97,7 +97,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("WorkDir", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Default", func(t *testing.T) {
 			config := &core.ContainerConfig{
@@ -134,7 +134,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("Resources", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Nil", func(t *testing.T) {
 			config := &core.ContainerConfig{
@@ -364,7 +364,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("Volumes", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Empty", func(t *testing.T) {
 			config := &core.ContainerConfig{
@@ -471,7 +471,7 @@ func TestCreateDockerConfig(t *testing.T) {
 	})
 
 	t.Run("Network", func(t *testing.T) {
-		backend := &DockerBackend{}
+		backend := &Backend{}
 
 		t.Run("Nil", func(t *testing.T) {
 			config := &core.ContainerConfig{

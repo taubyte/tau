@@ -43,7 +43,7 @@ type Config struct {
 
 	// Databases is the external engines a workload's `database:` may name, each over
 	// the database/sql driver it connects with. A driver is linked into the binary by
-	// whoever builds it (cmd/taud, dream). Empty is DefaultDatabases.
+	// whoever builds it (cmd/taud, dream). Empty is DefaultEngines.
 	Databases []Database `yaml:"databases"`
 }
 

@@ -15,7 +15,7 @@ import (
 // Compile is compile(files, { branch, project, regions }) over a filesystem holding the
 // project: the object as written, what lowering produced, findings, names, resources,
 // scopes, relations, views and validations.
-func Compile(fs fsys.FS, branch, project string, cut Cut) (*CompileResult, error) {
+func Compile(fs fsys.FS, branch, project string, cut Cut) (*Compiled, error) {
 	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch), schema.WithProject(project))
 	if err != nil {
 		return nil, err
@@ -29,7 +29,7 @@ func Compile(fs fsys.FS, branch, project string, cut Cut) (*CompileResult, error
 	}
 	lowered := loweredObj.Flat()
 	flat := obj.Flat()
-	out := &CompileResult{
+	out := &Compiled{
 		Object:       flat[interp.ObjectKey],
 		Indexes:      flat[interp.IndexesKey],
 		LoweredFiles: map[string]string{},

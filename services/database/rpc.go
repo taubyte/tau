@@ -180,7 +180,7 @@ func code(err error) error {
 		errors.Is(err, dbclient.ErrNoID), errors.Is(err, ErrNoKey):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
-	case errors.Is(err, ErrNotADatabase), errors.Is(err, ErrWrongModel), errors.Is(err, ErrNoSecrets):
+	case errors.Is(err, ErrWrongKind), errors.Is(err, ErrWrongModel), errors.Is(err, ErrNoSecrets):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 
 	// The server's own "no" to a statement, fixed by the caller rather than retried.

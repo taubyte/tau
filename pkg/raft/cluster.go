@@ -25,7 +25,7 @@ var clusterLogger = logging.Logger("raft-cluster")
 const (
 	MaxApplyTimeout = 60 * time.Second
 
-	RaftStoragePrefix = "/raft/"
+	StoragePrefix = "/raft/"
 )
 
 type cluster struct {
@@ -140,7 +140,7 @@ func New(node taupeer.Node, namespace string, opts ...Option) (Cluster, error) {
 // it replaces. The member is published before its stream service listens, so a
 // call the new service answers reads the new member.
 func (c *cluster) initialize() (err error) {
-	fsm := newKVFSM(c.ctx, c.Store(), path.Join(RaftStoragePrefix, c.namespace), c.entries)
+	fsm := newKVFSM(c.ctx, c.Store(), path.Join(StoragePrefix, c.namespace), c.entries)
 	g, err := c.engine.open(c.namespace, groupConfig{timeouts: c.getTimeoutConfig(), machine: fsm, cipher: c.encryptionCipher, store: c.Store()})
 	if err != nil {
 		return fmt.Errorf("failed to open raft group: %w", err)

@@ -52,8 +52,8 @@ var errRefused = errors.New("serve: this key may not open a session here")
 // not it is there: GitHub's words, which git clients know as not found.
 const notFound = "ERROR: Repository not found."
 
-// ServeSSH serves repos over ssh on ln until Close.
-func ServeSSH(ln net.Listener, repos Repositories) (*SSH, error) {
+// Start serves repos over ssh on ln until Close.
+func Start(ln net.Listener, repos Repositories) (*SSH, error) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err

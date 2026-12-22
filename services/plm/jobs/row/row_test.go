@@ -89,7 +89,7 @@ func TestTheOnlyEntryAcallerCanBuildForItselfHoldsNothing(t *testing.T) {
 	require.Zero(t, e.Len())
 
 	var to applied
-	require.ErrorIs(t, e.Apply(t.Context(), &to), row.ErrNoRows)
+	require.ErrorIs(t, e.Apply(t.Context(), &to), row.ErrEmpty)
 	require.Zero(t, to.batches, "an entry with no rows must not reach the store at all")
 }
 

@@ -119,7 +119,7 @@ func TestGrantRefusals(t *testing.T) {
 		want             error
 	}
 	for _, c := range []testCase{
-		{"", "bob", RoleViewer, ErrNoProject},
+		{"", "bob", RoleViewer, ErrNoID},
 		{pid, " ", RoleViewer, ErrNoGrantee},
 		{pid, "bob", Role("admin"), ErrNoRole},
 		{"QmNobody", "bob", RoleViewer, ErrNotLinked},
@@ -134,7 +134,7 @@ func TestGrantRefusals(t *testing.T) {
 	_, err = r.RoleOf(ctx, "a/b", "bob")
 	require.ErrorIs(t, err, ErrSeparator)
 	_, err = r.Grants(ctx, "")
-	require.ErrorIs(t, err, ErrNoProject)
+	require.ErrorIs(t, err, ErrNoID)
 
 	for _, s := range []string{"viewer", "builder", "secret-manager", "owner"} {
 		role, err := ParseRole(s)

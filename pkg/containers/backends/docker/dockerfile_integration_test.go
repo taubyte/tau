@@ -54,7 +54,7 @@ func (f *fetchServer) count(at string) int {
 
 // buildClassic builds a context with the classic builder, the one a restricted
 // build is pinned to, on the daemon's own network.
-func buildClassic(t *testing.T, backend *DockerBackend, tag string, buildContext io.Reader, dockerfile string) error {
+func buildClassic(t *testing.T, backend *Backend, tag string, buildContext io.Reader, dockerfile string) error {
 	t.Helper()
 	t.Cleanup(func() {
 		backend.client.ImageRemove(context.Background(), tag, client.ImageRemoveOptions{Force: true, PruneChildren: true})
@@ -67,7 +67,7 @@ func buildClassic(t *testing.T, backend *DockerBackend, tag string, buildContext
 	})
 }
 
-func labelOf(t *testing.T, backend *DockerBackend, tag, label string) string {
+func labelOf(t *testing.T, backend *Backend, tag, label string) string {
 	t.Helper()
 	built, err := backend.client.ImageInspect(t.Context(), tag)
 	require.NoError(t, err)

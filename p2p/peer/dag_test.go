@@ -94,8 +94,8 @@ func TestDAG_CloseIdempotent(t *testing.T) {
 	node.Close()
 }
 
-func TestDefaultBootstrapPeers(t *testing.T) {
-	peers := DefaultBootstrapPeers()
+func TestDefaultBootstrap(t *testing.T) {
+	peers := DefaultBootstrap()
 	assert.NotEmpty(t, peers, "should return the public IPFS bootstrap peers")
 }
 

@@ -194,10 +194,10 @@ func TestAClientWithNoVaultToAskSaysSo(t *testing.T) {
 	lone := vaultclient.New(alone.Node)
 	t.Cleanup(func() { lone.Close() })
 	_, err := lone.Secret(t.Context(), "p", "e", "n")
-	require.ErrorIs(t, err, vaultclient.ErrNoVault)
-	require.ErrorIs(t, lone.Set(t.Context(), "p", "e", "n", nil), vaultclient.ErrNoVault)
+	require.ErrorIs(t, err, vaultclient.ErrUnreachable)
+	require.ErrorIs(t, lone.Set(t.Context(), "p", "e", "n", nil), vaultclient.ErrUnreachable)
 	_, err = lone.List(t.Context(), "p", "e")
-	require.ErrorIs(t, err, vaultclient.ErrNoVault)
+	require.ErrorIs(t, err, vaultclient.ErrUnreachable)
 }
 
 // A read of a secret depends on every entry of it, and on no other secret's.

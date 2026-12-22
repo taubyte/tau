@@ -235,7 +235,7 @@ func TestStreamWriterFailureIsALogsError(t *testing.T) {
 
 	err := newContainer(backend).Stream(context.Background(), failingWriter{}, failingWriter{})
 
-	assert.ErrorIs(t, err, ErrorContainerLogs)
+	assert.ErrorIs(t, err, ErrorLogs)
 	assert.Contains(t, backend.calls, "wait", "the container is still waited on and removed")
 	assert.True(t, backend.removed)
 }
@@ -246,7 +246,7 @@ func TestRunStartFailure(t *testing.T) {
 	_, err := newContainer(backend).Run(context.Background())
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrorContainerStart)
+	assert.ErrorIs(t, err, ErrorStart)
 	assert.NotContains(t, backend.calls, "wait", "nothing may be waited on after a failed start")
 }
 
@@ -256,7 +256,7 @@ func TestRunWaitFailure(t *testing.T) {
 	_, err := newContainer(backend).Run(context.Background())
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrorContainerWait, "a broken runtime must not be reported as a container failure")
+	assert.ErrorIs(t, err, ErrorWait, "a broken runtime must not be reported as a container failure")
 	assert.NotErrorIs(t, err, ErrorExitCode)
 }
 
@@ -266,7 +266,7 @@ func TestRunInspectFailure(t *testing.T) {
 	_, err := newContainer(backend).Run(context.Background())
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrorContainerInspect)
+	assert.ErrorIs(t, err, ErrorInspect)
 }
 
 func TestRunLogsFailure(t *testing.T) {
@@ -275,13 +275,13 @@ func TestRunLogsFailure(t *testing.T) {
 	_, err := newContainer(backend).Run(context.Background())
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrorContainerLogs)
+	assert.ErrorIs(t, err, ErrorLogs)
 }
 
-func TestContainerOptions(t *testing.T) {
+func TestRunOptions(t *testing.T) {
 	c := &Container{}
 
-	for _, opt := range []ContainerOption{
+	for _, opt := range []RunOption{
 		Command([]string{"echo", "hi"}),
 		WorkDir("/work"),
 		Volume("/host", "/container"),

@@ -17,7 +17,7 @@ const corpus = "../../../instance/dream/projects"
 
 func published(t *testing.T) *gjs.Resolved {
 	t.Helper()
-	b, err := v2.JSONSchema()
+	b, err := v2.JSON()
 	assert.NilError(t, err)
 	var s gjs.Schema
 	assert.NilError(t, json.Unmarshal(b, &s))

@@ -164,7 +164,7 @@ func compileFn(_ js.Value, args []js.Value) any {
 // which the emitter reads as the generic "x-", so the page and every Go reader of
 // a tau schema disagreed about the name of the same key.
 func schemaFn(js.Value, []js.Value) any {
-	b, err := schema.JSONSchema()
+	b, err := schema.JSON()
 	if err != nil {
 		return errResult(err.Error())
 	}

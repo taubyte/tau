@@ -15,7 +15,7 @@ func TestEveryRefusalComesBackAsItsSentinel(t *testing.T) {
 		code     connect.Code
 	}
 	for _, tc := range []testCase{
-		{ErrNoProject, connect.CodeInvalidArgument},
+		{ErrNoID, connect.CodeInvalidArgument},
 		{ErrSeparator, connect.CodeInvalidArgument},
 		{ErrNoRepository, connect.CodeInvalidArgument},
 		{ErrNoClaimant, connect.CodeInvalidArgument},
@@ -23,7 +23,7 @@ func TestEveryRefusalComesBackAsItsSentinel(t *testing.T) {
 		{ErrNoGrantee, connect.CodeInvalidArgument},
 		{ErrNotLinked, connect.CodeNotFound},
 		{ErrNoGrant, connect.CodeNotFound},
-		{ErrProjectClaimed, connect.CodeAlreadyExists},
+		{ErrIDClaimed, connect.CodeAlreadyExists},
 		{ErrRepositoryClaimed, connect.CodeAlreadyExists},
 	} {
 		onWire := wire(fmt.Errorf("%w: detail", tc.sentinel))

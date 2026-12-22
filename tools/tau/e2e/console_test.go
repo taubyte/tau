@@ -28,7 +28,7 @@ import (
 )
 
 func TestTheConsolePathAgainstARealFleet(t *testing.T) {
-	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "config.yaml"))
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv(config.EnvToken, "")
 	t.Setenv(config.EnvCloud, "")
 	gitEnv(t)

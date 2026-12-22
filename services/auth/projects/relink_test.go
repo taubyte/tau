@@ -51,7 +51,7 @@ func TestARelinkKeepingTheConfigDropsOnlyWhatItLeavesOut(t *testing.T) {
 
 	// a link without replace still cannot move the configuration
 	_, err = r.LinkProject(ctx, Link{Project: pid, Config: "github.com/acme/third", Claimant: alice})
-	require.ErrorIs(t, err, ErrProjectClaimed)
+	require.ErrorIs(t, err, ErrIDClaimed)
 }
 
 func TestARelinkOverAFailingStore(t *testing.T) {

@@ -363,7 +363,7 @@ func TestNestedScopesByName(t *testing.T) {
 }
 
 func TestJSONSchemaMarksIdentityAndKeyReferences(t *testing.T) {
-	raw, err := schema.JSONSchema()
+	raw, err := schema.JSON()
 	assert.NilError(t, err)
 	var doc map[string]any
 	assert.NilError(t, json.Unmarshal(raw, &doc))

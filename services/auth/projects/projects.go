@@ -45,9 +45,9 @@ const (
 )
 
 var (
-	// ErrProjectClaimed is a project id another configuration repository owns.
+	// ErrIDClaimed is a project id another configuration repository owns.
 	// The fix is the author's: project.yaml's id is theirs to regenerate.
-	ErrProjectClaimed = errors.New("auth: project id is already claimed")
+	ErrIDClaimed = errors.New("auth: project id is already claimed")
 
 	// ErrRepositoryClaimed is a repository another project owns.
 	ErrRepositoryClaimed = errors.New("auth: repository belongs to another project")
@@ -75,9 +75,9 @@ type Link struct {
 	Replace bool
 }
 
-// ProjectRecord is what the table holds about a linked project, as every
+// Record is what the table holds about a linked project, as every
 // node resolves it. Repositories are as they were spelled when linked.
-type ProjectRecord struct {
+type Record struct {
 	ID     string
 	Config string
 	// Code is the code repositories this project owns: attached by its owning
@@ -89,7 +89,7 @@ type ProjectRecord struct {
 
 // Repositories is every repository that gates the project, configuration
 // first.
-func (p ProjectRecord) Repositories() []string {
+func (p Record) Repositories() []string {
 	return append([]string{p.Config}, p.Code...)
 }
 
@@ -136,18 +136,18 @@ func mineKey(claimant, project string) string { return minePrefix + segment(clai
 //
 // The checks before the writes give a clear refusal in the uncontended case and
 // guarantee nothing under concurrency; the resolution rule makes that safe.
-func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) {
-	if err := checkName(l.Project, ErrNoProject); err != nil {
-		return ProjectRecord{}, err
+func (t *Table) LinkProject(ctx context.Context, l Link) (Record, error) {
+	if err := checkName(l.Project, ErrNoID); err != nil {
+		return Record{}, err
 	}
 	configSpelt := spelling(l.Config)
 	config := repokey.Normalise(l.Config)
 	if config == "" {
-		return ProjectRecord{}, ErrNoRepository
+		return Record{}, ErrNoRepository
 	}
 	claimant := strings.TrimSpace(l.Claimant)
 	if claimant == "" {
-		return ProjectRecord{}, ErrNoClaimant
+		return Record{}, ErrNoClaimant
 	}
 	var code []string
 	codeSpelt := map[string]string{}
@@ -164,18 +164,18 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 
 	owner, found, err := t.owner(ctx, l.Project)
 	if err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 	if found && !l.Replace && repokey.Normalise(owner.Config) != config {
-		return ProjectRecord{}, claimedBy(l.Project, owner.Config)
+		return Record{}, claimedBy(l.Project, owner.Config)
 	}
 	for _, repo := range append([]string{config}, code...) {
 		rec, held, err := t.repository(ctx, repo)
 		if err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 		if held && rec.Project != l.Project {
-			return ProjectRecord{}, fmt.Errorf("%w: %s is project %s's", ErrRepositoryClaimed, repo, rec.Project)
+			return Record{}, fmt.Errorf("%w: %s is project %s's", ErrRepositoryClaimed, repo, rec.Project)
 		}
 	}
 
@@ -186,7 +186,7 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 	if found && l.Replace {
 		claimant = owner.Claimant
 		if err := t.unlink(ctx, owner, config, code); err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 	}
 
@@ -196,29 +196,29 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 		write = func(ctx context.Context, key string, row *authv1.ProjectClaimRow) error { return t.put(ctx, key, row) }
 	}
 	if err := write(ctx, claimKey(l.Project, config), &authv1.ProjectClaimRow{At: at, Claimant: claimant, Repo: configSpelt}); err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 	if err := write(ctx, repoKey(config, l.Project), &authv1.ProjectClaimRow{At: at, Config: config, Repo: configSpelt}); err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 	for _, c := range code {
 		if err := write(ctx, codeKey(l.Project, config, c), &authv1.ProjectClaimRow{At: at, Repo: codeSpelt[c]}); err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 		if err := write(ctx, repoKey(c, l.Project), &authv1.ProjectClaimRow{At: at, Config: config, Repo: codeSpelt[c]}); err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 	}
 	if err := write(ctx, mineKey(claimant, l.Project), &authv1.ProjectClaimRow{At: at, Config: config}); err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 
 	rec, err := t.project(ctx, l.Project)
 	if err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 	if repokey.Normalise(rec.Config) != config {
-		return ProjectRecord{}, claimedBy(l.Project, rec.Config)
+		return Record{}, claimedBy(l.Project, rec.Config)
 	}
 	owned := map[string]bool{}
 	for _, c := range rec.Code {
@@ -228,9 +228,9 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 		if !owned[c] {
 			held, _, err := t.repository(ctx, c)
 			if err != nil {
-				return ProjectRecord{}, err
+				return Record{}, err
 			}
-			return ProjectRecord{}, fmt.Errorf("%w: %s is project %s's", ErrRepositoryClaimed, c, held.Project)
+			return Record{}, fmt.Errorf("%w: %s is project %s's", ErrRepositoryClaimed, c, held.Project)
 		}
 	}
 	return rec, nil
@@ -238,13 +238,13 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 
 func claimedBy(project, config string) error {
 	return fmt.Errorf("%w: project %s is already claimed by %s; generate a new id in project.yaml",
-		ErrProjectClaimed, project, config)
+		ErrIDClaimed, project, config)
 }
 
 // unlink tombstones what a replacing link no longer holds: every other claim
 // on the id, and each repository the new set leaves out. The store has no
 // Delete, so a row is released by writing it empty, which row reads as absent.
-func (t *Table) unlink(ctx context.Context, owner ProjectRecord, config string, code []string) error {
+func (t *Table) unlink(ctx context.Context, owner Record, config string, code []string) error {
 	held, err := t.project(ctx, owner.ID)
 	if err != nil {
 		return err
@@ -302,26 +302,26 @@ func (t *Table) putOnce(ctx context.Context, key string, row *authv1.ProjectClai
 }
 
 // Project is a linked project as every node resolves it.
-func (t *Table) Project(ctx context.Context, id string) (ProjectRecord, error) {
-	if err := checkName(id, ErrNoProject); err != nil {
-		return ProjectRecord{}, err
+func (t *Table) Project(ctx context.Context, id string) (Record, error) {
+	if err := checkName(id, ErrNoID); err != nil {
+		return Record{}, err
 	}
 	return t.project(ctx, id)
 }
 
-func (t *Table) project(ctx context.Context, id string) (ProjectRecord, error) {
+func (t *Table) project(ctx context.Context, id string) (Record, error) {
 	owner, found, err := t.owner(ctx, id)
 	if err != nil {
-		return ProjectRecord{}, err
+		return Record{}, err
 	}
 	if !found {
-		return ProjectRecord{}, fmt.Errorf("%w: project %s", ErrNotLinked, id)
+		return Record{}, fmt.Errorf("%w: project %s", ErrNotLinked, id)
 	}
 
 	prefix := codePrefix + id + sep + segment(repokey.Normalise(owner.Config)) + sep
 	keys, err := t.store.List(ctx, prefix)
 	if err != nil {
-		return ProjectRecord{}, fmt.Errorf("auth: listing %s's code: %w", id, err)
+		return Record{}, fmt.Errorf("auth: listing %s's code: %w", id, err)
 	}
 	for _, key := range keys {
 		_, rest, ok := strings.Cut(key, prefix)
@@ -334,7 +334,7 @@ func (t *Table) project(ctx context.Context, id string) (ProjectRecord, error) {
 		}
 		row, ok, err := t.row(ctx, codeKey(id, repokey.Normalise(owner.Config), code))
 		if err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 		if !ok {
 			continue
@@ -342,7 +342,7 @@ func (t *Table) project(ctx context.Context, id string) (ProjectRecord, error) {
 		// A code repository attached here and owned elsewhere is not this project's.
 		held, ok, err := t.repository(ctx, code)
 		if err != nil {
-			return ProjectRecord{}, err
+			return Record{}, err
 		}
 		if ok && held.Project == id {
 			owner.Code = append(owner.Code, spelt(row, code))
@@ -353,14 +353,14 @@ func (t *Table) project(ctx context.Context, id string) (ProjectRecord, error) {
 }
 
 // owner is the claim on id that wins: earliest time, then smallest repository.
-func (t *Table) owner(ctx context.Context, id string) (ProjectRecord, bool, error) {
+func (t *Table) owner(ctx context.Context, id string) (Record, bool, error) {
 	prefix := claimPrefix + id + sep
 	keys, err := t.store.List(ctx, prefix)
 	if err != nil {
-		return ProjectRecord{}, false, fmt.Errorf("auth: listing claims on %s: %w", id, err)
+		return Record{}, false, fmt.Errorf("auth: listing claims on %s: %w", id, err)
 	}
 
-	var best ProjectRecord
+	var best Record
 	found := false
 	for _, key := range keys {
 		_, rest, ok := strings.Cut(key, prefix)
@@ -373,14 +373,14 @@ func (t *Table) owner(ctx context.Context, id string) (ProjectRecord, bool, erro
 		}
 		row, ok, err := t.row(ctx, claimKey(id, config))
 		if err != nil {
-			return ProjectRecord{}, false, err
+			return Record{}, false, err
 		}
 		if !ok {
 			continue
 		}
 		at := time.Unix(0, row.At).UTC()
 		if !found || at.Before(best.CreatedAt) || (at.Equal(best.CreatedAt) && config < repokey.Normalise(best.Config)) {
-			best = ProjectRecord{ID: id, Config: spelt(row, config), Claimant: row.Claimant, CreatedAt: at}
+			best = Record{ID: id, Config: spelt(row, config), Claimant: row.Claimant, CreatedAt: at}
 			found = true
 		}
 	}
@@ -463,7 +463,7 @@ func (t *Table) repository(ctx context.Context, repository string) (RepositoryRe
 
 // ProjectsOf is every project a user linked through the repository that owns
 // it, or holds a live grant on, sorted.
-func (t *Table) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, error) {
+func (t *Table) ProjectsOf(ctx context.Context, claimant string) ([]Record, error) {
 	claimant = strings.TrimSpace(claimant)
 	if claimant == "" {
 		return nil, ErrNoClaimant
@@ -473,7 +473,7 @@ func (t *Table) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecor
 	if err != nil {
 		return nil, fmt.Errorf("auth: listing %s's projects: %w", claimant, err)
 	}
-	var out []ProjectRecord
+	var out []Record
 	for _, key := range keys {
 		_, id, ok := strings.Cut(key, prefix)
 		if !ok || id == "" || strings.Contains(id, sep) {
@@ -504,7 +504,7 @@ func (t *Table) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecor
 		return nil, err
 	}
 	for _, id := range granted {
-		if slices.ContainsFunc(out, func(p ProjectRecord) bool { return p.ID == id }) {
+		if slices.ContainsFunc(out, func(p Record) bool { return p.ID == id }) {
 			continue
 		}
 		rec, err := t.project(ctx, id)
@@ -516,20 +516,20 @@ func (t *Table) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecor
 		}
 		out = append(out, rec)
 	}
-	slices.SortFunc(out, func(a, b ProjectRecord) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(out, func(a, b Record) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
 }
 
 // ListProjects is every linked project, sorted by id: the operator's view.
 // Each id appears once however many claims it has, resolved like any other
 // read.
-func (t *Table) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
+func (t *Table) ListProjects(ctx context.Context) ([]Record, error) {
 	keys, err := t.store.List(ctx, claimPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("auth: listing claims: %w", err)
 	}
 	seen := map[string]bool{}
-	var out []ProjectRecord
+	var out []Record
 	for _, key := range keys {
 		_, rest, ok := strings.Cut(key, claimPrefix)
 		if !ok {
@@ -549,6 +549,6 @@ func (t *Table) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
 		}
 		out = append(out, rec)
 	}
-	slices.SortFunc(out, func(a, b ProjectRecord) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(out, func(a, b Record) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
 }

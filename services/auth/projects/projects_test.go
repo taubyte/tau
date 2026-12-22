@@ -71,7 +71,7 @@ func TestALinkIsReadBackAsOneProject(t *testing.T) {
 
 	mine, err := r.ProjectsOf(ctx, alice)
 	require.NoError(t, err)
-	require.Equal(t, []ProjectRecord{rec}, mine)
+	require.Equal(t, []Record{rec}, mine)
 }
 
 func TestAClaimedIdIsRefusedByName(t *testing.T) {
@@ -80,7 +80,7 @@ func TestAClaimedIdIsRefusedByName(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = r.LinkProject(ctx, Link{Project: pid, Config: "github.com/mallet/evil", Claimant: mallet})
-	require.ErrorIs(t, err, ErrProjectClaimed)
+	require.ErrorIs(t, err, ErrIDClaimed)
 	require.Contains(t, err.Error(), "project "+pid+" is already claimed by "+cfg+"; generate a new id in project.yaml")
 
 	mine, err := r.ProjectsOf(ctx, mallet)
@@ -192,7 +192,7 @@ func TestTwoNodesRacingForOneIdAgreeOnTheOwner(t *testing.T) {
 				loserCfg = "github.com/b/config"
 			}
 			_, err = a.LinkProject(ctx, Link{Project: pid, Config: loserCfg, Claimant: alice})
-			require.ErrorIs(t, err, ErrProjectClaimed)
+			require.ErrorIs(t, err, ErrIDClaimed)
 		})
 	}
 }
@@ -205,7 +205,7 @@ func TestARaceSeenAfterTheWriteIsReported(t *testing.T) {
 		replicate(t, store.memStore, Link{Project: pid, Config: "github.com/z/first", Claimant: mallet})
 	}
 	_, err := r.LinkProject(ctx, Link{Project: pid, Config: cfg, Claimant: alice})
-	require.ErrorIs(t, err, ErrProjectClaimed)
+	require.ErrorIs(t, err, ErrIDClaimed)
 	require.Contains(t, err.Error(), "github.com/z/first")
 }
 
@@ -257,7 +257,7 @@ func TestALinkIsRefusedWhenItNamesNothing(t *testing.T) {
 		want error
 	}
 	for _, tc := range []testCase{
-		{Link{Config: cfg, Claimant: alice}, ErrNoProject},
+		{Link{Config: cfg, Claimant: alice}, ErrNoID},
 		{Link{Project: "a/b", Config: cfg, Claimant: alice}, ErrSeparator},
 		{Link{Project: pid, Config: " / ", Claimant: alice}, ErrNoRepository},
 		{Link{Project: pid, Config: cfg, Claimant: " "}, ErrNoClaimant},
@@ -267,7 +267,7 @@ func TestALinkIsRefusedWhenItNamesNothing(t *testing.T) {
 	}
 
 	_, err := r.Project(ctx, "")
-	require.ErrorIs(t, err, ErrNoProject)
+	require.ErrorIs(t, err, ErrNoID)
 	_, err = r.Project(ctx, pid)
 	require.ErrorIs(t, err, ErrNotLinked)
 	_, err = r.Repository(ctx, "")

@@ -1,7 +1,6 @@
 // Package jsonschema renders a tcc DSL definition as a Draft 2020-12 JSON Schema.
 // It imports only the generic engine, so it runs in the browser wasm build as
-// well as the generator; instance-specific labels come through
-// JSONSchemaOptions.
+// well as the generator; instance-specific labels come through Options.
 package jsonschema
 
 import (
@@ -84,10 +83,10 @@ func pathSegs(a *engine.Attribute) (segs []string, ok bool) {
 // at the root, marked dynamic with their real path; additionalProperties stays
 // open.
 
-// JSONSchemaOptions carries the instance-specific labels the generic emitter
+// Options carries the instance-specific labels the generic emitter
 // cannot derive from the DSL: the vendor-extension keyword prefix and the
 // document identity. Empty fields fall back to neutral defaults.
-type JSONSchemaOptions struct {
+type Options struct {
 	ExtPrefix   string // vendor keyword prefix, e.g. "x-tau-" (default "x-")
 	ID          string // JSON Schema $id (omitted if empty)
 	Title       string // document title (default "Configuration")
@@ -157,9 +156,9 @@ func marshalNoHTML(v any) ([]byte, error) {
 	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
-// GenerateJSONSchema renders the whole DSL + constraints as a Draft 2020-12
+// Generate renders the whole DSL + constraints as a Draft 2020-12
 // document. root is the generation root (resource groups + container + clouds).
-func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, error) {
+func Generate(root []*engine.Node, opts Options) ([]byte, error) {
 	ext := opts.ExtPrefix
 	if ext == "" {
 		ext = "x-"

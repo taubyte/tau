@@ -13,7 +13,7 @@ import (
 
 // containerdImage implements the core.Image interface for containerd
 type containerdImage struct {
-	backend *ContainerdBackend
+	backend *Backend
 	name    string
 }
 

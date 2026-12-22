@@ -44,7 +44,7 @@ type Published interface {
 	// Environments are the deployments published for project.
 	Environments(ctx context.Context, project string) ([]string, error)
 	// Compiled is the compiled object published for project's environment;
-	// one never published is linked.ErrNotLinked or a NotFound.
+	// one never published is linked.ErrNotFound or a NotFound.
 	Compiled(ctx context.Context, project, environment string) ([]byte, error)
 }
 
@@ -73,7 +73,7 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	// push is queued for this one alone.
 	owners, err := s.projects.Projects(ctx, req.Repository)
 	switch {
-	case err != nil && !errors.Is(err, linked.ErrNotLinked) && connect.CodeOf(err) != connect.CodeNotFound:
+	case err != nil && !errors.Is(err, linked.ErrNotFound) && connect.CodeOf(err) != connect.CodeNotFound:
 		respond(w, err)
 		return
 	case err != nil || !slices.Contains(owners, projectID):
@@ -139,7 +139,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 		return
 	}
 	record, err := s.linker.ProjectRecord(ctx, projectID)
-	if errors.Is(err, linked.ErrNotLinked) {
+	if errors.Is(err, linked.ErrNotFound) {
 		respond(w, errNotProven)
 		return
 	}

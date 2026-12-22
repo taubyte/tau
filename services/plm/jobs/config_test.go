@@ -18,7 +18,7 @@ func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
 	require.Equal(t, DefaultClaimMargin, c.ClaimMargin)
 	require.Equal(t, DefaultClaimInterval, c.ClaimInterval)
 	require.Equal(t, DefaultReconcileEvery, c.ReconcileEvery)
-	require.Equal(t, DefaultJobRetention, c.JobRetention)
+	require.Equal(t, DefaultRetention, c.JobRetention)
 	require.Equal(t, DefaultMaxQueueDepth, c.MaxQueueDepth)
 	require.Equal(t, DefaultMaxOpenPerRepo, c.MaxOpenPerRepo)
 	require.Equal(t, DefaultMaxMessageBytes, c.MaxMessageBytes)

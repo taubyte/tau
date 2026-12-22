@@ -25,7 +25,7 @@ func tableRoot() []*engine.Node {
 }
 
 func TestARequiredTableMustHoldAnEntry(t *testing.T) {
-	raw, err := GenerateJSONSchema(tableRoot(), JSONSchemaOptions{})
+	raw, err := Generate(tableRoot(), Options{})
 	assert.NilError(t, err)
 	var s gjs.Schema
 	assert.NilError(t, json.Unmarshal(raw, &s))
@@ -80,7 +80,7 @@ func TestAKeyThatNamesAResourceIsMarked(t *testing.T) {
 			engine.NamedBy(engine.Ref("things", engine.NameFrom("absent"))),
 		)),
 	}
-	raw, err := GenerateJSONSchema(root, JSONSchemaOptions{ExtPrefix: "x-t-"})
+	raw, err := Generate(root, Options{ExtPrefix: "x-t-"})
 	assert.NilError(t, err)
 	var doc map[string]any
 	assert.NilError(t, json.Unmarshal(raw, &doc))

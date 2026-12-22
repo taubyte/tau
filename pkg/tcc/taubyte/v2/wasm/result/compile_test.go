@@ -18,7 +18,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func compile(t *testing.T, cut result.Cut) *result.CompileResult {
+func compile(t *testing.T, cut result.Cut) *result.Compiled {
 	out, err := result.Compile(memFs(t, files(t)), "main", schema.UnissuedProject, cut)
 	assert.NilError(t, err)
 	return out

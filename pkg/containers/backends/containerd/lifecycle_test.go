@@ -138,7 +138,7 @@ func TestWaitUntilStopped(t *testing.T) {
 
 func TestResolveTaskPrefersItsOwn(t *testing.T) {
 	task := &fakeTask{}
-	backend := &ContainerdBackend{tasks: map[core.ContainerID]*taskIO{"c": {task: task}}}
+	backend := &Backend{tasks: map[core.ContainerID]*taskIO{"c": {task: task}}}
 
 	got, err := backend.resolveTask(context.Background(), "c")
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestBuilderOutput(t *testing.T) {
 	image := func(stdout, stderr string) *containerdImage {
 		tio := &taskIO{stdout: io.NopCloser(strings.NewReader(stdout)), stderr: io.NopCloser(strings.NewReader(stderr))}
 		tio.drain()
-		backend := &ContainerdBackend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"b": tio}}
+		backend := &Backend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"b": tio}}
 		return &containerdImage{backend: backend, name: "x"}
 	}
 	ctx := context.Background()
@@ -164,7 +164,7 @@ func TestBuilderOutput(t *testing.T) {
 	defer open.Close()
 	tio := &taskIO{stdout: talking}
 	tio.drain()
-	still := &containerdImage{backend: &ContainerdBackend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"b": tio}}, name: "x"}
+	still := &containerdImage{backend: &Backend{client: &Client{}, tasks: map[core.ContainerID]*taskIO{"b": tio}}, name: "x"}
 
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
@@ -180,7 +180,7 @@ func TestWithoutCgroups(t *testing.T) {
 }
 
 func TestBackendType(t *testing.T) {
-	assert.Equal(t, core.BackendTypeContainerd, (&ContainerdBackend{}).BackendType())
+	assert.Equal(t, core.BackendTypeContainerd, (&Backend{}).BackendType())
 }
 
 func TestRegisteredFactoryRejectsAForeignConfig(t *testing.T) {
@@ -617,7 +617,7 @@ func TestNewStartsARootlessDaemon(t *testing.T) {
 }
 
 func TestBuildRejectsABadContext(t *testing.T) {
-	image := &containerdImage{backend: &ContainerdBackend{client: &Client{}}, name: "x"}
+	image := &containerdImage{backend: &Backend{client: &Client{}}, name: "x"}
 	bad := func() *core.DockerfileBuild {
 		return &core.DockerfileBuild{Context: strings.NewReader("not a tarball")}
 	}

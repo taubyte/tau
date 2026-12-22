@@ -16,7 +16,7 @@ import (
 func logEntries(t *testing.T, c *cluster) int {
 	t.Helper()
 	results, err := c.Store().Query(context.Background(), query.Query{
-		Prefix:   path.Join(RaftStoragePrefix, c.namespace, "engine", "log"),
+		Prefix:   path.Join(StoragePrefix, c.namespace, "engine", "log"),
 		KeysOnly: true,
 	})
 	require.NoError(t, err)

@@ -86,7 +86,7 @@ var (
 	NamedBy          = engine.NamedBy
 	Resource         = engine.Resource
 	Root             = engine.Root
-	SchemaDefinition = engine.SchemaDefinition
+	Definition       = engine.SchemaDefinition
 	InSection        = engine.InSection
 	Section          = engine.Section
 	Singular         = engine.Singular

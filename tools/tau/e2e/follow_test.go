@@ -85,7 +85,7 @@ func (w *watched) String() string {
 }
 
 func TestTauCIRunFollowsALiveBuild(t *testing.T) {
-	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "config.yaml"))
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv(config.EnvToken, "")
 	t.Setenv(config.EnvCloud, "")
 	gitEnv(t)

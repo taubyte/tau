@@ -9,12 +9,12 @@ import (
 )
 
 func TestPathPrefersTheEnvironment(t *testing.T) {
-	t.Setenv(EnvConfig, "/x/config.yaml")
+	t.Setenv(EnvPath, "/x/config.yaml")
 	p, err := Path()
 	require.NoError(t, err)
 	require.Equal(t, "/x/config.yaml", p)
 
-	t.Setenv(EnvConfig, "")
+	t.Setenv(EnvPath, "")
 	t.Setenv("XDG_CONFIG_HOME", "/xdg")
 	p, err = Path()
 	require.NoError(t, err)

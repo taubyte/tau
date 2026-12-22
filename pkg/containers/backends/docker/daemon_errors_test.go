@@ -66,7 +66,7 @@ func jsonBody(body string) http.HandlerFunc {
 	}
 }
 
-func newFakeDaemonBackend(t *testing.T, routes map[string]http.HandlerFunc) (*DockerBackend, *fakeDaemon) {
+func newFakeDaemonBackend(t *testing.T, routes map[string]http.HandlerFunc) (*Backend, *fakeDaemon) {
 	t.Helper()
 	daemon := &fakeDaemon{routes: routes}
 	server := httptest.NewServer(daemon)

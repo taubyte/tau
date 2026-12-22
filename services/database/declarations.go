@@ -82,7 +82,7 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 		return declared{}, fmt.Errorf("%w: %s", ErrNotDeclared, ref.id)
 	}
 	if kind != specs.KindDatabase {
-		return declared{}, fmt.Errorf("%w: %s is a %s", ErrNotADatabase, ref.id, kind)
+		return declared{}, fmt.Errorf("%w: %s is a %s", ErrWrongKind, ref.id, kind)
 	}
 
 	resource, _, err := project.Resource(scope, kind, name)
@@ -94,7 +94,7 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 	db := specs.ReadDatabase(resource)
 	model := db.Type
 	if model == "" {
-		return declared{}, fmt.Errorf("%w: %s declares no model", ErrNotADatabase, ref.id)
+		return declared{}, fmt.Errorf("%w: %s declares no model", ErrWrongKind, ref.id)
 	}
 	block := blockOf(db)
 

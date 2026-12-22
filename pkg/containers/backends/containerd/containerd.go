@@ -142,7 +142,7 @@ func (f *follower) Read(p []byte) (int, error) {
 	}
 }
 
-type ContainerdBackend struct {
+type Backend struct {
 	config core.ContainerdConfig
 	client *Client
 	daemon *Daemon
@@ -158,13 +158,13 @@ type ContainerdBackend struct {
 	stdins map[core.ContainerID]io.Reader
 }
 
-func (b *ContainerdBackend) putTask(id core.ContainerID, t *taskIO) {
+func (b *Backend) putTask(id core.ContainerID, t *taskIO) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.tasks[id] = t
 }
 
-func (b *ContainerdBackend) takeTask(id core.ContainerID) (*taskIO, bool) {
+func (b *Backend) takeTask(id core.ContainerID) (*taskIO, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t, ok := b.tasks[id]
@@ -174,20 +174,20 @@ func (b *ContainerdBackend) takeTask(id core.ContainerID) (*taskIO, bool) {
 	return t, ok
 }
 
-func (b *ContainerdBackend) getTask(id core.ContainerID) (*taskIO, bool) {
+func (b *Backend) getTask(id core.ContainerID) (*taskIO, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t, ok := b.tasks[id]
 	return t, ok
 }
 
-func (b *ContainerdBackend) putContainer(id core.ContainerID, c containerd.Container) {
+func (b *Backend) putContainer(id core.ContainerID, c containerd.Container) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.containers[id] = c
 }
 
-func (b *ContainerdBackend) takeContainer(id core.ContainerID) (containerd.Container, bool) {
+func (b *Backend) takeContainer(id core.ContainerID) (containerd.Container, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	c, ok := b.containers[id]
@@ -238,8 +238,8 @@ func withDefaults(config core.ContainerdConfig) core.ContainerdConfig {
 	return config
 }
 
-func New(config core.ContainerdConfig) (*ContainerdBackend, error) {
-	backend := &ContainerdBackend{
+func New(config core.ContainerdConfig) (*Backend, error) {
+	backend := &Backend{
 		config:     withDefaults(config),
 		tasks:      make(map[core.ContainerID]*taskIO),
 		containers: make(map[core.ContainerID]containerd.Container),
@@ -269,7 +269,7 @@ func New(config core.ContainerdConfig) (*ContainerdBackend, error) {
 	return backend, nil
 }
 
-func (b *ContainerdBackend) detectRootlessMode() error {
+func (b *Backend) detectRootlessMode() error {
 	currentUser, err := user.Current()
 	if err != nil {
 		return fmt.Errorf("failed to get current user: %w", err)
@@ -296,11 +296,11 @@ func (b *ContainerdBackend) detectRootlessMode() error {
 	return nil
 }
 
-func (b *ContainerdBackend) isRootlessMode() bool {
+func (b *Backend) isRootlessMode() bool {
 	return b.config.RootlessMode == core.RootlessModeEnabled
 }
 
-func (b *ContainerdBackend) ensureContainerdRunning(ctx context.Context) error {
+func (b *Backend) ensureContainerdRunning(ctx context.Context) error {
 	socketPath, err := b.getSocketPath()
 	if err != nil {
 		return fmt.Errorf("failed to get socket path: %w", err)
@@ -327,7 +327,7 @@ func (b *ContainerdBackend) ensureContainerdRunning(ctx context.Context) error {
 	return fmt.Errorf("containerd socket not found at %s and AutoStart is disabled", socketPath)
 }
 
-func (b *ContainerdBackend) getSocketPath() (string, error) {
+func (b *Backend) getSocketPath() (string, error) {
 	if b.config.SocketPath != "" {
 		return b.config.SocketPath, nil
 	}
@@ -344,7 +344,7 @@ func (b *ContainerdBackend) getSocketPath() (string, error) {
 	return "/run/containerd/containerd.sock", nil
 }
 
-func (b *ContainerdBackend) initClient() error {
+func (b *Backend) initClient() error {
 	socketPath, err := b.getSocketPath()
 	if err != nil {
 		return fmt.Errorf("failed to get socket path: %w", err)
@@ -371,24 +371,24 @@ func (b *ContainerdBackend) initClient() error {
 	return nil
 }
 
-func (b *ContainerdBackend) BackendType() core.BackendType {
+func (b *Backend) BackendType() core.BackendType {
 	return core.BackendTypeContainerd
 }
 
-func (b *ContainerdBackend) Image(name string) core.Image {
+func (b *Backend) Image(name string) core.Image {
 	return &containerdImage{
 		backend: b,
 		name:    name,
 	}
 }
 
-func (b *ContainerdBackend) Create(ctx context.Context, config *core.ContainerConfig) (core.ContainerID, error) {
+func (b *Backend) Create(ctx context.Context, config *core.ContainerConfig) (core.ContainerID, error) {
 	return b.create(ctx, config)
 }
 
 // create creates a container with extra spec options layered last, for what
 // only this backend's own containers ask for.
-func (b *ContainerdBackend) create(ctx context.Context, config *core.ContainerConfig, extra ...oci.SpecOpts) (_ core.ContainerID, err error) {
+func (b *Backend) create(ctx context.Context, config *core.ContainerConfig, extra ...oci.SpecOpts) (_ core.ContainerID, err error) {
 	if b.client == nil {
 		return "", fmt.Errorf("containerd client not initialized")
 	}
@@ -873,7 +873,7 @@ func resourceSpecOpts(resources *core.ResourceLimits) []oci.SpecOpts {
 	return opts
 }
 
-func (b *ContainerdBackend) Start(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Start(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -961,7 +961,7 @@ func (b *ContainerdBackend) Start(ctx context.Context, id core.ContainerID) erro
 	return nil
 }
 
-func (b *ContainerdBackend) Stop(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Stop(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -988,7 +988,7 @@ func (b *ContainerdBackend) Stop(ctx context.Context, id core.ContainerID) error
 // resolveTask returns the task for id, preferring the one this backend started.
 // The task's IO is left in place: stopping a container must not destroy the
 // output that explains why it was stopped. Remove is what releases it.
-func (b *ContainerdBackend) resolveTask(ctx context.Context, id core.ContainerID) (containerd.Task, error) {
+func (b *Backend) resolveTask(ctx context.Context, id core.ContainerID) (containerd.Task, error) {
 	if tio, ok := b.getTask(id); ok {
 		return tio.task, nil
 	}
@@ -1078,7 +1078,7 @@ func waitUntilStopped(ctx context.Context, task containerd.Task, timeout time.Du
 	}
 }
 
-func (b *ContainerdBackend) Remove(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Remove(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -1119,7 +1119,7 @@ func (b *ContainerdBackend) Remove(ctx context.Context, id core.ContainerID) err
 	return os.RemoveAll(resolvDirOf(id))
 }
 
-func (b *ContainerdBackend) Wait(ctx context.Context, id core.ContainerID) error {
+func (b *Backend) Wait(ctx context.Context, id core.ContainerID) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -1171,7 +1171,7 @@ func ended(ctx context.Context, err error) error {
 	return err
 }
 
-func (b *ContainerdBackend) Logs(ctx context.Context, id core.ContainerID) (io.ReadCloser, error) {
+func (b *Backend) Logs(ctx context.Context, id core.ContainerID) (io.ReadCloser, error) {
 	if b.client == nil {
 		return nil, fmt.Errorf("containerd client not initialized")
 	}
@@ -1215,7 +1215,7 @@ func (f *streamFramer) Write(p []byte) (int, error) {
 	return f.w.Write(p)
 }
 
-func (b *ContainerdBackend) Inspect(ctx context.Context, id core.ContainerID) (*core.ContainerInfo, error) {
+func (b *Backend) Inspect(ctx context.Context, id core.ContainerID) (*core.ContainerInfo, error) {
 	if b.client == nil {
 		return nil, fmt.Errorf("containerd client not initialized")
 	}
@@ -1260,7 +1260,7 @@ func (b *ContainerdBackend) Inspect(ctx context.Context, id core.ContainerID) (*
 }
 
 // Clean removes images older than age, optionally scoped to one reference.
-func (b *ContainerdBackend) Clean(ctx context.Context, age time.Duration, reference string) error {
+func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -1297,7 +1297,7 @@ func (b *ContainerdBackend) Clean(ctx context.Context, age time.Duration, refere
 	return errors.Join(errs...)
 }
 
-func (b *ContainerdBackend) HealthCheck(ctx context.Context) error {
+func (b *Backend) HealthCheck(ctx context.Context) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -1312,13 +1312,13 @@ func (b *ContainerdBackend) HealthCheck(ctx context.Context) error {
 	return nil
 }
 
-func (b *ContainerdBackend) Capabilities() core.BackendCapabilities {
+func (b *Backend) Capabilities() core.BackendCapabilities {
 	// Builds run BuildKit in a container (see build.go), so this backend can
 	// build wherever it can run.
 	return core.BackendCapabilities{SupportsBuild: true}
 }
 
-func (b *ContainerdBackend) testSocketConnection() error {
+func (b *Backend) testSocketConnection() error {
 	socketPath, err := b.getSocketPath()
 	if err != nil {
 		return fmt.Errorf("failed to get socket path: %w", err)

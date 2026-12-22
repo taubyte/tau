@@ -21,13 +21,13 @@ var (
 	ErrorImagePull            = errors.New("pulling image failed")
 	ErrorClientPull           = errors.New("client pull failed")
 	ErrorImageBuildDockerFile = errors.New("building Dockerfile failed")
-	ErrorContainerOptions     = errors.New("container options failed")
-	ErrorContainerCreate      = errors.New("creating container failed")
-	ErrorContainerStart       = errors.New("start container failed")
-	ErrorContainerWait        = errors.New("container wait failed")
-	ErrorContainerInspect     = errors.New("inspecting container failed")
+	ErrorOptions              = errors.New("container options failed")
+	ErrorCreate               = errors.New("creating container failed")
+	ErrorStart                = errors.New("start container failed")
+	ErrorWait                 = errors.New("container wait failed")
+	ErrorInspect              = errors.New("inspecting container failed")
 	ErrorExitCode             = errors.New("exit-code")
-	ErrorContainerLogs        = errors.New("getting container logs failed")
+	ErrorLogs                 = errors.New("getting container logs failed")
 	ErrBackendNotAvailable    = errors.New("backend not available on this platform")
 )
 
@@ -52,23 +52,23 @@ func errorImageBuildDockerFile(err error) error {
 }
 
 func errorContainerOptions(image string, err error) error {
-	return fmt.Errorf(errorImageFormat, ErrorContainerOptions, image, err)
+	return fmt.Errorf(errorImageFormat, ErrorOptions, image, err)
 }
 
 func errorContainerCreate(image string, err error) error {
-	return fmt.Errorf(errorImageFormat, ErrorContainerCreate, image, err)
+	return fmt.Errorf(errorImageFormat, ErrorCreate, image, err)
 }
 
 func errorContainerStart(id core.ContainerID, image string, err error) error {
-	return fmt.Errorf(errorContainerFormat, ErrorContainerStart, id, image, err)
+	return fmt.Errorf(errorContainerFormat, ErrorStart, id, image, err)
 }
 
 func errorContainerWait(id core.ContainerID, image string, err error) error {
-	return fmt.Errorf(errorContainerFormat, ErrorContainerWait, id, image, err)
+	return fmt.Errorf(errorContainerFormat, ErrorWait, id, image, err)
 }
 
 func errorContainerInspect(id core.ContainerID, image string, err error) error {
-	return fmt.Errorf(errorContainerFormat, ErrorContainerInspect, id, image, err)
+	return fmt.Errorf(errorContainerFormat, ErrorInspect, id, image, err)
 }
 
 func errorContainerExitCode(id core.ContainerID, image string, code int) error {
@@ -76,5 +76,5 @@ func errorContainerExitCode(id core.ContainerID, image string, code int) error {
 }
 
 func errorContainerLogs(id core.ContainerID, image string, err error) error {
-	return fmt.Errorf(errorContainerFormat, ErrorContainerLogs, id, image, err)
+	return fmt.Errorf(errorContainerFormat, ErrorLogs, id, image, err)
 }

@@ -57,7 +57,7 @@ func NewServer(t testing.TB, keys ...gossh.PublicKey) *Server {
 		s.keys = append(s.keys, k.Marshal())
 	}
 	ln := must(net.Listen("tcp", "127.0.0.1:0"))
-	s.ssh = must(serve.ServeSSH(ln, s))
+	s.ssh = must(serve.Start(ln, s))
 	t.Cleanup(func() { s.ssh.Close() })
 	s.Addr = ln.Addr().String()
 	s.HostKey = s.ssh.HostKey()

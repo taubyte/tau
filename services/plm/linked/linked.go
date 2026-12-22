@@ -14,8 +14,8 @@ import (
 	auth "github.com/taubyte/tau/services/auth/client"
 )
 
-// ErrNotLinked is a project or a repository no link names.
-var ErrNotLinked = errors.New("linked: not linked")
+// ErrNotFound is a project or a repository no link names.
+var ErrNotFound = errors.New("linked: not linked")
 
 // Links is auth's links as plm reads them (auth's client Links): a project's or a
 // repository's, every one when neither is named, and a user's role on a project.
@@ -41,10 +41,10 @@ func (p Projects) proven(ctx context.Context, project, repository string) ([]*au
 	return slices.DeleteFunc(ls, func(l *authv1.RepositoryLink) bool { return l.GetProvenUnix() == 0 }), nil
 }
 
-// notLinked is ErrNotLinked as the connect NotFound every build caller already reads
+// notLinked is ErrNotFound as the connect NotFound every build caller already reads
 // as "this cloud has no such thing".
 func notLinked(what string) error {
-	return connect.NewError(connect.CodeNotFound, errors.Join(ErrNotLinked, errors.New(what)))
+	return connect.NewError(connect.CodeNotFound, errors.Join(ErrNotFound, errors.New(what)))
 }
 
 // Project is a project a repository is linked to, and whether the repository is its

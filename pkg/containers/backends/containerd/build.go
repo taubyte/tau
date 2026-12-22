@@ -348,7 +348,7 @@ func (i *containerdImage) importBuilt(ctx context.Context, tarPath string) error
 
 // nameImage points name at target, creating the image record or repointing an
 // existing one, so that rebuilding under a name already in use is not an error.
-func (b *ContainerdBackend) nameImage(ctx context.Context, name string, target ocispec.Descriptor) error {
+func (b *Backend) nameImage(ctx context.Context, name string, target ocispec.Descriptor) error {
 	service := b.client.ImageService()
 
 	record := images.Image{Name: name, Target: target}

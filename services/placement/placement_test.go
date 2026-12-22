@@ -207,9 +207,9 @@ func TestNoPlacementIsAnError(t *testing.T) {
 
 	alone := client.New(servicetest.New(t, c.mn).Node)
 	t.Cleanup(func() { alone.Close() })
-	require.ErrorIs(t, alone.Update(ctx, "worker", client.Report{Room: 0.5}), client.ErrNoPlacement)
+	require.ErrorIs(t, alone.Update(ctx, "worker", client.Report{Room: 0.5}), client.ErrUnreachable)
 	_, _, err = alone.Provision(ctx, "worker", "r")
-	require.ErrorIs(t, err, client.ErrNoPlacement)
+	require.ErrorIs(t, err, client.ErrUnreachable)
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	_, err = alone.Advise(ctx, "worker", "r")

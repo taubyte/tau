@@ -29,7 +29,7 @@ import (
 
 var (
 	ErrNoHost    = errors.New("placement: no host to dial from")
-	ErrNoWorkers = errors.New("placement: no worker is ready to take this")
+	ErrNoneReady = errors.New("placement: no worker is ready to take this")
 )
 
 const (
@@ -99,7 +99,7 @@ func (w *Client) found() []libp2ppeer.ID { return discovery.Find(w.n, Protocol).
 // that answers lists them.
 func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
 	found := w.found()
-	last := ErrNoWorkers
+	last := ErrNoneReady
 	for _, id := range found {
 		c, err := w.nodeFor(id)
 		if err != nil {
@@ -243,7 +243,7 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
-		return nil, ErrNoWorkers
+		return nil, ErrNoneReady
 	}
 
 	var last error
@@ -267,7 +267,7 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 	}
 
 	if last == nil {
-		last = ErrNoWorkers
+		last = ErrNoneReady
 	}
 	return nil, fmt.Errorf("placement: no worker took a connection for %s/%s: %w", at.Kind, at.Name, last)
 }
@@ -278,7 +278,7 @@ func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*nod
 	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
-		return ErrNoWorkers
+		return ErrNoneReady
 	}
 
 	var last error
@@ -307,7 +307,7 @@ func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*nod
 	}
 
 	if last == nil {
-		last = ErrNoWorkers
+		last = ErrNoneReady
 	}
 	return fmt.Errorf("placement: no worker took %s/%s: %w", at.Kind, at.Name, last)
 }

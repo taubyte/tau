@@ -32,7 +32,7 @@ func New(opts ...Option) (*interp.Compiler, error) {
 
 // loweredProject is what a compile's second pass reads, defined once rather than per
 // compile.
-var loweredProject = sync.OnceValue(func() engine.Schema { return SchemaDefinition(kindRootNode()) })
+var loweredProject = sync.OnceValue(func() engine.Schema { return Definition(kindRootNode()) })
 
 // Validate runs the whole compile pipeline for diagnostics only, returning the
 // deferred external checks and any load-time or referential-integrity error.

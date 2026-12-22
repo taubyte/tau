@@ -86,7 +86,7 @@ func (i *DockerImage) Pull(ctx context.Context, statusChan chan<- PullStatus) (*
 }
 
 // Instantiate sets given options and creates the container from the docker image.
-func (i *DockerImage) Instantiate(ctx context.Context, options ...ContainerOption) (*Container, error) {
+func (i *DockerImage) Instantiate(ctx context.Context, options ...RunOption) (*Container, error) {
 	c := &Container{
 		backend: i.backend,
 		image:   i, // Keep for backward compatibility

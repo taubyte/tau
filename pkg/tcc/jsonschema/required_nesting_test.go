@@ -20,7 +20,7 @@ func TestRequiredIsRecordedAtTheLevelTheFieldLivesAt(t *testing.T) {
 			engine.Resource("things", "Thing", "Thing", "thing"),
 		)),
 	}
-	raw, err := GenerateJSONSchema(root, JSONSchemaOptions{ExtPrefix: "x-t-"})
+	raw, err := Generate(root, Options{ExtPrefix: "x-t-"})
 	assert.NilError(t, err)
 
 	type schemaDoc struct {
@@ -74,7 +74,7 @@ func TestAConditionalDefaultCarriesItsCondition(t *testing.T) {
 			engine.Resource("things", "Thing", "Thing", "thing"),
 		)),
 	}
-	raw, err := GenerateJSONSchema(root, JSONSchemaOptions{ExtPrefix: "x-t-"})
+	raw, err := Generate(root, Options{ExtPrefix: "x-t-"})
 	assert.NilError(t, err)
 
 	type defSchema struct {

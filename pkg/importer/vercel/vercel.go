@@ -8,7 +8,6 @@ package vercel
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -32,8 +31,6 @@ const (
 
 // Source is what this importer is called in a finding.
 const Source = "vercel"
-
-var ErrNotVercel = errors.New("vercel: not a vercel.json")
 
 type file struct {
 	Version   int                 `json:"version"`

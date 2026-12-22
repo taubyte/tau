@@ -462,7 +462,7 @@ func (e *engine) write(out []readied) error {
 	// a node back from a crash would have forgotten a vote it cast or an entry it
 	// acknowledged. One sync per store per pass, however many groups wrote.
 	for store := range batches {
-		if err := store.Sync(e.ctx, ds.NewKey(RaftStoragePrefix)); err != nil {
+		if err := store.Sync(e.ctx, ds.NewKey(StoragePrefix)); err != nil {
 			return err
 		}
 	}

@@ -195,7 +195,7 @@ type Vault interface {
 // Linker is auth's links as an upload reads them: the repositories a project is
 // linked to.
 type Linker interface {
-	// ProjectRecord is one linked project; an unknown id is linked.ErrNotLinked.
+	// ProjectRecord is one linked project; an unknown id is linked.ErrNotFound.
 	ProjectRecord(ctx context.Context, projectID string) (linked.Record, error)
 }
 

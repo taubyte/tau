@@ -51,11 +51,11 @@ func Output(output io.Writer) ImageOption {
 
 /**************** Container Options ****************/
 
-// ContainerOption is a function to set configuration to the Container object.
-type ContainerOption func(*Container) error
+// RunOption sets how an instantiated container runs.
+type RunOption func(*Container) error
 
 // WorkDir sets the working directory of the container, where calls will be made.
-func WorkDir(workDir string) ContainerOption {
+func WorkDir(workDir string) RunOption {
 	return func(c *Container) error {
 		c.workDir = workDir
 		return nil
@@ -63,7 +63,7 @@ func WorkDir(workDir string) ContainerOption {
 }
 
 // Command sets the commands to be run by the container after being built.
-func Command(cmd []string) ContainerOption {
+func Command(cmd []string) RunOption {
 	return func(c *Container) error {
 		c.cmd = cmd
 		return nil
@@ -71,7 +71,7 @@ func Command(cmd []string) ContainerOption {
 }
 
 // Volume sets local directories to be volumed in the container.
-func Volume(sourcePath, containerPath string) ContainerOption {
+func Volume(sourcePath, containerPath string) RunOption {
 	return func(c *Container) error {
 		c.volumes = append(c.volumes, volume{
 			source: sourcePath,
@@ -83,7 +83,7 @@ func Volume(sourcePath, containerPath string) ContainerOption {
 }
 
 // ReadOnlyVolume mounts a local directory the container may read and not write.
-func ReadOnlyVolume(sourcePath, containerPath string) ContainerOption {
+func ReadOnlyVolume(sourcePath, containerPath string) RunOption {
 	return func(c *Container) error {
 		c.volumes = append(c.volumes, volume{source: sourcePath, target: containerPath, readOnly: true})
 		return nil
@@ -96,7 +96,7 @@ func ReadOnlyVolume(sourcePath, containerPath string) ContainerOption {
 // author — a build running a repository's own build.sh, a tenant's container.
 // Enforcement is fail-closed: if the firewall cannot be installed the container
 // is not started.
-func RestrictedEgress() ContainerOption {
+func RestrictedEgress() RunOption {
 	return func(c *Container) error {
 		c.restrictedEgress = true
 		return nil
@@ -113,7 +113,7 @@ func RestrictedBuildEgress() ImageOption {
 }
 
 // Variable sets an environment variable in the container.
-func Variable(key, value string) ContainerOption {
+func Variable(key, value string) RunOption {
 	return func(c *Container) error {
 		c.env = append(c.env, toEnvFormat(key, value))
 		return nil
@@ -121,7 +121,7 @@ func Variable(key, value string) ContainerOption {
 }
 
 // Variables sets multiple environment variables in the container.
-func Variables(vars map[string]string) ContainerOption {
+func Variables(vars map[string]string) RunOption {
 	return func(c *Container) error {
 		for key, value := range vars {
 			c.env = append(c.env, toEnvFormat(key, value))
