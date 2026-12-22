@@ -49,6 +49,13 @@ func newStorageNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	return i
 }
 
+func bytesFor(t *testing.T, n peer.Node) peerBytes {
+	t.Helper()
+	b, err := bytesOf(n)
+	require.NoError(t, err)
+	return b
+}
+
 // bareNode is a node running nothing yet.
 func bareNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
@@ -181,7 +188,8 @@ func TestAPeersBlocksAreReadOnlyWhereTheyAre(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	i := newStorageNode(t, mn)
-	bytes := peerBytes{Node: i.Node}
+	bytes, err := bytesOf(i.Node)
+	require.NoError(t, err)
 
 	content := strings.Repeat("x", 600<<10)
 	root, size, blocks, err := bytes.Add(ctx, strings.NewReader(content))
@@ -216,7 +224,7 @@ func TestAFetchReplacesABlockThatRotted(t *testing.T) {
 	a, b := newStorageNode(t, mn), newStorageNode(t, mn)
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, a.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}))
-	from, to := peerBytes{Node: a.Node}, peerBytes{Node: b.Node}
+	from, to := bytesFor(t, a.Node), bytesFor(t, b.Node)
 
 	root, _, _, err := from.Add(ctx, strings.NewReader(strings.Repeat("a block that will rot ", 40000)))
 	require.NoError(t, err)
@@ -227,7 +235,7 @@ func TestAFetchReplacesABlockThatRotted(t *testing.T) {
 	require.NoError(t, to.Delete(ctx, leaf))
 	rotten, err := blocks.NewBlockWithCid([]byte("rot"), leaf)
 	require.NoError(t, err)
-	require.NoError(t, b.DAG().BlockStore().Put(ctx, rotten))
+	require.NoError(t, to.dag.BlockStore().Put(ctx, rotten))
 
 	_, err = to.Fetch(ctx, root, a.ID())
 	require.NoError(t, err)
@@ -246,7 +254,7 @@ func TestAReadReplacesABlockThatRotted(t *testing.T) {
 	a, b := newStorageNode(t, mn), newStorageNode(t, mn)
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, a.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}))
-	from, to := peerBytes{Node: a.Node}, peerBytes{Node: b.Node}
+	from, to := bytesFor(t, a.Node), bytesFor(t, b.Node)
 
 	content := strings.Repeat("a block that will rot ", 40000)
 	root, _, _, err := from.Add(ctx, strings.NewReader(content))
@@ -257,7 +265,7 @@ func TestAReadReplacesABlockThatRotted(t *testing.T) {
 	require.NoError(t, to.Delete(ctx, leaf))
 	rotten, err := blocks.NewBlockWithCid([]byte("rot"), leaf)
 	require.NoError(t, err)
-	require.NoError(t, b.DAG().BlockStore().Put(ctx, rotten))
+	require.NoError(t, to.dag.BlockStore().Put(ctx, rotten))
 
 	r, err := to.Read(ctx, root)
 	require.NoError(t, err)

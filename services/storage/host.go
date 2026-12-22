@@ -37,10 +37,9 @@ func build(n taupeer.Node, cfg Config, opts ...option) (*server, error) {
 	return s, nil
 }
 
-// Start runs this service on its node: its bytes in the peer's blockstore, its
-// node-local rows under the peer's datastore, its shards and catalog as replicated
-// databases on the peer, the other storage nodes whoever discovery finds serving
-// storage, R and K from cm.
+// Start runs this service on its node: its bytes in its own DAG, its node-local rows
+// in its own datastore, its shards and catalog as replicated databases over them, the
+// other storage nodes whoever discovery finds serving storage, R and K from cm.
 func (s *server) Start(ctx context.Context) error {
 	h, cfg, p := s.h, s.section, s.h.Peer()
 
@@ -66,8 +65,12 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	s.also = append(s.also, closer(db.Close))
 
+	bytes, err := bytesOf(p)
+	if err != nil {
+		return err
+	}
 	err = s.assemble(p.Host(), discovery.Find(p, Protocol), cfg,
-		withBytes(peerBytes{Node: p}),
+		withBytes(bytes),
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),
 		withCatalog(newCatalog(db)),

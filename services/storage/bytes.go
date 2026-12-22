@@ -15,18 +15,30 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 )
 
-// peerBytes is a peer's blockstore as this service keeps bytes in it.
-type peerBytes struct{ peer.Node }
+// peerBytes is a node's DAG as this service keeps bytes in it.
+type peerBytes struct {
+	peer.Node
+	dag *peer.DAGService
+}
+
+// bytesOf is n's DAG as this service keeps bytes in it.
+func bytesOf(n peer.Node) (peerBytes, error) {
+	dag, err := n.DAG()
+	if err != nil {
+		return peerBytes{}, fmt.Errorf("storage: its DAG: %w", err)
+	}
+	return peerBytes{Node: n, dag: dag}, nil
+}
 
 var _ Bytes = peerBytes{}
 
 func (b peerBytes) Add(ctx context.Context, content io.Reader) (cid.Cid, uint64, []cid.Cid, error) {
 	counted := &countingReader{r: content}
-	root, err := b.DAG().AddFile(ctx, counted, nil)
+	root, err := b.dag.AddFile(ctx, counted, nil)
 	if err != nil {
 		return cid.Undef, 0, nil, err
 	}
-	blocks, err := walk(ctx, b.DAG(), root.Cid())
+	blocks, err := walk(ctx, b.dag, root.Cid())
 	return root.Cid(), counted.n, blocks, err
 }
 
@@ -35,7 +47,7 @@ func (b peerBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) 
 	if err := b.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: from}); err != nil {
 		return nil, fmt.Errorf("reaching %s: %w", from, err)
 	}
-	return walk(ctx, sound{peerBytes: b, NodeGetter: b.DAG().Session(ctx)}, root)
+	return walk(ctx, sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}, root)
 }
 
 // sound reads a block through a session once the copy here, if any, hashes to its
@@ -68,7 +80,7 @@ func (s sound) GetMany(ctx context.Context, cids []cid.Cid) <-chan *ipld.NodeOpt
 
 // dropRotted deletes the copy of c here when it does not hash to c.
 func (s sound) dropRotted(ctx context.Context, c cid.Cid) error {
-	block, err := s.DAG().BlockStore().Get(ctx, c)
+	block, err := s.dag.BlockStore().Get(ctx, c)
 	switch {
 	case ipld.IsNotFound(err):
 		return nil
@@ -82,20 +94,20 @@ func (s sound) dropRotted(ctx context.Context, c cid.Cid) error {
 	if sum.Equals(c) {
 		return nil
 	}
-	if err := s.DAG().DeleteBlocks(ctx, []cid.Cid{c}); err != nil {
+	if err := s.dag.DeleteBlocks(ctx, []cid.Cid{c}); err != nil {
 		return fmt.Errorf("deleting %s, which rotted: %w", c, err)
 	}
 	return nil
 }
 
 func (b peerBytes) Sync(ctx context.Context) error {
-	return b.DAG().BlockLog().Sync(ctx, ds.NewKey("/"))
+	return b.dag.BlockLog().Sync(ctx, ds.NewKey("/"))
 }
 
 // Read reads every block through sound: what it returns hashes to root, a block that
 // rotted here is fetched again, and one not here is fetched.
 func (b peerBytes) Read(ctx context.Context, root cid.Cid) (io.ReadSeekCloser, error) {
-	get := sound{peerBytes: b, NodeGetter: b.DAG().Session(ctx)}
+	get := sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}
 	nd, err := get.Get(ctx, root)
 	if err != nil {
 		return nil, err
@@ -104,12 +116,12 @@ func (b peerBytes) Read(ctx context.Context, root cid.Cid) (io.ReadSeekCloser, e
 }
 
 func (b peerBytes) Has(ctx context.Context, c cid.Cid) (bool, error) {
-	return b.DAG().HasBlock(ctx, c)
+	return b.dag.HasBlock(ctx, c)
 }
 
 // Links reads only this node's copy: a block not here is an error, never a fetch.
 func (b peerBytes) Links(ctx context.Context, c cid.Cid) ([]cid.Cid, error) {
-	block, err := b.DAG().BlockStore().Get(ctx, c)
+	block, err := b.dag.BlockStore().Get(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +140,7 @@ func (b peerBytes) Links(ctx context.Context, c cid.Cid) ([]cid.Cid, error) {
 }
 
 func (b peerBytes) Block(ctx context.Context, c cid.Cid) ([]byte, error) {
-	block, err := b.DAG().BlockStore().Get(ctx, c)
+	block, err := b.dag.BlockStore().Get(ctx, c)
 	if ipld.IsNotFound(err) {
 		return nil, fmt.Errorf("%w: %s", ErrNotHeld, c)
 	}
@@ -139,7 +151,7 @@ func (b peerBytes) Block(ctx context.Context, c cid.Cid) ([]byte, error) {
 }
 
 func (b peerBytes) Delete(ctx context.Context, c cid.Cid) error {
-	return b.DAG().DeleteBlocks(ctx, []cid.Cid{c})
+	return b.dag.DeleteBlocks(ctx, []cid.Cid{c})
 }
 
 // walk is every block under root, each read through get, which fetches what is not

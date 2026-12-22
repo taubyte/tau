@@ -2,16 +2,15 @@ package peer
 
 import (
 	"context"
-	"io"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cockroachdb/pebble/v2"
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/taubyte/tau/p2p/protobook"
 	"github.com/taubyte/tau/utils/fs/dir"
 
-	"github.com/ipfs/go-cid"
 	"github.com/ipfs/go-datastore"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 	"github.com/libp2p/go-libp2p/config"
@@ -28,16 +27,12 @@ type BootstrapParams struct {
 }
 
 type Node interface {
-	AddFile(r io.Reader) (string, error)
-	AddFileForCid(r io.Reader) (cid.Cid, error)
 	Close()
 	Context() context.Context
-	DAG() *DAGService
-	DeleteFile(id string) error
+	// DAG is the blocks kept in Store, exchanged over bitswap, made on first use.
+	DAG() (*DAGService, error)
 	Discovery() discovery.Discovery
 	Done() <-chan struct{}
-	GetFile(ctx context.Context, id string) (ReadSeekCloser, error)
-	GetFileFromCid(ctx context.Context, cid cid.Cid) (ReadSeekCloser, error)
 	ID() peer.ID
 	Messaging() *pubsub.PubSub
 	NewChildContextWithCancel() (context.Context, context.CancelFunc)
@@ -53,6 +48,11 @@ type Node interface {
 	SimpleAddrsFactory(announce []string, override bool) config.Option
 	Store() datastore.Batching
 	WaitForSwarm(timeout time.Duration) error
+
+	// Scope is the node as one thing running on it sees it: the node's host, gossip
+	// and routing, with a Store and a DAG of its own, its blocks exchanged on a
+	// bitswap of its own.
+	Scope(name string) (Node, error)
 
 	// Keep is the value the node keeps under key, v when it keeps none yet: what a
 	// package shares between its users on one node lives with the node, not the
@@ -74,12 +74,16 @@ type node struct {
 	dht                 routing.Routing
 	drouter             discovery.Discovery
 	messaging           *pubsub.PubSub
-	dag                 *DAGService
+	dag                 lazyDAG
 	peering             PeeringService
 
 	topicsMutex sync.RWMutex
 	topics      map[string]*pubsub.Topic
 	closed      atomic.Bool
+
+	scopesMu sync.Mutex
+	scopes   map[string]*scope
+	cache    *pebble.Cache
 
 	kept sync.Map
 }
@@ -116,8 +120,11 @@ func (p *node) Store() datastore.Batching {
 	return p.store
 }
 
-func (p *node) DAG() *DAGService {
-	return p.dag
+func (p *node) DAG() (*DAGService, error) {
+	if p.closed.Load() {
+		return nil, errorClosed
+	}
+	return p.dag.open(p.ctx, p.store, p.host, p.dht, "")
 }
 
 func (p *node) Discovery() discovery.Discovery {

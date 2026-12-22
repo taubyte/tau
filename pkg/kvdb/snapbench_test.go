@@ -629,9 +629,15 @@ func newNetSnapNode(b *testing.B, name string, opts *Options) *netSnapNode {
 		cancel()
 		b.Fatal(err)
 	}
-	m := &dagMeter{DAGService: node.DAG()}
+	dag, err := node.DAG()
+	if err != nil {
+		node.Close()
+		cancel()
+		b.Fatal(err)
+	}
+	m := &dagMeter{DAGService: dag}
 	n := &netSnapNode{Node: node, meter: m, cancel: cancel}
-	n.snapReplica = openSnap(b, snapEnv{name: name, dir: b.TempDir(), dag: &sessionMeter{dagMeter: m, sessions: node.DAG()}, opts: replicaOptions(opts, name)})
+	n.snapReplica = openSnap(b, snapEnv{name: name, dir: b.TempDir(), dag: &sessionMeter{dagMeter: m, sessions: dag}, opts: replicaOptions(opts, name)})
 	return n
 }
 
@@ -690,9 +696,13 @@ func (n *netSnapNode) connect(b *testing.B, peer *netSnapNode) {
 
 func (n *netSnapNode) bitswap(b *testing.B) *bitswap.Stat {
 	b.Helper()
-	bs, ok := n.DAG().Exchange().(*bitswap.Bitswap)
+	dag, err := n.DAG()
+	if err != nil {
+		b.Fatal(err)
+	}
+	bs, ok := dag.Exchange().(*bitswap.Bitswap)
 	if !ok {
-		b.Fatalf("the node's exchange is a %T, not bitswap", n.DAG().Exchange())
+		b.Fatalf("the node's exchange is a %T, not bitswap", dag.Exchange())
 	}
 	st, err := bs.Stat()
 	if err != nil {

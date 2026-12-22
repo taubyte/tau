@@ -133,7 +133,12 @@ func open(p peer.Node, path string, options ...OpenOption) (*kvDatabase, error) 
 		}
 	}
 
-	d.datastore, err = NewDatastore(p.Store(), storeKey(path), p.DAG(), d.broadcaster, opts)
+	dag, err := p.DAG()
+	if err != nil {
+		d.closeCtxC()
+		return nil, err
+	}
+	d.datastore, err = NewDatastore(p.Store(), storeKey(path), dag, d.broadcaster, opts)
 	if err != nil {
 		d.closeCtxC()
 		return nil, err

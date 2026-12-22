@@ -13,15 +13,16 @@ import (
 )
 
 // A node is made from its peer. Whatever a service's backing is built from is the
-// peer's: its host and gossip, its replicated databases, its raft groups, its blocks.
-// This file is where the node makes them; nothing is handed in.
+// peer's host and gossip, and the service's own scope of the peer: its datastore and
+// blocks, and the replicated databases and raft groups kept in them. This file is
+// where the node makes them; nothing is handed in.
 
 // retentionPoll is how often a database rereads the T it writes under. A node that
 // reads a change late is safe: every write carries the retention it was written under.
 const retentionPoll = time.Minute
 
-// databases is every replicated database this node has open, one per name: two opens
-// of one name on one peer would be two replicas over one store.
+// databases is every replicated database a service on this node has open, one per
+// name: two opens of one name over one store would be two replicas of it.
 type databases struct {
 	peer.Node
 	opener opener
@@ -68,7 +69,7 @@ func (d *databases) at(name string, retention kvdb.Retention) (kvdb.Instance, er
 	return db, nil
 }
 
-// Database is the database called name, the one every service on this node shares.
+// Database is the service's database called name.
 func (d *databases) Database(name string, retention kvdb.Retention) (kvdb.Instance, error) {
 	return d.at(name, retention)
 }
@@ -106,16 +107,19 @@ func (d *databases) Paths(ctx context.Context, under string, depth int) ([]strin
 	return pkgkvdb.Paths(ctx, d.Node, under, depth)
 }
 
-// groups opens the consensus groups the services on this node ask for, over its
-// peer, each group's members whichever nodes open its namespace, found by
-// discovery. What a group keeps is in the peer's datastore.
-type groups struct{ n *Instance }
+// groups opens the consensus groups a service on this node asks for, each group's
+// members whichever nodes open its namespace, found by discovery. What a group keeps
+// is in the datastore of peer, the service's scope of the node.
+type groups struct {
+	n    *Instance
+	peer peer.Node
+}
 
 func (g groups) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
 	if g.n.opts.groups != nil {
 		return g.n.opts.groups.Group(namespace, opts...)
 	}
-	return raft.New(g.n.Node, namespace, append(append(g.n.cfg.Raft.Options(), raft.WithClientRetry(g.n.cfg.Clients.Retry)), opts...)...)
+	return raft.New(g.peer, namespace, append(append(g.n.cfg.Raft.Options(), raft.WithClientRetry(g.n.cfg.Clients.Retry)), opts...)...)
 }
 
 // ErrNoRoot is a node asked for what lives in a directory and given none.

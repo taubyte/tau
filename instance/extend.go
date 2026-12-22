@@ -91,7 +91,11 @@ func (n *Instance) startServices(ctx context.Context) error {
 		if !n.cfg.runs(d.Name) {
 			continue
 		}
-		s, err := n.shipped.New(d.Name, &added{node: n, name: d.Name})
+		h, err := n.hostFor(d.Name)
+		if err != nil {
+			return err
+		}
+		s, err := n.shipped.New(d.Name, h)
 		if err != nil {
 			return fmt.Errorf("node: %s: %w", d.Name, err)
 		}
@@ -111,18 +115,57 @@ func (n *Instance) startServices(ctx context.Context) error {
 type added struct {
 	node *Instance
 	name string
+	// peer is the node as the service sees it: its scope, keeping what the service
+	// keeps apart from every other's. dbs is the databases it opens there.
+	peer peer.Node
+	dbs  *databases
 }
 
-func (a *added) Peer() peer.Node            { return a.node.Node }
-func (a *added) Root() string               { return a.node.cfg.Root }
-func (a *added) Running() []service.Running { return a.node.runningNow() }
-func (a *added) Cloud() string              { return a.node.cfg.Cloud }
-func (a *added) Region() string             { return a.node.cfg.Region }
-func (a *added) Now() time.Time             { return time.Now() }
+func (a *added) Peer() peer.Node { return a.peer }
+func (a *added) Root() string    { return a.node.cfg.Root }
+func (a *added) Cloud() string   { return a.node.cfg.Cloud }
+func (a *added) Region() string  { return a.node.cfg.Region }
+func (a *added) Now() time.Time  { return time.Now() }
 
-// HostOf is this instance as the service named sees it: its peer, the services
-// running beside it, and that service's section.
-func (n *Instance) HostOf(name string) service.Host { return &added{node: n, name: name} }
+// Running is the service's own databases and consensus groups, then every service
+// running on the instance.
+func (a *added) Running() []service.Running {
+	running := a.node.runningNow()
+	if a.dbs == nil {
+		return running
+	}
+	return append([]service.Running{{Service: a.dbs}, {Service: groups{n: a.node, peer: a.peer}}}, running...)
+}
+
+// hostFor is the host the service named is made on, made on the first ask: the
+// node's scope for it, and its databases there, closed after what opened them.
+func (n *Instance) hostFor(name string) (*added, error) {
+	n.hostsMu.Lock()
+	defer n.hostsMu.Unlock()
+	if h, ok := n.hosts[name]; ok {
+		return h, nil
+	}
+	p, err := n.Node.Scope(name)
+	if err != nil {
+		return nil, fmt.Errorf("node: %s: %w", name, err)
+	}
+	h := &added{node: n, name: name, peer: p, dbs: newDatabaseSet(p, n.opts.opener)}
+	n.addCloser(h.dbs)
+	n.hosts[name] = h
+	return h, nil
+}
+
+// HostOf is this instance as the service named sees it: its scope of the node, the
+// services running beside it, and that service's section. A name nothing on this
+// node was made for is given no scope: it sees the node's own peer.
+func (n *Instance) HostOf(name string) service.Host {
+	n.hostsMu.Lock()
+	defer n.hostsMu.Unlock()
+	if h, ok := n.hosts[name]; ok {
+		return h
+	}
+	return &added{node: n, name: name, peer: n.Node}
+}
 
 func (a *added) Config(into any) error { return a.node.cfg.Section(a.name, into) }
 

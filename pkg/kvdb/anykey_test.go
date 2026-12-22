@@ -104,7 +104,11 @@ func netReplica(t *testing.T, name string) *netPeer {
 	}
 	o := noAutoCompact()
 	o.DAGSyncerTimeout = 10 * time.Second
-	r, err := NewDatastore(newSortedStore(), ds.NewKey("anykey"), node.DAG(), &nullBroadcaster{}, replicaOptions(o, name))
+	dag, err := node.DAG()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewDatastore(newSortedStore(), ds.NewKey("anykey"), dag, &nullBroadcaster{}, replicaOptions(o, name))
 	if err != nil {
 		t.Fatal(err)
 	}

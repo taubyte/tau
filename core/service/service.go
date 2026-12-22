@@ -275,9 +275,15 @@ func On(p peer.Node, cloud string) *Lone {
 	return &Lone{node: p, cloud: cloud, Served: &Served{}}
 }
 
-// Host is the peer as a service made on it sees it: no configuration and no
-// directory of its own.
-func (l *Lone) Host() Host { return loneHost{l} }
+// Host is the peer as the service called name, made on it, sees it: its own scope of
+// the peer, and no configuration or directory of its own.
+func (l *Lone) Host(name string) (Host, error) {
+	scope, err := l.node.Scope(name)
+	if err != nil {
+		return nil, err
+	}
+	return loneHost{l: l, peer: scope}, nil
+}
 
 // Start starts s, made on l's Host, under name.
 func (l *Lone) Start(ctx context.Context, name string, s Service) error {
@@ -290,12 +296,15 @@ func (l *Lone) Start(ctx context.Context, name string, s Service) error {
 	return nil
 }
 
-type loneHost struct{ l *Lone }
+type loneHost struct {
+	l    *Lone
+	peer peer.Node
+}
 
 func (h loneHost) Local(id protocol.ID) (Service, bool) { return h.l.Local(id) }
 func (h loneHost) Serve(id protocol.ID, svc Service)    { h.l.Serve(id, svc) }
 
-func (h loneHost) Peer() peer.Node { return h.l.node }
+func (h loneHost) Peer() peer.Node { return h.peer }
 func (h loneHost) Running() []Running {
 	h.l.mu.Lock()
 	defer h.l.mu.Unlock()

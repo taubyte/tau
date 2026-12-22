@@ -155,11 +155,6 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 		panic(err)
 	}
 
-	p.dag, err = newDAG(p.ctx, p.store, p.host, p.dht)
-	if err != nil {
-		panic(err)
-	}
-
 	p.drouter = discovery.NewRoutingDiscovery(p.dht)
 
 	p.topics = make(map[string]*pubsub.Topic)

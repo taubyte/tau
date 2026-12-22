@@ -1,7 +1,6 @@
 package peer
 
 import (
-	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -32,8 +31,7 @@ func TestMock(t *testing.T) {
 	store := node.Store()
 	assert.NotNil(t, store, "Store should return a non-nil store")
 
-	dag := node.DAG()
-	assert.NotNil(t, dag, "DAG should return a non-nil ipfs peer")
+	assert.NotNil(t, dagOf(t, node), "DAG should return a non-nil ipfs peer")
 
 	discovery := node.Discovery()
 	assert.NotNil(t, discovery, "Discovery should return a non-nil discovery")
@@ -86,67 +84,6 @@ func TestMock_Done(t *testing.T) {
 	cancel()
 
 	node.Close()
-}
-
-func TestMock_AddAndGetFile(t *testing.T) {
-	ctx := context.Background()
-	node := testNet(t).Mock(ctx)
-	require.NotNil(t, node)
-	defer node.Close()
-
-	testContent := []byte("hello world test content")
-
-	cid, err := node.AddFile(bytes.NewReader(testContent))
-	require.NoError(t, err)
-	assert.NotEmpty(t, cid, "CID should not be empty")
-
-	reader, err := node.GetFile(ctx, cid)
-	require.NoError(t, err)
-	defer reader.Close()
-
-	var buf bytes.Buffer
-	_, err = reader.WriteTo(&buf)
-	require.NoError(t, err)
-
-	assert.Equal(t, testContent, buf.Bytes())
-}
-
-func TestMock_AddFileForCid(t *testing.T) {
-	ctx := context.Background()
-	node := testNet(t).Mock(ctx)
-	require.NotNil(t, node)
-	defer node.Close()
-
-	testContent := []byte("test content for cid")
-
-	cid, err := node.AddFileForCid(bytes.NewReader(testContent))
-	require.NoError(t, err)
-	assert.True(t, cid.Defined(), "CID should be defined")
-
-	reader, err := node.GetFileFromCid(ctx, cid)
-	require.NoError(t, err)
-	defer reader.Close()
-
-	var buf bytes.Buffer
-	_, err = reader.WriteTo(&buf)
-	require.NoError(t, err)
-
-	assert.Equal(t, testContent, buf.Bytes())
-}
-
-func TestMock_DeleteFile(t *testing.T) {
-	ctx := context.Background()
-	node := testNet(t).Mock(ctx)
-	require.NotNil(t, node)
-	defer node.Close()
-
-	testContent := []byte("content to delete")
-
-	cid, err := node.AddFile(bytes.NewReader(testContent))
-	require.NoError(t, err)
-
-	err = node.DeleteFile(cid)
-	require.NoError(t, err)
 }
 
 // testNet is a network of the test's own, closed when it ends.
@@ -295,17 +232,11 @@ func TestClosedNodeOperations(t *testing.T) {
 	err = node.PubSubSubscribe("test", func(msg *pubsub.Message) {}, func(err error) {})
 	assert.Error(t, err)
 
-	_, err = node.AddFile(bytes.NewReader([]byte("test")))
-	assert.Error(t, err)
+	_, err = node.DAG()
+	assert.ErrorIs(t, err, errorClosed)
 
-	err = node.DeleteFile("somecid")
-	assert.Error(t, err)
-
-	_, err = node.GetFile(ctx, "somecid")
-	assert.Error(t, err)
-
-	_, err = node.AddFileForCid(bytes.NewReader([]byte("test")))
-	assert.Error(t, err)
+	_, err = node.Scope("storage")
+	assert.ErrorIs(t, err, errorClosed)
 }
 
 func TestGetOrCreateTopic_Closed(t *testing.T) {

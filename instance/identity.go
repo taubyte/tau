@@ -35,7 +35,11 @@ func (n *Instance) openProvided() error {
 		if !n.cfg.runs(p.For()) {
 			continue
 		}
-		v, err := p.Provide(&added{node: n, name: p.For()})
+		h, err := n.hostFor(p.For())
+		if err != nil {
+			return err
+		}
+		v, err := p.Provide(h)
 		if err != nil {
 			return fmt.Errorf("node: for %s: %w", p.For(), err)
 		}

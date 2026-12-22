@@ -97,19 +97,25 @@ func (p *node) cleanup() error {
 		}
 	}
 
-	// The context goes first, then the DAG service, before the store it reads.
+	// The context goes first, then each DAG service, before the store it reads.
 	// Close is idempotent, so racing the autoclose is safe.
 	p.ctx_cancel()
-	if p.dag != nil {
-		if err := p.dag.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("closing DAG service failed: %w", err))
-		}
+	if err := p.closeScopes(); err != nil {
+		errs = append(errs, err)
+	}
+	if err := p.dag.close(); err != nil {
+		errs = append(errs, fmt.Errorf("closing DAG service failed: %w", err))
 	}
 
 	if p.store != nil {
 		if err := p.store.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("closing datastore failed: %w", err))
 		}
+	}
+	// The scopes' stores read through it, and are closed.
+	if p.cache != nil {
+		p.cache.Unref()
+		p.cache = nil
 	}
 	if p.ephemeral_repo_path {
 		if err := os.RemoveAll(p.repo_path); err != nil {
@@ -301,11 +307,6 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 	}
 	p.topics = make(map[string]*pubsub.Topic)
 	gossiping.Store(true)
-
-	p.dag, err = newDAG(p.ctx, p.store, p.host, p.dht)
-	if err != nil {
-		return nil, fmt.Errorf("creating DAG service failed: %w", err)
-	}
 
 	p.peering = NewPeeringService(&p)
 	err = p.peering.Start()

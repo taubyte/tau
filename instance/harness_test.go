@@ -223,13 +223,6 @@ func (o factoryOpener) Open(name string, _ kvdb.Retention) (kvdb.Instance, error
 	return o.f.New(nil, name, 0)
 }
 
-// overDouble is an instance built of nothing but p and databases opened from f.
-func overDouble(t *testing.T, mn *peer.Mocknet, f opensDatabases) *Instance {
-	t.Helper()
-	p := mockPeer(t, mn)
-	return &Instance{Node: p, dbs: newDatabaseSet(p, factoryOpener{f})}
-}
-
 func withRaft(g raft.Groups) Option {
 	return func(o *options) error {
 		o.groups = g

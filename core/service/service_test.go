@@ -200,12 +200,16 @@ func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 	t.Cleanup(p.Close)
 	l := On(p, "cloud")
 
-	first, second := &recorder{host: l.Host()}, &recorder{host: l.Host()}
+	first, second := &recorder{host: loneHostOf(t, l, "first")}, &recorder{host: loneHostOf(t, l, "second")}
 	require.NoError(t, l.Start(t.Context(), "first", first))
 	require.NoError(t, l.Start(t.Context(), "second", second))
 
 	h := second.host
-	require.Equal(t, p, h.Peer())
+	require.Equal(t, p.ID(), h.Peer().ID())
+	require.NotSame(t, p.Store(), h.Peer().Store(), "a service keeps what it keeps in a store of its own")
+	require.NotSame(t, first.host.Peer().Store(), h.Peer().Store(), "two services share a store")
+	_, err := l.Host("")
+	require.Error(t, err, "a service with no name has no scope")
 	require.Equal(t, "cloud", h.Cloud())
 	require.Empty(t, h.Root())
 	require.Empty(t, h.Region(), "a lone peer is in a cloud with no regions")
@@ -216,9 +220,16 @@ func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 	require.Same(t, first, got, "what started before it")
 	require.Len(t, h.Running(), 2)
 
-	refused := &recorder{host: l.Host(), err: errors.New("no")}
+	refused := &recorder{host: loneHostOf(t, l, "refused"), err: errors.New("no")}
 	require.Error(t, l.Start(t.Context(), "refused", refused))
 	require.Len(t, h.Running(), 2, "a service that failed to start is not running")
+}
+
+func loneHostOf(t *testing.T, l *Lone, name string) Host {
+	t.Helper()
+	h, err := l.Host(name)
+	require.NoError(t, err)
+	return h
 }
 
 // serving is a service that listens on storeProtocol on the node it was made on.
@@ -240,9 +251,9 @@ func TestAServiceOnALonePeerIsReachedByTheNextOnThatPeer(t *testing.T) {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	l := On(p, "cloud")
-	require.NoError(t, l.Start(t.Context(), "store", serving{store: store{held: "lone"}, h: l.Host(), t: t}))
+	require.NoError(t, l.Start(t.Context(), "store", serving{store: store{held: "lone"}, h: loneHostOf(t, l, "store"), t: t}))
 
-	next := &recorder{host: l.Host()}
+	next := &recorder{host: loneHostOf(t, l, "next")}
 	require.NoError(t, l.Start(t.Context(), "next", next))
 	var at libp2ppeer.ID
 	_, err := Reach(next.host.Peer(), storeProtocol, stores{at: &at}).Now(t.Context())

@@ -100,9 +100,10 @@ func TestAFileNobodyHasIsNotFound(t *testing.T) {
 	ca, err := sectls.NewCA("cloud", time.Hour)
 	require.NoError(t, err)
 	n := admittedNode(t, ca)
-	id, err := n.AddFileForCid(strings.NewReader("present"))
+	dag := dagOf(t, n)
+	nd, err := dag.AddFile(t.Context(), strings.NewReader("present"), nil)
 	require.NoError(t, err)
-	f, err := n.GetFileFromCid(t.Context(), id)
+	f, err := dag.GetFile(t.Context(), nd.Cid())
 	require.NoError(t, err)
 	f.Close()
 
@@ -110,13 +111,11 @@ func TestAFileNobodyHasIsNotFound(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	_, err = n.GetFileFromCid(ctx, missing)
+	_, err = dag.GetFile(ctx, missing)
 	require.Error(t, err)
 
 	n.Close()
-	_, err = n.GetFileFromCid(t.Context(), id)
-	require.ErrorIs(t, err, errorClosed)
-	_, err = n.AddFileForCid(strings.NewReader("x"))
+	_, err = n.DAG()
 	require.ErrorIs(t, err, errorClosed)
 }
 

@@ -84,7 +84,7 @@ func TestAGroupIsTimedByTheNodesRaftKeys(t *testing.T) {
 	mn := peertest.Net(t)
 	root := t.TempDir()
 	n := &Instance{Node: mockPeer(t, mn), cfg: Config{Root: root, Raft: quickRaft}}
-	c, err := groups{n}.Group("built-in")
+	c, err := groups{n: n, peer: n.Node}.Group("built-in")
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	// LEADER WELL INSIDE raft's 30s default bootstrap.

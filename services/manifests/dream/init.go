@@ -16,7 +16,11 @@ import (
 func Start(m *mesh.Mesh) (peer.Node, error) {
 	return m.Add(func(node peer.Node) error {
 		lone := service.On(node, m.Name())
-		svc, err := manifests.New(lone.Host())
+		h, err := lone.Host(client.Descriptor.Name)
+		if err != nil {
+			return err
+		}
+		svc, err := manifests.New(h)
 		if err != nil {
 			return err
 		}

@@ -33,11 +33,13 @@ type Instance struct {
 	ships   handed
 	shipped service.Shipped
 
-	// peer is what this instance is made from; host and pubsub are its, dbs the
-	// replicated databases opened over it.
+	// peer is what this instance is made from: its host and pubsub. Each service is
+	// given a scope of it, under its name, for what it keeps.
 	peer.Node
 
-	dbs *databases
+	// hosts is each service's host, made the first time it is asked for.
+	hostsMu sync.Mutex
+	hosts   map[string]*added
 
 	// running is every service running here, and what the node gives them, for the
 	// others to Get.
@@ -88,19 +90,13 @@ func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Ins
 	if p == nil {
 		return nil, ErrNoPeer
 	}
-	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, shipped: shipped, dbs: newDatabaseSet(p, o.opener)}
+	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, shipped: shipped, hosts: map[string]*added{}}
 	// IN THE ORDER HANDED, which is the order they start in, not the file's.
 
-	// The databases every service on this node shares, and the consensus groups
-	// each opens for itself.
-	n.provide("", n.dbs)
-	n.provide("", groups{n})
 	// The services this node runs, in its report from the first: a node is routed to
 	// for them as soon as it says anything.
 	// Every service name a node of this cloud can run.
 	n.provide("", catalog{n})
-	// Closed last: every service closes the databases it opened before them.
-	n.closers = append(n.closers, n.dbs)
 	n.served = &service.Served{}
 	rpc.SetRetry(p, cfg.Clients.Retry)
 	if err := n.openProvided(); err != nil {

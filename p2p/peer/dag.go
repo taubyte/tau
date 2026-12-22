@@ -10,6 +10,7 @@ import (
 
 	"github.com/ipfs/boxo/bitswap"
 	"github.com/ipfs/boxo/bitswap/client"
+	bsnetwork "github.com/ipfs/boxo/bitswap/network"
 	bsnet "github.com/ipfs/boxo/bitswap/network/bsnet"
 	"github.com/ipfs/boxo/blockservice"
 	blockstore "github.com/ipfs/boxo/blockstore"
@@ -25,6 +26,8 @@ import (
 	"github.com/ipfs/go-datastore"
 	ipld "github.com/ipfs/go-ipld-format"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/routing"
 	multihash "github.com/multiformats/go-multihash"
 	"github.com/taubyte/tau/pkg/pebbleds"
@@ -50,7 +53,9 @@ type DAGService struct {
 	closeErr  error
 }
 
-func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht routing.Routing) (*DAGService, error) {
+// newDAG is the DAG over store, its blocks exchanged on bitswap's own protocols or,
+// given a prefix, on those under it.
+func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht routing.Routing, prefix protocol.ID) (*DAGService, error) {
 	ctx, cancel := context.WithCancel(ctx)
 
 	// A pebbleds store answers HasBlock from its own filters; any other store gets
@@ -74,7 +79,12 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 	}
 
 	// providerFinder nil: blocks are found by broadcast to connected peers.
-	bswapnet := bsnet.NewFromIpfsHost(host)
+	connections := bsnetwork.NewConnectEventManager()
+	netOpts := []bsnet.NetOpt{bsnet.WithConnectEventManager(connections)}
+	if prefix != "" {
+		netOpts = append(netOpts, bsnet.Prefix(prefix))
+	}
+	bswapnet := bsnet.NewFromIpfsHost(host, netOpts...)
 	bswap := bitswap.New(ctx, bswapnet, nil, bs,
 		bitswap.ProviderSearchDelay(1000*time.Millisecond),
 		bitswap.EngineBlockstoreWorkerCount(128),
@@ -89,6 +99,13 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 		bitswap.WithClientOption(client.BroadcastControlMaxRandomPeers(64)),
 		bitswap.WithClientOption(client.BroadcastControlSendToPendingPeers(false)),
 	)
+	// A DAG made after its node connected hears of no connection made before it, so
+	// it is told of each as bitswap is told of a new one.
+	for _, p := range host.Network().Peers() {
+		if host.Network().Connectedness(p) == network.Connected {
+			connections.Connected(p)
+		}
+	}
 	bserv := blockservice.New(bs, bswap)
 
 	reprovider, err := provider.New(store,
@@ -215,85 +232,4 @@ func (d *DAGService) Exchange() exchange.Interface { return d.exch }
 
 func (d *DAGService) BlockService() blockservice.BlockService { return d.bserv }
 
-type ReadSeekCloser interface {
-	io.ReadSeekCloser
-	io.WriterTo
-}
-
 var errorClosed = errors.New("node is closed")
-
-func (p *node) DeleteFile(id string) error {
-	if p.closed.Load() {
-		return errorClosed
-	}
-
-	_cid, err := cid.Decode(id)
-	if err != nil {
-		return fmt.Errorf("decoding CID %q failed: %w", id, err)
-	}
-
-	if err := p.dag.Remove(p.ctx, _cid); err != nil {
-		return fmt.Errorf("removing file with CID %q failed: %w", id, err)
-	}
-
-	return nil
-}
-
-func (p *node) AddFile(r io.Reader) (_cid string, err error) {
-	if p.closed.Load() {
-		return "", errorClosed
-	}
-
-	var n ipld.Node
-	n, err = p.dag.AddFile(p.ctx, r, nil)
-	if err != nil {
-		return "", fmt.Errorf("adding file to IPFS failed: %w", err)
-	}
-	_cid = n.Cid().String()
-	return
-}
-
-// ctx should have a timeout and derive from the peer's context.
-func (p *node) GetFile(ctx context.Context, id string) (ReadSeekCloser, error) {
-	if p.closed.Load() {
-		return nil, errorClosed
-	}
-
-	_cid, err := cid.Decode(id)
-	if err != nil {
-		return nil, fmt.Errorf("decoding CID %q failed: %w", id, err)
-	}
-
-	file, err := p.dag.GetFile(ctx, _cid)
-	if err != nil {
-		return nil, fmt.Errorf("getting file with CID %q failed: %w", id, err)
-	}
-
-	return file, nil
-}
-
-func (p *node) GetFileFromCid(ctx context.Context, cid cid.Cid) (ReadSeekCloser, error) {
-	if p.closed.Load() {
-		return nil, errorClosed
-	}
-
-	file, err := p.dag.GetFile(ctx, cid)
-	if err != nil {
-		return nil, fmt.Errorf("getting file with CID %q failed: %w", cid.String(), err)
-	}
-
-	return file, nil
-}
-
-func (p *node) AddFileForCid(r io.Reader) (cid.Cid, error) {
-	if p.closed.Load() {
-		return cid.Cid{}, errorClosed
-	}
-
-	n, err := p.dag.AddFile(p.ctx, r, nil)
-	if err != nil {
-		return cid.Cid{}, fmt.Errorf("adding file to IPFS failed: %w", err)
-	}
-
-	return n.Cid(), nil
-}

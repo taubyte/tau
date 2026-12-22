@@ -5,6 +5,7 @@
 package servicetest
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"sync"
@@ -59,7 +60,6 @@ func New(t testing.TB, mn *taupeer.Mocknet, others ...*Instance) *Instance {
 	}
 	in := &Instance{Node: p, Served: &service.Served{}, root: t.TempDir(), config: map[string]func(any) error{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
-	in.running = []service.Running{{Service: groups{p}}}
 	return in
 }
 
@@ -152,24 +152,33 @@ func (in *Instance) Start(t testing.TB, name string, s service.Service) {
 	in.mu.Unlock()
 }
 
-// As is this instance as the service called name sees it.
-func As(in *Instance, name string) service.Host { return host{in, name} }
+// As is this instance as the service called name sees it: the peer's scope for name,
+// as a node gives each service its own.
+func As(in *Instance, name string) service.Host {
+	scope, err := in.Node.Scope(name)
+	if err != nil {
+		panic(fmt.Sprintf("servicetest: %s's scope of the instance: %v", name, err))
+	}
+	return host{Instance: in, name: name, scope: scope}
+}
 
 type host struct {
 	*Instance
-	name string
+	name  string
+	scope taupeer.Node
 }
 
-func (h host) Peer() taupeer.Node { return h.Node }
+func (h host) Peer() taupeer.Node { return h.scope }
 func (h host) Root() string       { return h.root }
 func (host) Cloud() string        { return "servicetest" }
 func (host) Region() string       { return "" }
 func (host) Now() time.Time       { return time.Now() }
 
+// Running is the service's own raft groups, then what runs on the instance.
 func (h host) Running() []service.Running {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return slices.Clone(h.running)
+	return append([]service.Running{{Service: groups{h.scope}}}, h.running...)
 }
 
 func (h host) Config(into any) error {
@@ -182,7 +191,7 @@ func (h host) Config(into any) error {
 	return section(into)
 }
 
-// groups opens real raft groups on the instance's peer.
+// groups opens real raft groups on a service's scope of the instance's peer.
 type groups struct{ node taupeer.Node }
 
 func (g groups) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
