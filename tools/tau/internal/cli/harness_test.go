@@ -34,6 +34,7 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/txn"
 	"github.com/taubyte/tau/services/builder/artifact"
@@ -139,7 +140,7 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 	mux := http.NewServeMux()
 	mux.Handle(authv1connect.NewSessionServiceHandler(f.auth))
 	mux.Handle(authv1connect.NewUserServiceHandler(f.auth))
-	orgs.NewServer(f.orgs, orgCallers{f}, nil, nil, "").Mount(mux)
+	orgs.NewServer(f.orgs, orgCallers{f}, raftsql.Leading{}).Mount(mux)
 	authed := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			f.mu.Lock()
