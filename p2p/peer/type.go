@@ -76,6 +76,8 @@ type node struct {
 	messaging           *pubsub.PubSub
 	dag                 lazyDAG
 	peering             PeeringService
+	// mocknet is the network a mock node was made on, nil for a real one.
+	mocknet *Mocknet
 
 	topicsMutex sync.RWMutex
 	topics      map[string]*pubsub.Topic

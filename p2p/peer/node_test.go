@@ -6,6 +6,7 @@ import (
 	"time"
 
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
+	"github.com/libp2p/go-libp2p/core/network"
 	peercore "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,6 +125,26 @@ func TestLinkAll_LinksEachPairOfOpenNodesOnce(t *testing.T) {
 	require.NoError(t, net.LinkAll())
 	assert.Empty(t, net.net.LinksBetweenPeers(a.ID(), c.ID()), "a closed node is still linked")
 	assert.Len(t, net.net.LinksBetweenPeers(a.ID(), b.ID()), 1)
+}
+
+// A CLOSED NODE IS NOT DIALED AGAIN, as a stopped host refuses on a real network: a
+// peer that redials it would otherwise connect and take back what its disconnect
+// told it.
+func TestAClosedMockNodeCannotBeDialed(t *testing.T) {
+	net := testNet(t)
+	a := net.Mock(t.Context())
+	defer a.Close()
+	b := net.Mock(t.Context())
+	require.NoError(t, net.LinkAll())
+	at := peercore.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}
+	require.NoError(t, a.Host().Connect(t.Context(), at))
+
+	b.Close()
+	require.Eventually(t, func() bool {
+		return a.Host().Network().Connectedness(b.ID()) != network.Connected
+	}, 5*time.Second, time.Millisecond)
+	require.Error(t, a.Host().Connect(t.Context(), at))
+	assert.Empty(t, net.net.LinksBetweenPeers(a.ID(), b.ID()))
 }
 
 // Nodes on two networks never reach each other.

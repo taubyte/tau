@@ -122,6 +122,7 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 	)
 
 	p.ctx, p.ctx_cancel = context.WithCancel(ctx)
+	p.mocknet = m
 
 	p.host, err = m.host()
 	if err != nil {
@@ -193,13 +194,8 @@ func (m *Mocknet) LinkAll() error {
 			open = append(open, id)
 			continue
 		}
-		delete(m.nodes, id)
-		for _, other := range m.net.Peers() {
-			for _, l := range m.net.LinksBetweenPeers(id, other) {
-				if err := m.net.Unlink(l); err != nil {
-					return err
-				}
-			}
+		if err := m.unlinkLocked(id); err != nil {
+			return err
 		}
 	}
 
@@ -209,6 +205,27 @@ func (m *Mocknet) LinkAll() error {
 				continue
 			}
 			if _, err := m.net.LinkPeers(a, b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// unlink takes a closing node off m before its host closes. Closing a mock host
+// only closes the connections it has: while a link stays, any peer dialing it
+// connects again, to a node a real network would refuse.
+func (m *Mocknet) unlink(id peer.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.unlinkLocked(id)
+}
+
+func (m *Mocknet) unlinkLocked(id peer.ID) error {
+	delete(m.nodes, id)
+	for _, other := range m.net.Peers() {
+		for _, l := range m.net.LinksBetweenPeers(id, other) {
+			if err := m.net.Unlink(l); err != nil {
 				return err
 			}
 		}

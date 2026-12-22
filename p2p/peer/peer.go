@@ -78,6 +78,11 @@ func (p *node) cleanup() error {
 	if p.book != nil {
 		p.book.Close()
 	}
+	if p.mocknet != nil {
+		if err := p.mocknet.unlink(p.id); err != nil {
+			errs = append(errs, fmt.Errorf("unlinking mock peer failed: %w", err))
+		}
+	}
 	if p.host != nil {
 		if err := p.host.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("closing peer failed: %w", err))
