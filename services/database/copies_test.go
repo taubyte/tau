@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
 	backing "github.com/taubyte/tau/services/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The copies a node keeps: which store a database's entries go into, what it holds,
@@ -33,7 +33,7 @@ type stores struct {
 
 func newStores() *stores { return &stores{byName: map[string]*rows{}} }
 
-func (s *stores) Store(name string) (database.Store, error) {
+func (s *stores) Store(name string) (model.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -123,12 +123,12 @@ func (r *rows) gone() bool {
 // store like any other from here.
 type ledgers struct {
 	mu    sync.Mutex
-	asked []database.Spec
-	store database.Store
+	asked []model.Spec
+	store model.Store
 	err   error
 }
 
-func (l *ledgers) Store(spec database.Spec) (database.Store, error) {
+func (l *ledgers) Store(spec model.Spec) (model.Store, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.asked = append(l.asked, spec)
@@ -177,23 +177,23 @@ func (d *disk) Paths(_ context.Context, under string, depth int) ([]string, erro
 	return out, nil
 }
 
-func kvSpec(project, name string) database.Spec {
-	return database.Spec{
-		Type: database.KV, Engine: database.Tau, Consensus: database.CRDT,
+func kvSpec(project, name string) model.Spec {
+	return model.Spec{
+		Type: model.KV, Engine: model.Tau, Consensus: model.CRDT,
 		Project: project, Environment: "prod", Name: name,
 	}
 }
 
-func ledgerSpec() database.Spec {
+func ledgerSpec() model.Spec {
 	spec := kvSpec("shop", "QmLedger")
-	spec.Consensus = database.Raft
+	spec.Consensus = model.Raft
 	return spec
 }
 
 // unaddressable is a spec that names nothing: a separator in a segment is a
 // readable path into somebody else's database, so Spec.Prefix refuses it.
-func unaddressable() database.Spec {
-	return database.Spec{Type: database.KV, Name: "ledger"}
+func unaddressable() model.Spec {
+	return model.Spec{Type: model.KV, Name: "ledger"}
 }
 
 func holdings(t *testing.T, s backing.Stores, l backing.Ledgers, d backing.Disk) *backing.Copies {
@@ -210,7 +210,7 @@ func TestOneNameAddressesADatabaseAndNamesItsTopic(t *testing.T) {
 
 	// AND A SPEC THAT ADDRESSES NOTHING NAMES NOTHING.
 	_, err = backing.Name(unaddressable())
-	require.ErrorIs(t, err, database.ErrUnaddressable)
+	require.ErrorIs(t, err, model.ErrUnaddressable)
 }
 
 func TestADatabaseIsNamedUnderItsOwnPrefix(t *testing.T) {
@@ -235,7 +235,7 @@ func TestAStoreIsOpenedPerDatabaseAndKept(t *testing.T) {
 	kept := newStores()
 	h := holdings(t, kept, &ledgers{}, nil)
 
-	for _, spec := range []database.Spec{
+	for _, spec := range []model.Spec{
 		kvSpec("shop", "QmA"), kvSpec("shop", "QmB"), kvSpec("other", "QmA"),
 	} {
 		store, err := h.Entries(t.Context(), spec)
@@ -274,7 +274,7 @@ func TestTwoDatabasesAreTwoSetsOfRows(t *testing.T) {
 	require.NoError(t, theirs.Put(t.Context(), "k", []byte("theirs")))
 	require.NoError(t, elsewhere.Put(t.Context(), "k", []byte("elsewhere")))
 
-	for want, store := range map[string]database.Store{
+	for want, store := range map[string]model.Store{
 		"mine": mine, "theirs": theirs, "elsewhere": elsewhere,
 	} {
 		value, held, err := store.Get(t.Context(), "k")
@@ -320,7 +320,7 @@ func TestAnUnaddressableSpecOpensNoStore(t *testing.T) {
 	h := holdings(t, kept, &ledgers{}, nil)
 
 	_, err := h.Entries(t.Context(), unaddressable())
-	require.ErrorIs(t, err, database.ErrUnaddressable)
+	require.ErrorIs(t, err, model.ErrUnaddressable)
 
 	opened, _ := kept.did()
 	require.Empty(t, opened)
@@ -379,9 +379,9 @@ func TestOnDiskReadsBackWhatTheNameWrote(t *testing.T) {
 	}}
 	h := holdings(t, newStores(), &ledgers{}, has)
 
-	require.Equal(t, []database.Spec{
-		{Project: "shop", Environment: "prod", Type: database.KV, Name: "QmA"},
-		{Project: "shop", Environment: "staging", Type: database.Document, Name: "QmOrders"},
+	require.Equal(t, []model.Spec{
+		{Project: "shop", Environment: "prod", Type: model.KV, Name: "QmA"},
+		{Project: "shop", Environment: "staging", Type: model.Document, Name: "QmOrders"},
 	}, h.OnDisk(t.Context()))
 
 	// AND A DISK THAT COULD NOT BE WALKED IS NOT AN EMPTY NODE. A sweep told
@@ -431,7 +431,7 @@ func TestAReleaseThatFailedSaysSo(t *testing.T) {
 		"cannot release a database it holds")
 
 	// AND A SPEC THAT ADDRESSES NOTHING IS REFUSED BEFORE ANYTHING IS TOUCHED.
-	require.ErrorIs(t, h.Destroy(t.Context(), unaddressable()), database.ErrUnaddressable)
+	require.ErrorIs(t, h.Destroy(t.Context(), unaddressable()), model.ErrUnaddressable)
 	_, released := kept.did()
 	require.Empty(t, released)
 }
@@ -440,20 +440,20 @@ func TestAReleaseRacingTheRequestPath(t *testing.T) {
 	stores := newStores()
 	h := holdings(t, stores, &ledgers{}, nil)
 
-	specs := []database.Spec{kvSpec("shop", "QmA"), kvSpec("shop", "QmB"), kvSpec("other", "QmA")}
+	specs := []model.Spec{kvSpec("shop", "QmA"), kvSpec("shop", "QmB"), kvSpec("other", "QmA")}
 
 	var wg sync.WaitGroup
 	for range 8 {
 		for _, spec := range specs {
 			wg.Add(2)
-			go func(spec database.Spec) {
+			go func(spec model.Spec) {
 				defer wg.Done()
 				store, err := h.Entries(t.Context(), spec)
 				if err == nil {
 					store.Put(t.Context(), "k", []byte("v"))
 				}
 			}(spec)
-			go func(spec database.Spec) {
+			go func(spec model.Spec) {
 				defer wg.Done()
 				h.Destroy(t.Context(), spec)
 			}(spec)
@@ -476,4 +476,4 @@ func TestAReleaseRacingTheRequestPath(t *testing.T) {
 }
 
 // A fake engine, not a fake driver: this tests the composition (grant to Spec,
-// credential resolved, connection kept); DSN building is pkg/database's test.
+// credential resolved, connection kept); DSN building is the sql engine's test.

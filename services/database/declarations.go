@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/database/model"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -17,7 +17,7 @@ import (
 // declared is one database as its author wrote it, plus the deployment that
 // wrote it — the revision is what tells a warm engine it has been replaced.
 type declared struct {
-	spec     database.Spec
+	spec     model.Spec
 	revision uint64
 
 	// credentials names the secret an external connection's credentials are.
@@ -30,18 +30,18 @@ type declared struct {
 
 // served is what this service implements, in the schema's own words.
 var (
-	servedModels = []database.Type{database.KV, database.SQL, database.Document, database.Vector}
+	servedModels = []model.Type{model.KV, model.SQL, model.Document, model.Vector}
 
 	// servedConsensus is what a node keeps when its composer said nothing: crdt, which
 	// every node has. raft needs a group to open in, which a composition may hand this
 	// service.
-	servedConsensus = []string{database.CRDT}
+	servedConsensus = []string{model.CRDT}
 )
 
 // defaultConsensus is what a database that wrote none gets. `consensus` is
 // RequiredWhen the engine is distributed, so this is for a connector, which
 // resolves nothing because somebody else's server does.
-const defaultConsensus = database.CRDT
+const defaultConsensus = model.CRDT
 
 // serves refuses a declaration this node cannot honour, naming which half. It is
 // what this node keeps, not what the package implements: raft needs a group opener.
@@ -92,16 +92,16 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 
 	// The model is the compiled `type`.
 	db := specs.ReadDatabase(resource)
-	model := db.Type
-	if model == "" {
+	typ := db.Type
+	if typ == "" {
 		return declared{}, fmt.Errorf("%w: %s declares no model", ErrWrongKind, ref.id)
 	}
 	block := blockOf(db)
 
 	out := declared{
 		revision: pointer.Revision,
-		spec: database.Spec{
-			Type:        database.Type(model),
+		spec: model.Spec{
+			Type:        model.Type(typ),
 			Engine:      block.engine,
 			Project:     ref.project,
 			Environment: ref.environment,
@@ -121,15 +121,15 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 	out.credentials = block.credentials
 
 	// TLS is on unless the author wrote `disable`. `require` is served as verify-full,
-	// since pkg/database carries a bool and the weaker reading would accept a network
-	// attacker.
+	// since the engines' seam carries a bool and the weaker reading would accept a
+	// network attacker.
 	out.spec.Credentials.TLS = !block.plaintext
 
 	// Per-model declarations travel as options.
-	if n := db.Vector.Dimensions; model == specs.DatabaseTypeVector && n != nil {
+	if n := db.Vector.Dimensions; typ == specs.DatabaseTypeVector && n != nil {
 		out.option("dimensions", fmt.Sprint(*n))
 	}
-	if metric := db.Vector.Metric; model == specs.DatabaseTypeVector && metric != "" {
+	if metric := db.Vector.Metric; typ == specs.DatabaseTypeVector && metric != "" {
 		out.option("metric", metric)
 	}
 

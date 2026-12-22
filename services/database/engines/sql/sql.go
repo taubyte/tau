@@ -17,7 +17,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // Engine backs the sql type over one database/sql driver.
@@ -28,7 +28,7 @@ type Engine struct {
 }
 
 // DSN turns a spec into a connection string for one driver's dialect.
-type DSN func(database.Spec) (string, error)
+type DSN func(model.Spec) (string, error)
 
 var (
 	ErrNoName    = errors.New("sql: an engine with no name cannot be selected by a config")
@@ -69,12 +69,12 @@ func (e *Engine) Name() string { return e.name }
 
 // Types is sql and only sql. A driver that also answered document queries would
 // be claiming a data model whose verbs it does not have.
-func (e *Engine) Types() []database.Type { return []database.Type{database.SQL} }
+func (e *Engine) Types() []model.Type { return []model.Type{model.SQL} }
 
 // Open connects without pinging: the first query finds a missing server and reports it
 // to the caller who asked.
-func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
-	if spec.Type != database.SQL {
+func (e *Engine) Open(ctx context.Context, spec model.Spec) (model.Conn, error) {
+	if spec.Type != model.SQL {
 		return nil, fmt.Errorf("%w: was asked for %q", ErrWrongType, spec.Type)
 	}
 
@@ -90,7 +90,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	return &conn{db: db}, nil
 }
 
-func PostgresDSN(spec database.Spec) (string, error) {
+func PostgresDSN(spec model.Spec) (string, error) {
 	if spec.Address == "" {
 		return "", ErrNoAddress
 	}
@@ -114,7 +114,7 @@ func PostgresDSN(spec database.Spec) (string, error) {
 
 // MySQLDSN builds go-sql-driver's form:
 // user:password@tcp(host)/database?tls=…
-func MySQLDSN(spec database.Spec) (string, error) {
+func MySQLDSN(spec model.Spec) (string, error) {
 	if spec.Address == "" {
 		return "", ErrNoAddress
 	}
@@ -142,9 +142,9 @@ func MySQLDSN(spec database.Spec) (string, error) {
 // declares for `sql`: query and exec, and nothing else.
 type conn struct{ db *sql.DB }
 
-var _ database.SQLConn = (*conn)(nil)
+var _ model.SQLConn = (*conn)(nil)
 
-func (c *conn) Query(ctx context.Context, statement string, args ...any) (database.Rows, error) {
+func (c *conn) Query(ctx context.Context, statement string, args ...any) (model.Rows, error) {
 	r, err := c.db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err
@@ -164,13 +164,13 @@ func (c *conn) Query(ctx context.Context, statement string, args ...any) (databa
 // Exec answers what the statement changed. Each half is asked independently, and a
 // driver that cannot say is not an error (PostgreSQL answers LastInsertId with
 // RETURNING instead).
-func (c *conn) Exec(ctx context.Context, statement string, args ...any) (database.Outcome, error) {
+func (c *conn) Exec(ctx context.Context, statement string, args ...any) (model.Outcome, error) {
 	result, err := c.db.ExecContext(ctx, statement, args...)
 	if err != nil {
-		return database.Outcome{}, err
+		return model.Outcome{}, err
 	}
 
-	var out database.Outcome
+	var out model.Outcome
 	if affected, err := result.RowsAffected(); err == nil {
 		out.Affected = affected
 	}

@@ -8,8 +8,8 @@ import (
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // One database on two engines joined by musql's in-memory network. The guest's schema
@@ -47,7 +47,7 @@ func TestAWriteOnOneNodeIsReadOnTheOther(t *testing.T) {
 
 	ctx := context.Background()
 	spec := ledger(t)
-	spec.Consensus = database.CRDT
+	spec.Consensus = model.CRDT
 
 	l, err := left.Open(ctx, spec)
 	require.NoError(t, err)
@@ -59,13 +59,13 @@ func TestAWriteOnOneNodeIsReadOnTheOther(t *testing.T) {
 	require.Equal(t, []string{"tau/sql/acme/prod/sql/ledger", "tau/sql/acme/prod/sql/ledger"}, topics,
 		"both copies of one database sync on one topic, named by the database")
 
-	lc := l.(database.SQLConn)
+	lc := l.(model.SQLConn)
 	_, err = lc.Exec(ctx, `CREATE TABLE entries (id INTEGER PRIMARY KEY, payee TEXT UNIQUE, amount INTEGER)`)
 	require.NoError(t, err)
 	_, err = lc.Exec(ctx, `INSERT INTO entries(payee, amount) VALUES(?, ?)`, "alice", 42)
 	require.NoError(t, err)
 
-	rc := r.(database.SQLConn)
+	rc := r.(model.SQLConn)
 	require.Eventually(t, func() bool {
 		rows, err := rc.Query(ctx, `SELECT payee, amount FROM entries`)
 		if err != nil {
@@ -83,7 +83,7 @@ func TestADatabaseIsServedOnlyWithTheConsensusItDeclared(t *testing.T) {
 	require.NoError(t, err)
 
 	spec := ledger(t)
-	spec.Consensus = database.Raft
+	spec.Consensus = model.Raft
 	_, err = e.Open(context.Background(), spec)
 	require.ErrorIs(t, err, distributed.ErrRaft)
 
@@ -97,13 +97,13 @@ func TestADatabaseStopsAtItsDeclaredSize(t *testing.T) {
 	require.NoError(t, err)
 
 	spec := ledger(t)
-	spec.Consensus = database.CRDT
+	spec.Consensus = model.CRDT
 	spec.Size = 256 << 10
 	c, err := e.Open(context.Background(), spec)
 	require.NoError(t, err)
 	defer c.Close()
 
-	sc := c.(database.SQLConn)
+	sc := c.(model.SQLConn)
 	ctx := context.Background()
 	_, err = sc.Exec(ctx, `CREATE TABLE blobs (id INTEGER PRIMARY KEY, b BLOB)`)
 	require.NoError(t, err)

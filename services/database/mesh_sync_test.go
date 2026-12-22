@@ -1,9 +1,10 @@
-package swarm_test
+package database
 
 import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,8 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1/sqlsyncv1connect"
 )
@@ -26,14 +28,14 @@ import (
 // these open them apart, with musql's round run often or not at all, so the
 // generated service is the only way a row can cross.
 
-const ledgerTopic = "tau/sql/acme/prod/ledger"
+const entriesTopic = "tau/sql/acme/prod/ledger"
 
-// copyOf is one copy of the ledger on n's mesh, running an anti-entropy round
+// copyOf is one copy of the database on n's mesh, running an anti-entropy round
 // every interval.
-func copyOf(t *testing.T, n node, every time.Duration) *boost.DB {
+func copyOf(t *testing.T, n meshNode, every time.Duration) *boost.DB {
 	t.Helper()
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "ledger.db"),
-		replication.CRDT(), n.mesh.Sync(ledgerTopic), replication.WithSyncInterval(every))
+		replication.CRDT(), n.mesh.Sync(entriesTopic), replication.WithSyncInterval(every))
 	require.NoError(t, err)
 	fast, err := replication.Boost(db)
 	require.NoError(t, err)
@@ -62,35 +64,36 @@ func holdsTheRow(t *testing.T, db *boost.DB, why string) {
 	}, 30*time.Second, 20*time.Millisecond, why)
 }
 
-// service is the anti-entropy service another node answers, dialled from n.
-func service(t *testing.T, n, of node) sqlsyncv1connect.SQLSyncServiceClient {
+// antiEntropyAt is the anti-entropy another node answers, dialled from n on the
+// database service's protocol.
+func antiEntropyAt(t *testing.T, n, of meshNode) sqlsyncv1connect.SQLSyncServiceClient {
 	t.Helper()
-	c, err := rpc.NewClient(n.host, of.host.ID(), swarm.Protocol)
+	c, err := rpc.NewClient(n.host, of.host.ID(), Descriptor.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
-	return sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL())
+	return sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL(), codec.Option())
 }
 
 func TestALateCopyCatchesUpThroughAntiEntropy(t *testing.T) {
-	left, right := pair(t)
+	left, right := meshPair(t)
 
 	write(t, copyOf(t, left, time.Hour))
 	holdsTheRow(t, copyOf(t, right, 20*time.Millisecond), "the late copy never pulled the row")
 }
 
 func TestALateCopyOfAPrunedLogTakesASnapshot(t *testing.T) {
-	left, right := pair(t)
+	left, right := meshPair(t)
 
 	write(t, copyOf(t, left, 20*time.Millisecond))
 
-	asked := service(t, right, left)
+	asked := antiEntropyAt(t, right, left)
 	require.Eventually(t, func() bool {
-		vv, err := asked.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
+		vv, err := asked.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: entriesTopic}))
 		if err != nil || len(vv.Msg.GetVv()) == 0 {
 			return false
 		}
 		ops, err := asked.GetOps(t.Context(), connect.NewRequest(&sqlsyncv1.GetOpsRequest{
-			Database: ledgerTopic, Site: vv.Msg.GetVv()[0].GetSite(), Limit: 10,
+			Database: entriesTopic, Site: vv.Msg.GetVv()[0].GetSite(), Limit: 10,
 		}))
 		return err == nil && ops.Msg.GetPruned()
 	}, 30*time.Second, 20*time.Millisecond, "the copy alone never pruned its log")
@@ -99,55 +102,55 @@ func TestALateCopyOfAPrunedLogTakesASnapshot(t *testing.T) {
 }
 
 func TestEveryCallForADatabaseANodeDoesNotHoldIsNotFound(t *testing.T) {
-	left, right := pair(t)
-	asked := service(t, right, left)
+	left, right := meshPair(t)
+	asked := antiEntropyAt(t, right, left)
 	ctx := t.Context()
 
 	for call, ask := range map[string]func() error{
 		"ExchangeVV": func() error {
-			_, err := asked.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
+			_, err := asked.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: entriesTopic}))
 			return err
 		},
 		"GetOps": func() error {
-			_, err := asked.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: ledgerTopic}))
+			_, err := asked.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: entriesTopic}))
 			return err
 		},
 		"ExchangeAcks": func() error {
-			_, err := asked.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: ledgerTopic}))
+			_, err := asked.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: entriesTopic}))
 			return err
 		},
 		"GetSnapshot": func() error {
-			_, err := asked.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: ledgerTopic}))
+			_, err := asked.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: entriesTopic}))
 			return err
 		},
 	} {
 		err := ask()
 		require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), call)
-		require.ErrorContains(t, err, swarm.ErrUnknownDatabase.Error(), call)
+		require.ErrorContains(t, err, ErrNotOpen.Error(), call)
 	}
 }
 
 func TestASnapshotPartTheStoreDoesNotHaveIsRefused(t *testing.T) {
-	left, right := pair(t)
+	left, right := meshPair(t)
 	copyOf(t, left, time.Hour)
 
-	_, err := service(t, right, left).GetSnapshot(t.Context(), connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: ledgerTopic, Part: 99}))
+	_, err := antiEntropyAt(t, right, left).GetSnapshot(t.Context(), connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: entriesTopic, Part: 99}))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
 func TestAMalformedPushIsDroppedAndTheNextStillLands(t *testing.T) {
-	nodes := swarmOf(t, 3)
+	nodes := meshOf(t, 3)
 	left, right, stranger := nodes[0], nodes[1], nodes[2]
 	l, r := copyOf(t, left, time.Hour), copyOf(t, right, time.Hour)
 
-	topic, err := stranger.gossip.Join(ledgerTopic)
+	topic, err := stranger.gossip.Join(entriesTopic)
 	require.NoError(t, err)
 	t.Cleanup(func() { topic.Close() })
 	require.Eventually(t, func() bool {
 		peers := topic.ListPeers()
 		return slices.Contains(peers, left.host.ID()) && slices.Contains(peers, right.host.ID()) &&
-			slices.Contains(left.gossip.ListPeers(ledgerTopic), right.host.ID())
-	}, 30*time.Second, 10*time.Millisecond, "the stranger, or the writer, never learned who holds the ledger")
+			slices.Contains(left.gossip.ListPeers(entriesTopic), right.host.ID())
+	}, 30*time.Second, 10*time.Millisecond, "the stranger, or the writer, never learned who holds the database")
 
 	empty, err := proto.Marshal(&sqlsyncv1.Push{})
 	require.NoError(t, err)
@@ -158,16 +161,13 @@ func TestAMalformedPushIsDroppedAndTheNextStillLands(t *testing.T) {
 	holdsTheRow(t, r, "the push after the malformed ones never landed")
 }
 
-func TestAMeshIsRefusedWithoutAHostARouterOrAFreeProtocol(t *testing.T) {
-	left, _ := pair(t)
+func TestAMeshIsRefusedWithoutAHostOrARouter(t *testing.T) {
+	left, _ := meshPair(t)
 
-	_, err := swarm.New(t.Context(), nil, left.gossip)
+	_, err := newMesh(nil, left.gossip)
 	require.Error(t, err)
-	_, err = swarm.New(t.Context(), left.host, nil)
+	_, err = newMesh(left.host, nil)
 	require.Error(t, err)
-
-	_, err = swarm.New(t.Context(), left.host, left.gossip)
-	require.ErrorIs(t, err, rpc.ErrProtocolTaken)
 }
 
 var errRefused = errors.New("this router joins nothing")
@@ -192,12 +192,12 @@ func (c closing) Join(topic string, opts ...pubsub.TopicOpt) (*pubsub.Topic, err
 func TestACopyThatCannotGossipIsNotOpened(t *testing.T) {
 	type testCase struct {
 		name   string
-		router func(*pubsub.PubSub) swarm.PubSub
+		router func(*pubsub.PubSub) topics
 		err    error
 	}
 	for _, tc := range []testCase{
-		{"the topic cannot be joined", func(*pubsub.PubSub) swarm.PubSub { return refusing{} }, errRefused},
-		{"the topic cannot be subscribed to", func(ps *pubsub.PubSub) swarm.PubSub { return closing{ps} }, pubsub.ErrTopicClosed},
+		{"the topic cannot be joined", func(*pubsub.PubSub) topics { return refusing{} }, errRefused},
+		{"the topic cannot be subscribed to", func(ps *pubsub.PubSub) topics { return closing{ps} }, pubsub.ErrTopicClosed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mn := mocknet.New()
@@ -210,19 +210,44 @@ func TestACopyThatCannotGossipIsNotOpened(t *testing.T) {
 			ps, err := pubsub.NewGossipSub(t.Context(), h)
 			require.NoError(t, err)
 
-			m, err := swarm.New(t.Context(), h, tc.router(ps))
+			m, err := newMesh(h, tc.router(ps))
 			require.NoError(t, err)
-			t.Cleanup(func() { m.Close() })
+			served(t, h, m)
 
-			_, err = replication.Open(t.Context(), filepath.Join(t.TempDir(), "ledger.db"), replication.CRDT(), m.Sync(ledgerTopic))
+			_, err = replication.Open(t.Context(), filepath.Join(t.TempDir(), "ledger.db"), replication.CRDT(), m.Sync(entriesTopic))
 			require.ErrorIs(t, err, tc.err)
 
-			c, err := rpc.NewClient(asker, h.ID(), swarm.Protocol)
+			c, err := rpc.NewClient(asker, h.ID(), Descriptor.Protocol)
 			require.NoError(t, err)
 			t.Cleanup(c.Close)
-			_, err = sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL()).
-				ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
+			_, err = sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL(), codec.Option()).
+				ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: entriesTopic}))
 			require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		})
 	}
+}
+
+// A NODE'S SQL COPIES ARE ANSWERED BESIDE ITS DATABASE SERVICE: the anti-entropy is
+// on the service's own protocol, not a listener of its own.
+func TestTheDatabaseServiceAnswersItsSQLCopiesAntiEntropy(t *testing.T) {
+	mn := peertest.Net(t)
+	m := newMachine(t, mn)
+	m.beside("", groupsOn{node: m.Node, root: m.root})
+	d, err := New(as{machine: m, name: Descriptor.Name})
+	require.NoError(t, err)
+	m.start(t, Descriptor.Name, d)
+	require.NotNil(t, d.(*server).mesh, "a node with a root, a host and pubsub keeps sql")
+
+	asker := mn.Mock(t.Context())
+	t.Cleanup(asker.Close)
+	require.NoError(t, mn.LinkAll())
+	c, err := rpc.NewClient(asker.Host(), m.Host().ID(), Descriptor.Protocol)
+	require.NoError(t, err)
+	t.Cleanup(c.Close)
+	sync := sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL(), codec.Option())
+
+	require.Eventually(t, func() bool {
+		_, err := sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: entriesTopic}))
+		return connect.CodeOf(err) == connect.CodeNotFound && strings.Contains(err.Error(), ErrNotOpen.Error())
+	}, 10*time.Second, 20*time.Millisecond, "the database service never answered for its sql copies")
 }

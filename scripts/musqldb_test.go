@@ -17,9 +17,11 @@ import (
 // deciding who writes.
 //
 // This reads every service package and fails on a second raftsql.Open, and on any
-// open of musql's own, which is raftsql's to make.
+// open of musql's own, which is raftsql's to make, but where projects' databases are
+// opened.
 func TestAServiceKeepsOneMusqlDatabase(t *testing.T) {
 	opens := map[string][]string{}
+	served := map[string]bool{}
 	err := filepath.WalkDir("../services", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -60,6 +62,10 @@ func TestAServiceKeepsOneMusqlDatabase(t *testing.T) {
 				opens[svc] = append(opens[svc], rel)
 			case strings.HasPrefix(p, "github.com/samyfodil/musql/") && strings.HasPrefix(fn, "Open"),
 				p == "github.com/samyfodil/musql/boost" && fn == "Wrap":
+				if _, ok := projects[rel]; ok {
+					served[rel] = true
+					break
+				}
 				t.Errorf("%s: %s.%s opens a musql database past pkg/raftsql", rel, pkg.Name, fn)
 			}
 			return true
@@ -77,4 +83,15 @@ func TestAServiceKeepsOneMusqlDatabase(t *testing.T) {
 			t.Errorf("services/%s opens %d musql databases (%s): a service keeps one, its tables all in it", svc, len(at), strings.Join(at, ", "))
 		}
 	}
+	for rel := range projects {
+		if !served[rel] {
+			t.Errorf("projects names %s, which no longer opens a musql database", rel)
+		}
+	}
+}
+
+// projects is each file that opens projects' databases rather than its service's own,
+// and why that is not raftsql's.
+var projects = map[string]string{
+	"services/database/engines/sql/distributed/distributed.go": "a project's sql database is its own musql database, replicated among its copies by crdt, which is the database service's to serve",
 }

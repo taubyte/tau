@@ -9,7 +9,6 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/fsys"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
@@ -18,6 +17,7 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // Drives the service over a real libp2p stream: what a caller can reach and what it
@@ -85,7 +85,7 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	reg := registered(t, mn)
 
 	engine := &accounting{}
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
 	s := serveOn(t, mn, reg, cm.Defaults().Replication,

@@ -1,5 +1,7 @@
-// Package ledger keeps a `consensus: raft` database's entries in the order one group
-// committed them: an adapter between pkg/database's four-method store and a raft
+package database
+
+// A ledger keeps a `consensus: raft` database's entries in the order one group
+// committed them: an adapter between the model's four-method store and a raft
 // cluster, given only a group opener. A ledger is a store, so the kv engine serves
 // it unchanged.
 //
@@ -14,9 +16,8 @@
 // answering stale. A Barrier appends a log entry, so reads grow the log; VerifyLeader
 // plus an applied-index wait would be cheaper, but pkg/raft exposes neither.
 //
-// Nothing forwards: the store names the leader so services/database can send the
-// operation there.
-package database
+// Nothing forwards: the store names the leader so the service can send the operation
+// there.
 
 import (
 	"context"
@@ -26,8 +27,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // LedgerDomain is where a ledger's group lives, apart from the queues' namespace: a system
@@ -46,7 +47,7 @@ const LedgerBudget = 10 * time.Second
 // the store agree by construction rather than by two expressions that happen to
 // match. Spec.Prefix already refuses a separator in any segment, which is what a
 // protocol id needs.
-func LedgerNamespace(spec database.Spec) (string, error) {
+func LedgerNamespace(spec model.Spec) (string, error) {
 	prefix, err := spec.Prefix()
 	if err != nil {
 		return "", err
@@ -100,7 +101,7 @@ func NewRaftLedgers(open raft.Groups, budget time.Duration) (*RaftLedgers, error
 }
 
 // Store is where a `consensus: raft` database keeps its entries.
-func (l *RaftLedgers) Store(spec database.Spec) (database.Store, error) {
+func (l *RaftLedgers) Store(spec model.Spec) (model.Store, error) {
 	namespace, err := LedgerNamespace(spec)
 	if err != nil {
 		return nil, err
@@ -191,7 +192,7 @@ type Ledger struct {
 	budget    time.Duration
 }
 
-var _ database.Store = (*Ledger)(nil)
+var _ model.Store = (*Ledger)(nil)
 
 func (s *Ledger) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	cluster, err := s.current(ctx)
@@ -228,7 +229,7 @@ func (s *Ledger) Delete(ctx context.Context, key string) error {
 }
 
 // List names every key under a prefix, with the full stored key — which is what
-// database.Store owes and what the kv engine cuts its own prefix off.
+// model.Store owes and what the kv engine cuts its own prefix off.
 //
 // THE LEADERSHIP CHECK IS WHAT ERRORS, because Keys CANNOT. A closed cluster and
 // a nil state machine both answer an empty slice, so a group that is gone and a

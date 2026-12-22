@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // pair is two real services that can reach each other, both holding the same
@@ -36,9 +36,9 @@ func pairOf(t *testing.T, floor int) *pair {
 		holds: map[string]*says{}, engines: map[string]*accounting{}}
 	var nodes []*server
 	for range 2 {
-		holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+		holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 		engine := &accounting{}
-		registry := database.NewRegistry()
+		registry := model.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 
 		s := serveOn(t, mn, reg, floor,
@@ -104,8 +104,8 @@ func TestTheSweepRunsOnItsInterval(t *testing.T) {
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	registry := database.NewRegistry()
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 	serveOn(t, mn, reg, 1,
@@ -128,7 +128,7 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 
 	var nodes []*server
 	start := func(holds *says) *server {
-		registry := database.NewRegistry()
+		registry := model.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 		// FLOOR TWO OVER TWO NODES, so both are desired and neither is leaving.
@@ -141,7 +141,7 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 		return s
 	}
 
-	mine := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	mine := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	start(&says{held: otherHolds})
 	s := start(mine)
 	finds(t, mn, nodes)

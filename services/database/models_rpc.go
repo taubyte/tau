@@ -7,9 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 func (h *handler) SQLQuery(ctx context.Context, req *connect.Request[databasev1.SQLRequest]) (*connect.Response[databasev1.SQLRows], error) {
@@ -36,7 +36,7 @@ func (h *handler) SQLQuery(ctx context.Context, req *connect.Request[databasev1.
 
 // encodeRows reads every row into its wire values, row-major. A row's values are
 // allocated as one block rather than one by one.
-func encodeRows(rows database.Rows, width int) ([]*databasev1.SQLValue, error) {
+func encodeRows(rows model.Rows, width int) ([]*databasev1.SQLValue, error) {
 	cells := make([]any, width)
 	into := make([]any, width)
 	for i := range cells {

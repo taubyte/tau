@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/document"
+	"github.com/taubyte/tau/services/database/engines/document"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 type memStore struct {
@@ -63,29 +63,29 @@ func (m *memStore) List(_ context.Context, prefix string) ([]string, error) {
 	return keys, nil
 }
 
-func spec(project, environment, name string) database.Spec {
-	return database.Spec{
-		Type: database.Document, Engine: document.Name,
+func spec(project, environment, name string) model.Spec {
+	return model.Spec{
+		Type: model.Document, Engine: document.Name,
 		Project: project, Environment: environment, Name: name,
 	}
 }
 
-func open(t *testing.T, store database.Store, s database.Spec) database.DocumentConn {
+func open(t *testing.T, store model.Store, s model.Spec) model.DocumentConn {
 	t.Helper()
 
-	engine, err := document.New(database.OneStore(store))
+	engine, err := document.New(model.OneStore(store))
 	require.NoError(t, err)
 
 	conn, err := engine.Open(t.Context(), s)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
-	typed, ok := conn.(database.DocumentConn)
+	typed, ok := conn.(model.DocumentConn)
 	require.True(t, ok, "an engine that claims document must answer document's surface")
 	return typed
 }
 
-func seed(t *testing.T, c database.DocumentConn) {
+func seed(t *testing.T, c model.DocumentConn) {
 	t.Helper()
 	ctx := t.Context()
 
@@ -104,16 +104,16 @@ func seed(t *testing.T, c database.DocumentConn) {
 
 func TestAnEngineNeedsAStore(t *testing.T) {
 	_, err := document.New(nil)
-	require.ErrorIs(t, err, database.ErrNoStore)
+	require.ErrorIs(t, err, model.ErrNoStore)
 }
 
 func TestTheEngineSatisfiesTheRegistry(t *testing.T) {
-	engine, err := document.New(database.OneStore(newStore()))
+	engine, err := document.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
-	require.Contains(t, registry.EnginesFor(database.Document), document.Name)
+	require.Contains(t, registry.EnginesFor(model.Document), document.Name)
 }
 
 func TestPutGetDelete(t *testing.T) {
@@ -216,7 +216,7 @@ func TestEachDatabaseIsItsOwnCollection(t *testing.T) {
 	require.NoError(t, staging.Put(ctx, "1", map[string]any{"where": "staging"}))
 
 	type testCase struct {
-		conn database.DocumentConn
+		conn model.DocumentConn
 		want string
 	}
 	for _, c := range []testCase{{orders, "orders"}, {users, "users"}, {staging, "staging"}} {
@@ -228,14 +228,14 @@ func TestEachDatabaseIsItsOwnCollection(t *testing.T) {
 }
 
 func TestASeparatorInANameIsRefused(t *testing.T) {
-	engine, err := document.New(database.OneStore(newStore()))
+	engine, err := document.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
 	conn, err := engine.Open(context.Background(), spec("shop", "staging", "../production/orders"))
 	require.NoError(t, err, "the registry's probe is address-less; refusing here would make this unregistrable")
 
-	_, err = conn.(database.DocumentConn).Get(context.Background(), "1")
-	require.ErrorIs(t, err, database.ErrSeparator)
+	_, err = conn.(model.DocumentConn).Get(context.Background(), "1")
+	require.ErrorIs(t, err, model.ErrSeparator)
 }
 
 func TestAnEmptyIdIsRefused(t *testing.T) {
@@ -279,22 +279,22 @@ func TestAStoreFailureIsReported(t *testing.T) {
 }
 
 func TestTheWrongTypeIsRefused(t *testing.T) {
-	engine, err := document.New(database.OneStore(newStore()))
+	engine, err := document.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	_, err = engine.Open(context.Background(), database.Spec{
-		Type: database.KV, Project: "shop", Environment: "prod", Name: "orders",
+	_, err = engine.Open(context.Background(), model.Spec{
+		Type: model.KV, Project: "shop", Environment: "prod", Name: "orders",
 	})
 	require.ErrorContains(t, err, "backs document")
 }
 
 func TestAnUnaddressableConnectionFailsEverything(t *testing.T) {
-	engine, err := document.New(database.OneStore(newStore()))
+	engine, err := document.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
 	conn, err := engine.Open(context.Background(), spec("shop", "", "orders"))
 	require.NoError(t, err)
-	typed := conn.(database.DocumentConn)
+	typed := conn.(model.DocumentConn)
 	ctx := context.Background()
 
 	_, err = typed.Get(ctx, "1")

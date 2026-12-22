@@ -1,7 +1,8 @@
-package swarm_test
+package database
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -15,37 +16,37 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/protocol/identify"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/services/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/model"
 )
 
-// node is one host with its own gossip router and its own engine over a mesh.
-type node struct {
+// meshNode is one host with its own gossip router and its own engine over a mesh.
+type meshNode struct {
 	host   host.Host
 	gossip *pubsub.PubSub
 	engine *distributed.Engine
-	mesh   *swarm.Mesh
+	mesh   *mesh
 }
 
-// swarmOf is n nodes on one mocknet, each gossiping to every other before a mesh is
+// meshOf is n nodes on one mocknet, each gossiping to every other before a mesh is
 // built. A gossipsub stream is opened only at start or when identify reports gossip,
 // and identify can answer from a stale snapshot, with the corrective push limited per
 // subnet (all mocknet peers share one). So hosts identify each other as gossiping
-// before the swarm connects.
-func swarmOf(t *testing.T, n int) []node {
+// before the nodes connect.
+func meshOf(t *testing.T, n int) []meshNode {
 	t.Helper()
 	ctx := t.Context()
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
 
-	out := make([]node, n)
+	out := make([]meshNode, n)
 	for i := range out {
 		h, err := mn.GenPeer()
 		require.NoError(t, err)
 		ps, err := pubsub.NewGossipSub(ctx, h)
 		require.NoError(t, err)
-		out[i] = node{host: h, gossip: ps}
+		out[i] = meshNode{host: h, gossip: ps}
 	}
 	require.NoError(t, mn.LinkAll())
 	for _, to := range out[1:] {
@@ -65,9 +66,9 @@ func swarmOf(t *testing.T, n int) []node {
 	}
 
 	for i := range out {
-		m, err := swarm.New(ctx, out[i].host, out[i].gossip)
+		m, err := newMesh(out[i].host, out[i].gossip)
 		require.NoError(t, err)
-		t.Cleanup(func() { m.Close() })
+		served(t, out[i].host, m)
 		e, err := distributed.New(synced{distributed.InDir(t.TempDir()), m})
 		require.NoError(t, err)
 		out[i].mesh, out[i].engine = m, e
@@ -75,10 +76,21 @@ func swarmOf(t *testing.T, n int) []node {
 	return out
 }
 
+// served answers m's anti-entropy on h, on the database service's protocol, as the
+// service mounts it.
+func served(t *testing.T, h host.Host, m *mesh) {
+	t.Helper()
+	mux := http.NewServeMux()
+	m.mount(mux)
+	s, err := rpc.Listen(t.Context(), h, Descriptor.Protocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+}
+
 // synced is a node whose databases meet through its mesh.
 type synced struct {
 	distributed.InDir
-	*swarm.Mesh
+	*mesh
 }
 
 // identifiedAsGossiping connects a and b, again until each has identified the
@@ -111,14 +123,14 @@ func identifiedAsGossiping(t *testing.T, mn mocknet.Mocknet, a, b host.Host) {
 	}, 30*time.Second, 10*time.Millisecond, "%s and %s never identified each other as gossiping", a.ID(), b.ID())
 }
 
-func pair(t *testing.T) (node, node) {
+func meshPair(t *testing.T) (meshNode, meshNode) {
 	t.Helper()
-	nodes := swarmOf(t, 2)
+	nodes := meshOf(t, 2)
 	return nodes[0], nodes[1]
 }
 
-func TestEveryNodeOfALargeSwarmHasAStreamToEveryOther(t *testing.T) {
-	nodes := swarmOf(t, 16)
+func TestEveryNodeOfALargeMeshHasAStreamToEveryOther(t *testing.T) {
+	nodes := meshOf(t, 16)
 
 	for i, from := range nodes {
 		peers := from.gossip.ListPeers("")
@@ -130,31 +142,31 @@ func TestEveryNodeOfALargeSwarmHasAStreamToEveryOther(t *testing.T) {
 	}
 }
 
-func ledger() database.Spec {
-	return database.Spec{
-		Type: database.SQL, Engine: distributed.Name, Consensus: database.CRDT,
+func entriesSpec() model.Spec {
+	return model.Spec{
+		Type: model.SQL, Engine: distributed.Name, Consensus: model.CRDT,
 		Project: "acme", Environment: "prod", Name: "ledger",
 	}
 }
 
 func TestTwoNodesHoldOneDatabase(t *testing.T) {
-	left, right := pair(t)
+	left, right := meshPair(t)
 	ctx := context.Background()
 
-	l, err := left.engine.Open(ctx, ledger())
+	l, err := left.engine.Open(ctx, entriesSpec())
 	require.NoError(t, err)
 	defer l.Close()
-	r, err := right.engine.Open(ctx, ledger())
+	r, err := right.engine.Open(ctx, entriesSpec())
 	require.NoError(t, err)
 	defer r.Close()
 
-	lc := l.(database.SQLConn)
+	lc := l.(model.SQLConn)
 	_, err = lc.Exec(ctx, `CREATE TABLE entries (id INTEGER PRIMARY KEY, payee TEXT UNIQUE, amount INTEGER)`)
 	require.NoError(t, err)
 	_, err = lc.Exec(ctx, `INSERT INTO entries(payee, amount) VALUES(?, ?)`, "alice", 42)
 	require.NoError(t, err)
 
-	rc := r.(database.SQLConn)
+	rc := r.(model.SQLConn)
 	require.Eventually(t, func() bool {
 		rows, err := rc.Query(ctx, `SELECT payee, amount FROM entries`)
 		if err != nil {
@@ -164,17 +176,17 @@ func TestTwoNodesHoldOneDatabase(t *testing.T) {
 		var payee string
 		var amount int64
 		return rows.Next() && rows.Scan(&payee, &amount) == nil && payee == "alice" && amount == 42
-	}, 30*time.Second, 100*time.Millisecond, "the row never crossed the swarm")
+	}, 30*time.Second, 100*time.Millisecond, "the row never crossed to the other node")
 }
 
 func TestADatabaseIsOpenOncePerNode(t *testing.T) {
-	left, _ := pair(t)
+	left, _ := meshPair(t)
 	ctx := context.Background()
 
-	c, err := left.engine.Open(ctx, ledger())
+	c, err := left.engine.Open(ctx, entriesSpec())
 	require.NoError(t, err)
 	defer c.Close()
 
-	_, err = left.engine.Open(ctx, ledger())
+	_, err = left.engine.Open(ctx, entriesSpec())
 	require.ErrorContains(t, err, "already open in this process")
 }

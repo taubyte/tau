@@ -6,27 +6,27 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	sqlengine "github.com/taubyte/tau/pkg/database/engines/sql"
+	sqlengine "github.com/taubyte/tau/services/database/engines/sql"
+	"github.com/taubyte/tau/services/database/model"
 )
 
-func spec() database.Spec {
-	return database.Spec{
-		Type: database.SQL, Engine: "postgres",
+func spec() model.Spec {
+	return model.Spec{
+		Type: model.SQL, Engine: "postgres",
 		Project: "shop", Environment: "prod", Name: "orders",
 		Address: "db.internal:5432", Database: "app",
-		Credentials: database.Credentials{Username: "app", Password: "s3cret", TLS: true},
+		Credentials: model.Credentials{Username: "app", Password: "s3cret", TLS: true},
 	}
 }
 
 func TestTheRegistryAcceptsIt(t *testing.T) {
 	registry.reset()
 
-	r := database.NewRegistry()
+	r := model.NewRegistry()
 	require.NoError(t, r.Register(t.Context(), sqlengine.Postgres("recorder")))
 
-	require.Equal(t, []string{"postgres"}, r.EnginesFor(database.SQL))
-	require.Empty(t, r.EnginesFor(database.KV), "it claims one model and backs one")
+	require.Equal(t, []string{"postgres"}, r.EnginesFor(model.SQL))
+	require.Empty(t, r.EnginesFor(model.KV), "it claims one model and backs one")
 }
 
 func TestTheConnectionStringIsBuilt(t *testing.T) {
@@ -65,7 +65,7 @@ func TestTheMySQLForm(t *testing.T) {
 	require.Equal(t, "app:s3cret@tcp(db.internal:5432)/app?tls=true", dsn)
 
 	plain := spec()
-	plain.Credentials = database.Credentials{}
+	plain.Credentials = model.Credentials{}
 	dsn, err = sqlengine.MySQLDSN(plain)
 	require.NoError(t, err)
 	require.Equal(t, "tcp(db.internal:5432)/app?tls=false", dsn)
@@ -87,7 +87,7 @@ func TestAnAddressIsRequired(t *testing.T) {
 
 func TestItBacksSqlOnly(t *testing.T) {
 	wrong := spec()
-	wrong.Type = database.Document
+	wrong.Type = model.Document
 
 	_, err := sqlengine.Postgres("recorder").Open(t.Context(), wrong)
 	require.ErrorIs(t, err, sqlengine.ErrWrongType)
@@ -101,7 +101,7 @@ func TestQueryAndExec(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 
-	sqlConn, ok := conn.(database.SQLConn)
+	sqlConn, ok := conn.(model.SQLConn)
 	require.True(t, ok)
 
 	rows, err := sqlConn.Query(t.Context(), "select id, total from orders")
@@ -139,7 +139,7 @@ func TestWhatItRefuses(t *testing.T) {
 	engine, err := sqlengine.New("postgres", "pgx", sqlengine.PostgresDSN)
 	require.NoError(t, err)
 	require.Equal(t, "postgres", engine.Name())
-	require.Equal(t, []database.Type{database.SQL}, engine.Types())
+	require.Equal(t, []model.Type{model.SQL}, engine.Types())
 }
 
 func TestAnUnregisteredDriver(t *testing.T) {
@@ -149,9 +149,9 @@ func TestAnUnregisteredDriver(t *testing.T) {
 }
 
 // ping makes the pool actually connect, since database/sql opens lazily.
-func ping(t *testing.T, conn database.Conn) error {
+func ping(t *testing.T, conn model.Conn) error {
 	t.Helper()
-	sqlConn := conn.(database.SQLConn)
+	sqlConn := conn.(model.SQLConn)
 	rows, err := sqlConn.Query(t.Context(), "select 1")
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func TestBytesAreTextUnlessTheColumnIsBinary(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 
-	rows, err := conn.(database.SQLConn).Query(t.Context(), "select payee, photo from people")
+	rows, err := conn.(model.SQLConn).Query(t.Context(), "select payee, photo from people")
 	require.NoError(t, err)
 	defer rows.Close()
 

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // A database's current version is an open engine (a sql pool, a vector index), costly
@@ -33,7 +33,7 @@ const (
 
 // engines holds what this node has open, least recently used first.
 type engines struct {
-	registry *database.Registry
+	registry *model.Registry
 	now      func() time.Time
 	max      int
 	idle     time.Duration
@@ -51,11 +51,11 @@ type resident struct {
 	// is closed, not reused, so a rotated credential takes effect on the next call.
 	revision uint64
 
-	conn database.Conn
+	conn model.Conn
 	used time.Time
 }
 
-func newEngines(registry *database.Registry, now func() time.Time, max int, idle time.Duration) *engines {
+func newEngines(registry *model.Registry, now func() time.Time, max int, idle time.Duration) *engines {
 	if now == nil {
 		now = time.Now
 	}
@@ -73,7 +73,7 @@ func newEngines(registry *database.Registry, now func() time.Time, max int, idle
 
 // open answers the engine for one database, opening it if this node does not
 // hold it and replacing it if what it holds came from an older deployment.
-func (e *engines) open(ctx context.Context, key string, revision uint64, spec database.Spec) (database.Conn, error) {
+func (e *engines) open(ctx context.Context, key string, revision uint64, spec model.Spec) (model.Conn, error) {
 	e.mu.Lock()
 
 	if el, held := e.byRef[key]; held {

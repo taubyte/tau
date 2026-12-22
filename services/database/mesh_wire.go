@@ -1,4 +1,4 @@
-package swarm
+package database
 
 import (
 	"github.com/samyfodil/musql/replication"

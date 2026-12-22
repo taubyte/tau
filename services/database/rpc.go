@@ -8,12 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The wire surface. No handler validates an address: address.valid() is the one
@@ -24,10 +24,14 @@ import (
 // once gets a page and a `more`.
 const maxKeys = 512
 
-// mount is the one handler rpc.Listen serves.
+// mount is the one handler rpc.Listen serves: the database service, and the
+// anti-entropy of this node's copies of its sql databases.
 func (s *server) mount() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(databasev1connect.NewDatabaseServiceHandler(&handler{s}, codec.Option()))
+	if s.mesh != nil {
+		s.mesh.mount(mux)
+	}
 	return mux
 }
 
@@ -63,7 +67,7 @@ func (h *handler) KVPut(ctx context.Context, req *connect.Request[databasev1.KVP
 		return nil, wire(ErrNoKey)
 	}
 
-	err := h.s.mutate(ctx, at, func(kv database.KVConn) error {
+	err := h.s.mutate(ctx, at, func(kv model.KVConn) error {
 		return kv.Put(ctx, req.Msg.GetKey(), req.Msg.GetValue())
 	})
 	if err != nil {
@@ -81,7 +85,7 @@ func (h *handler) KVDelete(ctx context.Context, req *connect.Request[databasev1.
 		return nil, wire(ErrNoKey)
 	}
 
-	err := h.s.mutate(ctx, at, func(kv database.KVConn) error {
+	err := h.s.mutate(ctx, at, func(kv model.KVConn) error {
 		if err := kv.Delete(ctx, req.Msg.GetKey()); err != nil && !errors.Is(err, kvengine.ErrNotFound) {
 			return err
 		}
@@ -94,7 +98,7 @@ func (h *handler) KVDelete(ctx context.Context, req *connect.Request[databasev1.
 }
 
 // KVList pages the keys under a prefix. The engine answers the whole prefix and the
-// page is taken here, since pkg/database's KVConn has no paging; the wire already
+// page is taken here, since model.KVConn has no paging; the wire already
 // carries `after` and `more`.
 func (h *handler) KVList(ctx context.Context, req *connect.Request[databasev1.KVListRequest]) (*connect.Response[databasev1.KVKeys], error) {
 	at := addressOf(req.Msg.GetRef())
@@ -201,7 +205,7 @@ func code(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 
 	// A miss is recognised by sentinel, never by sentence. A connector with its own miss
-	// error falls through to Unavailable until pkg/database has a shared sentinel.
+	// error falls through to Unavailable until the model has a shared sentinel.
 	case errors.Is(err, ErrNotSet), errors.Is(err, kvengine.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 
@@ -271,7 +275,7 @@ func (h *handler) holding(ctx context.Context, at address) (*databasev1.Holding,
 
 	// A raft database is held by its voters, not bytes on disk; Holdings would answer no
 	// about every ledger.
-	if declaration.spec.Consensus == database.Raft {
+	if declaration.spec.Consensus == model.Raft {
 		return h.s.voting(ctx, at, declaration), nil
 	}
 

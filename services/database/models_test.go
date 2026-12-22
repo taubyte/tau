@@ -20,14 +20,14 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // memRows is one in-memory store for every database, for tau's own engines.
@@ -76,19 +76,19 @@ func (m *memRows) List(_ context.Context, prefix string) ([]string, error) {
 // statement "bad" is refused, and the spec it was opened with is kept.
 type postgresDouble struct {
 	mu     sync.Mutex
-	opened []database.Spec
+	opened []model.Spec
 }
 
-func (p *postgresDouble) Name() string           { return "postgres" }
-func (p *postgresDouble) Types() []database.Type { return []database.Type{database.SQL} }
-func (p *postgresDouble) Open(_ context.Context, spec database.Spec) (database.Conn, error) {
+func (p *postgresDouble) Name() string        { return "postgres" }
+func (p *postgresDouble) Types() []model.Type { return []model.Type{model.SQL} }
+func (p *postgresDouble) Open(_ context.Context, spec model.Spec) (model.Conn, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.opened = append(p.opened, spec)
 	return sqlDouble{}, nil
 }
 
-func (p *postgresDouble) last() database.Spec {
+func (p *postgresDouble) last() model.Spec {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.opened[len(p.opened)-1]
@@ -98,18 +98,18 @@ type sqlDouble struct{}
 
 func (sqlDouble) Close() error { return nil }
 
-func (sqlDouble) Query(_ context.Context, statement string, args ...any) (database.Rows, error) {
+func (sqlDouble) Query(_ context.Context, statement string, args ...any) (model.Rows, error) {
 	if statement == "bad" {
 		return nil, errors.New("syntax error")
 	}
 	return &rowsDouble{columns: []string{"id", "name"}, rows: [][]any{{int64(1), args[0]}, {int64(2), nil}}}, nil
 }
 
-func (sqlDouble) Exec(_ context.Context, statement string, _ ...any) (database.Outcome, error) {
+func (sqlDouble) Exec(_ context.Context, statement string, _ ...any) (model.Outcome, error) {
 	if statement == "bad" {
-		return database.Outcome{}, errors.New("constraint")
+		return model.Outcome{}, errors.New("constraint")
 	}
-	return database.Outcome{Affected: 3, LastInsertID: 7}, nil
+	return model.Outcome{Affected: 3, LastInsertID: 7}, nil
 }
 
 type rowsDouble struct {
@@ -147,8 +147,8 @@ func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Client, *postgresDo
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
-	registry := database.NewRegistry()
-	require.NoError(t, registerOwn(ctx, registry, database.OneStore(&memRows{})))
+	registry := model.NewRegistry()
+	require.NoError(t, registerOwn(ctx, registry, model.OneStore(&memRows{})))
 	postgres := &postgresDouble{}
 	require.NoError(t, registry.Register(ctx, postgres))
 	s := serveOn(t, mn, reg, cm.Defaults().Replication,
@@ -353,52 +353,52 @@ func TestTheModelsRefusalsHaveTheirOwnCodes(t *testing.T) {
 func TestTheServiceOpensOnlyTheEnginesItsSectionNames(t *testing.T) {
 	ctx := t.Context()
 	linked := gosql.Drivers()
-	defaults := database.NewRegistry()
+	defaults := model.NewRegistry()
 	require.NoError(t, registerExternal(ctx, defaults, nil, linked))
-	require.ElementsMatch(t, []string{"postgres", "mysql"}, defaults.EnginesFor(database.SQL))
+	require.ElementsMatch(t, []string{"postgres", "mysql"}, defaults.EnginesFor(model.SQL))
 
-	named := database.NewRegistry()
+	named := model.NewRegistry()
 	require.NoError(t, registerExternal(ctx, named, []Database{{Engine: "mysql", Driver: "mysql"}}, linked))
-	require.Equal(t, []string{"mysql"}, named.EnginesFor(database.SQL))
+	require.Equal(t, []string{"mysql"}, named.EnginesFor(model.SQL))
 
-	err := registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "postgres", Driver: "nosuch"}}, linked)
+	err := registerExternal(ctx, model.NewRegistry(), []Database{{Engine: "postgres", Driver: "nosuch"}}, linked)
 	require.ErrorIs(t, err, ErrNoDriver)
 	require.ErrorContains(t, err, "nosuch")
 
-	err = registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "mongo", Driver: "mysql"}}, linked)
+	err = registerExternal(ctx, model.NewRegistry(), []Database{{Engine: "mongo", Driver: "mysql"}}, linked)
 	require.ErrorContains(t, err, `"mongo" is not an external database engine`)
 
 	// Unlinked defaults are left out, not refused.
-	onlyPgx := database.NewRegistry()
+	onlyPgx := model.NewRegistry()
 	require.NoError(t, registerExternal(ctx, onlyPgx, nil, []string{"pgx"}))
-	require.Equal(t, []string{"postgres"}, onlyPgx.EnginesFor(database.SQL))
-	require.NoError(t, registerExternal(ctx, database.NewRegistry(), nil, nil))
-	twice := database.NewRegistry()
+	require.Equal(t, []string{"postgres"}, onlyPgx.EnginesFor(model.SQL))
+	require.NoError(t, registerExternal(ctx, model.NewRegistry(), nil, nil))
+	twice := model.NewRegistry()
 	require.NoError(t, registerExternal(ctx, twice, nil, linked))
 	require.Error(t, registerExternal(ctx, twice, nil, linked), "an engine registered twice is refused")
 }
 
 func TestSQLIsServedOnlyWithARootAHostAndAPubsub(t *testing.T) {
 	ctx := t.Context()
-	none, err := registerSQL(ctx, database.NewRegistry(), "", nil, nil)
+	none, err := registerSQL(ctx, model.NewRegistry(), "", nil, nil)
 	require.NoError(t, err)
 	require.Nil(t, none)
 
 	node := peertest.Net(t).Mock(ctx)
 	t.Cleanup(node.Close)
-	registry := database.NewRegistry()
-	mesh, err := registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
+	registry := model.NewRegistry()
+	m, err := registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
 	require.NoError(t, err)
-	t.Cleanup(func() { mesh.Close() })
-	require.Contains(t, registry.EnginesFor(database.SQL), distributed.Name)
+	require.NotNil(t, m, "the mesh the service answers anti-entropy from")
+	require.Contains(t, registry.EnginesFor(model.SQL), distributed.Name)
 
 	_, err = registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
 	require.Error(t, err, "a second sql engine is refused")
 }
 
 func TestTauOwnEnginesRegisterOnce(t *testing.T) {
-	registry := database.NewRegistry()
-	stores := database.OneStore(&memRows{})
+	registry := model.NewRegistry()
+	stores := model.OneStore(&memRows{})
 	require.NoError(t, registerOwn(t.Context(), registry, stores))
 	require.Error(t, registerOwn(t.Context(), registry, stores))
 }
@@ -406,14 +406,13 @@ func TestTauOwnEnginesRegisterOnce(t *testing.T) {
 // Every engine the vocabulary names is one the database service opens.
 func TestEveryDatabaseEngineTheVocabularyNamesIsServed(t *testing.T) {
 	ctx := t.Context()
-	registry := database.NewRegistry()
-	require.NoError(t, registerOwn(ctx, registry, database.OneStore(&memRows{})))
+	registry := model.NewRegistry()
+	require.NoError(t, registerOwn(ctx, registry, model.OneStore(&memRows{})))
 	require.NoError(t, registerExternal(ctx, registry, nil, gosql.Drivers()))
 	node := peertest.Net(t).Mock(ctx)
 	t.Cleanup(node.Close)
-	mesh, err := registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
+	_, err := registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
 	require.NoError(t, err)
-	t.Cleanup(func() { mesh.Close() })
 
 	// absent is every engine nothing here opens, keyed by model because an engine is
 	// not absent everywhere.
@@ -422,16 +421,16 @@ func TestEveryDatabaseEngineTheVocabularyNamesIsServed(t *testing.T) {
 	}
 	tauEngine := schema.TauEngine()
 	var missing []string
-	for model, engines := range schema.DatabaseEngines() {
+	for typ, engines := range schema.DatabaseEngines() {
 		for _, engine := range engines {
-			served := registry.EnginesFor(database.Type(model))
+			served := registry.EnginesFor(model.Type(typ))
 			if slices.Contains(served, engine) || engine == tauEngine && slices.Contains(served, distributed.Name) {
 				continue
 			}
-			if _, known := absent[model+"/"+engine]; known {
+			if _, known := absent[typ+"/"+engine]; known {
 				continue
 			}
-			missing = append(missing, model+"/"+engine)
+			missing = append(missing, typ+"/"+engine)
 		}
 	}
 	require.Empty(t, missing,

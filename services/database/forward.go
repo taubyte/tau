@@ -11,9 +11,9 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/p2p/discovery"
-	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // Who answers for a raft database. Raft means one holder at a time: the leader
@@ -103,7 +103,7 @@ func (s *server) desired(ctx context.Context, at address, d declared) (others []
 
 // route is a raft database as this node can reach it: its own group when it is a
 // voter, otherwise the node that should answer.
-func (s *server) route(ctx context.Context, at address, d declared) (database.KVConn, error) {
+func (s *server) route(ctx context.Context, at address, d declared) (model.KVConn, error) {
 	others, mine := s.desired(ctx, at, d)
 
 	// A group this node already opened is answered from, whatever placement says today.
@@ -169,7 +169,7 @@ type routed struct {
 
 	// local is this node's own connection, nil when placement says this node is
 	// not one of the group's voters.
-	local database.KVConn
+	local model.KVConn
 
 	// others is the rest of the desired voters, which is who to ask when this
 	// node's own group has no leader — and, when this node is not a voter, who
@@ -180,10 +180,10 @@ type routed struct {
 	hops int
 }
 
-var _ database.KVConn = (*routed)(nil)
+var _ model.KVConn = (*routed)(nil)
 
 // run puts one operation where it can be answered, trying the local group first.
-func (r *routed) run(ctx context.Context, op func(database.KVConn) error) error {
+func (r *routed) run(ctx context.Context, op func(model.KVConn) error) error {
 	if r.local == nil {
 		return r.anywhere(ctx, op)
 	}
@@ -216,7 +216,7 @@ func (r *routed) run(ctx context.Context, op func(database.KVConn) error) error 
 // anywhere sends the call to the first voter placement ranked, so two hops stay two,
 // and to the next only when a voter cannot be reached. A voter that answers ends the
 // walk, even with a refusal.
-func (r *routed) anywhere(ctx context.Context, op func(database.KVConn) error) error {
+func (r *routed) anywhere(ctx context.Context, op func(model.KVConn) error) error {
 	if len(r.others) == 0 {
 		return ErrNotHere
 	}
@@ -231,7 +231,7 @@ func (r *routed) anywhere(ctx context.Context, op func(database.KVConn) error) e
 }
 
 // forward re-issues one operation against another node.
-func (r *routed) forward(ctx context.Context, peer string, op func(database.KVConn) error) error {
+func (r *routed) forward(ctx context.Context, peer string, op func(model.KVConn) error) error {
 	if peer == "" {
 		return ErrNotHere
 	}
@@ -257,7 +257,7 @@ func (r *routed) forward(ctx context.Context, peer string, op func(database.KVCo
 
 func (r *routed) Get(ctx context.Context, key string) ([]byte, error) {
 	var out []byte
-	err := r.run(ctx, func(kv database.KVConn) error {
+	err := r.run(ctx, func(kv model.KVConn) error {
 		value, err := kv.Get(ctx, key)
 		out = value
 		return err
@@ -267,7 +267,7 @@ func (r *routed) Get(ctx context.Context, key string) ([]byte, error) {
 
 func (r *routed) List(ctx context.Context, prefix string) ([]string, error) {
 	var out []string
-	err := r.run(ctx, func(kv database.KVConn) error {
+	err := r.run(ctx, func(kv model.KVConn) error {
 		keys, err := kv.List(ctx, prefix)
 		out = keys
 		return err
@@ -276,16 +276,16 @@ func (r *routed) List(ctx context.Context, prefix string) ([]string, error) {
 }
 
 func (r *routed) Put(ctx context.Context, key string, value []byte) error {
-	return r.run(ctx, func(kv database.KVConn) error { return kv.Put(ctx, key, value) })
+	return r.run(ctx, func(kv model.KVConn) error { return kv.Put(ctx, key, value) })
 }
 
 func (r *routed) Delete(ctx context.Context, key string) error {
-	return r.run(ctx, func(kv database.KVConn) error { return kv.Delete(ctx, key) })
+	return r.run(ctx, func(kv model.KVConn) error { return kv.Delete(ctx, key) })
 }
 
 func (r *routed) Watch(ctx context.Context, prefix string) (<-chan string, error) {
 	var out <-chan string
-	err := r.run(ctx, func(kv database.KVConn) error {
+	err := r.run(ctx, func(kv model.KVConn) error {
 		feed, err := kv.Watch(ctx, prefix)
 		out = feed
 		return err

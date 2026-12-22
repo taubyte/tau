@@ -9,11 +9,11 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // reachedBy is the client a worker reaches a database service with, beside the remote
@@ -30,7 +30,7 @@ func reaching(t *testing.T, holds *says) reachedBy {
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 	s := serveOn(t, mn, reg, cm.Defaults().Replication,
@@ -153,7 +153,7 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	ctx := t.Context()
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(ctx, &accounting{}))
 	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry),

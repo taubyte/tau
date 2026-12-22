@@ -4,18 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 
 	"github.com/libp2p/go-libp2p/core/host"
 
-	"github.com/taubyte/tau/pkg/database"
-	docengine "github.com/taubyte/tau/pkg/database/engines/document"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
-	sqlengine "github.com/taubyte/tau/pkg/database/engines/sql"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
-	vecengine "github.com/taubyte/tau/pkg/database/engines/vector"
+	docengine "github.com/taubyte/tau/services/database/engines/document"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	sqlengine "github.com/taubyte/tau/services/database/engines/sql"
+	"github.com/taubyte/tau/services/database/engines/sql/distributed"
+	vecengine "github.com/taubyte/tau/services/database/engines/vector"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // ErrNoDriver is an external engine the section names over a driver this binary
@@ -39,23 +37,23 @@ func DefaultEngines() []Database {
 // externalEngine is an engine the vocabulary names, made over the database/sql
 // driver it connects with.
 type externalEngine interface {
-	over(driver string) database.Engine
+	over(driver string) model.Engine
 }
 
 type postgres struct{}
 
-func (postgres) over(driver string) database.Engine { return sqlengine.Postgres(driver) }
+func (postgres) over(driver string) model.Engine { return sqlengine.Postgres(driver) }
 
 type mysql struct{}
 
-func (mysql) over(driver string) database.Engine { return sqlengine.MySQL(driver) }
+func (mysql) over(driver string) model.Engine { return sqlengine.MySQL(driver) }
 
 var external = map[string]externalEngine{"postgres": postgres{}, "mysql": mysql{}}
 
 // registerExternal adds the external engines wanted, each over its driver, from the
 // drivers this binary links. One the section names over a driver not linked is
 // refused; a default one is left out, since registering an engine opens its driver.
-func registerExternal(ctx context.Context, registry *database.Registry, wanted []Database, linked []string) error {
+func registerExternal(ctx context.Context, registry *model.Registry, wanted []Database, linked []string) error {
 	named := true
 	if len(wanted) == 0 {
 		wanted, named = DefaultEngines(), false
@@ -80,7 +78,7 @@ func registerExternal(ctx context.Context, registry *database.Registry, wanted [
 
 // registerOwn adds tau's own kv, document and vector engines over the replicated
 // stores.
-func registerOwn(ctx context.Context, registry *database.Registry, stores database.Stores) error {
+func registerOwn(ctx context.Context, registry *model.Registry, stores model.Stores) error {
 	kv, err := kvengine.New(stores)
 	if err != nil {
 		return err
@@ -93,7 +91,7 @@ func registerOwn(ctx context.Context, registry *database.Registry, stores databa
 	if err != nil {
 		return err
 	}
-	for _, engine := range []database.Engine{kv, docs, vectors} {
+	for _, engine := range []model.Engine{kv, docs, vectors} {
 		if err := registry.Register(ctx, engine); err != nil {
 			return fmt.Errorf("database: %w", err)
 		}
@@ -102,32 +100,32 @@ func registerOwn(ctx context.Context, registry *database.Registry, stores databa
 }
 
 // registerSQL adds tau's own sql: a musql database per declared database under root,
-// its copies meeting over the host and pubsub. A node with no root, host or pubsub
-// registers none, and a sql database then answers "no engine" by name: one kept in a
-// temporary directory loses every row with the process, and one with no router
-// reaches no copy but its own.
-func registerSQL(ctx context.Context, registry *database.Registry, root string, h host.Host, bus swarm.PubSub) (io.Closer, error) {
+// its copies meeting over the host and pubsub, and answers the mesh the service
+// mounts their anti-entropy from. A node with no root, host or pubsub registers none,
+// and a sql database then answers "no engine" by name: one kept in a temporary
+// directory loses every row with the process, and one with no router reaches no copy
+// but its own.
+func registerSQL(ctx context.Context, registry *model.Registry, root string, h host.Host, bus topics) (*mesh, error) {
 	if root == "" || h == nil || bus == nil {
 		return nil, nil
 	}
-	mesh, err := swarm.New(ctx, h, bus)
+	m, err := newMesh(h, bus)
 	if err != nil {
 		return nil, fmt.Errorf("database: sql: %w", err)
 	}
-	engine, err := distributed.New(sqlNode{distributed.UnderRoot(root), mesh})
+	engine, err := distributed.New(sqlNode{distributed.UnderRoot(root), m})
 	if err == nil {
 		err = registry.Register(ctx, engine)
 	}
 	if err != nil {
-		mesh.Close()
 		return nil, fmt.Errorf("database: sql: %w", err)
 	}
-	return mesh, nil
+	return m, nil
 }
 
 // sqlNode keeps a sql database under this node's root, its copies meeting through
 // the mesh.
 type sqlNode struct {
 	distributed.UnderRoot
-	*swarm.Mesh
+	*mesh
 }

@@ -46,8 +46,8 @@ func TestNoNameRepeatsItsPackage(t *testing.T) {
 // unrepeated is each name that has a word of its package's name in it as another
 // thing's own name, and what that thing is.
 var unrepeated = map[string]string{
-	"pkg/database/engines/sql.MySQL": "MySQL is the engine's name",
-	"services/auth.OAuthSecretName":  "OAuth is the protocol's name",
+	"services/database/engines/sql.MySQL": "MySQL is the engine's name",
+	"services/auth.OAuthSecretName":       "OAuth is the protocol's name",
 }
 
 func TestTheRepeatGuardReadsNamesAsWords(t *testing.T) {

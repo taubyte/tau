@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/kv"
+	"github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // memStore is a Store over a map, returning WHOLE KEYS from List the way a real
@@ -79,40 +79,40 @@ func (m *memStore) keys() []string {
 	return out
 }
 
-func spec(project, environment, name string) database.Spec {
-	return database.Spec{
-		Type: database.KV, Engine: kv.Name,
+func spec(project, environment, name string) model.Spec {
+	return model.Spec{
+		Type: model.KV, Engine: kv.Name,
 		Project: project, Environment: environment, Name: name,
 	}
 }
 
-func open(t *testing.T, store database.Store, s database.Spec) database.KVConn {
+func open(t *testing.T, store model.Store, s model.Spec) model.KVConn {
 	t.Helper()
 
-	engine, err := kv.New(database.OneStore(store))
+	engine, err := kv.New(model.OneStore(store))
 	require.NoError(t, err)
 
 	conn, err := engine.Open(t.Context(), s)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
-	typed, ok := conn.(database.KVConn)
+	typed, ok := conn.(model.KVConn)
 	require.True(t, ok, "an engine that claims kv must answer kv's surface")
 	return typed
 }
 
 func TestAnEngineNeedsAStore(t *testing.T) {
 	_, err := kv.New(nil)
-	require.ErrorIs(t, err, database.ErrNoStore)
+	require.ErrorIs(t, err, model.ErrNoStore)
 }
 
 func TestTheEngineSatisfiesTheRegistry(t *testing.T) {
-	engine, err := kv.New(database.OneStore(newStore()))
+	engine, err := kv.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
-	require.Contains(t, registry.EnginesFor(database.KV), kv.Name)
+	require.Contains(t, registry.EnginesFor(model.KV), kv.Name)
 }
 
 func TestPutGetDelete(t *testing.T) {
@@ -181,7 +181,7 @@ func TestEachDatabaseIsItsOwnKeySpace(t *testing.T) {
 	require.NoError(t, staging.Put(ctx, "k", []byte("staging")))
 
 	type testCase struct {
-		conn database.KVConn
+		conn model.KVConn
 		want string
 	}
 	for _, c := range []testCase{{ledger, "ledger"}, {tokens, "tokens"}, {staging, "staging"}} {
@@ -196,10 +196,10 @@ func TestEachDatabaseIsItsOwnKeySpace(t *testing.T) {
 }
 
 func TestASeparatorInANameIsRefused(t *testing.T) {
-	engine, err := kv.New(database.OneStore(newStore()))
+	engine, err := kv.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	for _, s := range []database.Spec{
+	for _, s := range []model.Spec{
 		spec("shop", "staging", "../production/ledger"),
 		spec("shop", "a/b", "ledger"),
 		spec("a/b", "prod", "ledger"),
@@ -208,24 +208,24 @@ func TestASeparatorInANameIsRefused(t *testing.T) {
 		conn, err := engine.Open(context.Background(), s)
 		require.NoError(t, err)
 
-		typed := conn.(database.KVConn)
+		typed := conn.(model.KVConn)
 		_, err = typed.Get(context.Background(), "k")
-		require.ErrorIs(t, err, database.ErrSeparator, "%v", s)
-		require.ErrorIs(t, typed.Put(context.Background(), "k", nil), database.ErrSeparator)
+		require.ErrorIs(t, err, model.ErrSeparator, "%v", s)
+		require.ErrorIs(t, typed.Put(context.Background(), "k", nil), model.ErrSeparator)
 	}
 }
 
 func TestAnEmptySegmentAddressesNothing(t *testing.T) {
-	engine, err := kv.New(database.OneStore(newStore()))
+	engine, err := kv.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	for _, s := range []database.Spec{
+	for _, s := range []model.Spec{
 		spec("", "prod", "ledger"), spec("shop", "", "ledger"), spec("shop", "prod", ""),
 	} {
 		conn, err := engine.Open(context.Background(), s)
 		require.NoError(t, err, "the registry's probe is one of these")
 
-		_, err = conn.(database.KVConn).Get(context.Background(), "k")
+		_, err = conn.(model.KVConn).Get(context.Background(), "k")
 		require.ErrorContains(t, err, "addresses nothing")
 	}
 }
@@ -261,14 +261,14 @@ func TestWatchSaysItIsNotServed(t *testing.T) {
 }
 
 func TestTheWrongTypeIsRefused(t *testing.T) {
-	engine, err := kv.New(database.OneStore(newStore()))
+	engine, err := kv.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
 	// THE TYPE IS REFUSED AT OPEN and not deferred: unlike an address, it is a
 	// statement about what this engine is, and the registry never probes with
 	// a type the engine did not claim.
-	_, err = engine.Open(context.Background(), database.Spec{
-		Type: database.SQL, Project: "shop", Environment: "prod", Name: "ledger",
+	_, err = engine.Open(context.Background(), model.Spec{
+		Type: model.SQL, Project: "shop", Environment: "prod", Name: "ledger",
 	})
 	require.ErrorContains(t, err, "backs kv")
 }
@@ -298,32 +298,48 @@ func TestTheStoredKeyIsScoped(t *testing.T) {
 	require.Equal(t, []string{"shop/prod/kv/ledger/order:1"}, store.keys())
 }
 
-func TestEachDatabaseGetsItsOwnStore(t *testing.T) {
-	stores := map[string]*memStore{}
-	var asked []string
+// perDatabase is a store for each database, by its prefix, and the prefixes it was
+// asked for.
+type perDatabase struct {
+	stores map[string]*memStore
+	asked  []string
+}
 
-	engine, err := kv.New(func(_ context.Context, s database.Spec) (database.Store, error) {
-		name, err := s.Prefix()
-		if err != nil {
-			return nil, err
-		}
-		asked = append(asked, name)
-		if _, held := stores[name]; !held {
-			stores[name] = newStore()
-		}
-		return stores[name], nil
-	})
+func (p *perDatabase) Entries(_ context.Context, s model.Spec) (model.Store, error) {
+	name, err := s.Prefix()
+	if err != nil {
+		return nil, err
+	}
+	p.asked = append(p.asked, name)
+	if _, held := p.stores[name]; !held {
+		p.stores[name] = newStore()
+	}
+	return p.stores[name], nil
+}
+
+// noStores refuses every store it is asked for, counting the asks.
+type noStores struct{ asked int }
+
+func (n *noStores) Entries(context.Context, model.Spec) (model.Store, error) {
+	n.asked++
+	return nil, errors.New("kv: the probe asked for a store")
+}
+
+func TestEachDatabaseGetsItsOwnStore(t *testing.T) {
+	provider := &perDatabase{stores: map[string]*memStore{}}
+	engine, err := kv.New(provider)
 	require.NoError(t, err)
+	stores := provider.stores
 
 	ctx := t.Context()
-	openOne := func(name string) database.KVConn {
+	openOne := func(name string) model.KVConn {
 		conn, err := engine.Open(ctx, spec("shop", "prod", name))
 		require.NoError(t, err)
-		return conn.(database.KVConn)
+		return conn.(model.KVConn)
 	}
 
 	ledger, tokens := openOne("ledger"), openOne("tokens")
-	require.Equal(t, []string{"shop/prod/kv/ledger/", "shop/prod/kv/tokens/"}, asked,
+	require.Equal(t, []string{"shop/prod/kv/ledger/", "shop/prod/kv/tokens/"}, provider.asked,
 		"the provider was not asked per database")
 	require.Len(t, stores, 2, "two databases shared one store")
 
@@ -342,14 +358,11 @@ func TestEachDatabaseGetsItsOwnStore(t *testing.T) {
 }
 
 func TestTheRegistrationProbeAsksForNoStore(t *testing.T) {
-	asked := 0
-	engine, err := kv.New(func(context.Context, database.Spec) (database.Store, error) {
-		asked++
-		return nil, errors.New("kv: the probe asked for a store")
-	})
+	provider := &noStores{}
+	engine, err := kv.New(provider)
 	require.NoError(t, err)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
-	require.Zero(t, asked, "registration asked the provider for a store")
+	require.Zero(t, provider.asked, "registration asked the provider for a store")
 }

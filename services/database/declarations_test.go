@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/database/model"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -58,7 +58,7 @@ func TestAConnectorWritesNoConsensusAndGetsTheDefault(t *testing.T) {
 
 	require.Equal(t, defaultConsensus, sessions(t, d).spec.Consensus)
 	require.Equal(t, defaultConsensus, sessions(t, d).wants())
-	require.Equal(t, database.Raft, declared{spec: database.Spec{Consensus: database.Raft}}.wants())
+	require.Equal(t, model.Raft, declared{spec: model.Spec{Consensus: model.Raft}}.wants())
 }
 
 func TestAConsensusThisNodeWasNotGivenIsRefusedByName(t *testing.T) {
@@ -67,7 +67,7 @@ func TestAConsensusThisNodeWasNotGivenIsRefusedByName(t *testing.T) {
 	ledger := sessions(t, d)
 	require.ErrorIs(t, ledger.serves(servedConsensus), ErrConsensusUnserved)
 	require.ErrorContains(t, ledger.serves(servedConsensus), "raft")
-	require.NoError(t, ledger.serves([]string{database.CRDT, database.Raft}))
+	require.NoError(t, ledger.serves([]string{model.CRDT, model.Raft}))
 }
 
 func TestEveryModelsConnectionIsReadOffItsOwnBlock(t *testing.T) {

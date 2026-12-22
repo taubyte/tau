@@ -12,7 +12,7 @@ import (
 	"github.com/samyfodil/musql/boost"
 	"github.com/samyfodil/musql/replication"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 const Name = "distributed"
@@ -44,12 +44,12 @@ var (
 // SyncWith on a node). A nil Sync keeps a copy alone, its writes in the op log for a
 // later sync.
 //
-// A DIRECTORY AND NOT A ROOT, for the reason database.Stores is a provider and not a
+// A DIRECTORY AND NOT A ROOT, for the reason model.Stores is a provider and not a
 // store: where a database's bytes go is the composer's decision, and a test wants a
 // temp dir without a node around it. A directory and not Stores because a SQL
 // database is a file rather than rows behind a key — see the package doc.
 type Node interface {
-	Dir(ctx context.Context, spec database.Spec) (string, error)
+	Dir(ctx context.Context, spec model.Spec) (string, error)
 	Sync(topic string) replication.Option
 }
 
@@ -59,7 +59,7 @@ type Node interface {
 // which would lose every row silently.
 type UnderRoot string
 
-func (root UnderRoot) Dir(_ context.Context, spec database.Spec) (string, error) {
+func (root UnderRoot) Dir(_ context.Context, spec model.Spec) (string, error) {
 	if root == "" {
 		return "", ErrNoRoot
 	}
@@ -83,7 +83,7 @@ func escapePrefix(prefix string) string {
 // picks it; explicit so the choice is visible.
 type InDir string
 
-func (dir InDir) Dir(_ context.Context, spec database.Spec) (string, error) {
+func (dir InDir) Dir(_ context.Context, spec model.Spec) (string, error) {
 	prefix, err := spec.Prefix()
 	if err != nil {
 		return "", err
@@ -99,7 +99,7 @@ type Engine struct {
 	node Node
 }
 
-var _ database.Engine = (*Engine)(nil)
+var _ model.Engine = (*Engine)(nil)
 
 // New is an engine keeping its databases on node.
 func New(node Node) (*Engine, error) {
@@ -116,19 +116,19 @@ func topicOf(prefix string) string { return "tau/sql/" + strings.TrimSuffix(pref
 
 func (e *Engine) Name() string { return Name }
 
-func (e *Engine) Types() []database.Type { return []database.Type{database.SQL} }
+func (e *Engine) Types() []model.Type { return []model.Type{model.SQL} }
 
 // Open answers a connection onto one database. An unaddressable spec yields a failing
 // connection, since the registry's probe has no address and must leave no `probe`
 // database on disk. ErrSeparator is refused here, since the name becomes a path.
-func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
-	if spec.Type != database.SQL {
+func (e *Engine) Open(ctx context.Context, spec model.Spec) (model.Conn, error) {
+	if spec.Type != model.SQL {
 		return nil, fmt.Errorf("%w: was asked for %q", ErrWrongType, spec.Type)
 	}
 
 	prefix, err := spec.Prefix()
 	switch {
-	case errors.Is(err, database.ErrUnaddressable):
+	case errors.Is(err, model.ErrUnaddressable):
 		return &conn{err: err}, nil
 	case err != nil:
 		return nil, err
@@ -137,9 +137,9 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	// crdt converges; raft is refused (ErrRaft).
 	var mode replication.Option
 	switch spec.Consensus {
-	case database.CRDT, "":
+	case model.CRDT, "":
 		mode = replication.CRDT()
-	case database.Raft:
+	case model.Raft:
 		return nil, fmt.Errorf("%w: %s", ErrRaft, prefix)
 	default:
 		return nil, fmt.Errorf("distributed: consensus %q is not one a sql database is served with", spec.Consensus)
@@ -182,9 +182,9 @@ type conn struct {
 	err error
 }
 
-var _ database.SQLConn = (*conn)(nil)
+var _ model.SQLConn = (*conn)(nil)
 
-func (c *conn) Query(ctx context.Context, statement string, args ...any) (database.Rows, error) {
+func (c *conn) Query(ctx context.Context, statement string, args ...any) (model.Rows, error) {
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -196,17 +196,17 @@ func (c *conn) Query(ctx context.Context, statement string, args ...any) (databa
 }
 
 // Exec answers what the statement changed; a driver that cannot say is not an error.
-func (c *conn) Exec(ctx context.Context, statement string, args ...any) (database.Outcome, error) {
+func (c *conn) Exec(ctx context.Context, statement string, args ...any) (model.Outcome, error) {
 	if c.err != nil {
-		return database.Outcome{}, c.err
+		return model.Outcome{}, c.err
 	}
 
 	result, err := c.fast.Exec(ctx, statement, args...)
 	if err != nil {
-		return database.Outcome{}, err
+		return model.Outcome{}, err
 	}
 
-	var out database.Outcome
+	var out model.Outcome
 	if affected, err := result.RowsAffected(); err == nil {
 		out.Affected = affected
 	}

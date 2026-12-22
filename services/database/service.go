@@ -29,12 +29,12 @@ import (
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -46,6 +46,10 @@ type server struct {
 	host    host.Host
 	engines *engines
 	declare *declarations
+
+	// mesh is where this node's copies of tau's own sql databases meet, nil on a node
+	// that keeps none; its anti-entropy is answered beside the service.
+	mesh *mesh
 
 	// holdings is what this node has on disk and the only thing that can let
 	// go of it. Nil on a node composed without one, which answers held=false
@@ -110,7 +114,7 @@ type server struct {
 type option func(*options) error
 
 type options struct {
-	registry *database.Registry
+	registry *model.Registry
 	now      func() time.Time
 	max      int
 	idle     time.Duration
@@ -158,7 +162,7 @@ func withHoldings(h Holdings) option {
 // withEngines is what this node can connect to. Required: a database service
 // with no engines can answer nothing, and saying so at construction is better
 // than answering every call with the same refusal.
-func withEngines(r *database.Registry) option {
+func withEngines(r *model.Registry) option {
 	return func(o *options) error {
 		if r == nil {
 			return ErrNoEngines
@@ -349,14 +353,14 @@ func (s *server) declared(ctx context.Context, at address) (declared, error) {
 	if err := declaration.serves(s.consensus); err != nil {
 		return declared{}, err
 	}
-	if declaration.spec.Type != database.KV {
+	if declaration.spec.Type != model.KV {
 		return declared{}, fmt.Errorf("%w: %s is a %s", ErrWrongModel, at.id, declaration.spec.Type)
 	}
 	return declaration, nil
 }
 
 // kv resolves one database and answers its kv surface, or says why it cannot.
-func (s *server) kv(ctx context.Context, at address) (database.KVConn, error) {
+func (s *server) kv(ctx context.Context, at address) (model.KVConn, error) {
 	declaration, err := s.declared(ctx, at)
 	if err != nil {
 		return nil, err
@@ -366,15 +370,15 @@ func (s *server) kv(ctx context.Context, at address) (database.KVConn, error) {
 
 // open answers the kv surface of a resolved database. Its consensus alone decides
 // where it is answered from (see forward.go).
-func (s *server) open(ctx context.Context, at address, declaration declared) (database.KVConn, error) {
-	if declaration.spec.Consensus == database.Raft {
+func (s *server) open(ctx context.Context, at address, declaration declared) (model.KVConn, error) {
+	if declaration.spec.Consensus == model.Raft {
 		return s.route(ctx, at, declaration)
 	}
 	return s.here(ctx, at, declaration)
 }
 
 // here is this node's own connection to a database, warm.
-func (s *server) here(ctx context.Context, at address, declaration declared) (database.KVConn, error) {
+func (s *server) here(ctx context.Context, at address, declaration declared) (model.KVConn, error) {
 	conn, err := s.engines.open(ctx, at.key(), declaration.revision, declaration.spec)
 	if err != nil {
 		return nil, err
@@ -384,7 +388,7 @@ func (s *server) here(ctx context.Context, at address, declaration declared) (da
 	// move completes.
 	s.own.hold(at.key())
 
-	kv, ok := conn.(database.KVConn)
+	kv, ok := conn.(model.KVConn)
 	if !ok {
 		// Unreachable while Registry.Register proves an engine's surface; kept so a change
 		// there cannot pass silently.
@@ -396,7 +400,7 @@ func (s *server) here(ctx context.Context, at address, declaration declared) (da
 // mutate runs one write behind the release fence, which protects the gate's answer,
 // not the store. The fence is up before the store is opened. Resolving comes first,
 // so a peer cannot grow the fence table with undeclared names.
-func (s *server) mutate(ctx context.Context, at address, do func(database.KVConn) error) error {
+func (s *server) mutate(ctx context.Context, at address, do func(model.KVConn) error) error {
 	declaration, err := s.declared(ctx, at)
 	if err != nil {
 		return err
@@ -452,13 +456,13 @@ func (l *localOne) Get(ctx context.Context, key string) ([]byte, error) {
 }
 
 func (l *localOne) Put(ctx context.Context, key string, value []byte) error {
-	return l.service.mutate(ctx, l.at, func(kv database.KVConn) error {
+	return l.service.mutate(ctx, l.at, func(kv model.KVConn) error {
 		return kv.Put(ctx, key, value)
 	})
 }
 
 func (l *localOne) Delete(ctx context.Context, key string) error {
-	return l.service.mutate(ctx, l.at, func(kv database.KVConn) error {
+	return l.service.mutate(ctx, l.at, func(kv model.KVConn) error {
 		if err := kv.Delete(ctx, key); err != nil && !errors.Is(err, kvengine.ErrNotFound) {
 			return err
 		}

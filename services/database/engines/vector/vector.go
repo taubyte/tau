@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 
 	"github.com/taubyte/tau/pkg/storekey"
 )
@@ -48,26 +48,26 @@ var (
 )
 
 // Engine opens vector databases, each over the store its provider hands out (see
-// database.Stores).
-type Engine struct{ stores database.Stores }
+// model.Stores).
+type Engine struct{ stores model.Stores }
 
 // New builds the engine. It is handed a provider rather than building one: what
 // a replicated store is made of belongs to whoever composed the node.
-func New(stores database.Stores) (*Engine, error) {
+func New(stores model.Stores) (*Engine, error) {
 	if stores == nil {
-		return nil, database.ErrNoStore
+		return nil, model.ErrNoStore
 	}
 	return &Engine{stores: stores}, nil
 }
 
-func (e *Engine) Name() string           { return Name }
-func (e *Engine) Types() []database.Type { return []database.Type{database.Vector} }
+func (e *Engine) Name() string        { return Name }
+func (e *Engine) Types() []model.Type { return []model.Type{model.Vector} }
 
 // Open answers a connection scoped to one database; an unaddressable spec yields a
 // failing connection, since the registry probes with one.
-func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
-	if spec.Type != database.Vector {
-		return nil, fmt.Errorf("vector: this engine backs %s and not %s", database.Vector, spec.Type)
+func (e *Engine) Open(ctx context.Context, spec model.Spec) (model.Conn, error) {
+	if spec.Type != model.Vector {
+		return nil, fmt.Errorf("vector: this engine backs %s and not %s", model.Vector, spec.Type)
 	}
 
 	prefix, err := spec.Prefix()
@@ -76,7 +76,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 		return &conn{err: err}, nil
 	}
 
-	store, err := e.stores(ctx, spec)
+	store, err := e.stores.Entries(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -110,14 +110,14 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 }
 
 type conn struct {
-	store  database.Store
+	store  model.Store
 	prefix string
 	metric string
 	width  int
 	err    error
 }
 
-var _ database.VectorConn = (*conn)(nil)
+var _ model.VectorConn = (*conn)(nil)
 
 // stored is what one row holds.
 type stored struct {
@@ -166,7 +166,7 @@ func (c *conn) Delete(ctx context.Context, id string) error {
 //
 // k <= 0 IS EVERYTHING, which is what "no limit" means and what makes a small
 // collection readable without a second verb.
-func (c *conn) Search(ctx context.Context, query []float32, k int) ([]database.Match, error) {
+func (c *conn) Search(ctx context.Context, query []float32, k int) ([]model.Match, error) {
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -180,7 +180,7 @@ func (c *conn) Search(ctx context.Context, query []float32, k int) ([]database.M
 	}
 	sort.Strings(keys)
 
-	matches := make([]database.Match, 0, len(keys))
+	matches := make([]model.Match, 0, len(keys))
 	for _, key := range keys {
 		raw, found, err := c.store.Get(ctx, key)
 		if err != nil {
@@ -202,7 +202,7 @@ func (c *conn) Search(ctx context.Context, query []float32, k int) ([]database.M
 		}
 
 		_, id, _ := strings.Cut(key, c.prefix)
-		matches = append(matches, database.Match{
+		matches = append(matches, model.Match{
 			ID:    id,
 			Score: score(c.metric, query, row.Embedding),
 			Meta:  row.Meta,

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // answers stands in for nodes that do not exist: what each holds, and whether it
@@ -207,11 +207,11 @@ func TestAnUntouchedCopySealsClean(t *testing.T) {
 }
 
 func TestAWriteToAnUndeclaredDatabaseRecordsNothing(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	s, _ := sweeping(t, holds, 1)
 
 	at := address{project: projectID, environment: "prod", id: "QmNobodyDeclaresThis"}
-	require.Error(t, s.mutate(t.Context(), at, func(database.KVConn) error {
+	require.Error(t, s.mutate(t.Context(), at, func(model.KVConn) error {
 		return nil
 	}))
 

@@ -14,10 +14,10 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
 	cm "github.com/taubyte/tau/services/cm/client"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // Who answers for a raft database: real routing over real services, with an engine
@@ -42,13 +42,13 @@ func ledgersAt(t *testing.T, n, floor int) ([]*server, []*accounting, *peer.Mock
 	engines := make([]*accounting, 0, n)
 	for range n {
 		engine := &accounting{}
-		registry := database.NewRegistry()
+		registry := model.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 		engine.forgetProbe()
 
 		s := serveOn(t, mn, reg, floor,
 			withEngines(registry),
-			withConsensus(database.CRDT, database.Raft),
+			withConsensus(model.CRDT, model.Raft),
 			withIdle(time.Hour))
 		services = append(services, s)
 		engines = append(engines, engine)
@@ -223,12 +223,12 @@ func TestARefusalSurvivesBeingForwardedBack(t *testing.T) {
 
 func TestAnUnnamedConsensusIsRefusedAtConstruction(t *testing.T) {
 	mn := peertest.Net(t)
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 	_, err := databaseOn(t, mn, nil,
 		withEngines(registry),
-		withConsensus(database.CRDT, ""))
+		withConsensus(model.CRDT, ""))
 	require.ErrorContains(t, err, "unnamed consensus")
 }
 

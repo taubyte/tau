@@ -12,12 +12,12 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // remote is the database service on another node, as this one forwards to it and
@@ -37,9 +37,9 @@ func dialRemote(h host.Host, at libp2ppeer.ID) (*remote, error) {
 
 func (c *remote) Close() error { c.conn.Close(); return nil }
 
-// kv is one database on the node c is, as a database.KVConn for a forward.
+// kv is one database on the node c is, as a model.KVConn for a forward.
 // The hop count travels with the call (see forward.go).
-func (c *remote) kv(at address, hops int) database.KVConn {
+func (c *remote) kv(at address, hops int) model.KVConn {
 	return &oneKV{svc: c.svc, ref: c.ref(at), hops: hops}
 }
 
@@ -50,7 +50,7 @@ type oneKV struct {
 	hops int
 }
 
-var _ database.KVConn = (*oneKV)(nil)
+var _ model.KVConn = (*oneKV)(nil)
 
 // sent marks a request with how far it has come, so the node that answers it
 // knows whether it may send it on again.

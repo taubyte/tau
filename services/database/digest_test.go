@@ -11,11 +11,11 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // says is a Holdings that answers whatever a test needs, and records nothing
@@ -23,8 +23,8 @@ import (
 type says struct {
 	mu        sync.Mutex
 	held      bool
-	onDisk    []database.Spec
-	destroyed []database.Spec
+	onDisk    []model.Spec
+	destroyed []model.Spec
 	asked     int
 
 	// onHeld runs when this node is asked whether it holds a database, which is
@@ -48,7 +48,7 @@ func (s *says) reads() int {
 	return s.asked
 }
 
-func (s *says) Held(context.Context, database.Spec) bool {
+func (s *says) Held(context.Context, model.Spec) bool {
 	s.mu.Lock()
 	held, hook := s.held, s.onHeld
 	s.mu.Unlock()
@@ -60,7 +60,7 @@ func (s *says) Held(context.Context, database.Spec) bool {
 	}
 	return held
 }
-func (s *says) OnDisk(context.Context) []database.Spec {
+func (s *says) OnDisk(context.Context) []model.Spec {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked++
@@ -68,7 +68,7 @@ func (s *says) OnDisk(context.Context) []database.Spec {
 }
 
 // Destroy behaves like the real one: released means no longer held.
-func (s *says) Destroy(_ context.Context, spec database.Spec) error {
+func (s *says) Destroy(_ context.Context, spec model.Spec) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -85,7 +85,7 @@ func asking(t *testing.T, holds *says) (databasev1connect.DatabaseServiceClient,
 	reg := registered(t, mn)
 
 	engine := &accounting{}
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 	engine.mu.Lock()
 	engine.opened, engine.live = 0, 0 // registration's probe is not a caller's

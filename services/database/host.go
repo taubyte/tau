@@ -14,12 +14,11 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/database/model"
 	vault "github.com/taubyte/tau/services/vault/client"
 )
 
@@ -79,24 +78,21 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	registry := database.NewRegistry()
-	if err := registerOwn(ctx, registry, copies.Entries); err != nil {
+	registry := model.NewRegistry()
+	if err := registerOwn(ctx, registry, copies); err != nil {
 		return err
 	}
 	if err := registerExternal(ctx, registry, cfg.Databases, gosql.Drivers()); err != nil {
 		return err
 	}
-	var bus swarm.PubSub
+	var bus topics
 	if m := h.Peer().Messaging(); m != nil {
 		bus = m
 	}
-	// THE MESH OUTLIVES THE CALL THAT STARTED IT, so it takes no cancellation from it.
-	mesh, err := registerSQL(context.WithoutCancel(ctx), registry, h.Root(), h.Peer().Host(), bus)
-	if err != nil {
+	// THE MESH OUTLIVES THE CALL THAT STARTED IT, so it takes no cancellation from it,
+	// and its anti-entropy is answered on this service's own protocol.
+	if s.mesh, err = registerSQL(context.WithoutCancel(ctx), registry, h.Root(), h.Peer().Host(), bus); err != nil {
 		return err
-	}
-	if mesh != nil {
-		s.owned = append(s.owned, mesh)
 	}
 	secrets := vault.New(h.Peer())
 	s.secrets = secrets
@@ -104,7 +100,7 @@ func (s *server) Start(ctx context.Context) error {
 
 	opts := []option{
 		withEngines(registry),
-		withConsensus(database.CRDT, database.Raft),
+		withConsensus(model.CRDT, model.Raft),
 		withHoldings(copies),
 		withClock(h.Now),
 		withSweep(cfg.Sweep),
@@ -191,7 +187,7 @@ func (r *replicas) forget(name string, db kvdb.Instance) {
 	}
 }
 
-func (r *replicas) Store(name string) (database.Store, error) {
+func (r *replicas) Store(name string) (model.Store, error) {
 	db, err := r.at(name)
 	if err != nil {
 		return nil, err

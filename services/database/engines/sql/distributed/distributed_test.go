@@ -9,14 +9,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/engines/sql/distributed"
+	"github.com/taubyte/tau/services/database/model"
 )
 
-func ledger(t *testing.T) database.Spec {
+func ledger(t *testing.T) model.Spec {
 	t.Helper()
-	return database.Spec{
-		Type:        database.SQL,
+	return model.Spec{
+		Type:        model.SQL,
 		Engine:      distributed.Name,
 		Project:     "acme",
 		Environment: "prod",
@@ -36,7 +36,7 @@ type counting struct {
 	asked int
 }
 
-func (c *counting) Dir(ctx context.Context, spec database.Spec) (string, error) {
+func (c *counting) Dir(ctx context.Context, spec model.Spec) (string, error) {
 	c.asked++
 	return c.alone.Dir(ctx, spec)
 }
@@ -50,7 +50,7 @@ func TestRegisteringProvesTheSurfaceWithoutTouchingTheDisk(t *testing.T) {
 		t.Fatalf("building the engine: %v", err)
 	}
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	if err := registry.Register(context.Background(), engine); err != nil {
 		t.Fatalf("registering the engine: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestRegisteringProvesTheSurfaceWithoutTouchingTheDisk(t *testing.T) {
 		t.Fatalf("registration left %v on disk; it must leave nothing", entries)
 	}
 
-	if names := registry.EnginesFor(database.SQL); len(names) != 1 || names[0] != distributed.Name {
+	if names := registry.EnginesFor(model.SQL); len(names) != 1 || names[0] != distributed.Name {
 		t.Fatalf("sql is backed by %v, wanted just %q", names, distributed.Name)
 	}
 }
@@ -80,15 +80,15 @@ func TestADatabaseKeepsItsRowsAcrossOpens(t *testing.T) {
 		t.Fatalf("building the engine: %v", err)
 	}
 
-	open := func() database.SQLConn {
+	open := func() model.SQLConn {
 		t.Helper()
 		c, err := engine.Open(ctx, ledger(t))
 		if err != nil {
 			t.Fatalf("opening the database: %v", err)
 		}
-		sqlConn, ok := c.(database.SQLConn)
+		sqlConn, ok := c.(model.SQLConn)
 		if !ok {
-			t.Fatalf("the engine answered a %T, which is not a database.SQLConn", c)
+			t.Fatalf("the engine answered a %T, which is not a model.SQLConn", c)
 		}
 		return sqlConn
 	}
@@ -156,12 +156,12 @@ func TestTwoDatabasesOfOneProjectAreSeparateFiles(t *testing.T) {
 	auditSpec := ledger(t)
 	auditSpec.Name = "audit"
 
-	for _, spec := range []database.Spec{ledgerSpec, auditSpec} {
+	for _, spec := range []model.Spec{ledgerSpec, auditSpec} {
 		c, err := engine.Open(ctx, spec)
 		if err != nil {
 			t.Fatalf("opening %s: %v", spec.Name, err)
 		}
-		if _, err := c.(database.SQLConn).Exec(ctx, `CREATE TABLE only_here (id TEXT PRIMARY KEY)`); err != nil {
+		if _, err := c.(model.SQLConn).Exec(ctx, `CREATE TABLE only_here (id TEXT PRIMARY KEY)`); err != nil {
 			t.Fatalf("creating a table in %s: %v", spec.Name, err)
 		}
 		c.Close()
@@ -192,7 +192,7 @@ func TestADatabaseNamedWithASeparatorIsRefused(t *testing.T) {
 	spec := ledger(t)
 	spec.Name = "../../production/ledger"
 
-	if _, err := engine.Open(ctx, spec); !errors.Is(err, database.ErrSeparator) {
+	if _, err := engine.Open(ctx, spec); !errors.Is(err, model.ErrSeparator) {
 		t.Fatalf("opening a database whose name escapes its project gave %v, wanted ErrSeparator", err)
 	}
 }
@@ -223,7 +223,7 @@ func TestConcurrentWritersThroughOneConnectionAllLand(t *testing.T) {
 		t.Fatalf("opening the database: %v", err)
 	}
 	defer c.Close()
-	conn := c.(database.SQLConn)
+	conn := c.(model.SQLConn)
 
 	if _, err := conn.Exec(ctx, `CREATE TABLE entries (id TEXT PRIMARY KEY, amount INTEGER)`); err != nil {
 		t.Fatalf("creating the table: %v", err)

@@ -12,5 +12,5 @@
 //   - raft: refused by name (ErrRaft): musql needs a consensus log applying opaque
 //     entries in order, and pkg/raft's state machine is key-value only.
 //
-// No node registers this engine yet.
+// The database service registers it on a node with a root, a host and a pubsub router.
 package distributed

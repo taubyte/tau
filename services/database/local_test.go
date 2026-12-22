@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	cm "github.com/taubyte/tau/services/cm/client"
 	dbclient "github.com/taubyte/tau/services/database/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // local builds a service without starting a listener, because the whole point
@@ -24,7 +24,7 @@ func local(t *testing.T, opts ...option) *server {
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 	s, err := databaseOn(t, mn, reg, append([]option{withEngines(registry)}, opts...)...)
@@ -124,7 +124,7 @@ func TestTheWireCodeSaysWhatToDoAboutIt(t *testing.T) {
 
 func TestTheServiceRefusesOptionsItCannotHonour(t *testing.T) {
 	mn := peertest.Net(t)
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 	for _, bad := range []option{

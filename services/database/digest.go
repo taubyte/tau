@@ -7,7 +7,7 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // digestOf is what a node holds for one database, as one comparable value. A
@@ -15,7 +15,7 @@ import (
 // this" is not "another node has this". Computed over the store's four methods
 // rather than CRDT heads, so non-CRDT engines need nothing extra. Keys and values are
 // hashed, each length-delimited so different pairs cannot collide.
-func digestOf(ctx context.Context, conn database.KVConn) (uint64, []byte, error) {
+func digestOf(ctx context.Context, conn model.KVConn) (uint64, []byte, error) {
 	keys, err := conn.List(ctx, "")
 	if err != nil {
 		return 0, nil, err

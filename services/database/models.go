@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/database"
-	docengine "github.com/taubyte/tau/pkg/database/engines/document"
-	vecengine "github.com/taubyte/tau/pkg/database/engines/vector"
+	docengine "github.com/taubyte/tau/services/database/engines/document"
+	vecengine "github.com/taubyte/tau/services/database/engines/vector"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The sql, document and vector models, answered by this node's own connection: a
-// sql database's copies meet over the swarm, a document or vector database lives in
+// sql database's copies meet through the mesh, a document or vector database lives in
 // the replicated store every node has, and an external one is somebody else's
 // server. Only kv is kept by a raft group, so the others refuse raft by name.
 
@@ -37,7 +37,7 @@ type Secrets interface {
 
 // model resolves one database of the model wanted and answers this node's
 // connection to it.
-func (s *server) model(ctx context.Context, at address, want database.Type) (database.Conn, error) {
+func (s *server) model(ctx context.Context, at address, want model.Type) (model.Conn, error) {
 	declaration, err := s.declare.of(ctx, at)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *server) model(ctx context.Context, at address, want database.Type) (dat
 	if declaration.spec.Type != want {
 		return nil, fmt.Errorf("%w: %s is a %s", ErrWrongModel, at.id, declaration.spec.Type)
 	}
-	if declaration.spec.Consensus == database.Raft {
+	if declaration.spec.Consensus == model.Raft {
 		return nil, fmt.Errorf("%w: a raft %s", ErrConsensusUnserved, want)
 	}
 	if err := s.credentials(ctx, &declaration); err != nil {
@@ -82,36 +82,36 @@ func (s *server) credentials(ctx context.Context, d *declared) error {
 // ErrNoSecrets is a database declaring credentials on a node with no vault.
 var ErrNoSecrets = errors.New("database: this node reads no secrets")
 
-func (s *server) sql(ctx context.Context, at address) (database.SQLConn, error) {
-	conn, err := s.model(ctx, at, database.SQL)
+func (s *server) sql(ctx context.Context, at address) (model.SQLConn, error) {
+	conn, err := s.model(ctx, at, model.SQL)
 	if err != nil {
 		return nil, err
 	}
-	out, ok := conn.(database.SQLConn)
+	out, ok := conn.(model.SQLConn)
 	if !ok {
 		return nil, fmt.Errorf("%w: no sql surface", ErrWrongModel)
 	}
 	return out, nil
 }
 
-func (s *server) documents(ctx context.Context, at address) (database.DocumentConn, error) {
-	conn, err := s.model(ctx, at, database.Document)
+func (s *server) documents(ctx context.Context, at address) (model.DocumentConn, error) {
+	conn, err := s.model(ctx, at, model.Document)
 	if err != nil {
 		return nil, err
 	}
-	out, ok := conn.(database.DocumentConn)
+	out, ok := conn.(model.DocumentConn)
 	if !ok {
 		return nil, fmt.Errorf("%w: no document surface", ErrWrongModel)
 	}
 	return out, nil
 }
 
-func (s *server) vectors(ctx context.Context, at address) (database.VectorConn, error) {
-	conn, err := s.model(ctx, at, database.Vector)
+func (s *server) vectors(ctx context.Context, at address) (model.VectorConn, error) {
+	conn, err := s.model(ctx, at, model.Vector)
 	if err != nil {
 		return nil, err
 	}
-	out, ok := conn.(database.VectorConn)
+	out, ok := conn.(model.VectorConn)
 	if !ok {
 		return nil, fmt.Errorf("%w: no vector surface", ErrWrongModel)
 	}

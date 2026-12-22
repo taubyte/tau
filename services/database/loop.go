@@ -6,9 +6,9 @@ import (
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The sweep walks what this node holds, not what exists: O(held), no shared index,
@@ -122,7 +122,7 @@ func (s *server) reconsiderLedgers(ctx context.Context) {
 
 // reconsiderOne decides about one copy, and reports whether it is below its
 // floor as far as this node can tell.
-func (s *server) reconsiderOne(ctx context.Context, peers []rendezvous.Peer, spec database.Spec, floor int, known bool) (short bool) {
+func (s *server) reconsiderOne(ctx context.Context, peers []rendezvous.Peer, spec model.Spec, floor int, known bool) (short bool) {
 	// THE ADDRESS ROUND-TRIPS THROUGH THE SPEC. Name is what storeName wrote,
 	// so reading it back as the id reproduces the same key and the same prefix.
 	at := address{project: spec.Project, environment: spec.Environment, id: spec.Name}
@@ -141,7 +141,7 @@ func (s *server) reconsiderOne(ctx context.Context, peers []rendezvous.Peer, spe
 	// A raft database's copies are its group's membership: its floor is met by voters
 	// and leaving is RemoveServer, so this half of the sweep does nothing about one.
 	// reconsiderLedgers watches ledgers.
-	if declaration.spec.Consensus == database.Raft {
+	if declaration.spec.Consensus == model.Raft {
 		return false
 	}
 

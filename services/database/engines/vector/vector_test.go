@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/database/engines/vector"
+	"github.com/taubyte/tau/services/database/engines/vector"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 type memStore struct {
@@ -63,7 +63,7 @@ func (m *memStore) List(_ context.Context, prefix string) ([]string, error) {
 	return keys, nil
 }
 
-func spec(metric string, dimensions string) database.Spec {
+func spec(metric string, dimensions string) model.Spec {
 	options := map[string]string{}
 	if dimensions != "" {
 		options[vector.OptionDimensions] = dimensions
@@ -71,40 +71,40 @@ func spec(metric string, dimensions string) database.Spec {
 	if metric != "" {
 		options[vector.OptionMetric] = metric
 	}
-	return database.Spec{
-		Type: database.Vector, Engine: vector.Name,
+	return model.Spec{
+		Type: model.Vector, Engine: vector.Name,
 		Project: "shop", Environment: "prod", Name: "knowledge",
 		Options: options,
 	}
 }
 
-func open(t *testing.T, store database.Store, s database.Spec) database.VectorConn {
+func open(t *testing.T, store model.Store, s model.Spec) model.VectorConn {
 	t.Helper()
 
-	engine, err := vector.New(database.OneStore(store))
+	engine, err := vector.New(model.OneStore(store))
 	require.NoError(t, err)
 
 	conn, err := engine.Open(t.Context(), s)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
-	typed, ok := conn.(database.VectorConn)
+	typed, ok := conn.(model.VectorConn)
 	require.True(t, ok, "an engine that claims vector must answer vector's surface")
 	return typed
 }
 
 func TestAnEngineNeedsAStore(t *testing.T) {
 	_, err := vector.New(nil)
-	require.ErrorIs(t, err, database.ErrNoStore)
+	require.ErrorIs(t, err, model.ErrNoStore)
 }
 
 func TestTheEngineSatisfiesTheRegistry(t *testing.T) {
-	engine, err := vector.New(database.OneStore(newStore()))
+	engine, err := vector.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
-	require.Contains(t, registry.EnginesFor(database.Vector), vector.Name)
+	require.Contains(t, registry.EnginesFor(model.Vector), vector.Name)
 }
 
 func TestSearchRanksByCloseness(t *testing.T) {
@@ -328,7 +328,7 @@ func TestEachDatabaseIsItsOwnCollection(t *testing.T) {
 }
 
 func TestASeparatorInANameIsRefused(t *testing.T) {
-	engine, err := vector.New(database.OneStore(newStore()))
+	engine, err := vector.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
 	bad := spec("", "2")
@@ -337,8 +337,8 @@ func TestASeparatorInANameIsRefused(t *testing.T) {
 	conn, err := engine.Open(context.Background(), bad)
 	require.NoError(t, err, "the registry's probe is address-less")
 
-	require.ErrorIs(t, conn.(database.VectorConn).Upsert(
-		context.Background(), "a", []float32{1, 0}, nil), database.ErrSeparator)
+	require.ErrorIs(t, conn.(model.VectorConn).Upsert(
+		context.Background(), "a", []float32{1, 0}, nil), model.ErrSeparator)
 }
 
 func TestAStoreFailureIsReported(t *testing.T) {
@@ -352,11 +352,11 @@ func TestAStoreFailureIsReported(t *testing.T) {
 }
 
 func TestTheWrongTypeIsRefused(t *testing.T) {
-	engine, err := vector.New(database.OneStore(newStore()))
+	engine, err := vector.New(model.OneStore(newStore()))
 	require.NoError(t, err)
 
-	_, err = engine.Open(context.Background(), database.Spec{
-		Type: database.KV, Project: "shop", Environment: "prod", Name: "knowledge",
+	_, err = engine.Open(context.Background(), model.Spec{
+		Type: model.KV, Project: "shop", Environment: "prod", Name: "knowledge",
 	})
 	require.ErrorContains(t, err, "backs vector")
 }

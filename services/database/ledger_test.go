@@ -11,9 +11,9 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/raft"
 	backing "github.com/taubyte/tau/services/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The gating, not the consensus: a node that may not answer says so, names who may,
@@ -176,9 +176,9 @@ func (f *follower) did() (barriers int, budgets []time.Duration, closed bool) {
 	return f.barriers, append([]time.Duration(nil), f.budgets...), f.closed
 }
 
-func raftSpec() database.Spec {
-	return database.Spec{
-		Type: database.KV, Engine: database.Tau, Consensus: database.Raft,
+func raftSpec() model.Spec {
+	return model.Spec{
+		Type: model.KV, Engine: model.Tau, Consensus: model.Raft,
 		Project: "shop", Environment: "prod", Name: "QmLedger",
 	}
 }
@@ -218,7 +218,7 @@ func (o *opens) asked() int {
 // design — see Ledgers.group. It is polled through a Delete rather than a read:
 // Delete takes no barrier, so waiting for the group does not spend the count the
 // barrier tests are about.
-func formed(t *testing.T, open raft.Groups, budget time.Duration) (*backing.RaftLedgers, database.Store) {
+func formed(t *testing.T, open raft.Groups, budget time.Duration) (*backing.RaftLedgers, model.Store) {
 	t.Helper()
 
 	l, err := backing.NewRaftLedgers(open, budget)
@@ -235,7 +235,7 @@ func formed(t *testing.T, open raft.Groups, budget time.Duration) (*backing.Raft
 }
 
 // over is the ledger over one cluster, formed.
-func over(t *testing.T, c raft.Cluster) database.Store {
+func over(t *testing.T, c raft.Cluster) model.Store {
 	t.Helper()
 	_, store := formed(t, answering(c), time.Second)
 	return store
@@ -248,8 +248,8 @@ func TestTheGroupIsNamedByWhatAddressesTheDatabase(t *testing.T) {
 
 	// AND A SPEC THAT ADDRESSES NOTHING NAMES NOTHING. A separator in a segment
 	// is a readable path into somebody else's backing.
-	_, err = backing.LedgerNamespace(database.Spec{Type: database.KV, Name: "ledger"})
-	require.ErrorIs(t, err, database.ErrUnaddressable)
+	_, err = backing.LedgerNamespace(model.Spec{Type: model.KV, Name: "ledger"})
+	require.ErrorIs(t, err, model.ErrUnaddressable)
 
 	// AND THE TABLE REFUSES IT FOR THE SAME REASON, rather than opening a group
 	// on a name it could not build.
@@ -257,8 +257,8 @@ func TestTheGroupIsNamedByWhatAddressesTheDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { l.Close() })
 
-	_, err = l.Store(database.Spec{Type: database.KV, Name: "ledger"})
-	require.ErrorIs(t, err, database.ErrUnaddressable)
+	_, err = l.Store(model.Spec{Type: model.KV, Name: "ledger"})
+	require.ErrorIs(t, err, model.ErrUnaddressable)
 }
 
 func TestANodeWithNowhereToOpenAGroupKeepsNoLedger(t *testing.T) {
@@ -546,8 +546,8 @@ func TestANodeOnItsWayOutOpensNoMoreGroups(t *testing.T) {
 	// AND THE REFUSAL IS NOT "STILL FORMING", which is the distinction the
 	// caller acts on: told that, it retries here for a group that will never
 	// form; told this, it asks another voter.
-	other, err := l.Store(database.Spec{
-		Type: database.KV, Engine: database.Tau, Consensus: database.Raft,
+	other, err := l.Store(model.Spec{
+		Type: model.KV, Engine: model.Tau, Consensus: model.Raft,
 		Project: "shop", Environment: "prod", Name: "QmOther",
 	})
 	require.NoError(t, err)

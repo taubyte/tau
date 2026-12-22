@@ -9,7 +9,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // sweeping builds a service that holds one database, in a region whose databases
@@ -20,7 +20,7 @@ func sweeping(t *testing.T, holds *says, floor int) (*server, *peer.Mocknet) {
 	reg := registered(t, mn)
 
 	engine := &accounting{}
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
 	s, err := databaseOn(t, mn, reg,
@@ -33,12 +33,12 @@ func sweeping(t *testing.T, holds *says, floor int) (*server, *peer.Mocknet) {
 	return s, mn
 }
 
-func sessionsSpec() database.Spec {
-	return database.Spec{Type: database.KV, Project: projectID, Environment: "prod", Name: kvID}
+func sessionsSpec() model.Spec {
+	return model.Spec{Type: model.KV, Project: projectID, Environment: "prod", Name: kvID}
 }
 
 func TestASweepKeepsWhatItShould(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	s, _ := sweeping(t, holds, 1)
 
 	s.reconsider(t.Context())
@@ -50,7 +50,7 @@ func TestASweepKeepsWhatItShould(t *testing.T) {
 }
 
 func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	// The node discovery names above this one is desired and is not this node —
 	// and is not dialable either.
 	s, mn := sweeping(t, holds, 1)
@@ -79,7 +79,7 @@ func TestASweepWalksOnlyWhatThisNodeHolds(t *testing.T) {
 func TestASweepOfANodeHoldingNothingOfItsOwnDoesNothing(t *testing.T) {
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 	s, err := databaseOn(t, mn, reg, withEngines(registry), withIdle(time.Hour))
 	require.NoError(t, err)
@@ -95,7 +95,7 @@ func TestASweepOfANodeHoldingNothingOfItsOwnDoesNothing(t *testing.T) {
 }
 
 func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	// Two desired at a floor of two, and the other one is not dialable.
 	s, mn := sweeping(t, holds, 2)
 	gone(t, mn, s)
@@ -107,7 +107,7 @@ func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 }
 
 func TestASweepDoesNotReportASmallFleetAsShort(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
+	holds := &says{held: true, onDisk: []model.Spec{sessionsSpec()}}
 	s, _ := sweeping(t, holds, 2)
 
 	s.reconsider(t.Context())
@@ -115,8 +115,8 @@ func TestASweepDoesNotReportASmallFleetAsShort(t *testing.T) {
 }
 
 func TestASweepLeavesWhatItCannotResolve(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{{
-		Type: database.KV, Project: projectID, Environment: "prod", Name: "QmNobodyDeclaresThis",
+	holds := &says{held: true, onDisk: []model.Spec{{
+		Type: model.KV, Project: projectID, Environment: "prod", Name: "QmNobodyDeclaresThis",
 	}}}
 
 	s, _ := sweeping(t, holds, 1)

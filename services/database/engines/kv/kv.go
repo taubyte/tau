@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 
 	"github.com/taubyte/tau/pkg/storekey"
 )
@@ -30,27 +30,27 @@ var (
 )
 
 // Engine opens kv databases, each over the store its provider hands out (see
-// database.Stores).
-type Engine struct{ stores database.Stores }
+// model.Stores).
+type Engine struct{ stores model.Stores }
 
 // New builds the engine. It is handed a provider rather than building one: what
 // a replicated store is made of belongs to whoever composed the node.
-func New(stores database.Stores) (*Engine, error) {
+func New(stores model.Stores) (*Engine, error) {
 	if stores == nil {
-		return nil, database.ErrNoStore
+		return nil, model.ErrNoStore
 	}
 	return &Engine{stores: stores}, nil
 }
 
-func (e *Engine) Name() string           { return Name }
-func (e *Engine) Types() []database.Type { return []database.Type{database.KV} }
+func (e *Engine) Name() string        { return Name }
+func (e *Engine) Types() []model.Type { return []model.Type{model.KV} }
 
 // Open answers a connection scoped to one database. Nothing is dialled: a database is
 // a prefix over an open store. An unaddressable spec yields a connection that fails,
 // since the registry's probe has no address.
-func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
-	if spec.Type != database.KV {
-		return nil, fmt.Errorf("kv: this engine backs %s and not %s", database.KV, spec.Type)
+func (e *Engine) Open(ctx context.Context, spec model.Spec) (model.Conn, error) {
+	if spec.Type != model.KV {
+		return nil, fmt.Errorf("kv: this engine backs %s and not %s", model.KV, spec.Type)
 	}
 
 	prefix, err := spec.Prefix()
@@ -59,7 +59,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 		return &conn{err: err}, nil
 	}
 
-	store, err := e.stores(ctx, spec)
+	store, err := e.stores.Entries(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 }
 
 type conn struct {
-	store  database.Store
+	store  model.Store
 	prefix string
 
 	// err is why this connection addresses nothing, when it does. Every
@@ -75,7 +75,7 @@ type conn struct {
 	err error
 }
 
-var _ database.KVConn = (*conn)(nil)
+var _ model.KVConn = (*conn)(nil)
 
 func (c *conn) Get(ctx context.Context, key string) ([]byte, error) {
 	if c.err != nil {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
+	kvengine "github.com/taubyte/tau/services/database/engines/kv"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // accounting is an engine counting every connection it opens and how many are live,
@@ -117,7 +117,7 @@ func (c *accounted) answers() error {
 	return c.e.answers
 }
 
-// forgetProbe drops the registration probe (pkg/database opens one per type) from the
+// forgetProbe drops the registration probe (Register opens one per type) from the
 // count.
 func (c *accounting) forgetProbe() {
 	c.mu.Lock()
@@ -133,10 +133,10 @@ func (c *accounting) refusing(err error) {
 }
 
 // The registry is keyed by (type, engine), and the engine is what the author wrote.
-func (c *accounting) Name() string           { return "distributed" }
-func (c *accounting) Types() []database.Type { return []database.Type{database.KV} }
+func (c *accounting) Name() string        { return "distributed" }
+func (c *accounting) Types() []model.Type { return []model.Type{model.KV} }
 
-func (c *accounting) Open(context.Context, database.Spec) (database.Conn, error) {
+func (c *accounting) Open(context.Context, model.Spec) (model.Conn, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.refuse != nil {
@@ -159,7 +159,7 @@ func residing(t *testing.T, now func() time.Time, max int, idle time.Duration) (
 	t.Helper()
 
 	engine := &accounting{}
-	registry := database.NewRegistry()
+	registry := model.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
 	// Registration opens a probe; counters start after it.
@@ -170,8 +170,8 @@ func residing(t *testing.T, now func() time.Time, max int, idle time.Duration) (
 	return newEngines(registry, now, max, idle), engine
 }
 
-func spec(name string) database.Spec {
-	return database.Spec{Type: database.KV, Engine: "distributed", Project: "shop", Environment: "prod", Name: name}
+func spec(name string) model.Spec {
+	return model.Spec{Type: model.KV, Engine: "distributed", Project: "shop", Environment: "prod", Name: name}
 }
 
 func TestADatabaseIsOpenedOnceAndKeptWarm(t *testing.T) {

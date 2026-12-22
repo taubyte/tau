@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 )
 
 // The copies of a database this node keeps, the half below the engines.
@@ -24,7 +24,7 @@ const Prefix = "databases"
 //
 // Spec.Prefix already names a database uniquely and already refuses a separator
 // in any segment, which is exactly what a topic name needs.
-func Name(spec database.Spec) (string, error) {
+func Name(spec model.Spec) (string, error) {
 	prefix, err := spec.Prefix()
 	if err != nil {
 		return "", err
@@ -36,7 +36,7 @@ func Name(spec database.Spec) (string, error) {
 // keeps a store for the node's life, while releasing opens one only to destroy it (a
 // restarted node holds bytes it never opened), with no closer registered.
 type Stores interface {
-	Store(name string) (database.Store, error)
+	Store(name string) (model.Store, error)
 	Release(ctx context.Context, name string) error
 }
 
@@ -51,7 +51,7 @@ type Disk interface {
 // Ledgers is where a `consensus: raft` database's entries are ordered; a node with no
 // way to open a group refuses.
 type Ledgers interface {
-	Store(spec database.Spec) (database.Store, error)
+	Store(spec model.Spec) (model.Store, error)
 }
 
 // Copies is the copies of a database this node keeps: where each one's entries
@@ -62,12 +62,12 @@ type Copies struct {
 	disk    Disk
 
 	mu   sync.Mutex
-	open map[string]database.Store
+	open map[string]model.Store
 }
 
 var (
-	_ Holdings        = (*Copies)(nil)
-	_ database.Stores = (*Copies)(nil).Entries
+	_ Holdings     = (*Copies)(nil)
+	_ model.Stores = (*Copies)(nil)
 )
 
 // NewCopies wires the adapter. disk may be nil (the factory cannot say what it
@@ -88,10 +88,10 @@ func NewCopies(stores Stores, ledgers Ledgers, disk Disk) (*Copies, error) {
 //
 // The store is kept, so two opens of one database share it and a node carries as
 // many as it HOLDS rather than as many as exist.
-func (h *Copies) Entries(_ context.Context, spec database.Spec) (database.Store, error) {
+func (h *Copies) Entries(_ context.Context, spec model.Spec) (model.Store, error) {
 	// Which store is the database's own `consensus` declaration. A ledger is a store too,
-	// so pkg/database's kv engine serves both unchanged.
-	if spec.Consensus == database.Raft {
+	// so the kv engine serves both unchanged.
+	if spec.Consensus == model.Raft {
 		return h.ledgers.Store(spec)
 	}
 
@@ -111,13 +111,13 @@ func (h *Copies) Entries(_ context.Context, spec database.Spec) (database.Store,
 		return nil, err
 	}
 	if h.open == nil {
-		h.open = map[string]database.Store{}
+		h.open = map[string]model.Store{}
 	}
 	h.open[name] = store
 	return store, nil
 }
 
-func (h *Copies) Held(ctx context.Context, spec database.Spec) bool {
+func (h *Copies) Held(ctx context.Context, spec model.Spec) bool {
 	name, err := Name(spec)
 	if err != nil {
 		return false
@@ -131,7 +131,7 @@ func (h *Copies) Held(ctx context.Context, spec database.Spec) bool {
 
 // Destroy drops this node's copy, and drops it from the table first: see the
 // package doc for what serving from a destroyed store did.
-func (h *Copies) Destroy(ctx context.Context, spec database.Spec) error {
+func (h *Copies) Destroy(ctx context.Context, spec model.Spec) error {
 	name, err := Name(spec)
 	if err != nil {
 		return err
@@ -144,7 +144,7 @@ func (h *Copies) Destroy(ctx context.Context, spec database.Spec) error {
 	return h.stores.Release(ctx, name)
 }
 
-func (h *Copies) OnDisk(ctx context.Context) []database.Spec {
+func (h *Copies) OnDisk(ctx context.Context) []model.Spec {
 	if h.disk == nil {
 		return nil
 	}
@@ -157,15 +157,15 @@ func (h *Copies) OnDisk(ctx context.Context) []database.Spec {
 		return nil
 	}
 
-	out := make([]database.Spec, 0, len(paths))
+	out := make([]model.Spec, 0, len(paths))
 	for _, path := range paths {
 		parts := strings.Split(strings.TrimPrefix(path, Prefix+"/"), "/")
 		if len(parts) != 4 {
 			continue
 		}
-		out = append(out, database.Spec{
+		out = append(out, model.Spec{
 			Project: parts[0], Environment: parts[1],
-			Type: database.Type(parts[2]), Name: parts[3],
+			Type: model.Type(parts[2]), Name: parts[3],
 		})
 	}
 	return out

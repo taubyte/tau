@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/services/database/model"
 
 	"github.com/taubyte/tau/pkg/storekey"
 )
@@ -33,27 +33,27 @@ var (
 )
 
 // Engine opens document databases, each over the store its provider hands out (see
-// database.Stores).
-type Engine struct{ stores database.Stores }
+// model.Stores).
+type Engine struct{ stores model.Stores }
 
 // New builds the engine. It is handed a provider rather than building one: what
 // a replicated store is made of belongs to whoever composed the node.
-func New(stores database.Stores) (*Engine, error) {
+func New(stores model.Stores) (*Engine, error) {
 	if stores == nil {
-		return nil, database.ErrNoStore
+		return nil, model.ErrNoStore
 	}
 	return &Engine{stores: stores}, nil
 }
 
-func (e *Engine) Name() string           { return Name }
-func (e *Engine) Types() []database.Type { return []database.Type{database.Document} }
+func (e *Engine) Name() string        { return Name }
+func (e *Engine) Types() []model.Type { return []model.Type{model.Document} }
 
 // Open answers a connection scoped to one database. An unaddressable spec yields a
 // connection that fails rather than a failed open, since the registry probes with
 // one.
-func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
-	if spec.Type != database.Document {
-		return nil, fmt.Errorf("document: this engine backs %s and not %s", database.Document, spec.Type)
+func (e *Engine) Open(ctx context.Context, spec model.Spec) (model.Conn, error) {
+	if spec.Type != model.Document {
+		return nil, fmt.Errorf("document: this engine backs %s and not %s", model.Document, spec.Type)
 	}
 
 	prefix, err := spec.Prefix()
@@ -62,7 +62,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 		return &conn{err: err}, nil
 	}
 
-	store, err := e.stores(ctx, spec)
+	store, err := e.stores.Entries(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -70,12 +70,12 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 }
 
 type conn struct {
-	store  database.Store
+	store  model.Store
 	prefix string
 	err    error
 }
 
-var _ database.DocumentConn = (*conn)(nil)
+var _ model.DocumentConn = (*conn)(nil)
 
 func (c *conn) Get(ctx context.Context, id string) (map[string]any, error) {
 	if c.err != nil {

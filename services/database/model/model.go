@@ -1,19 +1,19 @@
-// Package database is the seam every database engine plugs into. A database
-// declares a type (data model) and, within it, an engine:
+// Package model is the seam every engine of the database service plugs into. A
+// database declares a type (data model) and, within it, an engine:
 //
 //	kv        distributed
 //	document  distributed, mongo
 //	sql       distributed, postgres, mysql
 //	vector    distributed
 //
-// `distributed` is tau's own, replicated across the swarm; the rest are external
-// servers reached through adapters over their usual drivers.
+// `distributed` is tau's own, replicated among the database service's nodes; the
+// rest are external servers reached through adapters over their usual drivers.
 //
 // The four types do different things, so a Conn carries only Close and a consumer
 // asks for the surface it needs. Register proves an engine implements each type it
 // claims by opening a probe connection, so a mismatch fails at startup rather than on
 // a first query. This package depends on no driver.
-package database
+package model
 
 import (
 	"context"
@@ -37,7 +37,7 @@ const (
 	Vector   Type = "vector"
 )
 
-// Tau is the engine name for tau's own, replicated across the swarm. External
+// Tau is the engine name for tau's own, replicated among the service's nodes. External
 // engines carry the name of the server they speak to.
 const Tau = "distributed"
 
