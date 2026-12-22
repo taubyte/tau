@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -113,6 +115,17 @@ func (f *fakeControl) Srv(_ context.Context, req *connect.Request[controlv1.Prox
 	return connect.NewResponse(&controlv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}), nil
 }
 
+// Certificate is the wildcard of every deployed environment's generated domain.
+func (f *fakeControl) Certificate(_ context.Context, req *connect.Request[controlv1.CertificateRef]) (*connect.Response[controlv1.KeptCertificate], error) {
+	if err := f.admit(req.Header()); err != nil {
+		return nil, err
+	}
+	if _, ok := f.deployed[req.Msg.GetEnvironment()]; !ok || !strings.HasSuffix(req.Msg.GetName(), ".k3x9q2mf.g.example.io") {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("not found"))
+	}
+	return connect.NewResponse(&controlv1.KeptCertificate{Name: "*.k3x9q2mf.g.example.io", Chain: []byte("chain"), NotAfter: 1800000000, KeptAt: 1790000000}), nil
+}
+
 // fakeProxy is the one proxy the fake's deployments hold.
 const fakeProxy = "93045188-aa64-809f-839d-cfa4d8aa77bb"
 
@@ -177,6 +190,15 @@ func TestAProxysSrvNameIsReadThroughControl(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &SrvName{ID: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}, got)
 	_, err = c.Srv(t.Context(), "p", "preview", fakeProxy)
+	require.EqualError(t, err, notYoursText)
+}
+
+func TestACertificateIsReadThroughControl(t *testing.T) {
+	c, _ := controlled(t)
+	got, err := c.Certificate(t.Context(), "p", "prod", "api.k3x9q2mf.g.example.io")
+	require.NoError(t, err)
+	require.Equal(t, &Certificate{Name: "*.k3x9q2mf.g.example.io", Chain: "chain", NotAfter: time.Unix(1800000000, 0).UTC(), KeptAt: time.Unix(1790000000, 0).UTC()}, got)
+	_, err = c.Certificate(t.Context(), "p", "preview", "api.k3x9q2mf.g.example.io")
 	require.EqualError(t, err, notYoursText)
 }
 

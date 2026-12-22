@@ -4,14 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 )
 
 // domainCommand prints the TXT record that proves a custom domain is the
-// project's, which a deploy declaring a zone is refused until it is set, and the
-// domain the cloud gave a deployment.
+// project's, which a deploy declaring a zone is refused until it is set, and what
+// the cloud gave a deployment: its domain, its proxies' SRV names and the
+// certificates its names are served with.
 func domainCommand(env Env) *cobra.Command {
 	claim := &cobra.Command{
 		Use:   "claim <fqdn>",
@@ -119,11 +121,55 @@ func domainCommand(env Env) *cobra.Command {
 	addProject(srv)
 	addEnv(srv)
 
+	var chainOnly bool
+	certificate := &cobra.Command{
+		Use:   "certificate <name>",
+		Short: "print the certificate the cloud serves one of an environment's names with",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := strings.TrimSuffix(strings.ToLower(arg(args, 0)), ".")
+			if name == "" {
+				return errors.New("a name is required")
+			}
+			id, err := projectID(cmd)
+			if err != nil {
+				return err
+			}
+			e, err := environment(cmd, env)
+			if err != nil {
+				return err
+			}
+			cl, err := client(cmd, env)
+			if err != nil {
+				return err
+			}
+			c, err := cl.Certificate(cmd.Context(), id, e, name)
+			if connect.CodeOf(err) == connect.CodeNotFound {
+				return fmt.Errorf("the cloud serves %s in %s with no certificate it keeps: it is not one of the environment's names, none is issued yet, or you hold no role on this project", name, e)
+			}
+			if err != nil {
+				return err
+			}
+			if chainOnly {
+				_, err := fmt.Fprint(cmd.OutOrStdout(), c.Chain)
+				return err
+			}
+			t := theme(env)
+			text := fmt.Sprintf("%s\n  %s\n  expires %s, kept %s\n", t.Title.Render(name+"'s certificate in "+e),
+				t.Accent.Render(c.Name), c.NotAfter.Format(time.RFC3339), c.KeptAt.Format(time.RFC3339))
+			return emit(cmd, env, c, text)
+		},
+	}
+	certificate.Flags().BoolVar(&chainOnly, "chain", false, "print only the chain, PEM, leaf first")
+	addDir(certificate)
+	addProject(certificate)
+	addEnv(certificate)
+
 	root := &cobra.Command{
 		Use:   "domain",
-		Short: "prove a custom domain is the project's, or read the names the cloud gave it",
+		Short: "prove a custom domain is the project's, or read the names and certificates the cloud gave it",
 	}
-	root.AddCommand(claim, generated, srv)
+	root.AddCommand(claim, generated, srv, certificate)
 	return root
 }
 

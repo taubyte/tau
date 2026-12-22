@@ -67,3 +67,23 @@ func TestDomainGeneratedPrintsTheDeploymentsDomain(t *testing.T) {
 	require.Contains(t, x.run("domain", "generated", "--dir", x.dir).stderr, "--env is required")
 	require.Contains(t, x.run("domain", "generated", "--env", "prod", "--dir", t.TempDir()).stderr, "not bound to a project")
 }
+
+func TestDomainCertificatePrintsWhatANameIsServedWith(t *testing.T) {
+	x := newTester(t)
+	x.login()
+	x.link("proj-1")
+
+	out := x.ok("domain", "certificate", "API.k3x9q2mf.g.example.io.", "--env", "prod", "--dir", x.dir)
+	require.Contains(t, out, "*.k3x9q2mf.g.example.io")
+	require.Contains(t, out, "expires 2027-01-15T08:00:00Z")
+	require.Equal(t, testChain, x.ok("domain", "certificate", "api.k3x9q2mf.g.example.io", "--env", "prod", "--dir", x.dir, "--chain"))
+
+	var c map[string]string
+	require.NoError(t, json.Unmarshal([]byte(x.ok("domain", "certificate", "api.k3x9q2mf.g.example.io", "--env", "prod", "--dir", x.dir, "-o", "json")), &c))
+	require.Equal(t, "*.k3x9q2mf.g.example.io", c["name"])
+	require.Equal(t, testChain, c["chain"])
+
+	require.Contains(t, x.run("domain", "certificate", "shop.example.com", "--env", "prod", "--dir", x.dir).stderr, "no certificate it keeps")
+	require.Contains(t, x.run("domain", "certificate", "--env", "prod", "--dir", x.dir).stderr, "a name is required")
+	require.Contains(t, x.run("domain", "certificate", "api.k3x9q2mf.g.example.io", "--dir", x.dir).stderr, "--env is required")
+}

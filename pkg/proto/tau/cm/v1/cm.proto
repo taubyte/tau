@@ -14,8 +14,9 @@ import "tau/keyring/v1/keyring.proto";
 import "tau/protocolcache/v1/protocolcache.proto";
 
 service CertificateService {
-  // Certificate is the newest unexpired certificate kept for a name, its chain
-  // only.
+  // Certificate is the newest unexpired certificate kept that answers a name, its
+  // chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
+  // when one covers it; outside it the name's own.
   rpc Certificate(CertificateRequest) returns (Issued);
 
   // Obtain is a name's certificate with its private key: the newest kept, or one

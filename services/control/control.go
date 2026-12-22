@@ -74,6 +74,7 @@ type reached struct {
 	domains   *cm.Domains
 	generated *cm.Generated
 	srv       *cm.Srv
+	kept      *cm.Kept
 }
 
 func reach(h service.Host) (reached, []io.Closer) {
@@ -87,8 +88,9 @@ func reach(h service.Host) (reached, []io.Closer) {
 		domains:   certs.Domains(),
 		generated: certs.Generated(),
 		srv:       certs.Srv(),
+		kept:      certs.Kept(),
 	}
-	return r, []io.Closer{r.callers, r.roles, r.secrets, r.table, r.domains, r.generated, r.srv}
+	return r, []io.Closer{r.callers, r.roles, r.secrets, r.table, r.domains, r.generated, r.srv, r.kept}
 }
 
 // Start takes its certificate from cm and listens, so discovery finds it.

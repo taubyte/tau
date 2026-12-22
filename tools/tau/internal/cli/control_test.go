@@ -142,4 +142,19 @@ func (c controlDomains) Srv(_ context.Context, req *connect.Request[controlv1.Pr
 	return connect.NewResponse(&controlv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}), nil
 }
 
-const testProxyID = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+// Certificate is the wildcard of proj-1's prod domain, for a name under it; every
+// other name has none.
+func (c controlDomains) Certificate(_ context.Context, req *connect.Request[controlv1.CertificateRef]) (*connect.Response[controlv1.KeptCertificate], error) {
+	if err := c.f.admitControl(req.Header(), req.Spec().Procedure); err != nil {
+		return nil, err
+	}
+	if req.Msg.GetProject() != "proj-1" || req.Msg.GetEnvironment() != "prod" || !strings.HasSuffix(req.Msg.GetName(), ".k3x9q2mf.g.example.io") {
+		return nil, notFound()
+	}
+	return connect.NewResponse(&controlv1.KeptCertificate{Name: "*.k3x9q2mf.g.example.io", Chain: []byte(testChain), NotAfter: 1800000000, KeptAt: 1790000000}), nil
+}
+
+const (
+	testProxyID = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+	testChain   = "-----BEGIN CERTIFICATE-----\nleaf\n-----END CERTIFICATE-----\n"
+)

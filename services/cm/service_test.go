@@ -436,6 +436,10 @@ func TestTheWildcardAnswersEveryServiceName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"*.shop.tau.example.io"}, generated.Leaf.DNSNames)
 	f.verify(t, generated, "api.shop.tau.example.io")
+
+	kept, err := handler{f.nodes[0]}.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "Web.shop.tau.example.io."}))
+	require.NoError(t, err)
+	require.Equal(t, "*.shop.tau.example.io", kept.Msg.GetName(), "the certificate that serves the name, not one of its own")
 }
 
 func TestNodesAskingOneCmNodeAtOnceGetOneIssuance(t *testing.T) {

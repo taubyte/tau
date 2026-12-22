@@ -63,6 +63,9 @@ const (
 	DomainServiceGeneratedProcedure = "/tau.control.v1.DomainService/Generated"
 	// DomainServiceSrvProcedure is the fully-qualified name of the DomainService's Srv RPC.
 	DomainServiceSrvProcedure = "/tau.control.v1.DomainService/Srv"
+	// DomainServiceCertificateProcedure is the fully-qualified name of the DomainService's Certificate
+	// RPC.
+	DomainServiceCertificateProcedure = "/tau.control.v1.DomainService/Certificate"
 )
 
 // ControlServiceClient is a client for the tau.control.v1.ControlService service.
@@ -337,6 +340,9 @@ type DomainServiceClient interface {
 	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
 	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
 	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
+	// Certificate is the certificate cm serves a name of the deployment with: a name
+	// under its generated domain, or one in a zone its project proved.
+	Certificate(context.Context, *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error)
 }
 
 // NewDomainServiceClient constructs a client for the tau.control.v1.DomainService service. By
@@ -368,14 +374,21 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(domainServiceMethods.ByName("Srv")),
 			connect.WithClientOptions(opts...),
 		),
+		certificate: connect.NewClient[v1.CertificateRef, v1.KeptCertificate](
+			httpClient,
+			baseURL+DomainServiceCertificateProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("Certificate")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // domainServiceClient implements DomainServiceClient.
 type domainServiceClient struct {
-	claim     *connect.Client[v1.ClaimRequest, v1.DomainClaim]
-	generated *connect.Client[v1.Scope, v1.GeneratedDomain]
-	srv       *connect.Client[v1.ProxyRef, v1.SrvName]
+	claim       *connect.Client[v1.ClaimRequest, v1.DomainClaim]
+	generated   *connect.Client[v1.Scope, v1.GeneratedDomain]
+	srv         *connect.Client[v1.ProxyRef, v1.SrvName]
+	certificate *connect.Client[v1.CertificateRef, v1.KeptCertificate]
 }
 
 // Claim calls tau.control.v1.DomainService.Claim.
@@ -393,6 +406,11 @@ func (c *domainServiceClient) Srv(ctx context.Context, req *connect.Request[v1.P
 	return c.srv.CallUnary(ctx, req)
 }
 
+// Certificate calls tau.control.v1.DomainService.Certificate.
+func (c *domainServiceClient) Certificate(ctx context.Context, req *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error) {
+	return c.certificate.CallUnary(ctx, req)
+}
+
 // DomainServiceHandler is an implementation of the tau.control.v1.DomainService service.
 type DomainServiceHandler interface {
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.DomainClaim], error)
@@ -401,6 +419,9 @@ type DomainServiceHandler interface {
 	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
 	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
 	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
+	// Certificate is the certificate cm serves a name of the deployment with: a name
+	// under its generated domain, or one in a zone its project proved.
+	Certificate(context.Context, *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error)
 }
 
 // NewDomainServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -428,6 +449,12 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(domainServiceMethods.ByName("Srv")),
 		connect.WithHandlerOptions(opts...),
 	)
+	domainServiceCertificateHandler := connect.NewUnaryHandler(
+		DomainServiceCertificateProcedure,
+		svc.Certificate,
+		connect.WithSchema(domainServiceMethods.ByName("Certificate")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.control.v1.DomainService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DomainServiceClaimProcedure:
@@ -436,6 +463,8 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 			domainServiceGeneratedHandler.ServeHTTP(w, r)
 		case DomainServiceSrvProcedure:
 			domainServiceSrvHandler.ServeHTTP(w, r)
+		case DomainServiceCertificateProcedure:
+			domainServiceCertificateHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -455,4 +484,8 @@ func (UnimplementedDomainServiceHandler) Generated(context.Context, *connect.Req
 
 func (UnimplementedDomainServiceHandler) Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DomainService.Srv is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) Certificate(context.Context, *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DomainService.Certificate is not implemented"))
 }

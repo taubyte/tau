@@ -32,5 +32,9 @@ func (c *Client) Generated() *Generated { return &Generated{connsOf(c.node)} }
 // Srv is each proxy's SRV id, assigned by whichever cm node answers.
 func (c *Client) Srv() *Srv { return &Srv{connsOf(c.node)} }
 
+// Kept is the certificates cm keeps, without their keys, read of whichever cm node
+// answers.
+func (c *Client) Kept() *Kept { return &Kept{connsOf(c.node)} }
+
 // found is the cm nodes n's discovery finds, n first when it runs cm.
 func found(n taupeer.Node) []peer.ID { return discovery.Find(n, Protocol).Known() }

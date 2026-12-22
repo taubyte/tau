@@ -115,10 +115,16 @@ func (h certificates) Obtain(_ context.Context, req *connect.Request[cmv1.Obtain
 	return protocolcache.MarkedResponse(res, bound), nil
 }
 
+// Certificate answers the name's own certificate, else the wildcard of the domain it
+// sits in, as cm serves a deployment's names.
 func (h certificates) Certificate(_ context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
 	name := normal(req.Msg.GetName())
 	h.c.mu.Lock()
 	i, ok := h.c.certs.issued[name]
+	if _, parent, deeper := strings.Cut(name, "."); !ok && deeper {
+		name = "*." + parent
+		i, ok = h.c.certs.issued[name]
+	}
 	h.c.mu.Unlock()
 	if !ok {
 		return nil, connect.NewError(connect.CodeNotFound, ErrNotIssued)

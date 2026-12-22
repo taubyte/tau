@@ -148,6 +148,41 @@ func TestTheMockAssignsAsCmDoes(t *testing.T) {
 	assignsAsCm(t, mocked, zone)
 }
 
+// keptAsCm checks k reads the certificate cm serves a deployment's name with, the
+// wildcard of the domain it sits in, and nothing for a name cm keeps none for.
+func keptAsCm(t *testing.T, k *cmclient.Kept) {
+	t.Helper()
+	got, err := k.Certificate(t.Context(), "Web.shop."+zone+".")
+	require.NoError(t, err)
+	require.Equal(t, "*.shop."+zone, got.GetName())
+	block, _ := pem.Decode(got.GetChain())
+	require.NotNil(t, block, "a PEM chain")
+	require.Positive(t, got.GetNotAfter())
+	_, err = k.Certificate(t.Context(), "never.example.com")
+	require.ErrorIs(t, err, cmclient.ErrNotKept)
+}
+
+// The mock reads back what it keeps as cm does.
+func TestTheMockReadsKeptCertificatesAsCmDoes(t *testing.T) {
+	f := newFleet(t, 1, false)
+	served, err := f.client(t).Certificate(t.Context(), "api.shop."+zone)
+	require.NoError(t, err)
+	real := cmclient.New(f.cms[0]).Kept()
+	t.Cleanup(func() { real.Close() })
+	keptAsCm(t, real)
+
+	m := mock.New(cmclient.Defaults())
+	m.Issue("*.shop."+zone, issuedOf(t, served))
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := cmclient.New(reader).Kept()
+	t.Cleanup(func() { mocked.Close() })
+	keptAsCm(t, mocked)
+}
+
 // srvAsCm checks s gives SRV ids as cm does: nothing before the first ask, then one
 // id, kept, apart for each deployment; what is no resource refused.
 func srvAsCm(t *testing.T, s *cmclient.Srv) {

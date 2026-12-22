@@ -108,10 +108,30 @@ message SrvName {
   string fqdn = 2;
 }
 
+// CertificateRef names a name a deployment serves.
+message CertificateRef {
+  string project = 1;
+  string environment = 2;
+  string name = 3;
+}
+
+// KeptCertificate is a certificate cm keeps, without its key.
+message KeptCertificate {
+  // name is the name the certificate was ordered for: the name asked about, or the
+  // wildcard covering it.
+  string name = 1;
+  // chain is the leaf first, PEM.
+  bytes chain = 2;
+  // not_after is the leaf's expiry, unix seconds.
+  int64 not_after = 3;
+  // kept_at is when cm kept it, unix seconds.
+  int64 kept_at = 4;
+}
+
 // DomainService signs the claim that proves a custom domain is a project's, at the
 // admin role: whoever decides what the project answers on. A deploy declaring the
 // domain is refused until a lookup finds the record. It also reads a deployment's
-// generated domain and its proxies' SRV names, at the viewer role.
+// generated domain, its proxies' SRV names and its certificates, at the viewer role.
 service DomainService {
   rpc Claim(ClaimRequest) returns (DomainClaim);
 
@@ -121,4 +141,8 @@ service DomainService {
 
   // Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
   rpc Srv(ProxyRef) returns (SrvName);
+
+  // Certificate is the certificate cm serves a name of the deployment with: a name
+  // under its generated domain, or one in a zone its project proved.
+  rpc Certificate(CertificateRef) returns (KeptCertificate);
 }

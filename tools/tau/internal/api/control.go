@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -12,7 +13,8 @@ import (
 )
 
 // control.go is control's calls: a project's secrets, what its environments run,
-// and the claim proving a custom domain is its own. control answers a caller
+// the claim proving a custom domain is its own, and what the cloud gave a
+// deployment: its generated domain, SRV names and certificates. control answers a caller
 // without the role as it answers a project that is not there.
 
 func (c *Client) secrets() controlv1connect.SecretServiceClient {
@@ -115,6 +117,26 @@ func (c *Client) Srv(ctx context.Context, projectID, environment, proxyID string
 		return nil, refused(err)
 	}
 	return &SrvName{ID: resp.Msg.GetId(), Fqdn: resp.Msg.GetFqdn()}, nil
+}
+
+// Certificate is a certificate the cloud keeps, without its key.
+type Certificate struct {
+	// Name is what it was ordered for: the name asked about, or the wildcard covering it.
+	Name     string    `json:"name"`
+	Chain    string    `json:"chain"`
+	NotAfter time.Time `json:"not_after"`
+	KeptAt   time.Time `json:"kept_at"`
+}
+
+// Certificate is the certificate the cloud serves a deployment's name with; its
+// project's viewers and up.
+func (c *Client) Certificate(ctx context.Context, projectID, environment, name string) (*Certificate, error) {
+	resp, err := c.domains().Certificate(ctx, connect.NewRequest(&controlv1.CertificateRef{Project: projectID, Environment: environment, Name: name}))
+	if err != nil {
+		return nil, refused(err)
+	}
+	m := resp.Msg
+	return &Certificate{Name: m.GetName(), Chain: string(m.GetChain()), NotAfter: time.Unix(m.GetNotAfter(), 0).UTC(), KeptAt: time.Unix(m.GetKeptAt(), 0).UTC()}, nil
 }
 
 // Refusal is a call control refused, said the way the CLI says a refusal. A

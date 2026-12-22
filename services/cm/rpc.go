@@ -55,7 +55,11 @@ var (
 )
 
 func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
-	k, err := h.s.newest(ctx, cmclient.Normal(req.Msg.GetName()))
+	name := cmclient.Normal(req.Msg.GetName())
+	if h.s.cfg.InZone(name) {
+		name = h.s.cfg.Served(name)
+	}
+	k, err := h.s.newest(ctx, name)
 	if err != nil {
 		return nil, wire(err)
 	}

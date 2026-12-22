@@ -7,10 +7,12 @@ import (
 
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	controlv1 "github.com/taubyte/tau/pkg/proto/gen/tau/control/v1"
+	cm "github.com/taubyte/tau/services/cm/client"
 )
 
-// domains asks cm for the claim that proves a custom domain is a project's, and for a
-// deployment's generated domain.
+// domains asks cm for the claim that proves a custom domain is a project's, and for
+// what cm gave a deployment: its generated domain, its proxies' SRV names and the
+// certificates it is served with.
 type domains struct{ *door }
 
 func (d domains) Generated(ctx context.Context, req *connect.Request[controlv1.Scope]) (*connect.Response[controlv1.GeneratedDomain], error) {
@@ -39,6 +41,36 @@ func (d domains) Srv(ctx context.Context, req *connect.Request[controlv1.ProxyRe
 		return nil, forwarded("reading a proxy's SRV name", err)
 	}
 	return connect.NewResponse(&controlv1.SrvName{Id: name.GetId(), Fqdn: name.GetFqdn()}), nil
+}
+
+// Certificate is read only for a name of the deployment's: one cm keeps for the
+// project, from a zone it proved, or the cloud's for a name under the deployment's
+// generated domain. Any other is not found, as a name with none is.
+func (d domains) Certificate(ctx context.Context, req *connect.Request[controlv1.CertificateRef]) (*connect.Response[controlv1.KeptCertificate], error) {
+	at := req.Msg
+	ctx, cancel := d.call(ctx)
+	defer cancel()
+	if err := d.admit(ctx, req.Header(), toSee, at.GetProject(), at.GetEnvironment(), at.GetName()); err != nil {
+		return nil, err
+	}
+	name := cm.Normal(at.GetName())
+	issued, err := d.reach.kept.Certificate(ctx, name)
+	if err != nil {
+		return nil, forwarded("reading a certificate", err)
+	}
+	if owner := issued.GetProject(); owner != "" && owner != at.GetProject() {
+		return nil, denied()
+	}
+	if issued.GetProject() == "" {
+		domain, err := d.reach.generated.Get(ctx, &cmv1.DeploymentRef{Project: at.GetProject(), Environment: at.GetEnvironment()})
+		if err != nil {
+			return nil, forwarded("reading a generated domain", err)
+		}
+		if !cm.Under(domain.GetFqdn(), name) {
+			return nil, denied()
+		}
+	}
+	return connect.NewResponse(&controlv1.KeptCertificate{Name: issued.GetName(), Chain: issued.GetChain(), NotAfter: issued.GetNotAfter(), KeptAt: issued.GetKeptAt()}), nil
 }
 
 func (d domains) Claim(ctx context.Context, req *connect.Request[controlv1.ClaimRequest]) (*connect.Response[controlv1.DomainClaim], error) {

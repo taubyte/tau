@@ -127,7 +127,7 @@ func forwarded(what string, err error) error {
 	switch {
 	case errors.Is(err, service.ErrNoneRuns), errors.Is(err, vault.ErrUnreachable), errors.Is(err, cm.ErrNoPeers):
 		return outOfReach(what, err)
-	case errors.Is(err, manifests.ErrNotPublished), errors.Is(err, cm.ErrNotAssigned):
+	case errors.Is(err, manifests.ErrNotPublished), errors.Is(err, cm.ErrNotAssigned), errors.Is(err, cm.ErrNotKept):
 		return denied()
 	case errors.Is(err, cm.ErrBadClaim), errors.Is(err, cm.ErrBadDeployment):
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("bad request"))

@@ -27,12 +27,12 @@ type Generated struct{ *conns }
 
 // Assign is the deployment's generated domain, made on the first ask.
 func (g *Generated) Assign(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
-	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Assign)
+	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Assign, assignments)
 }
 
 // Get is the deployment's generated domain; ErrNotAssigned before one is made.
 func (g *Generated) Get(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
-	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Get)
+	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Get, assignments)
 }
 
 // Srv is the SRV id of each proxy resource of a deployment, as whichever cm node
@@ -41,19 +41,26 @@ type Srv struct{ *conns }
 
 // Assign is the proxy's SRV id, made on the first ask.
 func (s *Srv) Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
-	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Assign)
+	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Assign, assignments)
 }
 
 // Get is the proxy's SRV id; ErrNotAssigned before one is made.
 func (s *Srv) Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
-	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Get)
+	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Get, assignments)
 }
+
+// refusals is what a cm node's refusal of a call means: a request it cannot read,
+// and nothing there to answer.
+type refusals struct{ invalid, missing error }
+
+var assignments = refusals{invalid: ErrBadDeployment, missing: ErrNotAssigned}
 
 // ask is msg asked of each cm node found until one answers it.
 func ask[C, Req, Res any](
 	ctx context.Context, c *conns, msg *Req,
 	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
 	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
+	refused refusals,
 ) (*Res, error) {
 	targets := found(c.node)
 	if len(targets) == 0 {
@@ -69,9 +76,9 @@ func ask[C, Req, Res any](
 			}
 			switch connect.CodeOf(err) {
 			case connect.CodeInvalidArgument:
-				return nil, ErrBadDeployment
+				return nil, refused.invalid
 			case connect.CodeNotFound:
-				return nil, ErrNotAssigned
+				return nil, refused.missing
 			}
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))

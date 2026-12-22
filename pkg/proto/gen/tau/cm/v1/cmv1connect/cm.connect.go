@@ -93,8 +93,9 @@ const (
 
 // CertificateServiceClient is a client for the tau.cm.v1.CertificateService service.
 type CertificateServiceClient interface {
-	// Certificate is the newest unexpired certificate kept for a name, its chain
-	// only.
+	// Certificate is the newest unexpired certificate kept that answers a name, its
+	// chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
+	// when one covers it; outside it the name's own.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
 	// the node leading cm's database orders when none is. One due is handed out
@@ -191,8 +192,9 @@ func (c *certificateServiceClient) Forget(ctx context.Context, req *connect.Requ
 
 // CertificateServiceHandler is an implementation of the tau.cm.v1.CertificateService service.
 type CertificateServiceHandler interface {
-	// Certificate is the newest unexpired certificate kept for a name, its chain
-	// only.
+	// Certificate is the newest unexpired certificate kept that answers a name, its
+	// chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
+	// when one covers it; outside it the name's own.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
 	// the node leading cm's database orders when none is. One due is handed out
