@@ -13,15 +13,15 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// liveKernel rechecks what a deployment's resource runs: the cid manifests answers,
-// which is the one a worker reads. It knows which project each pushed job was queued
-// for, what each run was asked to build, the bytes it handed over and what it
-// returned, reads a job's status as a caller does, the asset store's bytes by cid, and
-// manifests' answer, and decides nothing the records or manifests decide: no key, no
-// fold, no ordering of rows.
+// liveKernel rechecks what a deployment's resource runs: the commit its revision pins,
+// and the cid the registry keeps under the project, the resource and that commit,
+// which is what a worker reads. It knows which project each pushed job was queued
+// for, what each run was asked to build at which commit, the bytes it handed over and
+// what it returned, reads a job's status as a caller does, the asset store's bytes by
+// cid, and the answer, and decides nothing the records, manifests or the registry
+// decide: no key, no fold, no ordering of rows.
 //
 //   - owner: a push queues one job for each project linking its repository, a plan's
 //     children are its project's, and every run builds for its job's project;
@@ -29,10 +29,14 @@ import (
 //     nil and the test failed nothing after, and a failure only when one did not, or
 //     none returned;
 //   - held: an answer names bytes the asset store holds, which a run built;
-//   - identity: those bytes were built for the project, environment and resource
-//     asked about, never another's;
-//   - provenance: the attempt that built them succeeded;
-//   - recency: no attempt that built that resource returned and succeeded after it did;
+//   - identity: those bytes were built for the project and resource asked about, at
+//     the commit pinned. Those three name an artifact, so a build of that commit for
+//     another environment is the same artifact, and another project's or another
+//     commit's never is;
+//   - provenance: an attempt building the resource for this environment at that
+//     commit succeeded;
+//   - recency: no attempt building it for this environment at another commit returned
+//     and succeeded after those did;
 //   - presence: a resource is answered once an attempt building it succeeded, and is
 //     not built until then.
 //
@@ -77,15 +81,23 @@ func attemptsOf(as []jobAttempt) string {
 	return strings.Join(names, ", ")
 }
 
-// builtRun is what one attempt was asked to build for one resource: the content it
-// hands over names it, so the bytes behind a cid say which attempt made them.
+// builtRun is what one attempt was asked to build for one resource, at its job's
+// commit: the content it hands over names it, so the bytes behind a cid say which
+// attempt made them.
 type builtRun struct {
 	resource deployedResource
+	commit   string
 	by       jobAttempt
 }
 
 func (b builtRun) content() string {
-	return "built " + b.resource.String() + " in " + b.by.String()
+	return "built " + b.resource.String() + " at " + b.commit + " in " + b.by.String()
+}
+
+// pin is what a deployment's resource runs: the commit its revision pins, and the cid
+// the registry keeps under it.
+type pin struct {
+	commit, cid string
 }
 
 // delivery is one run of an attempt returning; a redelivered attempt runs again. ok
@@ -102,8 +114,10 @@ type jobReport struct {
 	children []string
 }
 
+// liveView is a state the kernel reads; live is errNotBuilt for a resource nothing
+// built runs.
 type liveView interface {
-	live(ctx context.Context, d deployedResource) (string, error)
+	live(ctx context.Context, d deployedResource) (pin, error)
 	held(cid string) ([]byte, bool)
 	report(id string) (jobReport, error)
 }
@@ -174,6 +188,7 @@ func (k *liveKernel) pushed(linked []string, queued []*plmv1.QueuedJob) {
 func (k *liveKernel) built(w builderclient.Work, resource string) string {
 	b := builtRun{
 		resource: deployedResource{project: w.ProjectID, environment: w.Environment, resource: resource},
+		commit:   w.CommitSHA,
 		by:       jobAttempt{job: w.JobID, attempt: w.Attempt},
 	}
 	k.mu.Lock()
@@ -303,16 +318,33 @@ func (k *liveKernel) unsucceeded(a jobAttempt) bool {
 	return k.failed[a] || k.current[a.job] <= a.attempt || !returnedNil
 }
 
-// building is the attempts known to have succeeded building d.
-func (k *liveKernel) building(d deployedResource) []jobAttempt {
-	var out []jobAttempt
+// building is the runs known to have succeeded building d.
+func (k *liveKernel) building(d deployedResource) []builtRun {
+	return k.runsOf(d, func(b builtRun) bool { return k.succeeded[b.by] })
+}
+
+// at is the runs that built d at commit, settled or not.
+func (k *liveKernel) at(d deployedResource, commit string) []builtRun {
+	return k.runsOf(d, func(b builtRun) bool { return b.commit == commit })
+}
+
+func (k *liveKernel) runsOf(d deployedResource, keep func(builtRun) bool) []builtRun {
+	var out []builtRun
 	for _, b := range k.runs {
-		if b.resource == d && k.succeeded[b.by] {
-			out = append(out, b.by)
+		if b.resource == d && keep(b) {
+			out = append(out, b)
 		}
 	}
-	slices.SortFunc(out, func(x, y jobAttempt) int { return cmp.Compare(x.String(), y.String()) })
+	slices.SortFunc(out, func(x, y builtRun) int { return cmp.Compare(x.by.String(), y.by.String()) })
 	return out
+}
+
+func attemptsIn(runs []builtRun) string {
+	as := make([]jobAttempt, len(runs))
+	for i, b := range runs {
+		as[i] = b.by
+	}
+	return attemptsOf(as)
 }
 
 // span is the first and the last return of a's deliveries a success may have settled
@@ -336,10 +368,10 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 	}
 	before := k.building(d)
 
-	cid, err := v.live(ctx, d)
-	if errors.Is(err, manifests.ErrNotBuilt) {
+	p, err := v.live(ctx, d)
+	if errors.Is(err, errNotBuilt) {
 		if len(before) > 0 {
-			return refuse(livePresence, "nothing answered, and %s succeeded building it", attemptsOf(before)), nil
+			return refuse(livePresence, "nothing answered, and %s succeeded building it", attemptsIn(before)), nil
 		}
 		return nil, nil
 	}
@@ -347,46 +379,60 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 		return refuse(livePresence, "the answer failed: %v", err), nil
 	}
 
-	raw, ok := v.held(cid)
+	raw, ok := v.held(p.cid)
 	if !ok {
-		return refuse(liveHeld, "%s is held by no asset store", cid), nil
+		return refuse(liveHeld, "%s is held by no asset store", p.cid), nil
 	}
 	b, ok := k.runs[string(raw)]
 	if !ok {
-		return refuse(liveHeld, "%s holds bytes no run built", cid), nil
+		return refuse(liveHeld, "%s holds bytes no run built", p.cid), nil
 	}
-	if b.resource != d {
-		return refuse(liveIdentity, "%s was built for %s, by %s", cid, b.resource, b.by), nil
+	if b.resource.project != d.project || b.resource.resource != d.resource || b.commit != p.commit {
+		return refuse(liveIdentity, "it runs %s at %s, and %s was built for %s at %s, by %s", d.resource, p.commit, p.cid, b.resource, b.commit, b.by), nil
 	}
-	if !k.succeeded[b.by] {
-		// Get was read before manifests: the attempt may have succeeded between the two.
-		refused, err := k.settle(v, b.by.job)
-		if err != nil || len(refused) > 0 {
-			return refused, err
+
+	pinning := k.at(d, p.commit)
+	if len(pinning) == 0 {
+		return refuse(liveProvenance, "it runs %s, at which no run built it", p.commit), nil
+	}
+	succeeded := func(b builtRun) bool { return k.succeeded[b.by] }
+	if !slices.ContainsFunc(pinning, succeeded) {
+		// Get was read before manifests: an attempt may have succeeded between the two.
+		for _, b := range pinning {
+			refused, err := k.settle(v, b.by.job)
+			if err != nil || len(refused) > 0 {
+				return refused, err
+			}
 		}
-		if !k.succeeded[b.by] && k.unsucceeded(b.by) {
-			return refuse(liveProvenance, "%s was built by %s, which has not succeeded", cid, b.by), nil
+		known := func(b builtRun) bool { return !k.unsucceeded(b.by) }
+		if !slices.ContainsFunc(pinning, succeeded) && !slices.ContainsFunc(pinning, known) {
+			return refuse(liveProvenance, "it runs %s, which %s built, none of which has succeeded", p.commit, attemptsIn(pinning)), nil
 		}
 	}
-	_, answered := k.span(b.by)
-	var since []jobAttempt
-	for _, a := range before {
-		if first, _ := k.span(a); first > answered {
-			since = append(since, a)
+	answered := 0
+	for _, b := range pinning {
+		_, last := k.span(b.by)
+		answered = max(answered, last)
+	}
+	var since []builtRun
+	for _, b := range before {
+		if first, _ := k.span(b.by); b.commit != p.commit && first > answered {
+			since = append(since, b)
 		}
 	}
 	if len(since) > 0 {
-		return refuse(liveRecency, "%s was built by %s, and %s returned and succeeded building it since", cid, b.by, attemptsOf(since)), nil
+		return refuse(liveRecency, "it runs %s, and %s returned and succeeded building it at another commit since", p.commit, attemptsIn(since)), nil
 	}
 	return nil, nil
 }
 
-// harnessView is a harness as the kernel reads it: manifests on its network, its
-// asset store, and its jobs as JobService.Get answers them.
+// harnessView is a harness as the kernel reads it: manifests and the registry as its
+// network answers them, its asset store, and its jobs as JobService.Get answers them.
 type harnessView struct{ h *harness }
 
-func (v harnessView) live(_ context.Context, d deployedResource) (string, error) {
-	return v.h.built(d.project, d.environment, d.resource)
+func (v harnessView) live(_ context.Context, d deployedResource) (pin, error) {
+	commit, cid, err := v.h.pinned(d.project, d.environment, d.resource)
+	return pin{commit: commit, cid: cid}, err
 }
 
 func (v harnessView) held(cid string) ([]byte, bool) {

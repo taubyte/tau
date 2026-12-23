@@ -16,6 +16,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
+	v11 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	http "net/http"
 	strings "strings"
@@ -51,6 +52,10 @@ const (
 	RegistryServiceRecordProcedure = "/tau.registry.v1.RegistryService/Record"
 	// RegistryServiceHeldProcedure is the fully-qualified name of the RegistryService's Held RPC.
 	RegistryServiceHeldProcedure = "/tau.registry.v1.RegistryService/Held"
+	// RegistryServiceWatchProcedure is the fully-qualified name of the RegistryService's Watch RPC.
+	RegistryServiceWatchProcedure = "/tau.registry.v1.RegistryService/Watch"
+	// RegistryServiceForgetProcedure is the fully-qualified name of the RegistryService's Forget RPC.
+	RegistryServiceForgetProcedure = "/tau.registry.v1.RegistryService/Forget"
 )
 
 // RegistryServiceClient is a client for the tau.registry.v1.RegistryService service.
@@ -67,6 +72,11 @@ type RegistryServiceClient interface {
 	// writing the index.
 	Record(context.Context, *connect.Request[v1.RecordRequest]) (*connect.Response[v1.RecordResponse], error)
 	Held(context.Context, *connect.Request[v1.HeldRequest]) (*connect.Response[v1.HeldResponse], error)
+	// Watch is a reader's session over the artifacts it resolved and caches: see
+	// protocolcache.
+	Watch(context.Context, *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error)
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v11.ForgetRequest]) (*connect.Response[v11.ForgetResponse], error)
 }
 
 // NewRegistryServiceClient constructs a client for the tau.registry.v1.RegistryService service. By
@@ -110,6 +120,18 @@ func NewRegistryServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(registryServiceMethods.ByName("Held")),
 			connect.WithClientOptions(opts...),
 		),
+		watch: connect.NewClient[v11.WatchRequest, v11.WatchEvent](
+			httpClient,
+			baseURL+RegistryServiceWatchProcedure,
+			connect.WithSchema(registryServiceMethods.ByName("Watch")),
+			connect.WithClientOptions(opts...),
+		),
+		forget: connect.NewClient[v11.ForgetRequest, v11.ForgetResponse](
+			httpClient,
+			baseURL+RegistryServiceForgetProcedure,
+			connect.WithSchema(registryServiceMethods.ByName("Forget")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -120,6 +142,8 @@ type registryServiceClient struct {
 	read    *connect.Client[v1.ReadRequest, v1.ReadResponse]
 	record  *connect.Client[v1.RecordRequest, v1.RecordResponse]
 	held    *connect.Client[v1.HeldRequest, v1.HeldResponse]
+	watch   *connect.Client[v11.WatchRequest, v11.WatchEvent]
+	forget  *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
 }
 
 // Keep calls tau.registry.v1.RegistryService.Keep.
@@ -147,6 +171,16 @@ func (c *registryServiceClient) Held(ctx context.Context, req *connect.Request[v
 	return c.held.CallUnary(ctx, req)
 }
 
+// Watch calls tau.registry.v1.RegistryService.Watch.
+func (c *registryServiceClient) Watch(ctx context.Context, req *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error) {
+	return c.watch.CallServerStream(ctx, req)
+}
+
+// Forget calls tau.registry.v1.RegistryService.Forget.
+func (c *registryServiceClient) Forget(ctx context.Context, req *connect.Request[v11.ForgetRequest]) (*connect.Response[v11.ForgetResponse], error) {
+	return c.forget.CallUnary(ctx, req)
+}
+
 // RegistryServiceHandler is an implementation of the tau.registry.v1.RegistryService service.
 type RegistryServiceHandler interface {
 	// Keep keeps an artifact's bytes, and returns once the nodes asked to hold
@@ -161,6 +195,11 @@ type RegistryServiceHandler interface {
 	// writing the index.
 	Record(context.Context, *connect.Request[v1.RecordRequest]) (*connect.Response[v1.RecordResponse], error)
 	Held(context.Context, *connect.Request[v1.HeldRequest]) (*connect.Response[v1.HeldResponse], error)
+	// Watch is a reader's session over the artifacts it resolved and caches: see
+	// protocolcache.
+	Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v11.ForgetRequest]) (*connect.Response[v11.ForgetResponse], error)
 }
 
 // NewRegistryServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -200,6 +239,18 @@ func NewRegistryServiceHandler(svc RegistryServiceHandler, opts ...connect.Handl
 		connect.WithSchema(registryServiceMethods.ByName("Held")),
 		connect.WithHandlerOptions(opts...),
 	)
+	registryServiceWatchHandler := connect.NewServerStreamHandler(
+		RegistryServiceWatchProcedure,
+		svc.Watch,
+		connect.WithSchema(registryServiceMethods.ByName("Watch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	registryServiceForgetHandler := connect.NewUnaryHandler(
+		RegistryServiceForgetProcedure,
+		svc.Forget,
+		connect.WithSchema(registryServiceMethods.ByName("Forget")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.registry.v1.RegistryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RegistryServiceKeepProcedure:
@@ -212,6 +263,10 @@ func NewRegistryServiceHandler(svc RegistryServiceHandler, opts ...connect.Handl
 			registryServiceRecordHandler.ServeHTTP(w, r)
 		case RegistryServiceHeldProcedure:
 			registryServiceHeldHandler.ServeHTTP(w, r)
+		case RegistryServiceWatchProcedure:
+			registryServiceWatchHandler.ServeHTTP(w, r)
+		case RegistryServiceForgetProcedure:
+			registryServiceForgetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -239,4 +294,12 @@ func (UnimplementedRegistryServiceHandler) Record(context.Context, *connect.Requ
 
 func (UnimplementedRegistryServiceHandler) Held(context.Context, *connect.Request[v1.HeldRequest]) (*connect.Response[v1.HeldResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.registry.v1.RegistryService.Held is not implemented"))
+}
+
+func (UnimplementedRegistryServiceHandler) Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("tau.registry.v1.RegistryService.Watch is not implemented"))
+}
+
+func (UnimplementedRegistryServiceHandler) Forget(context.Context, *connect.Request[v11.ForgetRequest]) (*connect.Response[v11.ForgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.registry.v1.RegistryService.Forget is not implemented"))
 }

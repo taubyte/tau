@@ -22,6 +22,7 @@ import (
 
 func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	h := newHarness(t)
+	h.runs(t, testProject, testEnvironment)
 	id := h.planned(t, testRef, testCommit)
 
 	var during plmv1.JobStatus
@@ -67,7 +68,11 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 
 	logCID, logged := job.GetLogs()[stamp(1)]
 	require.True(t, logged, "the log of attempt 1 is keyed by the attempt: %v", job.GetLogs())
-	require.Equal(t, "building "+testCommit+"\n", h.assets.content(t, logCID))
+	p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+	require.NoError(t, err)
+	require.Equal(t, "building "+testCommit+"\n"+
+		fmt.Sprintf("prod published as revision 2 (%s), running %s for 1 resources\n", p.Object, testCommit),
+		h.assets.content(t, logCID), "and what it published, said where the run's log ends")
 
 	// And no file is left behind once the builder lets go: the log is scratch, and
 	// what survives is the cid above.
@@ -606,6 +611,7 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	h := newHarness(t)
 	h.meter = m
 	store := h.assets
+	h.runs(t, testProject, testEnvironment)
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
@@ -662,6 +668,7 @@ func TestAFailedBuildIsAccounted(t *testing.T) {
 
 func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	h := newHarness(t)
+	h.runs(t, testProject, testEnvironment)
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {

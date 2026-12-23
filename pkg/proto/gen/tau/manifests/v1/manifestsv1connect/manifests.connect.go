@@ -20,8 +20,11 @@
 //	ResolveHost  — a gateway, asking whose name a request just arrived for
 //	ResolveView  — a destination, asking which object it holds of a deployment
 //	Assigned     — a destination, asking which deployments it holds a view of
-//	PublishArtifact — plm, when a build of a resource succeeds
-//	ResolveArtifact — the runtime, asking which build a resource runs
+//
+// A REVISION NAMES WHAT EACH BUILT RESOURCE RUNS: the commit, under which the
+// registry keeps the resource's artifact. A code push publishes a revision that
+// pins the commit it built, so a pointer is everything a reader needs to name an
+// artifact.
 //
 // A DEPLOYMENT IS CUT INTO VIEWS, one per destination: the part of the whole
 // object one place holds. Each revision's views and the whole object are named
@@ -109,12 +112,6 @@ const (
 	// ManifestsServiceManifestProcedure is the fully-qualified name of the ManifestsService's Manifest
 	// RPC.
 	ManifestsServiceManifestProcedure = "/tau.manifests.v1.ManifestsService/Manifest"
-	// ManifestsServicePublishArtifactProcedure is the fully-qualified name of the ManifestsService's
-	// PublishArtifact RPC.
-	ManifestsServicePublishArtifactProcedure = "/tau.manifests.v1.ManifestsService/PublishArtifact"
-	// ManifestsServiceResolveArtifactProcedure is the fully-qualified name of the ManifestsService's
-	// ResolveArtifact RPC.
-	ManifestsServiceResolveArtifactProcedure = "/tau.manifests.v1.ManifestsService/ResolveArtifact"
 	// ManifestsServiceWatchProcedure is the fully-qualified name of the ManifestsService's Watch RPC.
 	ManifestsServiceWatchProcedure = "/tau.manifests.v1.ManifestsService/Watch"
 	// ManifestsServiceForgetProcedure is the fully-qualified name of the ManifestsService's Forget RPC.
@@ -160,12 +157,6 @@ type ManifestsServiceClient interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error)
-	// PublishArtifact points one resource of a deployment at a build of it, which
-	// plm publishes when the build succeeds. Every publish is a row of its own.
-	PublishArtifact(context.Context, *connect.Request[v1.Artifact]) (*connect.Response[v1.PublishArtifactResponse], error)
-	// ResolveArtifact is the build a resource of a deployment runs: the newest one
-	// published. A resource nothing has built is NotFound.
-	ResolveArtifact(context.Context, *connect.Request[v1.ArtifactRequest]) (*connect.Response[v1.Artifact], error)
 	// Watch is a reader's session over the answers it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error)
 	// Forget releases entries a reader no longer caches.
@@ -231,18 +222,6 @@ func NewManifestsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(manifestsServiceMethods.ByName("Manifest")),
 			connect.WithClientOptions(opts...),
 		),
-		publishArtifact: connect.NewClient[v1.Artifact, v1.PublishArtifactResponse](
-			httpClient,
-			baseURL+ManifestsServicePublishArtifactProcedure,
-			connect.WithSchema(manifestsServiceMethods.ByName("PublishArtifact")),
-			connect.WithClientOptions(opts...),
-		),
-		resolveArtifact: connect.NewClient[v1.ArtifactRequest, v1.Artifact](
-			httpClient,
-			baseURL+ManifestsServiceResolveArtifactProcedure,
-			connect.WithSchema(manifestsServiceMethods.ByName("ResolveArtifact")),
-			connect.WithClientOptions(opts...),
-		),
 		watch: connect.NewClient[v11.WatchRequest, v11.WatchEvent](
 			httpClient,
 			baseURL+ManifestsServiceWatchProcedure,
@@ -260,18 +239,16 @@ func NewManifestsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 
 // manifestsServiceClient implements ManifestsServiceClient.
 type manifestsServiceClient struct {
-	publish         *connect.Client[v1.PublishRequest, v1.PublishResponse]
-	resolve         *connect.Client[v1.ResolveRequest, v1.Pointer]
-	object          *connect.Client[v1.ObjectRequest, v1.CompiledProject]
-	environments    *connect.Client[v1.ProjectRequest, v1.Deployments]
-	resolveHost     *connect.Client[v1.HostRequest, v1.HostAnswer]
-	resolveView     *connect.Client[v1.ViewRequest, v1.ViewPointer]
-	assigned        *connect.Client[v1.DestinationRequest, v1.Assignments]
-	manifest        *connect.Client[v1.ResolveRequest, v1.DeploymentManifest]
-	publishArtifact *connect.Client[v1.Artifact, v1.PublishArtifactResponse]
-	resolveArtifact *connect.Client[v1.ArtifactRequest, v1.Artifact]
-	watch           *connect.Client[v11.WatchRequest, v11.WatchEvent]
-	forget          *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
+	publish      *connect.Client[v1.PublishRequest, v1.PublishResponse]
+	resolve      *connect.Client[v1.ResolveRequest, v1.Pointer]
+	object       *connect.Client[v1.ObjectRequest, v1.CompiledProject]
+	environments *connect.Client[v1.ProjectRequest, v1.Deployments]
+	resolveHost  *connect.Client[v1.HostRequest, v1.HostAnswer]
+	resolveView  *connect.Client[v1.ViewRequest, v1.ViewPointer]
+	assigned     *connect.Client[v1.DestinationRequest, v1.Assignments]
+	manifest     *connect.Client[v1.ResolveRequest, v1.DeploymentManifest]
+	watch        *connect.Client[v11.WatchRequest, v11.WatchEvent]
+	forget       *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
 }
 
 // Publish calls tau.manifests.v1.ManifestsService.Publish.
@@ -312,16 +289,6 @@ func (c *manifestsServiceClient) Assigned(ctx context.Context, req *connect.Requ
 // Manifest calls tau.manifests.v1.ManifestsService.Manifest.
 func (c *manifestsServiceClient) Manifest(ctx context.Context, req *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error) {
 	return c.manifest.CallUnary(ctx, req)
-}
-
-// PublishArtifact calls tau.manifests.v1.ManifestsService.PublishArtifact.
-func (c *manifestsServiceClient) PublishArtifact(ctx context.Context, req *connect.Request[v1.Artifact]) (*connect.Response[v1.PublishArtifactResponse], error) {
-	return c.publishArtifact.CallUnary(ctx, req)
-}
-
-// ResolveArtifact calls tau.manifests.v1.ManifestsService.ResolveArtifact.
-func (c *manifestsServiceClient) ResolveArtifact(ctx context.Context, req *connect.Request[v1.ArtifactRequest]) (*connect.Response[v1.Artifact], error) {
-	return c.resolveArtifact.CallUnary(ctx, req)
 }
 
 // Watch calls tau.manifests.v1.ManifestsService.Watch.
@@ -373,12 +340,6 @@ type ManifestsServiceHandler interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error)
-	// PublishArtifact points one resource of a deployment at a build of it, which
-	// plm publishes when the build succeeds. Every publish is a row of its own.
-	PublishArtifact(context.Context, *connect.Request[v1.Artifact]) (*connect.Response[v1.PublishArtifactResponse], error)
-	// ResolveArtifact is the build a resource of a deployment runs: the newest one
-	// published. A resource nothing has built is NotFound.
-	ResolveArtifact(context.Context, *connect.Request[v1.ArtifactRequest]) (*connect.Response[v1.Artifact], error)
 	// Watch is a reader's session over the answers it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error
 	// Forget releases entries a reader no longer caches.
@@ -440,18 +401,6 @@ func NewManifestsServiceHandler(svc ManifestsServiceHandler, opts ...connect.Han
 		connect.WithSchema(manifestsServiceMethods.ByName("Manifest")),
 		connect.WithHandlerOptions(opts...),
 	)
-	manifestsServicePublishArtifactHandler := connect.NewUnaryHandler(
-		ManifestsServicePublishArtifactProcedure,
-		svc.PublishArtifact,
-		connect.WithSchema(manifestsServiceMethods.ByName("PublishArtifact")),
-		connect.WithHandlerOptions(opts...),
-	)
-	manifestsServiceResolveArtifactHandler := connect.NewUnaryHandler(
-		ManifestsServiceResolveArtifactProcedure,
-		svc.ResolveArtifact,
-		connect.WithSchema(manifestsServiceMethods.ByName("ResolveArtifact")),
-		connect.WithHandlerOptions(opts...),
-	)
 	manifestsServiceWatchHandler := connect.NewServerStreamHandler(
 		ManifestsServiceWatchProcedure,
 		svc.Watch,
@@ -482,10 +431,6 @@ func NewManifestsServiceHandler(svc ManifestsServiceHandler, opts ...connect.Han
 			manifestsServiceAssignedHandler.ServeHTTP(w, r)
 		case ManifestsServiceManifestProcedure:
 			manifestsServiceManifestHandler.ServeHTTP(w, r)
-		case ManifestsServicePublishArtifactProcedure:
-			manifestsServicePublishArtifactHandler.ServeHTTP(w, r)
-		case ManifestsServiceResolveArtifactProcedure:
-			manifestsServiceResolveArtifactHandler.ServeHTTP(w, r)
 		case ManifestsServiceWatchProcedure:
 			manifestsServiceWatchHandler.ServeHTTP(w, r)
 		case ManifestsServiceForgetProcedure:
@@ -529,14 +474,6 @@ func (UnimplementedManifestsServiceHandler) Assigned(context.Context, *connect.R
 
 func (UnimplementedManifestsServiceHandler) Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.manifests.v1.ManifestsService.Manifest is not implemented"))
-}
-
-func (UnimplementedManifestsServiceHandler) PublishArtifact(context.Context, *connect.Request[v1.Artifact]) (*connect.Response[v1.PublishArtifactResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.manifests.v1.ManifestsService.PublishArtifact is not implemented"))
-}
-
-func (UnimplementedManifestsServiceHandler) ResolveArtifact(context.Context, *connect.Request[v1.ArtifactRequest]) (*connect.Response[v1.Artifact], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.manifests.v1.ManifestsService.ResolveArtifact is not implemented"))
 }
 
 func (UnimplementedManifestsServiceHandler) Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error {

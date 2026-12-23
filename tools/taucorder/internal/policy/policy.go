@@ -74,7 +74,6 @@ var Table = map[string]map[string]Class{
 	"tau.manifests.v1.ManifestsService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
 		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R,
-		"PublishArtifact": W, "ResolveArtifact": R,
 		// A reader's session over what it caches, and its releases: a session names
 		// entry numbers, never what they hold.
 		"Watch": R, "Forget": R,
@@ -169,9 +168,11 @@ var Table = map[string]map[string]Class{
 	// What a node's services hold, which they report anyway.
 	"tau.placement.held.v1.HeldService": {"Placements": R},
 	// Which artifact an identity names is cloud metadata; its bytes are a tenant's
-	// build. Record and Held are between registry nodes.
+	// build. Record and Held are between registry nodes. Watch and Forget are a
+	// reader's session over what it caches, which names entry numbers only.
 	"tau.registry.v1.RegistryService": {
 		"Keep": W, "Resolve": R, "Read": S, "Record": W, "Held": W,
+		"Watch": R, "Forget": R,
 	},
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,

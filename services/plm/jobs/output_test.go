@@ -138,6 +138,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 
 func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	h := newHarness(t)
+	h.runs(t, testProject, testEnvironment)
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {

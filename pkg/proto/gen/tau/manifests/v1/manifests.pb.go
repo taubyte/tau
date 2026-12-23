@@ -22,8 +22,11 @@
 //   ResolveHost  — a gateway, asking whose name a request just arrived for
 //   ResolveView  — a destination, asking which object it holds of a deployment
 //   Assigned     — a destination, asking which deployments it holds a view of
-//   PublishArtifact — plm, when a build of a resource succeeds
-//   ResolveArtifact — the runtime, asking which build a resource runs
+//
+// A REVISION NAMES WHAT EACH BUILT RESOURCE RUNS: the commit, under which the
+// registry keeps the resource's artifact. A code push publishes a revision that
+// pins the commit it built, so a pointer is everything a reader needs to name an
+// artifact.
 //
 // A DEPLOYMENT IS CUT INTO VIEWS, one per destination: the part of the whole
 // object one place holds. Each revision's views and the whole object are named
@@ -93,7 +96,11 @@ type Pointer struct {
 	Revision uint64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	// hosts are the names the reader's destination answers on at this revision, as
 	// the publisher spelled them.
-	Hosts         []string `protobuf:"bytes,3,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	Hosts []string `protobuf:"bytes,3,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// builds is the commit each resource the platform builds runs at this revision,
+	// by resource id. The project, a resource and its commit name the artifact the
+	// registry keeps, so whoever holds the pointer names it without asking anyone.
+	Builds        map[string]string `protobuf:"bytes,4,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -149,6 +156,13 @@ func (x *Pointer) GetHosts() []string {
 	return nil
 }
 
+func (x *Pointer) GetBuilds() map[string]string {
+	if x != nil {
+		return x.Builds
+	}
+	return nil
+}
+
 type PublishRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Project     string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -176,7 +190,10 @@ type PublishRequest struct {
 	// cut says the publisher cut this revision into views, so an empty views
 	// list is a deployment cut for no destination. Unset, the revision is
 	// published whole: every destination reads compiled.
-	Cut           bool `protobuf:"varint,7,opt,name=cut,proto3" json:"cut,omitempty"`
+	Cut bool `protobuf:"varint,7,opt,name=cut,proto3" json:"cut,omitempty"`
+	// builds is the commit each built resource runs at this revision, by resource
+	// id. A code push publishes a revision that pins the commit it built.
+	Builds        map[string]string `protobuf:"bytes,8,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,6 +275,13 @@ func (x *PublishRequest) GetCut() bool {
 		return x.Cut
 	}
 	return false
+}
+
+func (x *PublishRequest) GetBuilds() map[string]string {
+	if x != nil {
+		return x.Builds
+	}
+	return nil
 }
 
 // View is one destination's object.
@@ -390,7 +414,9 @@ type ViewPointer struct {
 	// manifest is the revision's manifest, naming the whole object beside it.
 	Manifest string `protobuf:"bytes,3,opt,name=manifest,proto3" json:"manifest,omitempty"`
 	// hosts are the names the destination answers on at this revision.
-	Hosts         []string `protobuf:"bytes,4,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	Hosts []string `protobuf:"bytes,4,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// builds is the commit each built resource runs at this revision.
+	Builds        map[string]string `protobuf:"bytes,5,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,6 +479,13 @@ func (x *ViewPointer) GetHosts() []string {
 	return nil
 }
 
+func (x *ViewPointer) GetBuilds() map[string]string {
+	if x != nil {
+		return x.Builds
+	}
+	return nil
+}
+
 // DeploymentManifest is one revision of one deployment. whole is a publication nobody
 // cut; views is each listed destination's object.
 type DeploymentManifest struct {
@@ -466,7 +499,9 @@ type DeploymentManifest struct {
 	// id is the manifest's own content address.
 	Id string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	// hosts is the names each destination answers on; a whole publication's under "".
-	Hosts         map[string]*HostNames `protobuf:"bytes,8,rep,name=hosts,proto3" json:"hosts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Hosts map[string]*HostNames `protobuf:"bytes,8,rep,name=hosts,proto3" json:"hosts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// builds is the commit each built resource runs, by resource id.
+	Builds        map[string]string `protobuf:"bytes,9,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +588,13 @@ func (x *DeploymentManifest) GetId() string {
 func (x *DeploymentManifest) GetHosts() map[string]*HostNames {
 	if x != nil {
 		return x.Hosts
+	}
+	return nil
+}
+
+func (x *DeploymentManifest) GetBuilds() map[string]string {
+	if x != nil {
+		return x.Builds
 	}
 	return nil
 }
@@ -1081,180 +1123,6 @@ func (x *HostRequest) GetFqdn() string {
 	return ""
 }
 
-// Artifact is one build of one resource of a deployment: the commit it was built
-// from and where its bytes are kept.
-type Artifact struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
-	Resource      string                 `protobuf:"bytes,3,opt,name=resource,proto3" json:"resource,omitempty"`
-	Commit        string                 `protobuf:"bytes,4,opt,name=commit,proto3" json:"commit,omitempty"`
-	Cid           string                 `protobuf:"bytes,5,opt,name=cid,proto3" json:"cid,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Artifact) Reset() {
-	*x = Artifact{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Artifact) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Artifact) ProtoMessage() {}
-
-func (x *Artifact) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Artifact.ProtoReflect.Descriptor instead.
-func (*Artifact) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *Artifact) GetProject() string {
-	if x != nil {
-		return x.Project
-	}
-	return ""
-}
-
-func (x *Artifact) GetEnvironment() string {
-	if x != nil {
-		return x.Environment
-	}
-	return ""
-}
-
-func (x *Artifact) GetResource() string {
-	if x != nil {
-		return x.Resource
-	}
-	return ""
-}
-
-func (x *Artifact) GetCommit() string {
-	if x != nil {
-		return x.Commit
-	}
-	return ""
-}
-
-func (x *Artifact) GetCid() string {
-	if x != nil {
-		return x.Cid
-	}
-	return ""
-}
-
-type ArtifactRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
-	Resource      string                 `protobuf:"bytes,3,opt,name=resource,proto3" json:"resource,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ArtifactRequest) Reset() {
-	*x = ArtifactRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ArtifactRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ArtifactRequest) ProtoMessage() {}
-
-func (x *ArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ArtifactRequest.ProtoReflect.Descriptor instead.
-func (*ArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *ArtifactRequest) GetProject() string {
-	if x != nil {
-		return x.Project
-	}
-	return ""
-}
-
-func (x *ArtifactRequest) GetEnvironment() string {
-	if x != nil {
-		return x.Environment
-	}
-	return ""
-}
-
-func (x *ArtifactRequest) GetResource() string {
-	if x != nil {
-		return x.Resource
-	}
-	return ""
-}
-
-type PublishArtifactResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PublishArtifactResponse) Reset() {
-	*x = PublishArtifactResponse{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PublishArtifactResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PublishArtifactResponse) ProtoMessage() {}
-
-func (x *PublishArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PublishArtifactResponse.ProtoReflect.Descriptor instead.
-func (*PublishArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{19}
-}
-
 type HostAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -1265,7 +1133,7 @@ type HostAnswer struct {
 
 func (x *HostAnswer) Reset() {
 	*x = HostAnswer{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[20]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1277,7 +1145,7 @@ func (x *HostAnswer) String() string {
 func (*HostAnswer) ProtoMessage() {}
 
 func (x *HostAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[20]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1290,7 +1158,7 @@ func (x *HostAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostAnswer.ProtoReflect.Descriptor instead.
 func (*HostAnswer) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{20}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HostAnswer) GetProject() string {
@@ -1311,11 +1179,15 @@ var File_tau_manifests_v1_manifests_proto protoreflect.FileDescriptor
 
 const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\n" +
-	" tau/manifests/v1/manifests.proto\x12\x10tau.manifests.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"S\n" +
+	" tau/manifests/v1/manifests.proto\x12\x10tau.manifests.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"\xcd\x01\n" +
 	"\aPointer\x12\x16\n" +
 	"\x06object\x18\x01 \x01(\tR\x06object\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x14\n" +
-	"\x05hosts\x18\x03 \x03(\tR\x05hosts\"\xda\x01\n" +
+	"\x05hosts\x18\x03 \x03(\tR\x05hosts\x12=\n" +
+	"\x06builds\x18\x04 \x03(\v2%.tau.manifests.v1.Pointer.BuildsEntryR\x06builds\x1a9\n" +
+	"\vBuildsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xdb\x02\n" +
 	"\x0ePublishRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
@@ -1323,7 +1195,11 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\bcompiled\x18\x04 \x01(\fR\bcompiled\x12\x14\n" +
 	"\x05hosts\x18\x05 \x03(\tR\x05hosts\x12,\n" +
 	"\x05views\x18\x06 \x03(\v2\x16.tau.manifests.v1.ViewR\x05views\x12\x10\n" +
-	"\x03cut\x18\a \x01(\bR\x03cut\"Z\n" +
+	"\x03cut\x18\a \x01(\bR\x03cut\x12D\n" +
+	"\x06builds\x18\b \x03(\v2,.tau.manifests.v1.PublishRequest.BuildsEntryR\x06builds\x1a9\n" +
+	"\vBuildsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Z\n" +
 	"\x04View\x12 \n" +
 	"\vdestination\x18\x01 \x01(\tR\vdestination\x12\x1a\n" +
 	"\bcompiled\x18\x02 \x01(\fR\bcompiled\x12\x14\n" +
@@ -1331,12 +1207,16 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\vViewRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12 \n" +
-	"\vdestination\x18\x03 \x01(\tR\vdestination\"s\n" +
+	"\vdestination\x18\x03 \x01(\tR\vdestination\"\xf1\x01\n" +
 	"\vViewPointer\x12\x16\n" +
 	"\x06object\x18\x01 \x01(\tR\x06object\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1a\n" +
 	"\bmanifest\x18\x03 \x01(\tR\bmanifest\x12\x14\n" +
-	"\x05hosts\x18\x04 \x03(\tR\x05hosts\"\xc9\x03\n" +
+	"\x05hosts\x18\x04 \x03(\tR\x05hosts\x12A\n" +
+	"\x06builds\x18\x05 \x03(\v2).tau.manifests.v1.ViewPointer.BuildsEntryR\x06builds\x1a9\n" +
+	"\vBuildsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xce\x04\n" +
 	"\x12DeploymentManifest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
@@ -1345,7 +1225,8 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\x05whole\x18\x05 \x01(\bR\x05whole\x12E\n" +
 	"\x05views\x18\x06 \x03(\v2/.tau.manifests.v1.DeploymentManifest.ViewsEntryR\x05views\x12\x0e\n" +
 	"\x02id\x18\a \x01(\tR\x02id\x12E\n" +
-	"\x05hosts\x18\b \x03(\v2/.tau.manifests.v1.DeploymentManifest.HostsEntryR\x05hosts\x1a8\n" +
+	"\x05hosts\x18\b \x03(\v2/.tau.manifests.v1.DeploymentManifest.HostsEntryR\x05hosts\x12H\n" +
+	"\x06builds\x18\t \x03(\v20.tau.manifests.v1.DeploymentManifest.BuildsEntryR\x06builds\x1a8\n" +
 	"\n" +
 	"ViewsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -1353,7 +1234,10 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\n" +
 	"HostsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.manifests.v1.HostNamesR\x05value:\x028\x01\"!\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.manifests.v1.HostNamesR\x05value:\x028\x01\x1a9\n" +
+	"\vBuildsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"!\n" +
 	"\tHostNames\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\"6\n" +
 	"\x12DestinationRequest\x12 \n" +
@@ -1379,22 +1263,11 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\vDeployments\x12\"\n" +
 	"\fenvironments\x18\x01 \x03(\tR\fenvironments\"!\n" +
 	"\vHostRequest\x12\x12\n" +
-	"\x04fqdn\x18\x01 \x01(\tR\x04fqdn\"\x8c\x01\n" +
-	"\bArtifact\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
-	"\bresource\x18\x03 \x01(\tR\bresource\x12\x16\n" +
-	"\x06commit\x18\x04 \x01(\tR\x06commit\x12\x10\n" +
-	"\x03cid\x18\x05 \x01(\tR\x03cid\"i\n" +
-	"\x0fArtifactRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1a\n" +
-	"\bresource\x18\x03 \x01(\tR\bresource\"\x19\n" +
-	"\x17PublishArtifactResponse\"H\n" +
+	"\x04fqdn\x18\x01 \x01(\tR\x04fqdn\"H\n" +
 	"\n" +
 	"HostAnswer\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment2\xd9\a\n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment2\xad\x06\n" +
 	"\x10ManifestsService\x12N\n" +
 	"\aPublish\x12 .tau.manifests.v1.PublishRequest\x1a!.tau.manifests.v1.PublishResponse\x12F\n" +
 	"\aResolve\x12 .tau.manifests.v1.ResolveRequest\x1a\x19.tau.manifests.v1.Pointer\x12L\n" +
@@ -1403,9 +1276,7 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\vResolveHost\x12\x1d.tau.manifests.v1.HostRequest\x1a\x1c.tau.manifests.v1.HostAnswer\x12K\n" +
 	"\vResolveView\x12\x1d.tau.manifests.v1.ViewRequest\x1a\x1d.tau.manifests.v1.ViewPointer\x12O\n" +
 	"\bAssigned\x12$.tau.manifests.v1.DestinationRequest\x1a\x1d.tau.manifests.v1.Assignments\x12R\n" +
-	"\bManifest\x12 .tau.manifests.v1.ResolveRequest\x1a$.tau.manifests.v1.DeploymentManifest\x12X\n" +
-	"\x0fPublishArtifact\x12\x1a.tau.manifests.v1.Artifact\x1a).tau.manifests.v1.PublishArtifactResponse\x12P\n" +
-	"\x0fResolveArtifact\x12!.tau.manifests.v1.ArtifactRequest\x1a\x1a.tau.manifests.v1.Artifact\x12O\n" +
+	"\bManifest\x12 .tau.manifests.v1.ResolveRequest\x1a$.tau.manifests.v1.DeploymentManifest\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
 	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xcb\x01\n" +
 	"\x14com.tau.manifests.v1B\x0eManifestsProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1;manifestsv1\xa2\x02\x03TMX\xaa\x02\x10Tau.Manifests.V1\xca\x02\x10Tau\\Manifests\\V1\xe2\x02\x1cTau\\Manifests\\V1\\GPBMetadata\xea\x02\x12Tau::Manifests::V1b\x06proto3"
@@ -1422,72 +1293,73 @@ func file_tau_manifests_v1_manifests_proto_rawDescGZIP() []byte {
 	return file_tau_manifests_v1_manifests_proto_rawDescData
 }
 
-var file_tau_manifests_v1_manifests_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_tau_manifests_v1_manifests_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_tau_manifests_v1_manifests_proto_goTypes = []any{
-	(*Pointer)(nil),                 // 0: tau.manifests.v1.Pointer
-	(*PublishRequest)(nil),          // 1: tau.manifests.v1.PublishRequest
-	(*View)(nil),                    // 2: tau.manifests.v1.View
-	(*ViewRequest)(nil),             // 3: tau.manifests.v1.ViewRequest
-	(*ViewPointer)(nil),             // 4: tau.manifests.v1.ViewPointer
-	(*DeploymentManifest)(nil),      // 5: tau.manifests.v1.DeploymentManifest
-	(*HostNames)(nil),               // 6: tau.manifests.v1.HostNames
-	(*DestinationRequest)(nil),      // 7: tau.manifests.v1.DestinationRequest
-	(*Assignment)(nil),              // 8: tau.manifests.v1.Assignment
-	(*Assignments)(nil),             // 9: tau.manifests.v1.Assignments
-	(*PublishResponse)(nil),         // 10: tau.manifests.v1.PublishResponse
-	(*ResolveRequest)(nil),          // 11: tau.manifests.v1.ResolveRequest
-	(*ObjectRequest)(nil),           // 12: tau.manifests.v1.ObjectRequest
-	(*CompiledProject)(nil),         // 13: tau.manifests.v1.CompiledProject
-	(*ProjectRequest)(nil),          // 14: tau.manifests.v1.ProjectRequest
-	(*Deployments)(nil),             // 15: tau.manifests.v1.Deployments
-	(*HostRequest)(nil),             // 16: tau.manifests.v1.HostRequest
-	(*Artifact)(nil),                // 17: tau.manifests.v1.Artifact
-	(*ArtifactRequest)(nil),         // 18: tau.manifests.v1.ArtifactRequest
-	(*PublishArtifactResponse)(nil), // 19: tau.manifests.v1.PublishArtifactResponse
-	(*HostAnswer)(nil),              // 20: tau.manifests.v1.HostAnswer
-	nil,                             // 21: tau.manifests.v1.DeploymentManifest.ViewsEntry
-	nil,                             // 22: tau.manifests.v1.DeploymentManifest.HostsEntry
-	(*v1.WatchRequest)(nil),         // 23: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),        // 24: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),           // 25: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),       // 26: tau.protocolcache.v1.ForgetResponse
+	(*Pointer)(nil),            // 0: tau.manifests.v1.Pointer
+	(*PublishRequest)(nil),     // 1: tau.manifests.v1.PublishRequest
+	(*View)(nil),               // 2: tau.manifests.v1.View
+	(*ViewRequest)(nil),        // 3: tau.manifests.v1.ViewRequest
+	(*ViewPointer)(nil),        // 4: tau.manifests.v1.ViewPointer
+	(*DeploymentManifest)(nil), // 5: tau.manifests.v1.DeploymentManifest
+	(*HostNames)(nil),          // 6: tau.manifests.v1.HostNames
+	(*DestinationRequest)(nil), // 7: tau.manifests.v1.DestinationRequest
+	(*Assignment)(nil),         // 8: tau.manifests.v1.Assignment
+	(*Assignments)(nil),        // 9: tau.manifests.v1.Assignments
+	(*PublishResponse)(nil),    // 10: tau.manifests.v1.PublishResponse
+	(*ResolveRequest)(nil),     // 11: tau.manifests.v1.ResolveRequest
+	(*ObjectRequest)(nil),      // 12: tau.manifests.v1.ObjectRequest
+	(*CompiledProject)(nil),    // 13: tau.manifests.v1.CompiledProject
+	(*ProjectRequest)(nil),     // 14: tau.manifests.v1.ProjectRequest
+	(*Deployments)(nil),        // 15: tau.manifests.v1.Deployments
+	(*HostRequest)(nil),        // 16: tau.manifests.v1.HostRequest
+	(*HostAnswer)(nil),         // 17: tau.manifests.v1.HostAnswer
+	nil,                        // 18: tau.manifests.v1.Pointer.BuildsEntry
+	nil,                        // 19: tau.manifests.v1.PublishRequest.BuildsEntry
+	nil,                        // 20: tau.manifests.v1.ViewPointer.BuildsEntry
+	nil,                        // 21: tau.manifests.v1.DeploymentManifest.ViewsEntry
+	nil,                        // 22: tau.manifests.v1.DeploymentManifest.HostsEntry
+	nil,                        // 23: tau.manifests.v1.DeploymentManifest.BuildsEntry
+	(*v1.WatchRequest)(nil),    // 24: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),   // 25: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),      // 26: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil),  // 27: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_manifests_v1_manifests_proto_depIdxs = []int32{
-	2,  // 0: tau.manifests.v1.PublishRequest.views:type_name -> tau.manifests.v1.View
-	21, // 1: tau.manifests.v1.DeploymentManifest.views:type_name -> tau.manifests.v1.DeploymentManifest.ViewsEntry
-	22, // 2: tau.manifests.v1.DeploymentManifest.hosts:type_name -> tau.manifests.v1.DeploymentManifest.HostsEntry
-	4,  // 3: tau.manifests.v1.Assignment.view:type_name -> tau.manifests.v1.ViewPointer
-	8,  // 4: tau.manifests.v1.Assignments.assignments:type_name -> tau.manifests.v1.Assignment
-	6,  // 5: tau.manifests.v1.DeploymentManifest.HostsEntry.value:type_name -> tau.manifests.v1.HostNames
-	1,  // 6: tau.manifests.v1.ManifestsService.Publish:input_type -> tau.manifests.v1.PublishRequest
-	11, // 7: tau.manifests.v1.ManifestsService.Resolve:input_type -> tau.manifests.v1.ResolveRequest
-	12, // 8: tau.manifests.v1.ManifestsService.Object:input_type -> tau.manifests.v1.ObjectRequest
-	14, // 9: tau.manifests.v1.ManifestsService.Environments:input_type -> tau.manifests.v1.ProjectRequest
-	16, // 10: tau.manifests.v1.ManifestsService.ResolveHost:input_type -> tau.manifests.v1.HostRequest
-	3,  // 11: tau.manifests.v1.ManifestsService.ResolveView:input_type -> tau.manifests.v1.ViewRequest
-	7,  // 12: tau.manifests.v1.ManifestsService.Assigned:input_type -> tau.manifests.v1.DestinationRequest
-	11, // 13: tau.manifests.v1.ManifestsService.Manifest:input_type -> tau.manifests.v1.ResolveRequest
-	17, // 14: tau.manifests.v1.ManifestsService.PublishArtifact:input_type -> tau.manifests.v1.Artifact
-	18, // 15: tau.manifests.v1.ManifestsService.ResolveArtifact:input_type -> tau.manifests.v1.ArtifactRequest
-	23, // 16: tau.manifests.v1.ManifestsService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	24, // 17: tau.manifests.v1.ManifestsService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	10, // 18: tau.manifests.v1.ManifestsService.Publish:output_type -> tau.manifests.v1.PublishResponse
-	0,  // 19: tau.manifests.v1.ManifestsService.Resolve:output_type -> tau.manifests.v1.Pointer
-	13, // 20: tau.manifests.v1.ManifestsService.Object:output_type -> tau.manifests.v1.CompiledProject
-	15, // 21: tau.manifests.v1.ManifestsService.Environments:output_type -> tau.manifests.v1.Deployments
-	20, // 22: tau.manifests.v1.ManifestsService.ResolveHost:output_type -> tau.manifests.v1.HostAnswer
-	4,  // 23: tau.manifests.v1.ManifestsService.ResolveView:output_type -> tau.manifests.v1.ViewPointer
-	9,  // 24: tau.manifests.v1.ManifestsService.Assigned:output_type -> tau.manifests.v1.Assignments
-	5,  // 25: tau.manifests.v1.ManifestsService.Manifest:output_type -> tau.manifests.v1.DeploymentManifest
-	19, // 26: tau.manifests.v1.ManifestsService.PublishArtifact:output_type -> tau.manifests.v1.PublishArtifactResponse
-	17, // 27: tau.manifests.v1.ManifestsService.ResolveArtifact:output_type -> tau.manifests.v1.Artifact
-	25, // 28: tau.manifests.v1.ManifestsService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	26, // 29: tau.manifests.v1.ManifestsService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	18, // [18:30] is the sub-list for method output_type
-	6,  // [6:18] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	18, // 0: tau.manifests.v1.Pointer.builds:type_name -> tau.manifests.v1.Pointer.BuildsEntry
+	2,  // 1: tau.manifests.v1.PublishRequest.views:type_name -> tau.manifests.v1.View
+	19, // 2: tau.manifests.v1.PublishRequest.builds:type_name -> tau.manifests.v1.PublishRequest.BuildsEntry
+	20, // 3: tau.manifests.v1.ViewPointer.builds:type_name -> tau.manifests.v1.ViewPointer.BuildsEntry
+	21, // 4: tau.manifests.v1.DeploymentManifest.views:type_name -> tau.manifests.v1.DeploymentManifest.ViewsEntry
+	22, // 5: tau.manifests.v1.DeploymentManifest.hosts:type_name -> tau.manifests.v1.DeploymentManifest.HostsEntry
+	23, // 6: tau.manifests.v1.DeploymentManifest.builds:type_name -> tau.manifests.v1.DeploymentManifest.BuildsEntry
+	4,  // 7: tau.manifests.v1.Assignment.view:type_name -> tau.manifests.v1.ViewPointer
+	8,  // 8: tau.manifests.v1.Assignments.assignments:type_name -> tau.manifests.v1.Assignment
+	6,  // 9: tau.manifests.v1.DeploymentManifest.HostsEntry.value:type_name -> tau.manifests.v1.HostNames
+	1,  // 10: tau.manifests.v1.ManifestsService.Publish:input_type -> tau.manifests.v1.PublishRequest
+	11, // 11: tau.manifests.v1.ManifestsService.Resolve:input_type -> tau.manifests.v1.ResolveRequest
+	12, // 12: tau.manifests.v1.ManifestsService.Object:input_type -> tau.manifests.v1.ObjectRequest
+	14, // 13: tau.manifests.v1.ManifestsService.Environments:input_type -> tau.manifests.v1.ProjectRequest
+	16, // 14: tau.manifests.v1.ManifestsService.ResolveHost:input_type -> tau.manifests.v1.HostRequest
+	3,  // 15: tau.manifests.v1.ManifestsService.ResolveView:input_type -> tau.manifests.v1.ViewRequest
+	7,  // 16: tau.manifests.v1.ManifestsService.Assigned:input_type -> tau.manifests.v1.DestinationRequest
+	11, // 17: tau.manifests.v1.ManifestsService.Manifest:input_type -> tau.manifests.v1.ResolveRequest
+	24, // 18: tau.manifests.v1.ManifestsService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	25, // 19: tau.manifests.v1.ManifestsService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	10, // 20: tau.manifests.v1.ManifestsService.Publish:output_type -> tau.manifests.v1.PublishResponse
+	0,  // 21: tau.manifests.v1.ManifestsService.Resolve:output_type -> tau.manifests.v1.Pointer
+	13, // 22: tau.manifests.v1.ManifestsService.Object:output_type -> tau.manifests.v1.CompiledProject
+	15, // 23: tau.manifests.v1.ManifestsService.Environments:output_type -> tau.manifests.v1.Deployments
+	17, // 24: tau.manifests.v1.ManifestsService.ResolveHost:output_type -> tau.manifests.v1.HostAnswer
+	4,  // 25: tau.manifests.v1.ManifestsService.ResolveView:output_type -> tau.manifests.v1.ViewPointer
+	9,  // 26: tau.manifests.v1.ManifestsService.Assigned:output_type -> tau.manifests.v1.Assignments
+	5,  // 27: tau.manifests.v1.ManifestsService.Manifest:output_type -> tau.manifests.v1.DeploymentManifest
+	26, // 28: tau.manifests.v1.ManifestsService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	27, // 29: tau.manifests.v1.ManifestsService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	20, // [20:30] is the sub-list for method output_type
+	10, // [10:20] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_tau_manifests_v1_manifests_proto_init() }
@@ -1501,7 +1373,7 @@ func file_tau_manifests_v1_manifests_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_manifests_v1_manifests_proto_rawDesc), len(file_tau_manifests_v1_manifests_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

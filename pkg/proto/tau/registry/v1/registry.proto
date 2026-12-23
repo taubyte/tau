@@ -10,6 +10,8 @@ syntax = "proto3";
 // no longer should once those holders have it.
 package tau.registry.v1;
 
+import "tau/protocolcache/v1/protocolcache.proto";
+
 // Identity names an artifact.
 message Identity {
   string project = 1;
@@ -99,4 +101,11 @@ service RegistryService {
   // writing the index.
   rpc Record(RecordRequest) returns (RecordResponse);
   rpc Held(HeldRequest) returns (HeldResponse);
+
+  // Watch is a reader's session over the artifacts it resolved and caches: see
+  // protocolcache.
+  rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);
+
+  // Forget releases entries a reader no longer caches.
+  rpc Forget(tau.protocolcache.v1.ForgetRequest) returns (tau.protocolcache.v1.ForgetResponse);
 }

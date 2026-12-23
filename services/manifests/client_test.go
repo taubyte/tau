@@ -47,6 +47,9 @@ func TestEverySentinelSurvivesTheWire(t *testing.T) {
 	_, err = c.Publish(t.Context(), client.Publication{Project: "a/b", Environment: "prod", Revision: 1, Compiled: []byte("x")})
 	require.ErrorIs(t, err, client.ErrSeparator)
 
+	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Builds: map[string]string{"res": ""}})
+	require.ErrorIs(t, err, client.ErrNoBuild)
+
 	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 5, Compiled: []byte("x")})
 	require.NoError(t, err)
 	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("late")})
@@ -153,8 +156,9 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 	_, _, err := c.Manifest(t.Context(), "shop", "prod")
 	require.ErrorIs(t, err, client.ErrNotPublished)
 
+	pinned := map[string]string{"res": "c0ffee"}
 	_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
-		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1")}}})
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1")}}, Builds: pinned})
 	require.NoError(t, err)
 	m, id, err := c.Manifest(t.Context(), "shop", "prod")
 	require.NoError(t, err)
@@ -162,6 +166,15 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, local, m)
 	require.Equal(t, localID, id)
+	require.Equal(t, pinned, m.Builds)
+
+	// WHAT EACH BUILT RESOURCE RUNS crosses with every read of the revision.
+	p, err := c.Resolve(t.Context(), "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, pinned, p.Builds)
+	v, err := c.ResolveView(t.Context(), "shop", "prod", "region-1")
+	require.NoError(t, err)
+	require.Equal(t, pinned, v.Builds)
 }
 
 func TestTheRegisterIsDialledAsItsReader(t *testing.T) {

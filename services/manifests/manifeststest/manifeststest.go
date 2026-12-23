@@ -41,14 +41,6 @@ func (r *Register) Publish(t testing.TB, p client.Publication) client.ObjectID {
 	return id
 }
 
-// PublishArtifact is a's pointer published, as plm publishes a build that returned.
-func (r *Register) PublishArtifact(t testing.TB, a client.Artifact) {
-	t.Helper()
-	r.until(t, "publishing "+a.Project+"/"+a.Environment+"'s "+a.Resource, func() error {
-		return r.table.PublishArtifact(t.Context(), a)
-	})
-}
-
 // until retries do while manifests is still being found, failing the test on what
 // it last answered.
 func (r *Register) until(t testing.TB, what string, do func() error) {

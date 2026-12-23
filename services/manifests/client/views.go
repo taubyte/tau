@@ -41,11 +41,10 @@ type Views struct {
 	reach  *rpc.Reacher[Reader]
 	region string
 
-	w         *protocolcache.Watcher[*Remote]
-	hosts     *protocolcache.Cache[*Remote, hostRead, hostAnswer]
-	views     *protocolcache.Cache[*Remote, viewRead, ViewPointer]
-	assigned  *protocolcache.Cache[*Remote, assignedRead, []Assignment]
-	artifacts *protocolcache.Cache[*Remote, artifactRead, Artifact]
+	w        *protocolcache.Watcher[*Remote]
+	hosts    *protocolcache.Cache[*Remote, hostRead, hostAnswer]
+	views    *protocolcache.Cache[*Remote, viewRead, ViewPointer]
+	assigned *protocolcache.Cache[*Remote, assignedRead, []Assignment]
 }
 
 var (
@@ -63,19 +62,18 @@ func newViews(n taupeer.Node, region string, kl protocolcache.CacheLimits) *View
 	w := protocolcache.NewWatcher(discovered{n}, protocolcache.DefaultWatcherLimits)
 	return &Views{
 		reach: service.Reach(n, Protocol, readers{}), region: region, w: w,
-		hosts:     protocolcache.NewCache[*Remote, hostRead, hostAnswer](w, kl, Answers{}),
-		views:     protocolcache.NewCache[*Remote, viewRead, ViewPointer](w, kl, Answers{}),
-		assigned:  protocolcache.NewCache[*Remote, assignedRead, []Assignment](w, kl, Answers{}),
-		artifacts: protocolcache.NewCache[*Remote, artifactRead, Artifact](w, kl, Answers{}),
+		hosts:    protocolcache.NewCache[*Remote, hostRead, hostAnswer](w, kl, Answers{}),
+		views:    protocolcache.NewCache[*Remote, viewRead, ViewPointer](w, kl, Answers{}),
+		assigned: protocolcache.NewCache[*Remote, assignedRead, []Assignment](w, kl, Answers{}),
 	}
 }
 
 // Held is how many answers of each kind Views keeps.
-type Held struct{ Hosts, Views, Assigned, Artifacts int }
+type Held struct{ Hosts, Views, Assigned int }
 
 // Held is what these views keep now.
 func (v *Views) Held() Held {
-	return Held{Hosts: v.hosts.Len(), Views: v.views.Len(), Assigned: v.assigned.Len(), Artifacts: v.artifacts.Len()}
+	return Held{Hosts: v.hosts.Len(), Views: v.views.Len(), Assigned: v.assigned.Len()}
 }
 
 // Live is how many manifests nodes these views hold a live session on.
@@ -87,7 +85,7 @@ func (v *Views) Resolve(ctx context.Context, project, environment string) (Point
 	if err != nil {
 		return Pointer{}, err
 	}
-	return Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts}, nil
+	return Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts, Builds: p.Builds}, nil
 }
 
 // Object is never kept here: an object is immutable, and a cache of compiled
@@ -111,18 +109,12 @@ func (v *Views) Assigned(ctx context.Context) ([]Assignment, error) {
 	return v.assigned.Get(ctx, assignedRead{destination: v.region})
 }
 
-// Artifact is the build a resource of a deployment runs.
-func (v *Views) Artifact(ctx context.Context, project, environment, resource string) (Artifact, error) {
-	return v.artifacts.Get(ctx, artifactRead{project: project, environment: environment, resource: resource})
-}
-
 // Tell has to told whenever an answer read here changes: a name, a view, or which
 // deployments are placed in this instance's region.
 func (v *Views) Tell(to protocolcache.Changed) {
 	v.hosts.Tell(to)
 	v.views.Tell(to)
 	v.assigned.Tell(to)
-	v.artifacts.Tell(to)
 }
 
 // Close releases the streams to manifests nodes elsewhere, and what was kept through them.

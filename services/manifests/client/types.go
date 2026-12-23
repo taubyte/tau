@@ -31,6 +31,11 @@ type Pointer struct {
 	// Hosts are the names the reader's destination answers on at this revision, as
 	// the publisher spelled them: a generated one is complete only there.
 	Hosts []string
+
+	// Builds is the commit each resource the platform builds runs at this revision,
+	// by resource id. The project, a resource and its commit name the artifact the
+	// registry keeps, so a holder of the pointer names it without asking anyone.
+	Builds map[string]string
 }
 
 // Address is the object the pointer names.
@@ -69,6 +74,9 @@ type Publication struct {
 	// Compiled is. Nil is a publication nobody cut: every destination reads the whole
 	// object. An empty, non-nil list is a deployment cut for no destination at all.
 	Views []View
+
+	// Builds is the commit each built resource runs at this revision, by resource id.
+	Builds map[string]string
 }
 
 // View is one destination's object, as a publisher hands it over.
@@ -89,6 +97,7 @@ func PublicationOf(r *manifestsv1.PublishRequest) Publication {
 		Revision:    r.GetRevision(),
 		Compiled:    r.GetCompiled(),
 		Hosts:       r.GetHosts(),
+		Builds:      r.GetBuilds(),
 	}
 	if r.GetCut() {
 		p.Views = make([]View, 0, len(r.GetViews()))
@@ -103,7 +112,7 @@ func PublicationOf(r *manifestsv1.PublishRequest) Publication {
 func (p Publication) Proto() *manifestsv1.PublishRequest {
 	r := &manifestsv1.PublishRequest{
 		Project: p.Project, Environment: p.Environment, Revision: p.Revision,
-		Compiled: p.Compiled, Hosts: p.Hosts, Cut: p.Views != nil,
+		Compiled: p.Compiled, Hosts: p.Hosts, Cut: p.Views != nil, Builds: p.Builds,
 		Views: make([]*manifestsv1.View, 0, len(p.Views)),
 	}
 	for _, v := range p.Views {
@@ -125,6 +134,8 @@ type Manifest struct {
 	// Hosts is the names each destination answers on, sorted; a whole publication's
 	// under "".
 	Hosts map[string][]string
+	// Builds is the commit each built resource runs, by resource id.
+	Builds map[string]string
 }
 
 // ViewPointer is what one destination of one deployment runs now.
@@ -135,19 +146,14 @@ type ViewPointer struct {
 	Manifest ObjectID
 	// Hosts are the names the destination answers on at this revision.
 	Hosts []string
+	// Builds is the commit each built resource runs at this revision.
+	Builds map[string]string
 }
 
 // Assignment is a deployment a destination holds a view of.
 type Assignment struct {
 	Project, Environment string
 	View                 ViewPointer
-}
-
-// Artifact is one build of one resource of a deployment: the commit it was built
-// from and where its bytes are kept.
-type Artifact struct {
-	Project, Environment, Resource string
-	Commit, Cid                    string
 }
 
 // Source is where compiled projects come from: the two reads a manifests node offers,

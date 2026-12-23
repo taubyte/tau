@@ -16,8 +16,10 @@ import (
 	"github.com/samyfodil/musql/replication"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/registry/client"
 )
@@ -175,15 +177,21 @@ func (b *keepBody) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// Resolve answers from this node's index, and asks the node writing it when this one
-// has not heard of the artifact yet.
+// Resolve answers from this node's index, bound for a reader that caches it to the
+// artifact's own key, and asks the node writing the index when this one has not heard
+// of the artifact yet: that answer is not this node's to bind.
 func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.ResolveRequest]) (*connect.Response[registryv1.Artifact], error) {
 	s := h.s
 	id, err := client.IdentityOf(req.Msg.GetIdentity())
 	if err != nil {
 		return nil, invalid(err)
 	}
-	a, err := s.index.resolve(ctx, id)
+	a, bound, err := protocolcache.Bound(s.watches, req.Header(), func() (client.Artifact, protocolcache.Depends, error) {
+		var d protocolcache.Depends
+		d.Read(artifactKey(id))
+		a, err := s.index.resolve(ctx, id)
+		return a, d, err
+	})
 	if errors.Is(err, client.ErrNotFound) {
 		conn, werr := s.db.Writer(req.Header())
 		if werr != nil || conn == nil {
@@ -195,7 +203,17 @@ func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.Re
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(client.WireArtifact(a)), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(client.WireArtifact(a)), bound), nil
+}
+
+// Watch is a reader's session over the artifacts it resolved and caches.
+func (h handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
+	return h.s.watches.Watch(ctx, stream)
+}
+
+// Forget releases entries a reader no longer caches.
+func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
+	return connect.NewResponse(h.s.watches.Forget(req.Msg)), nil
 }
 
 // Read streams root from the blocks here when this node holds it, and from a node

@@ -16,6 +16,7 @@
 package registryv1
 
 import (
+	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -737,7 +738,7 @@ var File_tau_registry_v1_registry_proto protoreflect.FileDescriptor
 
 const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\n" +
-	"\x1etau/registry/v1/registry.proto\x12\x0ftau.registry.v1\"X\n" +
+	"\x1etau/registry/v1/registry.proto\x12\x0ftau.registry.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"X\n" +
 	"\bIdentity\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
 	"\bresource\x18\x02 \x01(\tR\bresource\x12\x16\n" +
@@ -775,13 +776,15 @@ const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\x03cid\x18\x01 \x01(\tR\x03cid\x12\x16\n" +
 	"\x06holder\x18\x02 \x01(\tR\x06holder\x12\x12\n" +
 	"\x04held\x18\x03 \x01(\bR\x04held\"\x0e\n" +
-	"\fHeldResponse2\xf6\x02\n" +
+	"\fHeldResponse2\x9c\x04\n" +
 	"\x0fRegistryService\x12E\n" +
 	"\x04Keep\x12\x1c.tau.registry.v1.KeepRequest\x1a\x1d.tau.registry.v1.KeepResponse(\x01\x12E\n" +
 	"\aResolve\x12\x1f.tau.registry.v1.ResolveRequest\x1a\x19.tau.registry.v1.Artifact\x12E\n" +
 	"\x04Read\x12\x1c.tau.registry.v1.ReadRequest\x1a\x1d.tau.registry.v1.ReadResponse0\x01\x12I\n" +
 	"\x06Record\x12\x1e.tau.registry.v1.RecordRequest\x1a\x1f.tau.registry.v1.RecordResponse\x12C\n" +
-	"\x04Held\x12\x1c.tau.registry.v1.HeldRequest\x1a\x1d.tau.registry.v1.HeldResponseB\xc3\x01\n" +
+	"\x04Held\x12\x1c.tau.registry.v1.HeldRequest\x1a\x1d.tau.registry.v1.HeldResponse\x12O\n" +
+	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
+	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xc3\x01\n" +
 	"\x13com.tau.registry.v1B\rRegistryProtoP\x01Z?github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1;registryv1\xa2\x02\x03TRX\xaa\x02\x0fTau.Registry.V1\xca\x02\x0fTau\\Registry\\V1\xe2\x02\x1bTau\\Registry\\V1\\GPBMetadata\xea\x02\x11Tau::Registry::V1b\x06proto3"
 
 var (
@@ -798,19 +801,23 @@ func file_tau_registry_v1_registry_proto_rawDescGZIP() []byte {
 
 var file_tau_registry_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_tau_registry_v1_registry_proto_goTypes = []any{
-	(*Identity)(nil),       // 0: tau.registry.v1.Identity
-	(*Artifact)(nil),       // 1: tau.registry.v1.Artifact
-	(*KeepHead)(nil),       // 2: tau.registry.v1.KeepHead
-	(*KeepEnd)(nil),        // 3: tau.registry.v1.KeepEnd
-	(*KeepRequest)(nil),    // 4: tau.registry.v1.KeepRequest
-	(*KeepResponse)(nil),   // 5: tau.registry.v1.KeepResponse
-	(*ResolveRequest)(nil), // 6: tau.registry.v1.ResolveRequest
-	(*ReadRequest)(nil),    // 7: tau.registry.v1.ReadRequest
-	(*ReadResponse)(nil),   // 8: tau.registry.v1.ReadResponse
-	(*RecordRequest)(nil),  // 9: tau.registry.v1.RecordRequest
-	(*RecordResponse)(nil), // 10: tau.registry.v1.RecordResponse
-	(*HeldRequest)(nil),    // 11: tau.registry.v1.HeldRequest
-	(*HeldResponse)(nil),   // 12: tau.registry.v1.HeldResponse
+	(*Identity)(nil),          // 0: tau.registry.v1.Identity
+	(*Artifact)(nil),          // 1: tau.registry.v1.Artifact
+	(*KeepHead)(nil),          // 2: tau.registry.v1.KeepHead
+	(*KeepEnd)(nil),           // 3: tau.registry.v1.KeepEnd
+	(*KeepRequest)(nil),       // 4: tau.registry.v1.KeepRequest
+	(*KeepResponse)(nil),      // 5: tau.registry.v1.KeepResponse
+	(*ResolveRequest)(nil),    // 6: tau.registry.v1.ResolveRequest
+	(*ReadRequest)(nil),       // 7: tau.registry.v1.ReadRequest
+	(*ReadResponse)(nil),      // 8: tau.registry.v1.ReadResponse
+	(*RecordRequest)(nil),     // 9: tau.registry.v1.RecordRequest
+	(*RecordResponse)(nil),    // 10: tau.registry.v1.RecordResponse
+	(*HeldRequest)(nil),       // 11: tau.registry.v1.HeldRequest
+	(*HeldResponse)(nil),      // 12: tau.registry.v1.HeldResponse
+	(*v1.WatchRequest)(nil),   // 13: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),  // 14: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),     // 15: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil), // 16: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_registry_v1_registry_proto_depIdxs = []int32{
 	0,  // 0: tau.registry.v1.Artifact.identity:type_name -> tau.registry.v1.Identity
@@ -825,13 +832,17 @@ var file_tau_registry_v1_registry_proto_depIdxs = []int32{
 	7,  // 9: tau.registry.v1.RegistryService.Read:input_type -> tau.registry.v1.ReadRequest
 	9,  // 10: tau.registry.v1.RegistryService.Record:input_type -> tau.registry.v1.RecordRequest
 	11, // 11: tau.registry.v1.RegistryService.Held:input_type -> tau.registry.v1.HeldRequest
-	5,  // 12: tau.registry.v1.RegistryService.Keep:output_type -> tau.registry.v1.KeepResponse
-	1,  // 13: tau.registry.v1.RegistryService.Resolve:output_type -> tau.registry.v1.Artifact
-	8,  // 14: tau.registry.v1.RegistryService.Read:output_type -> tau.registry.v1.ReadResponse
-	10, // 15: tau.registry.v1.RegistryService.Record:output_type -> tau.registry.v1.RecordResponse
-	12, // 16: tau.registry.v1.RegistryService.Held:output_type -> tau.registry.v1.HeldResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
+	13, // 12: tau.registry.v1.RegistryService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	14, // 13: tau.registry.v1.RegistryService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	5,  // 14: tau.registry.v1.RegistryService.Keep:output_type -> tau.registry.v1.KeepResponse
+	1,  // 15: tau.registry.v1.RegistryService.Resolve:output_type -> tau.registry.v1.Artifact
+	8,  // 16: tau.registry.v1.RegistryService.Read:output_type -> tau.registry.v1.ReadResponse
+	10, // 17: tau.registry.v1.RegistryService.Record:output_type -> tau.registry.v1.RecordResponse
+	12, // 18: tau.registry.v1.RegistryService.Held:output_type -> tau.registry.v1.HeldResponse
+	15, // 19: tau.registry.v1.RegistryService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	16, // 20: tau.registry.v1.RegistryService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	14, // [14:21] is the sub-list for method output_type
+	7,  // [7:14] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name

@@ -14,8 +14,9 @@ import (
 // in a spec but its artifact is a function of the compiled project and the target,
 // and the project is a content id under its pointer, so it is worked out once per
 // pointer rather than once per request: a function's took 200µs, two thirds of it
-// walking what the resource reaches. The artifact is asked each time, since a build
-// moves it without moving the pointer, and the artifacts lookup keeps its own TTL.
+// walking what the resource reaches. The artifact is asked each time: a code push
+// publishes a revision pinning its commit without changing the object, and the
+// registry's index is cached where it is read.
 // A spec held here is shared by every request it answers: it is read, never written.
 
 // resolvedKey is a target within one deployment.
@@ -68,13 +69,13 @@ func (r *resolutions) put(d manifests.Deployment, object manifests.ObjectID, k r
 	r.held.Store(d, next)
 }
 
-// resolved is t's spec as held, its artifact asked now.
-func (s *Service) resolved(ctx context.Context, t Target, held resolvedSpec) (invoke.Spec, error) {
+// resolved is t's spec as held, its artifact the one p's revision names.
+func (s *Service) resolved(ctx context.Context, t Target, p manifests.Pointer, held resolvedSpec) (invoke.Spec, error) {
 	spec := held.spec
 	if servedHere(t.Kind) {
 		return spec, nil
 	}
-	artifact, err := s.artifactOf(ctx, t, held.pkg)
+	artifact, err := s.artifactOf(ctx, t, p, held.pkg)
 	if err != nil {
 		return invoke.Spec{}, err
 	}

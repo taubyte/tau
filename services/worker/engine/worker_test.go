@@ -65,10 +65,9 @@ func TestTheTierComesFromTheVocabulary(t *testing.T) {
 
 	spec := h.Runtime.specs()[0]
 	require.Equal(t, "wasm", spec.Runtime)
-	// The seam was asked as a `package` about the package; artifact_test.go asserts the
-	// arguments.
-	require.Equal(t, "registry/shop/prod/package@sha256:e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49",
-		spec.Artifact)
+	// The seam was asked about the package at the commit the revision pins;
+	// artifact_test.go asserts the arguments.
+	require.Equal(t, "registry/shop/"+builtPackage+"@c0ffee", spec.Artifact)
 	require.Equal(t, int64(32_000_000), spec.Memory)
 	require.Equal(t, 20*time.Second, spec.Timeout, "a duration compiles to nanoseconds and comes back a duration")
 }
@@ -106,7 +105,7 @@ func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 	// With a resolver, the same target runs.
 	with := newHarness(t)
 	invokeOver(t, with, target("service", "worker-pool"))
-	require.Contains(t, with.Runtime.specs()[0].Artifact, "registry/shop/prod/package@sha256:")
+	require.Contains(t, with.Runtime.specs()[0].Artifact, "registry/shop/")
 }
 
 // A SECRET IS NEVER HANDED OVER, so a workload whose environment once carried one now
@@ -249,12 +248,6 @@ func withAPIMemory(t *testing.T, base []byte, memory int64) []byte {
 }
 
 var errRefused = errors.New("the secrets service refused")
-
-type artifactFunc func(ctx context.Context, project, environment, kind, resourceID string) (string, error)
-
-func (f artifactFunc) Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error) {
-	return f(ctx, project, environment, kind, resourceID)
-}
 
 func TestTheClientIsTheSameWorker(t *testing.T) {
 	h := newHarness(t)

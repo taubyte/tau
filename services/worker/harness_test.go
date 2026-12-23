@@ -23,12 +23,16 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
+	cm "github.com/taubyte/tau/services/cm/client"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 	"github.com/taubyte/tau/services/keyring/keyringtest"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	primitives "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/primitives/primitivestest"
+	registry "github.com/taubyte/tau/services/registry/client"
+	"github.com/taubyte/tau/services/registry/registrytest"
 	vault "github.com/taubyte/tau/services/vault/client"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -46,6 +50,7 @@ const (
 	Keyring    = "keyring"
 	Vault      = "vault"
 	Primitives = "primitives"
+	Registry   = "registry"
 	Worker     = "worker"
 )
 
@@ -178,6 +183,13 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		}
 		primitivestest.Serve(t, in)
 		servicetest.Meet(t, mn, p, in.Node, primitives.Protocol)
+	}
+	if cfg.runs(Registry) {
+		// The registry reads the region's settings from a cm beside it.
+		in := servicetest.New(t, mn, cloud...)
+		in.Start(t, service.CM, cmmock.New(cm.Defaults()).On(in.For(t, service.CM)))
+		registrytest.Serve(t, in)
+		servicetest.Meet(t, mn, p, in.Node, registry.Protocol)
 	}
 	var err error
 	if n.Service, err = New(h.as(Worker)); err != nil {
@@ -443,8 +455,8 @@ func (t *tier) Start(context.Context, invoke.Spec) (invoke.Instance, error) {
 // everythingBuilt answers that every resource was built, to "bafy" and its id.
 type everythingBuilt struct{}
 
-func (everythingBuilt) Artifact(_ context.Context, _, _, _, resource string) (string, error) {
-	return "bafy" + resource, nil
+func (everythingBuilt) Artifact(_ context.Context, id registry.Identity) (string, error) {
+	return "bafy" + id.Resource, nil
 }
 
 // overDouble is a worker built of nothing but databases opened from f.

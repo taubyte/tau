@@ -30,6 +30,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -100,6 +101,8 @@ type server struct {
 	db      *raftsql.Database
 	index   *index
 	changed *signal
+	// watches is the sessions of readers caching what this node resolved.
+	watches *protocolcache.Server
 	server  *rpc.Server
 
 	// writing is held to read by whatever writes blocks, a keep or a fetch, until
@@ -143,9 +146,10 @@ func (s *server) Start(ctx context.Context) error {
 		s.Close()
 		return err
 	}
+	s.watches = protocolcache.NewServer(protocolcache.DefaultLimits, nil)
 	db, err := raftsql.Open(ctx, raftsql.Config{
 		Root: h.Root(), Name: client.Descriptor.Name, Protocol: client.Protocol,
-		Groups: groups, Node: p, Changes: s.changed,
+		Groups: groups, Node: p, Changes: told{s.changed, s.watches},
 	})
 	if err != nil {
 		s.Close()
@@ -195,6 +199,9 @@ func (s *server) Close() error {
 	if s.region != nil {
 		errs = append(errs, s.region.Close())
 	}
+	if s.watches != nil {
+		s.watches.Close()
+	}
 	return errors.Join(errs...)
 }
 
@@ -230,6 +237,21 @@ type signal struct {
 }
 
 var _ raftsql.Changes = (*signal)(nil)
+
+// told is every one told of a change to the index.
+type told []raftsql.Changes
+
+func (t told) Changed(key string) {
+	for _, c := range t {
+		c.Changed(key)
+	}
+}
+
+func (t told) Reset() {
+	for _, c := range t {
+		c.Reset()
+	}
+}
 
 func newSignal() *signal {
 	return &signal{now: make(chan struct{}), wake: make(chan struct{}, 1)}

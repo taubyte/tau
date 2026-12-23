@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -133,9 +134,17 @@ func (s *server) produced(ctx context.Context, rec jobRecord, built *builderv1.B
 	return p, nil
 }
 
+// publishTries is how many times a publish reads what its environment runs, when
+// another publish keeps moving it on.
+const publishTries = 5
+
+// errArriving is a pointer whose revision's manifest has not reached the node read:
+// a publish built on it would drop what that revision pins.
+var errArriving = errors.New("build: what the environment runs is still arriving")
+
 // publish puts what a run made where a worker reads it, once settle's first section
-// found the job still the run's: the deployment a configuration push compiled, then
-// what each resource the run built now runs. A build that could not say so did not
+// found the job still the run's: one revision of the job's environment, pinning the
+// commit of every resource the run built. A build that could not say so did not
 // succeed: no worker would run it. said is what it did, for the run's log.
 //
 // A job cancelled or reopened while it ran publishes nothing. A cancel landing between
@@ -143,79 +152,121 @@ func (s *server) produced(ctx context.Context, rec jobRecord, built *builderv1.B
 // Cancelled. Closing that window takes manifests withdrawing a build, which the settling
 // section finding its job ended would ask for.
 func (s *server) publish(ctx context.Context, rec jobRecord, p produced) (said []string, err error) {
-	if rec.ProjectID == "" {
+	if rec.ProjectID == "" || (p.deployment == nil && len(p.assets) == 0) {
 		return nil, nil
 	}
-	if p.deployment != nil {
-		line, err := s.deploy(ctx, rec, *p.deployment)
+	for tries := 1; ; tries++ {
+		line, err := s.deploy(ctx, rec, p)
+		// Another publish moved the environment past what this one read: read again.
+		if (errors.Is(err, manifests.ErrStaleRevision) || errors.Is(err, errArriving)) && tries < publishTries {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
-		said = append(said, line)
+		return []string{line}, nil
 	}
-	for ref, cid := range p.assets {
-		err := s.manifests.PublishArtifact(ctx, manifests.Artifact{
-			Project: rec.ProjectID, Environment: ref.environment, Resource: ref.resource,
-			Commit: rec.CommitSHA, Cid: cid,
-		})
-		if err != nil {
-			return said, fmt.Errorf("build: publishing what %s's %s runs: %w", ref.environment, ref.resource, err)
-		}
-	}
-	return said, nil
 }
 
-// deploy publishes the deployment a configuration push compiled, under the job's
-// project and environment and one revision past what that environment runs. A
-// compiled project is content-addressed, so an unchanged one moves no pointer.
-func (s *server) deploy(ctx context.Context, rec jobRecord, d manifests.Publication) (string, error) {
-	d.Project, d.Environment = rec.ProjectID, rec.Environment
-	current, err := s.manifests.Resolve(ctx, d.Project, d.Environment)
+// deploy publishes one revision past what the job's environment runs: the deployment
+// a configuration push compiled or, for a code push, the one the environment runs,
+// either way pinning what it ran with and what this run built. Rows are
+// content-addressed, so an unchanged revision moves no pointer.
+func (s *server) deploy(ctx context.Context, rec jobRecord, p produced) (string, error) {
+	project, environment := rec.ProjectID, rec.Environment
+	current, err := s.manifests.Resolve(ctx, project, environment)
+	published := err == nil
+	if err != nil && !errors.Is(err, manifests.ErrNotPublished) {
+		return "", fmt.Errorf("build: reading what %s runs: %w", environment, err)
+	}
+	var m manifests.Manifest
+	if published {
+		m, _, err = s.manifests.Manifest(ctx, project, environment)
+		switch {
+		case errors.Is(err, manifests.ErrNotPublished):
+			return "", fmt.Errorf("%w: %s at revision %d", errArriving, environment, current.Revision)
+		case err != nil:
+			return "", fmt.Errorf("build: reading what %s lists: %w", environment, err)
+		}
+	}
+
+	var d manifests.Publication
 	switch {
-	case err == nil:
-		same, err := s.sameViews(ctx, d)
-		if err != nil {
+	case p.deployment != nil:
+		d = *p.deployment
+	case !published:
+		return "", fmt.Errorf("build: %s runs nothing for what this push built to run in", environment)
+	default:
+		if d, err = s.republished(ctx, current, m); err != nil {
 			return "", err
 		}
-		if current.Object == manifests.IDOf(d.Compiled) && same && slices.Equal(current.Hosts, d.Hosts) {
-			return fmt.Sprintf("%s unchanged at revision %d (%s)", d.Environment, current.Revision, current.Object), nil
+	}
+	d.Project, d.Environment = project, environment
+	d.Builds = maps.Clone(m.Builds)
+	for ref := range p.assets {
+		if d.Builds == nil {
+			d.Builds = map[string]string{}
 		}
-		d.Revision = current.Revision + 1
-	case errors.Is(err, manifests.ErrNotPublished):
-		d.Revision = 1
-	default:
-		return "", fmt.Errorf("build: reading what %s runs: %w", d.Environment, err)
+		d.Builds[ref.resource] = rec.CommitSHA
 	}
 
+	if published {
+		if current.Object == manifests.IDOf(d.Compiled) && slices.Equal(current.Hosts, d.Hosts) && sameViews(m, d) && maps.Equal(m.Builds, d.Builds) {
+			return fmt.Sprintf("%s unchanged at revision %d (%s)", environment, current.Revision, current.Object), nil
+		}
+		// Past a manifest whose pointer never moved, too.
+		d.Revision = max(current.Revision, m.Revision) + 1
+	} else {
+		d.Revision = 1
+	}
 	id, err := s.manifests.Publish(ctx, d)
 	if err != nil {
-		return "", fmt.Errorf("build: publishing %s: %w", d.Environment, err)
+		return "", fmt.Errorf("build: publishing %s: %w", environment, err)
 	}
-	return fmt.Sprintf("%s published as revision %d (%s)", d.Environment, d.Revision, id), nil
+	line := fmt.Sprintf("%s published as revision %d (%s)", environment, d.Revision, id)
+	if len(p.assets) > 0 {
+		line += fmt.Sprintf(", running %s for %d resources", rec.CommitSHA, len(p.assets))
+	}
+	return line, nil
 }
 
-// sameViews is whether the current manifest lists exactly d's views, so an
-// unchanged push moves no pointer while a changed set of destinations does.
-func (s *server) sameViews(ctx context.Context, d manifests.Publication) (bool, error) {
-	m, _, err := s.manifests.Manifest(ctx, d.Project, d.Environment)
-	switch {
-	case errors.Is(err, manifests.ErrNotPublished):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("build: reading what %s lists: %w", d.Environment, err)
+// republished is what an environment runs as a publication of it: the same objects,
+// views and names, for a code push to publish again with its builds pinned.
+func (s *server) republished(ctx context.Context, current manifests.Pointer, m manifests.Manifest) (manifests.Publication, error) {
+	whole, err := s.manifests.Object(ctx, m.Object)
+	if err != nil {
+		return manifests.Publication{}, fmt.Errorf("build: reading what %s runs: %w", m.Environment, err)
 	}
+	d := manifests.Publication{Compiled: whole, Hosts: current.Hosts}
+	if m.Whole {
+		return d, nil
+	}
+	d.Views = make([]manifests.View, 0, len(m.Views))
+	for _, destination := range slices.Sorted(maps.Keys(m.Views)) {
+		view, err := s.manifests.Object(ctx, m.Views[destination])
+		if err != nil {
+			return manifests.Publication{}, fmt.Errorf("build: reading what %s runs in %s: %w", m.Environment, destination, err)
+		}
+		d.Views = append(d.Views, manifests.View{Destination: destination, Compiled: view, Hosts: m.Hosts[destination]})
+	}
+	return d, nil
+}
+
+// sameViews is whether m lists exactly d's views, so an unchanged push moves no
+// pointer while a changed set of destinations does.
+func sameViews(m manifests.Manifest, d manifests.Publication) bool {
 	if m.Whole != (d.Views == nil) || len(m.Views) != len(d.Views) {
-		return false, nil
+		return false
 	}
 	for _, v := range d.Views {
 		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
-			return false, nil
+			return false
 		}
 		if !slices.Equal(m.Hosts[v.Destination], v.Hosts) {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 // accountBuild emits what one run occupied a builder for, before settle, so a slow

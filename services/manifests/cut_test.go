@@ -225,11 +225,60 @@ func TestManifestsRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, m, got, "each destination's names")
 
-	for _, bad := range []string{"", "nope", "manifest 1\nview a\n", "manifest 1\nwhat\n", "manifest 1\nproject p\n", "manifest 1\nrevision -1\nobject o\n", "manifest 1\nobject o\nhost eu \n", "manifest 1\nobject o\nhost \n"} {
+	m.Builds = map[string]string{"res-b": "decaf", "res-a": "c0ffee"}
+	got, err = decodeManifest(encodeManifest(m))
+	require.NoError(t, err)
+	require.Equal(t, m, got, "what each built resource runs")
+	require.Contains(t, string(encodeManifest(m)), "build res-a c0ffee\nbuild res-b decaf\n", "in one order")
+
+	for _, bad := range []string{"", "nope", "manifest 1\nview a\n", "manifest 1\nwhat\n", "manifest 1\nproject p\n", "manifest 1\nrevision -1\nobject o\n", "manifest 1\nobject o\nhost eu \n", "manifest 1\nobject o\nhost \n", "manifest 1\nobject o\nbuild res\n", "manifest 1\nobject o\nbuild  c0ffee\n"} {
 		_, err := decodeManifest([]byte(bad))
 		require.ErrorIs(t, err, client.ErrMalformedPointer, "%q", bad)
 	}
 	require.True(t, strings.HasPrefix(string(encodeManifest(m)), "manifest 1\n"))
+}
+
+// A REVISION PINS WHAT EACH BUILT RESOURCE RUNS, and every read of the revision says
+// so: the pointer, the manifest and a destination's view.
+func TestARevisionPinsWhatItsResourcesRun(t *testing.T) {
+	r, store := newRegister(t)
+	pinned := map[string]string{"res": "c0ffee"}
+	_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1 view")}}, Builds: pinned})
+	require.NoError(t, err)
+
+	p, err := r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, pinned, p.Builds)
+	m, _, err := r.Manifest(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, pinned, m.Builds)
+	v, err := r.ResolveView(ctx, "shop", "prod", "region-1")
+	require.NoError(t, err)
+	require.Equal(t, pinned, v.Builds)
+
+	// A CODE PUSH IS A REVISION OF ITS OWN, the same object pinning another commit.
+	_, err = r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("whole"),
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1 view")}}, Builds: map[string]string{"res": "decaf"}})
+	require.NoError(t, err)
+	p, err = r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.EqualValues(t, 2, p.Revision)
+	require.Equal(t, map[string]string{"res": "decaf"}, p.Builds)
+
+	// A REVISION WHOSE MANIFEST HAS NOT ARRIVED pins nothing yet.
+	_, id, err := r.Manifest(ctx, "shop", "prod")
+	require.NoError(t, err)
+	delete(store.m, manifestKey("shop", "prod", 2, id))
+	p, err = r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.EqualValues(t, 2, p.Revision)
+	require.Nil(t, p.Builds)
+
+	for _, bad := range []map[string]string{{"": "c0ffee"}, {"res": ""}, {"res": "c0 ffee"}, {"a res": "c0ffee"}} {
+		_, err := r.Publish(ctx, client.Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("whole"), Builds: bad})
+		require.ErrorIs(t, err, client.ErrNoBuild, "%v", bad)
+	}
 }
 
 func TestViewsSayAStoreThatFails(t *testing.T) {

@@ -32,6 +32,8 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Authored projects, compiled by tcc, run in a cloud: from yaml through publish
@@ -270,7 +272,11 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 				continue
 			}
 			require.Eventually(t, func() bool {
-				_, err := n.Artifacts().Artifact(t.Context(), project, "prod", specs.KindPackage, pkgID)
+				_, p, err := n.Worker().At(t.Context(), manifests.Deployment{Project: project, Environment: "prod"})
+				if err != nil {
+					return false
+				}
+				_, err = n.Artifacts().Artifact(t.Context(), engine.ArtifactOf(project, p, pkgID))
 				return err == nil
 			}, time.Minute, 50*time.Millisecond, "%s never read package %s of job %s", id, pkgID, outcome.Environments[0].GetId())
 		}

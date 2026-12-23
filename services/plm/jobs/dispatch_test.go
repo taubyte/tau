@@ -224,7 +224,10 @@ func (f *following) end(t *testing.T) (plmv1.JobStatus, []string) {
 
 func TestAJobIsHandedToABuilderAndWhatItProducedComesBack(t *testing.T) {
 	h := newDispatchHarness(t)
+	h.runs(t, testProject, testEnvironment)
 	r := h.connect(t)
+	// The builder keeps what it built in its registry, which is what a worker reads.
+	h.assets = r.assets
 
 	plan := h.push(t, testRef, testCommit)
 	planning := h.next(t, r)

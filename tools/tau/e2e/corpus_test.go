@@ -47,6 +47,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/auth"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
@@ -788,18 +790,20 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		"the build on this machine and the cloud's built the same resources")
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
-	// The deployment resolves every resource it built to what the newest build built.
+	// The deployment runs every resource it built at the commit the newest build built.
 	compiled, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
 	require.NoError(t, err)
 	object, err := serving.manifests.Manifests().Local().Object(t.Context(), compiled.Object)
 	require.NoError(t, err)
 	p, err := specs.Load(object)
 	require.NoError(t, err)
-	// READ FROM THIS NODE'S REPLICA of plm's records, which names the build once
-	// it has caught up with the node that settled it.
+	// READ AS THE WORKER READS IT: the revision it holds names the commit, and the
+	// registry the artifact kept under it.
 	for _, b := range p.Buildables() {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			cid, err := serving.worker.Artifacts().Artifact(t.Context(), id, "prod", specs.KindPackage, b.ID)
+			_, at, err := serving.worker.Worker().At(t.Context(), manifests.Deployment{Project: id, Environment: "prod"})
+			require.NoError(c, err)
+			cid, err := serving.worker.Artifacts().Artifact(t.Context(), engine.ArtifactOf(id, at, b.ID))
 			require.NoError(c, err, "package/%s", b.Name)
 			require.Equal(c, local1["prod/"+b.ID], cid, "the upload, the newest build")
 		}, time.Minute, 50*time.Millisecond)

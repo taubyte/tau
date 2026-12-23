@@ -252,6 +252,9 @@ func (r *State) Publish(ctx context.Context, p client.Publication) (client.Objec
 			return "", err
 		}
 	}
+	if err := checkBuilds(p.Builds); err != nil {
+		return "", err
+	}
 
 	project, environment, revision, compiled := p.Project, p.Environment, p.Revision, p.Compiled
 	id := client.IDOf(compiled)
@@ -639,7 +642,34 @@ func (r *State) pointer(ctx context.Context, project, environment string) (clien
 	if err != nil {
 		return client.Pointer{}, false, err
 	}
-	return client.Pointer{Object: entries[i].id, Revision: entries[i].revision, Hosts: hosts}, true, nil
+	builds, err := r.buildsAt(ctx, d, entries[i])
+	if err != nil {
+		return client.Pointer{}, false, err
+	}
+	return client.Pointer{Object: entries[i].id, Revision: entries[i].revision, Hosts: hosts, Builds: builds}, true, nil
+}
+
+// buildsAt is what the pointer's revision pins: the builds of its manifest naming the
+// object the pointer does, the lowest such manifest id when two do. A manifest yet to
+// arrive pins nothing.
+func (r *State) buildsAt(ctx context.Context, d client.Deployment, e entry) (map[string]string, error) {
+	manifests, err := r.entriesUnder(ctx, manifestPrefix+d.Project+sep+d.Environment+sep)
+	if err != nil {
+		return nil, fmt.Errorf("manifests: listing %s's revisions: %w", d, err)
+	}
+	for _, at := range manifests {
+		if at.revision != e.revision {
+			continue
+		}
+		m, ok, err := r.manifest(ctx, at.id)
+		if err != nil {
+			return nil, err
+		}
+		if ok && m.Object == e.id {
+			return m.Builds, nil
+		}
+	}
+	return nil, nil
 }
 
 // current is an environment's pointers in entriesUnder's order, and the index of the

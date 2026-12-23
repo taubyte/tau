@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,12 +12,14 @@ import (
 	blockformat "github.com/ipfs/go-block-format"
 	"github.com/ipfs/go-cid"
 	"github.com/multiformats/go-multihash"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/registry/client"
@@ -73,6 +76,81 @@ func TestAnArtifactKeptIsResolvedAndRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, empty.Size)
 	require.Empty(t, c.read(cl.Read(ctx, empty.CID)), "an empty artifact reads as nothing")
+}
+
+// A READER CACHES WHAT THE INDEX ANSWERED, bound to the artifact it names: a keep
+// naming that artifact again is what it reads once the registry says so, another
+// artifact's keep changes nothing it holds, and what nothing kept is asked each time.
+func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 3, holding(3, 2), quick)
+	x := c.discovered().Index()
+	t.Cleanup(func() { x.Close() })
+
+	_, err := x.Resolve(ctx, shop("c1"))
+	require.ErrorIs(t, err, client.ErrNotFound)
+	require.Zero(t, x.Held(), "an absence is not kept")
+	_, err = x.Resolve(ctx, client.Identity{Project: "p"})
+	require.ErrorIs(t, err, client.ErrIncomplete)
+
+	resolves := func(id client.Identity, want client.Artifact) {
+		t.Helper()
+		require.EventuallyWithT(t, func(ct *assert.CollectT) {
+			a, err := x.Resolve(ctx, id)
+			assert.NoError(ct, err)
+			assert.Equal(ct, want, a)
+		}, 10*time.Second, 20*time.Millisecond)
+	}
+	first := c.keepOn(0, shop("c1"), content(1, 10))
+	resolves(shop("c1"), first.Artifact)
+	require.Eventually(t, func() bool { return x.Held() == 1 }, 10*time.Second, 20*time.Millisecond, "kept once a node that heard of it answered")
+	require.NotZero(t, x.Live(), "bound to a session on the node that answered")
+
+	other := c.keepOn(1, shop("c2"), content(2, 10))
+	resolves(shop("c2"), other.Artifact)
+
+	again := c.keepOn(2, shop("c1"), content(3, 10))
+	require.NotEqual(t, first.CID, again.CID)
+	resolves(shop("c1"), again.Artifact)
+	a, err := x.Resolve(ctx, shop("c2"))
+	require.NoError(t, err)
+	require.Equal(t, other.Artifact, a)
+}
+
+// A FORGOTTEN ARTIFACT IS TOLD NOTHING: a reader that no longer caches an answer
+// releases it, and a keep re-pointing it then tells that reader nothing.
+func TestAForgottenArtifactIsToldNothing(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(3, 2), quick)
+	c.keepOn(0, shop("c1"), content(1, 10))
+	c.keepOn(0, shop("c2"), content(2, 10))
+
+	stream, err := c.at(0).Watch(ctx)
+	require.NoError(t, err)
+	require.True(t, stream.Receive(), "the stream opens with its session: %v", stream.Err())
+	session := stream.Msg().GetReady().GetSession()
+	require.NotEmpty(t, session)
+
+	for entry, commit := range []string{"c1", "c2"} {
+		req := connect.NewRequest(&registryv1.ResolveRequest{Identity: client.WireIdentity(shop(commit))})
+		req.Header().Set(protocolcache.SessionHeader, session)
+		req.Header().Set(protocolcache.EntryHeader, strconv.Itoa(entry+1))
+		res, err := c.wire(0).Resolve(ctx, req)
+		require.NoError(t, err)
+		require.True(t, protocolcache.WasBound(res.Header(), nil), "%s is bound to the session", commit)
+	}
+	require.NoError(t, c.at(0).Forget(ctx, session, []uint64{1}))
+	require.NoError(t, c.at(0).Forget(ctx, "gone", []uint64{2}), "forgetting on a session that is gone is nothing to do")
+
+	c.keepOn(0, shop("c1"), content(3, 10))
+	c.keepOn(0, shop("c2"), content(4, 10))
+	for stream.Receive() {
+		if changed := stream.Msg().GetChanged(); changed != nil {
+			require.Equal(t, []uint64{2}, changed.GetEntries(), "only what the reader still caches")
+			return
+		}
+	}
+	t.Fatalf("the session was never told: %v", stream.Err())
 }
 
 func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
@@ -418,6 +496,26 @@ func TestTheIndexIsWrittenFromAnyNode(t *testing.T) {
 	require.Contains(t, indexed(t, c.leader(), k.CID), stranger)
 	require.NoError(t, held(&registryv1.HeldRequest{Cid: k.CID, Holder: stranger}))
 	require.NotContains(t, indexed(t, c.leader(), k.CID), stranger)
+}
+
+// heard is what one told of the index's changes heard.
+type heard struct {
+	keys   []string
+	resets int
+}
+
+func (h *heard) Changed(key string) { h.keys = append(h.keys, key) }
+func (h *heard) Reset()             { h.resets++ }
+
+func TestEveryOneToldOfTheIndexHearsEachChange(t *testing.T) {
+	a, b := &heard{}, &heard{}
+	all := told{a, b}
+	all.Changed(artifactKey(shop("c1")))
+	all.Reset()
+	for _, h := range []*heard{a, b} {
+		require.Equal(t, []string{"artifact/" + shop("c1").Project + "/" + shop("c1").Resource + "/c1"}, h.keys)
+		require.Equal(t, 1, h.resets)
+	}
 }
 
 func TestTheRegistryWaitsOnlyPositiveTimes(t *testing.T) {

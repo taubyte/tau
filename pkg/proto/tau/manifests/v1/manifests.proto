@@ -18,8 +18,11 @@ syntax = "proto3";
 //   ResolveHost  — a gateway, asking whose name a request just arrived for
 //   ResolveView  — a destination, asking which object it holds of a deployment
 //   Assigned     — a destination, asking which deployments it holds a view of
-//   PublishArtifact — plm, when a build of a resource succeeds
-//   ResolveArtifact — the runtime, asking which build a resource runs
+//
+// A REVISION NAMES WHAT EACH BUILT RESOURCE RUNS: the commit, under which the
+// registry keeps the resource's artifact. A code push publishes a revision that
+// pins the commit it built, so a pointer is everything a reader needs to name an
+// artifact.
 //
 // A DEPLOYMENT IS CUT INTO VIEWS, one per destination: the part of the whole
 // object one place holds. Each revision's views and the whole object are named
@@ -76,6 +79,11 @@ message Pointer {
   // hosts are the names the reader's destination answers on at this revision, as
   // the publisher spelled them.
   repeated string hosts = 3;
+
+  // builds is the commit each resource the platform builds runs at this revision,
+  // by resource id. The project, a resource and its commit name the artifact the
+  // registry keeps, so whoever holds the pointer names it without asking anyone.
+  map<string, string> builds = 4;
 }
 
 message PublishRequest {
@@ -109,6 +117,10 @@ message PublishRequest {
   // list is a deployment cut for no destination. Unset, the revision is
   // published whole: every destination reads compiled.
   bool cut = 7;
+
+  // builds is the commit each built resource runs at this revision, by resource
+  // id. A code push publishes a revision that pins the commit it built.
+  map<string, string> builds = 8;
 }
 
 // View is one destination's object.
@@ -133,6 +145,8 @@ message ViewPointer {
   string manifest = 3;
   // hosts are the names the destination answers on at this revision.
   repeated string hosts = 4;
+  // builds is the commit each built resource runs at this revision.
+  map<string, string> builds = 5;
 }
 
 // DeploymentManifest is one revision of one deployment. whole is a publication nobody
@@ -148,6 +162,8 @@ message DeploymentManifest {
   string id = 7;
   // hosts is the names each destination answers on; a whole publication's under "".
   map<string, HostNames> hosts = 8;
+  // builds is the commit each built resource runs, by resource id.
+  map<string, string> builds = 9;
 }
 
 message HostNames {
@@ -213,24 +229,6 @@ message HostRequest {
   string fqdn = 1;
 }
 
-// Artifact is one build of one resource of a deployment: the commit it was built
-// from and where its bytes are kept.
-message Artifact {
-  string project = 1;
-  string environment = 2;
-  string resource = 3;
-  string commit = 4;
-  string cid = 5;
-}
-
-message ArtifactRequest {
-  string project = 1;
-  string environment = 2;
-  string resource = 3;
-}
-
-message PublishArtifactResponse {}
-
 message HostAnswer {
   string project = 1;
   string environment = 2;
@@ -281,14 +279,6 @@ service ManifestsService {
   // Manifest is a deployment's current revision: its whole object and every
   // destination it lists. A deployment nobody published is NotFound.
   rpc Manifest(ResolveRequest) returns (DeploymentManifest);
-
-  // PublishArtifact points one resource of a deployment at a build of it, which
-  // plm publishes when the build succeeds. Every publish is a row of its own.
-  rpc PublishArtifact(Artifact) returns (PublishArtifactResponse);
-
-  // ResolveArtifact is the build a resource of a deployment runs: the newest one
-  // published. A resource nothing has built is NotFound.
-  rpc ResolveArtifact(ArtifactRequest) returns (Artifact);
 
   // Watch is a reader's session over the answers it caches: see protocolcache.
   rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);

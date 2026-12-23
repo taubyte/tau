@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -71,7 +72,7 @@ type builtAs struct {
 	err error
 }
 
-func (b builtAs) Artifact(context.Context, string, string, string, string) (string, error) {
+func (b builtAs) Artifact(context.Context, registry.Identity) (string, error) {
 	return b.cid, b.err
 }
 

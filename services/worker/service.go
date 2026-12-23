@@ -64,12 +64,13 @@ type Service struct {
 	dbs    service.Databases
 	region *cm.Settings
 	// given and lookup stand in, in this package's tests, for a tier the section
-	// cannot build and for what manifests says a resource runs (artifacts.go).
+	// cannot build and for where a revision's artifacts are kept (artifacts.go).
 	given  []invoke.Runtime
 	lookup engine.Artifacts
 
 	store     *storage.Client
 	artifacts *registry.Client
+	index     *registry.Index
 	views     *manifests.Views
 	sends     *primitivesService.Client
 	workers   *client.Client
@@ -159,10 +160,11 @@ func (n *Service) Start(ctx context.Context) error {
 
 	n.store = storage.New(h.Peer())
 	n.artifacts = registry.New(h.Peer())
+	n.index = n.artifacts.Index()
 	n.views = manifests.New(h.Peer()).Views(h.Region())
 	n.vault = vault.New(h.Peer())
 	n.placement = placements.New(h.Peer())
-	n.closers = append(n.closers, n.store, n.artifacts, n.views, n.vault, n.placement)
+	n.closers = append(n.closers, n.store, n.artifacts, n.index, n.views, n.vault, n.placement)
 	n.openPrimitivesReach()
 
 	if err := n.open(); err != nil {
@@ -426,11 +428,6 @@ func (n *Service) AdmitInstance(ctx context.Context, handle string, settings map
 
 func (n *Service) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
 	return n.admit.AdmitRequest(ctx, at, req)
-}
-
-// Artifact is where a built resource's artifact is, as Artifacts answers it.
-func (n *Service) Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error) {
-	return n.Artifacts().Artifact(ctx, project, environment, kind, resourceID)
 }
 
 // Schedules and Fire are the worker as the primitives clock fires through it.

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/taubyte/tau/services/manifests/client"
 )
@@ -19,7 +20,8 @@ import (
 //	d/<destination>/<project>/<env>/<revision>/<manifest>  that destination is in it
 //
 // The manifest is an object named by its content, saying which object each
-// destination of one revision holds and which is the whole. Nothing is rewritten.
+// destination of one revision holds, which is the whole, and the commit each built
+// resource runs. Nothing is rewritten: a code push publishes a revision of its own.
 //
 // Publish's lock is per process, so two nodes publishing at once are unordered.
 // Every key carries the manifest's address, so two publishes write two entries, and
@@ -82,7 +84,28 @@ func encodeManifest(m client.Manifest) []byte {
 			}
 		}
 	}
+	built := make([]string, 0, len(m.Builds))
+	for resource := range m.Builds {
+		built = append(built, resource)
+	}
+	sort.Strings(built)
+	for _, resource := range built {
+		fmt.Fprintf(&b, "build %s %s\n", resource, m.Builds[resource])
+	}
 	return []byte(b.String())
+}
+
+// checkBuilds refuses a build that names no resource or no commit, or that a
+// manifest's line could not hold.
+func checkBuilds(builds map[string]string) error {
+	for resource, commit := range builds {
+		for _, s := range []string{resource, commit} {
+			if s == "" || strings.ContainsFunc(s, unicode.IsSpace) {
+				return fmt.Errorf("%w: %q runs %q", client.ErrNoBuild, resource, commit)
+			}
+		}
+	}
+	return nil
 }
 
 func decodeManifest(b []byte) (client.Manifest, error) {
@@ -126,6 +149,15 @@ func decodeManifest(b []byte) (client.Manifest, error) {
 				m.Hosts = map[string][]string{}
 			}
 			m.Hosts[d] = append(m.Hosts[d], h)
+		case "build":
+			resource, commit, ok := strings.Cut(rest, " ")
+			if !ok || resource == "" || commit == "" {
+				return client.Manifest{}, fmt.Errorf("%w: manifest build %q", client.ErrMalformedPointer, rest)
+			}
+			if m.Builds == nil {
+				m.Builds = map[string]string{}
+			}
+			m.Builds[resource] = commit
 		default:
 			return client.Manifest{}, fmt.Errorf("%w: manifest line %q", client.ErrMalformedPointer, line)
 		}
@@ -141,7 +173,7 @@ func decodeManifest(b []byte) (client.Manifest, error) {
 // manifest behind it.
 func (r *State) publishViews(ctx context.Context, p client.Publication, object client.ObjectID) error {
 	m := client.Manifest{Project: p.Project, Environment: p.Environment, Revision: p.Revision, Object: object,
-		Whole: p.Views == nil, Views: map[string]client.ObjectID{}, Hosts: map[string][]string{}}
+		Whole: p.Views == nil, Views: map[string]client.ObjectID{}, Hosts: map[string][]string{}, Builds: p.Builds}
 	if m.Whole {
 		hosts, err := canonicalHosts(p.Hosts)
 		if err != nil {
@@ -325,7 +357,7 @@ func (r *State) ResolveView(ctx context.Context, project, environment, destinati
 			return client.ViewPointer{}, err
 		}
 		if arrived {
-			return client.ViewPointer{Object: id, Revision: m.Revision, Manifest: e.id, Hosts: hosts}, nil
+			return client.ViewPointer{Object: id, Revision: m.Revision, Manifest: e.id, Hosts: hosts, Builds: m.Builds}, nil
 		}
 	}
 	return client.ViewPointer{}, fmt.Errorf("%w: %s/%s for %s", client.ErrNotPublished, project, environment, destination)
@@ -398,7 +430,7 @@ func (v inRegion) Resolve(ctx context.Context, project, environment string) (cli
 	if err != nil {
 		return client.Pointer{}, err
 	}
-	return client.Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts}, nil
+	return client.Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts, Builds: p.Builds}, nil
 }
 
 func (v inRegion) Object(ctx context.Context, id client.ObjectID) ([]byte, error) {

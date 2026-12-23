@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -29,6 +31,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
@@ -124,27 +127,39 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 	require.ErrorIs(t, n.Start(t.Context()), containers.ErrUnknownBackend, "the node's one daemon is the build's")
 }
 
-// A WORKER RUNS WHAT MANIFESTS SAYS WAS BUILT, read over the network from a node of
-// its own: the build that published it is no node the worker knows.
-func TestAWorkerRunsWhatManifestsSaysWasBuilt(t *testing.T) {
+// A WORKER RUNS THE ARTIFACT ITS REVISION NAMES, read over the network from nodes of
+// their own: the revision says which commit, and the registry where its build is kept.
+// The build that published it is no node the worker knows.
+func TestAWorkerRunsTheArtifactItsRevisionNames(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
 		mn, Config{Services: []string{service.Manifests}},
 		Config{Services: []string{service.Worker}},
+		Config{Services: []string{service.Keyring, service.CM, service.Registry}},
 	)
 	finds(t, nodes[1], manifests.Protocol)
+	finds(t, nodes[1], registry.Protocol)
 
+	built, err := registry.New(nodes[1].Node).Keep(t.Context(),
+		registry.Identity{Project: "shop", Resource: "checkout", Commit: "c0ffee"}, strings.NewReader("built"))
+	require.NoError(t, err)
+	_, err = held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),
+		Builds: map[string]string{"checkout": "c0ffee"},
+	})
+	require.NoError(t, err)
+
+	views := manifests.New(nodes[1].Node).Views("")
+	t.Cleanup(func() { views.Close() })
 	artifacts := held[1].worker.Artifacts()
-	_, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "checkout")
-	require.ErrorIs(t, err, worker.ErrNotBuilt)
-
-	require.NoError(t, held[0].manifests.Local().PublishArtifact(t.Context(), manifests.Artifact{
-		Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee", Cid: "bafybuilt",
-	}))
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		cid, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "checkout")
+		p, err := views.Resolve(t.Context(), "shop", "prod")
+		if !assert.NoError(c, err) {
+			return
+		}
+		cid, err := artifacts.Artifact(t.Context(), engine.ArtifactOf("shop", p, "checkout"))
 		assert.NoError(c, err)
-		assert.Equal(c, "bafybuilt", cid)
+		assert.Equal(c, built.CID, cid)
 	}, 10*time.Second, 20*time.Millisecond, "the build published never reached the worker")
 }
 
@@ -190,7 +205,7 @@ func TestAResourceNothingBuiltIsABrokenSite(t *testing.T) {
 	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := nHas.worker.Artifacts().Artifact(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-000000000001", "prod", "function", "QmNothing")
+	_, err := nHas.worker.Artifacts().Artifact(t.Context(), registry.Identity{Project: "0190f3a4-7c1e-7d2a-9b3c-000000000001", Resource: "QmNothing"})
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")

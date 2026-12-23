@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
@@ -25,38 +26,61 @@ func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
 	require.ElementsMatch(t, []string{"wasm", "warp"}, tierNames(n))
 }
 
-// WHAT A RESOURCE RUNS IS THE BUILD MANIFESTS NAMES, and a newer build is what runs
-// once it is published.
-func TestAResourceRunsWhatManifestsSaysWasBuilt(t *testing.T) {
+// WHAT A RESOURCE RUNS IS THE ARTIFACT ITS REVISION NAMES: the project, the resource
+// and the commit the revision pins, as the registry keeps it. The answer is cached,
+// and a keep naming the same artifact again is what runs once the registry says so.
+func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Registry, Worker}})
 	artifacts := n.Artifacts()
+	id := registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"}
 
-	_, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "res")
-	require.ErrorIs(t, err, ErrNotBuilt)
-	require.ErrorContains(t, err, "shop/prod's res", "and it names what was not built")
+	_, err := artifacts.Artifact(t.Context(), registry.Identity{Project: "shop", Resource: "res"})
+	require.ErrorIs(t, err, ErrNotBuilt, "a revision pinning nothing for it")
+	require.ErrorContains(t, err, "shop's res", "and it names what was not built")
 
-	for _, cid := range []string{"bafyone", "bafytwo"} {
-		n.Manifests().PublishArtifact(t, manifests.Artifact{
-			Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee", Cid: cid,
-		})
+	kept := registry.New(n.host.Peer())
+	t.Cleanup(func() { kept.Close() })
+	for _, content := range []string{"built once", "built again"} {
+		// A registry keeps nothing until its index has a leader.
+		var k registry.Kept
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			got, err := artifacts.Artifact(t.Context(), "shop", "prod", "function", "res")
+			var err error
+			k, err = kept.Keep(t.Context(), id, strings.NewReader(content))
 			assert.NoError(c, err)
-			assert.Equal(c, cid, got)
-		}, 10*time.Second, 20*time.Millisecond, "%s never ran", cid)
+		}, 10*time.Second, 20*time.Millisecond, "%q was never kept", content)
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			got, err := artifacts.Artifact(t.Context(), id)
+			assert.NoError(c, err)
+			assert.Equal(c, k.CID, got)
+		}, 10*time.Second, 20*time.Millisecond, "%q never ran", content)
 	}
+	require.Equal(t, 1, n.index.Held(), "the answer is kept, and kept once")
 }
 
-// A MANIFESTS NOBODY REACHES IS NOT "NOTHING BUILT": the request fails as unreachable,
+// A COMMIT THE REGISTRY DOES NOT KEEP IS NOTHING BUILT: the deployment names an
+// artifact nobody kept, so its site is broken rather than unknown.
+func TestACommitTheRegistryDoesNotKeepIsNotBuilt(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Registry, Worker}})
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := n.Artifacts().Artifact(t.Context(), registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"})
+		assert.ErrorIs(c, err, ErrNotBuilt)
+		assert.ErrorContains(c, err, "runs c0ffee, which the registry does not keep")
+	}, 10*time.Second, 20*time.Millisecond)
+	require.Zero(t, n.index.Held(), "an absence is asked again")
+}
+
+// A REGISTRY NOBODY REACHES IS NOT "NOTHING BUILT": the request fails as unreachable,
 // rather than as a site with no build.
-func TestAnUnreachableManifestsIsNotNothingBuilt(t *testing.T) {
+func TestAnUnreachableRegistryIsNotNothingBuilt(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	_, err := n.Artifacts().Artifact(ctx, "shop", "prod", "function", "res")
+	_, err := n.Artifacts().Artifact(ctx, registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"})
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrNotBuilt)
 }

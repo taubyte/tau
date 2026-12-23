@@ -26,6 +26,13 @@ var schema = []string{
 // repair and each keep waiting on its holders.
 const changedKey = "index"
 
+// artifactKey is what a commit naming id's artifact names besides, and what a
+// resolve of it is read from: a reader caching the answer is told when it changes,
+// and not each time a holder does.
+func artifactKey(id client.Identity) string {
+	return "artifact/" + id.Project + "/" + id.Resource + "/" + id.Commit
+}
+
 // index is the registry's database as its handlers and its repair use it.
 type index struct {
 	db *raftsql.Database
@@ -51,8 +58,9 @@ func (x *index) ready(ctx context.Context) (bool, error) {
 	return n > 0, nil
 }
 
-// commit runs fn in one commit, the tables made first when they are not yet.
-func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error) error {
+// commit runs fn in one commit naming changedKey and keys, the tables made first when
+// they are not yet.
+func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error, keys ...string) error {
 	ok, err := x.ready(ctx)
 	if err != nil {
 		return err
@@ -74,7 +82,7 @@ func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error) error {
 		if err := fn(tx); err != nil {
 			return nil, err
 		}
-		return []string{changedKey}, nil
+		return append([]string{changedKey}, keys...), nil
 	})
 }
 
@@ -90,7 +98,7 @@ func (x *index) record(ctx context.Context, a client.Artifact, holder string) er
 		}
 		_, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder)
 		return err
-	})
+	}, artifactKey(a.Identity))
 }
 
 // hold marks holder as holding every block of root, or as no longer holding them.

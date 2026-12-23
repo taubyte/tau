@@ -225,13 +225,14 @@ func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 		"its anchor went with it, so the next build is a full one")
 }
 
-// WHAT A DEPLOYMENT RUNS OUTLIVES THE JOB THAT BUILT IT: manifests names the build,
+// WHAT A DEPLOYMENT RUNS OUTLIVES THE JOB THAT BUILT IT: its revision names the build,
 // so the job expires on its retention like any other.
 func TestABuildOutlivesItsJob(t *testing.T) {
 	h := newHarness(t)
-	build := func(ref, content string) string {
+	h.runs(t, testProject, testEnvironment)
+	build := func(ref, commit, content string) string {
 		t.Helper()
-		id := h.planned(t, ref, testCommit)
+		id := h.planned(t, ref, commit)
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 			return out.Asset(ctx, homeID, strings.NewReader(content))
 		}
@@ -241,7 +242,7 @@ func TestABuildOutlivesItsJob(t *testing.T) {
 	}
 	project := testProject
 
-	running := build(testRef, "the first build")
+	running := build(testRef, testCommit, "the first build")
 	h.pastRetention()
 	require.NoError(t, h.reconcile())
 	_, found, err := h.readRecord(running)
@@ -251,7 +252,7 @@ func TestABuildOutlivesItsJob(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the first build")), cid, "and it still runs")
 
-	newer := build("refs/heads/next", "the second build")
+	newer := build("refs/heads/next", "89abcdef0123456789abcdef0123456789abcdef", "the second build")
 	require.NoError(t, h.reconcile())
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, newer), "the young one stays")
 	cid, err = h.built(project, testEnvironment, homeID)

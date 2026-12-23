@@ -14,7 +14,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 // secondProject links testRepo too, so both projects build the same resource ids.
@@ -40,6 +40,8 @@ func TestWhatADeploymentRunsIsItsOwnNewestSuccess(t *testing.T) {
 func livePopulation(t *testing.T, seed uint64) {
 	h := newHarness(t)
 	h.repos.Link(secondProject, testRepo)
+	h.runs(t, testProject, liveEnvironments...)
+	h.runs(t, secondProject, liveEnvironments...)
 	k := newLiveKernel([]string{testProject, secondProject, "project-unbuilt"}, liveEnvironments, liveResources)
 
 	h.builder.plan = func(_ context.Context, w builderclient.Work, _ io.Writer) ([]string, error) {
@@ -153,12 +155,14 @@ func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
 	require.Empty(t, violations)
 }
 
-// A BUILD A PROJECT NEVER PUBLISHED, another project's, is refused once manifests
-// answers it: manifests is told wrong here, not the code, and the kernel sees it the
-// same.
-func TestTheLiveKernelRefusesAnotherProjectsBuildInManifests(t *testing.T) {
+// ANOTHER PROJECT'S BUILD, kept under this project's name, is refused once the
+// registry answers it: the registry is told wrong here, not the code, and the kernel
+// sees it the same.
+func TestTheLiveKernelRefusesAnotherProjectsBuildInTheRegistry(t *testing.T) {
 	h := newHarness(t)
 	h.repos.Link(secondProject, testRepo)
+	h.runs(t, testProject, testEnvironment)
+	h.runs(t, secondProject, testEnvironment)
 	const resource = homeID
 	k := newLiveKernel([]string{testProject, secondProject}, []string{testEnvironment}, []string{resource})
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
@@ -172,26 +176,26 @@ func TestTheLiveKernelRefusesAnotherProjectsBuildInManifests(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, violations)
 
-	other, err := h.manifests.ResolveArtifact(t.Context(), secondProject, testEnvironment, resource)
-	require.NoError(t, err)
-	other.Project = testProject
-	require.NoError(t, h.manifests.PublishArtifact(t.Context(), other))
+	h.assets.mu.Lock()
+	h.assets.kept[registry.Identity{Project: testProject, Resource: resource, Commit: testCommit}] =
+		h.assets.kept[registry.Identity{Project: secondProject, Resource: resource, Commit: testCommit}]
+	h.assets.mu.Unlock()
 
 	violations, err = k.observe(t.Context(), harnessView{h})
 	require.NoError(t, err)
 	require.Equal(t, map[string]liveRule{testProject + "/" + testEnvironment + "/" + resource: liveIdentity}, rulesOf(violations))
 }
 
-// staticView is a state the kernel is shown: what manifests answers, what the asset
+// staticView is a state the kernel is shown: what each resource runs, what the asset
 // store holds, and what Get reports of each job.
 type staticView struct {
-	answers map[deployedResource]string
+	answers map[deployedResource]pin
 	stored  map[string][]byte
 	reports map[string]jobReport
 }
 
 func newStaticView() *staticView {
-	return &staticView{answers: map[deployedResource]string{}, stored: map[string][]byte{}, reports: map[string]jobReport{}}
+	return &staticView{answers: map[deployedResource]pin{}, stored: map[string][]byte{}, reports: map[string]jobReport{}}
 }
 
 func (v *staticView) reported(job string, attempt uint32, status plmv1.JobStatus) {
@@ -202,12 +206,12 @@ func (v *staticView) succeed(job string) {
 	v.reported(job, 1, plmv1.JobStatus_JobStatusSuccess)
 }
 
-func (v *staticView) live(_ context.Context, d deployedResource) (string, error) {
-	cid, ok := v.answers[d]
+func (v *staticView) live(_ context.Context, d deployedResource) (pin, error) {
+	p, ok := v.answers[d]
 	if !ok {
-		return "", manifests.ErrNotBuilt
+		return pin{}, errNotBuilt
 	}
-	return cid, nil
+	return p, nil
 }
 
 func (v *staticView) held(cid string) ([]byte, bool) {
@@ -224,7 +228,7 @@ type settlingView struct {
 	settles string
 }
 
-func (v settlingView) live(ctx context.Context, d deployedResource) (string, error) {
+func (v settlingView) live(ctx context.Context, d deployedResource) (pin, error) {
 	v.succeed(v.settles)
 	return v.staticView.live(ctx, d)
 }
@@ -251,24 +255,32 @@ func homeOf(project string) deployedResource {
 	return deployedResource{project: project, environment: "prod", resource: "home"}
 }
 
+// commitOf is the commit job builds: each job is a push of its own, and its attempts
+// build the same commit.
+func commitOf(job string) string { return "commit of " + job }
+
 // ran is job's first attempt building project's resource and returning nil, its
-// bytes kept, and their cid.
-func (c liveCase) ran(project, job string) string {
+// bytes kept, and what runs them.
+func (c liveCase) ran(project, job string) pin {
 	return c.attempted(project, job, 1, nil)
 }
 
 // attempted is job's attempt building project's resource and returning err, its
-// bytes kept, and their cid.
-func (c liveCase) attempted(project, job string, attempt uint32, err error) string {
-	w := builderclient.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}
+// bytes kept, and what runs them.
+func (c liveCase) attempted(project, job string, attempt uint32, err error) pin {
+	return c.attemptedAt(project, "prod", job, commitOf(job), attempt, err)
+}
+
+func (c liveCase) attemptedAt(project, environment, job, commit string, attempt uint32, err error) pin {
+	w := builderclient.Work{ProjectID: project, Environment: environment, JobID: job, Attempt: attempt, CommitSHA: commit}
 	cid := c.view.keep(c.k.built(w, "home"))
 	c.k.returned(w, err)
-	return cid
+	return pin{commit: w.CommitSHA, cid: cid}
 }
 
 // handedNothing is job's attempt building nothing and returning err.
 func (c liveCase) handedNothing(project, job string, attempt uint32, err error) {
-	c.k.returned(builderclient.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt}, err)
+	c.k.returned(builderclient.Work{ProjectID: project, Environment: "prod", JobID: job, Attempt: attempt, CommitSHA: commitOf(job)}, err)
 }
 
 func (c liveCase) rules(t *testing.T) map[string]liveRule {
@@ -320,13 +332,13 @@ func TestTheLiveKernelPassesARedeliveredAttemptSettledEitherWay(t *testing.T) {
 	for _, returns := range [][]error{{nil, fell}, {fell, nil}} {
 		for _, status := range []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusFailed} {
 			c := newLiveCase()
-			var cid string
+			var ran pin
 			for _, err := range returns {
-				cid = c.attempted("a", "job-1", 1, err)
+				ran = c.attempted("a", "job-1", 1, err)
 			}
 			c.view.reported("job-1", 1, status)
 			if status == plmv1.JobStatus_JobStatusSuccess {
-				c.view.answers[homeOf("a")] = cid
+				c.view.answers[homeOf("a")] = ran
 			}
 			require.Empty(t, c.rules(t), "runs returning %v, Get reporting %s", returns, status)
 		}
@@ -344,6 +356,40 @@ func TestTheLiveKernelPassesARedeliveredAttemptReturningAfterANewerOne(t *testin
 	c.view.succeed("job-2")
 	c.view.answers[homeOf("a")] = first
 	require.Empty(t, c.rules(t))
+}
+
+// A COMMIT IS ONE ARTIFACT, whichever environment's build of it the registry kept
+// last: the project, the resource and the commit name it, and nothing else does.
+func TestTheLiveKernelPassesAnotherEnvironmentsBuildOfTheCommitPinned(t *testing.T) {
+	c := liveCase{k: newLiveKernel([]string{"a"}, []string{"prod", "preview"}, []string{"home"}), view: newStaticView()}
+	c.attemptedAt("a", "prod", "job-1", "c0ffee", 1, nil)
+	preview := c.attemptedAt("a", "preview", "job-2", "c0ffee", 1, nil)
+	c.view.succeed("job-1")
+	c.view.succeed("job-2")
+	c.view.answers[homeOf("a")] = preview
+	c.view.answers[deployedResource{project: "a", environment: "preview", resource: "home"}] = preview
+	require.Empty(t, c.rules(t))
+}
+
+func TestTheLiveKernelRefusesAnotherCommitsBuild(t *testing.T) {
+	c := newLiveCase()
+	first := c.ran("a", "job-1")
+	second := c.ran("a", "job-2")
+	c.view.succeed("job-1")
+	c.view.succeed("job-2")
+	c.view.answers[homeOf("a")] = pin{commit: second.commit, cid: first.cid}
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveIdentity}, c.rules(t))
+}
+
+// A COMMIT NO RUN OF THIS ENVIRONMENT BUILT is not what it runs, even with the bytes
+// of one that did at hand.
+func TestTheLiveKernelRefusesACommitNothingBuiltHere(t *testing.T) {
+	c := liveCase{k: newLiveKernel([]string{"a"}, []string{"prod", "preview"}, []string{"home"}), view: newStaticView()}
+	preview := c.attemptedAt("a", "preview", "job-1", "c0ffee", 1, nil)
+	c.view.succeed("job-1")
+	c.view.answers[homeOf("a")] = preview
+	c.view.answers[deployedResource{project: "a", environment: "preview", resource: "home"}] = preview
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveProvenance}, c.rules(t))
 }
 
 // A RETRIED JOB'S FAILED ATTEMPT handed over a build its next, successful, attempt did
@@ -443,8 +489,8 @@ func TestTheLiveKernelRefusesARunBuildingForAnotherProject(t *testing.T) {
 
 func TestTheLiveKernelRefusesBytesNoStoreHolds(t *testing.T) {
 	c := newLiveCase()
-	c.view.answers[homeOf("a")] = "cid-nowhere"
-	c.view.answers[homeOf("b")] = c.view.keep("bytes no run built")
+	c.view.answers[homeOf("a")] = pin{commit: commitOf("job-1"), cid: "cid-nowhere"}
+	c.view.answers[homeOf("b")] = pin{commit: commitOf("job-2"), cid: c.view.keep("bytes no run built")}
 	require.Equal(t, map[string]liveRule{"a/prod/home": liveHeld, "b/prod/home": liveHeld}, c.rules(t))
 }
 

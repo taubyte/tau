@@ -30,6 +30,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	registry "github.com/taubyte/tau/services/registry/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
@@ -59,12 +60,19 @@ func newHarness(t testing.TB, opts ...Option) *harness {
 
 // resolvers are the seams a fully composed node fills in.
 func resolvers() []Option {
-	return []Option{
-		WithArtifacts(artifactFunc(func(_ context.Context, project, environment, kind, id string) (string, error) {
-			return "registry/" + project + "/" + environment + "/" + kind + "@sha256:" + id, nil
-		})),
-	}
+	return []Option{WithArtifacts(concocted{})}
 }
+
+// concocted is a registry reference made of the artifact asked about, so a test reads
+// which artifact a spec named off the spec itself.
+type concocted struct{}
+
+func (concocted) Artifact(_ context.Context, id registry.Identity) (string, error) {
+	return "registry/" + id.Project + "/" + id.Resource + "@" + id.Commit, nil
+}
+
+// builtPackage is the fixture's package whose commit the harness's revision pins.
+const builtPackage = "e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49"
 
 func newHarnessWith(t testing.TB, cfg Config, opts ...Option) *harness {
 	t.Helper()
@@ -83,6 +91,7 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	reg := manifeststest.Memory(t)
 	_, err := reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
+		Builds: map[string]string{builtPackage: "c0ffee"},
 	})
 	require.NoError(t, err)
 

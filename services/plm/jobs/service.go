@@ -66,7 +66,7 @@ type server struct {
 	busy       busy
 	dispatched sync.WaitGroup
 
-	// manifests is where a success says what each resource it built now runs.
+	// manifests is where a success publishes the commit each resource it built runs.
 	manifests *manifests.Reached
 
 	// meter is where this service says what it accounted for. Nil is the

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,28 +9,25 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// latestBuild is what a package currently runs: cid, until a build moves it.
-type latestBuild struct{ cid string }
-
-func (b *latestBuild) Artifact(_ context.Context, _, _, _, id string) (string, error) {
-	return b.cid + "@" + id, nil
-}
-
-func TestATargetIsWorkedOutOncePerPointerAndItsArtifactAskedEveryTime(t *testing.T) {
-	built := &latestBuild{cid: "bafy-first"}
-	h := newBareHarness(t, WithArtifacts(built))
+func TestATargetIsWorkedOutOncePerObjectAndItsArtifactReadOffEachRevision(t *testing.T) {
+	h := newBareHarness(t, WithArtifacts(concocted{}))
 	target := Target{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"}
 
 	first, err := h.Worker.Resolve(t.Context(), target)
 	require.NoError(t, err)
-	require.Contains(t, first.Artifact, "bafy-first")
+	require.Equal(t, "registry/shop/"+builtPackage+"@c0ffee", first.Artifact)
 	require.NotEmpty(t, first.Reaches)
 
-	built.cid = "bafy-second"
+	// A CODE PUSH publishes the same object again, pinning the commit it built.
+	_, err = h.Manifests.Publish(t.Context(), manifests.Publication{
+		Project: "shop", Environment: "prod", Revision: 2, Compiled: compiled(t),
+		Builds: map[string]string{builtPackage: "decaf"},
+	})
+	require.NoError(t, err)
 	again, err := h.Worker.Resolve(t.Context(), target)
 	require.NoError(t, err)
-	require.Contains(t, again.Artifact, "bafy-second", "a build moves the artifact without moving the pointer, so it is asked each time")
-	require.Same(t, &first.Reaches[0], &again.Reaches[0], "and the rest is the spec worked out under this pointer, not worked out again")
+	require.Equal(t, "registry/shop/"+builtPackage+"@decaf", again.Artifact, "the commit moves without the object, so the artifact is read off each revision")
+	require.Same(t, &first.Reaches[0], &again.Reaches[0], "and the rest is the spec worked out under this object, not worked out again")
 
 	_, err = h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "nobody"})
 	require.Error(t, err, "a target that resolves to nothing is not kept")

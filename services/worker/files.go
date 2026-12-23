@@ -48,7 +48,7 @@ var _ engine.Files = (*packageFiles)(nil)
 // Files answers one request out of the files the build of the package at at made,
 // served as the route says.
 func (f *packageFiles) Files(ctx context.Context, at engine.Target, serving site.Serving, method, path string) (*invoke.Response, error) {
-	proj, _, err := f.projects.At(ctx, manifests.Deployment{Project: at.Project, Environment: at.Environment})
+	proj, p, err := f.projects.At(ctx, manifests.Deployment{Project: at.Project, Environment: at.Environment})
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (f *packageFiles) Files(ctx context.Context, at engine.Target, serving site
 	if err != nil {
 		return nil, err
 	}
-	cid, err := f.artifacts.Artifact(ctx, at.Project, at.Environment, specs.KindPackage, id)
+	cid, err := f.artifacts.Artifact(ctx, engine.ArtifactOf(at.Project, p, id))
 	if errors.Is(err, ErrNotBuilt) {
 		// Another worker would find nothing built either.
 		return nil, fmt.Errorf("%w: package %s: %w", engine.ErrNoArtifact, at.Name, err)

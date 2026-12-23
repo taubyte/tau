@@ -369,6 +369,7 @@ func TestRetryRemovesTheRetentionRowItActuallyWrote(t *testing.T) {
 
 func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	h := newWireHarness(t)
+	h.runs(t, testProject, "prod")
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
@@ -385,9 +386,10 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	require.Equal(t, cid, h.mustRecord(t, id).Assets["prod/"+homeID])
 }
 
-// A BUILD MANIFESTS NEVER HEARD OF DID NOT SUCCEED: no worker would find it.
+// A BUILD NO REVISION PINS DID NOT SUCCEED: no worker would find it.
 func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 	h := newWireHarness(t)
+	h.runs(t, testProject, "prod")
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
@@ -398,7 +400,7 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 
 	record := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
-	require.Contains(t, record.Reason, "publishing what prod's "+homeID+" runs")
+	require.Contains(t, record.Reason, "build: reading what prod runs")
 	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
 		"and the ref did not move, so the next build is a full one")
 }
@@ -479,17 +481,19 @@ func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
 	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: build: reading what prod runs")
 }
 
-func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
+// AN ENVIRONMENT PINS THE COMMIT ITS JOB BUILT, and every environment running one
+// commit runs its one artifact: the project, the resource and the commit name it.
+func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 	h := newWireHarness(t)
+	h.runs(t, testProject, "prod", "preview")
 	h.builder.plan = func(context.Context, builderclient.Work, io.Writer) ([]string, error) {
 		return []string{"prod", "preview"}, nil
 	}
 	plan := h.push(t, testRef, testCommit)
 
-	// ONE JOB PER ENVIRONMENT, each building only its own.
+	// ONE JOB PER ENVIRONMENT, each building the commit pushed.
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		content := map[string]string{"prod": "production", "preview": "preview"}[w.Environment]
-		return out.Asset(ctx, homeID, strings.NewReader(content))
+		return out.Asset(ctx, homeID, strings.NewReader("built at "+w.CommitSHA))
 	}
 	require.True(t, h.mustStep(t), "the plan")
 	require.Len(t, h.mustRecord(t, plan).Children, 2)
@@ -497,21 +501,88 @@ func TestADeploymentsArtifactIsItsOwn(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	project := h.mustRecord(t, plan).ProjectID
-	production, err := h.built(project, "prod", homeID)
-	require.NoError(t, err)
-	preview, err := h.built(project, "preview", homeID)
-	require.NoError(t, err)
+	for _, environment := range []string{"prod", "preview"} {
+		commit, cid, err := h.pinned(project, environment, homeID)
+		require.NoError(t, err)
+		require.Equal(t, testCommit, commit, "%s pins the commit its job built", environment)
+		require.Equal(t, assetCID([]byte("built at "+testCommit)), cid)
+	}
 
-	require.NotEqual(t, production, preview)
-	require.Equal(t, assetCID([]byte("production")), production)
-	require.Equal(t, assetCID([]byte("preview")), preview)
+	_, err := h.built(project, "prod", elsewhereID)
+	require.ErrorIs(t, err, errNotBuilt)
+}
 
-	_, err = h.built(project, "prod", elsewhereID)
-	require.ErrorIs(t, err, manifests.ErrNotBuilt)
+// A CODE PUSH PUBLISHES WHAT THE ENVIRONMENT RUNS AGAIN, its objects, views and names
+// unchanged, pinning the commit it built; a configuration push after carries every pin
+// forward, and nothing changed moves nothing.
+func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
+	h := newWireHarness(t)
+	compiled := []byte("prod as compiled")
+	views := []manifests.View{{Destination: "region-1", Compiled: []byte("region-1's view"), Hosts: []string{"shop.example.com"}}}
+	configures := func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+		return out.Deploy(manifests.Publication{Compiled: compiled, Hosts: []string{"shop.example.com"}, Views: views})
+	}
+	builds := func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+		return out.Asset(ctx, homeID, strings.NewReader("built at "+w.CommitSHA))
+	}
+	pushed := func(commit string, run func(context.Context, builderclient.Work, builderclient.Output) error) (manifests.Pointer, manifests.Manifest, string) {
+		t.Helper()
+		h.builder.run = run
+		h.clock.advance(time.Second)
+		id := h.planned(t, testRef, commit)
+		require.True(t, h.mustStep(t))
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(), rec.Reason)
+		p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		require.NoError(t, err)
+		m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+		require.NoError(t, err)
+		return p, m, h.assets.content(t, rec.Logs[stamp(1)])
+	}
+
+	first, _, _ := pushed(testCommit, configures)
+	require.Empty(t, first.Builds)
+
+	const code = "89abcdef0123456789abcdef0123456789abcdef"
+	p, m, log := pushed(code, builds)
+	require.Equal(t, uint64(2), p.Revision)
+	require.Equal(t, first.Object, p.Object, "the same object")
+	require.Equal(t, first.Hosts, p.Hosts)
+	require.Equal(t, map[string]string{homeID: code}, p.Builds)
+	require.Equal(t, manifests.IDOf(views[0].Compiled), m.Views["region-1"], "and the same views")
+	require.Equal(t, []string{"shop.example.com"}, m.Hosts["region-1"])
+	require.Contains(t, log, "prod published as revision 2")
+	require.Contains(t, log, "running "+code+" for 1 resources")
+
+	_, _, log = pushed("1111111111111111111111111111111111111111", configures)
+	require.Contains(t, log, "prod unchanged at revision 2", "the same configuration keeps what runs")
+
+	compiled = []byte("prod as compiled again, changed")
+	p, _, _ = pushed("fedcba9876543210fedcba9876543210fedcba98", configures)
+	require.Equal(t, uint64(3), p.Revision)
+	require.Equal(t, manifests.IDOf(compiled), p.Object)
+	require.Equal(t, map[string]string{homeID: code}, p.Builds, "a configuration push carries the pins forward")
+	cid, err := h.built(testProject, testEnvironment, homeID)
+	require.NoError(t, err)
+	require.Equal(t, assetCID([]byte("built at "+code)), cid)
+}
+
+// A CODE PUSH FOR AN ENVIRONMENT NOTHING PUBLISHES has nothing to pin its build in.
+func TestACodePushForAnEnvironmentNothingPublishesFails(t *testing.T) {
+	h := newWireHarness(t)
+	id := h.planned(t, testRef, testCommit)
+	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+	}
+	require.True(t, h.mustStep(t))
+	rec := h.mustRecord(t, id)
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
+	require.Contains(t, rec.Reason, "prod runs nothing for what this push built to run in")
 }
 
 func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	h := newWireHarness(t)
+	h.runs(t, testProject, "prod")
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
@@ -527,5 +598,5 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	require.NotEmpty(t, record.Assets, "what the failed run produced is still on the record")
 
 	_, err := h.built(record.ProjectID, "prod", homeID)
-	require.ErrorIs(t, err, manifests.ErrNotBuilt)
+	require.ErrorIs(t, err, errNotBuilt)
 }

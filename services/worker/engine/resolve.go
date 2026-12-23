@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 //	(project, environment)            -> what it runs   [projects.Cache]
@@ -29,12 +30,19 @@ func HandleOf(spec invoke.Spec) string {
 	return specs.Handle(spec.Project, spec.Environment, path.Base(spec.Name))
 }
 
-// Artifacts answers what a built package currently is. A workload runs its package,
-// so it is always asked about under kind `package` with the package's own id. An image
-// names its artifact and a builtin has none. Absent, a built package is refused with
-// ErrNoArtifact.
+// Artifacts answers where a built package's artifact is kept. A workload runs its
+// package, and the deployment's revision names the package's artifact: the project,
+// the package's own id, and the commit the revision pins for it, empty for one it
+// pins none. An image names its artifact and a builtin has none. Absent, a built
+// package is refused with ErrNoArtifact.
 type Artifacts interface {
-	Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error)
+	Artifact(ctx context.Context, id registry.Identity) (string, error)
+}
+
+// ArtifactOf is the artifact a revision names for the resource: its project, the
+// resource, and the commit the revision pins for it.
+func ArtifactOf(project string, p manifests.Pointer, resourceID string) registry.Identity {
+	return registry.Identity{Project: project, Resource: resourceID, Commit: p.Builds[resourceID]}
 }
 
 // spec reads a resource and says what to run. Every value comes off the compiled
@@ -905,8 +913,8 @@ func runtimeOf(kind string, pkg specs.Package) (string, error) {
 }
 
 // artifactOf is what the package is: an image names itself, a builtin ships with the
-// runtime, and anything built is the plm service's to say.
-func (s *Service) artifactOf(ctx context.Context, t Target, pkg ranPackage) (string, error) {
+// runtime, and anything built is what p's revision names, as the registry keeps it.
+func (s *Service) artifactOf(ctx context.Context, t Target, p manifests.Pointer, pkg ranPackage) (string, error) {
 	// `source/kind` is the vocabulary's own discriminator, so which branch was
 	// taken is read rather than guessed from which field happens to be set.
 	switch pkg.Source.Kind {
@@ -918,7 +926,7 @@ func (s *Service) artifactOf(ctx context.Context, t Target, pkg ranPackage) (str
 	if s.artifacts == nil {
 		return "", fmt.Errorf("%w: package %s", ErrNoArtifact, pkg.Name)
 	}
-	return s.artifacts.Artifact(ctx, t.Project, t.Environment, specs.KindPackage, pkg.ID)
+	return s.artifacts.Artifact(ctx, ArtifactOf(t.Project, p, pkg.ID))
 }
 
 // envOf is the variables block delivered as environment. A secret is never one: the
@@ -951,7 +959,7 @@ func (s *Service) Resolve(ctx context.Context, t Target) (invoke.Spec, error) {
 
 	key := keyOf(t)
 	if held, ok := s.resolutions.get(deployment, pointer.Object, key); ok {
-		return s.resolved(ctx, t, held)
+		return s.resolved(ctx, t, pointer, held)
 	}
 
 	resource, resourceID, err := proj.Resource(t.Scope, t.Kind, t.Name)
@@ -963,7 +971,7 @@ func (s *Service) Resolve(ctx context.Context, t Target) (invoke.Spec, error) {
 		return invoke.Spec{}, err
 	}
 	s.resolutions.put(deployment, pointer.Object, key, held)
-	return s.resolved(ctx, t, held)
+	return s.resolved(ctx, t, pointer, held)
 }
 
 // mcpSettings is what an mcp declares about its listing.

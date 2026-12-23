@@ -53,6 +53,7 @@ func startRegister(t *testing.T, n *node) Service {
 			{Destination: "region-1", Compiled: []byte("region-1")},
 			{Destination: schema.DefaultRegion, Compiled: []byte("default")},
 		},
+		Builds: map[string]string{"res": "c0ffee"},
 	})
 	require.NoError(t, err)
 	return s
@@ -73,6 +74,7 @@ func TestViewsReadTheRegisterBesideThemInTheirRegion(t *testing.T) {
 	p, err := v.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, client.IDOf([]byte("region-1")), p.Object, "the view placed in its region, not the whole")
+	require.Equal(t, map[string]string{"res": "c0ffee"}, p.Builds, "pinning what its built resources run")
 	doc, err := v.Object(ctx, p.Object)
 	require.NoError(t, err)
 	require.Equal(t, "region-1", string(doc))

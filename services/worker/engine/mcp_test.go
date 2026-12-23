@@ -26,7 +26,7 @@ func toolGrant(label, description string, ops ...string) invoke.Grant {
 	return g
 }
 
-func registry(t *testing.T, grants ...invoke.Grant) *mcpTools {
+func toolsOf(t *testing.T, grants ...invoke.Grant) *mcpTools {
 	t.Helper()
 	return &mcpTools{
 		target: Target{Project: "shop", Environment: "prod", Kind: mcpKind, Name: "tools"},
@@ -35,7 +35,7 @@ func registry(t *testing.T, grants ...invoke.Grant) *mcpTools {
 }
 
 func TestAnMcpPublishesTheFunctionsItMayInvoke(t *testing.T) {
-	tools, err := registry(t,
+	tools, err := toolsOf(t,
 		toolGrant("checkout", "places an order", "invoke"),
 		toolGrant("ledger", "reads the books", "invoke"),
 	).List(context.Background())
@@ -49,7 +49,7 @@ func TestAnMcpPublishesTheFunctionsItMayInvoke(t *testing.T) {
 func TestAGrantThatIsNotAnInvokableFunctionIsNotATool(t *testing.T) {
 	cache := invoke.Grant{Kind: "cache", Label: "sessions", Ops: []string{"get", "put"}}
 
-	tools, err := registry(t,
+	tools, err := toolsOf(t,
 		toolGrant("checkout", "", "invoke"),
 		toolGrant("readonly", "", "describe"),
 		cache,
@@ -64,7 +64,7 @@ func TestAToolThisCloudWillNotServeIsNotListed(t *testing.T) {
 	refused := toolGrant("legacy", "", "invoke")
 	refused.Refused = "that runtime is not available here"
 
-	tools, err := registry(t, toolGrant("checkout", "", "invoke"), refused).List(context.Background())
+	tools, err := toolsOf(t, toolGrant("checkout", "", "invoke"), refused).List(context.Background())
 	require.NoError(t, err)
 
 	require.Len(t, tools, 1)
@@ -72,14 +72,14 @@ func TestAToolThisCloudWillNotServeIsNotListed(t *testing.T) {
 }
 
 func TestCallingSomethingNotPublishedIsNoSuchTool(t *testing.T) {
-	r := registry(t, toolGrant("checkout", "", "invoke"))
+	r := toolsOf(t, toolGrant("checkout", "", "invoke"))
 
 	_, err := r.Call(context.Background(), "ghost", nil)
 	require.ErrorIs(t, err, mcp.ErrNoSuchTool)
 
 	refused := toolGrant("legacy", "", "invoke")
 	refused.Refused = "no"
-	_, err = registry(t, refused).Call(context.Background(), "legacy", nil)
+	_, err = toolsOf(t, refused).Call(context.Background(), "legacy", nil)
 	require.ErrorIs(t, err, mcp.ErrNoSuchTool, "a refused tool cannot be called either")
 }
 

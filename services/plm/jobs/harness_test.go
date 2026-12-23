@@ -603,10 +603,12 @@ type fakeAssets struct {
 	// logs is the events of each log kept. A log's content, and so its cid, is the
 	// text of its messages, so a test names an expected log by what the run said.
 	logs map[string][]*plmv1.Job_Event
+	// kept is the registry's index: the cid each artifact was last kept as.
+	kept map[registry.Identity]string
 }
 
 func newAssets() *fakeAssets {
-	return &fakeAssets{stored: map[string][]byte{}, encodings: map[string]string{}, logs: map[string][]*plmv1.Job_Event{}}
+	return &fakeAssets{stored: map[string][]byte{}, encodings: map[string]string{}, logs: map[string][]*plmv1.Job_Event{}, kept: map[registry.Identity]string{}}
 }
 
 func (f *fakeAssets) Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error) {
@@ -625,6 +627,7 @@ func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, content io.
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.kept[id] = cid
 	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(f.stored[cid]))}, Holders: 1}, nil
 }
 
@@ -992,10 +995,49 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 	}
 }
 
-// built is the artifact manifests says a deployment's resource runs.
+// errNotBuilt is a deployment's resource whose revision names no artifact the
+// registry keeps.
+var errNotBuilt = errors.New("nothing built runs here")
+
+// built is the artifact a deployment's resource runs, as a worker reads it.
 func (h *harness) built(project, environment, resource string) (string, error) {
-	a, err := h.manifests.ResolveArtifact(context.Background(), project, environment, resource)
-	return a.Cid, err
+	_, cid, err := h.pinned(project, environment, resource)
+	return cid, err
+}
+
+// pinned is what a deployment's resource runs: the commit its revision pins, and the
+// cid the registry keeps under the project, the resource and that commit.
+func (h *harness) pinned(project, environment, resource string) (commit, cid string, err error) {
+	p, err := h.manifests.Resolve(context.Background(), project, environment)
+	if errors.Is(err, manifests.ErrNotPublished) {
+		return "", "", fmt.Errorf("%w: %s/%s is not published", errNotBuilt, project, environment)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	commit, ok := p.Builds[resource]
+	if !ok {
+		return "", "", fmt.Errorf("%w: %s/%s pins nothing for %s", errNotBuilt, project, environment, resource)
+	}
+	h.assets.mu.Lock()
+	defer h.assets.mu.Unlock()
+	cid, ok = h.assets.kept[registry.Identity{Project: project, Resource: resource, Commit: commit}]
+	if !ok {
+		return commit, "", fmt.Errorf("%w: %s/%s runs %s at %s, which the registry does not keep", errNotBuilt, project, environment, resource, commit)
+	}
+	return commit, cid, nil
+}
+
+// runs publishes each environment of project, as a configuration push would: a code
+// push builds for an environment its project publishes, and pins what it built there.
+func (h *harness) runs(t testing.TB, project string, environments ...string) {
+	t.Helper()
+	for _, environment := range environments {
+		_, err := h.manifests.Publish(t.Context(), manifests.Publication{
+			Project: project, Environment: environment, Revision: 1, Compiled: []byte(project + "/" + environment),
+		})
+		require.NoError(t, err)
+	}
 }
 
 // enqueueOne is a push its repository's one project is queued, and that job's id.

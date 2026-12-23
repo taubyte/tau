@@ -57,7 +57,7 @@ func (h *handler) Resolve(ctx context.Context, req *connect.Request[manifestsv1.
 	if err != nil {
 		return nil, protocolcache.Marked(wire(err), bound)
 	}
-	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Pointer{Object: string(p.Object), Revision: p.Revision, Hosts: p.Hosts}), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Pointer{Object: string(p.Object), Revision: p.Revision, Hosts: p.Hosts, Builds: p.Builds}), bound), nil
 }
 
 // Object is one compiled project by its content address. A caller makes this
@@ -92,7 +92,7 @@ func (h *handler) ResolveHost(ctx context.Context, req *connect.Request[manifest
 }
 
 func viewPointer(p client.ViewPointer) *manifestsv1.ViewPointer {
-	return &manifestsv1.ViewPointer{Object: string(p.Object), Revision: p.Revision, Manifest: string(p.Manifest), Hosts: p.Hosts}
+	return &manifestsv1.ViewPointer{Object: string(p.Object), Revision: p.Revision, Manifest: string(p.Manifest), Hosts: p.Hosts, Builds: p.Builds}
 }
 
 // ResolveView answers which object a destination holds of a deployment.
@@ -104,31 +104,6 @@ func (h *handler) ResolveView(ctx context.Context, req *connect.Request[manifest
 		return nil, protocolcache.Marked(wire(err), bound)
 	}
 	return protocolcache.MarkedResponse(connect.NewResponse(viewPointer(p)), bound), nil
-}
-
-// PublishArtifact points a resource of a deployment at a build of it.
-func (h *handler) PublishArtifact(ctx context.Context, req *connect.Request[manifestsv1.Artifact]) (*connect.Response[manifestsv1.PublishArtifactResponse], error) {
-	err := h.s.reg.PublishArtifact(ctx, client.Artifact{
-		Project: req.Msg.GetProject(), Environment: req.Msg.GetEnvironment(), Resource: req.Msg.GetResource(),
-		Commit: req.Msg.GetCommit(), Cid: req.Msg.GetCid(),
-	})
-	if err != nil {
-		return nil, wire(err)
-	}
-	return connect.NewResponse(&manifestsv1.PublishArtifactResponse{}), nil
-}
-
-// ResolveArtifact is the build a resource of a deployment runs.
-func (h *handler) ResolveArtifact(ctx context.Context, req *connect.Request[manifestsv1.ArtifactRequest]) (*connect.Response[manifestsv1.Artifact], error) {
-	a, bound, err := boundRead(h.s, req.Header(), func(r *State) (client.Artifact, error) {
-		return r.ResolveArtifact(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetResource())
-	})
-	if err != nil {
-		return nil, protocolcache.Marked(wire(err), bound)
-	}
-	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Artifact{
-		Project: a.Project, Environment: a.Environment, Resource: a.Resource, Commit: a.Commit, Cid: a.Cid,
-	}), bound), nil
 }
 
 // Watch is a reader's session over the answers it caches.
@@ -170,7 +145,6 @@ func wire(err error) error {
 		errors.Is(err, client.ErrNoEnvironment),
 		errors.Is(err, client.ErrEmptyObject),
 		errors.Is(err, client.ErrNoDestination),
-		errors.Is(err, client.ErrNoResource),
 		errors.Is(err, client.ErrNoBuild),
 		errors.Is(err, client.ErrSeparator):
 		return connect.NewError(connect.CodeInvalidArgument, err)
@@ -178,8 +152,7 @@ func wire(err error) error {
 	case errors.Is(err, client.ErrNotPublished),
 		errors.Is(err, client.ErrNoObject),
 		errors.Is(err, client.ErrNoView),
-		errors.Is(err, client.ErrNoHost),
-		errors.Is(err, client.ErrNotBuilt):
+		errors.Is(err, client.ErrNoHost):
 		return connect.NewError(connect.CodeNotFound, err)
 
 	// A name another project holds is a well-formed publish the state refuses,
@@ -212,7 +185,7 @@ func (h *handler) Manifest(ctx context.Context, req *connect.Request[manifestsv1
 	}
 	out := &manifestsv1.DeploymentManifest{
 		Project: m.Project, Environment: m.Environment, Revision: m.Revision,
-		Object: string(m.Object), Whole: m.Whole, Views: map[string]string{}, Id: string(id),
+		Object: string(m.Object), Whole: m.Whole, Views: map[string]string{}, Id: string(id), Builds: m.Builds,
 	}
 	for d, v := range m.Views {
 		out.Views[d] = string(v)
