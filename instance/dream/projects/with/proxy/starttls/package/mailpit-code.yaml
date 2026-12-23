@@ -1,0 +1,4 @@
+id: 66558aa3-8a9a-4ab0-9ed4-484324fedb30
+oci: {}
+source:
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721

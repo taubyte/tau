@@ -1,0 +1,10 @@
+id: 98419d47-842d-42a3-ae2f-fbdf57a28766
+description: SMTP in the clear until the client asks for TLS, then the session carried to the server; reached on the name the cloud gave it, so its handshake is answered with the cloud's own certificate
+service: smtp
+tls:
+    mode: starttls
+    default: example-com
+forward:
+    service:
+        name: mailpit
+        port: smtp

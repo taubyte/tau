@@ -1,0 +1,5 @@
+name: mailrelay
+description: a mail server reached through a proxy that speaks SMTP's opening in the clear and carries the session only once the client has upgraded it to TLS with STARTTLS
+environments:
+    prod:
+        branches: ["*"]

@@ -1,0 +1,3 @@
+id: 9a6e32d6-8aaa-4e70-8ce8-c6499a611b41
+description: the zone the certificate's names are in; it injects nothing, so the proxy answers only on the name the cloud gave it
+fqdn: example.com

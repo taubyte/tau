@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -171,7 +172,14 @@ type workers struct {
 	// runs none, which is what a worker with no such function answers.
 	direct    func(*invoke.Connection, []byte) (*invoke.Direction, error)
 	authorize func(specs.Address, *invoke.Connection) (*invoke.Verdict, error)
+
+	// speaks is the protocol the workload answers in; nil reads everything it is sent
+	// and answers it after said.
+	speaks workload
 }
+
+// workload is what a fake worker's workload does with one connection.
+type workload interface{ serve(c net.Conn) }
 
 var errNotHere = errors.New("this worker runs no such workload")
 
@@ -224,7 +232,7 @@ func (w *workers) Conn(_ context.Context, at worker.Target, port string) (net.Co
 	w.mu.Lock()
 	w.at, w.port = at, port
 	err := w.err
-	said := w.said
+	said, speaks := w.said, w.speaks
 	w.mu.Unlock()
 
 	if err != nil {
@@ -242,6 +250,10 @@ func (w *workers) Conn(_ context.Context, at worker.Target, port string) (net.Co
 			return
 		}
 		defer c.Close()
+		if speaks != nil {
+			speaks.serve(c)
+			return
+		}
 		body, _ := io.ReadAll(c)
 		c.Write([]byte(said + string(body)))
 	}()
@@ -277,6 +289,19 @@ func (w *warnings) len() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.said)
+}
+
+// told says one thing the operator was told mentions about.
+func (w *warnings) told(about string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.ContainsFunc(w.said, func(s string) bool { return strings.Contains(s, about) })
+}
+
+func (w *warnings) all() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Join(w.said, "\n")
 }
 
 // cloud is what a proxy reaches, each on an instance of its own and found by

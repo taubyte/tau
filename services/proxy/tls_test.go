@@ -247,15 +247,17 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 	}
 }
 
-func TestAStartTLSProxyIsRefusedAndBindsNothing(t *testing.T) {
+// A starttls proxy answers the handshake a terminating one does, so with no
+// certificate for its generated name it is refused the same way.
+func TestAStartTLSProxyWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 	res := servable()
-	res.tls = "tls:\n    mode: starttls\n    default: ordered\n"
+	res.tls = startTLS
 
 	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
-	require.ErrorContains(t, err, "STARTTLS")
+	require.ErrorContains(t, err, "terminates TLS on a generated name")
 	require.Empty(t, s.Serving(), "and nothing is published")
 }
 

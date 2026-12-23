@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -23,6 +24,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/smtp"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -39,6 +42,7 @@ import (
 	"github.com/taubyte/tau/services/builder"
 	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
+	"github.com/taubyte/tau/services/proxy"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -203,7 +207,11 @@ func (l layout) node(name string) int {
 // serving is the nodes a corpus test asks, by what each runs: the gateway the
 // internet reaches, the worker it invokes and reads artifacts through, dns, and
 // the manifests a project is published to.
-type serving struct{ gateway, worker, dns, manifests *dream.Node }
+type serving struct {
+	gateway, worker, dns, manifests *dream.Node
+	// wildcard is the leaf of the certificate the cloud was given for its own zone.
+	wildcard []byte
+}
 
 // cloud is a development cloud that builds, its services laid out as l says. It
 // answers where the CLI reaches it and the nodes that serve.
@@ -274,6 +282,9 @@ type probe struct {
 	// roots asks host over TLS, of the handshake the gateway's node answers,
 	// trusting only these: an answer at all says the certificate is theirs.
 	roots *x509.CertPool
+	// mail speaks SMTP to proxy rather than HTTP, and sends one message once the
+	// session is upgraded with STARTTLS; it answers 250 when the message was taken.
+	mail bool
 }
 
 // corpusCase is one project: what proves it deployed, or why it is refused.
@@ -297,6 +308,9 @@ type corpusCase struct {
 	// deployed runs once the cloud's own build succeeded, before anything is asked
 	// of the deployment.
 	deployed func(t *testing.T, work string)
+	// wildcard gives the cloud a certificate for its own zone, which a proxy answers
+	// the name the cloud gave it with.
+	wildcard bool
 }
 
 func (c corpusCase) repo() string {
@@ -498,6 +512,11 @@ var corpus = []corpusCase{
 		{proxy: "open", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 		{proxy: "mute", method: http.MethodGet, path: "/tau-corpus", status: closedUnanswered, empty: true},
 	}},
+	// A STARTTLS PROXY speaks SMTP's opening itself, refuses a message in the clear,
+	// and carries the session to the mail server once the client has upgraded it.
+	{name: "with/proxy/starttls", wildcard: true, probes: []probe{
+		{proxy: "mail", mail: true, status: 250, budget: 3 * time.Minute},
+	}},
 	{name: "with/worker/container", probes: []probe{
 		{kind: "worker", function: "exporter", method: http.MethodPost, path: "/", body: "echo rows=$((40+2))", status: 200, contains: "rows=42", budget: 3 * time.Minute},
 	}},
@@ -664,11 +683,23 @@ func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTe
 }
 
 func bothWays(t *testing.T, l layout, c corpusCase) {
-	if c.region == "" {
-		signedIn(t, l, nil).bothWays(t, c)
-		return
+	var wildcard proxy.Certificate
+	var leaf []byte
+	if c.wildcard {
+		chain, key, _ := selfSigned(t, "*."+e2eCloud)
+		block, _ := pem.Decode(chain)
+		wildcard, leaf = proxy.Certificate{Certificate: string(chain), Key: string(key)}, block.Bytes
 	}
-	signedIn(t, l, func(cfg *instance.Config) { cfg.Region = c.region }).bothWays(t, c)
+	u := signedIn(t, l, func(cfg *instance.Config) {
+		if c.region != "" {
+			cfg.Region = c.region
+		}
+		if c.wildcard {
+			cfg.SetSection(service.Proxy, proxy.Config{Wildcard: wildcard})
+		}
+	})
+	u.serving.wildcard = leaf
+	u.bothWays(t, c)
 }
 
 func (u *underTest) bothWays(t *testing.T, c corpusCase) {
@@ -925,7 +956,7 @@ func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, 
 	case p.dns != "":
 		return lookup(t, s.dns, p.dns)
 	case p.proxy != "":
-		return tunneled(t, s.dns, work, p)
+		return tunneled(t, s, work, p)
 	}
 	kind := p.kind
 	if kind == "" {
@@ -985,8 +1016,8 @@ func closed(err error) bool {
 // tunneled reaches a proxy as a client would: the SRV name the cloud gave it, its
 // SRV records, the address of the host one names, a raw connection to that port,
 // and HTTP over it.
-func tunneled(t *testing.T, n *dream.Node, work string, p probe) (int, string, error) {
-	r, err := resolverOf(n)
+func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, error) {
+	r, err := resolverOf(s.dns)
 	if err != nil {
 		return 0, "", err
 	}
@@ -1019,6 +1050,9 @@ func tunneled(t *testing.T, n *dream.Node, work string, p probe) (int, string, e
 	if deadline, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(deadline)
 	}
+	if p.mail {
+		return mailed(conn, strings.TrimSuffix(srvs[0].Target, "."), s.wildcard)
+	}
 	req, err := http.NewRequest(p.method, "http://"+srv.Fqdn+p.path, strings.NewReader(p.body))
 	if err != nil {
 		return 0, "", err
@@ -1043,6 +1077,54 @@ func tunneled(t *testing.T, n *dream.Node, work string, p probe) (int, string, e
 		return 0, "", err
 	}
 	return res.StatusCode, string(body), nil
+}
+
+// mailed sends one message over conn as a mail client does: refused in the clear,
+// then taken once the session is upgraded with STARTTLS. The handshake must be
+// answered with the cloud's own certificate, whose leaf wildcard is.
+func mailed(conn net.Conn, host string, wildcard []byte) (int, string, error) {
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return 0, "", err
+	}
+	defer c.Close()
+	if err := c.Hello("corpus.test"); err != nil {
+		return 0, "", err
+	}
+	var refused *textproto.Error
+	if err := c.Mail("from@corpus.test"); !errors.As(err, &refused) || refused.Code != 530 {
+		return 0, "", fmt.Errorf("a message in the clear was not refused as needing STARTTLS: %v", err)
+	}
+	err = c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, wildcard) {
+				return errors.New("the handshake was not answered with the cloud's own certificate")
+			}
+			return nil
+		}})
+	if err != nil {
+		return 0, "", err
+	}
+	if err := c.Mail("from@corpus.test"); err != nil {
+		return 0, "", err
+	}
+	if err := c.Rcpt("to@corpus.test"); err != nil {
+		return 0, "", err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return 0, "", err
+	}
+	if _, err := io.WriteString(w, "Subject: corpus\r\n\r\ncarried over TLS\r\n"); err != nil {
+		return 0, "", err
+	}
+	if err := w.Close(); err != nil {
+		return 0, "", err
+	}
+	if err := c.Quit(); err != nil {
+		return 0, "", err
+	}
+	return 250, "", nil
 }
 
 // secured asks p over a real handshake with what the gateway's node serves TLS

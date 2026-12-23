@@ -215,6 +215,9 @@ type bound struct {
 	// limits is what one source may open on it. It is held here because it is consulted
 	// before the project is read; the sweep refreshes it.
 	limits limits
+
+	// upgrade is how a starttls proxy's connections ask for TLS; nil for every other.
+	upgrade *upgrade
 }
 
 // binding is what a listener is bound with, which a change to drains it: the name
@@ -294,11 +297,18 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 		l.Close()
 		return Socket{}, err
 	}
+	held := bound{socket: sock, binding: bindingOf(sock, r), limits: limitsOf(r)}
 	if cfg != nil {
-		l = tls.NewListener(l, cfg)
+		if held.upgrade, err = upgradeOf(r, b.Name, cfg, sock.Host); err != nil {
+			l.Close()
+			return Socket{}, err
+		}
+		if held.upgrade == nil {
+			l = tls.NewListener(l, cfg)
+		}
 	}
 
-	if err := s.accept(ctx, l, bound{socket: sock, binding: bindingOf(sock, r), limits: limitsOf(r)}, b); err != nil {
+	if err := s.accept(ctx, l, held, b); err != nil {
 		return Socket{}, err
 	}
 	return sock, nil
@@ -360,7 +370,7 @@ func (s *Service) accept(ctx context.Context, l net.Listener, held bound, b Bind
 				s.handling.Add(1)
 				defer s.handling.Add(-1)
 				defer done()
-				s.carry(ctx, conn, b)
+				s.carry(ctx, conn, b, held.upgrade)
 			}()
 		}
 	}()
@@ -377,9 +387,10 @@ func (s *Service) limitsFor(key string) limits {
 	return limits{}
 }
 
-// carry takes one connection to wherever it goes: asked about, then forwarded or
-// routed (route.go), then carried both ways.
-func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
+// carry takes one connection to wherever it goes: upgraded to TLS when it asks for
+// it (starttls.go), asked about, then forwarded or routed (route.go), then carried
+// both ways.
+func (s *Service) carry(ctx context.Context, from net.Conn, b Bind, up *upgrade) {
 	defer from.Close()
 
 	proj, _, r, id, err := s.resource(ctx, b)
@@ -395,6 +406,16 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	if !ok {
 		s.warn("proxy: %s could not be located in this project", b.Name)
 		return
+	}
+
+	if up != nil {
+		upgraded, err := up.of(ctx, from)
+		if err != nil {
+			s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+			return
+		}
+		defer upgraded.Close()
+		from = upgraded
 	}
 
 	conn := s.connectionOf(r, b, from)
@@ -427,6 +448,12 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 		return
 	}
 	defer to.Close()
+	if up != nil {
+		if to, err = up.greeted(to); err != nil {
+			s.warn("proxy: %s/%s: %s/%s: %s", b.Environment, b.Name, at.Kind, at.Name, err)
+			return
+		}
+	}
 
 	// What the router read is still the client's bytes.
 	if len(peeked) > 0 {
@@ -451,14 +478,7 @@ func (s *Service) connectionOf(r specs.Resource, b Bind, from net.Conn) *invoke.
 		conn.Host, conn.Protocol = held.Host, held.Protocol
 	}
 	if conn.Protocol == "" {
-		declared := specs.ReadProxy(r)
-		conn.Protocol = declared.Service
-		if conn.Protocol == "" {
-			conn.Protocol = declared.Name
-		}
-		if conn.Protocol == "" {
-			conn.Protocol = b.Name
-		}
+		conn.Protocol = protocolOf(r, b.Name)
 	}
 	if addr := from.RemoteAddr(); addr != nil {
 		conn.Source = addr.String()
@@ -471,6 +491,18 @@ func (s *Service) connectionOf(r specs.Resource, b Bind, from net.Conn) *invoke.
 		}
 	}
 	return conn
+}
+
+// protocolOf is the service r speaks: the one it names, else its own name.
+func protocolOf(r specs.Resource, name string) string {
+	declared := specs.ReadProxy(r)
+	if declared.Service != "" {
+		return declared.Service
+	}
+	if declared.Name != "" {
+		return declared.Name
+	}
+	return name
 }
 
 // heldSocket is where this proxy ended up listening, for whoever needs the name

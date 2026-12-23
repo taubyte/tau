@@ -18,24 +18,23 @@ import (
 // terminates a gateway's names. A name a zone injects is answered with the project
 // certificate covering it, and a client naming none with the proxy's default: cm
 // orders the one or keeps it uploaded, and hands it over per handshake. A starttls
-// proxy is refused: it would have to speak its protocol's opening.
+// proxy answers the same handshake once its client asks for it (starttls.go).
 
 // certificateTimeout is how long a handshake waits on cm for its certificate: a
 // first order is placed while it waits.
 const certificateTimeout = 30 * time.Second
 
-// terminates says this proxy answers the TLS handshake itself.
-func terminates(r specs.Resource) bool {
-	return specs.ReadProxy(r).Tls.Mode == specs.ProxyTlsModeTerminate
+// answersTLS says this proxy answers the TLS handshake itself: from the first byte,
+// or once its client asks.
+func answersTLS(r specs.Resource) bool {
+	mode := specs.ReadProxy(r).Tls.Mode
+	return mode == specs.ProxyTlsModeTerminate || mode == specs.ProxyTlsModeStarttls
 }
 
 // certificateFor is how a proxy of project answers a handshake, or an error naming
 // why it cannot answer even its generated name.
 func (s *Service) certificateFor(project string, proj *specs.Project, hosts []string, r specs.Resource, id string) (*tls.Config, error) {
-	if specs.ReadProxy(r).Tls.Mode == specs.ProxyTlsModeStarttls {
-		return nil, fmt.Errorf("%w: it upgrades to TLS with STARTTLS, and a proxy speaks no protocol's opening yet", ErrUnservable)
-	}
-	if !terminates(r) {
+	if !answersTLS(r) {
 		return nil, nil
 	}
 	wildcard, err := s.wildcardFor(s.generatedOf(proj, hosts, id))
