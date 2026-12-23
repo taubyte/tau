@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -306,7 +308,8 @@ func (w *warnings) all() string {
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
 // discovery: manifests holding the project, the worker, cm giving each proxy its SRV
-// id, and placement once placing has added it.
+// id, and placement once placing has added it. A cloud issuing orders certificates
+// and answers with wildcards.
 type cloud struct {
 	mn        *peer.Mocknet
 	nodes     []*servicetest.Instance
@@ -314,6 +317,25 @@ type cloud struct {
 	cm        *cmmock.CM
 	placement *placementtest.Placement
 	revision  uint64
+	issuing   bool
+}
+
+// wildcardOf is the certificate cm serves a generated name with in a cloud answering
+// with wildcards: its deployment's domain's.
+func wildcardOf(name string) string {
+	_, domain, _ := strings.Cut(name, ".")
+	return "*." + domain
+}
+
+// certifying has c issue, cm holding the wildcard it serves name with; the pool is
+// the one a client trusts it through.
+func (c *cloud) certifying(t *testing.T, name string) *x509.CertPool {
+	t.Helper()
+	blob, pool := selfSigned(t, wildcardOf(name))
+	cert, key := split(t, blob)
+	c.issuing = true
+	c.cm.Issue(wildcardOf(name), cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
+	return pool
 }
 
 // servicesZone is the zone the tests' cloud names its services under.
@@ -435,7 +457,11 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		cfg.Sweep = 20 * time.Millisecond
 	}
 	in.Configure(proxyclient.Name, func(into any) error {
-		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
+		section := hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
+		if c.issuing {
+			section.CM.Certificate = cmclient.CertificateConfig{ACME: certificate.ACME{Enabled: true}, Wildcard: true}
+		}
+		*into.(*hostConfig) = section
 		return nil
 	})
 	found := []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol}
@@ -696,10 +722,15 @@ func TestEveryNameAProxyAnswersOnIsItsSockets(t *testing.T) {
 	require.Equal(t, []string{"db.shop.example.com", "pg.shop.example.com", generatedName(t, res)}, sock.Names)
 }
 
+// unservable is a proxy no cloud serves as declared, refused at bind: STARTTLS on a
+// service whose opening a proxy does not speak, which only a compile that skipped
+// its check hands over.
+func unservable() *declared {
+	return &declared{service: "smtp", routing: forwarding, tls: startTLS, uncompilable: []uncompilable{serviceOf("http")}}
+}
+
 func TestServeRefusesBeforeItBinds(t *testing.T) {
-	res := servable()
-	res.tls = terminate
-	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
+	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, unservable(), &workers{})
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)

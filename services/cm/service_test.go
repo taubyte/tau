@@ -8,7 +8,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
-	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -21,10 +20,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/letsencrypt/pebble/v2/ca"
-	"github.com/letsencrypt/pebble/v2/db"
-	"github.com/letsencrypt/pebble/v2/va"
-	"github.com/letsencrypt/pebble/v2/wfe"
 	"github.com/libp2p/go-libp2p/core/peer"
 	mdns "github.com/miekg/dns"
 	"github.com/samyfodil/musql/boost"
@@ -39,6 +34,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
+	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -69,8 +65,7 @@ type fleet struct {
 	db      *raftsql.Database
 	cfg     cmclient.Config
 	nodes   []*Store
-	ca      *ca.CAImpl
-	pebble  *httptest.Server
+	ca      *acmetest.CA
 	txt     *records
 	http01  atomic.Pointer[func(string) (string, bool)]
 	now     time.Time
@@ -154,16 +149,10 @@ func cmOn(t *testing.T, mn *taupeer.Mocknet, ring *servicetest.Instance, others 
 // converges them to, the first leading it, and a keyring.
 func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Helper()
-	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
-	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
-	t.Setenv("PEBBLE_AUTHZREUSE", "0")
 	mn := peertest.Net(t)
 	f := &fleet{mn: mn, ring: keyringOn(t, mn), now: time.Now(), txt: &records{m: map[string][]string{}}}
 	f.db = database(t, f.ring, replicated{f})
-
-	logger := log.New(io.Discard, "", 0)
-	store := db.NewMemoryStore()
-	f.ca = ca.New(logger, store, "", "ecdsa", 0, 1, map[string]ca.Profile{"default": {Description: "default"}})
+	f.ca = acmetest.Start(t, acmetest.Config{})
 
 	reader := f.challenges(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -214,17 +203,10 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(challenge.Close)
-	v := va.New(logger, challenge.Listener.Addr().(*net.TCPAddr).Port, 0, false, l.Addr().String(), store)
-	front := wfe.New(logger, store, v, f.ca, nil, false, false, 0, 0)
-	f.pebble = httptest.NewTLSServer(front.Handler())
-	t.Cleanup(f.pebble.Close)
+	f.ca.Validate(challenge.Listener.Addr().(*net.TCPAddr).Port, l.Addr().String())
 
 	f.cfg = cmclient.Config{Certificate: cmclient.CertificateConfig{
-		ACME: pkgcertificate.ACME{
-			Enabled:   true,
-			Directory: f.pebble.URL + "/dir",
-			RootCA:    string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.pebble.Certificate().Raw})),
-		},
+		ACME:     f.ca.ACME(),
 		Wildcard: wildcard,
 		Zone:     zone + ".",
 	}, Resolver: l.Addr().String()}
@@ -288,11 +270,7 @@ func (f *fleet) connect(t *testing.T) {
 
 func (f *fleet) verify(t *testing.T, cert tls.Certificate, name string) {
 	t.Helper()
-	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(f.ca.GetRootCert(0).PEM())
-	inter := x509.NewCertPool()
-	inter.AppendCertsFromPEM(f.ca.GetIntermediateCert(0).PEM())
-	_, err := cert.Leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: roots, Intermediates: inter})
+	_, err := cert.Leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: f.ca.Roots(t), Intermediates: f.ca.Intermediates(t)})
 	require.NoError(t, err)
 }
 
@@ -373,10 +351,11 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	f := newFleet(t, 2, false)
 	c := f.client(t)
 
-	// A NAME IN A DEPLOYMENT'S DOMAIN is answered by the domain's wildcard.
+	// A CLOUD ANSWERING WITH NO WILDCARD orders each name its own, a name in a
+	// deployment's domain too.
 	for name, served := range map[string]string{
 		"build.tau.example.io":    "build.tau.example.io",
-		"api.shop.tau.example.io": "*.shop.tau.example.io",
+		"api.shop.tau.example.io": "api.shop.tau.example.io",
 	} {
 		cert, err := c.GetCertificate(&tls.ClientHelloInfo{ServerName: strings.ToUpper(name) + "."})
 		require.NoError(t, err, name)
@@ -430,7 +409,7 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestTheWildcardAnswersEveryServiceName(t *testing.T) {
+func TestWildcardsAnswerEveryServiceNameAndEachDeploymentsNames(t *testing.T) {
 	f := newFleet(t, 1, true)
 	c := f.client(t)
 
@@ -443,11 +422,17 @@ func TestTheWildcardAnswersEveryServiceName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, cert.Certificate[0], other.Certificate[0], "the one wildcard, not a second issuance")
 
-	// A deployment's names share its domain's wildcard, not the zone's.
-	generated, err := c.Certificate(t.Context(), "api.shop.tau.example.io")
-	require.NoError(t, err)
-	require.Equal(t, []string{"*.shop.tau.example.io"}, generated.Leaf.DNSNames)
-	f.verify(t, generated, "api.shop.tau.example.io")
+	// A deployment's names share its domain's wildcard, not the zone's, and in a
+	// region the domain it has there.
+	for name, served := range map[string]string{
+		"api.shop.tau.example.io":    "*.shop.tau.example.io",
+		"api.shop.eu.tau.example.io": "*.shop.eu.tau.example.io",
+	} {
+		generated, err := c.Certificate(t.Context(), name)
+		require.NoError(t, err)
+		require.Equal(t, []string{served}, generated.Leaf.DNSNames)
+		f.verify(t, generated, name)
+	}
 
 	kept, err := handler{f.nodes[0]}.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "Web.shop.tau.example.io."}))
 	require.NoError(t, err)
@@ -652,7 +637,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 
 	// THE CA GONE, a due certificate is still handed out. pebble dates what it
 	// issues by the real clock, so the renewed one is due by the advanced clock.
-	f.pebble.Close()
+	f.ca.Close()
 	renewed(t, s)
 	held, err := s.newest(t.Context(), name)
 	require.NoError(t, err)

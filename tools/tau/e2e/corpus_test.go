@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -41,8 +40,8 @@ import (
 	"github.com/taubyte/tau/services/builder"
 	cm "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/cmtest"
-	"github.com/taubyte/tau/services/proxy"
 
+	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
 	"github.com/taubyte/tau/pkg/containers"
 
 	"github.com/taubyte/tau/pkg/clients/git/drivers"
@@ -123,8 +122,9 @@ func (l layout) node(name string) int {
 // the manifests a project is published to.
 type serving struct {
 	gateway, worker, dns, manifests *dream.Node
-	// wildcard is the leaf of the certificate the cloud was given for its own zone.
-	wildcard []byte
+	// roots trusts what the CA issues that a cloud ordering its own names'
+	// certificates orders from.
+	roots *x509.CertPool
 }
 
 // cloud is a development cloud that builds, its services laid out as l says. It
@@ -222,9 +222,10 @@ type corpusCase struct {
 	// deployed runs once the cloud's own build succeeded, before anything is asked
 	// of the deployment.
 	deployed func(t *testing.T, work string)
-	// wildcard gives the cloud a certificate for its own zone, which a proxy answers
-	// the name the cloud gave it with.
-	wildcard bool
+	// issuing has the cloud order its own names' certificates, answering with
+	// wildcards, from a CA of the test's own that proves them by DNS-01 through the
+	// cloud's dns: a proxy answers the name the cloud gave it with its deployment's.
+	issuing bool
 }
 
 func (c corpusCase) repo() string {
@@ -410,7 +411,7 @@ var corpus = []corpusCase{
 	}},
 	// A STARTTLS PROXY speaks SMTP's opening itself, refuses a message in the clear,
 	// and carries the session to the mail server once the client has upgraded it.
-	{name: "with/proxy/starttls", wildcard: true, probes: []probe{
+	{name: "with/proxy/starttls", issuing: true, probes: []probe{
 		{proxy: "mail", mail: true, status: 250, budget: 3 * time.Minute},
 	}},
 	{name: "with/worker/container", probes: []probe{
@@ -577,23 +578,37 @@ func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTe
 }
 
 func bothWays(t *testing.T, l layout, c corpusCase) {
-	var wildcard proxy.Certificate
-	var leaf []byte
-	if c.wildcard {
-		chain, key, _ := selfSigned(t, "*."+e2eCloud)
-		block, _ := pem.Decode(chain)
-		wildcard, leaf = proxy.Certificate{Certificate: string(chain), Key: string(key)}, block.Bytes
+	var authority *acmetest.CA
+	if c.issuing {
+		authority = acmetest.Start(t, acmetest.Config{})
 	}
 	u := signedIn(t, l, func(cfg *instance.Config) {
 		if c.region != "" {
 			cfg.Region = c.region
 		}
-		if c.wildcard {
-			cfg.SetSection(service.Proxy, proxy.Config{Wildcard: wildcard})
+		if authority != nil {
+			cfg.SetSection(service.CM, cm.Config{Certificate: cm.CertificateConfig{ACME: authority.ACME(), Wildcard: true}})
 		}
 	})
-	u.serving.wildcard = leaf
+	if authority != nil {
+		// THE CA IS TOLD THE CLOUD'S DNS once it is up, and proves by DNS-01 alone:
+		// its HTTP-01 port is one nothing serves.
+		authority.Validate(1, dnsOf(t, u.serving.dns))
+		u.serving.roots = authority.Roots(t)
+	}
 	u.bothWays(t, c)
+}
+
+// dnsOf is where the node answers dns over tcp, which is how a CA asks.
+func dnsOf(t *testing.T, n *dream.Node) string {
+	t.Helper()
+	for _, a := range n.DNSAddrs() {
+		if tcp, ok := a.(*net.TCPAddr); ok {
+			return tcp.String()
+		}
+	}
+	t.Fatal("the dns node serves no dns over tcp")
+	return ""
 }
 
 func (u *underTest) bothWays(t *testing.T, c corpusCase) {
@@ -1004,7 +1019,7 @@ func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, erro
 		conn.SetDeadline(deadline)
 	}
 	if p.mail {
-		return mailed(conn, host, s.wildcard)
+		return mailed(conn, host, s.roots)
 	}
 	req, err := http.NewRequest(p.method, "http://"+srv.Fqdn+p.path, strings.NewReader(p.body))
 	if err != nil {
@@ -1033,9 +1048,9 @@ func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, erro
 }
 
 // mailed sends one message over conn as a mail client does: refused in the clear,
-// then taken once the session is upgraded with STARTTLS. The handshake must be
-// answered with the cloud's own certificate, whose leaf wildcard is.
-func mailed(conn net.Conn, host string, wildcard []byte) (int, string, error) {
+// then taken once the session is upgraded with STARTTLS. The handshake must verify
+// against roots for host, answered with its deployment's wildcard.
+func mailed(conn net.Conn, host string, roots *x509.CertPool) (int, string, error) {
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {
 		return 0, "", err
@@ -1048,10 +1063,11 @@ func mailed(conn net.Conn, host string, wildcard []byte) (int, string, error) {
 	if err := c.Mail("from@corpus.test"); !errors.As(err, &refused) || refused.Code != 530 {
 		return 0, "", fmt.Errorf("a message in the clear was not refused as needing STARTTLS: %v", err)
 	}
-	err = c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true,
+	_, domain, _ := strings.Cut(host, ".")
+	err = c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, RootCAs: roots,
 		VerifyConnection: func(cs tls.ConnectionState) error {
-			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, wildcard) {
-				return errors.New("the handshake was not answered with the cloud's own certificate")
+			if got := cs.PeerCertificates[0].DNSNames; !slices.Equal(got, []string{"*." + domain}) {
+				return fmt.Errorf("the handshake was answered with a certificate for %v, not its deployment's wildcard", got)
 			}
 			return nil
 		}})

@@ -271,8 +271,10 @@ func TestAProjectCertificateIsOrderedForExactlyItsNamesOnceProven(t *testing.T) 
 	require.Equal(t, cert.Certificate[0], again.Certificate[0], "another node is handed the same one")
 	require.Equal(t, 1, f.heldRows(t, projectID, certificateID))
 
-	// A DEPLOYMENT DECLARING OTHER NAMES is ordered for those.
+	// A DEPLOYMENT DECLARING OTHER NAMES is ordered for those. It is kept a second
+	// later, kept_at being in seconds: two kept in one second are equally new.
 	shop := "shop." + customZone
+	f.advance(time.Second)
 	more, err := c.ForCertificate(t.Context(), ordered(projectID, www, api, shop))
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{www, api, shop}, more.Leaf.DNSNames)

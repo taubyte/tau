@@ -170,7 +170,7 @@ func (h *harness) publish(t testing.TB, compiled []byte, cloud string, extra ...
 }
 
 // section is the gateway's section as a node decodes it: the cloud-wide cm block,
-// issuing when told to, and the gateway's own.
+// issuing with wildcards when told to, and the gateway's own.
 func section(cfg Config, issuing bool) func(any) error {
 	return func(into any) error {
 		if c, ok := into.(*hostConfig); ok {
@@ -180,6 +180,7 @@ func section(cfg Config, issuing bool) func(any) error {
 		wide := cloudWide{CloudFqdn: cfg.CloudFqdn}
 		if issuing {
 			wide.CM.Certificate.ACME = certificate.ACME{Enabled: true}
+			wide.CM.Certificate.Wildcard = true
 		}
 		raw, err := yaml.Marshal(wide)
 		if err != nil {

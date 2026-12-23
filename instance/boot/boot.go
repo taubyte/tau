@@ -76,10 +76,10 @@ type File struct {
 	HTTP string `yaml:"http"`
 
 	// HTTPS is where the gateway is served over TLS, e.g. ":8443"; empty terminates
-	// nothing. Each handshake is answered by the gateway serving its name: the cloud's
-	// wildcard (node.gateway.wildcard), a gateway's own secret, or an ACME issuance
-	// (node.cm.certificate) for a generated name the wildcard misses (services/gateway's
-	// tls.go). HTTP-01 challenges are answered on HTTP.
+	// nothing. Each handshake is answered by the gateway serving its name, with the
+	// certificate cm holds for it: the one cm orders for a generated name
+	// (node.cm.certificate), or the project's certificate covering an injected one
+	// (services/gateway's tls.go). HTTP-01 challenges are answered on HTTP.
 	HTTPS string `yaml:"https"`
 }
 

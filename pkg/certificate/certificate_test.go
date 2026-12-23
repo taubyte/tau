@@ -14,7 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func pair(t *testing.T, name string) Pair {
+// halves is a certificate for name and its key, both PEM.
+func halves(t *testing.T, name string) (chain, key string) {
 	t.Helper()
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -29,51 +30,35 @@ func pair(t *testing.T, name string) Pair {
 	require.NoError(t, err)
 	marshalled, err := x509.MarshalECPrivateKey(private)
 	require.NoError(t, err)
-	return Pair{
-		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
-		Key:         string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: marshalled})),
-	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: marshalled}))
 }
 
-func TestTheWildcardCoversTheZoneAndNothingElse(t *testing.T) {
-	p := pair(t, "*.shop.tau.example.io")
-	require.True(t, p.Held())
-
-	cert, err := Wildcard(p, "tau.example.io", "API.shop.TAU.example.io")
-	require.NoError(t, err)
-	require.NotEmpty(t, cert.Certificate)
-
-	_, err = Wildcard(p, "tau.example.io", "shop.example.com")
-	require.ErrorIs(t, err, ErrNotCovered)
-	// The zone itself is not under the zone, nor is a name that only ends the same way.
-	_, err = Wildcard(p, "tau.example.io", "tau.example.io")
-	require.ErrorIs(t, err, ErrNotCovered)
-	_, err = Wildcard(p, "tau.example.io", "eviltau.example.io")
-	require.ErrorIs(t, err, ErrNotCovered)
-	_, err = Wildcard(p, "", "a.tau.example.io")
-	require.ErrorIs(t, err, ErrNotCovered, "a cloud that knows no zone of its own covers nothing")
-
-	_, err = Wildcard(Pair{Certificate: p.Certificate}, "tau.example.io", "a.tau.example.io")
-	require.ErrorIs(t, err, ErrNoWildcard)
+func TestANameUnderTheZoneIsBelowItAndNeverTheZoneItself(t *testing.T) {
+	require.True(t, Under("tau.example.io", "API.shop.TAU.example.io"))
+	require.False(t, Under("tau.example.io", "shop.example.com"))
+	require.False(t, Under("tau.example.io", "tau.example.io"), "the zone is not under itself")
+	require.False(t, Under("tau.example.io", "eviltau.example.io"), "a name ending the same way is not under it")
+	require.False(t, Under("", "a.tau.example.io"), "a cloud that knows no zone of its own has nothing under it")
 }
 
 func TestOneSecretHoldsBothHalves(t *testing.T) {
-	p := pair(t, "shop.example.com")
+	chain, key := halves(t, "shop.example.com")
 
-	for _, blob := range []string{p.Certificate + p.Key, p.Key + p.Certificate} {
+	for _, blob := range []string{chain + key, key + chain} {
 		cert, err := KeyPair([]byte(blob))
 		require.NoError(t, err)
 		require.NotEmpty(t, cert.Certificate)
 	}
 
-	_, err := KeyPair([]byte(p.Certificate))
+	_, err := KeyPair([]byte(chain))
 	require.ErrorIs(t, err, ErrNoKey)
-	_, err = KeyPair([]byte(p.Key))
+	_, err = KeyPair([]byte(key))
 	require.ErrorIs(t, err, ErrNoChain)
 	_, err = KeyPair([]byte("not pem at all"))
 	require.ErrorIs(t, err, ErrNoChain)
 
-	other := pair(t, "other.example.com")
-	_, err = KeyPair([]byte(p.Certificate + other.Key))
+	_, otherKey := halves(t, "other.example.com")
+	_, err = KeyPair([]byte(chain + otherKey))
 	require.Error(t, err, "a key that is not the chain's is no certificate")
 }

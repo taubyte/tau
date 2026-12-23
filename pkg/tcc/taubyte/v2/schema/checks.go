@@ -824,7 +824,7 @@ func (startTLS) Check(_ *audit, in []interp.Instance) []Finding {
 // coveredNames: nothing names a certificate, so its names are the whole of what it
 // serves. A name a zone injects onto a gateway, or onto a proxy that terminates, is
 // served with the certificate covering it most exactly: exactly one has to. A
-// generated name needs none, the cloud's wildcard covering it.
+// generated name needs none, the cloud certifying its own names.
 type coveredNames struct{}
 
 func (coveredNames) Check(a *audit, _ []interp.Instance) []Finding {

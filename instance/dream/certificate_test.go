@@ -5,27 +5,17 @@ package dream_test
 import (
 	"bytes"
 	"crypto/tls"
-	"encoding/pem"
-	"io"
-	"log"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/taubyte/tau/core/service"
 
-	"github.com/letsencrypt/pebble/v2/ca"
-	"github.com/letsencrypt/pebble/v2/db"
-	"github.com/letsencrypt/pebble/v2/va"
-	"github.com/letsencrypt/pebble/v2/wfe"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
 
@@ -36,31 +26,10 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	// THE CLOUD'S SERVICES ZONE IS CM'S ZONE, so a public service's name is proved by
 	// DNS-01 through the fleet's dns.
 	const cloud = "dream.test"
-	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
-	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
-	t.Setenv("PEBBLE_AUTHZREUSE", "0")
-
-	logger := log.New(io.Discard, "", 0)
-	store := db.NewMemoryStore()
-	authority := ca.New(logger, store, "", "ecdsa", 0, 1, map[string]ca.Profile{"default": {Description: "default"}})
-	// THE VALIDATION AUTHORITY IS BUILT ONCE THE FLEET IS UP, because it must
-	// be told the fleet's dns; until then the directory answers 503.
-	var handler atomic.Pointer[http.Handler]
-	directory := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := handler.Load()
-		if h == nil {
-			http.Error(w, "not yet", http.StatusServiceUnavailable)
-			return
-		}
-		(*h).ServeHTTP(w, r)
-	}))
-	t.Cleanup(directory.Close)
-
-	cfg := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{
-		Enabled:   true,
-		Directory: directory.URL + "/dir",
-		RootCA:    string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: directory.Certificate().Raw})),
-	}}}
+	// THE VALIDATION AUTHORITY IS BUILT ONCE THE FLEET IS UP, because it must be
+	// told the fleet's dns.
+	authority := acmetest.Start(t, acmetest.Config{})
+	cfg := cm.Config{Certificate: cm.CertificateConfig{ACME: authority.ACME()}}
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies: 3,
 		Configure: func(index int, c *instance.Config) {
@@ -92,10 +61,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, resolver, "a dns node serves tcp")
-	v := va.New(logger, 1, 0, false, resolver, store)
-	front := wfe.New(logger, store, v, authority, nil, false, false, 0, 0)
-	h := front.Handler()
-	handler.Store(&h)
+	authority.Validate(1, resolver)
 
 	// plm's own name, under the cloud's services zone, which plm answers itself.
 	name := service.PLM + "." + service.Zone(cloud)

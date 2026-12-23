@@ -109,37 +109,39 @@ func terminatedProxy(res *declared) *declared {
 	return res
 }
 
-func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
+func TestAGeneratedNameTerminatesWithTheCertificateCmServesItWith(t *testing.T) {
 	res := servable()
 	terminated(res)
 	name := generatedName(t, res)
 
-	blob, pool := selfSigned(t, name)
-	cert, key := split(t, blob)
-
-	s, _ := terminating(t, res, Config{
-		CloudFqdn: "tau.example.io",
-		Wildcard:  Certificate{Certificate: cert, Key: key},
-	})
+	c := newCloud(t, res, &workers{said: "pong:"})
+	pool := c.certifying(t, name)
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 
 	got, err := speaks(t, sock, pool, name)
-	require.NoError(t, err)
+	require.NoError(t, err, "the deployment's wildcard, verified against the name")
 	require.Equal(t, "pong:ping", got)
+	require.Equal(t, []string{wildcardOf(name)}, c.cm.Asked(), "cm is asked for what it serves the name with")
 }
 
-func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
+// A cloud that orders no certificate has none for the name it generated: that
+// handshake fails, and the proxy still binds, for the names it can answer.
+func TestAGeneratedNameNoCertificateAnswersFailsItsHandshakeOnly(t *testing.T) {
 	res := servable()
 	terminated(res)
+	name := generatedName(t, res)
 
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
+	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{said: "pong:"})
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.NotZero(t, sock.Port)
 
-	_, err := s.Serve(t.Context(), pgwire())
-	require.ErrorIs(t, err, ErrUnservable)
-	require.ErrorContains(t, err, "holds no certificate for its own zone")
-	require.Empty(t, s.Serving(), "and nothing is published")
+	_, err = speaks(t, sock, nil, name)
+	require.Error(t, err)
+	require.Eventually(t, func() bool { return said.told("answers no handshake for \"" + name + "\"") }, 5*time.Second, 10*time.Millisecond, said.all())
 }
 
 // held is what cm holds for one of the project's certificates, and the pool a
@@ -163,19 +165,14 @@ func leafServed(t *testing.T, sock Socket) (*x509.Certificate, error) {
 	return c.ConnectionState().PeerCertificates[0], nil
 }
 
-func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheWildcard(t *testing.T) {
+func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheGeneratedNames(t *testing.T) {
 	res := injected(servable(), "db")
 	terminated(res)
 	name := generatedName(t, res)
 
-	blob, pool := selfSigned(t, name)
-	cert, key := split(t, blob)
-
 	c := newCloud(t, res, &workers{said: "pong:"})
-	s, _ := c.proxy(t, Config{
-		CloudFqdn: "tau.example.io",
-		Wildcard:  Certificate{Certificate: cert, Key: key},
-	})
+	pool := c.certifying(t, name)
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
@@ -201,14 +198,13 @@ func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheWildcard(t *tes
 	}, 10*time.Second, 20*time.Millisecond, "a client naming no server is answered with the uploaded default")
 
 	got, err := speaks(t, sock, pool, name)
-	require.NoError(t, err, "while a name under the cloud's zone is still answered with the wildcard")
+	require.NoError(t, err, "while the name the cloud gave it is still answered with what cm serves it with")
 	require.Equal(t, "pong:ping", got)
 }
 
 func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
-	blob, _ := selfSigned(t, generatedName(t, terminatedProxy(injected(servable(), "db"))))
-	cert, key := split(t, blob)
-	s := &Service{cfg: Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}}}
+	generated := generatedName(t, terminatedProxy(injected(servable(), "db")))
+	s := &Service{cfg: Config{CloudFqdn: "tau.example.io"}, warn: func(string, ...any) {}}
 
 	type testCase struct {
 		name, server, says string
@@ -219,6 +215,8 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 		{"a name none covers", "db.example.org", "no certificate of the project covers db.example.org", false},
 		{"no name, with an uploaded default", "", "certificate " + givenID + " is held by cm, and this node reaches no cm to ask", false},
 		{"no name, with a default the project does not hold", "", "is not one this project holds", true},
+		{"the name the cloud gave it", generated, generated + " is the cloud's name for it, and this node reaches no cm to ask", false},
+		{"another name in the cloud's zone, which cm is never asked to order", "other." + generated, "the name the cloud gave this proxy is \"" + generated + "\"", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			res := injected(servable(), "db")
@@ -238,27 +236,13 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 			r, id, err := proj.Resource(nil, specs.KindProxy, "pgwire")
 			require.NoError(t, err)
 
-			cfg, err := s.certificateFor(projectID, proj, hostsOf(t, compiled), r, id)
-			require.NoError(t, err)
+			cfg := s.certificateFor(projectID, proj, hostsOf(t, compiled), r, id)
+			require.NotNil(t, cfg)
 			_, err = cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: c.server})
 			require.ErrorIs(t, err, ErrUnservable)
 			require.ErrorContains(t, err, c.says)
 		})
 	}
-}
-
-// A starttls proxy answers the handshake a terminating one does, so with no
-// certificate for its generated name it is refused the same way.
-func TestAStartTLSProxyWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
-	res := servable()
-	res.tls = startTLS
-
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
-
-	_, err := s.Serve(t.Context(), pgwire())
-	require.ErrorIs(t, err, ErrUnservable)
-	require.ErrorContains(t, err, "terminates TLS on a generated name")
-	require.Empty(t, s.Serving(), "and nothing is published")
 }
 
 func TestAProxyThatTerminatesNothingNeedsNoCertificate(t *testing.T) {

@@ -12,6 +12,8 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -113,10 +115,23 @@ func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 	}
 }
 
+// unservable is compiled with its proxy changed into one no cloud serves as declared,
+// refused at bind: STARTTLS on a service whose opening a proxy does not speak. The
+// compile refuses that, so only an object changed after it carries one.
+func unservable(t *testing.T, compiled []byte) []byte {
+	t.Helper()
+	doc := new(pb.Compiled)
+	require.NoError(t, doc.UnmarshalVT(compiled))
+	doc.Object.Proxy[proxyResourceID].Service = "http"
+	b, err := specs.Encode(doc)
+	require.NoError(t, err)
+	return b
+}
+
 func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, projectDeclaringAProxy(t, "tls:\n    mode: terminate\n    default: given\n",
-		"/certificate/given.yaml", "names: [db.shop.example.com]\nsource: provided\n"))
+	n := proxying(t, mn, unservable(t, projectDeclaringAProxy(t, "tls:\n    mode: starttls\n    default: given\n",
+		"/certificate/given.yaml", "names: [db.shop.example.com]\nsource: provided\n")))
 
 	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)
 

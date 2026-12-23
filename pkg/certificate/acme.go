@@ -8,8 +8,8 @@ package certificate
 // Let's Encrypt is an agreement to its terms, and from anything else is a
 // trust decision — so only Enabled turns issuance on.
 type ACME struct {
-	// Enabled issues a certificate for a generated name the operator's
-	// wildcard does not cover.
+	// Enabled has cm order the certificates of the cloud's own names: its services'
+	// and the ones it generates.
 	Enabled bool `yaml:"enabled"`
 
 	// Directory is the CA's ACME directory URL. Empty is Let's Encrypt's

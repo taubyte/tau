@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/ratelimit"
@@ -59,9 +58,11 @@ type Srvs interface {
 	Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error)
 }
 
-// Certificates serves a project's certificates: one cm orders for the names it
-// declares, or one uploaded to it. services/cm's Certificates is one.
+// Certificates serves the certificate of a name the cloud generated, and a project's:
+// one cm orders for the names it declares, or one uploaded to it. services/cm's
+// Certificates is one.
 type Certificates interface {
+	Certificate(ctx context.Context, name string) (tls.Certificate, error)
 	ForCertificate(ctx context.Context, d cm.Declared) (tls.Certificate, error)
 }
 
@@ -95,10 +96,6 @@ type Config struct {
 	// it holds. Default DefaultSweep.
 	Sweep time.Duration `yaml:"sweep"`
 
-	// Wildcard is the certificate for this cloud's own zone, which a generated host
-	// terminates TLS with. No project can hold a key for that zone.
-	Wildcard Certificate `yaml:"wildcard"`
-
 	// Peek is how many bytes a router may ask to see before deciding, and
 	// Decide is how long the whole decision may take. Defaults DefaultPeek and
 	// DefaultDecide. Neither is the router's to raise: a router asking for more is a
@@ -116,9 +113,6 @@ type Config struct {
 	// node's cloudfqdn, set by the instance, never a key of its own.
 	CloudFqdn string `yaml:"-"`
 }
-
-// Certificate is a chain and its key, in PEM.
-type Certificate = certificate.Pair
 
 // DefaultConnectTimeout is how long reaching a workload may take.
 const DefaultConnectTimeout = 10 * time.Second
@@ -290,13 +284,9 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 	}
 	sock.ID = srv.GetId()
 
-	// The certificate is resolved after the bind and before anything is accepted, so a
-	// proxy that asked for TLS and cannot have it holds no port.
-	cfg, err := s.certificateFor(b.Project, proj, hosts, r, id)
-	if err != nil {
-		l.Close()
-		return Socket{}, err
-	}
+	// EACH HANDSHAKE'S CERTIFICATE COMES FROM CM when it is asked for, so a name cm
+	// cannot answer fails that handshake, not the proxy.
+	cfg := s.certificateFor(b.Project, proj, hosts, r, id)
 	held := bound{socket: sock, binding: bindingOf(sock, r), limits: limitsOf(r)}
 	if cfg != nil {
 		if held.upgrade, err = upgradeOf(r, b.Name, cfg, sock.Host); err != nil {

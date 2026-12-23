@@ -7,7 +7,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -142,15 +141,6 @@ type Config struct {
 	// TLS says whoever serves this gateway's handler serves it over TLS too, which
 	// decides what a name providing its own certificate gets over plain HTTP.
 	TLS bool
-
-	// Wildcard is the certificate for this cloud's own zone, which is what a
-	// generated name answers a handshake with.
-	//
-	// IT IS THE OPERATOR'S FOR THE REASON CloudFqdn IS: a generated name ends
-	// in a zone no project declares, so no project can hold a key for it. A
-	// node with none terminates only the names whose gateways provide a
-	// certificate of their own. See tls.go.
-	Wildcard certificate.Pair
 }
 
 const (
@@ -171,9 +161,8 @@ type parts struct {
 	issuer  Issuer
 }
 
-// Issuer issues a certificate for a generated name the operator's wildcard
-// does not cover, and answers the CA's HTTP-01 challenges for it while the cloud
-// orders from one. services/cm's Certificates is the one a node hands over: it
+// Issuer is the certificate cm serves a generated name with, and answers the CA's
+// HTTP-01 challenges for it while the cloud orders from one. services/cm's Certificates is the one a node hands over: it
 // orders what nothing keeps yet and answers HTTP-01 from the cloud's account key.
 type Issuer interface {
 	Certificate(ctx context.Context, name string) (tls.Certificate, error)

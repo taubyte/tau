@@ -2,18 +2,10 @@ package boot
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"io"
-	"math/big"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/taubyte/tau/core/service"
 
@@ -22,44 +14,11 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/gateway"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
-
-// A real handshake against the node's listener: the wildcard answers a generated
-// gateway name and reaches the gateway.
-
-func wildcardFor(t *testing.T, name string) (certificate.Pair, *x509.CertPool) {
-	t.Helper()
-	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-	template := x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: name},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:              []string{name},
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &private.PublicKey, private)
-	require.NoError(t, err)
-	marshalled, err := x509.MarshalECPrivateKey(private)
-	require.NoError(t, err)
-
-	p := certificate.Pair{
-		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
-		Key:         string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: marshalled})),
-	}
-	pool := x509.NewCertPool()
-	require.True(t, pool.AppendCertsFromPEM([]byte(p.Certificate)))
-	return p, pool
-}
 
 // fixtureWithHosts is the vocabulary's project and the names it answers on
 // under the cloud's zone, and the last of its generated gateway names.
@@ -89,16 +48,18 @@ func fixtureWithHosts(t *testing.T, cloud string) ([]byte, []string, string) {
 	return compiled, hosts, generated
 }
 
-func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
+// A NODE WHOSE CLOUD ORDERS NO CERTIFICATE has none for a name it generated, since
+// only cm certifies one: the handshake fails, answered with no certificate at all,
+// and the clear listener still serves the name. acme_test.go has the node serve it
+// over TLS once cm orders.
+func TestANodeOrderingNoCertificateServesAGeneratedNameInTheClearOnly(t *testing.T) {
 	const cloud = "tau.example.io"
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
-	wildcard, pool := wildcardFor(t, name)
 
 	f := admit(t, File{
 		Node: instance.Config{
 			Services:  []string{service.Manifests, service.Gateway},
 			CloudFqdn: cloud,
-			Sections:  map[string]any{service.Gateway: gateway.Config{Wildcard: wildcard}},
 		},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
@@ -117,22 +78,18 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: name}}}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+running.SecureAddress()+"/", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+running.Address()+"/", nil)
 	require.NoError(t, err)
 	req.Host = name
-
-	res, err := client.Do(req)
-	require.NoError(t, err, "the handshake verified the wildcard against the name")
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
 	defer res.Body.Close()
 	_, err = io.ReadAll(res.Body)
 	require.NoError(t, err)
-	require.Equal(t, name, res.TLS.PeerCertificates[0].DNSNames[0])
-	require.NotEqual(t, http.StatusNotFound, res.StatusCode, "the gateway found its route for the name over TLS")
+	require.NotEqual(t, http.StatusNotFound, res.StatusCode, "the gateway found its route for the name in the clear")
 
-	// A NAME THE WILDCARD DOES NOT COVER fails its handshake rather than being
-	// answered with a certificate for something else.
-	_, err = tls.Dial("tcp", running.SecureAddress(), &tls.Config{RootCAs: pool, ServerName: "shop.example.com"})
+	// ANY CERTIFICATE WOULD DO for this client, so a failure says none was offered.
+	_, err = tls.Dial("tcp", running.SecureAddress(), &tls.Config{InsecureSkipVerify: true, ServerName: name})
 	require.Error(t, err)
 }
 

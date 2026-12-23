@@ -17,7 +17,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -90,30 +89,22 @@ func leafOf(t *testing.T, c *tls.Certificate) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Certificate[0]}))
 }
 
-func TestAGeneratedNameAnswersWithTheCloudsWildcard(t *testing.T) {
-	name := generatedName(t)
-	cert, key, _ := issued(t, name)
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}})
-
-	got, err := h.Gateway.Certificate(hello(name + "."))
-	require.NoError(t, err)
-	require.Equal(t, cert, leafOf(t, got))
-}
-
 func TestANameNothingHoldsACertificateForFailsItsHandshakeAndNothingElse(t *testing.T) {
-	cert, key, _ := issued(t, "x.tau.example.io")
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}})
+	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
 
 	_, err := h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorIs(t, err, ErrNoCertificate, "a project's name is never the cloud's wildcard's")
+	require.ErrorIs(t, err, ErrNoCertificate)
 
 	w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
 	require.Equal(t, http.StatusOK, w.Code, "a default asked for nothing a plain request breaks")
 
-	// A node with no wildcard at all says so.
-	bare := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	_, err = bare.Gateway.Certificate(hello(generatedName(t)))
-	require.ErrorIs(t, err, certificate.ErrNoWildcard)
+	// A GENERATED NAME in a cloud that orders no certificate has none: only cm
+	// certifies a name it generated.
+	asked := h.CM.Asked()
+	_, err = h.Gateway.Certificate(hello(generatedName(t) + "."))
+	require.ErrorIs(t, err, ErrNoCertificate)
+	require.ErrorContains(t, err, "orders no certificate")
+	require.Equal(t, asked, h.CM.Asked(), "cm is asked nothing for it")
 }
 
 func TestAHandshakeForNothingIsRefused(t *testing.T) {
@@ -179,8 +170,10 @@ func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testin
 
 func TestARealHandshakeReachesTheRoute(t *testing.T) {
 	name := generatedName(t)
-	cert, key, pool := issued(t, name)
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}, TLS: true})
+	served := wildcardOf(name)
+	cert, key, pool := issued(t, served)
+	h := issuing(t, Config{CloudFqdn: "tau.example.io", TLS: true})
+	h.CM.Issue(served, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
 	h.Workers.hosting(t, tarball(t, shopSite))
 
 	srv := httptest.NewUnstartedServer(h.Gateway.Handler())
@@ -201,5 +194,5 @@ func TestARealHandshakeReachesTheRoute(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, res.StatusCode, string(body))
 	require.Equal(t, "<h1>storefront</h1>", string(body), "the website's files, over TLS")
-	require.Equal(t, name, res.TLS.PeerCertificates[0].DNSNames[0], "the wildcard the gateway chose")
+	require.Equal(t, served, res.TLS.PeerCertificates[0].DNSNames[0], "the deployment's wildcard, which cm serves the name with")
 }

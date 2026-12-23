@@ -13,7 +13,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,14 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/letsencrypt/pebble/v2/ca"
-	"github.com/letsencrypt/pebble/v2/db"
-	"github.com/letsencrypt/pebble/v2/va"
-	"github.com/letsencrypt/pebble/v2/wfe"
 	mdns "github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
 )
 
 // The CA here is pebble, in process; nothing about ACME is faked. Its
@@ -41,10 +37,9 @@ import (
 type cloud struct {
 	directory string
 	rootCA    string
-	ca        *ca.CAImpl
+	ca        *acmetest.CA
 	answer    func(token string) (string, bool)
 	txt       *presenter
-	server    *httptest.Server
 }
 
 // presenter is a zone's TXT records in memory, what the resolver answers
@@ -105,14 +100,7 @@ func loopbackResolver(t *testing.T, txt *presenter) string {
 // newCloud starts pebble; eab, when set, is required of every account.
 func newCloud(t *testing.T, eab map[string]string) *cloud {
 	t.Helper()
-	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
-	// No nonce is rejected: pebble refuses 5% of good nonces by default, each costing
-	// the client a backoff of up to ten seconds.
-	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
-	// Pebble otherwise reuses a valid authorization half the time. At 0 it still does
-	// one time in a hundred, so no test may rely on a second order being proved.
-	t.Setenv("PEBBLE_AUTHZREUSE", "0")
-	c := &cloud{txt: &presenter{records: map[string][]string{}}}
+	c := &cloud{txt: &presenter{records: map[string][]string{}}, ca: acmetest.Start(t, acmetest.Config{EAB: eab})}
 	challenges := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := strings.CutPrefix(r.URL.Path, ChallengePrefix)
 		answer, ok := c.answer(token)
@@ -128,19 +116,9 @@ func newCloud(t *testing.T, eab map[string]string) *cloud {
 	httpPort, err := strconv.Atoi(port)
 	require.NoError(t, err)
 
-	logger := log.New(io.Discard, "", 0)
-	store := db.NewMemoryStore()
-	for kid, key := range eab {
-		require.NoError(t, store.AddExternalAccountKeyByID(kid, key))
-	}
-	c.ca = ca.New(logger, store, "", "ecdsa", 0, 1, map[string]ca.Profile{"default": {Description: "default"}})
-	v := va.New(logger, httpPort, 0, false, loopbackResolver(t, c.txt), store)
-	front := wfe.New(logger, store, v, c.ca, nil, false, len(eab) > 0, 0, 0)
-	srv := httptest.NewTLSServer(front.Handler())
-	t.Cleanup(srv.Close)
-	c.server = srv
-	c.directory = srv.URL + "/dir"
-	c.rootCA = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	c.ca.Validate(httpPort, loopbackResolver(t, c.txt))
+	cfg := c.ca.ACME()
+	c.directory, c.rootCA = cfg.Directory, cfg.RootCA
 	return c
 }
 
@@ -189,16 +167,8 @@ func (c *cloud) verify(t *testing.T, cert []byte, name string) {
 	t.Helper()
 	leaf, err := x509.ParseCertificate(cert)
 	require.NoError(t, err)
-	roots := x509.NewCertPool()
-	require.True(t, roots.AppendCertsFromPEM(c.ca.GetRootCert(0).PEM()))
-	_, err = leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: roots, Intermediates: intermediates(c)})
+	_, err = leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: c.ca.Roots(t), Intermediates: c.ca.Intermediates(t)})
 	require.NoError(t, err)
-}
-
-func intermediates(c *cloud) *x509.CertPool {
-	pool := x509.NewCertPool()
-	pool.AppendCertsFromPEM(c.ca.GetIntermediateCert(0).PEM())
-	return pool
 }
 
 func TestIssuesKeepsAndReloads(t *testing.T) {
@@ -390,7 +360,7 @@ func TestAFailedRenewalIsSaidAndTheOldCertificateKeepsServing(t *testing.T) {
 	first, err := i.Certificate(t.Context(), "f.example.io")
 	require.NoError(t, err)
 
-	c.server.Close()
+	c.ca.Close()
 	now = first.Leaf.NotAfter.Add(-time.Minute)
 	served, err := i.Certificate(t.Context(), "f.example.io")
 	require.NoError(t, err)

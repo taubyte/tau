@@ -28,8 +28,8 @@ import (
 
 const startTLS = "tls:\n    mode: starttls\n    default: given\n"
 
-// upgrading is a starttls proxy, served on its generated name with the cloud's
-// wildcard, for one service whose workload speaks as it does.
+// upgrading is a starttls proxy, served on its generated name with the certificate
+// cm serves it with, for one service whose workload speaks as it does.
 type upgrading struct {
 	sock Socket
 	name string
@@ -42,10 +42,10 @@ func upgradingFor(t *testing.T, service string, speaks workload) upgrading {
 	t.Helper()
 	res := &declared{service: service, routing: forwarding, tls: startTLS}
 	name := generatedName(t, res)
-	blob, pool := selfSigned(t, name)
-	cert, key := split(t, blob)
 	w := &workers{speaks: speaks}
-	s, said := newCloud(t, res, w).proxy(t, Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}})
+	c := newCloud(t, res, w)
+	pool := c.certifying(t, name)
+	s, said := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	return upgrading{sock: sock, name: name, pool: pool, w: w, said: said}
@@ -587,11 +587,7 @@ func (s serviceOf) apply(p *pb.Proxy) { p.Service = string(s) }
 // The compile refuses starttls on a service with no opening; a proxy handed one
 // anyway refuses it at bind, naming the service.
 func TestAStartTLSProxyForAServiceWithNoOpeningIsRefusedAtBind(t *testing.T) {
-	res := &declared{service: "smtp", routing: forwarding, tls: startTLS, uncompilable: []uncompilable{serviceOf("http")}}
-	name := generatedName(t, res)
-	blob, _ := selfSigned(t, name)
-	cert, key := split(t, blob)
-	s, _ := newCloud(t, res, &workers{}).proxy(t, Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}})
+	s, _ := newCloud(t, unservable(), &workers{}).proxy(t, Config{CloudFqdn: "tau.example.io"})
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
 	require.ErrorContains(t, err, "upgrades http with STARTTLS")

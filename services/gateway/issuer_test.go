@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/certificate"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
 
@@ -26,7 +25,7 @@ func wildcardOf(name string) string {
 	return "*." + domain
 }
 
-func TestAGeneratedNameTheWildcardDoesNotHoldIsIssued(t *testing.T) {
+func TestAGeneratedNameIsServedWithTheCertificateCmServesItWith(t *testing.T) {
 	name := generatedName(t)
 	served := wildcardOf(name)
 	cert, key, _ := issued(t, served)
@@ -52,16 +51,6 @@ func TestAGeneratedNameTheWildcardDoesNotHoldIsIssued(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 	_, err = h.Gateway.Certificate(hello(name))
 	require.ErrorContains(t, err, "ca down")
-}
-
-func TestTheWildcardWinsOverTheIssuerWhereItCovers(t *testing.T) {
-	name := generatedName(t)
-	cert, key, _ := issued(t, name)
-	h := issuing(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}})
-	got, err := h.Gateway.Certificate(hello(name))
-	require.NoError(t, err)
-	require.Equal(t, cert, leafOf(t, got))
-	require.Empty(t, h.CM.Asked())
 }
 
 func TestTheCAsChallengeIsAnsweredBeforeAnyName(t *testing.T) {

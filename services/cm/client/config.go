@@ -55,8 +55,11 @@ type CertificateConfig struct {
 	// with an external account binding when the CA wants one.
 	ACME pkgcertificate.ACME `yaml:"acme"`
 
-	// Wildcard issues `*.<zone>` by DNS-01 and answers every one-label name
-	// under the zone — the cloud's services — with it.
+	// Wildcard answers names with wildcards, which only DNS-01 proves: a name one
+	// label under the zone, as the cloud's services are when their zone is the zone,
+	// with `*.<zone>`; and every generated name of a deployment with its domain's,
+	// `*.<deployment>[.<region>].<zone>`, so a deployment holds one certificate
+	// however many names it has. Without it each name has its own.
 	Wildcard bool `yaml:"wildcard"`
 
 	// Challenge is how a name in the zone is proved: ChallengeDNS, the
@@ -109,25 +112,20 @@ func (c CertificateConfig) InZone(name string) bool {
 	return bare == c.Zone || strings.HasSuffix(bare, "."+c.Zone) || c.Services != "" && strings.HasSuffix(name, "."+c.Services)
 }
 
-// Served is the certificate that answers name. Deeper than one label under the
-// zone, a name is answered by the wildcard of the domain it sits in, so every name a
-// deployment's generated domain holds shares one, which DNS-01 proves. One label
-// under the zone, it is answered by the zone's wildcard when the operator has one.
-// Anything else has its own, and so does a service's name in a services zone apart
-// from the zone.
+// Served is the certificate that answers name. Where the cloud answers with
+// wildcards, a name one label under the zone is answered by the zone's, and a deeper
+// one by the wildcard of the domain it sits in: every name a deployment's generated
+// domain holds shares that domain's. Anything else has its own, and so does a
+// service's name in a services zone apart from the zone.
 func (c CertificateConfig) Served(name string) string {
 	below, ok := strings.CutSuffix(name, "."+c.Zone)
-	if !ok || below == "" || c.Services != c.Zone && Under(c.Services, name) {
+	if !ok || below == "" || !c.Wildcard || c.Challenge == ChallengeHTTP || c.Services != c.Zone && Under(c.Services, name) {
 		return name
 	}
-	_, parent, deeper := strings.Cut(below, ".")
-	switch {
-	case !deeper && c.Wildcard:
-		return "*." + c.Zone
-	case deeper && c.Challenge != ChallengeHTTP:
+	if _, parent, deeper := strings.Cut(below, "."); deeper {
 		return "*." + parent + "." + c.Zone
 	}
-	return name
+	return "*." + c.Zone
 }
 
 // Under is name, or a name below zone.

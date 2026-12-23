@@ -73,9 +73,7 @@ func TestAProxyCarriedBetweenSweepsIsPickedUp(t *testing.T) {
 }
 
 func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
-	res := servable()
-	res.tls = terminate
-	s, _, said := sweeping(t, res, pgwire())
+	s, _, said := sweeping(t, unservable(), pgwire())
 
 	require.Eventually(t, func() bool { return said.len() == 1 }, 5*time.Second, 5*time.Millisecond)
 	sweeps(t, s, 5)

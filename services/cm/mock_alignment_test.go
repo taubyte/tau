@@ -165,7 +165,7 @@ func keptAsCm(t *testing.T, k *cmclient.Kept) {
 
 // The mock reads back what it keeps as cm does.
 func TestTheMockReadsKeptCertificatesAsCmDoes(t *testing.T) {
-	f := newFleet(t, 1, false)
+	f := newFleet(t, 1, true)
 	served, err := f.client(t).Certificate(t.Context(), "api.shop."+zone)
 	require.NoError(t, err)
 	real := cmclient.New(f.cms[0]).Kept()

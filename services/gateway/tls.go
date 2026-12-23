@@ -22,18 +22,17 @@ import (
 // exactly; nothing names one. A generated name, under the cloud's own zone, is
 // covered by none of the project's:
 //
-//	generated   the operator's wildcard for the cloud's zone when it covers the
-//	            name (pkg/certificate's Wildcard); otherwise, under the zone,
-//	            one issued by ACME when the node has an Issuer
+//	generated   the one cm serves the name with: its own, or its deployment's
+//	            wildcard where the cloud answers with wildcards (services/cm)
 //	acme        the one cm orders for exactly the names the certificate declares,
 //	            once their zones are proven the project's (services/cm)
 //	provided    the newest one uploaded through control to cm, while it covers
 //	            every name the certificate declares
 //
-// A name the wildcard does not cover fails its handshake only; it is still served
-// over plain HTTP. A provided certificate on a node that terminates nothing is
-// refused over plain HTTP: serving it in the clear would skip a control the author
-// asked for.
+// A generated name in a cloud that orders no certificate fails its handshake only;
+// it is still served over plain HTTP. A provided certificate on a node that
+// terminates nothing is refused over plain HTTP: serving it in the clear would skip
+// a control the author asked for.
 
 // acmeChallengePrefix is where a CA fetches an HTTP-01 answer.
 const acmeChallengePrefix = "/.well-known/acme-challenge/"
@@ -83,15 +82,15 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 	return &cert, nil
 }
 
-// certificateOf is the certificate one name is answered with: under the cloud's own
-// zone the cloud's, else the project's certificate covering it, from cm.
+// certificateOf is the certificate one name is answered with, from cm: under the
+// cloud's own zone the one cm serves the generated name with, else the project's
+// certificate covering it.
 func (s *Service) certificateOf(ctx context.Context, proj *specs.Project, projectName, name string) (tls.Certificate, error) {
 	if certificate.Under(s.cfg.CloudFqdn, name) {
-		cert, err := certificate.Wildcard(s.cfg.Wildcard, s.cfg.CloudFqdn, name)
-		// The operator's wildcard first, when it covers the name.
-		if errors.Is(err, certificate.ErrNoWildcard) && s.issuer != nil && s.issuer.Ordering() {
-			cert, err = s.issuer.Certificate(ctx, name)
+		if s.issuer == nil || !s.issuer.Ordering() {
+			return tls.Certificate{}, fmt.Errorf("%w: %s is generated, and this cloud orders no certificate", ErrNoCertificate, name)
 		}
+		cert, err := s.issuer.Certificate(ctx, name)
 		if err != nil {
 			return tls.Certificate{}, fmt.Errorf("%w: %w", ErrNoCertificate, err)
 		}
