@@ -3,7 +3,7 @@
 //
 // The credentials are the developer's: `tau link` generates a webhook secret and a
 // deploy key locally, installs the public halves on the forge with the developer's
-// token, and hands the private halves to auth with the link, which keeps them (D54).
+// token, and hands the private halves to auth with the link, which keeps them.
 // The cloud generates neither and holds no forge token. plm verifies pushes with the
 // hook secret; a builder clones with the deploy key; both read them from auth over
 // p2p (LinkService.Credentials).

@@ -103,7 +103,7 @@ func sidesOf(t *testing.T, n int) ([]*authDB, *taupeer.Mocknet, []taupeer.Node) 
 }
 
 // Two groups of auth nodes that wrote apart converge once they meet, through
-// musql's anti-entropy on auth's protocol (D93): both orgs reach both sides, and a
+// musql's anti-entropy on auth's protocol: both orgs reach both sides, and a
 // name both took ends up one org, the same on each.
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()

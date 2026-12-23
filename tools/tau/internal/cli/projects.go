@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
-// projects.go is the projects auth holds (D69, D73): each made in an org's space,
+// projects.go is the projects auth holds: each made in an org's space,
 // where auth issues its id, before any repository is linked to it.
 
 type projectJSON struct {

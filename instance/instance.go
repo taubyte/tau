@@ -2,7 +2,7 @@
 // ones an operator enabled on one machine, in the order handed, and gives each what
 // the node holds that a service cannot build for itself: the databases it shares,
 // the consensus groups it opens, how it finds a peer, and what the composer gave it.
-// It names no service and imports none (D112): the binary composes.
+// It names no service and imports none: the binary composes.
 //
 // It binds nothing (Handler returns what the node serves over HTTP for the caller
 // to serve) and builds no host, pubsub or datastore, so dream can run several nodes
@@ -137,7 +137,7 @@ func (n *Instance) addCloser(c io.Closer) {
 	n.closersMu.Unlock()
 }
 
-// Handler is what this node serves on the internet (D111): each public service it
+// Handler is what this node serves on the internet: each public service it
 // runs at <name>.tau.<cloud>, routed by host name, and everything else to its
 // gateway. Nil when it runs neither.
 func (n *Instance) Handler() http.Handler {

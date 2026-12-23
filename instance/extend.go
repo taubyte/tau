@@ -14,7 +14,7 @@ import (
 
 // A node runs, of the services its composer ships, those its config names, by the
 // names they give themselves, and makes no other: the binary composes, and nothing
-// here names a service (D112).
+// here names a service.
 
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host

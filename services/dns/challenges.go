@@ -27,7 +27,7 @@ type challenges struct {
 }
 
 // challengesOver answers `_acme-challenge.<name>` TXT for names in zones: the cloud's
-// generated zone, and tau.<cloud> its own services are named under (D108). None
+// generated zone, and tau.<cloud> its own services are named under. None
 // without a zone to answer in.
 func challengesOver(reader Challenges, zones ...string) *challenges {
 	var clean []string

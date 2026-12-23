@@ -1,4 +1,4 @@
-// CacheSync is how the copies of a replicated cache reach each other (D105).
+// CacheSync is how the copies of a replicated cache reach each other.
 //
 // A replicated cache (pkg/cache) is kept in memory on every node that opens it,
 // never on disk. A write is one Write message, published over pubsub to every

@@ -14,11 +14,11 @@ import (
 )
 
 // A repository is linked to a project one at a time, the project's main repository
-// first (D65, D73). The client installs the webhook and the deploy key at the git
-// host and hands auth their secret halves, which auth keeps sealed, one record per
-// project and repository, so two projects sharing one never touch each other's
-// (D54, D76). A link builds nothing until forge proves
-// it (D55, D90). Linking and unlinking take admin in the project's space (D81).
+// first. The client installs the webhook and the deploy key at the git host and
+// hands auth their secret halves, which auth keeps sealed, one record per project
+// and repository, so two projects sharing one never touch each other's. A link
+// builds nothing until forge proves it. Linking and unlinking take admin in the
+// project's space.
 
 var (
 	ErrLinked     = errors.New("orgs: the repository is already linked to the project")

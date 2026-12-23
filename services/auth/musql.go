@@ -13,12 +13,12 @@ import (
 	"github.com/taubyte/tau/services/auth/txn"
 )
 
-// Database is auth's one musql database (D86, D95): its raft group's namespace, and
+// Database is auth's one musql database: its raft group's namespace, and
 // the name its copies sync under. Users and orgs are tables of their own in it.
 const Database = "auth"
 
-// authDB is auth's own musql database on a raft group of auth's nodes (D87, D91,
-// D93), its tables made by the first write.
+// authDB is auth's own musql database on a raft group of auth's nodes, its tables
+// made by the first write.
 type authDB struct {
 	*raftsql.Database
 	tables *txn.DB

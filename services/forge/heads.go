@@ -14,7 +14,7 @@ import (
 	auth "github.com/taubyte/tau/services/auth/client"
 )
 
-// heads.go finds the pushes nothing delivered (D55, D71): each proven link's branch
+// heads.go finds the pushes nothing delivered: each proven link's branch
 // heads are read with its deploy key, now and then, and a head that moved is handed
 // to plm, whose job id makes a head it has already seen the same job. It is also
 // how a git host with neither a webhook nor a feed is watched at all. A key the host

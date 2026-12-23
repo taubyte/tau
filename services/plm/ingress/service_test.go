@@ -70,7 +70,7 @@ func TestAnOptionsOwnErrorSurvives(t *testing.T) {
 	require.ErrorIs(t, err, sentinel)
 }
 
-// plm binds nothing: its routes are a handler its node's HTTP serves (D111).
+// plm binds nothing: its routes are a handler its node's HTTP serves.
 func TestTheRoutesAreAHandlerTheNodeServes(t *testing.T) {
 	h := newHarness(t, Config{})
 

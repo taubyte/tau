@@ -9,7 +9,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// Placement says which proxy resources this proxy carries (D9), and manifests what
+// Placement says which proxy resources this proxy carries, and manifests what
 // each one is now: the proxy caches both answers, and a sweep runs when either tells
 // it one changed, comparing them with what this proxy serves: one step a test can
 // call, and a loop that calls it. The loop also sweeps on an interval, which
@@ -49,7 +49,7 @@ func (s *Service) Sweep(ctx context.Context) int {
 	s.forget("")
 
 	// A connection that reaches a proxy is served whatever placement says of it;
-	// which proxies clients are sent to is placement's advice to dns (D9).
+	// which proxies clients are sent to is placement's advice to dns.
 	wanted := make(map[string]Bind, len(held))
 	for _, b := range held {
 		wanted[b.Key()] = b

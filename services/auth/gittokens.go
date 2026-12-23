@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-// gittokens.go is a user's git host tokens (D48 to D50): auth keeps each one
+// gittokens.go is a user's git host tokens: auth keeps each one
 // encrypted to every passkey key the account holds, so only a client holding one of
 // the user's passkeys reads it; auth never holds a token in clear. The user adds
 // their keys, uploads a token they encrypted, and reads theirs back; forge, over

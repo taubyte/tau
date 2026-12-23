@@ -48,7 +48,7 @@ var v1Services = map[string][]string{
 }
 
 // tauShips is every service a v2 node can run, and whether clients reach it over
-// HTTP, so a node running one serves HTTP (D111). shipped_test.go holds it to the
+// HTTP, so a node running one serves HTTP. shipped_test.go holds it to the
 // descriptors tau ships.
 var tauShips = map[string]bool{
 	service.Keyring: false, service.CM: false, service.Manifests: false, service.Placement: false,
@@ -272,7 +272,7 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 			Certificate: string(certificate),
 		}
 		// A NODE RUNNING A PUBLIC SERVICE serves HTTP once, on 80 and 443, and routes
-		// each service's name to it (D111).
+		// each service's name to it.
 		if public(services) {
 			f.HTTP = ":80"
 			f.HTTPS = ":443"

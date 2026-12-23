@@ -11,9 +11,9 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-// door.go is auth's door (D47): a client signs up, signs in, manages the cloud's
+// door.go is auth's door: a client signs up, signs in, manages the cloud's
 // users, keeps its git host tokens, and works with orgs, spaces and projects here. auth attaches it to its
-// node's HTTP, which routes auth.tau.<cloud> to it (D108, D111); auth binds no port
+// node's HTTP, which routes auth.tau.<cloud> to it; auth binds no port
 // of its own. Other tau services keep reaching auth over p2p, and what only they
 // call (verifying a token, the database's sync, the old project table) is not
 // served here.

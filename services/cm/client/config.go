@@ -68,8 +68,8 @@ type CertificateConfig struct {
 	// Zone is the cloud's fqdn: the node's cloudfqdn, filled by whoever builds a client.
 	Zone string `yaml:"-"`
 
-	// Services is tau.<cloud>, the zone the cloud's own services are named under
-	// (D108): each name under it is certified on its own. Filled as Zone is.
+	// Services is tau.<cloud>, the zone the cloud's own services are named under:
+	// each name under it is certified on its own. Filled as Zone is.
 	Services string `yaml:"-"`
 }
 

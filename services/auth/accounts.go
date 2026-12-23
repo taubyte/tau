@@ -16,12 +16,12 @@ import (
 	"github.com/taubyte/tau/services/auth/password"
 )
 
-// accounts.go is the accounts half of auth's database (D86, D95, D100): users with
+// accounts.go is the accounts half of auth's database: users with
 // their usernames and emails, passwords, the identities linked to them, API keys,
 // revocations and the cloud's invites. One node writes it, so its UNIQUE
-// constraints hold; every key is a generated text id (D93).
+// constraints hold; every key is a generated text id.
 //
-// AN IDENTITY IS NOT AN ACCOUNT (D103): a sign-in names its username, and a forge
+// AN IDENTITY IS NOT AN ACCOUNT: a sign-in names its username, and a forge
 // or OIDC identity stands in for the password of an account it is linked to. One
 // identity may be linked to several accounts, so a link's key holds all three.
 var accountsSchema = []string{
@@ -129,7 +129,7 @@ var ErrNotFound = errors.New("auth: not found")
 var errNameTaken = connect.NewError(connect.CodeAlreadyExists, errors.New("auth: that name is taken"))
 
 // insertUser writes an account within tx with its personal org, which claims its
-// username in the namespace orgs share (D96, D97), and pw when it has one. A name
+// username in the namespace orgs share, and pw when it has one. A name
 // or an email already held is refused.
 func (s *Service) insertUser(ctx context.Context, tx *boost.Tx, n newUser, pw *password.Hash) (string, error) {
 	n.Name, n.Email = strings.ToLower(n.Name), strings.ToLower(strings.TrimSpace(n.Email))
@@ -394,8 +394,8 @@ func (s *Service) revoke(ctx context.Context, kind, id string, expires int64) er
 	})
 }
 
-// signUp makes an account (D83, D84): its username, which names its personal org;
-// its password; its email when given (D104); and, unless sign-up is open, the
+// signUp makes an account: its username, which names its personal org;
+// its password; its email when given; and, unless sign-up is open, the
 // invite that lets it in, spent in the same transaction.
 func (s *Service) signUp(ctx context.Context, m *authv1.SignUpRequest) (user, error) {
 	pw, err := s.hashPassword(ctx, m.GetPassword())

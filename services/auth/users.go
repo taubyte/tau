@@ -30,7 +30,7 @@ const (
 )
 
 // user is an account. Name is its username, unique in the cloud and never
-// changing (D84); Caps say what it may do: sign in with its password, hold API
+// changing; Caps say what it may do: sign in with its password, hold API
 // tokens.
 type user struct {
 	ID       string

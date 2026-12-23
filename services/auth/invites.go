@@ -18,7 +18,7 @@ import (
 // invites.go is how someone gets an account on an invite-only cloud.
 //
 // AN INVITE IS A BEARER CODE FOR A ROLE, kept by the digest of the code, and it is
-// not bound to an email: an address no one has confirmed yet (D104) says where to
+// not bound to an email: an address no one has confirmed yet says where to
 // write, not who someone is. Sign-up redeems it in the transaction that makes the
 // account, on the one node that writes auth's database, so a code makes one
 // account. An admin who hands out a code deletes it once it is not wanted.

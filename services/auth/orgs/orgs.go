@@ -1,12 +1,11 @@
-// Package orgs is auth's orgs database (D95): orgs, and the namespace their names
-// share with usernames (D88, D97); the spaces in them (D80, D94); who holds which
-// role where (D81, D89); invitations (D85); and the projects in spaces, whose ids
-// auth issues (D69, D73).
+// Package orgs is auth's orgs database: orgs, and the namespace their names share
+// with usernames; the spaces in them; who holds which role where; invitations; and
+// the projects in spaces, whose ids auth issues.
 //
 // The database is musql in Leader mode on a raft group of auth's nodes: one node
 // writes, so its UNIQUE constraints are real, and a check made in a transaction
 // holds until it commits. Every key is a generated text id, never a rowid, so two
-// sides of a healed raft split never mistake two rows for one (D93).
+// sides of a healed raft split never mistake two rows for one.
 package orgs
 
 import (
@@ -25,10 +24,10 @@ import (
 	"github.com/taubyte/tau/services/auth/txn"
 )
 
-// PersonalPrefix starts a personal org's id, followed by its user's (D96).
+// PersonalPrefix starts a personal org's id, followed by its user's.
 const PersonalPrefix = "user-org-"
 
-// DefaultSpace is the space every org starts with (D94).
+// DefaultSpace is the space every org starts with.
 const DefaultSpace = "default"
 
 var (

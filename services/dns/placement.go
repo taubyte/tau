@@ -13,7 +13,7 @@ import (
 )
 
 // served is the nodes a client is sent to for name: of the proxies holding a socket
-// for it, those placement says to use now (D9, D34); none when placement cannot be
+// for it, those placement says to use now; none when placement cannot be
 // asked. Any proxy holding it serves a connection that reaches it.
 func (s *Service) served(ctx context.Context, name string) []node {
 	cs, err := s.from.advice.Carried(ctx, service.Proxy, name)

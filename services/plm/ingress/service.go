@@ -13,7 +13,7 @@ import (
 )
 
 // Service is plm's public half: its routes, attached to its node's HTTP at
-// plm.tau.<cloud> (D111), and the clients it asks the rest of the cloud through. It
+// plm.tau.<cloud>, and the clients it asks the rest of the cloud through. It
 // binds no port and holds no host.Host, so the swarm cannot dial it.
 type Service struct {
 	projects  Projects

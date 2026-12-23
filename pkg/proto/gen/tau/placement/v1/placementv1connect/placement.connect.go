@@ -3,10 +3,10 @@
 // Source: tau/placement/v1/placement.proto
 
 // placement knows where everything in its region runs: one service per region, off
-// the request path (D14). Gateways, proxies, workers, primitives and streams report
+// the request path. Gateways, proxies, workers, primitives and streams report
 // their capacity and their placements to its collector, which feeds its database,
 // a musql database on raft; readers ask query, which looks at the manifests and the
-// region's policy, and cache what they read (D15).
+// region's policy, and cache what they read.
 package placementv1connect
 
 import (

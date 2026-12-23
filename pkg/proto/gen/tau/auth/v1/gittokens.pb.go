@@ -5,7 +5,7 @@
 // source: tau/auth/v1/gittokens.proto
 
 // A user's git host tokens, kept so that only a client holding one of the user's
-// passkeys reads them (D48 to D50): the account's passkey public keys, and each
+// passkeys reads them: the account's passkey public keys, and each
 // token encrypted to every one of them. auth never holds a token in clear.
 
 package authv1

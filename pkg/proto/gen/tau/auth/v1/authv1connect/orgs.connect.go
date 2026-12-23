@@ -2,10 +2,9 @@
 //
 // Source: tau/auth/v1/orgs.proto
 
-// Orgs, their spaces and members, invitations, and the projects in spaces
-// (D53, D80, D81, D85, D89, D94 to D97). An org is where people work together; a
-// user's personal org has that user alone. A project's path is org/space/project,
-// and its id is a UUID v7 auth issues (D69, D73).
+// Orgs, their spaces and members, invitations, and the projects in spaces. An org
+// is where people work together; a user's personal org has that user alone. A
+// project's path is org/space/project, and its id is a UUID v7 auth issues.
 package authv1connect
 
 import (

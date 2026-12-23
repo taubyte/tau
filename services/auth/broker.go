@@ -221,7 +221,7 @@ type signedInAs struct {
 
 func (s *Service) exchange(ctx context.Context, as *principal, req *authv1.ExchangeRequest) (*authv1.SignedIn, error) {
 	// A SEALED STATE IS NOT SPENT here: the forge's code is single-use, and only
-	// the client holding the binding verifier gets past the check below (D101).
+	// the client holding the binding verifier gets past the check below.
 	var row authv1.PendingRow
 	switch err := s.keys.open(ctx, sealPending, req.GetState(), &row); {
 	case errors.Is(err, errSealed):
@@ -266,7 +266,7 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv1.Excha
 			who.email = id.Email
 		}
 		// A signed-in caller links the issuer's identity to their account, to
-		// stand in for its password from then on (D103).
+		// stand in for its password from then on.
 		if as != nil {
 			if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {
 				return nil, err
@@ -360,8 +360,8 @@ func (s *Service) whoOnForge(ctx context.Context, host, token string) (signedInA
 }
 
 // signIn is the account named username, signed in by an identity standing in for
-// its password (D103): only one linked to it does. No sign-in makes an account
-// (D83); sign-up does.
+// its password: only one linked to it does. No sign-in makes an account; sign-up
+// does.
 func (s *Service) signIn(ctx context.Context, who signedInAs, username string) (user, error) {
 	if username == "" {
 		return user{}, invalid("a sign-in names the account it is for")

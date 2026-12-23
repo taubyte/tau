@@ -14,7 +14,7 @@ import (
 const LinkFile = ".tau/link.yaml"
 
 // Link is a project directory's binding to a cloud project: the project auth
-// issued (D69, D73), the profile it is on, and the repositories linked to it, the
+// issued, the profile it is on, and the repositories linked to it, the
 // main one first. It holds no credential, so it may be committed or not as the
 // developer likes.
 type Link struct {

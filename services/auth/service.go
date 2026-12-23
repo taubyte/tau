@@ -60,7 +60,7 @@ type Service struct {
 	// stopGenesis ends keeping what genesis.yaml carries, when Close comes first.
 	stopGenesis context.CancelFunc
 
-	// db is auth's own musql database (D86, D95); orgs is its orgs, and orgServer
+	// db is auth's own musql database; orgs is its orgs, and orgServer
 	// what serves them, sending a write to the auth node leading the database.
 	db        *authDB
 	tables    *txn.DB

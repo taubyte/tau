@@ -252,7 +252,7 @@ func TestLocalUsers(t *testing.T) {
 	}
 }
 
-// A username is a name in the namespace orgs share (D88, D97): one an org holds
+// A username is a name in the namespace orgs share: one an org holds
 // is taken, and an account's personal org holds its own.
 func TestAUsernameSharesTheOrgsNamespace(t *testing.T) {
 	f := newFx(t)
@@ -505,8 +505,8 @@ type refusedSignUp struct {
 	code            connect.Code
 }
 
-// Every account starts at a sign-up (D83, D84) with a username and a password;
-// its email is optional (D104).
+// Every account starts at a sign-up with a username and a password; its email is
+// optional.
 func TestSignUp(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()

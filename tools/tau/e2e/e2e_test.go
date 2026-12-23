@@ -228,7 +228,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	require.Contains(t, ok(t, "validate", "--dir", dir), "✓ compiles")
 
 	// THE PROJECT IS AUTH'S, made in an org's space, where auth issues its id; its
-	// repositories are linked to it afterwards, the main one first (D69, D73).
+	// repositories are linked to it afterwards, the main one first.
 	until(t, "org", func() result { return tau("org", "create", "acme", "--profile", "owner") })
 	ok(t, "project", "create", "shop", "--org", "acme", "--profile", "owner", "--dir", dir)
 	bound, err := config.ReadLink(dir)
@@ -264,13 +264,13 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	require.Len(t, installed(t, f.Forge, configRepo), 1)
 	require.Len(t, installed(t, f.Forge, codeRepo), 1)
 
-	// The link's credentials went to auth, and none is a developer's secret (D54).
+	// The link's credentials went to auth, and none is a developer's secret.
 	listed := tau("secrets", "list", "--profile", "owner", "--dir", dir, "--env", "prod")
 	for _, name := range []string{"hook", "deploy"} {
 		require.NotContains(t, listed.stdout+listed.stderr, name, "a link's credential is among the project's secrets")
 	}
 
-	// NOTHING BUILDS BEFORE FORGE PROVES THE LINKS (D90): each hook's ping, signed
+	// NOTHING BUILDS BEFORE FORGE PROVES THE LINKS: each hook's ping, signed
 	// with its secret, and a read of the repository with its deploy key.
 	cloud.proven(t, f.Forge, linked.ProjectID, configRepo, codeRepo)
 
@@ -319,7 +319,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 		"the commit the branch does not hold is refused at the forge, by name")
 
 	// A SECOND TAU USER sees nothing until invited to the project's org, then
-	// reads; removed, the project is a 404 again (D81).
+	// reads; removed, the project is a 404 again.
 	r := tauIn(adminPassword+"\n", append([]string{"login", "--profile", "admin", "--name", "root", "--password-stdin"}, cloud.flags()...)...)
 	require.Equal(t, 0, r.code, r.stderr)
 	type createdUser struct {

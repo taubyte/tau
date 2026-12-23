@@ -10,10 +10,10 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
-// orgs.go is where people work together (D53, D81, D85): orgs and their spaces,
+// orgs.go is where people work together: orgs and their spaces,
 // who holds which role there, and the invitations that add them. A role is owner,
 // admin, contributor or viewer; in a space, the higher of a member's org and space
-// roles applies (D89).
+// roles applies.
 
 var orgRoles = []string{"", "viewer", "contributor", "admin", "owner"}
 

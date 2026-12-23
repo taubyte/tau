@@ -1,10 +1,10 @@
 syntax = "proto3";
 
 // placement knows where everything in its region runs: one service per region, off
-// the request path (D14). Gateways, proxies, workers, primitives and streams report
+// the request path. Gateways, proxies, workers, primitives and streams report
 // their capacity and their placements to its collector, which feeds its database,
 // a musql database on raft; readers ask query, which looks at the manifests and the
-// region's policy, and cache what they read (D15).
+// region's policy, and cache what they read.
 package tau.placement.v1;
 
 import "tau/protocolcache/v1/protocolcache.proto";
@@ -43,8 +43,7 @@ message Placement {
 
 message UpdateResponse {}
 
-// AdviseRequest asks, for each resource, the nodes of service that can serve it
-// (D16).
+// AdviseRequest asks, for each resource, the nodes of service that can serve it.
 message AdviseRequest {
   string service = 1;
   repeated string resources = 2;
@@ -81,13 +80,13 @@ message Candidate {
 }
 
 // ProvisionRequest asks permission to start an instance of resource on the calling
-// node's service (D19).
+// node's service.
 message ProvisionRequest {
   string service = 1;
   string resource = 2;
 }
 
-// ProvisionResponse is the answer: refused, the node does not start it (D23).
+// ProvisionResponse is the answer: refused, the node does not start it.
 message ProvisionResponse {
   bool allowed = 1;
   string reason = 2;

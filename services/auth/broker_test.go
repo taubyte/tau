@@ -49,8 +49,8 @@ func (f *fx) browserSignInAt(o *oauthServer, provider, redirect, token, username
 	return resp.Msg, nil
 }
 
-// A forge stands in for the password of an account it was linked to (D103): the
-// sign-in names the account, and no sign-in makes one (D83).
+// A forge stands in for the password of an account it was linked to: the
+// sign-in names the account, and no sign-in makes one.
 func TestForgeBrowserSignIn(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	f.forge.give("gho_alice", identity("42", "alice"))
@@ -117,8 +117,7 @@ func TestExchangeIsBoundToTheClientThatStartedIt(t *testing.T) {
 	_, err = f.sessions().Exchange(ctx, req(&authv1.ExchangeRequest{State: state, Code: code, BindingVerifier: "guess"}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code2(t, err))
 
-	// The client that started it still can, once: the forge's code is spent
-	// (D101).
+	// The client that started it still can, once: the forge's code is spent.
 	_, err = f.sessions().Exchange(ctx, req(&authv1.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, ""))
 	require.NoError(t, err)
 	_, err = f.sessions().Exchange(ctx, req(&authv1.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, ""))
@@ -252,7 +251,7 @@ func TestPastedSignIn(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, code(t, err), "a forge naming nobody signed someone in")
 }
 
-// One forge identity may stand in for several accounts' passwords (D103): each
+// One forge identity may stand in for several accounts' passwords: each
 // sign-in names its account, and a deleted account takes only its own link.
 func TestOneIdentitySignsInEveryAccountItIsLinkedTo(t *testing.T) {
 	f := newFx(t)
@@ -298,7 +297,7 @@ func TestDeviceSignIn(t *testing.T) {
 	require.Equal(t, "dana", poll.Msg.GetSignedIn().GetSession().GetUser().GetName())
 	require.Equal(t, "gho_dev", poll.Msg.GetSignedIn().GetForge().GetAccessToken())
 
-	// The code is spent, at the forge (D101).
+	// The code is spent, at the forge.
 	_, err = f.sessions().DevicePoll(ctx, req(&authv1.DevicePollRequest{Provider: f.forge.host, DeviceCode: start.Msg.GetDeviceCode()}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
@@ -381,7 +380,7 @@ func TestOIDCSignIn(t *testing.T) {
 		"iss": p.url, "sub": "corp-sub-1", "aud": "oidc-client",
 		"email": "Erin@Corp.example", "email_verified": true, "preferred_username": "erin",
 	})
-	// The issuer stands in for the password of an account it was linked to (D103).
+	// The issuer stands in for the password of an account it was linked to.
 	erin, bearer := f.account("erin")
 	linked, err := f.browserSignInAt(p.oauthServer, "corp", loopback, "x", "", bearer)
 	require.NoError(t, err)

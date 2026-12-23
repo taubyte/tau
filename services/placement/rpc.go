@@ -143,7 +143,7 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 }
 
 // Provision is whether the calling node's service may start an instance of a
-// resource (D19): refused for one not deployed here, or a node with no room.
+// resource: refused for one not deployed here, or a node with no room.
 func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1.ProvisionRequest]) (*connect.Response[placementv1.ProvisionResponse], error) {
 	if err := h.srv.closing(); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)

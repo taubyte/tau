@@ -15,10 +15,10 @@ import (
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
-// A service is stateful (D26): its author sets how few and how many instances run,
+// A service is stateful: its author sets how few and how many instances run,
 // and placement keeps the count between them. This worker runs the instances
 // placement has it carry, kept through reaping, and asks before it starts a
-// service's first instance for a request (D27).
+// service's first instance for a request.
 
 const (
 	// standEvery is how often the worker asks placement which services it carries.

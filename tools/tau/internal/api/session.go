@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-// session.go is auth's calls at its own door (D47, D108): signing in, the cloud's
+// session.go is auth's calls at its own door: signing in, the cloud's
 // users, and orgs with their spaces, projects and repository links; and the one
 // credential every call carries.
 

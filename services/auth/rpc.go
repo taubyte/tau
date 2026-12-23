@@ -88,7 +88,7 @@ func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv1.
 	return connect.NewResponse(&authv1.SignedIn{Session: sess}), nil
 }
 
-// SignUp makes an account and signs it in (D83, D84).
+// SignUp makes an account and signs it in.
 func (h *sessionHandler) SignUp(ctx context.Context, req *connect.Request[authv1.SignUpRequest]) (*connect.Response[authv1.SignedIn], error) {
 	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.SignUp); sent {
 		return res, err

@@ -300,7 +300,7 @@ func TestACertificateNodeKnowsTheZone(t *testing.T) {
 }
 
 // A node running auth and no gateway still serves HTTP: auth attaches its door to
-// the node's (D111).
+// the node's.
 func TestANodeRunningAuthServesHTTP(t *testing.T) {
 	_, p := fixtures.VirtConfig()
 	assert.NilError(t, p.Shapes().Shape("shape1").Services().Set("auth"))

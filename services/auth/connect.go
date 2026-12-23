@@ -17,7 +17,7 @@ import (
 // Renew refreshes it with this cloud's OAuth app, whose secret only the cloud holds.
 
 // connectForge links the forge identity to the caller, whichever other accounts
-// it is linked to (D103), so a later sign-in as them can use it in place of their
+// it is linked to, so a later sign-in as them can use it in place of their
 // password. The caller's session is untouched.
 func (s *Service) connectForge(ctx context.Context, as principal, who signedInAs, ft *authv1.ForgeToken) (*authv1.SignedIn, error) {
 	if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {

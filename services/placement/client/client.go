@@ -303,7 +303,7 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 }
 
 // Reporting reports what r says for service at once and then every every, until
-// ctx ends (D20), and answers placement's garbage collector with it meanwhile.
+// ctx ends, and answers placement's garbage collector with it meanwhile.
 func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
 	if held, err := Hold(ctx, c.node, service, r); err != nil {
 		reportLog.Warnf("%s answering placement's checks: %v", service, err)

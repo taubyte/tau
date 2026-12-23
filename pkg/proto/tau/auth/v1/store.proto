@@ -5,7 +5,7 @@ syntax = "proto3";
 // snapshots. None of it is an RPC. Times are unix nanoseconds.
 package tau.auth.v1;
 
-// SessionRow is a session, sealed into its refresh token (D101). id is what its
+// SessionRow is a session, sealed into its refresh token. id is what its
 // access tokens name and a sign-out revokes.
 message SessionRow {
   string user = 1;

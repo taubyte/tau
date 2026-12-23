@@ -94,7 +94,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	commit := strings.TrimSpace(gitOut(t, work, "rev-parse", "HEAD"))
 
 	// THE LINK, AUTH FIRST: the client hands auth the hook secret and the deploy
-	// key's private half, then installs their other halves at the forge (D54).
+	// key's private half, then installs their other halves at the forge.
 	secret, err := forge.NewSecret()
 	require.NoError(t, err)
 	private, public := deployKeyPair(t)
@@ -113,7 +113,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.Len(t, listed.Msg.GetProjects(), 1)
 	require.Equal(t, project, listed.Msg.GetProjects()[0].GetId())
 
-	// The link's credentials are auth's (D54): a developer's secret written through
+	// The link's credentials are auth's: a developer's secret written through
 	// control is the project's own, and the push below is still checked against the
 	// link's secret.
 	secrets := controlv1connect.NewSecretServiceClient(http.DefaultClient, cloud.control, codec.Option())

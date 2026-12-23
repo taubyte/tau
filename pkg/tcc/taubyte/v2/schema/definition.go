@@ -130,7 +130,7 @@ func serviceAttributes() []*Attribute {
 		egressAttribute(),
 
 		// A floor and a ceiling, both the author's: a service is stateful, so whether
-		// it may stop and how far it may spread are never the platform's guess (D26).
+		// it may stop and how far it may spread are never the platform's guess.
 		// The platform scales between them.
 		Int(Key("scale", "min"), MinInt(0), Required(), PerEnv(), InSection("scale"),
 			Doc("Min Instances", "The fewest instances kept running. 0 scales it to zero: nothing runs until a request arrives.")),

@@ -196,7 +196,7 @@ func (*Empty) Descriptor() ([]byte, []int) {
 //     by hand, an upload) names it, and the project must hold a proven link to
 //     the repository.
 //
-// NOT HERE, on D5's explicit ruling (service-topology.md §5): the payload's
+// NOT HERE: the payload's
 // per-commit `commits[].added|modified|removed` list — provider-shaped,
 // truncates past 20 commits or 3000 files in GitHub's own payload, and
 // forwarding it would hand a builder's path-filter logic data shaped by
@@ -216,7 +216,7 @@ func (*Empty) Descriptor() ([]byte, []int) {
 // (`PushEventJobID`) folds in `Repository.PushedAt` specifically so a
 // redelivered webhook for the same push still dedupes while two distinct
 // pushes that happen to land on the same commit do not collide. `PushedAt`
-// does not cross this boundary either, on the same D5 reasoning — and
+// does not cross this boundary either, for the same reason — and
 // losing it is not a loss: two pushes landing on the same (repository_key,
 // ref, commit_sha) have nothing different to build for one project, since a
 // project's build is a function of that triple and nothing else. Deduplicating

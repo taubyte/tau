@@ -192,7 +192,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	}
 	require.NoError(t, group.Restore(nil), "restored from a snapshot it holds")
 
-	// Sign-in state is sealed under the cloud's key in the vault (D101): a node that
+	// Sign-in state is sealed under the cloud's key in the vault: a node that
 	// has not read it yet neither seals nor opens while the vault is out, and one
 	// that has goes on doing both.
 	_, c := binding()

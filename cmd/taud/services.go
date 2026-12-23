@@ -33,7 +33,7 @@ import (
 )
 
 // shipped is every service this binary runs. This is the one place a node is
-// composed (D112): a node makes only the services its file names.
+// composed: a node makes only the services its file names.
 type shipped struct{}
 
 var _ service.Shipped = shipped{}

@@ -428,7 +428,7 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 
 // Of the proxies listening for a name, clients are sent to the least busy, and to
 // more of them only once every one in use is past the region's load: what dns
-// answers with (D9).
+// answers with.
 func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	ctx := t.Context()
 	region := cm.Defaults()

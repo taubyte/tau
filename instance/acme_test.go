@@ -45,8 +45,7 @@ func accountKey(t *testing.T) string {
 }
 
 // The node answers a public service's name, <name>.tau.<cloud>, with the cloud's
-// certificate from its cm client, and has none to give when the cloud issues none
-// (D108, D111).
+// certificate from its cm client, and has none to give when the cloud issues none.
 func TestTheNodeAnswersAServicesNameWithTheCloudsCertificate(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{

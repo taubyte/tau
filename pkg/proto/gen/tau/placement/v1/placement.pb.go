@@ -5,10 +5,10 @@
 // source: tau/placement/v1/placement.proto
 
 // placement knows where everything in its region runs: one service per region, off
-// the request path (D14). Gateways, proxies, workers, primitives and streams report
+// the request path. Gateways, proxies, workers, primitives and streams report
 // their capacity and their placements to its collector, which feeds its database,
 // a musql database on raft; readers ask query, which looks at the manifests and the
-// region's policy, and cache what they read (D15).
+// region's policy, and cache what they read.
 
 package placementv1
 
@@ -225,8 +225,7 @@ func (*UpdateResponse) Descriptor() ([]byte, []int) {
 	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{2}
 }
 
-// AdviseRequest asks, for each resource, the nodes of service that can serve it
-// (D16).
+// AdviseRequest asks, for each resource, the nodes of service that can serve it.
 type AdviseRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
@@ -493,7 +492,7 @@ func (x *Candidate) GetTransport() string {
 }
 
 // ProvisionRequest asks permission to start an instance of resource on the calling
-// node's service (D19).
+// node's service.
 type ProvisionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
@@ -546,7 +545,7 @@ func (x *ProvisionRequest) GetResource() string {
 	return ""
 }
 
-// ProvisionResponse is the answer: refused, the node does not start it (D23).
+// ProvisionResponse is the answer: refused, the node does not start it.
 type ProvisionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Allowed       bool                   `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`

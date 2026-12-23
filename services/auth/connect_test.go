@@ -67,7 +67,7 @@ func TestConnectWithAnAPIToken(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// One forge account links to every account that connects it (D103), and is
+// One forge account links to every account that connects it, and is
 // described to each by whether it signs in to theirs.
 func TestConnectLinksEveryAccountThatAsks(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })

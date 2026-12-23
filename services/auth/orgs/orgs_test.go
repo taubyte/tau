@@ -98,7 +98,7 @@ func TestNothingIsReadBeforeTheFirstWriteMakesTheTables(t *testing.T) {
 }
 
 // A personal org is its user's: named after them, with its id saying whose, and it
-// holds the name against every org and every other user (D88, D96, D97).
+// holds the name against every org and every other user.
 func TestAPersonalOrgClaimsItsUsersName(t *testing.T) {
 	ctx := t.Context()
 	o := openOrgs(t)
@@ -220,7 +220,7 @@ func TestAnInvitationIsAcceptedOrDeclinedByItsInvitee(t *testing.T) {
 	require.ErrorIs(t, o.Decline(ctx, "u1", in3.ID), ErrNotFound)
 }
 
-// A space role raises the org's role in that space and never lowers it (D89), and a
+// A space role raises the org's role in that space and never lowers it, and a
 // member of a space alone sees that org and that space only.
 func TestTheRoleThatAppliesInASpaceIsTheHigherOfTheTwo(t *testing.T) {
 	ctx := t.Context()

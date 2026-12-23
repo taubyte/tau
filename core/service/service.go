@@ -48,8 +48,8 @@ type Descriptor struct {
 	// Protocol is the libp2p protocol it answers on, empty when it answers none.
 	Protocol protocol.ID
 
-	// Public is a service clients reach over HTTP: it attaches to its node's HTTP
-	// (D111). Everything else answers other tau nodes only.
+	// Public is a service clients reach over HTTP: it attaches to its node's HTTP.
+	// Everything else answers other tau nodes only.
 	Public bool
 
 	// OnlyNamed is a service a node runs only when its list names it, never as part
@@ -114,7 +114,7 @@ type Running struct {
 
 // Public is a service a client reaches over HTTP: it attaches to its node's HTTP, as
 // v1's services did, and the node routes a request for <name>.tau.<cloud> to its
-// handler by host name (D108, D111). It binds no port of its own.
+// handler by host name. It binds no port of its own.
 type Public interface {
 	Public() http.Handler
 

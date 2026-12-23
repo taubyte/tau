@@ -28,7 +28,7 @@ import (
 // names its user and nothing else; the role is read at verification, so a
 // demotion or a disable takes effect at once on every node that has seen it.
 //
-// A REFRESH TOKEN is its session, sealed (seal.go, D101): issuing and refreshing
+// A REFRESH TOKEN is its session, sealed (seal.go): issuing and refreshing
 // write nothing, and any node opens it. It is not rotated on use; its lifetime
 // is the bound instead — DefaultRefreshTTL — and a sign-out is a revocation of
 // the session's id that every node consults.

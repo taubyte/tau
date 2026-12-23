@@ -25,7 +25,7 @@ type Space struct {
 	ID   string
 	Org  string
 	Name string
-	// Role is the one that applies to the caller in the space (D89).
+	// Role is the one that applies to the caller in the space.
 	Role    Role
 	Created int64
 }
@@ -114,7 +114,7 @@ func spaceRole(ctx context.Context, q query, spaceID, user string) (Role, error)
 }
 
 // applies is the role that applies to user in a space: the higher of the org's
-// and the space's (D89).
+// and the space's.
 func applies(ctx context.Context, q query, orgID, spaceID, user string) (Role, error) {
 	o, err := orgRole(ctx, q, orgID, user)
 	if err != nil {
@@ -650,7 +650,7 @@ func (o *Orgs) RemoveMember(ctx context.Context, caller, orgName, spaceName, use
 	})
 }
 
-// Invite asks a user to join an org, or a space of it, with a role (D85). Asked
+// Invite asks a user to join an org, or a space of it, with a role. Asked
 // again, the invitation takes the new role. A member of the org is invited to a
 // space only to a role above the one they hold there.
 func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username string, role Role) (Invitation, error) {
@@ -671,7 +671,7 @@ func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username 
 			return err
 		}
 		// In a space, a role no higher than the one that already applies there would
-		// change nothing (D89).
+		// change nothing.
 		had, err := orgRole(ctx, tx, sc.org.id, user)
 		if err != nil {
 			return err
@@ -828,7 +828,7 @@ func (o *Orgs) Decline(ctx context.Context, caller, id string) error {
 }
 
 // CreateProject makes a project in a space, which takes a contributor there, and
-// issues its id, a UUID v7 (D69). Its name is unique in its org, not only its
+// issues its id, a UUID v7. Its name is unique in its org, not only its
 // space: a generated name is spelled with the org's and the project's names alone.
 func (o *Orgs) CreateProject(ctx context.Context, caller, orgName, spaceName, projectName string) (Project, error) {
 	n, err := name("project", projectName)

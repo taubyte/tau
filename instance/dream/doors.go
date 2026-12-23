@@ -9,7 +9,7 @@ import (
 )
 
 // doors serves each public service a node runs on a loopback port of its own:
-// dream runs no node HTTP to route them by host name (D111), so a client reaches
+// dream runs no node HTTP to route them by host name, so a client reaches
 // each at the address dream reports.
 type doors struct {
 	servers []*http.Server

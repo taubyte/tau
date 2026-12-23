@@ -186,7 +186,7 @@ func TestTheAdminIsRefusedWhenGenesisYamlGaveItNoPassword(t *testing.T) {
 }
 
 // A client reaches auth's door over HTTP alone, at the loopback address dream serves
-// it on (D111), signs in there, and the session holds on the other node's door.
+// it on, signs in there, and the session holds on the other node's door.
 func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	hash, err := auth.HashAdminPassword("correct horse battery")
 	require.NoError(t, err)

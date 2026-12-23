@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
-// reportEvery is how often the worker reports itself to placement (D20), and
+// reportEvery is how often the worker reports itself to placement, and
 // askFor how long it waits for placement's permission before going ahead without
 // it: no request waits on placement.
 const (
@@ -21,7 +21,7 @@ const (
 )
 
 // ErrRefused is a deployment or a service placement refused this node a new
-// instance of (D23, D27): the request goes to the next node it advises.
+// instance of: the request goes to the next node it advises.
 var ErrRefused = errors.New("worker: placement refused this node a new instance")
 
 // report runs the worker's report to placement until ctx ends.
@@ -53,7 +53,7 @@ type Provisioner interface {
 
 // provisioning is the manifests the worker reads its projects through, asking
 // placement's permission before it loads a project it does not hold: the moment it
-// starts serving a deployment (D19). The project cache loads an object only when
+// starts serving a deployment. The project cache loads an object only when
 // it holds none, so a Resolve notes whose object it is, and the Object after it
 // asks. A placement that cannot be asked does not hold a request up.
 type provisioning struct {

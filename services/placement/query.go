@@ -10,7 +10,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// policy is the region's placement settings, cm's (D14), each a default where cm
+// policy is the region's placement settings, cm's, each a default where cm
 // answers none.
 type policy struct {
 	candidates  int
@@ -84,8 +84,8 @@ func (srv *server) policy(ctx context.Context) policy {
 	return p
 }
 
-// bounds is how few and how many nodes should hold a resource: a service's scale
-// (D26), and for anything else at least one and no ceiling.
+// bounds is how few and how many nodes should hold a resource: a service's scale,
+// and for anything else at least one and no ceiling.
 type bounds struct{ least, most int }
 
 var unbounded = bounds{least: 1}

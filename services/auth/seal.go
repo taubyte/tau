@@ -14,7 +14,7 @@ import (
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
-// seal.go is the sign-in state auth hands out instead of keeping (D101): a
+// seal.go is the sign-in state auth hands out instead of keeping: a
 // browser sign-in's pending row rides in the OAuth state, a device sign-in's in
 // the handle DeviceStart returns, and a session in its refresh token. Signing in,
 // polling and refreshing write nothing.

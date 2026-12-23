@@ -146,7 +146,7 @@ func (Capability) EnumDescriptor() ([]byte, []int) {
 }
 
 // SignInLink is whether a forge account signs in to an account on this cloud.
-// A sign-in always names the account (D103): one forge account may be linked to
+// A sign-in always names the account: one forge account may be linked to
 // several, and stands in for the password of each.
 type SignInLink int32
 
@@ -1234,9 +1234,9 @@ func (x *LoginRequest) GetPassword() string {
 	return ""
 }
 
-// SignUpRequest makes an account (D83, D84): a username, unique in the cloud and
+// SignUpRequest makes an account: a username, unique in the cloud and
 // never changing, which is also the name of the account's personal org; a
-// password; an email, optional until it can be confirmed (D104); and an invite,
+// password; an email, optional until it can be confirmed; and an invite,
 // unless the cloud's sign-up is open.
 type SignUpRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1441,7 +1441,7 @@ type AuthorizeRequest struct {
 	// client. Exchange refuses a code whose redeemer cannot show the verifier,
 	// so an intercepted callback cannot be redeemed by someone else.
 	BindingChallenge string `protobuf:"bytes,3,opt,name=binding_challenge,json=bindingChallenge,proto3" json:"binding_challenge,omitempty"`
-	// username is the account the sign-in is for (D103): the provider stands in
+	// username is the account the sign-in is for: the provider stands in
 	// for its password, and only for an account it was linked to. It is empty when
 	// a signed-in caller connects the provider to their own account.
 	Username      string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`

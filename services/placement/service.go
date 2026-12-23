@@ -1,5 +1,5 @@
 // Package placement knows where everything in its region runs, the cloud's in OSS,
-// and stays off the request path (D14, D15).
+// and stays off the request path.
 //
 // Gateways, proxies, workers, primitives and streams report their capacity and
 // their placements with Update; the collector feeds those into placement's

@@ -16,7 +16,7 @@ import (
 	auth "github.com/taubyte/tau/services/auth/client"
 )
 
-// proof.go proves a link (D55, D90). A link counts once forge has seen its hook
+// proof.go proves a link. A link counts once forge has seen its hook
 // sign a delivery and read its repository with its deploy key: the client
 // installed both with admin on the repository, so both together say the project's
 // owner holds it. Until then the link builds nothing and blocks no one.

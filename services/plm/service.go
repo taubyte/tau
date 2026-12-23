@@ -20,7 +20,7 @@ import (
 
 // Service is the plm service as an instance runs it: the queue and the job
 // records, and the routes in front of them, attached to the node's HTTP at
-// plm.tau.<cloud> (D111).
+// plm.tau.<cloud>.
 type Service interface {
 	jobs.Service
 	service.Public

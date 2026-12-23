@@ -58,7 +58,7 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 	reply = s.Answer(query("_acme-challenge.tau.example.io", dns.TypeTXT))
 	require.Equal(t, []string{"apex"}, reply.Answer[0].(*dns.TXT).Txt)
 
-	// A name under tau.<cloud>, where the cloud's own services are named (D108).
+	// A name under tau.<cloud>, where the cloud's own services are named.
 	reply = s.Answer(query("_acme-challenge.auth.tau.servicetest", dns.TypeTXT))
 	require.Equal(t, []string{"service"}, reply.Answer[0].(*dns.TXT).Txt)
 

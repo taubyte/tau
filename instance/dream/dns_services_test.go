@@ -14,7 +14,7 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 )
 
-// The cloud's public services are named under tau.<cloud> (D108), the cloud being the
+// The cloud's public services are named under tau.<cloud>, the cloud being the
 // one dream names.
 func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{

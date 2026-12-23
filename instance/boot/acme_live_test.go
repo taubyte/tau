@@ -108,7 +108,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 				file.Node.Sections[service.DNS] = dnsService.Config{Listen: "127.0.0.1:0"}
 			} else {
 				file.Node.Services = []string{service.Manifests, service.Gateway, service.PLM}
-				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
+				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it.
 				file.HTTPS = addr + ":8443"
 			}
 			if i > 0 {

@@ -25,7 +25,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// SessionRow is a session, sealed into its refresh token (D101). id is what its
+// SessionRow is a session, sealed into its refresh token. id is what its
 // access tokens name and a sign-out revokes.
 type SessionRow struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`

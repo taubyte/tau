@@ -1,5 +1,5 @@
 syntax = "proto3";
-// forge is all about git hosts (D55): on public HTTP it takes their webhooks,
+// forge is all about git hosts: on public HTTP it takes their webhooks,
 // verified with each link's hook secret and handed to plm as one push event, and
 // it proves links. It keeps nothing.
 

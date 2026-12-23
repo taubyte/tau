@@ -12,7 +12,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
-// A cache is held in memory and never persisted (D38, D39): brought up on the first
+// A cache is held in memory and never persisted: brought up on the first
 // call that names it, let go by the lifecycle pass once nothing in it is live, and
 // brought up again, empty or pulled from the other copies, by the next call. Where
 // its entries live is its consensus:

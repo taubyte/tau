@@ -25,13 +25,13 @@ import (
 )
 
 // link.go is `tau link` and `tau unlink`: a repository joins or leaves a project,
-// one at a time, the main repository first and last (D73). Everything at the git
+// one at a time, the main repository first and last. Everything at the git
 // host is done with this profile's own credential, never the cloud's. Linking
 // generates a webhook secret and an ed25519 deploy key, installs the hook (to
 // https://forge.<fqdn>/hook/<id>) and the read-only key, and hands auth their secret
-// halves (D54). Unlinking has auth drop the link and its credentials, then removes
-// the hook and the key, found by their names, which carry the cloud and the project
-// (D76). --create creates a repository that does not exist yet; --push pushes the
+// halves. Unlinking has auth drop the link and its credentials, then removes
+// the hook and the key, found by their names, which carry the cloud and the project.
+// --create creates a repository that does not exist yet; --push pushes the
 // directory to the main repository last, so that push is its first build;
 // --manual installs nothing and prints what to install.
 
@@ -343,7 +343,7 @@ func newRepoCreds(k repokey.Key, title string) (repoCreds, error) {
 }
 
 // deployKeyTitle names this cloud's deploy keys for one project, so a link finds
-// its own and two projects sharing a repository never touch each other's (D76).
+// its own and two projects sharing a repository never touch each other's.
 func deployKeyTitle(callback *url.URL, project string) string {
 	return "tau " + callback.Host + " " + project
 }

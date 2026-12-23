@@ -1,8 +1,8 @@
-// Package forge is all about git hosts (D55), stateless, on public HTTP at
+// Package forge is all about git hosts, stateless, on public HTTP at
 // forge.tau.<cloud>. It takes their webhooks, verified with each link's hook
-// secret and handed to plm over p2p as one push event (plm reads no hook secret,
-// D72); it proves a link once the link's hook signed a delivery and its deploy key
-// read the repository (D90); it follows the event feeds of hosts with no webhooks;
+// secret and handed to plm over p2p as one push event (plm reads no hook secret);
+// it proves a link once the link's hook signed a delivery and its deploy key
+// read the repository; it follows the event feeds of hosts with no webhooks;
 // and it reads each proven link's heads now and then for the pushes nothing
 // delivered. It keeps nothing.
 package forge

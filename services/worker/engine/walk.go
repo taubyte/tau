@@ -44,7 +44,7 @@ func (s *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Proje
 }
 
 // Scaled is one service in a deployment this node holds, with the scale its author
-// set (D26) and the handle placement knows it by.
+// set and the handle placement knows it by.
 type Scaled struct {
 	Target Target
 	Handle string

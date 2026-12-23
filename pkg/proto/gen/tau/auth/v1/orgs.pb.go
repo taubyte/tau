@@ -4,10 +4,9 @@
 // 	protoc        (unknown)
 // source: tau/auth/v1/orgs.proto
 
-// Orgs, their spaces and members, invitations, and the projects in spaces
-// (D53, D80, D81, D85, D89, D94 to D97). An org is where people work together; a
-// user's personal org has that user alone. A project's path is org/space/project,
-// and its id is a UUID v7 auth issues (D69, D73).
+// Orgs, their spaces and members, invitations, and the projects in spaces. An org
+// is where people work together; a user's personal org has that user alone. A
+// project's path is org/space/project, and its id is a UUID v7 auth issues.
 
 package authv1
 
@@ -27,7 +26,7 @@ const (
 )
 
 // OrgRole is a member's role in an org or a space. In a space, the role that
-// applies is the higher of the two (D89).
+// applies is the higher of the two.
 type OrgRole int32
 
 const (
@@ -1481,8 +1480,8 @@ func (x *OrgProjectRequest) GetName() string {
 	return ""
 }
 
-// RepositoryLink is a repository linked to a project (D54, D73). A project's first link is
-// its main repository. A link builds nothing until forge proves it (D55, D90).
+// RepositoryLink is a repository linked to a project. A project's first link is
+// its main repository. A link builds nothing until forge proves it.
 type RepositoryLink struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -1589,7 +1588,7 @@ func (x *RepositoryLink) GetKeyRefusedUnix() int64 {
 
 // LinkRepositoryRequest carries what the client installed at the git host: the
 // webhook's secret and the deploy key's private half, which auth keeps in the
-// project's link scope of the vault (D54, D76).
+// project's link scope of the vault.
 type LinkRepositoryRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Project    string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`

@@ -12,7 +12,7 @@ import (
 )
 
 // Replicated is a Store every node that opens it keeps in memory and never on
-// disk (D39), its copies replicated over pubsub (D105): a write is published to
+// disk, its copies replicated over pubsub: a write is published to
 // every copy, and each copy keeps, per key, the write with the higher (stamp,
 // origin), the newer winning. Every node that has heard the same writes holds
 // the same entries, whatever order they arrived in.
