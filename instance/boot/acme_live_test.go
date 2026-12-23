@@ -161,8 +161,9 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 		// prove anything.
 		f, resolverAddr, roots := run(t, cm.CertificateConfig{Wildcard: true}, freeLoopbackPort(t))
 		gen := f.sameLeafEverywhere(t, name, roots)
-		require.Equal(t, []string{name}, gen.DNSNames)
-		require.True(t, f.reached(resolverAddr, "_acme-challenge."+name, dns.TypeTXT), "pebble's DNS-01 lookup reached tau's dns")
+		_, domain, _ := strings.Cut(name, ".")
+		require.Equal(t, []string{"*." + domain}, gen.DNSNames, "a generated name is answered by its deployment's wildcard")
+		require.True(t, f.reached(resolverAddr, "_acme-challenge."+domain, dns.TypeTXT), "pebble's DNS-01 lookup reached tau's dns")
 
 		frontendName := service.PLM + "." + liveCloud
 		deadline := time.Now().Add(time.Minute)
