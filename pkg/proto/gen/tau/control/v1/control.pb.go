@@ -6,8 +6,9 @@
 
 // control is the cloud's HTTP face for what a user changes in services that hold
 // sensitive things: a project's secrets, which the vault keeps; what a project's
-// environments run, which manifests keeps; and the claim proving a custom domain is
-// a project's, which cm signs. A call carries the tau token auth issued. control
+// environments run, which manifests keeps; the claim proving a custom domain is a
+// project's, which cm signs; and a project's provided certificates, which cm keeps.
+// A call carries the tau token auth issued. control
 // checks the caller's role on the project, forwards the call over p2p to the service
 // that owns it, and keeps nothing. A caller without the role is answered as if the
 // project were not there.
@@ -793,15 +794,19 @@ func (x *CertificateRef) GetName() string {
 // KeptCertificate is a certificate cm keeps, without its key.
 type KeptCertificate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// name is the name the certificate was ordered for: the name asked about, or the
-	// wildcard covering it.
+	// name is the cloud's name the certificate was ordered for: the name asked
+	// about, or the wildcard covering it. Empty for a project's certificate.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// chain is the leaf first, PEM.
 	Chain []byte `protobuf:"bytes,2,opt,name=chain,proto3" json:"chain,omitempty"`
 	// not_after is the leaf's expiry, unix seconds.
 	NotAfter int64 `protobuf:"varint,3,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
 	// kept_at is when cm kept it, unix seconds.
-	KeptAt        int64 `protobuf:"varint,4,opt,name=kept_at,json=keptAt,proto3" json:"kept_at,omitempty"`
+	KeptAt int64 `protobuf:"varint,4,opt,name=kept_at,json=keptAt,proto3" json:"kept_at,omitempty"`
+	// certificate is the id of the project's certificate it is kept for.
+	Certificate string `protobuf:"bytes,5,opt,name=certificate,proto3" json:"certificate,omitempty"`
+	// names are the names its leaf covers.
+	Names         []string `protobuf:"bytes,6,rep,name=names,proto3" json:"names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -864,6 +869,91 @@ func (x *KeptCertificate) GetKeptAt() int64 {
 	return 0
 }
 
+func (x *KeptCertificate) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
+func (x *KeptCertificate) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+// UploadCertificateRequest is a provided certificate of a project: the id of the
+// certificate the project declares, and its chain, leaf first, and private key,
+// both PEM.
+type UploadCertificateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Certificate   string                 `protobuf:"bytes,2,opt,name=certificate,proto3" json:"certificate,omitempty"`
+	Chain         []byte                 `protobuf:"bytes,3,opt,name=chain,proto3" json:"chain,omitempty"`
+	Key           []byte                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadCertificateRequest) Reset() {
+	*x = UploadCertificateRequest{}
+	mi := &file_tau_control_v1_control_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadCertificateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadCertificateRequest) ProtoMessage() {}
+
+func (x *UploadCertificateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_control_v1_control_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadCertificateRequest.ProtoReflect.Descriptor instead.
+func (*UploadCertificateRequest) Descriptor() ([]byte, []int) {
+	return file_tau_control_v1_control_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *UploadCertificateRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *UploadCertificateRequest) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
+func (x *UploadCertificateRequest) GetChain() []byte {
+	if x != nil {
+		return x.Chain
+	}
+	return nil
+}
+
+func (x *UploadCertificateRequest) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
 var File_tau_control_v1_control_proto protoreflect.FileDescriptor
 
 const file_tau_control_v1_control_proto_rawDesc = "" +
@@ -910,12 +1000,19 @@ const file_tau_control_v1_control_proto_rawDesc = "" +
 	"\x0eCertificateRef\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"q\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xa9\x01\n" +
 	"\x0fKeptCertificate\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05chain\x18\x02 \x01(\fR\x05chain\x12\x1b\n" +
 	"\tnot_after\x18\x03 \x01(\x03R\bnotAfter\x12\x17\n" +
-	"\akept_at\x18\x04 \x01(\x03R\x06keptAt2\x10\n" +
+	"\akept_at\x18\x04 \x01(\x03R\x06keptAt\x12 \n" +
+	"\vcertificate\x18\x05 \x01(\tR\vcertificate\x12\x14\n" +
+	"\x05names\x18\x06 \x03(\tR\x05names\"~\n" +
+	"\x18UploadCertificateRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
+	"\vcertificate\x18\x02 \x01(\tR\vcertificate\x12\x14\n" +
+	"\x05chain\x18\x03 \x01(\fR\x05chain\x12\x10\n" +
+	"\x03key\x18\x04 \x01(\fR\x03key2\x10\n" +
 	"\x0eControlService2\xdd\x01\n" +
 	"\rSecretService\x12:\n" +
 	"\x04List\x12\x15.tau.control.v1.Scope\x1a\x1b.tau.control.v1.SecretNames\x12J\n" +
@@ -923,7 +1020,9 @@ const file_tau_control_v1_control_proto_rawDesc = "" +
 	"\x05Unset\x12\x16.tau.control.v1.Secret\x1a#.tau.control.v1.UnsetSecretResponse2\x93\x01\n" +
 	"\x11DeploymentService\x12D\n" +
 	"\x04List\x12\x1e.tau.control.v1.ProjectRequest\x1a\x1c.tau.control.v1.Environments\x128\n" +
-	"\x03Get\x12\x15.tau.control.v1.Scope\x1a\x1a.tau.control.v1.Deployment2\xa2\x02\n" +
+	"\x03Get\x12\x15.tau.control.v1.Scope\x1a\x1a.tau.control.v1.Deployment2i\n" +
+	"\x12CertificateService\x12S\n" +
+	"\x06Upload\x12(.tau.control.v1.UploadCertificateRequest\x1a\x1f.tau.control.v1.KeptCertificate2\xa2\x02\n" +
 	"\rDomainService\x12B\n" +
 	"\x05Claim\x12\x1c.tau.control.v1.ClaimRequest\x1a\x1b.tau.control.v1.DomainClaim\x12C\n" +
 	"\tGenerated\x12\x15.tau.control.v1.Scope\x1a\x1f.tau.control.v1.GeneratedDomain\x128\n" +
@@ -943,24 +1042,25 @@ func file_tau_control_v1_control_proto_rawDescGZIP() []byte {
 	return file_tau_control_v1_control_proto_rawDescData
 }
 
-var file_tau_control_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_tau_control_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_tau_control_v1_control_proto_goTypes = []any{
-	(*Scope)(nil),               // 0: tau.control.v1.Scope
-	(*Secret)(nil),              // 1: tau.control.v1.Secret
-	(*SecretNames)(nil),         // 2: tau.control.v1.SecretNames
-	(*SetSecretRequest)(nil),    // 3: tau.control.v1.SetSecretRequest
-	(*SetSecretResponse)(nil),   // 4: tau.control.v1.SetSecretResponse
-	(*UnsetSecretResponse)(nil), // 5: tau.control.v1.UnsetSecretResponse
-	(*ProjectRequest)(nil),      // 6: tau.control.v1.ProjectRequest
-	(*Environments)(nil),        // 7: tau.control.v1.Environments
-	(*Deployment)(nil),          // 8: tau.control.v1.Deployment
-	(*ClaimRequest)(nil),        // 9: tau.control.v1.ClaimRequest
-	(*DomainClaim)(nil),         // 10: tau.control.v1.DomainClaim
-	(*GeneratedDomain)(nil),     // 11: tau.control.v1.GeneratedDomain
-	(*ProxyRef)(nil),            // 12: tau.control.v1.ProxyRef
-	(*SrvName)(nil),             // 13: tau.control.v1.SrvName
-	(*CertificateRef)(nil),      // 14: tau.control.v1.CertificateRef
-	(*KeptCertificate)(nil),     // 15: tau.control.v1.KeptCertificate
+	(*Scope)(nil),                    // 0: tau.control.v1.Scope
+	(*Secret)(nil),                   // 1: tau.control.v1.Secret
+	(*SecretNames)(nil),              // 2: tau.control.v1.SecretNames
+	(*SetSecretRequest)(nil),         // 3: tau.control.v1.SetSecretRequest
+	(*SetSecretResponse)(nil),        // 4: tau.control.v1.SetSecretResponse
+	(*UnsetSecretResponse)(nil),      // 5: tau.control.v1.UnsetSecretResponse
+	(*ProjectRequest)(nil),           // 6: tau.control.v1.ProjectRequest
+	(*Environments)(nil),             // 7: tau.control.v1.Environments
+	(*Deployment)(nil),               // 8: tau.control.v1.Deployment
+	(*ClaimRequest)(nil),             // 9: tau.control.v1.ClaimRequest
+	(*DomainClaim)(nil),              // 10: tau.control.v1.DomainClaim
+	(*GeneratedDomain)(nil),          // 11: tau.control.v1.GeneratedDomain
+	(*ProxyRef)(nil),                 // 12: tau.control.v1.ProxyRef
+	(*SrvName)(nil),                  // 13: tau.control.v1.SrvName
+	(*CertificateRef)(nil),           // 14: tau.control.v1.CertificateRef
+	(*KeptCertificate)(nil),          // 15: tau.control.v1.KeptCertificate
+	(*UploadCertificateRequest)(nil), // 16: tau.control.v1.UploadCertificateRequest
 }
 var file_tau_control_v1_control_proto_depIdxs = []int32{
 	1,  // 0: tau.control.v1.SetSecretRequest.secret:type_name -> tau.control.v1.Secret
@@ -969,21 +1069,23 @@ var file_tau_control_v1_control_proto_depIdxs = []int32{
 	1,  // 3: tau.control.v1.SecretService.Unset:input_type -> tau.control.v1.Secret
 	6,  // 4: tau.control.v1.DeploymentService.List:input_type -> tau.control.v1.ProjectRequest
 	0,  // 5: tau.control.v1.DeploymentService.Get:input_type -> tau.control.v1.Scope
-	9,  // 6: tau.control.v1.DomainService.Claim:input_type -> tau.control.v1.ClaimRequest
-	0,  // 7: tau.control.v1.DomainService.Generated:input_type -> tau.control.v1.Scope
-	12, // 8: tau.control.v1.DomainService.Srv:input_type -> tau.control.v1.ProxyRef
-	14, // 9: tau.control.v1.DomainService.Certificate:input_type -> tau.control.v1.CertificateRef
-	2,  // 10: tau.control.v1.SecretService.List:output_type -> tau.control.v1.SecretNames
-	4,  // 11: tau.control.v1.SecretService.Set:output_type -> tau.control.v1.SetSecretResponse
-	5,  // 12: tau.control.v1.SecretService.Unset:output_type -> tau.control.v1.UnsetSecretResponse
-	7,  // 13: tau.control.v1.DeploymentService.List:output_type -> tau.control.v1.Environments
-	8,  // 14: tau.control.v1.DeploymentService.Get:output_type -> tau.control.v1.Deployment
-	10, // 15: tau.control.v1.DomainService.Claim:output_type -> tau.control.v1.DomainClaim
-	11, // 16: tau.control.v1.DomainService.Generated:output_type -> tau.control.v1.GeneratedDomain
-	13, // 17: tau.control.v1.DomainService.Srv:output_type -> tau.control.v1.SrvName
-	15, // 18: tau.control.v1.DomainService.Certificate:output_type -> tau.control.v1.KeptCertificate
-	10, // [10:19] is the sub-list for method output_type
-	1,  // [1:10] is the sub-list for method input_type
+	16, // 6: tau.control.v1.CertificateService.Upload:input_type -> tau.control.v1.UploadCertificateRequest
+	9,  // 7: tau.control.v1.DomainService.Claim:input_type -> tau.control.v1.ClaimRequest
+	0,  // 8: tau.control.v1.DomainService.Generated:input_type -> tau.control.v1.Scope
+	12, // 9: tau.control.v1.DomainService.Srv:input_type -> tau.control.v1.ProxyRef
+	14, // 10: tau.control.v1.DomainService.Certificate:input_type -> tau.control.v1.CertificateRef
+	2,  // 11: tau.control.v1.SecretService.List:output_type -> tau.control.v1.SecretNames
+	4,  // 12: tau.control.v1.SecretService.Set:output_type -> tau.control.v1.SetSecretResponse
+	5,  // 13: tau.control.v1.SecretService.Unset:output_type -> tau.control.v1.UnsetSecretResponse
+	7,  // 14: tau.control.v1.DeploymentService.List:output_type -> tau.control.v1.Environments
+	8,  // 15: tau.control.v1.DeploymentService.Get:output_type -> tau.control.v1.Deployment
+	15, // 16: tau.control.v1.CertificateService.Upload:output_type -> tau.control.v1.KeptCertificate
+	10, // 17: tau.control.v1.DomainService.Claim:output_type -> tau.control.v1.DomainClaim
+	11, // 18: tau.control.v1.DomainService.Generated:output_type -> tau.control.v1.GeneratedDomain
+	13, // 19: tau.control.v1.DomainService.Srv:output_type -> tau.control.v1.SrvName
+	15, // 20: tau.control.v1.DomainService.Certificate:output_type -> tau.control.v1.KeptCertificate
+	11, // [11:21] is the sub-list for method output_type
+	1,  // [1:11] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -1000,9 +1102,9 @@ func file_tau_control_v1_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_control_v1_control_proto_rawDesc), len(file_tau_control_v1_control_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
-			NumServices:   4,
+			NumServices:   5,
 		},
 		GoTypes:           file_tau_control_v1_control_proto_goTypes,
 		DependencyIndexes: file_tau_control_v1_control_proto_depIdxs,

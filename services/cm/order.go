@@ -57,18 +57,15 @@ func (s *Store) thumbprint(ctx context.Context) (string, error) {
 	return id, err
 }
 
-// served is the name a request's certificate is ordered and kept under, and the
-// project and zone it is proven for when it is outside the cloud's zone.
-func (s *Store) served(req *cmv1.ObtainRequest) (string, custom, error) {
+// served is the name a request's certificate is ordered and kept under: a name in
+// the cloud's zone. A name in a project's zone is its certificate's, asked for by
+// the certificate.
+func (s *Store) served(req *cmv1.ObtainRequest) (string, error) {
 	name := cmclient.Normal(req.GetName())
-	if s.cfg.InZone(name) {
-		return s.cfg.Served(name), custom{}, nil
+	if !s.cfg.InZone(name) {
+		return "", fmt.Errorf("%w: %s is not in %s, and a project's names are asked for by its certificate", cmclient.ErrNotZone, name, s.cfg.Zone)
 	}
-	zone := cmclient.Normal(req.GetZone())
-	if !cmclient.Under(zone, name) {
-		return "", custom{}, fmt.Errorf("%w: %s is not in %s", cmclient.ErrNotZone, name, zone)
-	}
-	return name, custom{project: req.GetProject(), zone: zone}, nil
+	return s.cfg.Served(name), nil
 }
 
 // errElsewhere is an order asked of a node that does not lead cm's database: the
@@ -80,7 +77,7 @@ var errElsewhere = errors.New("cm: the node leading cm's database orders")
 // still answers while it lasts if the renewal fails. Only the node leading cm's
 // database orders: on another, none kept is errElsewhere. d is what the answer was
 // read from: the name's issuances.
-func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, []byte, protocolcache.Depends, error) {
+func (s *Store) obtain(ctx context.Context, name string) (*kept, []byte, protocolcache.Depends, error) {
 	var d protocolcache.Depends
 	if !s.cfg.ACME.Enabled {
 		return nil, nil, d, cmclient.ErrDisabled
@@ -89,7 +86,7 @@ func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, [
 	switch {
 	case err == nil:
 		if s.due(k.leaf) {
-			s.renewBehind(name, owner)
+			s.renewBehind(name, &cmv1.ObtainRequest{Name: name})
 		}
 		return k, key, d, nil
 	case !errors.Is(err, ErrNotKept):
@@ -97,7 +94,7 @@ func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, [
 	case !s.group.IsLeader():
 		return nil, nil, d, errElsewhere
 	}
-	if _, err := s.ordered(name, owner); err != nil {
+	if _, err := s.ordered(name); err != nil {
 		return nil, nil, d, err
 	}
 	k, key, err = s.newestWithKey(ctx, name, &d)
@@ -125,38 +122,51 @@ func (s *Store) newestWithKey(ctx context.Context, name string, d *protocolcache
 	return nil, nil, fmt.Errorf("%w: %s", ErrNotKept, name)
 }
 
-// renewBehind orders a renewal of name, once at a time, while the certificate due
-// goes on being handed out: here when this node leads cm's database, else by
-// asking the node that does for it, which renews behind its answer.
-func (s *Store) renewBehind(name string, owner custom) {
+// renewBehind orders a renewal of what req asks for, kept under key, once at a time,
+// while the certificate due goes on being handed out: here when this node leads
+// cm's database, else by asking the node that does for it, which renews behind its
+// answer.
+func (s *Store) renewBehind(key string, req *cmv1.ObtainRequest) {
 	s.mu.Lock()
-	if s.renewing[name] || s.ctx.Err() != nil {
+	if s.renewing[key] || s.ctx.Err() != nil {
 		s.mu.Unlock()
 		return
 	}
-	s.renewing[name] = true
+	s.renewing[key] = true
 	s.wg.Add(1)
 	s.mu.Unlock()
 	go func() {
 		defer s.wg.Done()
 		defer func() {
 			s.mu.Lock()
-			delete(s.renewing, name)
+			delete(s.renewing, key)
 			s.mu.Unlock()
 		}()
 		ctx, cancel := context.WithTimeout(s.ctx, acme.DefaultTimeout)
 		defer cancel()
-		req := &cmv1.ObtainRequest{Name: name, Project: owner.project, Zone: owner.zone}
 		if _, sent, err := onLeader(ctx, s, nil, req, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Obtain); sent {
 			if err != nil {
-				s.logf("cm: asking the leader to renew %s: %v", name, err)
+				s.logf("cm: asking the leader to renew %s: %v", key, err)
 			}
 			return
 		}
-		if _, err := s.ordered(name, owner); err != nil {
-			s.logf("cm: renewing %s: %v", name, err)
+		if err := s.reorder(req); err != nil {
+			s.logf("cm: renewing %s: %v", key, err)
 		}
 	}()
+}
+
+// reorder places a new order for what req asks for.
+func (s *Store) reorder(req *cmv1.ObtainRequest) error {
+	if req.GetCertificate() == nil {
+		_, err := s.ordered(req.GetName())
+		return err
+	}
+	d, err := declaredOf(req)
+	if err != nil {
+		return err
+	}
+	return s.orderedFor(d)
 }
 
 // due is a certificate past two thirds of its life.
@@ -165,31 +175,18 @@ func (s *Store) due(leaf *x509.Certificate) bool {
 	return leaf.NotAfter.Sub(s.now()) < lifetime/3
 }
 
-// ordered is a new issuance of name, one order per name at a time; a project's
-// custom zone is proven first. The newest kept after it is the answer.
-func (s *Store) ordered(name string, owner custom) (*kept, error) {
+// ordered is a new issuance of name, one order per name at a time. The newest kept
+// after it is the answer.
+func (s *Store) ordered(name string) (*kept, error) {
 	v, err, _ := s.flight.Do(name, func() (any, error) {
 		// THE ORDER IS THE CLOUD'S, not the caller's: one caller going away does not
 		// abandon what every node holding the name waits on. It ends with the store.
 		ctx, cancel := context.WithTimeout(s.ctx, acme.DefaultTimeout)
 		defer cancel()
-		if owner.project != "" {
-			if err := s.prove(ctx, owner.project, owner.zone); err != nil {
-				return nil, err
-			}
-		}
 		issuer, err := s.acmeIssuer(ctx)
 		if err != nil {
 			return nil, err
 		}
-		s.mu.Lock()
-		s.custom[name] = owner
-		s.mu.Unlock()
-		defer func() {
-			s.mu.Lock()
-			delete(s.custom, name)
-			s.mu.Unlock()
-		}()
 		if _, err := issuer.Issue(name); err != nil {
 			return nil, err
 		}
@@ -254,6 +251,8 @@ func (k keeper) CleanUp(ctx context.Context, fqdn, value string) error {
 // Load is never asked: the store decides what to order itself.
 func (keeper) Load(context.Context, string) ([]byte, error) { return nil, acme.ErrMiss }
 
+// Keep keeps an issuance under what the issuer was asked to keep it as: a name in the
+// cloud's zone, or a project's certificate being ordered.
 func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
 	s := k.s
 	var chain, key []byte
@@ -274,16 +273,18 @@ func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
 		return errors.New("cm: an issuance holds no chain or no key")
 	}
 	defer clear(key)
+	s.mu.Lock()
+	d, held := s.ordering[name]
+	s.mu.Unlock()
+	if held {
+		_, err := s.keepFor(ctx, d, chain, key, false)
+		return err
+	}
 	ref := &cmv1.SecretRef{Name: leafPrefix + issuanceID()}
 	if err := s.secrets.Set(ctx, leafKey, ref.Name, key); err != nil {
 		return fmt.Errorf("cm: keeping the key of %s: %w", name, err)
 	}
 	rec := &cmv1.Issued{Name: name, Chain: chain, Key: ref}
-	s.mu.Lock()
-	if owner, ok := s.custom[name]; ok {
-		rec.Project, rec.Zone = owner.project, owner.zone
-	}
-	s.mu.Unlock()
 	if err := s.keep(ctx, rec); err != nil {
 		return errors.Join(err, s.secrets.Delete(ctx, ref.Name))
 	}

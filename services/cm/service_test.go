@@ -353,7 +353,19 @@ func (f *fleet) kept(t *testing.T, name string) int {
 		return 0
 	}
 	var n int
-	require.NoError(t, f.db.Reads().QueryRow(t.Context(), `SELECT count(*) FROM certificates WHERE name = ?`, name).Scan(&n))
+	require.NoError(t, f.db.Reads().QueryRow(t.Context(), `SELECT count(*) FROM named WHERE name = ?`, name).Scan(&n))
+	return n
+}
+
+// heldRows is how many issuances a project's certificate has kept.
+func (f *fleet) heldRows(t *testing.T, project, id string) int {
+	t.Helper()
+	if ok, err := f.nodes[0].ready(t.Context()); err != nil || !ok {
+		require.NoError(t, err)
+		return 0
+	}
+	var n int
+	require.NoError(t, f.db.Reads().QueryRow(t.Context(), `SELECT count(*) FROM held WHERE project = ? AND certificate = ?`, project, id).Scan(&n))
 	return n
 }
 
@@ -473,7 +485,7 @@ func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	require.NoError(t, err)
 
 	// THE LEADER ORDERS ANOTHER, as a renewal does.
-	ordered, err := f.nodes[0].ordered(name, custom{})
+	ordered, err := f.nodes[0].ordered(name)
 	require.NoError(t, err)
 	require.Equal(t, 2, f.kept(t, name))
 	newest, _, err := f.nodes[0].newestWithKey(t.Context(), name, &protocolcache.Depends{})
@@ -493,13 +505,13 @@ func TestAnIssuanceWhoseKeyIsGoneIsPassedOver(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	const name = "two-step." + zone
-	first, _, _, err := s.obtain(t.Context(), name, custom{})
+	first, _, _, err := s.obtain(t.Context(), name)
 	require.NoError(t, err)
 
 	gone := proto.Clone(first.record).(*cmv1.Issued)
 	gone.Key = &cmv1.SecretRef{Name: leafPrefix + "gone"}
 	require.NoError(t, s.keep(t.Context(), gone))
-	got, _, d, err := s.obtain(t.Context(), name, custom{})
+	got, _, d, err := s.obtain(t.Context(), name)
 	require.NoError(t, err)
 	require.Equal(t, first.record.GetKey().GetName(), got.record.GetKey().GetName(), "an issuance whose key is gone was handed out")
 	require.True(t, d.Covers(certificateKey(name, "x")), "a read depends on the name's issuances")
@@ -513,7 +525,7 @@ func TestAFollowerHandsWhatItWritesToTheLeader(t *testing.T) {
 	leader, follower := f.nodes[0], f.nodes[1]
 	const name = "followed." + zone
 
-	_, _, _, err := follower.obtain(t.Context(), name, custom{})
+	_, _, _, err := follower.obtain(t.Context(), name)
 	require.ErrorIs(t, err, errElsewhere, "a follower ordered")
 	res, err := handler{follower}.Obtain(t.Context(), connect.NewRequest(&cmv1.ObtainRequest{Name: name}))
 	require.NoError(t, err)
@@ -560,10 +572,10 @@ func TestAFollowerHoldingADueCertificateHasTheLeaderRenewIt(t *testing.T) {
 	f := newFleet(t, 2, false)
 	leader, follower := f.nodes[0], f.nodes[1]
 	const name = "due." + zone
-	first, _, _, err := leader.obtain(t.Context(), name, custom{})
+	first, _, _, err := leader.obtain(t.Context(), name)
 	require.NoError(t, err)
 	f.advance(first.leaf.NotAfter.Sub(first.leaf.NotBefore) * 3 / 4)
-	due, _, _, err := follower.obtain(t.Context(), name, custom{})
+	due, _, _, err := follower.obtain(t.Context(), name)
 	require.NoError(t, err, "the held certificate answers")
 	require.Equal(t, first.leaf.Raw, due.leaf.Raw)
 	require.Eventually(t, func() bool { return f.kept(t, name) == 2 }, 30*time.Second, 50*time.Millisecond, "the leader never renewed it")
@@ -687,7 +699,7 @@ func TestWhatIsRefused(t *testing.T) {
 	// A CLOUD THAT ISSUES NOTHING orders nothing and has no account to answer from.
 	quiet, err := open(cfg(cmclient.CertificateConfig{Zone: zone}))
 	require.NoError(t, err)
-	_, _, _, err = quiet.obtain(t.Context(), "a."+zone, custom{})
+	_, _, _, err = quiet.obtain(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, cmclient.ErrDisabled)
 	_, err = quiet.thumbprint(t.Context())
 	require.ErrorIs(t, err, cmclient.ErrDisabled)
@@ -748,7 +760,7 @@ func keepErr(t *testing.T, s *Store, rec *cmv1.Issued) error {
 func row(t *testing.T, s *Store, name, secret string, notAfter time.Time, chain string) {
 	t.Helper()
 	require.NoError(t, s.commit(t.Context(), func(tx *boost.Tx) ([]string, error) {
-		_, err := tx.Exec(t.Context(), `INSERT INTO certificates (name, secret, not_after, chain, project, zone, kept_at) VALUES (?, ?, ?, ?, '', '', 0)`,
+		_, err := tx.Exec(t.Context(), `INSERT INTO named (name, secret, not_after, chain, kept_at) VALUES (?, ?, ?, ?, 0)`,
 			name, secret, notAfter.Unix(), chain)
 		return nil, err
 	}))

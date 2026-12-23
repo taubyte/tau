@@ -121,11 +121,22 @@ func (c *Client) Srv(ctx context.Context, projectID, environment, proxyID string
 
 // Certificate is a certificate the cloud keeps, without its key.
 type Certificate struct {
-	// Name is what it was ordered for: the name asked about, or the wildcard covering it.
-	Name     string    `json:"name"`
+	// Name is the cloud's name it was ordered for: the name asked about, or the
+	// wildcard covering it. Empty for one of the project's certificates.
+	Name string `json:"name,omitempty"`
+	// ID is the project's certificate it is kept for, and Names what its leaf covers.
+	ID       string    `json:"certificate,omitempty"`
+	Names    []string  `json:"names,omitempty"`
 	Chain    string    `json:"chain"`
 	NotAfter time.Time `json:"not_after"`
 	KeptAt   time.Time `json:"kept_at"`
+}
+
+func certificateOf(m *controlv1.KeptCertificate) *Certificate {
+	return &Certificate{
+		Name: m.GetName(), ID: m.GetCertificate(), Names: m.GetNames(), Chain: string(m.GetChain()),
+		NotAfter: time.Unix(m.GetNotAfter(), 0).UTC(), KeptAt: time.Unix(m.GetKeptAt(), 0).UTC(),
+	}
 }
 
 // Certificate is the certificate the cloud serves a deployment's name with; its
@@ -135,8 +146,18 @@ func (c *Client) Certificate(ctx context.Context, projectID, environment, name s
 	if err != nil {
 		return nil, refused(err)
 	}
-	m := resp.Msg
-	return &Certificate{Name: m.GetName(), Chain: string(m.GetChain()), NotAfter: time.Unix(m.GetNotAfter(), 0).UTC(), KeptAt: time.Unix(m.GetKeptAt(), 0).UTC()}, nil
+	return certificateOf(resp.Msg), nil
+}
+
+// UploadCertificate keeps a provided certificate of the project's, by its id: its
+// chain, leaf first, and its private key, both PEM. The project's admins only.
+func (c *Client) UploadCertificate(ctx context.Context, projectID, certificateID string, chain, key []byte) (*Certificate, error) {
+	resp, err := controlv1connect.NewCertificateServiceClient(c.authed, c.control.String(), codec.Option()).
+		Upload(ctx, connect.NewRequest(&controlv1.UploadCertificateRequest{Project: projectID, Certificate: certificateID, Chain: chain, Key: key}))
+	if err != nil {
+		return nil, refused(err)
+	}
+	return certificateOf(resp.Msg), nil
 }
 
 // Refusal is a call control refused, said the way the CLI says a refusal. A

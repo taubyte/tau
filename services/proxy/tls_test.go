@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
 
 // A real handshake: a test on configuration alone would pass for a proxy answering in
@@ -141,7 +142,28 @@ func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 	require.Empty(t, s.Serving(), "and nothing is published")
 }
 
-func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
+// held is what cm holds for one of the project's certificates, and the pool a
+// client trusts it through.
+func held(t *testing.T, provided bool, name string) (cmmock.Issued, *x509.CertPool) {
+	t.Helper()
+	blob, pool := selfSigned(t, name)
+	cert, key := split(t, blob)
+	return cmmock.Issued{Chain: []byte(cert), Key: []byte(key), Provided: provided}, pool
+}
+
+// leafServed is the leaf a handshake naming no server is answered with.
+func leafServed(t *testing.T, sock Socket) (*x509.Certificate, error) {
+	t.Helper()
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp",
+		net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))), &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	return c.ConnectionState().PeerCertificates[0], nil
+}
+
+func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheWildcard(t *testing.T) {
 	res := injected(servable(), "db")
 	terminated(res)
 	name := generatedName(t, res)
@@ -149,7 +171,8 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	blob, pool := selfSigned(t, name)
 	cert, key := split(t, blob)
 
-	s, _ := terminating(t, res, Config{
+	c := newCloud(t, res, &workers{said: "pong:"})
+	s, _ := c.proxy(t, Config{
 		CloudFqdn: "tau.example.io",
 		Wildcard:  Certificate{Certificate: cert, Key: key},
 	})
@@ -159,10 +182,26 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	require.Equal(t, "db.shop.example.com", sock.Host)
 
 	_, err = speaks(t, sock, pool, "db.shop.example.com")
-	require.Error(t, err, "the injected name is the project's certificate's, which the proxy does not hold")
+	require.Error(t, err, "the injected name is the project's certificate's, which cm holds nothing for yet")
+	_, err = leafServed(t, sock)
+	require.Error(t, err, "nor its default, uploaded")
+
+	ordered, orderedPool := held(t, false, "db.shop.example.com")
+	c.cm.Hold(projectID, acmeID, ordered)
+	require.Eventually(t, func() bool {
+		got, err := speaks(t, sock, orderedPool, "db.shop.example.com")
+		return err == nil && got == "pong:ping"
+	}, 10*time.Second, 20*time.Millisecond, "the certificate covering it, once cm holds it")
+
+	given, _ := held(t, true, "db.shop.example.com")
+	c.cm.Hold(projectID, givenID, given)
+	require.Eventually(t, func() bool {
+		leaf, err := leafServed(t, sock)
+		return err == nil && string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw})) == string(given.Chain)
+	}, 10*time.Second, 20*time.Millisecond, "a client naming no server is answered with the uploaded default")
 
 	got, err := speaks(t, sock, pool, name)
-	require.NoError(t, err, "while a name under the cloud's zone is still answered")
+	require.NoError(t, err, "while a name under the cloud's zone is still answered with the wildcard")
 	require.Equal(t, "pong:ping", got)
 }
 
@@ -176,9 +215,9 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 		foreign            bool
 	}
 	for _, c := range []testCase{
-		{"a name one cm orders covers", "db.shop.example.com", "covered by certificate " + acmeID + ", which is ordered by cm", false},
+		{"a name one cm orders covers", "db.shop.example.com", "certificate " + acmeID + " is held by cm, and this node reaches no cm to ask", false},
 		{"a name none covers", "db.example.org", "no certificate of the project covers db.example.org", false},
-		{"no name, with an uploaded default", "", "its default certificate is uploaded to cm", false},
+		{"no name, with an uploaded default", "", "certificate " + givenID + " is held by cm, and this node reaches no cm to ask", false},
 		{"no name, with a default the project does not hold", "", "is not one this project holds", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -199,7 +238,7 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 			r, id, err := proj.Resource(nil, specs.KindProxy, "pgwire")
 			require.NoError(t, err)
 
-			cfg, err := s.certificateFor(proj, hostsOf(t, compiled), r, id)
+			cfg, err := s.certificateFor(projectID, proj, hostsOf(t, compiled), r, id)
 			require.NoError(t, err)
 			_, err = cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: c.server})
 			require.ErrorIs(t, err, ErrUnservable)

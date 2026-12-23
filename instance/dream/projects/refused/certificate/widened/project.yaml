@@ -1,0 +1,5 @@
+name: providedcert
+description: with/certificate/provided's next commit, declaring a name past what was uploaded, which must be refused at deploy, since the name would fail its handshakes the moment it published
+environments:
+    prod:
+        branches: ["*"]

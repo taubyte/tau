@@ -14,16 +14,23 @@ import "tau/keyring/v1/keyring.proto";
 import "tau/protocolcache/v1/protocolcache.proto";
 
 service CertificateService {
-  // Certificate is the newest unexpired certificate kept that answers a name, its
-  // chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
-  // when one covers it; outside it the name's own.
+  // Certificate is the newest unexpired certificate kept, its chain only: for a
+  // name in the cloud's zone the one Obtain serves the name with, a wildcard when
+  // one covers it; for a project's certificate its newest order or upload.
   rpc Certificate(CertificateRequest) returns (Issued);
 
-  // Obtain is a name's certificate with its private key: the newest kept, or one
-  // the node leading cm's database orders when none is. One due is handed out
-  // while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
-  // the name's issuances: see protocolcache.
+  // Obtain is a certificate with its private key. For a name in the cloud's zone
+  // or a project's ordered certificate, the newest kept, or one the node leading
+  // cm's database orders when none is, a project's for exactly the names it
+  // declares; one due is handed out while a renewal is ordered behind it. For a
+  // project's provided certificate, the newest upload covering every name it
+  // declares. Sent with a session and an entry, the answer is bound to the
+  // issuances it was read from: see protocolcache.
   rpc Obtain(ObtainRequest) returns (Obtained);
+
+  // Upload keeps a project's provided certificate, its key sealed among cm's own
+  // secrets as an ordered one's is. The newest upload is the one served.
+  rpc Upload(UploadRequest) returns (Issued);
 
   // Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
   // challenge with, for an order a cm node placed.
@@ -84,14 +91,29 @@ message Settings {
   uint32 registry_barrier = 15;
 }
 
+// CertificateRequest names a certificate kept: a name in the cloud's zone, or a
+// project's certificate.
 message CertificateRequest {
   // name is a DNS name, or `*.` and one, lowercase and without a trailing dot.
   string name = 1;
+  CertificateRef certificate = 3;
+  // provided asks for a project certificate's newest upload, rather than its newest
+  // order.
+  bool provided = 4;
   reserved 2;
 }
 
-// Issued is one certificate as kept.
+// CertificateRef is a project's certificate: the resource a project declares, by
+// its id. Its issuances are kept under it, whichever names they cover.
+message CertificateRef {
+  string project = 1;
+  string id = 2;
+}
+
+// Issued is one certificate as kept: a name of the cloud's zone's, or a project
+// certificate's.
 message Issued {
+  // name is the cloud's name it was ordered for; empty for a project's.
   string name = 1;
   // chain is the leaf first, PEM.
   bytes chain = 2;
@@ -99,12 +121,16 @@ message Issued {
   SecretRef key = 3;
   // not_after is the leaf's expiry, unix seconds.
   int64 not_after = 4;
-  // project and zone are set for a name outside the cloud's zone: the
-  // project whose proof of zone is checked before it is kept.
-  string project = 5;
-  string zone = 6;
+  reserved 5, 6;
+  reserved "project", "zone";
   // kept_at is when the chain was kept, unix seconds.
   int64 kept_at = 7;
+  // certificate is the project's certificate it was kept for.
+  CertificateRef certificate = 8;
+  // names are the names its leaf covers.
+  repeated string names = 9;
+  // provided is a certificate uploaded through control rather than ordered.
+  bool provided = 10;
 }
 
 // SecretRef names the secret, among cm's own, an issuance's private key is kept
@@ -113,13 +139,36 @@ message SecretRef {
   string name = 1;
 }
 
-// ObtainRequest names a certificate wanted: a name in the cloud's zone, or one in
-// a project's custom zone, which is proven to be the project's before it is
-// ordered.
+// ObtainRequest names a certificate wanted: a name in the cloud's zone, or a
+// project's certificate, with the names it declares.
 message ObtainRequest {
   string name = 1;
-  string project = 2;
-  string zone = 3;
+  reserved 2, 3;
+  reserved "project", "zone";
+  CertificateRef certificate = 4;
+  // names are what the project's certificate declares, each with the zone of the
+  // project's it is in: an ordered one is ordered for exactly these, each zone
+  // proven the project's first, and an uploaded one must cover every one.
+  repeated DeclaredName names = 5;
+  // provided is a certificate uploaded through control, which cm never orders.
+  bool provided = 6;
+}
+
+// DeclaredName is one name a project's certificate declares, and the zone of the
+// project's it is in.
+message DeclaredName {
+  string name = 1;
+  string zone = 2;
+}
+
+// UploadRequest is a project's provided certificate: its chain, leaf first, and
+// its private key, both PEM, refused unless the leaf covers every one of names, the
+// key is the leaf's, and the leaf is valid now.
+message UploadRequest {
+  CertificateRef certificate = 1;
+  bytes chain = 2;
+  bytes key = 3;
+  repeated string names = 4;
 }
 
 // Obtained is a certificate as a node serves it: the chain, leaf first, and the

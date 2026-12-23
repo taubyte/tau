@@ -142,11 +142,16 @@ func (c controlDomains) Srv(_ context.Context, req *connect.Request[controlv1.Pr
 	return connect.NewResponse(&controlv1.SrvName{Id: "s7v2k4qa", Fqdn: "s7v2k4qa.srv.tau.example.io"}), nil
 }
 
-// Certificate is the wildcard of proj-1's prod domain, for a name under it; every
-// other name has none.
+// Certificate is the wildcard of proj-1's prod domain, for a name under it, and
+// testCertificateID for api.example.com; every other name has none.
 func (c controlDomains) Certificate(_ context.Context, req *connect.Request[controlv1.CertificateRef]) (*connect.Response[controlv1.KeptCertificate], error) {
 	if err := c.f.admitControl(req.Header(), req.Spec().Procedure); err != nil {
 		return nil, err
+	}
+	if req.Msg.GetProject() == "proj-1" && req.Msg.GetEnvironment() == "prod" && req.Msg.GetName() == "api.example.com" {
+		return connect.NewResponse(&controlv1.KeptCertificate{
+			Certificate: testCertificateID, Names: []string{"*.example.com", "example.com"}, Chain: []byte(testChain), NotAfter: 1800000000, KeptAt: 1790000000,
+		}), nil
 	}
 	if req.Msg.GetProject() != "proj-1" || req.Msg.GetEnvironment() != "prod" || !strings.HasSuffix(req.Msg.GetName(), ".k3x9q2mf.g.example.io") {
 		return nil, notFound()
@@ -154,7 +159,31 @@ func (c controlDomains) Certificate(_ context.Context, req *connect.Request[cont
 	return connect.NewResponse(&controlv1.KeptCertificate{Name: "*.k3x9q2mf.g.example.io", Chain: []byte(testChain), NotAfter: 1800000000, KeptAt: 1790000000}), nil
 }
 
+type controlCertificates struct{ f *fakeBuild }
+
+// Upload keeps proj-1's testCertificateID when its chain is testChain, and refuses any
+// other as one that does not fit, the way control does.
+func (c controlCertificates) Upload(_ context.Context, req *connect.Request[controlv1.UploadCertificateRequest]) (*connect.Response[controlv1.KeptCertificate], error) {
+	if err := c.f.admitControl(req.Header(), req.Spec().Procedure); err != nil {
+		return nil, err
+	}
+	if req.Msg.GetProject() != "proj-1" || req.Msg.GetCertificate() != testCertificateID {
+		return nil, notFound()
+	}
+	if string(req.Msg.GetChain()) != testChain {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("cm: the certificate does not fit: it does not cover api.example.com"))
+	}
+	c.f.mu.Lock()
+	c.f.certificateKey = req.Msg.GetKey()
+	c.f.mu.Unlock()
+	return connect.NewResponse(&controlv1.KeptCertificate{
+		Certificate: testCertificateID, Names: []string{"*.example.com", "example.com"},
+		Chain: req.Msg.GetChain(), NotAfter: 1800000000, KeptAt: 1790000000,
+	}), nil
+}
+
 const (
-	testProxyID = "93045188-aa64-809f-839d-cfa4d8aa77bb"
-	testChain   = "-----BEGIN CERTIFICATE-----\nleaf\n-----END CERTIFICATE-----\n"
+	testProxyID       = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+	testCertificateID = "acf7165f-ade1-4fc1-b70e-917c900b3cb8"
+	testChain         = "-----BEGIN CERTIFICATE-----\nleaf\n-----END CERTIFICATE-----\n"
 )

@@ -4,8 +4,9 @@
 
 // control is the cloud's HTTP face for what a user changes in services that hold
 // sensitive things: a project's secrets, which the vault keeps; what a project's
-// environments run, which manifests keeps; and the claim proving a custom domain is
-// a project's, which cm signs. A call carries the tau token auth issued. control
+// environments run, which manifests keeps; the claim proving a custom domain is a
+// project's, which cm signs; and a project's provided certificates, which cm keeps.
+// A call carries the tau token auth issued. control
 // checks the caller's role on the project, forwards the call over p2p to the service
 // that owns it, and keeps nothing. A caller without the role is answered as if the
 // project were not there.
@@ -35,6 +36,8 @@ const (
 	SecretServiceName = "tau.control.v1.SecretService"
 	// DeploymentServiceName is the fully-qualified name of the DeploymentService service.
 	DeploymentServiceName = "tau.control.v1.DeploymentService"
+	// CertificateServiceName is the fully-qualified name of the CertificateService service.
+	CertificateServiceName = "tau.control.v1.CertificateService"
 	// DomainServiceName is the fully-qualified name of the DomainService service.
 	DomainServiceName = "tau.control.v1.DomainService"
 )
@@ -57,6 +60,9 @@ const (
 	DeploymentServiceListProcedure = "/tau.control.v1.DeploymentService/List"
 	// DeploymentServiceGetProcedure is the fully-qualified name of the DeploymentService's Get RPC.
 	DeploymentServiceGetProcedure = "/tau.control.v1.DeploymentService/Get"
+	// CertificateServiceUploadProcedure is the fully-qualified name of the CertificateService's Upload
+	// RPC.
+	CertificateServiceUploadProcedure = "/tau.control.v1.CertificateService/Upload"
 	// DomainServiceClaimProcedure is the fully-qualified name of the DomainService's Claim RPC.
 	DomainServiceClaimProcedure = "/tau.control.v1.DomainService/Claim"
 	// DomainServiceGeneratedProcedure is the fully-qualified name of the DomainService's Generated RPC.
@@ -332,6 +338,76 @@ func (UnimplementedDeploymentServiceHandler) Get(context.Context, *connect.Reque
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.DeploymentService.Get is not implemented"))
 }
 
+// CertificateServiceClient is a client for the tau.control.v1.CertificateService service.
+type CertificateServiceClient interface {
+	Upload(context.Context, *connect.Request[v1.UploadCertificateRequest]) (*connect.Response[v1.KeptCertificate], error)
+}
+
+// NewCertificateServiceClient constructs a client for the tau.control.v1.CertificateService
+// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
+// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
+// the connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) CertificateServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	certificateServiceMethods := v1.File_tau_control_v1_control_proto.Services().ByName("CertificateService").Methods()
+	return &certificateServiceClient{
+		upload: connect.NewClient[v1.UploadCertificateRequest, v1.KeptCertificate](
+			httpClient,
+			baseURL+CertificateServiceUploadProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Upload")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// certificateServiceClient implements CertificateServiceClient.
+type certificateServiceClient struct {
+	upload *connect.Client[v1.UploadCertificateRequest, v1.KeptCertificate]
+}
+
+// Upload calls tau.control.v1.CertificateService.Upload.
+func (c *certificateServiceClient) Upload(ctx context.Context, req *connect.Request[v1.UploadCertificateRequest]) (*connect.Response[v1.KeptCertificate], error) {
+	return c.upload.CallUnary(ctx, req)
+}
+
+// CertificateServiceHandler is an implementation of the tau.control.v1.CertificateService service.
+type CertificateServiceHandler interface {
+	Upload(context.Context, *connect.Request[v1.UploadCertificateRequest]) (*connect.Response[v1.KeptCertificate], error)
+}
+
+// NewCertificateServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	certificateServiceMethods := v1.File_tau_control_v1_control_proto.Services().ByName("CertificateService").Methods()
+	certificateServiceUploadHandler := connect.NewUnaryHandler(
+		CertificateServiceUploadProcedure,
+		svc.Upload,
+		connect.WithSchema(certificateServiceMethods.ByName("Upload")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.control.v1.CertificateService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case CertificateServiceUploadProcedure:
+			certificateServiceUploadHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedCertificateServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedCertificateServiceHandler struct{}
+
+func (UnimplementedCertificateServiceHandler) Upload(context.Context, *connect.Request[v1.UploadCertificateRequest]) (*connect.Response[v1.KeptCertificate], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.control.v1.CertificateService.Upload is not implemented"))
+}
+
 // DomainServiceClient is a client for the tau.control.v1.DomainService service.
 type DomainServiceClient interface {
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.DomainClaim], error)
@@ -340,8 +416,9 @@ type DomainServiceClient interface {
 	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
 	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
 	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
-	// Certificate is the certificate cm serves a name of the deployment with: a name
-	// under its generated domain, or one in a zone its project proved.
+	// Certificate is the certificate cm serves a name of the deployment with: the
+	// cloud's for a name under its generated domain, or the newest issuance of the
+	// project's certificate covering it.
 	Certificate(context.Context, *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error)
 }
 
@@ -419,8 +496,9 @@ type DomainServiceHandler interface {
 	Generated(context.Context, *connect.Request[v1.Scope]) (*connect.Response[v1.GeneratedDomain], error)
 	// Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
 	Srv(context.Context, *connect.Request[v1.ProxyRef]) (*connect.Response[v1.SrvName], error)
-	// Certificate is the certificate cm serves a name of the deployment with: a name
-	// under its generated domain, or one in a zone its project proved.
+	// Certificate is the certificate cm serves a name of the deployment with: the
+	// cloud's for a name under its generated domain, or the newest issuance of the
+	// project's certificate covering it.
 	Certificate(context.Context, *connect.Request[v1.CertificateRef]) (*connect.Response[v1.KeptCertificate], error)
 }
 

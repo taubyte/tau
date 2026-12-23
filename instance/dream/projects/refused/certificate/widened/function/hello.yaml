@@ -1,0 +1,7 @@
+id: e4d8147e-58e3-4a09-8e63-6adf87f47969
+description: answers the route, and says which method arrived in the status so a 200 cannot be a constant
+package: hello-code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MB

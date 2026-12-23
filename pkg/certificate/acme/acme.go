@@ -309,7 +309,7 @@ func (i *Issuer) Certificate(ctx context.Context, name string) (tls.Certificate,
 		return *cert, nil
 	}
 
-	res := i.flight.DoChan(name, func() (any, error) { return i.issue(name) })
+	res := i.flight.DoChan(name, func() (any, error) { return i.issue(name, []string{name}) })
 	select {
 	case <-ctx.Done():
 		return tls.Certificate{}, fmt.Errorf("acme: issuing %s: %w", name, ctx.Err())
@@ -325,19 +325,31 @@ func (i *Issuer) Certificate(ctx context.Context, name string) (tls.Certificate,
 // caller deciding renewal itself uses this rather than Certificate.
 func (i *Issuer) Issue(name string) (*tls.Certificate, error) {
 	name = strings.ToLower(strings.TrimSuffix(name, "."))
-	if !hostname(name) {
-		return nil, fmt.Errorf("acme: %q is not a name a certificate can be issued for", name)
-	}
-	return i.issueOnce(name)
+	return i.IssueFor(name, name)
 }
 
-func (i *Issuer) issueOnce(name string) (*tls.Certificate, error) {
-	v, err, _ := i.flight.Do(name, func() (any, error) { return i.issue(name) })
+// IssueFor orders one certificate for every one of names now, and keeps it under
+// key: one order, each name's authorization proved, a leaf checked to name each.
+// One order per key is placed at a time.
+func (i *Issuer) IssueFor(key string, names ...string) (*tls.Certificate, error) {
+	if len(names) == 0 {
+		return nil, errors.New("acme: an order names nothing")
+	}
+	normal := make([]string, len(names))
+	for n, name := range names {
+		normal[n] = strings.ToLower(strings.TrimSuffix(name, "."))
+		if !hostname(normal[n]) {
+			return nil, fmt.Errorf("acme: %q is not a name a certificate can be issued for", name)
+		}
+	}
+	v, err, _ := i.flight.Do(key, func() (any, error) { return i.issue(key, normal) })
 	if err != nil {
 		return nil, err
 	}
 	return v.(*tls.Certificate), nil
 }
+
+func (i *Issuer) issueOnce(name string) (*tls.Certificate, error) { return i.IssueFor(name, name) }
 
 // hostname is a DNS name, or `*.` and one, which is also what makes it safe
 // as a file name.
@@ -402,28 +414,30 @@ func (i *Issuer) register(ctx context.Context) error {
 	return nil
 }
 
-// issue orders, proves and fetches a certificate for name, and keeps it.
-func (i *Issuer) issue(name string) (*tls.Certificate, error) {
+// issue orders, proves and fetches one certificate for names, and keeps it under
+// kept.
+func (i *Issuer) issue(kept string, names []string) (*tls.Certificate, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), i.timeout)
 	defer cancel()
 
+	what := strings.Join(names, ", ")
 	if err := i.register(ctx); err != nil {
 		return nil, err
 	}
-	order, err := i.client.AuthorizeOrder(ctx, xacme.DomainIDs(name))
+	order, err := i.client.AuthorizeOrder(ctx, xacme.DomainIDs(names...))
 	if err != nil {
-		return nil, fmt.Errorf("acme: ordering %s: %w", name, err)
+		return nil, fmt.Errorf("acme: ordering %s: %w", what, err)
 	}
 	for _, u := range order.AuthzURLs {
-		if err := i.prove(ctx, name, u); err != nil {
-			return nil, fmt.Errorf("acme: proving %s: %w", name, err)
+		if err := i.prove(ctx, u); err != nil {
+			return nil, fmt.Errorf("acme: proving %s: %w", what, err)
 		}
 	}
 	// The order as first returned keeps its finalize URL; a re-read of it
 	// need not carry one.
 	finalize := order.FinalizeURL
 	if _, err := i.client.WaitOrder(ctx, order.URI); err != nil {
-		return nil, fmt.Errorf("acme: %s: %w", name, err)
+		return nil, fmt.Errorf("acme: %s: %w", what, err)
 	}
 
 	signer, _, err := MintKey()
@@ -431,27 +445,29 @@ func (i *Issuer) issue(name string) (*tls.Certificate, error) {
 		return nil, err
 	}
 	key := signer.(*ecdsa.PrivateKey)
-	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{name}}, key)
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: names}, key)
 	if err != nil {
 		return nil, err
 	}
 	chain, err := i.finalize(ctx, order.URI, finalize, csr)
 	if err != nil {
-		return nil, fmt.Errorf("acme: finalizing %s: %w", name, err)
+		return nil, fmt.Errorf("acme: finalizing %s: %w", what, err)
 	}
 	leaf, err := x509.ParseCertificate(chain[0])
 	if err != nil {
-		return nil, fmt.Errorf("acme: %s: %w", name, err)
+		return nil, fmt.Errorf("acme: %s: %w", what, err)
 	}
-	if err := leaf.VerifyHostname(strings.Replace(name, "*", "x", 1)); err != nil {
-		return nil, fmt.Errorf("acme: the CA issued a certificate that does not name %s: %w", name, err)
+	for _, name := range names {
+		if err := leaf.VerifyHostname(strings.Replace(name, "*", "x", 1)); err != nil {
+			return nil, fmt.Errorf("acme: the CA issued a certificate that does not name %s: %w", name, err)
+		}
 	}
 
 	cert := &tls.Certificate{Certificate: chain, PrivateKey: key, Leaf: leaf}
-	if err := i.keep(ctx, name, chain, key); err != nil {
+	if err := i.keep(ctx, kept, chain, key); err != nil {
 		return nil, err
 	}
-	i.remember(name, cert)
+	i.remember(kept, cert)
 	return cert, nil
 }
 
@@ -479,7 +495,10 @@ func (i *Issuer) byDNS(name string) bool {
 	return bare == i.zone || strings.HasSuffix(bare, "."+i.zone)
 }
 
-func (i *Issuer) prove(ctx context.Context, name, url string) error {
+// prove settles one authorization of an order, by the challenge its name takes. A
+// wildcard's identifier is its bare name, and its zone's wildcard is proved by
+// DNS-01 as the zone is.
+func (i *Issuer) prove(ctx context.Context, url string) error {
 	z, err := i.client.GetAuthorization(ctx, url)
 	if err != nil {
 		return err
@@ -488,7 +507,7 @@ func (i *Issuer) prove(ctx context.Context, name, url string) error {
 		return nil
 	}
 	want := "http-01"
-	if i.byDNS(name) {
+	if i.byDNS(z.Identifier.Value) {
 		want = "dns-01"
 	}
 	for _, c := range z.Challenges {

@@ -16,14 +16,15 @@ import (
 var clientLog = logging.Logger("tau.cm.client")
 
 // Issued is the certificates a public service serves its listener with, in the
-// cloud at says, named cloud: from the cm nodes discovery finds, this node first.
-// Nil in a cloud that issues none.
+// cloud at says, named cloud: from the cm nodes discovery finds, this node first. In
+// a cloud that orders none it serves only what is uploaded, and refuses the cloud's
+// own names with ErrDisabled. Nil in a cloud with no zone.
 func (c *Client) Issued(at HostConfig, cloud string) (*Certificates, error) {
-	if !at.CM.Certificate.ACME.Enabled {
-		return nil, nil
-	}
 	if at.CloudFqdn == "" {
-		return nil, ErrNoZone
+		if at.CM.Certificate.ACME.Enabled {
+			return nil, ErrNoZone
+		}
+		return nil, nil
 	}
 	cfg := at.CM
 	cfg.Certificate.Zone = at.CloudFqdn
@@ -43,6 +44,9 @@ type Named struct{ certs *Certificates }
 // Named is the certificates for a public service in the cloud at says, named
 // cloud.
 func (c *Client) Named(at HostConfig, cloud string) (*Named, error) {
+	if !at.CM.Certificate.ACME.Enabled {
+		return &Named{}, nil
+	}
 	certs, err := c.Issued(at, cloud)
 	if err != nil {
 		return nil, err

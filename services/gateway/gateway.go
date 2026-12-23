@@ -143,7 +143,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A CA PROVING A NAME is answered before any name is looked up: the
 	// answer is the account's, and the name may not be published yet on the
 	// node the CA reached.
-	if token, ok := strings.CutPrefix(r.URL.Path, acmeChallengePrefix); ok && s.issuer != nil {
+	if token, ok := strings.CutPrefix(r.URL.Path, acmeChallengePrefix); ok && s.issuer != nil && s.issuer.Ordering() {
 		answer, ok := s.issuer.Challenge(token)
 		if !ok {
 			// NOT A 404: the answer may not have reached this node yet, and a

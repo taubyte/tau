@@ -17,6 +17,21 @@ type options struct {
 	cloudFqdn string
 	regions   schema.Regions
 	domains   Domains
+
+	certificates Certificates
+}
+
+// WithCertificates is what reads the certificates cm keeps for a project. Without
+// it a project declaring a provided certificate is refused: nothing could say
+// whether its upload covers the names it declares.
+func WithCertificates(c Certificates) Option {
+	return func(o *options) error {
+		if c == nil {
+			return errors.New("certificates must not be nil")
+		}
+		o.certificates = c
+		return nil
+	}
 }
 
 // WithSrv is what assigns each proxy of a deployment the id its SRV records are found

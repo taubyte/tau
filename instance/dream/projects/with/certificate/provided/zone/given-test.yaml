@@ -1,0 +1,7 @@
+id: fc366f30-36bd-47d8-8c6e-8c95458b738f
+description: a zone the project claims as its own
+fqdn: given.test
+inject:
+    - name: www
+      to:
+          gateway: front

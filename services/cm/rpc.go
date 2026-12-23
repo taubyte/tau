@@ -55,6 +55,13 @@ var (
 )
 
 func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
+	if ref := req.Msg.GetCertificate(); ref != nil {
+		k, err := h.s.newestHeld(ctx, ref, req.Msg.GetProvided())
+		if err != nil {
+			return nil, wire(err)
+		}
+		return connect.NewResponse(k.record), nil
+	}
 	name := cmclient.Normal(req.Msg.GetName())
 	if h.s.cfg.InZone(name) {
 		name = h.s.cfg.Served(name)
@@ -72,16 +79,35 @@ func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.Cert
 // and does not lead cm's database to is ordered by the node that does, whose
 // answer is handed on unbound, for the reader to ask again once it is kept here.
 func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error) {
-	name, owner, err := h.s.served(req.Msg)
+	var (
+		d    declared
+		name string
+		err  error
+	)
+	project := req.Msg.GetCertificate() != nil
+	if project {
+		d, err = declaredOf(req.Msg)
+		name = d.String()
+	} else {
+		name, err = h.s.served(req.Msg)
+	}
 	if err != nil {
 		return nil, wire(err)
 	}
 	var key []byte
 	obtain := func() (*kept, protocolcache.Depends, error) {
 		clear(key)
-		k, read, d, err := h.s.obtain(ctx, name, owner)
-		key = read
-		return k, d, err
+		var (
+			k    *kept
+			deps protocolcache.Depends
+			err  error
+		)
+		if project {
+			k, key, deps, err = h.s.obtainFor(ctx, d)
+		} else {
+			k, key, deps, err = h.s.obtain(ctx, name)
+		}
+		return k, deps, err
 	}
 	k, bound, err := protocolcache.Bound(h.s.watches, req.Header(), obtain)
 	if errors.Is(err, errElsewhere) {
@@ -98,6 +124,20 @@ func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv1.ObtainReq
 	}
 	res := connect.NewResponse(&cmv1.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: k.record.GetKey().GetName()})
 	return protocolcache.MarkedResponse(res, bound), nil
+}
+
+// Upload keeps a project's provided certificate, on the node leading cm's database.
+func (h handler) Upload(ctx context.Context, req *connect.Request[cmv1.UploadRequest]) (*connect.Response[cmv1.Issued], error) {
+	if res, sent, err := onLeader(ctx, h.s, req.Header(), req.Msg, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Upload); sent {
+		return res, err
+	}
+	k, err := h.s.upload(ctx, req.Msg)
+	ref := req.Msg.GetCertificate()
+	auditUpload(ctx, "certificate "+ref.GetId()+" of project "+ref.GetProject(), err)
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(k.record), nil
 }
 
 func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error) {
@@ -132,11 +172,25 @@ func audit(ctx context.Context, name string, err error) {
 	auditLog.Infof("caller=%s verb=obtain name=%q outcome=ok", caller, name)
 }
 
+// auditUpload writes one line per certificate key handed to cm to keep.
+func auditUpload(ctx context.Context, name string, err error) {
+	caller := "local"
+	if id, perr := rpc.RemotePeer(ctx); perr == nil {
+		caller = id.String()
+	}
+	if err != nil {
+		auditLog.Infof("caller=%s verb=upload name=%q outcome=refused error=%q", caller, name, err)
+		return
+	}
+	auditLog.Infof("caller=%s verb=upload name=%q outcome=ok", caller, name)
+}
+
 func wire(err error) error {
 	switch {
 	case errors.Is(err, ErrNotKept), errors.Is(err, cmclient.ErrNotAssigned):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim), errors.Is(err, cmclient.ErrBadDeployment):
+	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim), errors.Is(err, cmclient.ErrBadDeployment),
+		errors.Is(err, cmclient.ErrBadCertificate), errors.Is(err, cmclient.ErrUnfit):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, cmclient.ErrUnproven):
 		return connect.NewError(connect.CodeFailedPrecondition, err)

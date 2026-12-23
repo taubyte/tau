@@ -225,58 +225,97 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err, "a cm node answers its own")
 }
 
-func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
+// ordered is a project certificate cm orders, for names each in customZone.
+func ordered(project string, names ...string) cmclient.Declared {
+	d := cmclient.Declared{Project: project, ID: certificateID}
+	for _, n := range names {
+		d.Names = append(d.Names, cmclient.DeclaredName{Name: n, Zone: customZone})
+	}
+	return d
+}
+
+const certificateID = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f7081aa"
+
+func TestAProjectCertificateIsOrderedForExactlyItsNamesOnceProven(t *testing.T) {
 	f := newFleet(t, 1, false)
 	d := f.domains(t)
-	name := "www." + customZone
+	www, api := "www."+customZone, "api."+customZone
 
 	c := f.client(t)
 	answer := c.Challenge
 	f.http01.Store(&answer)
 
-	_, err := c.ForProject(t.Context(), projectID, customZone, "www.elsewhere.test")
-	require.ErrorIs(t, err, cmclient.ErrNotZone)
-	_, err = c.ForProject(t.Context(), projectID, customZone, name)
+	outside := ordered(projectID, www)
+	outside.Names = append(outside.Names, cmclient.DeclaredName{Name: "www.elsewhere.test", Zone: customZone})
+	_, err := c.ForCertificate(t.Context(), outside)
+	require.ErrorIs(t, err, cmclient.ErrBadCertificate, "a name outside the zone given for it")
+	_, err = c.ForCertificate(t.Context(), cmclient.Declared{Project: projectID, ID: certificateID})
+	require.ErrorIs(t, err, cmclient.ErrBadCertificate, "an ordered certificate naming nothing")
+	_, err = c.ForCertificate(t.Context(), ordered(projectID, www))
 	require.ErrorIs(t, err, cmclient.ErrUnproven)
-	require.Zero(t, f.kept(t, name), "nothing is ordered for an unproven domain")
+	require.Zero(t, f.heldRows(t, projectID, certificateID), "nothing is ordered for an unproven zone")
 
 	claim, err := d.Claim(t.Context(), projectID, customZone)
 	require.NoError(t, err)
 	f.publish(t, claim)
-	cert, err := c.ForProject(t.Context(), projectID, customZone, name)
+
+	// ONE ORDER COVERS EVERY NAME the certificate declares, and names nothing else.
+	cert, err := c.ForCertificate(t.Context(), ordered(projectID, www, api))
 	require.NoError(t, err)
-	f.verify(t, cert, name)
-	require.Equal(t, 1, f.kept(t, name))
+	f.verify(t, cert, www)
+	f.verify(t, cert, api)
+	require.ElementsMatch(t, []string{www, api}, cert.Leaf.DNSNames)
+	require.Equal(t, 1, f.heldRows(t, projectID, certificateID))
+	again, err := f.client(t).ForCertificate(t.Context(), ordered(projectID, api, www))
+	require.NoError(t, err)
+	require.Equal(t, cert.Certificate[0], again.Certificate[0], "another node is handed the same one")
+	require.Equal(t, 1, f.heldRows(t, projectID, certificateID))
+
+	// A DEPLOYMENT DECLARING OTHER NAMES is ordered for those.
+	shop := "shop." + customZone
+	more, err := c.ForCertificate(t.Context(), ordered(projectID, www, api, shop))
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{www, api, shop}, more.Leaf.DNSNames)
+	require.Equal(t, 2, f.heldRows(t, projectID, certificateID))
+
+	kept, err := f.nodes[0].newestHeld(t.Context(), &cmv1.CertificateRef{Project: projectID, Id: certificateID}, false)
+	require.NoError(t, err)
+	require.Equal(t, []string{api, shop, www}, kept.record.GetNames())
+	_, err = f.nodes[0].newestHeld(t.Context(), &cmv1.CertificateRef{Project: projectID, Id: certificateID}, true)
+	require.ErrorIs(t, err, ErrNotKept, "nothing is uploaded for it")
 
 	// A RENEWAL CHECKS AGAIN: the record gone, nothing is ordered and the
 	// certificate held keeps answering until it expires.
 	f.txt.set(claim.GetEntry(), "removed")
-	owner := custom{project: projectID, zone: customZone}
-	held, _, _, err := f.nodes[0].obtain(t.Context(), name, owner)
+	held, err := declaredOf(ordered(projectID, www, api).Request())
 	require.NoError(t, err)
-	f.advance(held.leaf.NotAfter.Sub(held.leaf.NotBefore) * 3 / 4)
-	due, _, _, err := f.nodes[0].obtain(t.Context(), name, owner)
+	first, _, _, err := f.nodes[0].obtainFor(t.Context(), held)
+	require.NoError(t, err)
+	f.advance(first.leaf.NotAfter.Sub(first.leaf.NotBefore) * 3 / 4)
+	due, _, _, err := f.nodes[0].obtainFor(t.Context(), held)
 	require.NoError(t, err, "the held certificate answers")
-	require.Equal(t, held.leaf.Raw, due.leaf.Raw)
+	require.Equal(t, first.leaf.Raw, due.leaf.Raw)
 	renewed(t, f.nodes[0])
-	require.Equal(t, 1, f.kept(t, name), "nothing was ordered")
+	require.Equal(t, 2, f.heldRows(t, projectID, certificateID), "nothing was ordered")
 	_, proven, err := f.nodes[0].provenOwner(t.Context(), customZone)
 	require.NoError(t, err)
 	require.False(t, proven, "the loss is recorded")
 
-	// A name in the cloud's own zone is the zone's, whatever is passed.
-	inZone, err := c.ForProject(t.Context(), projectID, customZone, "a."+zone)
-	require.NoError(t, err)
-	f.verify(t, inZone, "a."+zone)
-
-	// THE STORE KEEPS a chain for a name outside the cloud's zone only under its
-	// zone, which it proved before it ordered.
+	// A NAME OUTSIDE THE CLOUD'S ZONE is never ordered by name.
+	_, err = c.Certificate(t.Context(), www)
+	require.ErrorIs(t, err, cmclient.ErrNotZone)
 	s := f.nodes[0]
-	rec := &cmv1.Issued{Name: name, Chain: []byte("x"), Key: &cmv1.SecretRef{Name: "k"}}
+	rec := &cmv1.Issued{Name: www, Chain: []byte("x"), Key: &cmv1.SecretRef{Name: "k"}}
 	require.ErrorIs(t, keepErr(t, s, rec), cmclient.ErrNotZone)
 
+	// AN ISSUED LEAF MISSING A NAME is not kept.
+	chain, key := leafOf(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), www)
+	_, err = s.keepFor(t.Context(), held, chain, key, false)
+	require.ErrorIs(t, err, cmclient.ErrUnfit)
+	require.ErrorContains(t, err, "does not cover "+api)
+
 	// ANOTHER PROJECT'S ORDER under a zone proven to be this one's is refused.
-	_, err = c.ForProject(t.Context(), otherID, customZone, "api."+customZone)
+	_, err = c.ForCertificate(t.Context(), ordered(otherID, api))
 	require.ErrorIs(t, err, cmclient.ErrUnproven)
 }
 

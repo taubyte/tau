@@ -53,6 +53,7 @@ func TestCMOutOfReachIsUnavailable(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, codeOf(err))
 	_, err = h.domains.Srv(t.Context(), as(testToken, &controlv1.ProxyRef{Project: testProject, Environment: "prod", Proxy: testProxy}))
 	require.Equal(t, connect.CodeUnavailable, codeOf(err))
+	h.publishing(t, map[string]string{testProject + "/prod": shopCompiled(t, false)})
 	_, err = h.domains.Certificate(t.Context(), as(testToken, &controlv1.CertificateRef{Project: testProject, Environment: "prod", Name: "shop.example.com"}))
 	require.Equal(t, connect.CodeUnavailable, codeOf(err))
 }
@@ -88,18 +89,25 @@ func TestAViewerReadsAProxysSrvName(t *testing.T) {
 }
 
 // A viewer reads the certificate a name of the deployment is served with: the
-// project's own, from a zone it proved, or the wildcard of its generated domain.
-// Another project's, the cloud's for a name outside the deployment's domain, and a
-// name cm keeps none for are not found alike.
+// project's own certificate covering it, from the source the environment declares,
+// or the wildcard of its generated domain. The cloud's for a name outside the
+// deployment's domain, a name no certificate covers, an environment never
+// published, and a certificate cm holds nothing for are not found alike.
 func TestAViewerReadsTheCertificatesADeploymentIsServedWith(t *testing.T) {
 	h := newHarness(t, Config{})
+	h.publishing(t, map[string]string{
+		testProject + "/prod":    shopCompiled(t, false),
+		testProject + "/staging": shopCompiled(t, true),
+		otherProject + "/prod":   shopCompiled(t, false),
+	})
 	d := h.claiming(t)
 	d.InZone("g.example.io")
 	label := d.Assign(testProject, "prod", "")
 	d.Issue("*."+label+".g.example.io", cmmock.Issued{Chain: []byte("generated chain")})
 	d.Issue("*.other.g.example.io", cmmock.Issued{Chain: []byte("another deployment's")})
-	d.Issue("shop.example.com", cmmock.Issued{Chain: []byte("shop chain"), Project: testProject, Zone: "example.com"})
-	d.Issue("rival.example.com", cmmock.Issued{Chain: []byte("rival chain"), Project: "another-project", Zone: "example.com"})
+	d.Hold(testProject, exampleCertificate, cmmock.Issued{Chain: []byte("ordered chain")})
+	d.Hold(testProject, exampleCertificate, cmmock.Issued{Chain: []byte("uploaded chain"), Provided: true})
+	d.Hold(otherProject, exampleCertificate, cmmock.Issued{Chain: []byte("rival chain")})
 	h.links.Grant(testProject, testUser, authclient.Viewer)
 	ref := func(environment, name string) *controlv1.CertificateRef {
 		return &controlv1.CertificateRef{Project: testProject, Environment: environment, Name: name}
@@ -110,16 +118,21 @@ func TestAViewerReadsTheCertificatesADeploymentIsServedWith(t *testing.T) {
 	require.Equal(t, "*."+label+".g.example.io", got.Msg.GetName())
 	require.Equal(t, []byte("generated chain"), got.Msg.GetChain())
 
+	got, err = h.domains.Certificate(t.Context(), as(testToken, ref("prod", "Shop.Example.com")))
+	require.NoError(t, err)
+	require.Equal(t, exampleCertificate, got.Msg.GetCertificate())
+	require.Empty(t, got.Msg.GetName())
+	require.Equal(t, []byte("ordered chain"), got.Msg.GetChain(), "prod orders it")
+
 	got, err = h.domains.Certificate(t.Context(), as(testToken, ref("staging", "shop.example.com")))
 	require.NoError(t, err)
-	require.Equal(t, "shop.example.com", got.Msg.GetName())
-	require.Equal(t, []byte("shop chain"), got.Msg.GetChain())
+	require.Equal(t, []byte("uploaded chain"), got.Msg.GetChain(), "staging provides it")
 
 	for _, other := range []*controlv1.CertificateRef{
 		ref("prod", "api.other.g.example.io"),
 		ref("staging", "api."+label+".g.example.io"),
-		ref("prod", "rival.example.com"),
-		ref("prod", "never.example.com"),
+		ref("prod", "shop.example.org"),
+		ref("dev", "shop.example.com"),
 		ref("prod", ""),
 	} {
 		_, err := h.domains.Certificate(t.Context(), as(testToken, other))

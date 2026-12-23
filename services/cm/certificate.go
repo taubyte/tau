@@ -8,14 +8,18 @@
 // the ACME account key are secrets, sealed in cm's database too (sealed.go), with
 // keys the keyring holds.
 //
+// The cloud's own names are kept by name. A project's certificate is kept by the
+// project and the certificate's id (held.go): ordered for exactly the names a
+// deployment declares, or uploaded through control and served while it covers them.
+//
 // # Who orders
 //
-// The cm node leading cm's database, when a node asks any cm node for a name's
-// certificate and none is kept, or the newest is due. It makes the key, places the
-// order, keeps the key and then the chain, and hands the node the certificate,
-// chain and key; a node never holds a key cm did not give it. One node orders, so
-// the cloud places one order per name at a time, and every node holding the name is
-// told of the issuance.
+// The cm node leading cm's database, when a node asks any cm node for a name's or a
+// project certificate's certificate and none is kept, or the newest is due. It makes
+// the key, places the order, keeps the key and then the chain, and hands the node
+// the certificate, chain and key; a node never holds a key cm did not give it. One
+// node orders, so the cloud places one order per certificate at a time, and every
+// node holding it is told of the issuance.
 //
 // # The account
 //
@@ -119,11 +123,11 @@ type Store struct {
 	issuer  *acme.Issuer
 	flight  singleflight.Group
 
-	// custom is the project and zone of each name being ordered outside the
-	// cloud's zone; renewing is each name a renewal is being ordered for behind a
-	// certificate still handed out.
+	// ordering is each project certificate being ordered, by what the issuer keeps
+	// it under; renewing is each name or certificate a renewal is being ordered for
+	// behind one still handed out.
 	mu       sync.Mutex
-	custom   map[string]custom
+	ordering map[string]declared
 	renewing map[string]bool
 
 	// watches is the readers' sessions over the certificates they cache, told of
@@ -139,9 +143,6 @@ type Store struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
-
-// custom is the project and zone a name outside the cloud's zone is ordered for.
-type custom struct{ project, zone string }
 
 // Open is cm's store on its instance h, over its database db: its keys sealed there
 // too, under keys the keyring h's discovery finds holds, and its DNS-01 values
@@ -173,7 +174,7 @@ func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenge
 	s := &Store{
 		cfg: cfg, host: h.Peer().Host(), db: db, group: db.Group(), labels: randomLabels{}, now: time.Now, logf: func(string, ...any) {}, resolver: resolver,
 		challenges: challenges,
-		custom:     map[string]custom{}, renewing: map[string]bool{},
+		ordering:   map[string]declared{}, renewing: map[string]bool{},
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 	}
 	for _, opt := range opts {

@@ -156,13 +156,24 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 		return err == nil && string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: got.Leaf.Raw})) == string(second.Chain)
 	}, 10*time.Second, 10*time.Millisecond, "a reader holding the first is told of the second")
 
-	custom := selfSigned(t, "shop.example.com")
-	custom.Project, custom.Zone = "shop", "example.com"
-	m.Issue("shop.example.com", custom)
-	_, err = c.ForProject(t.Context(), "shop", "example.com", "shop.example.com")
+	const project, id = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192", "0190f3a4-7c1e-7d2a-9b3c-4d5e6f7081aa"
+	declared := func(project string, provided bool, names ...string) cmclient.Declared {
+		d := cmclient.Declared{Project: project, ID: id, Provided: provided}
+		for _, n := range names {
+			d.Names = append(d.Names, cmclient.DeclaredName{Name: n, Zone: "example.com"})
+		}
+		return d
+	}
+	m.Hold(project, id, selfSigned(t, "shop.example.com"))
+	_, err = c.ForCertificate(t.Context(), declared(project, false, "shop.example.com"))
 	require.NoError(t, err)
-	_, err = c.ForProject(t.Context(), "other", "example.com", "shop.example.com")
-	require.Error(t, err, "another project's name is not issued to this one")
+	_, err = c.ForCertificate(t.Context(), declared(project, true, "shop.example.com"))
+	require.Error(t, err, "an ordered certificate is not served as an upload")
+	_, err = c.ForCertificate(t.Context(), declared(project, false, "shop.example.com", "api.example.com"))
+	require.ErrorContains(t, err, "does not cover api.example.com")
+	_, err = c.ForCertificate(t.Context(), declared("other", false, "shop.example.com"))
+	require.Error(t, err, "another project's certificate is not this one's")
+	require.Contains(t, m.Asked(), "certificate "+id)
 
 	require.Contains(t, m.Asked(), "a.tau.example.io")
 
@@ -194,10 +205,26 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	api := cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	held, err := api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "shop.example.com"}))
+	ref := &cmv1.CertificateRef{Project: project, Id: id}
+	held, err := api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Certificate: ref}))
 	require.NoError(t, err)
-	require.Equal(t, "shop", held.Msg.GetProject())
+	require.Equal(t, id, held.Msg.GetCertificate().GetId())
+	require.Equal(t, []string{"shop.example.com"}, held.Msg.GetNames())
 	require.Positive(t, held.Msg.GetNotAfter())
+	_, err = api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Certificate: ref, Provided: true}))
+	require.Error(t, err, "it was ordered, not uploaded")
+
+	// AN UPLOAD is checked as cm checks one, and held as provided.
+	upload := selfSigned(t, "up.example.com")
+	_, err = api.Upload(t.Context(), connect.NewRequest(&cmv1.UploadRequest{Certificate: ref, Chain: upload.Chain, Key: selfSigned(t, "up.example.com").Key, Names: []string{"up.example.com"}}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "a key that is not the leaf's")
+	_, err = api.Upload(t.Context(), connect.NewRequest(&cmv1.UploadRequest{Certificate: &cmv1.CertificateRef{Id: id}, Chain: upload.Chain, Key: upload.Key}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "no project")
+	up, err := api.Upload(t.Context(), connect.NewRequest(&cmv1.UploadRequest{Certificate: ref, Chain: upload.Chain, Key: upload.Key, Names: []string{"up.example.com"}}))
+	require.NoError(t, err)
+	require.True(t, up.Msg.GetProvided())
+	_, err = c.ForCertificate(t.Context(), declared(project, true, "up.example.com"))
+	require.NoError(t, err)
 	_, err = api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "never.example.com"}))
 	require.Error(t, err)
 

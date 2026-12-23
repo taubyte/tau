@@ -2,8 +2,9 @@ syntax = "proto3";
 
 // control is the cloud's HTTP face for what a user changes in services that hold
 // sensitive things: a project's secrets, which the vault keeps; what a project's
-// environments run, which manifests keeps; and the claim proving a custom domain is
-// a project's, which cm signs. A call carries the tau token auth issued. control
+// environments run, which manifests keeps; the claim proving a custom domain is a
+// project's, which cm signs; and a project's provided certificates, which cm keeps.
+// A call carries the tau token auth issued. control
 // checks the caller's role on the project, forwards the call over p2p to the service
 // that owns it, and keeps nothing. A caller without the role is answered as if the
 // project were not there.
@@ -117,8 +118,8 @@ message CertificateRef {
 
 // KeptCertificate is a certificate cm keeps, without its key.
 message KeptCertificate {
-  // name is the name the certificate was ordered for: the name asked about, or the
-  // wildcard covering it.
+  // name is the cloud's name the certificate was ordered for: the name asked
+  // about, or the wildcard covering it. Empty for a project's certificate.
   string name = 1;
   // chain is the leaf first, PEM.
   bytes chain = 2;
@@ -126,6 +127,30 @@ message KeptCertificate {
   int64 not_after = 3;
   // kept_at is when cm kept it, unix seconds.
   int64 kept_at = 4;
+  // certificate is the id of the project's certificate it is kept for.
+  string certificate = 5;
+  // names are the names its leaf covers.
+  repeated string names = 6;
+}
+
+// UploadCertificateRequest is a provided certificate of a project: the id of the
+// certificate the project declares, and its chain, leaf first, and private key,
+// both PEM.
+message UploadCertificateRequest {
+  string project = 1;
+  string certificate = 2;
+  bytes chain = 3;
+  bytes key = 4;
+}
+
+// CertificateService uploads a project's provided certificate to cm, at the admin
+// role: whoever decides what the project answers on. Its leaf must cover every name
+// the certificate declares in each environment the project has published, its key
+// must be the leaf's, and it must be valid now. A certificate no environment
+// declares as provided is refused: its declaration is deployed first. Nothing reads
+// a key back.
+service CertificateService {
+  rpc Upload(UploadCertificateRequest) returns (KeptCertificate);
 }
 
 // DomainService signs the claim that proves a custom domain is a project's, at the
@@ -142,7 +167,8 @@ service DomainService {
   // Srv is the SRV name cm gave a proxy of the deployment when it was deployed.
   rpc Srv(ProxyRef) returns (SrvName);
 
-  // Certificate is the certificate cm serves a name of the deployment with: a name
-  // under its generated domain, or one in a zone its project proved.
+  // Certificate is the certificate cm serves a name of the deployment with: the
+  // cloud's for a name under its generated domain, or the newest issuance of the
+  // project's certificate covering it.
   rpc Certificate(CertificateRef) returns (KeptCertificate);
 }

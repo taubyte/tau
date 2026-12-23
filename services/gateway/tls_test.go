@@ -19,6 +19,8 @@ import (
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // Ends in a real handshake: a test on configuration alone would pass for a
@@ -98,13 +100,12 @@ func TestAGeneratedNameAnswersWithTheCloudsWildcard(t *testing.T) {
 	require.Equal(t, cert, leafOf(t, got))
 }
 
-func TestANameTheWildcardDoesNotCoverFailsItsHandshakeAndNothingElse(t *testing.T) {
+func TestANameNothingHoldsACertificateForFailsItsHandshakeAndNothingElse(t *testing.T) {
 	cert, key, _ := issued(t, "x.tau.example.io")
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}})
 
 	_, err := h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorIs(t, err, ErrNoCertificate)
-	require.ErrorIs(t, err, certificate.ErrNotCovered)
+	require.ErrorIs(t, err, ErrNoCertificate, "a project's name is never the cloud's wildcard's")
 
 	w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
 	require.Equal(t, http.StatusOK, w.Code, "a default asked for nothing a plain request breaks")
@@ -125,34 +126,43 @@ func TestAHandshakeForNothingIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
-func TestAProvidedCertificateIsNotServedUntilCmTakesIt(t *testing.T) {
-	h := newHarnessOf(t, providing(t), Config{})
+// A provided certificate is served once it is uploaded, on a cloud that orders
+// nothing too: only an upload, never an order, answers it.
+func TestAProvidedCertificateIsServedOnceUploaded(t *testing.T) {
+	h := newHarnessOf(t, providing(t), Config{CloudFqdn: "tau.example.io"})
 	_, err := h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorIs(t, err, ErrProvidedNotServed)
+	require.ErrorIs(t, err, ErrNoCertificate, "nothing is uploaded yet")
+
+	cert, key, _ := issued(t, "example.com", "*.example.com")
+	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
+	_, err = h.Gateway.Certificate(hello("shop.example.com"))
+	require.ErrorIs(t, err, ErrNoCertificate, "an ordered one does not answer a provided certificate")
+
+	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(cert), Key: []byte(key), Provided: true})
+	require.Eventually(t, func() bool {
+		got, err := h.Gateway.Certificate(hello("shop.example.com"))
+		return err == nil && leafOf(t, got) == cert
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
-func TestACertificateSourceThisCannotProduceIsRefused(t *testing.T) {
-	s := &Service{}
-	_, err := s.certificateOf(t.Context(), nil, "bogus", "shop", "x")
+func TestANameNoCertificateCoversHasNone(t *testing.T) {
+	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
+	proj, _, err := h.Gateway.projects.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
+	require.NoError(t, err)
+	_, err = h.Gateway.certificateOf(t.Context(), proj, "shop", "shop.example.org")
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.ErrorContains(t, err, `source is "bogus"`)
+	require.ErrorContains(t, err, "no certificate of the project covers shop.example.org")
+	require.Empty(t, h.CM.Asked(), "cm is asked nothing for it")
 }
 
-func TestANameIsServedWithTheCertificateCoveringIt(t *testing.T) {
-	proj, err := specs.Load(providing(t))
+// A node that reaches no cm holds no project's certificate.
+func TestANodeReachingNoCMHoldsNoProjectsCertificate(t *testing.T) {
+	proj, err := specs.Load(compiled(t))
 	require.NoError(t, err)
 	s := &Service{cfg: Config{CloudFqdn: "tau.example.io"}}
-
-	source, err := s.sourceOf(proj, "shop.example.com")
-	require.NoError(t, err)
-	require.Equal(t, specs.CertificateSourceProvided, source, "the fixture's certificate covers every name in its zone")
-
-	source, err = s.sourceOf(proj, generatedName(t))
-	require.NoError(t, err)
-	require.Empty(t, source, "a generated name is the cloud's to cover")
-
-	_, err = s.sourceOf(proj, "shop.example.org")
-	require.ErrorIs(t, err, ErrNoCertificate, "a name no certificate covers has none to serve")
+	_, err = s.certificateOf(t.Context(), proj, "shop", "shop.example.com")
+	require.ErrorIs(t, err, ErrNoCertificate)
+	require.ErrorContains(t, err, "reaches no cm")
 }
 
 func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testing.T) {

@@ -461,6 +461,28 @@ func TestTheZoneItsNamesAndItsWildcardAreProvedByDNS01(t *testing.T) {
 	c.verify(t, cert.Certificate[0], "shop.example.com")
 }
 
+// One order covers names in and out of the zone, each proved its own way, and is
+// kept under the key it was ordered for, never under a name.
+func TestOneOrderNamesEveryNameItIsFor(t *testing.T) {
+	c := newCloud(t, nil)
+	store := c.keeping()
+	i := c.issuer(t, certificate.ACME{}, store, WithZone("tau.example.io"))
+	names := []string{"Shop.Example.com.", "*.tau.example.io", "api.example.com"}
+	cert, err := i.IssueFor("held/project/certificate", names...)
+	require.NoError(t, err)
+	for _, name := range []string{"shop.example.com", "x.tau.example.io", "api.example.com"} {
+		c.verify(t, cert.Certificate[0], name)
+	}
+	require.ElementsMatch(t, []string{"shop.example.com", "*.tau.example.io", "api.example.com"}, cert.Leaf.DNSNames)
+	require.Contains(t, store.blobs, "held/project/certificate")
+	require.NotContains(t, store.blobs, "shop.example.com")
+
+	_, err = i.IssueFor("nothing")
+	require.ErrorContains(t, err, "an order names nothing")
+	_, err = i.IssueFor("bad", "shop.example.com", "not a name")
+	require.ErrorContains(t, err, `"not a name" is not a name`)
+}
+
 func TestAPresenterThatFailsFailsTheIssuance(t *testing.T) {
 	c := newCloud(t, nil)
 	failing := &presenter{records: map[string][]string{}, fail: errors.New("no dns node")}

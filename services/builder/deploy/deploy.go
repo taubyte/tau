@@ -13,6 +13,8 @@ package deploy
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +29,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -52,6 +55,11 @@ var (
 	// any project answer for any domain.
 	ErrUnproven = errors.New("deploy: a custom domain is not proven to be the project's")
 
+	// ErrUncovered is a provided certificate whose upload does not cover a name the
+	// deployment declares for it: it was checked against the names declared when it
+	// was uploaded, and a push added more.
+	ErrUncovered = errors.New("deploy: a provided certificate's upload does not cover its names")
+
 	// ErrNotServed is a declaration this cloud would serve weaker than written:
 	// an external zone, whose updater nothing calls, so its provider would never
 	// be told the names the cloud serves in it; mail received by an smtp resource,
@@ -75,6 +83,12 @@ type Generated interface {
 // services/cm's Srv is one.
 type Srv interface {
 	Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error)
+}
+
+// Certificates reads the newest certificate cm keeps for a project's certificate,
+// its chain only. services/cm's Kept is one.
+type Certificates interface {
+	Held(ctx context.Context, ref *cmv1.CertificateRef, provided bool) (*cmv1.Issued, error)
 }
 
 // Checkout puts one commit (never just the branch head) of a repository in a
@@ -115,7 +129,8 @@ type Deploy struct {
 	// reported rather than published half-formed.
 	cloudFqdn string
 
-	domains Domains
+	domains      Domains
+	certificates Certificates
 }
 
 var _ builderclient.Executor = (*Deploy)(nil)
@@ -149,6 +164,8 @@ func New(opts ...Option) (*Deploy, error) {
 		cloudFqdn: o.cloudFqdn,
 		regions:   regions,
 		domains:   o.domains,
+
+		certificates: o.certificates,
 	}, nil
 }
 
@@ -236,6 +253,9 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 			return err
 		}
 	}
+	if err := d.covered(ctx, w.ProjectID, p, out); err != nil {
+		return err
+	}
 
 	// A CLOUD WITH A ZONE GIVES THE DEPLOYMENT ITS DOMAIN, kept across its deploys,
 	// which its generated names sit under.
@@ -296,6 +316,46 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 	// commit, from the project it just compiled.
 	if d.builder != nil {
 		return d.builder.BuildFrom(ctx, w, p, out)
+	}
+	return nil
+}
+
+// covered refuses a deployment declaring a name its provided certificate's upload
+// does not cover, before anything publishes. One with nothing uploaded yet is
+// deployed, its names failing their handshakes until one is.
+func (d *Deploy) covered(ctx context.Context, projectID string, p *specs.Project, out builderclient.Output) error {
+	for _, id := range p.IDs(specs.KindCertificate) {
+		declared, err := cm.DeclaredOf(projectID, p, id)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrBroken, err)
+		}
+		if !declared.Provided {
+			continue
+		}
+		_, scope, name, _ := p.Locate(id)
+		path := specs.PathOf(scope, name)
+		if d.certificates == nil {
+			return fmt.Errorf("%w: certificate %s is provided, and nothing here reads what cm holds", ErrNotServed, path)
+		}
+		held, err := d.certificates.Held(ctx, declared.Ref(), true)
+		switch {
+		case errors.Is(err, cm.ErrNotKept):
+			say(out, "certificate %s is provided, and nothing is uploaded for it yet: its names fail their handshakes until `tau certificate upload` sends one", path)
+			continue
+		case err != nil:
+			return fmt.Errorf("deploy: certificate %s: %w", path, err)
+		}
+		block, _ := pem.Decode(held.GetChain())
+		if block == nil {
+			return fmt.Errorf("deploy: certificate %s: cm holds no chain for it", path)
+		}
+		leaf, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return fmt.Errorf("deploy: certificate %s: %w", path, err)
+		}
+		if missing := cm.Uncovered(leaf, declared.Bare()); len(missing) > 0 {
+			return fmt.Errorf("%w: certificate %s's upload does not cover %s: upload one that does with `tau certificate upload`, then push again", ErrUncovered, path, strings.Join(missing, ", "))
+		}
 	}
 	return nil
 }

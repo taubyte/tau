@@ -76,12 +76,21 @@ func ask[C, Req, Res any](
 			}
 			switch connect.CodeOf(err) {
 			case connect.CodeInvalidArgument:
-				return nil, refused.invalid
+				return nil, fmt.Errorf("%w: %s", refused.invalid, messageOf(err))
 			case connect.CodeNotFound:
-				return nil, refused.missing
+				return nil, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
 			}
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 	}
 	return nil, errors.Join(errs...)
+}
+
+// messageOf is what a cm node said, without the code connect prefixes it with.
+func messageOf(err error) string {
+	var refused *connect.Error
+	if errors.As(err, &refused) {
+		return refused.Message()
+	}
+	return err.Error()
 }

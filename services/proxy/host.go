@@ -17,10 +17,12 @@ import (
 
 var log = logging.Logger("tau.proxy")
 
-// hostConfig is what the proxy reads off its node: its own section and the cloud's zone.
+// hostConfig is what the proxy reads off its node: its own section, the cloud's zone,
+// and how the cloud issues certificates.
 type hostConfig struct {
 	Config    `yaml:",inline"`
-	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
+	CloudFqdn string    `yaml:"cloudfqdn,omitempty"`
+	CM        cm.Config `yaml:"cm,omitempty"`
 }
 
 func (s *Service) Descriptor() service.Descriptor { return proxyclient.Descriptor }
@@ -43,9 +45,19 @@ func (s *Service) Start(ctx context.Context) error {
 	advice := placements.New(h.Peer())
 	views.Tell(s.told)
 	advice.Tell(s.told)
-	srvs := cm.New(h.Peer()).Srv()
+	certs := cm.New(h.Peer())
+	srvs := certs.Srv()
 	s.owned = append(s.owned, srvs)
-	s.assemble(cfg.Config, parts{projects: projects, workers: workers, listeners: carried{advice}, srvs: srvs})
+	p := parts{projects: projects, workers: workers, listeners: carried{advice}, srvs: srvs}
+	held, err := certs.Issued(cm.HostConfig{CloudFqdn: cfg.CloudFqdn, CM: cfg.CM}, h.Cloud())
+	if err != nil {
+		return fmt.Errorf("proxy: %w", err)
+	}
+	if held != nil {
+		s.owned = append(s.owned, held)
+		p.certs = held
+	}
+	s.assemble(cfg.Config, p)
 	s.reportTo(h, advice)
 	s.owned = append(s.owned, advice)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))

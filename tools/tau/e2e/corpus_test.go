@@ -5,14 +5,21 @@ package e2e
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"maps"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -264,6 +271,9 @@ type probe struct {
 	// budget is how long the cloud may take to start answering; zero is two
 	// minutes.
 	budget time.Duration
+	// roots asks host over TLS, of the handshake the gateway's node answers,
+	// trusting only these: an answer at all says the certificate is theirs.
+	roots *x509.CertPool
 }
 
 // corpusCase is one project: what proves it deployed, or why it is refused.
@@ -281,8 +291,12 @@ type corpusCase struct {
 	// answers where; nil assembles the corpus project the name names.
 	from func(t *testing.T) string
 	// after is the case this one is a later commit of: its files become that
-	// project's config repository's next commit, and nothing new is linked.
+	// project's config repository's next commit, and nothing new is linked. A
+	// refused one leaves the commit before it running.
 	after string
+	// deployed runs once the cloud's own build succeeded, before anything is asked
+	// of the deployment.
+	deployed func(t *testing.T, work string)
 }
 
 func (c corpusCase) repo() string {
@@ -703,6 +717,11 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	if c.prepare != nil {
 		c.prepare(t, work)
 	}
+	var prior manifests.Pointer
+	if c.after != "" {
+		prior, err = serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
+		require.NoError(t, err)
+	}
 
 	// THE CLOUD'S OWN BUILD OF EACH PUSHED COMMIT FIRST. The forge reads a proven
 	// link's heads and builds the commit it finds, and a push's job is one per
@@ -729,6 +748,12 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 			said += logOf(t, b.Job)
 		}
 		require.Contains(t, said, c.refused)
+		if c.after != "" {
+			now, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
+			require.NoError(t, err)
+			require.Equal(t, prior.Object, now.Object, "the commit before the refused one still runs")
+			return
+		}
 		envs, err := serving.manifests.Manifests().Local().Environments(t.Context(), id)
 		require.NoError(t, err)
 		require.Empty(t, envs, "nothing was published for a refused project")
@@ -745,6 +770,9 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.NoError(t, json.Unmarshal([]byte(res.stdout), &ran))
 		require.Equal(t, "success", ran.Status)
 		jobs = append(jobs, ran.Job)
+	}
+	if c.deployed != nil {
+		c.deployed(t, work)
 	}
 	for _, p := range c.probes {
 		answered(t, serving, id, work, p)
@@ -886,6 +914,8 @@ func answered(t *testing.T, s *serving, project, work string, p probe) {
 
 func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, error) {
 	switch {
+	case p.host != "" && p.roots != nil:
+		return secured(t, s, p)
 	case p.host != "":
 		req := httptest.NewRequest(p.method, "http://"+p.host+p.path, strings.NewReader(p.body))
 		req.Host = p.host
@@ -1015,6 +1045,57 @@ func tunneled(t *testing.T, n *dream.Node, work string, p probe) (int, string, e
 	return res.StatusCode, string(body), nil
 }
 
+// secured asks p over a real handshake with what the gateway's node serves TLS
+// with, trusting only p.roots.
+func secured(t *testing.T, s *serving, p probe) (int, string, error) {
+	srv := httptest.NewUnstartedServer(s.gateway.Handler())
+	srv.TLS = s.gateway.TLSConfig()
+	srv.StartTLS()
+	defer srv.Close()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: p.roots, ServerName: p.host, MinVersion: tls.VersionTLS12}}}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(t.Context(), p.method, srv.URL+p.path, strings.NewReader(p.body))
+	if err != nil {
+		return 0, "", err
+	}
+	req.Host = p.host
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return 0, "", err
+	}
+	return res.StatusCode, string(body), nil
+}
+
+// selfSigned is a certificate naming names and its key, both PEM, and the pool
+// trusting it alone.
+func selfSigned(t *testing.T, names ...string) (chain, key []byte, pool *x509.CertPool) {
+	t.Helper()
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()),
+		DNSNames:     names,
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &private.PublicKey, private)
+	require.NoError(t, err)
+	k, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	leaf, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	pool = x509.NewCertPool()
+	pool.AddCert(leaf)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k}), pool
+}
+
 // said renders what the last attempt answered when the assertion gives up.
 type said struct{ at *string }
 
@@ -1040,6 +1121,16 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 		return c
 	}
 
+	// A PROVIDED CERTIFICATE is the author's, uploaded once its declaration is
+	// deployed; until then its name fails its handshakes.
+	chain, key, roots := selfSigned(t, "www.given.test")
+	uploaded := t.TempDir()
+	chainFile, keyFile := filepath.Join(uploaded, "chain.pem"), filepath.Join(uploaded, "key.pem")
+	require.NoError(t, os.WriteFile(chainFile, chain, 0o600))
+	require.NoError(t, os.WriteFile(keyFile, key, 0o600))
+	given := probe{host: "www.given.test", method: http.MethodGet, path: "/", status: 200, roots: roots}
+	inClear := probe{host: "www.given.test", method: http.MethodGet, path: "/", status: http.StatusMisdirectedRequest, contains: "provides its own certificate"}
+
 	var owner api.DomainClaim
 	for _, c := range []corpusCase{
 		{name: "with/domain/apex", prepare: func(t *testing.T, work string) {
@@ -1054,6 +1145,18 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 			stolen := claim(t, work, "eu.shop.test")
 			dns.Set(stolen.Entry, stolen.Token)
 		}},
+		{name: "with/certificate/provided", prepare: func(t *testing.T, work string) {
+			c := claim(t, work, "given.test")
+			dns.Set(c.Entry, c.Token)
+		}, deployed: func(t *testing.T, work string) {
+			answered(t, u.serving, boundTo(t, work), work, inClear)
+			_, _, err := secured(t, u.serving, given)
+			require.Error(t, err, "the name is served, and nothing is uploaded for it yet")
+			until(t, "certificate upload", func() result {
+				return tau("certificate", "upload", "www-given-test", "--chain", chainFile, "--key", keyFile, "--dir", work)
+			})
+		}, probes: []probe{given, inClear}},
+		{name: "refused/certificate/widened", after: "with/certificate/provided", refused: "upload does not cover api.given.test"},
 	} {
 		t.Run(c.name, func(t *testing.T) { u.bothWays(t, c) })
 	}

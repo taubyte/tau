@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -220,4 +221,55 @@ func TestTheMockGivesSrvIDsAsCmDoes(t *testing.T) {
 	mocked := cmclient.New(reader).Srv()
 	t.Cleanup(func() { mocked.Close() })
 	srvAsCm(t, mocked)
+}
+
+// uploadsAsCm checks a project's certificate is uploaded and served as cm does: one
+// whose key is not the leaf's refused, one that fits kept, read back without its key,
+// and served for names it covers, never for a name it does not.
+func uploadsAsCm(t *testing.T, k *cmclient.Kept, c *cmclient.Certificates) {
+	t.Helper()
+	ctx := t.Context()
+	ref := &cmv1.CertificateRef{Project: projectID, Id: certificateID}
+	www := "www." + customZone
+	chain, key := leafOf(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), www)
+	_, otherKey := leafOf(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), www)
+
+	_, err := k.Upload(ctx, ref, chain, otherKey, []string{www})
+	require.ErrorIs(t, err, cmclient.ErrUnfit)
+	_, err = k.Held(ctx, ref, true)
+	require.ErrorIs(t, err, cmclient.ErrNotKept)
+
+	got, err := k.Upload(ctx, ref, chain, key, []string{www})
+	require.NoError(t, err)
+	require.Equal(t, []string{www}, got.GetNames())
+	read, err := k.Held(ctx, ref, true)
+	require.NoError(t, err)
+	require.Equal(t, chain, read.GetChain())
+	require.True(t, read.GetProvided())
+
+	served, err := c.ForCertificate(ctx, uploaded(projectID, www))
+	require.NoError(t, err)
+	require.Equal(t, chain, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: served.Certificate[0]}))
+	_, err = c.ForCertificate(ctx, uploaded(projectID, www, "api."+customZone))
+	require.Error(t, err, "an upload is served only while it covers every name declared")
+}
+
+func TestTheMockTakesUploadsAsCmDoes(t *testing.T) {
+	f := newFleet(t, 1, false)
+	real := cmclient.New(f.node(t)).Kept()
+	t.Cleanup(func() { real.Close() })
+	uploadsAsCm(t, real, f.client(t))
+
+	m := mock.New(cmclient.Defaults())
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	servicetest.Finds(t, reader, Protocol, node.ID())
+	mocked := cmclient.New(reader).Kept()
+	t.Cleanup(func() { mocked.Close() })
+	certs, err := cmclient.New(reader).Certificates(f.cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { certs.Close() })
+	uploadsAsCm(t, mocked, certs)
 }

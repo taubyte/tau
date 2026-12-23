@@ -135,8 +135,8 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, errors.Join(err, r.Close())
 	}
 	certs := cmclient.New(h.Peer())
-	asked := fromCM{domains: domains, generated: certs.Generated(), srv: certs.Srv()}
-	r.also = append(r.also, domains, asked.generated, asked.srv)
+	asked := fromCM{domains: domains, generated: certs.Generated(), srv: certs.Srv(), kept: certs.Kept()}
+	r.also = append(r.also, domains, asked.generated, asked.srv, asked.kept)
 	r.exec, err = compose(h.Region(), cfg, links{auth: linkedTo}, table, projectSecrets, asked)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
@@ -144,12 +144,13 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	return r, nil
 }
 
-// fromCM is what a deploy asks cm: a zone's proof, the deployment's generated domain
-// and its proxies' SRV ids.
+// fromCM is what a deploy asks cm: a zone's proof, the deployment's generated domain,
+// its proxies' SRV ids and what it holds for the project's certificates.
 type fromCM struct {
 	domains   deploy.Domains
 	generated *cmclient.Generated
 	srv       *cmclient.Srv
+	kept      *cmclient.Kept
 }
 
 // compose is what a push is read and run with: the forge's clone, and the container
@@ -212,6 +213,7 @@ func compose(region string, cfg Config, projects links, table manifests.Table, s
 		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
 		deploy.WithDomains(cm.domains),
+		deploy.WithCertificates(cm.kept),
 	}
 	if engine != nil {
 		builder, err := artifact.New(

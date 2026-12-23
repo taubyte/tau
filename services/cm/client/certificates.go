@@ -25,9 +25,10 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
-// client.go is how a node gets the certificates its public listener serves: from cm
-// (D46). It asks a cm node for a name's certificate and key and caches them until
-// that node says the name has a newer one (pkg/protocolcache); cm renews one that
+// client.go is how a node gets the certificates its public listener serves: from
+// cm. It asks a cm node for a name's certificate and key, or a project
+// certificate's, and caches them until that node says it has a newer one
+// (pkg/protocolcache); cm renews one that
 // is due behind it. The cm beside it, when it runs one, is asked directly. HTTP-01
 // is answered from the cloud's account thumbprint, which cm gives it. It is the one
 // helper every public listener takes its certificates from: GetCertificate is a
@@ -71,9 +72,16 @@ func (c *Client) Certificates(whole Config, opts ...CertificatesOption) (*Certif
 	if c.node == nil {
 		return nil, ErrNoHost
 	}
-	cfg, err := whole.Certificate.Normalised()
-	if err != nil {
-		return nil, err
+	// A CLOUD THAT ORDERS NO CERTIFICATE STILL SERVES ONE UPLOADED, so the ordering
+	// half is checked only when it is on.
+	cfg := whole.Certificate
+	if cfg.ACME.Enabled {
+		var err error
+		if cfg, err = cfg.Normalised(); err != nil {
+			return nil, err
+		}
+	} else if cfg.Zone = Normal(cfg.Zone); cfg.Zone == "" {
+		return nil, ErrNoZone
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &Certificates{
@@ -97,7 +105,12 @@ func (c *Client) Certificates(whole Config, opts ...CertificatesOption) (*Certif
 func (c *Certificates) Held() []string {
 	seen := map[string]bool{}
 	for _, r := range c.certs.Held() {
-		seen[r.name] = true
+		if r.id == "" {
+			seen[r.name] = true
+		}
+		for _, n := range decodeNames(r.names) {
+			seen[n.Name] = true
+		}
 	}
 	out := make([]string, 0, len(seen))
 	for name := range seen {
@@ -170,15 +183,31 @@ func (n *cmNode) Close() error {
 	return nil
 }
 
-// certRead is one certificate a client caches: a name, and the project and zone it
-// is proven for when it is outside the cloud's zone.
-type certRead struct{ name, project, zone string }
+// certRead is one certificate a client caches: a name in the cloud's zone, or a
+// project's certificate for the names a deployment declares, encodeNames'.
+type certRead struct {
+	name        string
+	project, id string
+	provided    bool
+	names       string
+}
+
+func (r certRead) request() *cmv1.ObtainRequest {
+	if r.id == "" {
+		return &cmv1.ObtainRequest{Name: r.name}
+	}
+	return Declared{Project: r.project, ID: r.id, Provided: r.provided, Names: decodeNames(r.names)}.Request()
+}
 
 func (r certRead) From(ctx context.Context, n *cmNode, b protocolcache.Bind) (*tls.Certificate, bool, error) {
-	req := connect.NewRequest(&cmv1.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone})
+	req := connect.NewRequest(r.request())
 	b.On(req.Header())
 	res, err := n.svc.Obtain(ctx, req)
-	if err != nil {
+	switch {
+	case err == nil:
+	case r.id != "" && connect.CodeOf(err) == connect.CodeInvalidArgument:
+		return nil, false, fmt.Errorf("%w: %s", ErrBadCertificate, messageOf(err))
+	default:
 		return nil, false, Unwire(err)
 	}
 	cert, err := keyPair(res.Msg)
@@ -278,23 +307,13 @@ func Unwire(err error) error {
 // Certificate is the certificate for name, a name in the cloud's zone.
 func (c *Certificates) Certificate(ctx context.Context, name string) (tls.Certificate, error) {
 	name = Normal(name)
+	if !c.cfg.ACME.Enabled {
+		return tls.Certificate{}, fmt.Errorf("%w: %s", ErrDisabled, name)
+	}
 	if !c.cfg.InZone(name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, c.cfg.Zone)
 	}
 	return c.certificate(ctx, certRead{name: c.cfg.Served(name)})
-}
-
-// ForProject is the certificate for name in project's custom zone, ordered by cm
-// only while the zone is proven to be the project's.
-func (c *Certificates) ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error) {
-	name, zone = Normal(name), Normal(zone)
-	if c.cfg.InZone(name) {
-		return c.Certificate(ctx, name)
-	}
-	if !Under(zone, name) {
-		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, zone)
-	}
-	return c.certificate(ctx, certRead{name: name, project: project, zone: zone})
 }
 
 func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
@@ -305,8 +324,16 @@ func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certifi
 	return *cert, nil
 }
 
+// Ordering is whether the cloud orders certificates from a CA, so that a CA's
+// HTTP-01 challenges are its to answer. A cloud that does not serves only what was
+// uploaded to it.
+func (c *Certificates) Ordering() bool { return c.cfg.ACME.Enabled }
+
 // Challenge is the HTTP-01 answer for token, from the account thumbprint cm gives.
 func (c *Certificates) Challenge(token string) (string, bool) {
+	if !c.cfg.ACME.Enabled {
+		return "", false
+	}
 	c.mu.Lock()
 	thumbprint := c.thumbprint
 	c.mu.Unlock()

@@ -33,6 +33,7 @@ import (
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
+	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -56,6 +57,12 @@ type Projects interface {
 // services/cm's Srv is one.
 type Srvs interface {
 	Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error)
+}
+
+// Certificates serves a project's certificates: one cm orders for the names it
+// declares, or one uploaded to it. services/cm's Certificates is one.
+type Certificates interface {
+	ForCertificate(ctx context.Context, d cm.Declared) (tls.Certificate, error)
 }
 
 // Bind is one socket and the proxy resource it serves. At L4 there is no Host header
@@ -148,13 +155,15 @@ var (
 )
 
 // parts is what a proxy reaches, each built from its host by Start: the projects it
-// reads proxies from, the workers it carries connections to, and placement, which
-// says the proxies it carries.
+// reads proxies from, the workers it carries connections to, placement, which says
+// the proxies it carries, and cm, which gives their SRV ids and holds their
+// certificates.
 type parts struct {
 	workers   Workers
 	projects  Projects
 	listeners Listeners
 	srvs      Srvs
+	certs     Certificates
 }
 
 // Service accepts connections for proxy resources.
@@ -280,7 +289,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 
 	// The certificate is resolved after the bind and before anything is accepted, so a
 	// proxy that asked for TLS and cannot have it holds no port.
-	cfg, err := s.certificateFor(proj, hosts, r, id)
+	cfg, err := s.certificateFor(b.Project, proj, hosts, r, id)
 	if err != nil {
 		l.Close()
 		return Socket{}, err

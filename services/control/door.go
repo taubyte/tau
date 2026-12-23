@@ -23,9 +23,10 @@ import (
 
 // The role each kind of call needs on the project.
 const (
-	toSee         = auth.Viewer
-	toKeepSecrets = auth.Contributor
-	toClaimDomain = auth.Admin
+	toSee               = auth.Viewer
+	toKeepSecrets       = auth.Contributor
+	toClaimDomain       = auth.Admin
+	toUploadCertificate = auth.Admin
 )
 
 const (
@@ -37,6 +38,10 @@ const (
 	// maxSecretValue bounds a secret's value: a secret is a credential, and a
 	// certificate chain with its key fits several times over.
 	maxSecretValue = 64 << 10
+
+	// maxCertificate bounds an uploaded certificate's chain and key together: a long
+	// chain of RSA certificates fits.
+	maxCertificate = 64 << 10
 
 	// maxCallers bounds the per-credential limiter, keyed by a digest of a string a
 	// stranger chooses.
@@ -63,6 +68,7 @@ func (d *door) handler() http.Handler {
 	mux.Handle(controlv1connect.NewSecretServiceHandler(secrets{d}, codec.Option(), connect.WithReadMaxBytes(maxSecretValue+maxIDLength*4)))
 	mux.Handle(controlv1connect.NewDeploymentServiceHandler(deployments{d}, codec.Option()))
 	mux.Handle(controlv1connect.NewDomainServiceHandler(domains{d}, codec.Option()))
+	mux.Handle(controlv1connect.NewCertificateServiceHandler(certificates{d}, codec.Option(), connect.WithReadMaxBytes(maxCertificate+maxIDLength*2)))
 	return cors{origins: d.cfg.Origins, next: mux}
 }
 

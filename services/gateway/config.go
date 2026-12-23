@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
+	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -171,19 +172,20 @@ type parts struct {
 }
 
 // Issuer issues a certificate for a generated name the operator's wildcard
-// does not cover, and answers the CA's HTTP-01 challenges for it.
-// services/cm' Client is the one a node hands over: it orders what
-// nothing keeps yet and answers HTTP-01 from the cloud's account key.
+// does not cover, and answers the CA's HTTP-01 challenges for it while the cloud
+// orders from one. services/cm's Certificates is the one a node hands over: it
+// orders what nothing keeps yet and answers HTTP-01 from the cloud's account key.
 type Issuer interface {
 	Certificate(ctx context.Context, name string) (tls.Certificate, error)
+	Ordering() bool
 	Challenge(token string) (string, bool)
 }
 
-// ProjectIssuer is an Issuer that also issues for a name in a project's own
-// zone, once the zone is proven to be the project's. services/cm's Client is
-// one.
+// ProjectIssuer is an Issuer that also serves a project's certificates: one cm
+// orders for exactly the names a deployment declares, once their zones are proven
+// the project's, or one uploaded to it. services/cm's Certificates is one.
 type ProjectIssuer interface {
-	ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error)
+	ForCertificate(ctx context.Context, d cm.Declared) (tls.Certificate, error)
 }
 
 // Logger is where this service says why a route could not be served: a stranger

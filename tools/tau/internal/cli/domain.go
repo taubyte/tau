@@ -155,8 +155,12 @@ func domainCommand(env Env) *cobra.Command {
 				return err
 			}
 			t := theme(env)
+			what := c.Name
+			if c.ID != "" {
+				what = "certificate " + c.ID + ", covering " + strings.Join(c.Names, ", ")
+			}
 			text := fmt.Sprintf("%s\n  %s\n  expires %s, kept %s\n", t.Title.Render(name+"'s certificate in "+e),
-				t.Accent.Render(c.Name), c.NotAfter.Format(time.RFC3339), c.KeptAt.Format(time.RFC3339))
+				t.Accent.Render(what), c.NotAfter.Format(time.RFC3339), c.KeptAt.Format(time.RFC3339))
 			return emit(cmd, env, c, text)
 		},
 	}

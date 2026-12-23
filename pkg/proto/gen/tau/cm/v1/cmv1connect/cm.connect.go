@@ -58,6 +58,9 @@ const (
 	// CertificateServiceObtainProcedure is the fully-qualified name of the CertificateService's Obtain
 	// RPC.
 	CertificateServiceObtainProcedure = "/tau.cm.v1.CertificateService/Obtain"
+	// CertificateServiceUploadProcedure is the fully-qualified name of the CertificateService's Upload
+	// RPC.
+	CertificateServiceUploadProcedure = "/tau.cm.v1.CertificateService/Upload"
 	// CertificateServiceThumbprintProcedure is the fully-qualified name of the CertificateService's
 	// Thumbprint RPC.
 	CertificateServiceThumbprintProcedure = "/tau.cm.v1.CertificateService/Thumbprint"
@@ -93,15 +96,21 @@ const (
 
 // CertificateServiceClient is a client for the tau.cm.v1.CertificateService service.
 type CertificateServiceClient interface {
-	// Certificate is the newest unexpired certificate kept that answers a name, its
-	// chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
-	// when one covers it; outside it the name's own.
+	// Certificate is the newest unexpired certificate kept, its chain only: for a
+	// name in the cloud's zone the one Obtain serves the name with, a wildcard when
+	// one covers it; for a project's certificate its newest order or upload.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
-	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// the node leading cm's database orders when none is. One due is handed out
-	// while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
-	// the name's issuances: see protocolcache.
+	// Obtain is a certificate with its private key. For a name in the cloud's zone
+	// or a project's ordered certificate, the newest kept, or one the node leading
+	// cm's database orders when none is, a project's for exactly the names it
+	// declares; one due is handed out while a renewal is ordered behind it. For a
+	// project's provided certificate, the newest upload covering every name it
+	// declares. Sent with a session and an entry, the answer is bound to the
+	// issuances it was read from: see protocolcache.
 	Obtain(context.Context, *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error)
+	// Upload keeps a project's provided certificate, its key sealed among cm's own
+	// secrets as an ordered one's is. The newest upload is the one served.
+	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
 	// challenge with, for an order a cm node placed.
 	Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error)
@@ -135,6 +144,12 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(certificateServiceMethods.ByName("Obtain")),
 			connect.WithClientOptions(opts...),
 		),
+		upload: connect.NewClient[v1.UploadRequest, v1.Issued](
+			httpClient,
+			baseURL+CertificateServiceUploadProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Upload")),
+			connect.WithClientOptions(opts...),
+		),
 		thumbprint: connect.NewClient[v1.Empty, v1.AccountThumbprint](
 			httpClient,
 			baseURL+CertificateServiceThumbprintProcedure,
@@ -160,6 +175,7 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 type certificateServiceClient struct {
 	certificate *connect.Client[v1.CertificateRequest, v1.Issued]
 	obtain      *connect.Client[v1.ObtainRequest, v1.Obtained]
+	upload      *connect.Client[v1.UploadRequest, v1.Issued]
 	thumbprint  *connect.Client[v1.Empty, v1.AccountThumbprint]
 	watch       *connect.Client[v11.WatchRequest, v11.WatchEvent]
 	forget      *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
@@ -173,6 +189,11 @@ func (c *certificateServiceClient) Certificate(ctx context.Context, req *connect
 // Obtain calls tau.cm.v1.CertificateService.Obtain.
 func (c *certificateServiceClient) Obtain(ctx context.Context, req *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error) {
 	return c.obtain.CallUnary(ctx, req)
+}
+
+// Upload calls tau.cm.v1.CertificateService.Upload.
+func (c *certificateServiceClient) Upload(ctx context.Context, req *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error) {
+	return c.upload.CallUnary(ctx, req)
 }
 
 // Thumbprint calls tau.cm.v1.CertificateService.Thumbprint.
@@ -192,15 +213,21 @@ func (c *certificateServiceClient) Forget(ctx context.Context, req *connect.Requ
 
 // CertificateServiceHandler is an implementation of the tau.cm.v1.CertificateService service.
 type CertificateServiceHandler interface {
-	// Certificate is the newest unexpired certificate kept that answers a name, its
-	// chain only: in the cloud's zone the one Obtain serves the name with, a wildcard
-	// when one covers it; outside it the name's own.
+	// Certificate is the newest unexpired certificate kept, its chain only: for a
+	// name in the cloud's zone the one Obtain serves the name with, a wildcard when
+	// one covers it; for a project's certificate its newest order or upload.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
-	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// the node leading cm's database orders when none is. One due is handed out
-	// while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
-	// the name's issuances: see protocolcache.
+	// Obtain is a certificate with its private key. For a name in the cloud's zone
+	// or a project's ordered certificate, the newest kept, or one the node leading
+	// cm's database orders when none is, a project's for exactly the names it
+	// declares; one due is handed out while a renewal is ordered behind it. For a
+	// project's provided certificate, the newest upload covering every name it
+	// declares. Sent with a session and an entry, the answer is bound to the
+	// issuances it was read from: see protocolcache.
 	Obtain(context.Context, *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error)
+	// Upload keeps a project's provided certificate, its key sealed among cm's own
+	// secrets as an ordered one's is. The newest upload is the one served.
+	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
 	// challenge with, for an order a cm node placed.
 	Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error)
@@ -230,6 +257,12 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 		connect.WithSchema(certificateServiceMethods.ByName("Obtain")),
 		connect.WithHandlerOptions(opts...),
 	)
+	certificateServiceUploadHandler := connect.NewUnaryHandler(
+		CertificateServiceUploadProcedure,
+		svc.Upload,
+		connect.WithSchema(certificateServiceMethods.ByName("Upload")),
+		connect.WithHandlerOptions(opts...),
+	)
 	certificateServiceThumbprintHandler := connect.NewUnaryHandler(
 		CertificateServiceThumbprintProcedure,
 		svc.Thumbprint,
@@ -254,6 +287,8 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 			certificateServiceCertificateHandler.ServeHTTP(w, r)
 		case CertificateServiceObtainProcedure:
 			certificateServiceObtainHandler.ServeHTTP(w, r)
+		case CertificateServiceUploadProcedure:
+			certificateServiceUploadHandler.ServeHTTP(w, r)
 		case CertificateServiceThumbprintProcedure:
 			certificateServiceThumbprintHandler.ServeHTTP(w, r)
 		case CertificateServiceWatchProcedure:
@@ -275,6 +310,10 @@ func (UnimplementedCertificateServiceHandler) Certificate(context.Context, *conn
 
 func (UnimplementedCertificateServiceHandler) Obtain(context.Context, *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.CertificateService.Obtain is not implemented"))
+}
+
+func (UnimplementedCertificateServiceHandler) Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.CertificateService.Upload is not implemented"))
 }
 
 func (UnimplementedCertificateServiceHandler) Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error) {

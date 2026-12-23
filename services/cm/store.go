@@ -14,8 +14,9 @@ import (
 	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
-// store.go is the certificates table: one row per issuance, named by the secret
-// holding its key, so two issuances of a name never overwrite each other.
+// store.go is the named table, the cloud's own names' certificates: one row per
+// issuance, named by the secret holding its key, so two issuances of a name never
+// overwrite each other.
 
 // kept is one issuance as stored, with its leaf parsed.
 type kept struct {
@@ -40,7 +41,7 @@ func (s *Store) issuances(ctx context.Context, name string) ([]*kept, error) {
 	if ok, err := s.ready(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.db.Reads().Query(ctx, `SELECT secret, not_after, chain, project, zone, kept_at FROM certificates
+	rows, err := s.db.Reads().Query(ctx, `SELECT secret, not_after, chain, kept_at FROM named
 		WHERE name = ? AND not_after > ? ORDER BY not_after DESC, secret DESC`, name, s.now().Unix())
 	if err != nil {
 		return nil, fmt.Errorf("cm: listing %s: %w", name, err)
@@ -49,11 +50,10 @@ func (s *Store) issuances(ctx context.Context, name string) ([]*kept, error) {
 	var (
 		out              []*kept
 		secret, chain    string
-		project, zone    string
 		notAfter, keptAt int64
 	)
-	for rows.Next(&secret, &notAfter, &chain, &project, &zone, &keptAt) {
-		k, err := parseRecord(&cmv1.Issued{Name: name, Chain: []byte(chain), Key: &cmv1.SecretRef{Name: secret}, NotAfter: notAfter, Project: project, Zone: zone, KeptAt: keptAt})
+	for rows.Next(&secret, &notAfter, &chain, &keptAt) {
+		k, err := parseRecord(&cmv1.Issued{Name: name, Chain: []byte(chain), Key: &cmv1.SecretRef{Name: secret}, NotAfter: notAfter, KeptAt: keptAt})
 		if err != nil || !s.now().Before(k.leaf.NotAfter) {
 			continue
 		}
@@ -75,11 +75,10 @@ func (s *Store) newest(ctx context.Context, name string) (*kept, error) {
 }
 
 // keep stores one issuance's chain, its key already kept among cm's secrets, and
-// drops the name's expired issuances and their keys. A name outside the cloud's
-// zone is ordered only once proven, so it is checked to be under its zone here.
+// drops the name's expired issuances and their keys.
 func (s *Store) keep(ctx context.Context, rec *cmv1.Issued) error {
 	name := cmclient.Normal(rec.GetName())
-	if !s.cfg.InZone(name) && !cmclient.Under(cmclient.Normal(rec.GetZone()), name) {
+	if !s.cfg.InZone(name) {
 		return fmt.Errorf("%w: %s is not in %s", cmclient.ErrNotZone, name, s.cfg.Zone)
 	}
 	k, err := parseRecord(rec)
@@ -94,9 +93,9 @@ func (s *Store) keep(ctx context.Context, rec *cmv1.Issued) error {
 		return errors.New("cm: an issuance names no secret holding its key")
 	}
 	if err := s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
-		_, err := tx.Exec(ctx, `INSERT INTO certificates (name, secret, not_after, chain, project, zone, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (name, secret) DO UPDATE SET not_after = excluded.not_after, chain = excluded.chain, project = excluded.project, zone = excluded.zone, kept_at = excluded.kept_at`,
-			name, secret, k.leaf.NotAfter.Unix(), string(rec.GetChain()), rec.GetProject(), rec.GetZone(), s.now().Unix())
+		_, err := tx.Exec(ctx, `INSERT INTO named (name, secret, not_after, chain, kept_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (name, secret) DO UPDATE SET not_after = excluded.not_after, chain = excluded.chain, kept_at = excluded.kept_at`,
+			name, secret, k.leaf.NotAfter.Unix(), string(rec.GetChain()), s.now().Unix())
 		return []string{certificateKey(name, secret)}, err
 	}); err != nil {
 		return err
@@ -108,7 +107,7 @@ func (s *Store) keep(ctx context.Context, rec *cmv1.Issued) error {
 // prune drops name's expired issuances and their keys. What fails stays, for the
 // next issuance to drop.
 func (s *Store) prune(ctx context.Context, name string) {
-	rows, err := s.db.Reads().Query(ctx, `SELECT secret FROM certificates WHERE name = ? AND not_after <= ?`, name, s.now().Unix())
+	rows, err := s.db.Reads().Query(ctx, `SELECT secret FROM named WHERE name = ? AND not_after <= ?`, name, s.now().Unix())
 	if err != nil {
 		return
 	}
@@ -123,7 +122,7 @@ func (s *Store) prune(ctx context.Context, name string) {
 			continue
 		}
 		s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
-			_, err := tx.Exec(ctx, `DELETE FROM certificates WHERE name = ? AND secret = ?`, name, secret)
+			_, err := tx.Exec(ctx, `DELETE FROM named WHERE name = ? AND secret = ?`, name, secret)
 			return nil, err
 		})
 	}

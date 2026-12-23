@@ -18,6 +18,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
+	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -47,10 +49,11 @@ type harness struct {
 	nodes []*servicetest.Instance
 	srv   service.Service
 
-	secrets     controlv1connect.SecretServiceClient
-	deployments controlv1connect.DeploymentServiceClient
-	domains     controlv1connect.DomainServiceClient
-	url         string
+	secrets      controlv1connect.SecretServiceClient
+	deployments  controlv1connect.DeploymentServiceClient
+	domains      controlv1connect.DomainServiceClient
+	certificates controlv1connect.CertificateServiceClient
+	url          string
 }
 
 // newHarness is control, configured with cfg, on a network whose auth grants
@@ -84,15 +87,39 @@ func started(t *testing.T, mn *peer.Mocknet, cfg Config, others ...*servicetest.
 	srv := httptest.NewServer(s.(service.Public).Public())
 	t.Cleanup(srv.Close)
 	return &harness{
-		mn:          mn,
-		in:          in,
-		nodes:       append(others, in),
-		srv:         s,
-		secrets:     controlv1connect.NewSecretServiceClient(srv.Client(), srv.URL, codec.Option()),
-		deployments: controlv1connect.NewDeploymentServiceClient(srv.Client(), srv.URL, codec.Option()),
-		domains:     controlv1connect.NewDomainServiceClient(srv.Client(), srv.URL, codec.Option()),
-		url:         srv.URL,
+		mn:           mn,
+		in:           in,
+		nodes:        append(others, in),
+		srv:          s,
+		secrets:      controlv1connect.NewSecretServiceClient(srv.Client(), srv.URL, codec.Option()),
+		deployments:  controlv1connect.NewDeploymentServiceClient(srv.Client(), srv.URL, codec.Option()),
+		domains:      controlv1connect.NewDomainServiceClient(srv.Client(), srv.URL, codec.Option()),
+		certificates: controlv1connect.NewCertificateServiceClient(srv.Client(), srv.URL, codec.Option()),
+		url:          srv.URL,
 	}
+}
+
+// exampleCertificate is the basic fixture's certificate, for every name in its zone.
+const exampleCertificate = "acf7165f-ade1-4fc1-b70e-917c900b3cb8"
+
+// shopCompiled is the basic fixture as tcc compiles it, its certificate provided
+// when provided says, ordered otherwise.
+func shopCompiled(t *testing.T, provided bool) string {
+	t.Helper()
+	comp, err := schema.New(schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"), schema.WithProject(testProject))
+	require.NoError(t, err)
+	obj, _, err := comp.Compile(t.Context())
+	require.NoError(t, err)
+	c, err := specs.Map(obj)
+	require.NoError(t, err)
+	if provided {
+		for _, cert := range c.GetObject().GetCertificate() {
+			cert.Source = specs.CertificateSourceProvided
+		}
+	}
+	b, err := specs.Encode(c)
+	require.NoError(t, err)
+	return string(b)
 }
 
 // configured is control's section, written as cfg.

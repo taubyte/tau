@@ -5,7 +5,10 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -13,22 +16,45 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
-// Issued is a certificate cm hands out for a name: its chain and key in PEM, and for
-// a name in a project's own zone, the project and the zone.
+// Issued is a certificate cm hands out: its chain and key in PEM. One a project's
+// certificate holds is Provided when it was uploaded rather than ordered.
 type Issued struct {
-	Chain, Key    []byte
-	Project, Zone string
+	Chain, Key []byte
+	Provided   bool
 }
 
-// certs is what the mock issues, and what it refuses.
+// certs is what the mock issues, by name and by project certificate, and what it
+// refuses.
 type certs struct {
 	watches    *protocolcache.Server
 	issued     map[string]Issued
+	held       map[string]Issued
 	refused    map[string]string
 	thumbprint string
 	asked      []string
+}
+
+func heldKey(project, id string) string { return "held/" + project + "/" + id }
+
+// heldAt is where a project's certificate is held from one source: an upload and
+// an order for one certificate are each its own, as cm keeps them.
+func heldAt(project, id string, provided bool) string {
+	if provided {
+		return heldKey(project, id) + "/provided"
+	}
+	return heldKey(project, id) + "/ordered"
+}
+
+// Hold has a project's certificate answered with i from now on, as cm answers its
+// newest issuance from i's source; a reader holding the last one is told.
+func (c *CM) Hold(project, id string, i Issued) {
+	c.mu.Lock()
+	c.certs.held[heldAt(project, id, i.Provided)] = i
+	c.mu.Unlock()
+	c.certs.watches.Changed(heldKey(project, id))
 }
 
 // ErrNotIssued is a name the mock holds no certificate for.
@@ -79,7 +105,7 @@ type certificates struct {
 	c *CM
 }
 
-func (h certificates) issued(name, project string) (Issued, error) {
+func (h certificates) issued(name string) (Issued, error) {
 	h.c.mu.Lock()
 	defer h.c.mu.Unlock()
 	if h.c.failing != nil {
@@ -89,23 +115,56 @@ func (h certificates) issued(name, project string) (Issued, error) {
 		return Issued{}, connect.NewError(connect.CodeUnavailable, errors.New(why))
 	}
 	i, ok := h.c.certs.issued[name]
-	if !ok || i.Project != project {
+	if !ok {
 		return Issued{}, connect.NewError(connect.CodeNotFound, ErrNotIssued)
 	}
 	return i, nil
 }
 
+// heldFor is what a project's certificate is answered with, refused as cm refuses
+// it: nothing held, one of the other source, or one missing a name declared.
+func (h certificates) heldFor(req *cmv1.ObtainRequest) (Issued, error) {
+	h.c.mu.Lock()
+	defer h.c.mu.Unlock()
+	if h.c.failing != nil {
+		return Issued{}, connect.NewError(connect.CodeUnavailable, h.c.failing)
+	}
+	ref := req.GetCertificate()
+	i, ok := h.c.certs.held[heldAt(ref.GetProject(), ref.GetId(), req.GetProvided())]
+	if !ok {
+		return Issued{}, connect.NewError(connect.CodeNotFound, ErrNotIssued)
+	}
+	var names []string
+	for _, n := range req.GetNames() {
+		names = append(names, n.GetName())
+	}
+	if leaf := leafOf(i.Chain); leaf != nil {
+		if missing := cmclient.Uncovered(leaf, names); len(missing) > 0 {
+			return Issued{}, connect.NewError(connect.CodeNotFound, fmt.Errorf("mock: certificate %s does not cover %s", ref.GetId(), strings.Join(missing, ", ")))
+		}
+	}
+	return i, nil
+}
+
 // Obtain records the ask once, outside the read: a read bound to a session is made
-// twice, to see nothing changed while it was bound.
+// twice, to see nothing changed while it was bound. A project's certificate is
+// asked as "certificate <id>".
 func (h certificates) Obtain(_ context.Context, req *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error) {
-	name := normal(req.Msg.GetName())
+	name, key := normal(req.Msg.GetName()), certKey(normal(req.Msg.GetName()))
+	if ref := req.Msg.GetCertificate(); ref != nil {
+		name, key = "certificate "+ref.GetId(), heldKey(ref.GetProject(), ref.GetId())
+	}
 	h.c.mu.Lock()
 	h.c.certs.asked = append(h.c.certs.asked, name)
 	h.c.mu.Unlock()
 	i, bound, err := protocolcache.Bound(h.c.certs.watches, req.Header(), func() (Issued, protocolcache.Depends, error) {
 		var d protocolcache.Depends
-		d.Read(certKey(name))
-		i, err := h.issued(name, req.Msg.GetProject())
+		d.Read(key)
+		if req.Msg.GetCertificate() != nil {
+			i, err := h.heldFor(req.Msg)
+			return i, d, err
+		}
+		i, err := h.issued(name)
 		return i, d, err
 	})
 	if err != nil {
@@ -118,6 +177,15 @@ func (h certificates) Obtain(_ context.Context, req *connect.Request[cmv1.Obtain
 // Certificate answers the name's own certificate, else the wildcard of the domain it
 // sits in, as cm serves a deployment's names.
 func (h certificates) Certificate(_ context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
+	if ref := req.Msg.GetCertificate(); ref != nil {
+		h.c.mu.Lock()
+		i, ok := h.c.certs.held[heldAt(ref.GetProject(), ref.GetId(), req.Msg.GetProvided())]
+		h.c.mu.Unlock()
+		if !ok {
+			return nil, connect.NewError(connect.CodeNotFound, ErrNotIssued)
+		}
+		return connect.NewResponse(&cmv1.Issued{Chain: i.Chain, NotAfter: notAfter(i.Chain), Certificate: ref, Names: namesOf(i.Chain), Provided: i.Provided}), nil
+	}
 	name := normal(req.Msg.GetName())
 	h.c.mu.Lock()
 	i, ok := h.c.certs.issued[name]
@@ -129,7 +197,21 @@ func (h certificates) Certificate(_ context.Context, req *connect.Request[cmv1.C
 	if !ok {
 		return nil, connect.NewError(connect.CodeNotFound, ErrNotIssued)
 	}
-	return connect.NewResponse(&cmv1.Issued{Name: name, Chain: i.Chain, NotAfter: notAfter(i.Chain), Project: i.Project, Zone: i.Zone}), nil
+	return connect.NewResponse(&cmv1.Issued{Name: name, Chain: i.Chain, NotAfter: notAfter(i.Chain)}), nil
+}
+
+// Upload holds a provided certificate checked as cm checks one.
+func (h certificates) Upload(_ context.Context, req *connect.Request[cmv1.UploadRequest]) (*connect.Response[cmv1.Issued], error) {
+	ref := req.Msg.GetCertificate()
+	if ref.GetProject() == "" || ref.GetId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, cmclient.ErrBadCertificate)
+	}
+	chain, leaf, err := cmclient.Fit(req.Msg.GetChain(), req.Msg.GetKey(), req.Msg.GetNames(), time.Now())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	h.c.Hold(ref.GetProject(), ref.GetId(), Issued{Chain: chain, Key: req.Msg.GetKey(), Provided: true})
+	return connect.NewResponse(&cmv1.Issued{Chain: chain, NotAfter: leaf.NotAfter.Unix(), KeptAt: time.Now().Unix(), Certificate: ref, Names: namesOf(chain), Provided: true}), nil
 }
 
 func (h certificates) Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error) {
@@ -151,13 +233,33 @@ func (h certificates) Forget(_ context.Context, req *connect.Request[protocolcac
 
 // notAfter is when the leaf of a PEM chain expires, zero for one that does not parse.
 func notAfter(chain []byte) int64 {
+	if leaf := leafOf(chain); leaf != nil {
+		return leaf.NotAfter.Unix()
+	}
+	return 0
+}
+
+// namesOf is what the leaf of a PEM chain names, sorted.
+func namesOf(chain []byte) []string {
+	leaf := leafOf(chain)
+	if leaf == nil {
+		return nil
+	}
+	out := append([]string(nil), leaf.DNSNames...)
+	slices.Sort(out)
+	return out
+}
+
+// leafOf is a PEM chain's leaf, nil for one that does not parse: a test's stand-in
+// chain is answered as given.
+func leafOf(chain []byte) *x509.Certificate {
 	block, _ := pem.Decode(chain)
 	if block == nil {
-		return 0
+		return nil
 	}
 	leaf, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return 0
+		return nil
 	}
-	return leaf.NotAfter.Unix()
+	return leaf
 }

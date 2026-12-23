@@ -79,6 +79,9 @@ type fakeBuild struct {
 	tables *txn.DB
 	people map[string]bool
 
+	// certificateKey is the key the last certificate upload sent.
+	certificateKey []byte
+
 	// uploads makes this a development cloud that takes a build in.
 	uploads bool
 	// uploaded and queued are what an upload and a manual build were handed.
@@ -303,6 +306,7 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 	mux.Handle(controlv1connect.NewSecretServiceHandler(controlSecrets{f}))
 	mux.Handle(controlv1connect.NewDeploymentServiceHandler(controlDeployments{f}))
 	mux.Handle(controlv1connect.NewDomainServiceHandler(controlDomains{f}))
+	mux.Handle(controlv1connect.NewCertificateServiceHandler(controlCertificates{f}))
 	mux.HandleFunc("GET /cloud", authed(func(w http.ResponseWriter, r *http.Request) {
 		if f.fqdn == "" {
 			w.WriteHeader(http.StatusServiceUnavailable)

@@ -7,6 +7,7 @@ import (
 
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	controlv1 "github.com/taubyte/tau/pkg/proto/gen/tau/control/v1"
+	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
 
@@ -43,8 +44,8 @@ func (d domains) Srv(ctx context.Context, req *connect.Request[controlv1.ProxyRe
 	return connect.NewResponse(&controlv1.SrvName{Id: name.GetId(), Fqdn: name.GetFqdn()}), nil
 }
 
-// Certificate is read only for a name of the deployment's: one cm keeps for the
-// project, from a zone it proved, or the cloud's for a name under the deployment's
+// Certificate is read only for a name of the deployment's: the project's
+// certificate covering it, or the cloud's for a name under the deployment's
 // generated domain. Any other is not found, as a name with none is.
 func (d domains) Certificate(ctx context.Context, req *connect.Request[controlv1.CertificateRef]) (*connect.Response[controlv1.KeptCertificate], error) {
 	at := req.Msg
@@ -54,23 +55,29 @@ func (d domains) Certificate(ctx context.Context, req *connect.Request[controlv1
 		return nil, err
 	}
 	name := cm.Normal(at.GetName())
+	proj, err := d.deployment(ctx, at.GetProject(), at.GetEnvironment())
+	if err != nil {
+		return nil, err
+	}
+	if c, id, ok := proj.CertificateFor(name); ok {
+		issued, err := d.reach.kept.Held(ctx, &cmv1.CertificateRef{Project: at.GetProject(), Id: id}, c.Source == specs.CertificateSourceProvided)
+		if err != nil {
+			return nil, forwarded("reading a certificate", err)
+		}
+		return connect.NewResponse(keptOf(issued)), nil
+	}
+	domain, err := d.reach.generated.Get(ctx, &cmv1.DeploymentRef{Project: at.GetProject(), Environment: at.GetEnvironment()})
+	if err != nil {
+		return nil, forwarded("reading a generated domain", err)
+	}
+	if !cm.Under(domain.GetFqdn(), name) {
+		return nil, denied()
+	}
 	issued, err := d.reach.kept.Certificate(ctx, name)
 	if err != nil {
 		return nil, forwarded("reading a certificate", err)
 	}
-	if owner := issued.GetProject(); owner != "" && owner != at.GetProject() {
-		return nil, denied()
-	}
-	if issued.GetProject() == "" {
-		domain, err := d.reach.generated.Get(ctx, &cmv1.DeploymentRef{Project: at.GetProject(), Environment: at.GetEnvironment()})
-		if err != nil {
-			return nil, forwarded("reading a generated domain", err)
-		}
-		if !cm.Under(domain.GetFqdn(), name) {
-			return nil, denied()
-		}
-	}
-	return connect.NewResponse(&controlv1.KeptCertificate{Name: issued.GetName(), Chain: issued.GetChain(), NotAfter: issued.GetNotAfter(), KeptAt: issued.GetKeptAt()}), nil
+	return connect.NewResponse(keptOf(issued)), nil
 }
 
 func (d domains) Claim(ctx context.Context, req *connect.Request[controlv1.ClaimRequest]) (*connect.Response[controlv1.DomainClaim], error) {

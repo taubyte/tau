@@ -1,0 +1,9 @@
+id: 19e1ec0d-243b-4b08-a292-6b88fdf541f6
+description: the one way in, on the custom domain
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          function:
+              name: hello

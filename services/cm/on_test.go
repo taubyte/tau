@@ -50,15 +50,27 @@ func issuingCM(extra map[string]any) map[string]any {
 	return map[string]any{"certificate": map[string]any{"acme": acme}}
 }
 
-func TestACloudIssuingNothingGivesAServiceNoCertificates(t *testing.T) {
+// A cloud ordering nothing still serves what a project uploaded: a service gets a
+// client that orders nothing and answers no CA.
+func TestACloudOrderingNothingGivesAServiceUploadsOnly(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example"})
 	c, err := issued(t, h)
 	require.NoError(t, err)
-	require.Nil(t, c)
+	require.NotNil(t, c)
+	t.Cleanup(func() { c.Close() })
+	require.False(t, c.Ordering())
+	_, err = c.Certificate(t.Context(), "a.tau.example")
+	require.ErrorIs(t, err, cmclient.ErrDisabled)
+	_, ok := c.Challenge("tok")
+	require.False(t, ok)
 	challenges, err := cmclient.New(h.Peer()).Challenges(t.Context(), configured(t, h), h)
 	require.NoError(t, err)
 	require.Nil(t, challenges)
+
+	bare, err := issued(t, sectioned(t, mn, nil))
+	require.NoError(t, err)
+	require.Nil(t, bare, "a node told no zone has nothing to serve")
 }
 
 func TestAServiceTakingCertificatesNeedsTheZone(t *testing.T) {

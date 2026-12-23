@@ -1,0 +1,5 @@
+name: providedcert
+description: a custom domain served with a certificate its author uploads, never one the cloud orders; it deploys before the upload, and its name fails its handshakes until one arrives
+environments:
+    prod:
+        branches: ["*"]
