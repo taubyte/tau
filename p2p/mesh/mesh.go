@@ -10,6 +10,8 @@ package mesh
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +24,7 @@ import (
 	peercore "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/p2p/keypair"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/sectls"
 )
@@ -65,9 +68,9 @@ type Mesh struct {
 
 // New makes an empty mesh. Its name scopes anything that is shared by name —
 // a pubsub topic, a cloud — so two fleets in one process do not hear each
-// other; it is lowercased, as a cloud name is.
+// other; it is one DNS label, as a cloud's name is a domain (see labelOf).
 func New(ctx context.Context, name string) (*Mesh, error) {
-	name = strings.ToLower(name)
+	name = labelOf(name)
 
 	root, err := os.MkdirTemp("", "mesh-")
 	if err != nil {
@@ -87,8 +90,35 @@ func New(ctx context.Context, name string) (*Mesh, error) {
 	return m, nil
 }
 
-// Name is the mesh's name, lowercased.
+// Name is the mesh's name, as one DNS label.
 func (m *Mesh) Name() string { return m.name }
+
+// labelOf is name lowercased. A name that is still no DNS label, such as a
+// subtest's, which holds slashes, or a long test's, which runs past 63
+// characters, has every other character made a hyphen and is cut to fit beside
+// a hash of the whole name, so two names stay two.
+func labelOf(name string) string {
+	name = strings.ToLower(name)
+	if name == "" || service.IsLabel(name) {
+		return name
+	}
+	shaped := []byte(name)
+	for i, c := range shaped {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			shaped[i] = '-'
+		}
+	}
+	sum := sha256.Sum256([]byte(name))
+	tag := hex.EncodeToString(sum[:4])
+	kept := strings.Trim(string(shaped[:min(len(shaped), labelMax-len(tag)-1)]), "-")
+	if kept == "" {
+		return tag
+	}
+	return kept + "-" + tag
+}
+
+// labelMax is the longest DNS label.
+const labelMax = 63
 
 // Context ends when the mesh closes. Services started on a mesh run on it.
 func (m *Mesh) Context() context.Context { return m.ctx }

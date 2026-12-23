@@ -55,6 +55,13 @@ func TestAMisspelledServiceIsRefused(t *testing.T) {
 	require.Contains(t, err.Error(), "manifests", "and it says what this node can run")
 }
 
+// A CLOUD IS A DOMAIN, so a node named into one no resolver would ask for is
+// refused, rather than started with names nothing can reach.
+func TestACloudThatIsNoDomainIsRefused(t *testing.T) {
+	_, err := New(mockPeer(t, peertest.Net(t)), rooted(t, Config{Cloud: "testx/sub"}), shipped())
+	require.ErrorContains(t, err, `node: cloud "testx/sub": "testx/sub" is no DNS label`)
+}
+
 func TestAnInstanceIsMadeFromAPeer(t *testing.T) {
 	_, err := New(nil, rooted(t, Config{}), shipped())
 	require.ErrorIs(t, err, ErrNoPeer, "an instance does not mint its own identity")

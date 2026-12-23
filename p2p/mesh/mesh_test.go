@@ -2,6 +2,7 @@ package mesh
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,9 +10,37 @@ import (
 	peercore "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/keypair"
 	"github.com/taubyte/tau/p2p/peer"
 )
+
+// A MESH IS NAMED BY ONE DNS LABEL, since the cloud it makes is named by it and a
+// cloud's name is a domain: a subtest's name and a long test's are made one, and
+// two names stay two.
+func TestAMeshIsNamedByOneDNSLabel(t *testing.T) {
+	require.Equal(t, "testacommit", labelOf("TestACommit"))
+	require.Empty(t, labelOf(""))
+
+	long := "TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode-with-proxy-raw"
+	sub := "TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode/with/proxy/raw"
+	other := "TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode-with-proxy-authorizer"
+	for _, name := range []string{long, sub, other, "TestX/a_b#01", "/", "-a-"} {
+		label := labelOf(name)
+		require.True(t, service.IsLabel(label), "%s gave %q", name, label)
+		require.Equal(t, label, labelOf(name), "the same name, the same label")
+	}
+	require.Equal(t, "testx-a-b-01-", labelOf("TestX/a_b#01")[:13])
+	require.True(t, strings.HasPrefix(labelOf(long), "testeverycorpusprojectrunswitheachserviceonitsownnode-"))
+	require.NotEqual(t, labelOf(long), labelOf(sub))
+	require.NotEqual(t, labelOf(long), labelOf(other), "cut to one prefix, still two")
+	require.Len(t, labelOf("/"), 8, "nothing kept but the hash")
+
+	m, err := New(t.Context(), sub)
+	require.NoError(t, err)
+	defer m.Close()
+	require.Equal(t, labelOf(sub), m.Name())
+}
 
 func TestAMeshAdmitsOnlyItsOwn(t *testing.T) {
 	a, err := New(t.Context(), "A")

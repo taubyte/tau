@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -108,6 +109,9 @@ func (c Config) withDefaults(ships handed) (Config, error) {
 		if !slices.Contains(known, name) {
 			return Config{}, fmt.Errorf("node: %q is not a service this node can run; it runs %v", name, known)
 		}
+	}
+	if err := service.CheckCloud(c.Cloud); err != nil {
+		return Config{}, fmt.Errorf("node: %w", err)
 	}
 	if err := c.Clients.Retry.Check(); err != nil {
 		return Config{}, fmt.Errorf("node: clients: %w", err)
