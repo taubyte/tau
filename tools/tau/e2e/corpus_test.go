@@ -553,6 +553,8 @@ var corpus = []corpusCase{
 	{name: "with/placement", refused: "which this build does not serve"},
 	{name: "refused/service/noartifact", refused: "is of type oci and names no image and no build"},
 	{name: "refused/environments/missing", refused: "declares no environments"},
+	{name: "refused/environments/unfed", refused: "environment staging is fed by no branch and no tag"},
+	{name: "refused/environments/tagformat", refused: `environment production: tag format "v[0-9"`},
 	{name: "refused/function/noruntime", refused: "attribute type has an empty key: write one of wasm, warp, oci or assets"},
 	{name: "refused/function/unknownruntime", refused: "unknown key 'nodejs'"},
 	{name: "refused/reference/outward", refused: `no package named "hello-code" in /eu`},

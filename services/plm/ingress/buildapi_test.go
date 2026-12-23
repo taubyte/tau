@@ -104,8 +104,11 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 		"a short commit": {
 			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: "1111"}, status: http.StatusBadRequest, says: "40-character",
 		},
-		"a ref this cloud does not build": {
-			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/feature", Commit: testSHA}, status: http.StatusUnprocessableEntity, says: "refs/heads/feature is not a ref this cloud builds",
+		"a ref that is neither a branch nor a tag": {
+			body: buildRequest{Repository: testRepoKey, Ref: "refs/pull/1/head", Commit: testSHA}, status: http.StatusUnprocessableEntity, says: "refs/pull/1/head is neither a branch nor a tag",
+		},
+		"a tag with no name": {
+			body: buildRequest{Repository: testRepoKey, Ref: "refs/tags/", Commit: testSHA}, status: http.StatusUnprocessableEntity, says: "neither a branch nor a tag",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -222,8 +225,8 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	w = h.do(t, upload("tok-mallory", testProject, "refs/heads/main", aBundle(t, "x")))
 	require.Equal(t, http.StatusNotFound, w.Code)
 
-	// A ref this cloud does not plm is refused before the bundle is read.
-	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/feature", aBundle(t, "feature")))
+	// A ref that is neither a branch nor a tag is refused before the bundle is read.
+	w = h.do(t, upload("tok-"+testUser, testProject, "refs/pull/1/head", aBundle(t, "feature")))
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)

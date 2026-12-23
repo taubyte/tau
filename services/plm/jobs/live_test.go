@@ -133,14 +133,15 @@ func livePopulation(t *testing.T, seed uint64) {
 	}
 }
 
-// A PLAN FEEDING NO ENVIRONMENT returned nil, and plm failed its job after: a run's
-// return is not all that decides its job.
+// A PLAN NAMING AN ENVIRONMENT WITH NO NAME returned nil, and plm failed its job
+// after, as it queues nothing for it: a run's return is not all that decides its
+// job.
 func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
 	h := newHarness(t)
 	k := newLiveKernel([]string{testProject}, []string{testEnvironment}, liveResources)
 	h.builder.plan = func(_ context.Context, w builderclient.Work, _ io.Writer) ([]string, error) {
 		k.failedAfterReturn(w)
-		return nil, nil
+		return []string{""}, nil
 	}
 	queued, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)

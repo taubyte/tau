@@ -120,23 +120,19 @@ func TestAStreamedPushIsHandedOnAndAMissedOneIsFoundOnReconnect(t *testing.T) {
 	links.Link("p2", "Review.Example/acme/app")
 	links.Pending("p3", "review.example/acme/pending")
 	h := newHarnessOver(t, Config{StreamBackoff: time.Millisecond, StreamResync: time.Hour}, links)
-	h.queue.Builds("refs/heads/main")
 	h.door.streams = f
 	h.run(t.Context())
 	t.Cleanup(h.stop)
 
 	// THE FIRST SUBSCRIPTION COMPARES HEADS of every proven repository on the host:
-	// both branches are handed to plm, which builds main; another host's repository
-	// is not this stream's, and a pending link's is no one's.
+	// both branches are handed to plm, whose plan of each reads what it feeds;
+	// another host's repository is not this stream's, and a pending link's is no
+	// one's.
 	emit := <-f.connected
 	h.waitEnqueued(t, plmtest.Push{Repository: streamRepo, Ref: "refs/heads/main", Commit: headA})
 	h.waitEnqueued(t, plmtest.Push{Repository: streamRepo, Ref: "refs/heads/dev", Commit: headA})
 	require.Eventually(t, func() bool {
 		return strings.Contains(h.logs.joined(), "reading the heads of review.example/acme/broken")
-	}, 5*time.Second, 5*time.Millisecond)
-	// plm's refusal is logged once its answer crosses back.
-	require.Eventually(t, func() bool {
-		return strings.Contains(h.logs.joined(), "refs/heads/dev is not a ref this cloud builds")
 	}, 5*time.Second, 5*time.Millisecond)
 
 	// A push on the stream goes the webhook's way.

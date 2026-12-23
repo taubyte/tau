@@ -722,7 +722,7 @@ var sweptBodies = []string{
 		"title": "tau", "key": "ssh-ed25519 AAAAC3Nz", "can_push": false,
 	}),
 	"POST /api/v4/projects/victim%2Fpay/hooks\n\t" + sweepJSONOf(map[string]any{
-		"url": sweepCallback, "push_events": true, "tag_push_events": false,
+		"url": sweepCallback, "push_events": true, "tag_push_events": true,
 		"enable_ssl_verification": true, "merge_requests_events": false,
 		"issues_events": false, "pipeline_events": false,
 		"repository_update_events": false, "signing_token": sweepHookWire(),

@@ -190,7 +190,11 @@ func (c *Clone) Checkout(ctx context.Context, projectID, repositoryKey, branch, 
 	if err != nil {
 		return "", nil, err
 	}
-	options = append(options, git.Branch(branch), git.Output(io.Discard))
+	// A tag names no branch: every branch is cloned, and only the commit checked out.
+	if branch != "" {
+		options = append(options, git.Branch(branch))
+	}
+	options = append(options, git.Output(io.Discard))
 
 	root, err := os.MkdirTemp("", "tau-deploy-")
 	if err != nil {
@@ -269,7 +273,8 @@ func refused(err error) bool {
 
 // checkoutCommit moves the worktree to one exact commit; a commit the repository
 // does not hold (one never pushed, or a branch rewritten since) is an error, never a
-// fallback to the head.
+// fallback to the head. An annotated tag's push may name the tag rather than its
+// commit, and is checked out at the commit it tags.
 func checkoutCommit(repo *gogit.Repository, commit string) error {
 	if commit == "" {
 		return errors.New("deploy: the push names no commit")
@@ -279,7 +284,8 @@ func checkoutCommit(repo *gogit.Repository, commit string) error {
 	if hash.IsZero() {
 		return fmt.Errorf("deploy: %q is not a commit", commit)
 	}
-	if _, err := repo.CommitObject(hash); err != nil {
+	at, err := git.CommitAt(repo, hash)
+	if err != nil {
 		return fmt.Errorf("deploy: the repository does not hold %s: %w", short(commit), err)
 	}
 
@@ -287,5 +293,5 @@ func checkoutCommit(repo *gogit.Repository, commit string) error {
 	if err != nil {
 		return err
 	}
-	return worktree.Checkout(&gogit.CheckoutOptions{Hash: hash})
+	return worktree.Checkout(&gogit.CheckoutOptions{Hash: at.Hash})
 }

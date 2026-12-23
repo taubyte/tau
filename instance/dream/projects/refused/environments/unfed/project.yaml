@@ -1,0 +1,7 @@
+name: unfed
+description: an environment no branch and no tag feeds - it would never deploy, so the project is refused rather than one of its environments silently never running
+environments:
+    production:
+        branches: [main]
+    staging:
+        regions: [region-1]

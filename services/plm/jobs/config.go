@@ -100,11 +100,6 @@ type Config struct {
 	// DefaultRetention.
 	JobRetention time.Duration `yaml:"jobRetention"`
 
-	// EligibleRefs are the refs a push is built for; nil means
-	// plmclient.DefaultEligibleRefs. Every push meets them in Enqueue, whoever
-	// hands it over.
-	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
-
 	// Tenancy is the cloud's (a cloud-wide key): a repository outside it is not
 	// built, even for a genuine push.
 	Tenancy []string `yaml:"tenancy,omitempty"`
@@ -177,14 +172,6 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.PublishTimeout == 0 {
 		c.PublishTimeout = DefaultPublishTimeout
-	}
-	for _, ref := range c.EligibleRefs {
-		if ref == "" {
-			return c, fmt.Errorf("build: eligibleRefs holds an empty ref")
-		}
-	}
-	if c.EligibleRefs == nil {
-		c.EligibleRefs = plmclient.DefaultEligibleRefs()
 	}
 	// The publish is spent out of ClaimMargin (ack, ship the log, write the terminal
 	// record), so it must fit inside it.

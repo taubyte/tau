@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -75,19 +76,19 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	s.queue(w, ctx, Push{Project: projectID, Repository: req.Repository, Ref: req.Ref, Commit: req.Commit})
 }
 
-// queue is a hand-made push from the point it is authorized: shape, the refs
-// this cloud builds, then Enqueue, which holds the push policy every push meets.
+// queue is a hand-made push from the point it is authorized: shape, a ref that can
+// feed an environment, then Enqueue, which holds the push policy every push meets.
 func (s *Service) queue(w http.ResponseWriter, ctx context.Context, push Push) {
 	if !commitPattern.MatchString(push.Commit) {
 		respond(w, problem(http.StatusBadRequest, "commit_sha must be a full 40-character commit"))
 		return
 	}
 
-	// INELIGIBLE IS A REFUSAL HERE, not the 202 a webhook gets: a forge must
-	// not retry a genuine push this cloud ignores, but a person asked for this
+	// A REF NOTHING CAN FEED IS A REFUSAL HERE, not the 202 a webhook gets: a forge
+	// must not retry a genuine push this cloud ignores, but a person asked for this
 	// build and is owed the reason it will not run.
-	if !s.eligible(push.Ref) {
-		respond(w, problem(http.StatusUnprocessableEntity, push.Ref+" is not a ref this cloud builds"))
+	if !feeds(push.Ref) {
+		respond(w, problem(http.StatusUnprocessableEntity, push.Ref+" is neither a branch nor a tag"))
 		return
 	}
 
@@ -150,8 +151,8 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 
 	// Before the bundle is kept, which a ref nothing builds would leave behind.
 	ref := r.URL.Query().Get("ref")
-	if !s.eligible(ref) {
-		respond(w, problem(http.StatusUnprocessableEntity, ref+" is not a ref this cloud builds"))
+	if !feeds(ref) {
+		respond(w, problem(http.StatusUnprocessableEntity, ref+" is neither a branch nor a tag"))
 		return
 	}
 
@@ -168,6 +169,14 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 	s.queue(w, ctx, Push{Project: projectID, Repository: repository, Ref: ref, Commit: commit})
 }
 
-// eligible is whether this cloud builds ref: a person asking for a build is owed
-// the refusal before anything is kept. Enqueue decides it again for every push.
-func (s *Service) eligible(ref string) bool { return slices.Contains(s.cfg.EligibleRefs, ref) }
+// feeds is whether ref is one an environment can be fed by, a branch or a tag: a
+// person asking for a build is owed the refusal before anything is kept. Which
+// environments it feeds is the plan's to read.
+func feeds(ref string) bool {
+	for _, kind := range []string{"refs/heads/", "refs/tags/"} {
+		if name, ok := strings.CutPrefix(ref, kind); ok && name != "" {
+			return true
+		}
+	}
+	return false
+}

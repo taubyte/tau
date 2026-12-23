@@ -120,7 +120,7 @@ func TestEnqueueRefusesStrangerAuthoredNonsense(t *testing.T) {
 		"no repository":        {"", testRef, testCommit},
 		"non-canonical key":    {"GitHub.com/Acme/Pay", testRef, testCommit},
 		"key with a scheme":    {"https://github.com/acme/pay", testRef, testCommit},
-		"a tag, not a branch":  {testRepo, "refs/tags/v1", testCommit},
+		"a pull request's ref": {testRepo, "refs/pull/1/head", testCommit},
 		"a climbing ref":       {testRepo, "refs/heads/../../x", testCommit},
 		"an empty ref segment": {testRepo, "refs/heads/a//b", testCommit},
 		"a bare branch name":   {testRepo, "main", testCommit},
@@ -137,18 +137,17 @@ func TestEnqueueRefusesStrangerAuthoredNonsense(t *testing.T) {
 	require.Empty(t, h.rows(t), "nothing refused may have written a row")
 }
 
-// WHICH PUSHES BUILD IS DECIDED HERE, for every push whoever hands it over: a
-// ref the cloud does not build, and a repository outside its tenancy, are
-// refused before anything is asked or written.
+// WHICH REPOSITORIES BUILD IS DECIDED HERE, for every push whoever hands it over: a
+// repository outside the tenancy is refused before anything is asked or written.
+// Which refs build is the project's environment table's to say, so any branch or tag
+// is queued.
 func TestEnqueueHoldsThePushPolicy(t *testing.T) {
-	t.Run("a ref this cloud does not build", func(t *testing.T) {
-		h := newHarnessCfg(t, func(c *Config) { c.EligibleRefs = nil })
-		_, err := enqueue(t, h, testRepo, otherRef, testCommit)
-		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-		require.ErrorContains(t, err, otherRef+" is not a ref this cloud builds")
-
-		_, err = enqueue(t, h, testRepo, "refs/heads/master", testCommit)
-		require.NoError(t, err, "no refs named is the default refs")
+	t.Run("any branch or tag", func(t *testing.T) {
+		h := newHarness(t)
+		for _, ref := range []string{"refs/heads/feature/x", "refs/tags/v1.2.3"} {
+			_, err := enqueue(t, h, testRepo, ref, testCommit)
+			require.NoError(t, err, "%s is queued, for its plan to read what it feeds", ref)
+		}
 	})
 
 	t.Run("a repository outside the tenancy", func(t *testing.T) {

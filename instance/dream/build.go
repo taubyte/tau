@@ -49,13 +49,13 @@ type Outcome struct {
 func (u *Cloud) Mirror() string { return u.mirror }
 
 // Commit makes dir the newest commit of repository's branch in the mirror, and is
-// that commit: what a push of the folder would carry. dir itself is only read.
+// that commit: what a push of the folder would carry. dir itself is only read. A
+// branch the mirror does not hold yet starts from the commit it stands on.
 func (u *Cloud) Commit(repository, branch, dir string) (string, error) {
-	key, err := repokey.Parse("https://" + repository)
+	at, key, err := u.mirrored(repository)
 	if err != nil {
-		return "", fmt.Errorf("dream: %q is not a repository: %w", repository, err)
+		return "", err
 	}
-	at := filepath.Join(u.mirror, filepath.FromSlash(key.String()))
 	repo, err := gogit.PlainOpen(at)
 	if errors.Is(err, gogit.ErrRepositoryNotExists) {
 		repo, err = gogit.PlainInitWithOptions(at, &gogit.PlainInitOptions{
@@ -68,6 +68,9 @@ func (u *Cloud) Commit(repository, branch, dir string) (string, error) {
 	tree, err := repo.Worktree()
 	if err != nil {
 		return "", err
+	}
+	if err := onBranch(repo, tree, plumbing.NewBranchReferenceName(branch)); err != nil {
+		return "", fmt.Errorf("dream: the mirror's %s onto %s: %w", key, branch, err)
 	}
 	if err := replaceTree(at, dir); err != nil {
 		return "", fmt.Errorf("dream: copying %s into the mirror: %w", dir, err)
@@ -83,6 +86,55 @@ func (u *Cloud) Commit(repository, branch, dir string) (string, error) {
 		return "", err
 	}
 	return sha.String(), nil
+}
+
+// Tag tags commit in repository's mirror and is the tag's ref: what a push of the
+// tag would carry.
+func (u *Cloud) Tag(repository, tag, commit string) (string, error) {
+	at, key, err := u.mirrored(repository)
+	if err != nil {
+		return "", err
+	}
+	repo, err := gogit.PlainOpen(at)
+	if err != nil {
+		return "", fmt.Errorf("dream: the mirror's %s: %w", key, err)
+	}
+	hash := plumbing.NewHash(commit)
+	if _, err := repo.CommitObject(hash); err != nil {
+		return "", fmt.Errorf("dream: the mirror's %s holds no commit %s: %w", key, commit, err)
+	}
+	ref := plumbing.NewTagReferenceName(tag)
+	if err := repo.Storer.SetReference(plumbing.NewHashReference(ref, hash)); err != nil {
+		return "", err
+	}
+	return ref.String(), nil
+}
+
+// mirrored is where the mirror holds repository.
+func (u *Cloud) mirrored(repository string) (string, repokey.Key, error) {
+	key, err := repokey.Parse("https://" + repository)
+	if err != nil {
+		return "", repokey.Key{}, fmt.Errorf("dream: %q is not a repository: %w", repository, err)
+	}
+	return filepath.Join(u.mirror, filepath.FromSlash(key.String())), key, nil
+}
+
+// onBranch moves the mirror's worktree onto branch, so its next commit is branch's.
+// A mirror with no commit yet points its first at branch.
+func onBranch(repo *gogit.Repository, tree *gogit.Worktree, branch plumbing.ReferenceName) error {
+	head, err := repo.Head()
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return repo.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, branch))
+	}
+	if err != nil || head.Name() == branch {
+		return err
+	}
+	_, err = repo.Reference(branch, true)
+	create := errors.Is(err, plumbing.ErrReferenceNotFound)
+	if err != nil && !create {
+		return err
+	}
+	return tree.Checkout(&gogit.CheckoutOptions{Branch: branch, Create: create, Force: true})
 }
 
 // replaceTree makes at's working tree dir's files, its .git kept.

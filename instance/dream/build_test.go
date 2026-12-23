@@ -119,6 +119,68 @@ func TestAPushOfARepositoryTwoProjectsLinkBuildsBoth(t *testing.T) {
 	}
 }
 
+// A TAG FEEDS WHAT TAKES IT: alone, wherever its commit is; with branches, only when
+// its commit is on one of them. A push that feeds nothing succeeds having built
+// nothing.
+func TestATagDeploysWhatItFeeds(t *testing.T) {
+	ctx := t.Context()
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
+		Services: []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry},
+	})
+	require.NoError(t, err)
+	t.Cleanup(u.Close)
+
+	const repository = "github.com/acme/tagged"
+	dir := projectDir("with/environments/tagged")
+	onMain, err := u.Commit(repository, "main", dir)
+	require.NoError(t, err)
+	offMain, err := u.Commit(repository, "feature/x", dir)
+	require.NoError(t, err)
+	project, err := u.Import(ctx, "tagged", repository)
+	require.NoError(t, err)
+
+	fed := func(t *testing.T, ref, commit string) []string {
+		t.Helper()
+		outs, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: ref, Commit: commit})
+		require.NoError(t, err)
+		out := only(t, outs)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+		var environments []string
+		for _, job := range out.Environments {
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, job.GetStatus(), "%s", job.GetReason())
+			environments = append(environments, job.GetEnvironment())
+		}
+		return environments
+	}
+
+	require.Equal(t, []string{"preview"}, fed(t, "refs/heads/main", onMain), "main alone feeds what takes branches and no tags")
+
+	version, err := u.Tag(repository, "v1.2.3", onMain)
+	require.NoError(t, err)
+	require.Equal(t, "refs/tags/v1.2.3", version)
+	require.Equal(t, []string{"production"}, fed(t, version, onMain), "a version on main")
+
+	unreleased, err := u.Tag(repository, "v1.3.0", offMain)
+	require.NoError(t, err)
+	require.Empty(t, fed(t, unreleased, offMain), "a version off main feeds nothing, and that is no failure")
+
+	nightly, err := u.Tag(repository, "nightly-20261222", offMain)
+	require.NoError(t, err)
+	require.Equal(t, []string{"nightly"}, fed(t, nightly, offMain), "a nightly wherever its commit is")
+
+	for _, environment := range []string{"production", "nightly", "preview"} {
+		_, err := nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, project, environment)
+		require.NoError(t, err, "%s is deployed", environment)
+	}
+
+	_, err = u.Tag(repository, "v9", "1111111111111111111111111111111111111111")
+	require.ErrorContains(t, err, "holds no commit")
+	_, err = u.Tag("github.com/acme/none", "v9", onMain)
+	require.ErrorContains(t, err, "the mirror's github.com/acme/none")
+	_, err = u.Tag("not a key", "v9", onMain)
+	require.ErrorContains(t, err, "is not a repository")
+}
+
 func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry}})
@@ -262,6 +324,25 @@ func TestACommitIsTheFolderAsItIsNow(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(held, "two"))
 	require.NoError(t, err)
 	require.Equal(t, "2", string(got))
+
+	// A COMMIT IS ITS BRANCH'S: one the mirror does not hold yet starts from where it
+	// stands, and the branch it left is where it was.
+	third, err := u.Commit("github.com/acme/app", "next", dir)
+	require.NoError(t, err)
+	fourth, err := u.Commit("github.com/acme/app", "main", dir)
+	require.NoError(t, err)
+	repo, err := gogit.PlainOpen(held)
+	require.NoError(t, err)
+	next, err := repo.Reference("refs/heads/next", true)
+	require.NoError(t, err)
+	require.Equal(t, third, next.Hash().String())
+	main, err := repo.Reference("refs/heads/main", true)
+	require.NoError(t, err)
+	require.Equal(t, fourth, main.Hash().String())
+	at, err := repo.CommitObject(main.Hash())
+	require.NoError(t, err)
+	require.Len(t, at.ParentHashes, 1)
+	require.Equal(t, second, at.ParentHashes[0].String(), "main went on from its own commit, not next's")
 
 	_, err = u.Commit("github.com/acme/app", "main", filepath.Join(dir, "gone"))
 	require.Error(t, err, "a folder that is not there")

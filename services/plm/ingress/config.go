@@ -9,7 +9,6 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	auth "github.com/taubyte/tau/services/auth/client"
-	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
@@ -68,11 +67,6 @@ type Config struct {
 	// DefaultCallTimeout.
 	CallTimeout time.Duration `yaml:"callTimeout"`
 
-	// EligibleRefs are the refs a build is asked for; nil means
-	// plmclient.DefaultEligibleRefs. The same key the queue reads, so a build
-	// asked for a ref it would refuse is refused before anything is kept.
-	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
-
 	// Origins are the browser origins (scheme://host[:port]) whose pages may call this
 	// ingress; no cookie is ever accepted (cors.go).
 	Origins []string `yaml:"origins,omitempty"`
@@ -126,17 +120,8 @@ func (c Config) withDefaults() (Config, error) {
 	if err := c.JobRate.valid(); err != nil {
 		return c, fmt.Errorf("build: jobRate: %w", err)
 	}
-	for _, ref := range c.EligibleRefs {
-		if ref == "" {
-			return c, fmt.Errorf("build: eligibleRefs holds an empty ref")
-		}
-	}
-
 	if c.CallTimeout == 0 {
 		c.CallTimeout = DefaultCallTimeout
-	}
-	if c.EligibleRefs == nil {
-		c.EligibleRefs = plmclient.DefaultEligibleRefs()
 	}
 	if c.CallerCacheMax == 0 {
 		c.CallerCacheMax = DefaultCallerCacheMax

@@ -24,30 +24,27 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/vault"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
-
-// branchRef is the only ref shape a build answers to, for the same reason a
-// deploy does: nothing in an environment table matches a tag.
-const branchRef = "refs/heads/"
 
 var (
 	// ErrNeverDeployed is a code push for a project whose configuration has never
 	// been published: there is no recipe to build against.
 	ErrNeverDeployed = errors.New("artifact: this project has never been deployed, so there is no configuration to build against; push its configuration first")
 
-	// ErrNoDeployment is a branch no deployment claims.
-	ErrNoDeployment = errors.New("artifact: no deployment is fed by that branch")
-
 	// ErrNothingToBuild is a push to a repository these deployments do not build
 	// from. It is reported and the job succeeds.
 	ErrNothingToBuild = errors.New("artifact: nothing in these deployments is built from that repository")
 
-	ErrNotABranch  = errors.New("artifact: only a branch is a deployment")
+	// ErrNotARef is a ref that is neither a branch nor a tag: nothing in an
+	// environment table can be fed by it.
+	ErrNotARef     = errors.New("artifact: only a branch or a tag feeds a deployment")
 	ErrNoManifests = errors.New("artifact: nothing to read the configuration from")
 	ErrNoCheckout  = errors.New("artifact: no way to read a repository")
 	ErrNoProjects  = errors.New("artifact: no way to tell which repository backs a project's code")
@@ -210,25 +207,74 @@ func New(opts ...Option) (*Builder, error) {
 	}, nil
 }
 
-// Plan is which published environments a push to this branch feeds.
+// Plan is which published environments a push feeds; none is nothing to build.
 func (b *Builder) Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error) {
-	branch, ok := strings.CutPrefix(w.Ref, branchRef)
-	if !ok || branch == "" {
-		return nil, fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
-	}
-	deployments, err := b.deployments(ctx, w.ProjectID, branch)
+	push, err := PushOf(w)
 	if err != nil {
 		return nil, err
 	}
-	say(out, "%s feeds %s", branch, strings.Join(deployments, ", "))
+	deployments, err := b.deployments(ctx, w, push, out)
+	if err != nil {
+		return nil, err
+	}
+	SayFed(out, push, deployments)
 	return deployments, nil
+}
+
+// PushOf is the push w carries: a branch's or a tag's.
+func PushOf(w builderclient.Work) (schema.Push, error) {
+	push, ok := schema.PushOf(w.Ref)
+	if !ok {
+		return schema.Push{}, fmt.Errorf("%w: %s", ErrNotARef, w.Ref)
+	}
+	return push, nil
+}
+
+// Landed is push with the branches its tag's commit is on, among those declared
+// takes it on, read from the clone at dir. A tree that is not a clone holds it on
+// none, so a deployment taking the tag only on a branch is not fed by it.
+func Landed(push schema.Push, declared []schema.Environment, dir, commit string) (schema.Push, error) {
+	globs := schema.TagBranches(declared, push)
+	if len(globs) == 0 {
+		return push, nil
+	}
+	clone, ok, err := git.OpenClone(dir)
+	if err != nil || !ok {
+		return push, err
+	}
+	branches, err := clone.Branches()
+	if err != nil {
+		return push, fmt.Errorf("artifact: listing the branches: %w", err)
+	}
+	for _, branch := range branches {
+		if !slices.ContainsFunc(globs, func(glob string) bool { return schema.MatchBranch(glob, branch) }) {
+			continue
+		}
+		holds, err := clone.Holds(branch, commit)
+		if err != nil {
+			return push, fmt.Errorf("artifact: reading %s's history: %w", branch, err)
+		}
+		if holds {
+			push.On = append(push.On, branch)
+		}
+	}
+	return push, nil
+}
+
+// SayFed says which environments a push feeds, or that it feeds none.
+func SayFed(out io.Writer, push schema.Push, names []string) {
+	if len(names) == 0 {
+		say(out, "%s feeds no environment, so nothing is built", push.Name())
+		return
+	}
+	say(out, "%s feeds %s", push.Name(), strings.Join(names, ", "))
 }
 
 // Build runs every build this push touches in the job's environment, as published.
 func (b *Builder) Build(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-	branch, ok := strings.CutPrefix(w.Ref, branchRef)
-	if !ok || branch == "" {
-		return fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
+	push, err := PushOf(w)
+	if err != nil {
+		return err
 	}
 	main, err := b.projects.MainRepository(ctx, w.ProjectID)
 	if err != nil {
@@ -238,26 +284,27 @@ func (b *Builder) Build(ctx context.Context, w builderclient.Work, out buildercl
 	if err != nil {
 		return err
 	}
-	return b.build(ctx, w, branch, main, p, out)
+	return b.build(ctx, w, push.Branch, main, p, out)
 }
 
 // BuildFrom runs every build this push touches in p, the job's environment as the
 // push compiled it: a configuration push builds its bare paths from the project it
 // has not yet published.
 func (b *Builder) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error {
-	branch, ok := strings.CutPrefix(w.Ref, branchRef)
-	if !ok || branch == "" {
-		return fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
+	push, err := PushOf(w)
+	if err != nil {
+		return err
 	}
 	main, err := b.projects.MainRepository(ctx, w.ProjectID)
 	if err != nil {
 		return fmt.Errorf("artifact: %w", err)
 	}
-	return b.build(ctx, w, branch, main, p, out)
+	return b.build(ctx, w, push.Branch, main, p, out)
 }
 
 // build runs the builds p's environment backs in w's repository; main is the project's
-// configuration repository, which a bare path is in.
+// configuration repository, which a bare path is in. branch is "" for a tag, whose
+// commit is checked out with no branch.
 func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main string, p *specs.Project, out builderclient.Output) error {
 	deployments := []string{w.Environment}
 	compiled := []Deployment{{Environment: w.Environment, Project: p}}
@@ -318,44 +365,46 @@ func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main 
 	return nil
 }
 
-// deployments is which of a project's environments this branch feeds, read from
-// any one published object since the environment table is the same in all.
-func (b *Builder) deployments(ctx context.Context, projectID, branch string) ([]string, error) {
-	published, err := b.manifests.Environments(ctx, projectID)
+// deployments is which of a project's published environments this push feeds, read
+// from any one published object since the environment table is the same in all. A
+// tag that must land on a branch is read against a clone of the pushed commit.
+func (b *Builder) deployments(ctx context.Context, w builderclient.Work, push schema.Push, said io.Writer) ([]string, error) {
+	published, err := b.manifests.Environments(ctx, w.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("artifact: %w", err)
 	}
 	if len(published) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrNeverDeployed, projectID)
+		return nil, fmt.Errorf("%w: %s", ErrNeverDeployed, w.ProjectID)
 	}
 
-	p, err := b.projectAt(ctx, projectID, published[0])
+	p, err := b.projectAt(ctx, w.ProjectID, published[0])
 	if err != nil {
 		return nil, err
 	}
-
-	declared := p.Deployments(branch)
-	if len(declared) == 0 {
-		return nil, fmt.Errorf("%w: %q feeds none of %s",
-			ErrNoDeployment, branch, strings.Join(published, ", "))
+	if len(schema.TagBranches(p.Environments(), push)) > 0 {
+		dir, release, err := b.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, "", w.CommitSHA)
+		if err != nil {
+			return nil, fmt.Errorf("artifact: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
+		}
+		push, err = Landed(push, p.Environments(), dir, w.CommitSHA)
+		release()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Only published deployments: an artifact for an undeployed one would sit under a
 	// pointer no worker reads.
-	live := make(map[string]bool, len(published))
-	for _, name := range published {
-		live[name] = true
-	}
-
-	out := make([]string, 0, len(declared))
-	for _, name := range declared {
-		if live[name] {
+	var out, undeployed []string
+	for _, name := range p.Deployments(push) {
+		if slices.Contains(published, name) {
 			out = append(out, name)
+		} else {
+			undeployed = append(undeployed, name)
 		}
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: %q feeds %s, and none of those is deployed",
-			ErrNoDeployment, branch, strings.Join(declared, ", "))
+	if len(undeployed) > 0 {
+		say(said, "%s also feeds %s, which nothing has deployed", push.Name(), strings.Join(undeployed, ", "))
 	}
 	return out, nil
 }

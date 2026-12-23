@@ -81,18 +81,20 @@ func TestWhatIsQueuedIsWhatWasVerified(t *testing.T) {
 	require.Equal(t, []plmtest.Push{{Repository: "gitlab.example.com/group/sub/pay", Ref: "refs/heads/main", Commit: testSHA}}, h.pushed())
 }
 
-// WHICH PUSHES BUILD IS PLM'S: a ref it does not build reaches it, and is
-// refused there.
+// WHICH PUSHES BUILD IS PLM'S: every verified push reaches it, a feature branch's and
+// a tag's as main's, for its plan to read what each feeds.
 func TestEveryVerifiedPushIsHandedToPLMWhateverItsRef(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.queue.Builds("refs/heads/main")
 
-	w := h.do(t, webhookRequest(webhookOpts{body: pushBody("refs/heads/feature/x", testSHA)}))
-
-	require.Equal(t, http.StatusAccepted, w.Code, "a genuine push nothing builds is not redelivered")
-	require.Equal(t, "not built here", w.Header().Get("X-Build-Ignored"))
-	require.Equal(t, []plmtest.Push{{Repository: testRepoKey, Ref: "refs/heads/feature/x", Commit: testSHA}}, h.pushed())
-	require.Contains(t, h.logs.joined(), "is not a ref this cloud builds")
+	for _, ref := range []string{"refs/heads/feature/x", "refs/tags/v1.2.3"} {
+		w := h.do(t, webhookRequest(webhookOpts{body: pushBody(ref, testSHA)}))
+		require.Equal(t, http.StatusAccepted, w.Code, ref)
+		require.Empty(t, w.Header().Get("X-Build-Ignored"), ref)
+	}
+	require.Equal(t, []plmtest.Push{
+		{Repository: testRepoKey, Ref: "refs/heads/feature/x", Commit: testSHA},
+		{Repository: testRepoKey, Ref: "refs/tags/v1.2.3", Commit: testSHA},
+	}, h.pushed())
 }
 
 func TestAQueryParameterCannotChooseTheHook(t *testing.T) {

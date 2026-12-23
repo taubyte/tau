@@ -1734,7 +1734,8 @@ var scopeShape = namespacesGroup()
 //	environments:
 //	    production:
 //	        title: Production
-//	        branches: [main, master]
+//	        branches: [main]
+//	        tags: ['v[0-9]+\.[0-9]+\.[0-9]+']
 //	        regions: [eu-west]
 //	        shadows:
 //	            ab:
@@ -1745,7 +1746,7 @@ func environmentsGroup() *Node {
 	return DefineGroup("environments",
 		DefineIter([]*Attribute{
 			environmentTitle(), environmentDescription(),
-			environmentBranches(),
+			environmentBranches(), environmentTags(),
 
 			// Where this environment's state lives, as a constraint, not a placement; absent
 			// means the cloud decides. A shadow has no such field, which is why it is written
@@ -1753,9 +1754,9 @@ func environmentsGroup() *Node {
 			StringSlice("regions", InSection("deployment"),
 				Doc("Regions", "Where this environment keeps its state, as region names the cloud offers. Absent means the cloud places it.")),
 		},
-			GroupDoc("The deployments of this project: which branches feed each, and where each keeps its state."), Icon("branch"),
+			GroupDoc("The deployments of this project: which branches and tags feed each, and where each keeps its state."), Icon("branch"),
 			named(),
-			Section("deployment", "Deployment", "Which branches feed an environment, and where it keeps its state."),
+			Section("deployment", "Deployment", "Which branches and tags feed an environment, and where it keeps its state."),
 			Nested(shadowsGroup())),
 	).With(RequiredGroup())
 }
@@ -1769,7 +1770,7 @@ func shadowsGroup() *Node {
 	return DefineGroup("shadows",
 		DefineIter([]*Attribute{
 			environmentTitle(), environmentDescription(),
-			environmentBranches(),
+			environmentBranches(), environmentTags(),
 		},
 			GroupDoc("Deployments attached to this environment: their own code and their own address, over its state."),
 			named()),
@@ -1790,8 +1791,16 @@ func environmentDescription() *Attribute {
 // environmentBranches is a list of branch patterns, shared by environments and
 // shadows. One branch may feed several deployments: that is what a shadow is.
 func environmentBranches() *Attribute {
-	return StringSlice("branches", Required(), InSection("deployment"),
-		Doc("Branches", "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else."))
+	return StringSlice("branches", InSection("deployment"),
+		Doc("Branches", "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else. With tags as well, a push to them deploys nothing by itself: a tag in the format whose commit is on one of them does."))
+}
+
+// environmentTags is a list of tag formats, shared by environments and shadows. A
+// deployment is fed by branches, by tags, or by both, when a tag must land on one of
+// its branches.
+func environmentTags() *Attribute {
+	return StringSlice("tags", InSection("deployment"), Validator(tagFormats),
+		Doc("Tags", "Which tags feed this deployment, each a regular expression the whole tag matches: ['v[0-9]+\\.[0-9]+\\.[0-9]+'] for a semantic version. With branches as well, only a tag whose commit is on one of them."))
 }
 
 var v2Root = Root(

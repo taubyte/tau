@@ -25,24 +25,18 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/mapping"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
-
-// branchRef is the only ref shape a deploy answers to; a tag matches no
-// environment.
-const branchRef = "refs/heads/"
 
 var (
 	// ErrNotConfiguration is a code push on a node with nothing to build code with,
 	// refused by name rather than succeeding having done nothing.
 	ErrNotConfiguration = errors.New("deploy: this repository is not the project's configuration, and this node was not given anything to build code with")
 
-	// ErrNotABranch is a ref that is not a branch.
-	ErrNotABranch = errors.New("deploy: only a branch is a deployment")
-
-	// ErrNoDeployment is a branch no deployment claims.
-	ErrNoDeployment = errors.New("deploy: no deployment is fed by that branch")
+	// ErrNoDeployment is a project that declares no deployment.
+	ErrNoDeployment = errors.New("deploy: no deployment is declared")
 
 	ErrNoCheckout = errors.New("deploy: no way to read a repository")
 
@@ -160,11 +154,12 @@ func New(opts ...Option) (*Deploy, error) {
 
 // Plan reads which environments the push feeds: a configuration push from the
 // pushed commit itself, so one that adds an environment builds it; a code push from
-// what the project publishes, through the builder.
+// what the project publishes, through the builder. A push that feeds none is planned
+// as nothing to build.
 func (d *Deploy) Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error) {
-	branch, ok := strings.CutPrefix(w.Ref, branchRef)
-	if !ok || branch == "" {
-		return nil, fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
+	push, err := artifact.PushOf(w)
+	if err != nil {
+		return nil, err
 	}
 
 	if !w.Configures {
@@ -174,17 +169,21 @@ func (d *Deploy) Plan(ctx context.Context, w builderclient.Work, out io.Writer) 
 		return d.builder.Plan(ctx, w, out)
 	}
 
-	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, branch, w.CommitSHA)
+	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, push.Branch, w.CommitSHA)
 	if err != nil {
 		return nil, fmt.Errorf("deploy: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
 	}
 	defer done()
 
-	names, err := deployments(fsys.Dir(dir), branch)
+	declared, err := declaredIn(fsys.Dir(dir))
 	if err != nil {
 		return nil, err
 	}
-	say(out, "%s feeds %s", branch, strings.Join(names, ", "))
+	if push, err = artifact.Landed(push, declared, dir, w.CommitSHA); err != nil {
+		return nil, err
+	}
+	names := schema.DeploymentNames(declared, push)
+	artifact.SayFed(out, push, names)
 	return names, nil
 }
 
@@ -192,9 +191,9 @@ func (d *Deploy) Plan(ctx context.Context, w builderclient.Work, out io.Writer) 
 // then builds what it backs. Each environment is its own job, so one that fails to
 // compile does not hold back another.
 func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-	branch, ok := strings.CutPrefix(w.Ref, branchRef)
-	if !ok || branch == "" {
-		return fmt.Errorf("%w: %s", ErrNotABranch, w.Ref)
+	push, err := artifact.PushOf(w)
+	if err != nil {
+		return err
 	}
 
 	if !w.Configures {
@@ -206,14 +205,14 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 		return d.builder.Build(ctx, w, out)
 	}
 
-	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, branch, w.CommitSHA)
+	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, push.Branch, w.CommitSHA)
 	if err != nil {
 		return fmt.Errorf("deploy: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
 	}
 	defer done()
 
 	name := w.Environment
-	compiled, p, flat, err := compileFor(fsys.Dir(dir), w.ProjectID, branch, name)
+	compiled, p, flat, err := compileFor(fsys.Dir(dir), w.ProjectID, push.Name(), name)
 	if err != nil {
 		return err
 	}
@@ -322,10 +321,11 @@ func (d *Deploy) prove(ctx context.Context, projectID, fqdn string, proven map[s
 // project each environment it feeds compiles to, compiled as a deploy compiles it.
 func Compiled(project, dir, branch string) (map[string]*specs.Project, error) {
 	tree := fsys.Dir(dir)
-	names, err := deployments(tree, branch)
+	declared, err := declaredIn(tree)
 	if err != nil {
 		return nil, err
 	}
+	names := schema.DeploymentNames(declared, schema.Push{Branch: branch})
 	out := make(map[string]*specs.Project, len(names))
 	for _, name := range names {
 		_, p, _, err := compileFor(tree, project, branch, name)
@@ -337,23 +337,16 @@ func Compiled(project, dir, branch string) (map[string]*specs.Project, error) {
 	return out, nil
 }
 
-// deployments is which of a project's environments this push feeds.
-func deployments(tree fsys.FS, branch string) ([]string, error) {
+// declaredIn is the environment table of the configuration tree, which declares one.
+func declaredIn(tree fsys.FS) ([]schema.Environment, error) {
 	declared, err := schema.EnvironmentsOf(tree, "/")
 	if err != nil {
 		return nil, fmt.Errorf("deploy: reading the environment table: %w", err)
 	}
-
 	if len(declared) == 0 {
 		return nil, fmt.Errorf("%w: the project declares no environments", ErrNoDeployment)
 	}
-
-	fed := schema.DeploymentNames(declared, branch)
-	if len(fed) == 0 {
-		return nil, fmt.Errorf("%w: %q feeds none of %s",
-			ErrNoDeployment, branch, strings.Join(schema.EnvironmentNames(declared), ", "))
-	}
-	return fed, nil
+	return declared, nil
 }
 
 // compileFor compiles a config tree for one deployment of project, with the

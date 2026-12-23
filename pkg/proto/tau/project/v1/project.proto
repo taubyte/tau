@@ -116,6 +116,7 @@ message RootEnvironmentsEntry {
   string description = 342836027;
   repeated string regions = 293474130;
   map<string, .tau.project.v1.RootEnvironmentsEntryShadowsEntry> shadows = 179263157;
+  repeated string tags = 337054440;
   string title = 409323670;
 }
 
@@ -123,6 +124,7 @@ message RootEnvironmentsEntry {
 message RootEnvironmentsEntryShadowsEntry {
   repeated string branches = 334445755;
   string description = 342836027;
+  repeated string tags = 337054440;
   string title = 409323670;
 }
 

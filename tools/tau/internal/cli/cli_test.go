@@ -515,7 +515,7 @@ func TestTheLogsOfAPlanAreItsJobs(t *testing.T) {
 	x.f.mu.Lock()
 	x.f.jobs["plan"] = &plmv1.Job{Id: "plan", Status: plmv1.JobStatus_JobStatusSuccess, Attempt: 1, Children: []string{"job-1"}}
 	x.f.jobs["waiting"] = &plmv1.Job{Id: "waiting", Status: plmv1.JobStatus_JobStatusOpen}
-	x.f.jobs["broken"] = &plmv1.Job{Id: "broken", Status: plmv1.JobStatus_JobStatusFailed, Attempt: 1, Reason: "the commit feeds no environment"}
+	x.f.jobs["broken"] = &plmv1.Job{Id: "broken", Status: plmv1.JobStatus_JobStatusFailed, Attempt: 1, Reason: "the project declares no environments"}
 	x.f.mu.Unlock()
 
 	r := x.run("logs", "plan")
@@ -531,7 +531,7 @@ func TestTheLogsOfAPlanAreItsJobs(t *testing.T) {
 
 	broke := x.run("logs", "broken", "--follow")
 	require.Zero(t, broke.code, broke.stderr)
-	require.Contains(t, broke.stderr, "job broken: the commit feeds no environment")
+	require.Contains(t, broke.stderr, "job broken: the project declares no environments")
 	require.Empty(t, broke.stdout)
 
 	// A PLAN FOLLOWED WHILE IT PLANS is its own log to its end, then the jobs it
@@ -559,11 +559,11 @@ func TestCIRunOfAFailedPlanSaysWhy(t *testing.T) {
 	x.login()
 	x.link("proj-1")
 	x.f.mu.Lock()
-	x.f.planFails = "the commit feeds no environment"
+	x.f.planFails = "the project declares no environments"
 	x.f.mu.Unlock()
 	r := x.run("ci", "run", "--dir", x.dir, "--commit", strings.Repeat("c", 40), "--branch", "main", "--interval", "10ms")
 	require.Equal(t, 1, r.code, r.stderr)
-	require.Contains(t, r.stderr, "the commit feeds no environment")
+	require.Contains(t, r.stderr, "the project declares no environments")
 }
 
 // tau logs -o json is the run's events as the cloud sent them, one object per line:

@@ -790,6 +790,12 @@ func fillRootEnvironmentsEntry(s mapping.Source, at string, out *pb.RootEnvironm
 				return err
 			}
 			out.Regions = x
+		case "tags":
+			x, err := mapping.Strings(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Tags = x
 		case "title":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
@@ -844,6 +850,12 @@ func fillRootEnvironmentsEntryShadowsEntry(s mapping.Source, at string, out *pb.
 				return err
 			}
 			out.Description = x
+		case "tags":
+			x, err := mapping.Strings(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Tags = x
 		case "title":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {

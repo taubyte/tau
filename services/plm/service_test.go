@@ -17,7 +17,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
 )
 
@@ -86,7 +85,6 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	for name, section := range map[string]map[string]any{
 		"a section of the wrong shape": {"callTimeout": []any{"many"}},
 		"a namespace that is not one":  {"tenancy": []any{"not a namespace"}},
-		"an empty eligible ref":        {"eligibleRefs": []any{""}},
 		"uploads it cannot keep":       {"uploads": "/dev/null/uploads"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -99,14 +97,6 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 			require.NoError(t, s.Close(), "what it opened before refusing closes")
 		})
 	}
-}
-
-func TestASectionGivenInGoKeepsTheDefaultsItLeavesOut(t *testing.T) {
-	raw, err := yaml.Marshal(ingress.Config{CallTimeout: time.Second})
-	require.NoError(t, err)
-	var cfg config
-	require.NoError(t, yaml.Unmarshal(raw, &cfg))
-	require.Nil(t, cfg.EligibleRefs, "no refs named is the default refs, not none")
 }
 
 // groupsOn opens real groups on a test's peer, timed so a lone peer elects itself in

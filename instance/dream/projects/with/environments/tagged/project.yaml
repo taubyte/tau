@@ -1,0 +1,10 @@
+name: tagged
+description: environments a tag feeds - production by a version tag whose commit is on main, nightly by a nightly tag wherever it is, preview by any branch
+environments:
+    production:
+        branches: [main]
+        tags: ['v[0-9]+\.[0-9]+\.[0-9]+']
+    nightly:
+        tags: ['nightly-[0-9]{8}']
+    preview:
+        branches: ['*']

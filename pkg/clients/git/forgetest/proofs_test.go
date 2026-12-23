@@ -319,7 +319,8 @@ func faultProofs() []proof {
 	add("signs-with-another-scheme", fake.GitHubLike, []fake.Fault{fake.FaultSignsWithAnotherScheme},
 		"a correctly signed delivery was rejected")
 	add("push-reads-the-base-ref", fake.GitHubLike, []fake.Fault{fake.FaultPushReadsTheBaseRef},
-		"the driver read a push the payload does not describe")
+		"the driver read a push the payload does not describe",
+		"the driver read a tag's push the payload does not describe")
 	// A deletion is spelled as an after of all zeroes, so a driver reading the
 	// commit the ref moved FROM reports an ordinary push of a branch that is
 	// gone. Both complaints are the same misreading, seen twice: once as a
@@ -327,7 +328,13 @@ func faultProofs() []proof {
 	// stopped looking like one.
 	add("push-reads-the-commit-it-moved-from", fake.GitHubLike, []fake.Fault{fake.FaultPushReadsTheCommitItMovedFrom},
 		"the driver read a push the payload does not describe",
+		"the driver read a tag's push the payload does not describe",
 		"a ref deletion must be distinguishable from a failure")
+	// A driver that hears only branches turns a tag's push away, so a deployment fed
+	// by tags never builds: the push is refused, and what it read is nothing.
+	add("a-tag-push-is-not-a-push", fake.GitHubLike, []fake.Fault{fake.FaultATagPushIsNotAPush},
+		"a tag's push was rejected",
+		"the driver read a tag's push the payload does not describe")
 	add("any-delivery-reads-as-a-push", fake.GitHubLike, []fake.Fault{fake.FaultAnyDeliveryReadsAsAPush},
 		"a delivery that is not a push read as one")
 

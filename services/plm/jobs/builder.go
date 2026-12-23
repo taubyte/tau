@@ -383,7 +383,8 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 	}
 
 	// WHAT PLM DID WITH THE PLAN closes its log: the jobs it queued, or why it
-	// failed it.
+	// failed it. A push that feeds no environment, a feature branch or a tag in no
+	// format, succeeds having queued nothing.
 	var (
 		children []string
 		left     plmv1.JobStatus
@@ -391,8 +392,7 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 	)
 	if runErr == nil {
 		if len(planned.GetEnvironments()) == 0 {
-			runErr = errors.New("the commit feeds no environment")
-			lines = append(lines, "error: "+runErr.Error())
+			lines = append(lines, "queued nothing: the push feeds no environment")
 		}
 		for _, environment := range planned.GetEnvironments() {
 			id, err := s.createEnvironment(rec, environment, said)

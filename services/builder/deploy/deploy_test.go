@@ -17,6 +17,7 @@ import (
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/deploy"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -375,31 +376,68 @@ func TestACodeRepositoryIsRefusedByName(t *testing.T) {
 func TestWhatElseItRefuses(t *testing.T) {
 	dir := fixture(t, basicFixture)
 
-	// A tag is not a deployment: nothing in an environment table matches one.
+	// A ref that is neither a branch nor a tag feeds nothing a table can name.
 	w := work()
-	w.Ref = "refs/tags/v1.0.0"
+	w.Ref = "refs/pull/1/head"
 	err := pushed(t.Context(), builder(t, &checkout{dir: dir}), w, &out{})
-	require.ErrorIs(t, err, deploy.ErrNotABranch)
-
-	// A branch no deployment claims, on a project whose table claims some.
-	// Every branch is a preview in that fixture, so the case needs a table
-	// with no catch-all. This is the message an author sees when they push a
-	// branch nothing is wired to.
-	narrow := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(narrow, "project.yaml"), []byte(
-		"name: narrow\n"+
-			"environments:\n    production:\n        branches: [main]\n"), 0o644))
-
-	w = work()
-	w.Ref = "refs/heads/wip"
-	err = pushed(t.Context(), builder(t, &checkout{dir: narrow}), w, &out{})
-	require.ErrorIs(t, err, deploy.ErrNoDeployment)
-	require.ErrorContains(t, err, "production")
+	require.ErrorIs(t, err, artifact.ErrNotARef)
+	w.Environment = "prod"
+	require.ErrorIs(t, builder(t, &checkout{dir: dir}).Run(t.Context(), w, &out{}), artifact.ErrNotARef)
 
 	// A checkout that could not read the repository.
 	err = pushed(t.Context(), builder(t, &checkout{err: errors.New("no such ref")}), work(), &out{})
 	require.ErrorContains(t, err, "no such ref")
 	require.ErrorContains(t, err, "0f1e2d3c", "the commit is named, so a rewritten branch is diagnosable")
+}
+
+// A PUSH THAT FEEDS NO ENVIRONMENT BUILDS NOTHING and says so: a branch nothing is
+// wired to is the ordinary case of a feature branch, not a failure.
+func TestAPushThatFeedsNothingBuildsNothing(t *testing.T) {
+	narrow := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(narrow, "project.yaml"), []byte(
+		"name: narrow\n"+
+			"environments:\n    production:\n        branches: [main]\n"), 0o644))
+
+	w := work()
+	w.Ref = "refs/heads/wip"
+	o := &out{}
+	environments, err := builder(t, &checkout{dir: narrow}).Plan(t.Context(), w, o)
+	require.NoError(t, err)
+	require.Empty(t, environments)
+	require.Contains(t, o.String(), "wip feeds no environment, so nothing is built")
+}
+
+// A TAG FEEDS WHAT TAKES IT, compiled under its own name; with branches as well,
+// only a tag whose commit is on one, which a tree with no history cannot show.
+func TestATagFeedsWhatTakesIt(t *testing.T) {
+	tagged := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tagged, "project.yaml"), []byte(
+		"name: tagged\n"+
+			"environments:\n"+
+			"    production:\n        tags: ['v[0-9]+\\.[0-9]+\\.[0-9]+']\n"+
+			"    staging:\n        branches: [main]\n        tags: ['rc-.*']\n"), 0o644))
+
+	for ref, fed := range map[string][]string{
+		"refs/tags/v1.2.3":   {"production"},
+		"refs/tags/v1.2":     nil,
+		"refs/tags/rc-1":     nil,
+		"refs/heads/main":    nil,
+		"refs/heads/feature": nil,
+	} {
+		w := work()
+		w.Ref = ref
+		o := &out{}
+		environments, err := builder(t, &checkout{dir: tagged}).Plan(t.Context(), w, o)
+		require.NoError(t, err, ref)
+		require.Equal(t, fed, environments, ref)
+	}
+
+	w := work()
+	w.Ref = "refs/tags/v1.2.3"
+	o := &out{deployed: map[string]manifests.Publication{}}
+	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: tagged}), w, o))
+	require.Contains(t, o.String(), "v1.2.3 feeds production")
+	require.Contains(t, o.deployed, "production", "a tag's deploy compiles and publishes as a branch's does")
 }
 
 func TestWhatItCannotBeBuiltWithout(t *testing.T) {

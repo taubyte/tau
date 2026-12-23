@@ -2,6 +2,8 @@ package specs_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,7 +46,7 @@ const (
 func TestABranchResolvesToItsDeploymentsFromTheCompiledObject(t *testing.T) {
 	p := loadFixture(t, envsFixture, "production", "main")
 
-	names := func(branch string) []string { return p.Deployments(branch) }
+	names := func(branch string) []string { return p.Deployments(schema.Push{Branch: branch}) }
 
 	// main feeds production AND the shadow written inside it.
 	require.Equal(t, []string{"preview", "production", "ab"}, names("main"))
@@ -74,6 +76,24 @@ func TestABranchResolvesToItsDeploymentsFromTheCompiledObject(t *testing.T) {
 func TestOneEnvironmentFedByEveryBranch(t *testing.T) {
 	p := loadFixture(t, basicFixture, "", "main")
 	require.Len(t, p.Environments(), 1)
-	require.Equal(t, []string{"prod"}, p.Deployments("main"))
-	require.Equal(t, []string{"prod"}, p.Deployments("feature/x"))
+	require.Equal(t, []string{"prod"}, p.Deployments(schema.Push{Branch: "main"}))
+	require.Equal(t, []string{"prod"}, p.Deployments(schema.Push{Branch: "feature/x"}))
+}
+
+// A TAG FORMAT READS BACK off the compiled object, as the plan of a code push reads
+// it: the environment table is in every published deployment.
+func TestATagFormatReadsBackFromTheCompiledObject(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"), []byte("name: tagged\nenvironments:\n"+
+		"    production:\n        branches: [main]\n        tags: ['v[0-9]+']\n"+
+		"        shadows:\n            canary:\n                tags: ['rc[0-9]+']\n"), 0o644))
+	p := loadFixture(t, dir, "production", "v1")
+
+	table := p.Environments()
+	require.Len(t, table, 1)
+	require.Equal(t, []string{"v[0-9]+"}, table[0].Tags)
+	require.Equal(t, []string{"rc[0-9]+"}, table[0].Shadows[0].Tags)
+	require.Equal(t, []string{"production"}, p.Deployments(schema.Push{Tag: "v1", On: []string{"main"}}))
+	require.Equal(t, []string{"canary"}, p.Deployments(schema.Push{Tag: "rc1"}))
+	require.Empty(t, p.Deployments(schema.Push{Branch: "main"}))
 }

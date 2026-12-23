@@ -31468,7 +31468,7 @@
     },
     "environments": {
       "additionalProperties": {
-        "description": "The deployments of this project: which branches feed each, and where each keeps its state.",
+        "description": "The deployments of this project: which branches and tags feed each, and where each keeps its state.",
         "properties": {
           "title": {
             "description": "What people call this deployment: free text, shown where it is listed. The key it is written under is its name, one DNS label in lower case.",
@@ -31483,11 +31483,20 @@
             "x-tau-section": "deployment"
           },
           "branches": {
-            "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else.",
+            "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else. With tags as well, a push to them deploys nothing by itself: a tag in the format whose commit is on one of them does.",
             "items": {
               "type": "string"
             },
             "title": "Branches",
+            "type": "array",
+            "x-tau-section": "deployment"
+          },
+          "tags": {
+            "description": "Which tags feed this deployment, each a regular expression the whole tag matches: ['v[0-9]+\\.[0-9]+\\.[0-9]+'] for a semantic version. With branches as well, only a tag whose commit is on one of them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
             "type": "array",
             "x-tau-section": "deployment"
           },
@@ -31517,18 +31526,24 @@
                   "x-tau-section": "deployment"
                 },
                 "branches": {
-                  "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else.",
+                  "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else. With tags as well, a push to them deploys nothing by itself: a tag in the format whose commit is on one of them does.",
                   "items": {
                     "type": "string"
                   },
                   "title": "Branches",
                   "type": "array",
                   "x-tau-section": "deployment"
+                },
+                "tags": {
+                  "description": "Which tags feed this deployment, each a regular expression the whole tag matches: ['v[0-9]+\\.[0-9]+\\.[0-9]+'] for a semantic version. With branches as well, only a tag whose commit is on one of them.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Tags",
+                  "type": "array",
+                  "x-tau-section": "deployment"
                 }
               },
-              "required": [
-                "branches"
-              ],
               "type": "object"
             },
             "description": "Deployments attached to this environment: their own code and their own address, over its state.",
@@ -31538,20 +31553,17 @@
             "type": "object"
           }
         },
-        "required": [
-          "branches"
-        ],
         "type": "object",
         "x-tau-icon": "branch",
         "x-tau-sections": [
           {
-            "description": "Which branches feed an environment, and where it keeps its state.",
+            "description": "Which branches and tags feed an environment, and where it keeps its state.",
             "id": "deployment",
             "title": "Deployment"
           }
         ]
       },
-      "description": "The deployments of this project: which branches feed each, and where each keeps its state.",
+      "description": "The deployments of this project: which branches and tags feed each, and where each keeps its state.",
       "minProperties": 1,
       "propertyNames": {
         "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"

@@ -41,12 +41,12 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) ([]*plmv1.Queu
 	}
 	// A shape check, not a second policy filter.
 	if !validRef(p.GetRef()) {
-		return nil, errInvalidArgument("ref %q is not a branch ref this service will build", p.GetRef())
+		return nil, errInvalidArgument("ref %q is neither a branch nor a tag this service will build", p.GetRef())
 	}
 	if !validCommitSHA(p.GetCommitSha()) {
 		return nil, errInvalidArgument("commit %q is not a full object name", p.GetCommitSha())
 	}
-	if err := s.refusal(key, p.GetRef()); err != nil {
+	if err := s.refusal(key); err != nil {
 		return nil, err
 	}
 
@@ -95,13 +95,10 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) ([]*plmv1.Queu
 	return jobs, nil
 }
 
-// refusal is why a genuine push is not built here, or nil: a ref this cloud does
-// not build, or a repository outside its tenancy. Every push meets it, whoever
-// handed it over.
-func (s *server) refusal(key repokey.Key, ref string) error {
-	if !slices.Contains(s.cfg.EligibleRefs, ref) {
-		return errFailedPrecondition("%s is not a ref this cloud builds", ref)
-	}
+// refusal is why a genuine push is not built here, or nil: a repository outside its
+// tenancy. Every push meets it, whoever handed it over. Which refs build is the
+// project's environment table's to say, read by the plan.
+func (s *server) refusal(key repokey.Key) error {
 	if s.tenancy.Configured() {
 		if err := s.tenancy.Refuse(key); err != nil {
 			return errFailedPrecondition("%v", err)

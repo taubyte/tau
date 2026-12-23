@@ -48,10 +48,11 @@ func TestTheQueueTakesRefusesAndFails(t *testing.T) {
 	require.Len(t, jobs, 1)
 	require.Equal(t, "b", jobs[0].GetProjectId())
 
-	q.Builds("refs/heads/main")
-	_, err = builds.Enqueue(t.Context(), push("refs/heads/dev", "c2"))
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	require.ErrorContains(t, err, "refs/heads/dev is not a ref this cloud builds")
+	_, err = builds.Enqueue(t.Context(), push("refs/tags/v1", "c2"))
+	require.NoError(t, err, "a tag is queued as a branch is")
+	_, err = builds.Enqueue(t.Context(), push("refs/pull/1/head", "c2"))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	require.ErrorContains(t, err, `ref "refs/pull/1/head" `+ErrNotARef.Error())
 
 	q.Fail(connect.NewError(connect.CodeResourceExhausted, errors.New("queue full")))
 	_, err = builds.Enqueue(t.Context(), push("refs/heads/main", "c3"))
@@ -62,7 +63,7 @@ func TestTheQueueTakesRefusesAndFails(t *testing.T) {
 	q.Fail(nil)
 	_, err = builds.Enqueue(t.Context(), push("refs/heads/main", "c5"))
 	require.NoError(t, err)
-	require.Len(t, q.Pushes(), 7, "every push kept, taken or not")
+	require.Len(t, q.Pushes(), 8, "every push kept, taken or not")
 }
 
 func push(ref, commit string) *plmv1.PushEvent {

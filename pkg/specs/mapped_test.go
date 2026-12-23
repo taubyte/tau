@@ -22,19 +22,19 @@ func mappedWantRoot() *pb.Root {
 }
 
 func mappedDocRootEnvironmentsEntry() map[string]any {
-	return map[string]any{"branches": []string{"RootEnvironmentsEntry.Branches.0", "RootEnvironmentsEntry.Branches.1"}, "description": "RootEnvironmentsEntry.Description", "regions": []string{"RootEnvironmentsEntry.Regions.0", "RootEnvironmentsEntry.Regions.1"}, "shadows": map[string]any{"k": mappedDocRootEnvironmentsEntryShadowsEntry()}, "title": "RootEnvironmentsEntry.Title"}
+	return map[string]any{"branches": []string{"RootEnvironmentsEntry.Branches.0", "RootEnvironmentsEntry.Branches.1"}, "description": "RootEnvironmentsEntry.Description", "regions": []string{"RootEnvironmentsEntry.Regions.0", "RootEnvironmentsEntry.Regions.1"}, "shadows": map[string]any{"k": mappedDocRootEnvironmentsEntryShadowsEntry()}, "tags": []string{"RootEnvironmentsEntry.Tags.0", "RootEnvironmentsEntry.Tags.1"}, "title": "RootEnvironmentsEntry.Title"}
 }
 
 func mappedWantRootEnvironmentsEntry() *pb.RootEnvironmentsEntry {
-	return &pb.RootEnvironmentsEntry{Branches: []string{"RootEnvironmentsEntry.Branches.0", "RootEnvironmentsEntry.Branches.1"}, Description: "RootEnvironmentsEntry.Description", Regions: []string{"RootEnvironmentsEntry.Regions.0", "RootEnvironmentsEntry.Regions.1"}, Shadows: map[string]*pb.RootEnvironmentsEntryShadowsEntry{"k": mappedWantRootEnvironmentsEntryShadowsEntry()}, Title: "RootEnvironmentsEntry.Title"}
+	return &pb.RootEnvironmentsEntry{Branches: []string{"RootEnvironmentsEntry.Branches.0", "RootEnvironmentsEntry.Branches.1"}, Description: "RootEnvironmentsEntry.Description", Regions: []string{"RootEnvironmentsEntry.Regions.0", "RootEnvironmentsEntry.Regions.1"}, Shadows: map[string]*pb.RootEnvironmentsEntryShadowsEntry{"k": mappedWantRootEnvironmentsEntryShadowsEntry()}, Tags: []string{"RootEnvironmentsEntry.Tags.0", "RootEnvironmentsEntry.Tags.1"}, Title: "RootEnvironmentsEntry.Title"}
 }
 
 func mappedDocRootEnvironmentsEntryShadowsEntry() map[string]any {
-	return map[string]any{"branches": []string{"RootEnvironmentsEntryShadowsEntry.Branches.0", "RootEnvironmentsEntryShadowsEntry.Branches.1"}, "description": "RootEnvironmentsEntryShadowsEntry.Description", "title": "RootEnvironmentsEntryShadowsEntry.Title"}
+	return map[string]any{"branches": []string{"RootEnvironmentsEntryShadowsEntry.Branches.0", "RootEnvironmentsEntryShadowsEntry.Branches.1"}, "description": "RootEnvironmentsEntryShadowsEntry.Description", "tags": []string{"RootEnvironmentsEntryShadowsEntry.Tags.0", "RootEnvironmentsEntryShadowsEntry.Tags.1"}, "title": "RootEnvironmentsEntryShadowsEntry.Title"}
 }
 
 func mappedWantRootEnvironmentsEntryShadowsEntry() *pb.RootEnvironmentsEntryShadowsEntry {
-	return &pb.RootEnvironmentsEntryShadowsEntry{Branches: []string{"RootEnvironmentsEntryShadowsEntry.Branches.0", "RootEnvironmentsEntryShadowsEntry.Branches.1"}, Description: "RootEnvironmentsEntryShadowsEntry.Description", Title: "RootEnvironmentsEntryShadowsEntry.Title"}
+	return &pb.RootEnvironmentsEntryShadowsEntry{Branches: []string{"RootEnvironmentsEntryShadowsEntry.Branches.0", "RootEnvironmentsEntryShadowsEntry.Branches.1"}, Description: "RootEnvironmentsEntryShadowsEntry.Description", Tags: []string{"RootEnvironmentsEntryShadowsEntry.Tags.0", "RootEnvironmentsEntryShadowsEntry.Tags.1"}, Title: "RootEnvironmentsEntryShadowsEntry.Title"}
 }
 
 func mappedDocRegions() map[string]any {
@@ -1553,12 +1553,16 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"RootEnvironmentsEntry", []string{"regions"}, []any{1}},
 		{"RootEnvironmentsEntry", []string{"shadows"}, map[string]any{"v": "x"}},
 		{"RootEnvironmentsEntry", []string{"shadows"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
+		{"RootEnvironmentsEntry", []string{"tags"}, struct{}{}},
+		{"RootEnvironmentsEntry", []string{"tags"}, []any{1}},
 		{"RootEnvironmentsEntry", []string{"title"}, struct{}{}},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"zz_undeclared"}, "x"},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"branches"}, struct{}{}},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"branches"}, []any{1}},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"description"}, struct{}{}},
+		{"RootEnvironmentsEntryShadowsEntry", []string{"tags"}, struct{}{}},
+		{"RootEnvironmentsEntryShadowsEntry", []string{"tags"}, []any{1}},
 		{"RootEnvironmentsEntryShadowsEntry", []string{"title"}, struct{}{}},
 		{"Regions", []string{"zz_undeclared"}, "x"},
 		{"Regions", []string{"zz_undeclared"}, map[string]any{}},

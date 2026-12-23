@@ -24,12 +24,6 @@ func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
 	require.Equal(t, DefaultMaxMessageBytes, c.MaxMessageBytes)
 	require.Equal(t, plmclient.QueueDomain, c.Queue.Name)
 	require.Equal(t, DefaultBuildTimeout+DefaultClaimMargin, c.Queue.VisibilityTimeout)
-	require.Equal(t, plmclient.DefaultEligibleRefs(), c.EligibleRefs)
-}
-
-func TestAnEmptyEligibleRefIsRefused(t *testing.T) {
-	_, err := Config{EligibleRefs: []string{"refs/heads/main", ""}}.withDefaults()
-	require.ErrorContains(t, err, "empty ref")
 }
 
 func TestATenancyThatIsNoneIsRefused(t *testing.T) {

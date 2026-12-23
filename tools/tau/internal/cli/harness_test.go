@@ -336,9 +336,9 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		}
 		var body pushBody
 		json.NewDecoder(r.Body).Decode(&body)
-		if body.Ref == "refs/heads/feature" {
+		if body.Ref == "refs/heads/unlinked" {
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			json.NewEncoder(w).Encode(map[string]string{"error": "refs/heads/feature is not a ref this cloud builds"})
+			json.NewEncoder(w).Encode(map[string]string{"error": body.Repository + " is not linked to this project"})
 			return
 		}
 		queue(w, r.PathValue("projectId")+" "+body.Repository+" "+body.Ref+" "+body.Commit)

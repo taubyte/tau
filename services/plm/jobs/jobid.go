@@ -49,8 +49,9 @@ func framed(fields ...string) string {
 const jobIDDomain = "tau.plm.v1/job\x00"
 
 // refPattern is the last check before a stranger's ref becomes part of a hash and
-// a key segment; eligibility policy is ingress's.
-var refPattern = regexp.MustCompile(`^refs/heads/[A-Za-z0-9._/-]{1,255}$`)
+// a key segment: a branch or a tag, either of which a project's environments may be
+// fed by.
+var refPattern = regexp.MustCompile(`^refs/(heads|tags)/[A-Za-z0-9._/-]{1,255}$`)
 
 // shaPattern is a full 40-character lowercase git object name. v1 accepted
 // whatever the payload said.

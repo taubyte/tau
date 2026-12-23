@@ -29,17 +29,18 @@ var refusedKey = errors.New("ssh: handshake failed: ssh: unable to authenticate,
 
 func TestAProvenLinksHeadsAreHandedToPLMAsTheyMove(t *testing.T) {
 	h := watching(t, Config{})
-	h.queue.Builds("refs/heads/main")
+	h.queue.Fail(connect.NewError(connect.CodeFailedPrecondition, errors.New("outside this cloud's tenancy")))
 	h.reader.set(testRepoKey, "refs/heads/main", headA, "refs/heads/dev", headA)
 	state := map[link]*watched{}
 	w := func() *watched { return state[link{testProject, testRepoKey}] }
 
 	// THE FIRST READ HANDS EVERY HEAD: nothing says which plm has, and a head it
-	// built is the same job. One plm builds nothing for is not handed again.
+	// built is the same job. One plm refuses for good is not handed again.
 	h.round(t.Context(), state)
 	require.Equal(t, []plmtest.Push{{Repository: testRepoKey, Ref: "refs/heads/main", Commit: headA}, {Repository: testRepoKey, Ref: "refs/heads/dev", Commit: headA}}, h.pushed())
 	require.Equal(t, []string{testRepoKey + " " + testKey}, h.reader.reads())
 	require.Contains(t, h.logs.joined(), "plm builds no "+testRepoKey+" refs/heads/dev")
+	h.queue.Fail(nil)
 	require.Equal(t, DefaultHeadsEvery, w().every)
 
 	h.round(t.Context(), state)

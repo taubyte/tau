@@ -435,6 +435,12 @@ func TestEachFaultIsTheMistakeItNames(t *testing.T) {
 		{fault: fake.FaultPushReadsTheCommitItMovedFrom,
 			observe: func(e env) string { p, err := e.verified("refs/heads/main", commit); return o(p.Commit, err) },
 			right:   commit + " nil", wrong: "9e8d7c6b5a4938271605f4e3d2c1b0a998877665 nil"},
+		{fault: fake.FaultATagPushIsNotAPush,
+			observe: func(e env) string {
+				p, err := e.verified("refs/tags/v1.2.3", commit)
+				return fmt.Sprintf("%s %v", p.Ref, errors.Is(err, forge.ErrNotAPush))
+			},
+			right: "refs/tags/v1.2.3 false", wrong: " true"},
 		{fault: fake.FaultAnyDeliveryReadsAsAPush,
 			observe: func(e env) string {
 				reg, err := e.f.Registry(forge.Policy{})

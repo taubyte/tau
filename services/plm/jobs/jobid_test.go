@@ -125,11 +125,12 @@ func TestValidRef(t *testing.T) {
 	for _, ok := range []string{
 		"refs/heads/main", "refs/heads/feature/x", "refs/heads/v1.2.3",
 		"refs/heads/a-b_c", "refs/heads/" + strings.Repeat("a", 255),
+		"refs/tags/v1", "refs/tags/release/2026.12",
 	} {
 		require.True(t, validRef(ok), "%q must be accepted", ok)
 	}
 	for _, bad := range []string{
-		"", "main", "refs/tags/v1", "refs/heads/", "refs/heads/..",
+		"", "main", "refs/pull/1/head", "refs/tags/", "refs/tags/..", "refs/heads/", "refs/heads/..",
 		"refs/heads/a/../b", "refs/heads/a//b", "refs/heads/a b",
 		"refs/heads/a;rm -rf", "refs/heads/" + strings.Repeat("a", 256),
 		"refs/heads/.", "refs/heads/a/.", "refs/heads/a/",

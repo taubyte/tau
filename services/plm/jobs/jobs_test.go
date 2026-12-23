@@ -481,6 +481,24 @@ func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
 	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: build: reading what prod runs")
 }
 
+// A PUSH THAT FEEDS NO ENVIRONMENT, a feature branch or a tag in no format, is not
+// a failure: its plan succeeds having queued nothing.
+func TestAPushFeedingNoEnvironmentSucceedsHavingQueuedNothing(t *testing.T) {
+	h := newHarness(t)
+	h.builder.plan = func(context.Context, builderclient.Work, io.Writer) ([]string, error) {
+		return nil, nil
+	}
+	plan := h.push(t, "refs/tags/v1.2.3", testCommit)
+	require.True(t, h.mustStep(t), "the plan")
+
+	rec := h.mustRecord(t, plan)
+	require.Equal(t, int32(plmv1.JobStatus_JobStatusSuccess), rec.Status, rec.Reason)
+	require.Empty(t, rec.Children)
+	require.Empty(t, rec.Reason)
+	require.False(t, h.mustStep(t), "nothing was queued to build")
+	require.Empty(t, h.builder.work, "and nothing was built")
+}
+
 // AN ENVIRONMENT PINS THE COMMIT ITS JOB BUILT, and every environment running one
 // commit runs its one artifact: the project, the resource and the commit name it.
 func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {

@@ -44,11 +44,18 @@ type pushProjectJSON struct {
 	GitHTTPURL string `json:"git_http_url"`
 }
 
-// push reads a delivery the core has verified and returns what it claims. The
-// event is named in a header, in prose: "Push Hook"; a tag push is not a push
-// here, since nothing in tau builds one.
+// pushKinds is each event a push arrives as, named in a header in prose, by the
+// object_kind its body carries: a branch's, and a tag's, which an environment may
+// be fed by.
+var pushKinds = map[string]string{
+	"Push Hook":     "push",
+	"Tag Push Hook": "tag_push",
+}
+
+// push reads a delivery the core has verified and returns what it claims.
 func push(body forge.VerifiedBody, header http.Header) (forge.PushClaim, error) {
-	if header.Get("X-Gitlab-Event") != "Push Hook" {
+	kind, ok := pushKinds[header.Get("X-Gitlab-Event")]
+	if !ok {
 		return forge.PushClaim{}, forge.ErrNotAPush
 	}
 
@@ -56,7 +63,7 @@ func push(body forge.VerifiedBody, header http.Header) (forge.PushClaim, error) 
 	if err := json.Unmarshal(body.Bytes(), &payload); err != nil {
 		return forge.PushClaim{}, fmt.Errorf("gitlab: delivery is not a readable push payload: %w", err)
 	}
-	if payload.ObjectKind != "push" {
+	if payload.ObjectKind != kind {
 		// The header and the body disagreeing is not a push either, and saying
 		// so beats reading a body whose shape was never established.
 		return forge.PushClaim{}, forge.ErrNotAPush

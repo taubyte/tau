@@ -629,9 +629,9 @@ func segments(path string) []string {
 func (p *Project) Environments() []schema.Environment {
 	p.environmentsOnce.Do(func() {
 		for name, e := range rootEnvironments(p.root) {
-			env := schema.Environment{Name: name, Branches: e.Branches, Regions: e.Regions}
+			env := schema.Environment{Name: name, Branches: e.Branches, Tags: e.Tags, Regions: e.Regions}
 			for shadow, s := range e.Shadows {
-				env.Shadows = append(env.Shadows, schema.Environment{Name: shadow, Branches: s.Branches, Of: name})
+				env.Shadows = append(env.Shadows, schema.Environment{Name: shadow, Branches: s.Branches, Tags: s.Tags, Of: name})
 			}
 			sort.Slice(env.Shadows, func(i, j int) bool { return env.Shadows[i].Name < env.Shadows[j].Name })
 			p.environments = append(p.environments, env)
@@ -641,13 +641,13 @@ func (p *Project) Environments() []schema.Environment {
 	return p.environments
 }
 
-// Deployments is every environment a pushed branch feeds, shadows included.
+// Deployments is every environment a push feeds, shadows included.
 //
 // ONE BRANCH FEEDS SEVERAL: `main` feeds production AND the shadow written
 // inside it, because a shadow is its own release over its parent's state. A
 // caller that took the first match would silently stop building one of them.
-func (p *Project) Deployments(branch string) []string {
-	return schema.DeploymentNames(p.Environments(), branch)
+func (p *Project) Deployments(push schema.Push) []string {
+	return schema.DeploymentNames(p.Environments(), push)
 }
 
 // hosts.go answers "what names does this project answer on", which is the

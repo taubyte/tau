@@ -4058,6 +4058,7 @@ type Environments struct {
 	Description string
 	Regions     []string
 	Shadows     map[string]EnvironmentsShadowsEntry
+	Tags        []string
 	Title       string
 }
 
@@ -4067,6 +4068,7 @@ const (
 	EnvironmentsKeyDescription = "description"
 	EnvironmentsKeyRegions     = "regions"
 	EnvironmentsKeyShadows     = "shadows"
+	EnvironmentsKeyTags        = "tags"
 	EnvironmentsKeyTitle       = "title"
 )
 
@@ -4084,6 +4086,7 @@ func fromEnvironments(m *pb.RootEnvironmentsEntry) Environments {
 			out.Shadows[k] = fromEnvironmentsShadowsEntry(e)
 		}
 	}
+	out.Tags = slices.Clone(m.GetTags())
 	out.Title = m.GetTitle()
 	return out
 }
@@ -4098,6 +4101,7 @@ func ReadEnvironments(r Resource) Environments {
 type EnvironmentsShadowsEntry struct {
 	Branches    []string
 	Description string
+	Tags        []string
 	Title       string
 }
 
@@ -4105,6 +4109,7 @@ type EnvironmentsShadowsEntry struct {
 const (
 	EnvironmentsShadowsEntryKeyBranches    = "branches"
 	EnvironmentsShadowsEntryKeyDescription = "description"
+	EnvironmentsShadowsEntryKeyTags        = "tags"
 	EnvironmentsShadowsEntryKeyTitle       = "title"
 )
 
@@ -4115,6 +4120,7 @@ func fromEnvironmentsShadowsEntry(m *pb.RootEnvironmentsEntryShadowsEntry) Envir
 	}
 	out.Branches = slices.Clone(m.GetBranches())
 	out.Description = m.GetDescription()
+	out.Tags = slices.Clone(m.GetTags())
 	out.Title = m.GetTitle()
 	return out
 }

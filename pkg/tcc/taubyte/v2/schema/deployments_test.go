@@ -11,21 +11,26 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
+func branch(name string) schema.Push { return schema.Push{Branch: name} }
+
 func TestABranchResolvesToItsDeployments(t *testing.T) {
 	envs := envsOfFixture(t)
 
 	// main feeds production and its shadow. Ordered by name (the document's order is
 	// a map's), each shadow right after its parent.
-	assert.DeepEqual(t, schema.DeploymentNames(envs, "main"), []string{"preview", "production", "ab"})
+	assert.DeepEqual(t, schema.DeploymentNames(envs, branch("main")), []string{"preview", "production", "ab"})
 
 	// master is production's other branch, and the shadow does not take it.
-	assert.DeepEqual(t, schema.DeploymentNames(envs, "master"), []string{"preview", "production"})
+	assert.DeepEqual(t, schema.DeploymentNames(envs, branch("master")), []string{"preview", "production"})
 
 	// release/* is staging's, and preview's "*" takes it too.
-	assert.DeepEqual(t, schema.DeploymentNames(envs, "release/1.4"), []string{"preview", "staging"})
+	assert.DeepEqual(t, schema.DeploymentNames(envs, branch("release/1.4")), []string{"preview", "staging"})
 
 	// Anything else is a preview, which is what `branches: ["*"]` says.
-	assert.DeepEqual(t, schema.DeploymentNames(envs, "feature/checkout"), []string{"preview"})
+	assert.DeepEqual(t, schema.DeploymentNames(envs, branch("feature/checkout")), []string{"preview"})
+
+	// A tag feeds none of them: none takes tags.
+	assert.Assert(t, schema.DeploymentNames(envs, schema.Push{Tag: "main"}) == nil)
 }
 
 func TestTheGlobCrossesSlashes(t *testing.T) {
@@ -52,7 +57,7 @@ func TestTheGlobCrossesSlashes(t *testing.T) {
 }
 
 func TestNoTableFeedsNothing(t *testing.T) {
-	assert.Assert(t, schema.Deployments(nil, "main") == nil)
+	assert.Assert(t, schema.Deployments(nil, branch("main")) == nil)
 }
 
 func TestTheTableReadsTheSameBeforeAndAfterACompile(t *testing.T) {
@@ -79,10 +84,10 @@ func TestTheTableReadsTheSameBeforeAndAfterACompile(t *testing.T) {
 	assert.DeepEqual(t, before, after)
 
 	// And so does the branch resolution that reads them.
-	for _, branch := range []string{"main", "master", "release/1.4", "feature/x"} {
+	for _, name := range []string{"main", "master", "release/1.4", "feature/x"} {
 		assert.DeepEqual(t,
-			schema.DeploymentNames(before, branch),
-			schema.DeploymentNames(after, branch))
+			schema.DeploymentNames(before, branch(name)),
+			schema.DeploymentNames(after, branch(name)))
 	}
 }
 

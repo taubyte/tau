@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,14 +32,13 @@ type Push struct {
 	Project, Repository, Ref, Commit string
 }
 
-// Queue takes every push, as plm's QueueService does for a ref it builds, unless a
-// test narrowed the refs it builds or made it fail.
+// Queue takes every push of a branch or a tag, as plm's QueueService does, unless a
+// test made it fail.
 type Queue struct {
 	plmv1connect.UnimplementedQueueServiceHandler
 
 	mu       sync.Mutex
 	pushes   []Push
-	refs     []string
 	projects map[string][]string
 	err      error
 	deadline time.Time
@@ -56,14 +56,6 @@ func Serve(t testing.TB, in *servicetest.Instance) *Queue {
 	}
 	t.Cleanup(func() { srv.Close() })
 	return q
-}
-
-// Builds is the refs plm builds from now on; a push of any other is refused as plm
-// refuses it. None is every ref.
-func (q *Queue) Builds(refs ...string) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.refs = refs
 }
 
 // Belongs is the projects repository belongs to from now on, each queued a job of
@@ -104,8 +96,8 @@ func (q *Queue) Deadline() time.Time {
 	return q.deadline
 }
 
-// ErrNotBuilt is a ref plm builds no job for.
-var ErrNotBuilt = errors.New("is not a ref this cloud builds")
+// ErrNotARef is a ref plm refuses by its shape: neither a branch nor a tag.
+var ErrNotARef = errors.New("is neither a branch nor a tag this service will build")
 
 func (q *Queue) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.Queued], error) {
 	p := Push{Project: req.Msg.GetProjectId(), Repository: req.Msg.GetRepositoryKey(), Ref: req.Msg.GetRef(), Commit: req.Msg.GetCommitSha()}
@@ -120,8 +112,8 @@ func (q *Queue) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEven
 			return nil, ce
 		}
 		return nil, connect.NewError(connect.CodeInternal, q.err)
-	case len(q.refs) > 0 && !slices.Contains(q.refs, p.Ref):
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s %w", p.Ref, ErrNotBuilt))
+	case !strings.HasPrefix(p.Ref, "refs/heads/") && !strings.HasPrefix(p.Ref, "refs/tags/"):
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("ref %q %w", p.Ref, ErrNotARef))
 	}
 	projects, told := q.projects[p.Repository]
 	switch {

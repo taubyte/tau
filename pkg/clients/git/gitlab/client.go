@@ -442,7 +442,7 @@ func (c *client) RemoveDeployKey(ctx context.Context, key repokey.Key, h forge.H
 	return c.send(ctx, routeRemoveDeployKey.at(key.FullName(), seg), nil, nil, nil)
 }
 
-// Registered for pushes only, signed: wire is the hook's signing_token, from
+// Registered for pushes only, a branch's and a tag's, signed: wire is the hook's signing_token, from
 // which the instance derives a Standard Webhooks MAC. Never token, which GitLab
 // replays verbatim and which binds nothing. wire is passed through unaltered.
 func (c *hookClient) RegisterPushHook(ctx context.Context, key repokey.Key, callback *url.URL, wire string) (forge.Handle, error) {
@@ -452,7 +452,7 @@ func (c *hookClient) RegisterPushHook(ctx context.Context, key repokey.Key, call
 		"enable_ssl_verification":  true,
 		"merge_requests_events":    false,
 		"issues_events":            false,
-		"tag_push_events":          false,
+		"tag_push_events":          true,
 		"pipeline_events":          false,
 		"repository_update_events": false,
 		"signing_token":            wire,

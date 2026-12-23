@@ -718,9 +718,6 @@ func checkRootEnvironmentsEntry(k *checker, m *pb.RootEnvironmentsEntry) {
 	if m == nil {
 		m = &pb.RootEnvironmentsEntry{}
 	}
-	if !(len(m.GetBranches()) > 0) {
-		k.report(RulePresent, "branches", "is required")
-	}
 	if es := m.GetShadows(); len(es) > 0 {
 		for key, e := range es {
 			k.in("shadows", key)
@@ -733,9 +730,6 @@ func checkRootEnvironmentsEntry(k *checker, m *pb.RootEnvironmentsEntry) {
 func checkRootEnvironmentsEntryShadowsEntry(k *checker, m *pb.RootEnvironmentsEntryShadowsEntry) {
 	if m == nil {
 		m = &pb.RootEnvironmentsEntryShadowsEntry{}
-	}
-	if !(len(m.GetBranches()) > 0) {
-		k.report(RulePresent, "branches", "is required")
 	}
 }
 

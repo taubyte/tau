@@ -345,17 +345,22 @@ func (p *Project) Views(ctx context.Context, environment string) (session.Viewed
 // Environments are the deployments the project declares.
 func (p *Project) Environments() []string { return schema.EnvironmentNames(p.declared()) }
 
+// Declared is the environment table, refused as a cloud's plan of a push refuses it.
+func (p *Project) Declared() ([]schema.Environment, error) {
+	return schema.EnvironmentsOf(p.s.FS(), "/")
+}
+
 func (p *Project) declared() []schema.Environment {
-	envs, err := schema.EnvironmentsOf(p.s.FS(), "/")
+	envs, err := p.Declared()
 	if err != nil {
 		return nil
 	}
 	return envs
 }
 
-// Deployments are the environments a branch feeds.
+// Deployments are the environments a push to branch feeds.
 func (p *Project) Deployments(branch string) []string {
-	return schema.DeploymentNames(p.declared(), branch)
+	return schema.DeploymentNames(p.declared(), schema.Push{Branch: branch})
 }
 
 // Compiled is the project compiled for one deployment from branch — the

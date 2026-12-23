@@ -11,7 +11,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/fsys"
@@ -352,9 +356,9 @@ func TestAConfigurationPushBuildsFromWhatItCompiled(t *testing.T) {
 	require.True(t, images["rust:1.83"], "package/reserve-code")
 	require.NotEmpty(t, o.stored())
 
-	w.Ref = "refs/tags/v1"
-	require.ErrorIs(t, b.BuildFrom(t.Context(), w, p, newOut()), artifact.ErrNotABranch)
-	require.ErrorIs(t, b.Build(t.Context(), w, newOut()), artifact.ErrNotABranch)
+	w.Ref = "refs/pull/1/head"
+	require.ErrorIs(t, b.BuildFrom(t.Context(), w, p, newOut()), artifact.ErrNotARef)
+	require.ErrorIs(t, b.Build(t.Context(), w, newOut()), artifact.ErrNotARef)
 }
 
 func TestTheBuildIsToldWhatThePackageIs(t *testing.T) {
@@ -487,11 +491,11 @@ func TestAPushThatTouchesNothing(t *testing.T) {
 func TestWhatItRefuses(t *testing.T) {
 	r := deployed(t, oneEnvironment(t))
 
-	// A tag is not a deployment.
+	// A ref that is neither a branch nor a tag feeds nothing a table can name.
 	w := work(mainRepo)
-	w.Ref = "refs/tags/v1.0.0"
+	w.Ref = "refs/pull/1/head"
 	err := planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), w, newOut())
-	require.ErrorIs(t, err, artifact.ErrNotABranch)
+	require.ErrorIs(t, err, artifact.ErrNotARef)
 
 	// A checkout that could not read the repository names the commit, so a
 	// rewritten branch is diagnosable.
@@ -617,26 +621,96 @@ func (unreachable) Object(context.Context, manifests.ObjectID) ([]byte, error) {
 }
 
 func TestABranchWhoseDeploymentIsNotLive(t *testing.T) {
-	// Only production is published; release/* feeds staging, which is not.
+	// Only production is published; release/1.4 feeds preview and staging, which
+	// are not.
 	r := deployed(t, perEnvironment(t), "production")
 
 	w := work(mainRepo)
 	w.Ref = "refs/heads/release/1.4"
 
-	err := planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), w, newOut())
-	require.ErrorIs(t, err, artifact.ErrNoDeployment)
-	require.ErrorContains(t, err, "none of those is deployed")
+	o := newOut()
+	environments, err := builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo).Plan(t.Context(), w, o)
+	require.NoError(t, err)
+	require.Empty(t, environments, "nothing is built for what nothing runs")
+	require.Contains(t, o.text(), "release/1.4 also feeds preview, staging, which nothing has deployed")
+	require.Contains(t, o.text(), "release/1.4 feeds no environment, so nothing is built")
 }
 
-func TestABranchThatFeedsNoDeployment(t *testing.T) {
+func TestABranchThatFeedsNoDeploymentBuildsNothing(t *testing.T) {
 	r := deployed(t, projectConfig(t, "environments:\n    production:\n        branches: [main]\n", nil), "production")
 
 	w := work(mainRepo)
 	w.Ref = "refs/heads/wip"
 
-	err := planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), w, newOut())
-	require.ErrorIs(t, err, artifact.ErrNoDeployment)
-	require.ErrorContains(t, err, `"wip" feeds none of production`)
+	o := newOut()
+	c := &checkout{dir: t.TempDir()}
+	environments, err := builder(t, r, c, &engine{}, mainRepo).Plan(t.Context(), w, o)
+	require.NoError(t, err)
+	require.Empty(t, environments)
+	require.Contains(t, o.text(), "wip feeds no environment, so nothing is built")
+	require.False(t, c.released, "and nothing was cloned to find that out")
+}
+
+// history is a repository with main at one commit and feature a commit past it.
+func history(t *testing.T) (dir string, onMain, offMain string) {
+	t.Helper()
+	dir = t.TempDir()
+	repo, err := gogit.PlainInitWithOptions(dir, &gogit.PlainInitOptions{
+		InitOptions: gogit.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")},
+	})
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	commit := func(file string) string {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte(file), 0o644))
+		_, err := wt.Add(file)
+		require.NoError(t, err)
+		at, err := wt.Commit(file, &gogit.CommitOptions{Author: &object.Signature{Name: "t", Email: "t@t", When: time.Unix(1700000000, 0)}})
+		require.NoError(t, err)
+		return at.String()
+	}
+	onMain = commit("README")
+	require.NoError(t, wt.Checkout(&gogit.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("feature"), Create: true}))
+	offMain = commit("FEATURE")
+	return dir, onMain, offMain
+}
+
+// A TAG FEEDS WHAT TAKES IT: alone, wherever its commit is; with branches, only when
+// its commit is on one of them, which the pushed commit's history says.
+func TestATagFeedsWhatTakesIt(t *testing.T) {
+	r := deployed(t, projectConfig(t, "environments:\n"+
+		"    production:\n        branches: [main]\n        tags: ['v[0-9]+']\n"+
+		"    nightly:\n        tags: ['nightly-.*']\n", nil), "production", "nightly")
+	dir, onMain, offMain := history(t)
+
+	for _, c := range []struct {
+		name, ref, commit string
+		fed               []string
+	}{
+		{"a version on main", "refs/tags/v1", onMain, []string{"production"}},
+		{"a version off main", "refs/tags/v1", offMain, nil},
+		{"a nightly anywhere", "refs/tags/nightly-1", offMain, []string{"nightly"}},
+		{"main itself, which production takes only tagged", "refs/heads/main", onMain, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := work(mainRepo)
+			w.Ref, w.CommitSHA = c.ref, c.commit
+			environments, err := builder(t, r, &checkout{dir: dir}, &engine{}, mainRepo).Plan(t.Context(), w, newOut())
+			require.NoError(t, err)
+			require.Equal(t, c.fed, environments)
+		})
+	}
+
+	// A tree that holds no history puts the tag on no branch.
+	w := work(mainRepo)
+	w.Ref, w.CommitSHA = "refs/tags/v1", onMain
+	environments, err := builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo).Plan(t.Context(), w, newOut())
+	require.NoError(t, err)
+	require.Empty(t, environments)
+
+	// And one that cannot be read says which commit it was asked for.
+	_, err = builder(t, r, &checkout{err: errors.New("no such ref")}, &engine{}, mainRepo).Plan(t.Context(), w, newOut())
+	require.ErrorContains(t, err, "no such ref")
 }
 
 func TestAPackagesValuesAreItsBuildsEnvironment(t *testing.T) {

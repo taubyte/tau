@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/builder/artifact"
@@ -282,7 +283,7 @@ func planFor(cmd *cobra.Command, env Env, dir, tree, branch string) (source, err
 	if flagString(cmd, "env") == "" {
 		fed := src.deployments[:0]
 		for _, d := range src.deployments {
-			if slices.Contains(d.Project.Deployments(branch), d.Environment) {
+			if slices.Contains(d.Project.Deployments(schema.Push{Branch: branch}), d.Environment) {
 				fed = append(fed, d)
 			}
 		}
@@ -338,6 +339,9 @@ func envName(label string) string {
 // environmentsFor is --env, which must be one the project declares, or every
 // deployment the branch feeds.
 func environmentsFor(cmd *cobra.Command, p *project.Project, branch string) ([]string, error) {
+	if _, err := p.Declared(); err != nil {
+		return nil, &exitError{code: ExitBroken, msg: err.Error()}
+	}
 	if len(p.Environments()) == 0 {
 		return nil, &exitError{code: ExitBroken, msg: "the project declares no environments, so nothing deploys; declare one under environments: in project.yaml"}
 	}

@@ -325,6 +325,15 @@ func (r *runner) deliveries(t tb, hook forge.Hook) {
 	assert.Equal(t, forge.Push{Key: hook.Key, Ref: ref, Commit: commitA}, push,
 		"the driver read a push the payload does not describe")
 
+	// A TAG'S PUSH IS A PUSH, since an environment may be fed by a tag.
+	const tag = "refs/tags/v1.2.3"
+	tagged, err := r.s.Delivery(hook, tag, commitA)
+	mustReach(t, err, "building the correctly signed delivery of a tag's push")
+	push, err = r.s.Registry.VerifyPush(hook, tagged)
+	assert.NoError(t, r.note(err), "a tag's push was rejected")
+	assert.Equal(t, forge.Push{Key: hook.Key, Ref: tag, Commit: commitA}, push,
+		"the driver read a tag's push the payload does not describe")
+
 	// Malformed deliveries are asserted in pkg/clients/git, against every scheme: the
 	// core refuses them before any driver code runs, so no fault here reaches them.
 	// What stays is what the subject decides: the signed delivery, the deputy, the

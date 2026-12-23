@@ -1,0 +1,6 @@
+name: tagformat
+description: a tag format that is no regular expression - no tag could ever match it, so the project is refused where it is written
+environments:
+    production:
+        branches: [main]
+        tags: ['v[0-9']

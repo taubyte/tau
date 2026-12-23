@@ -425,10 +425,10 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 func TestBuildsTheCloudRefuses(t *testing.T) {
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		w.Write([]byte(`{"error":"refs/heads/x is not a ref this cloud builds"}`))
+		w.Write([]byte(`{"error":"refs/pull/1/head is neither a branch nor a tag"}`))
 	})
-	_, err := c.Build(t.Context(), "p", "k", "refs/heads/x", "abc")
-	require.ErrorContains(t, err, "not a ref this cloud builds")
+	_, err := c.Build(t.Context(), "p", "k", "refs/pull/1/head", "abc")
+	require.ErrorContains(t, err, "is neither a branch nor a tag")
 	_, err = c.Upload(t.Context(), "p", "", "refs/heads/x", bytes.NewReader(nil))
 	require.True(t, IsStatus(err, http.StatusUnprocessableEntity))
 	_, err = c.Cloud(t.Context())

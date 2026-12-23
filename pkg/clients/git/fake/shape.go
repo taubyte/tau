@@ -358,6 +358,11 @@ const (
 	// a branch that no longer exists.
 	FaultPushReadsTheCommitItMovedFrom Fault = "push-reads-the-commit-it-moved-from"
 
+	// FaultATagPushIsNotAPush reads a branch's push and turns a tag's away as no
+	// push, as a driver subscribed to branch pushes alone does. A deployment fed by
+	// tags then never builds.
+	FaultATagPushIsNotAPush Fault = "a-tag-push-is-not-a-push"
+
 	// FaultAnyDeliveryReadsAsAPush ignores what KIND of event arrived and reads
 	// every delivery as a push. A forge sends pings, tag creations and
 	// membership changes down the same hook; a driver that does not look turns

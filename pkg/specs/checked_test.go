@@ -47,26 +47,6 @@ func TestEveryArmOfTheKernelReports(t *testing.T) {
 		checkRoot(k, m)
 		require.False(t, kernelReports(k.out, RuleSet, "x/regions/topology"), "%v", k.out)
 	})
-	t.Run("RootEnvironmentsEntry branches Present", func(t *testing.T) {
-		m := &pb.RootEnvironmentsEntry{}
-		k := kernelAtX()
-		checkRootEnvironmentsEntry(k, m)
-		require.True(t, kernelReports(k.out, RulePresent, "x/branches"), "%v", k.out)
-		m.Branches = []string{"kernel-sample"}
-		k = kernelAtX()
-		checkRootEnvironmentsEntry(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/branches"), "%v", k.out)
-	})
-	t.Run("RootEnvironmentsEntryShadowsEntry branches Present", func(t *testing.T) {
-		m := &pb.RootEnvironmentsEntryShadowsEntry{}
-		k := kernelAtX()
-		checkRootEnvironmentsEntryShadowsEntry(k, m)
-		require.True(t, kernelReports(k.out, RulePresent, "x/branches"), "%v", k.out)
-		m.Branches = []string{"kernel-sample"}
-		k = kernelAtX()
-		checkRootEnvironmentsEntryShadowsEntry(k, m)
-		require.False(t, kernelReports(k.out, RulePresent, "x/branches"), "%v", k.out)
-	})
 	t.Run("Service execution/memory Present", func(t *testing.T) {
 		m := &pb.Service{}
 		k := kernelAtX()

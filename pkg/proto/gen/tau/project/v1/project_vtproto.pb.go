@@ -1933,6 +1933,23 @@ func (m *RootEnvironmentsEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0xda
 	}
+	if len(m.Tags) > 0 {
+		for iNdEx := len(m.Tags) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Tags[iNdEx])
+			copy(dAtA[i:], m.Tags[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Tags[iNdEx])))
+			i--
+			dAtA[i] = 0xa
+			i--
+			dAtA[i] = 0x85
+			i--
+			dAtA[i] = 0xe1
+			i--
+			dAtA[i] = 0xae
+			i--
+			dAtA[i] = 0xc2
+		}
+	}
 	if len(m.Branches) > 0 {
 		for iNdEx := len(m.Branches) - 1; iNdEx >= 0; iNdEx-- {
 			i -= len(m.Branches[iNdEx])
@@ -2059,6 +2076,23 @@ func (m *RootEnvironmentsEntryShadowsEntry) MarshalToSizedBufferVT(dAtA []byte) 
 		dAtA[i] = 0xb3
 		i--
 		dAtA[i] = 0xda
+	}
+	if len(m.Tags) > 0 {
+		for iNdEx := len(m.Tags) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Tags[iNdEx])
+			copy(dAtA[i:], m.Tags[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Tags[iNdEx])))
+			i--
+			dAtA[i] = 0xa
+			i--
+			dAtA[i] = 0x85
+			i--
+			dAtA[i] = 0xe1
+			i--
+			dAtA[i] = 0xae
+			i--
+			dAtA[i] = 0xc2
+		}
 	}
 	if len(m.Branches) > 0 {
 		for iNdEx := len(m.Branches) - 1; iNdEx >= 0; iNdEx-- {
@@ -27548,6 +27582,12 @@ func (m *RootEnvironmentsEntry) SizeVT() (n int) {
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
 	}
+	if len(m.Tags) > 0 {
+		for _, s := range m.Tags {
+			l = len(s)
+			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
 	l = len(m.Description)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
@@ -27568,6 +27608,12 @@ func (m *RootEnvironmentsEntryShadowsEntry) SizeVT() (n int) {
 	_ = l
 	if len(m.Branches) > 0 {
 		for _, s := range m.Branches {
+			l = len(s)
+			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if len(m.Tags) > 0 {
+		for _, s := range m.Tags {
 			l = len(s)
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
@@ -42734,6 +42780,38 @@ func (m *RootEnvironmentsEntry) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Branches = append(m.Branches, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
+		case 337054440:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tags", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Tags = append(m.Tags, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
 		case 342836027:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
@@ -42880,6 +42958,38 @@ func (m *RootEnvironmentsEntryShadowsEntry) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Branches = append(m.Branches, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		case 337054440:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tags", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Tags = append(m.Tags, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		case 342836027:
 			if wireType != 2 {

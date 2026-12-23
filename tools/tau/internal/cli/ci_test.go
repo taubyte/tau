@@ -47,9 +47,9 @@ func TestCIRunThatFailsOrIsRefused(t *testing.T) {
 	require.Equal(t, 1, r.code)
 	require.Contains(t, r.stderr, "failed")
 
-	r = x.run("ci", "run", "--dir", x.dir, "--commit", strings.Repeat("b", 40), "--branch", "feature")
+	r = x.run("ci", "run", "--dir", x.dir, "--commit", strings.Repeat("b", 40), "--branch", "unlinked")
 	require.NotZero(t, r.code)
-	require.Contains(t, r.stderr, "not a ref this cloud builds")
+	require.Contains(t, r.stderr, "is not linked to this project", "the cloud's refusal, in its words")
 
 	r = x.run("ci", "run", "--dir", x.dir, "--branch", "main")
 	require.NotZero(t, r.code)

@@ -561,6 +561,9 @@ func (d dSig) Push(body forge.VerifiedBody, header http.Header) (forge.PushClaim
 		return forge.PushClaim{}, fmt.Errorf("fake: push payload names no repository: %w", err)
 	}
 	ref := p.Ref
+	if d.c.shape.faulty(FaultATagPushIsNotAPush) && strings.HasPrefix(ref, "refs/tags/") {
+		return forge.PushClaim{}, forge.ErrNotAPush
+	}
 	if d.c.shape.faulty(FaultPushReadsTheBaseRef) {
 		// The branch a change was aimed AT rather than the ref that moved. The
 		// delivery is genuine and so is the signature; the build is not.

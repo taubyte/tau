@@ -702,7 +702,7 @@ func (in *instance) DeliveryFor(h forge.Hook, other repokey.Key, ref, commit str
 }
 
 func (in *instance) NonPushDelivery(h forge.Hook) (forge.Delivery, error) {
-	return in.deliver(h, h.Key, "refs/tags/v1", "1111111111111111111111111111111111111111", time.Now(), false)
+	return in.deliver(h, h.Key, "refs/heads/main", "1111111111111111111111111111111111111111", time.Now(), false)
 }
 
 func (in *instance) DeliveryAt(h forge.Hook, ref, commit string, at time.Time) (forge.Delivery, error) {
@@ -721,11 +721,17 @@ func (in *instance) deliver(h forge.Hook, names repokey.Key, ref, commit string,
 		return forge.Delivery{}, fmt.Errorf("gitlab-test: no hook %q to deliver to", h.Handle)
 	}
 
-	var payload deliveryPayload
-	payload.ObjectKind, payload.EventName = "push", "push"
-	if !isPush {
-		payload.ObjectKind, payload.EventName = "tag_push", "tag_push"
+	// GitLab names each event in prose in a header and in a word in the body: a
+	// tag's push is its own event, and a merge request is no push at all.
+	event, kind := "Push Hook", "push"
+	switch {
+	case !isPush:
+		event, kind = "Merge Request Hook", "merge_request"
+	case strings.HasPrefix(ref, "refs/tags/"):
+		event, kind = "Tag Push Hook", "tag_push"
 	}
+	var payload deliveryPayload
+	payload.ObjectKind, payload.EventName = kind, kind
 	payload.Ref = ref
 	payload.After = commit
 	payload.Before = "0000000000000000000000000000000000000000"
@@ -760,12 +766,7 @@ func (in *instance) deliver(h forge.Hook, names repokey.Key, ref, commit string,
 	if err != nil {
 		return forge.Delivery{}, err
 	}
-	// GitLab names the event in prose, with a space and a capital.
-	if isPush {
-		header.Set("X-Gitlab-Event", "Push Hook")
-	} else {
-		header.Set("X-Gitlab-Event", "Tag Push Hook")
-	}
+	header.Set("X-Gitlab-Event", event)
 	header.Set("X-Gitlab-Instance", in.base)
 	return forge.Delivery{Header: header, Body: body}, nil
 }

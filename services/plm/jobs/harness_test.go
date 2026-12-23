@@ -978,8 +978,7 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 		on.serve(t, n)
 	}
 
-	// The harness's cloud builds every branch its tests push.
-	cfg := Config{EligibleRefs: []string{testRef, otherRef, "refs/heads/next"}}
+	var cfg Config
 	if adjust != nil {
 		adjust(&cfg)
 	}

@@ -665,7 +665,7 @@ func TestTheWireStringGoesInTheAttributeTheSchemeNames(t *testing.T) {
 			assert.Equal(t, "the-wire-string", sent[testCase.attribute], "the wire string was not passed through unaltered")
 			assert.Nil(t, sent[testCase.other])
 			assert.Equal(t, true, sent["push_events"])
-			assert.Equal(t, false, sent["tag_push_events"])
+			assert.Equal(t, true, sent["tag_push_events"])
 		})
 	}
 }
@@ -693,11 +693,11 @@ func TestTheHookSubscribesToPushesAndNothingElse(t *testing.T) {
 
 			assert.Equal(t, map[string]any{
 				"url": callback.String(),
-				// The one event this deployment has a handler for.
-				"push_events": true,
-				// A tag push is a different event with the same payload shape,
-				// and it is off because tau builds a branch tip.
-				"tag_push_events": false,
+				// The two events this deployment has a handler for: a tag push is
+				// a different event with the same payload shape, and an
+				// environment may be fed by a tag.
+				"push_events":     true,
+				"tag_push_events": true,
 				// The callback receives a secret-bearing delivery, so the
 				// instance verifies the certificate it is delivering to.
 				"enable_ssl_verification": true,
@@ -765,9 +765,8 @@ func TestPushReadsOnlyAPush(t *testing.T) {
 	require.NoError(t, err)
 	signatures := d.(forge.Signatures)
 
-	// GitLab names the event in prose. A tag push is a different event under a
-	// different name, and nothing in tau builds one.
-	for _, event := range []string{"", "push", "Tag Push Hook", "Merge Request Hook"} {
+	// GitLab names the event in prose; a tag push is a push under another name.
+	for _, event := range []string{"", "push", "tag_push", "Merge Request Hook"} {
 		header := make(http.Header)
 		if event != "" {
 			header.Set("X-Gitlab-Event", event)

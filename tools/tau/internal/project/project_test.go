@@ -231,6 +231,20 @@ func TestAProjectWithNoEnvironmentTableFeedsNothing(t *testing.T) {
 	require.Empty(t, p.Deployments("main"))
 }
 
+// A TABLE A CLOUD WOULD REFUSE is refused by Declared, as a push's plan refuses it,
+// and feeds nothing.
+func TestATableACloudRefusesFeedsNothing(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"),
+		[]byte("name: p\nenvironments:\n    staging:\n        regions: [region-1]\n"), 0o644))
+	p, err := Open(dir)
+	require.NoError(t, err)
+	_, err = p.Declared()
+	require.ErrorContains(t, err, "environment staging is fed by no branch and no tag")
+	require.Empty(t, p.Environments())
+	require.Empty(t, p.Deployments("main"))
+}
+
 func TestCheckFieldAsksWithoutSetting(t *testing.T) {
 	p, err := Open(initStarter(t))
 	require.NoError(t, err)
