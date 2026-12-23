@@ -188,6 +188,12 @@ var readers = map[string][]string{
 	"services/proxy/limits.go":    {"proxy"},
 	"services/proxy/tunnel.go":    {"proxy"},
 	"services/proxy/tls.go":       {"proxy", "certificate"},
+	// starttls.go is the opening a starttls proxy speaks before its handshake.
+	"services/proxy/starttls.go": {"proxy"},
+
+	// cm keeps a project's certificate for the names it declares, ordered or
+	// provided as its source says.
+	"services/cm/client/declared.go": {"certificate"},
 
 	// A zone's own server, which takes the generated Zone it serves.
 	"services/dns/zone/zone.go": {"zone"},
