@@ -57,11 +57,13 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/auth"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
+	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
 // Every project under instance/dream/projects/ goes through both ways a project reaches
@@ -1000,8 +1002,31 @@ func resolverOf(n *dream.Node) (*net.Resolver, error) {
 	}}, nil
 }
 
-// srvName is what `tau domain srv -o json` says.
-type srvName struct{ Fqdn string }
+// printedName is what `tau domain srv -o json` and `tau domain generated -o json`
+// print.
+type printedName struct{ Fqdn string }
+
+// generatedName is the name the cloud gave a resource: its generated label under its
+// environment's generated domain, a name in the cloud's own zone.
+func generatedName(work, kind, name string) (string, error) {
+	p, err := project.Open(work)
+	if err != nil {
+		return "", err
+	}
+	id, err := p.IDOf(kind, name)
+	if err != nil {
+		return "", err
+	}
+	got := tau("domain", "generated", "--env", "prod", "--dir", work, "-o", "json")
+	if got.code != 0 {
+		return "", fmt.Errorf("tau domain generated: %s", got.stderr)
+	}
+	var domain printedName
+	if err := json.Unmarshal([]byte(got.stdout), &domain); err != nil {
+		return "", err
+	}
+	return schema.GeneratedLabel(id) + "." + domain.Fqdn, nil
+}
 
 // closedUnanswered is the status of a connection the far end closed before it
 // answered, which is how a proxy refuses: a raw socket has nowhere to say why.
@@ -1015,7 +1040,7 @@ func closed(err error) bool {
 
 // tunneled reaches a proxy as a client would: the SRV name the cloud gave it, its
 // SRV records, the address of the host one names, a raw connection to that port,
-// and HTTP over it.
+// and HTTP over it, or mail upgraded on the proxy's own name.
 func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, error) {
 	r, err := resolverOf(s.dns)
 	if err != nil {
@@ -1025,7 +1050,7 @@ func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, erro
 	if named.code != 0 {
 		return 0, "", fmt.Errorf("tau domain srv %s: %s", p.proxy, named.stderr)
 	}
-	var srv srvName
+	var srv printedName
 	if err := json.Unmarshal([]byte(named.stdout), &srv); err != nil {
 		return 0, "", err
 	}
@@ -1040,6 +1065,14 @@ func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, erro
 	if err != nil {
 		return 0, "", err
 	}
+	// The SRV name only finds the port. A client asks for TLS on the proxy's own
+	// name, which the cloud's certificate covers.
+	var host string
+	if p.mail {
+		if host, err = generatedName(work, "proxy", p.proxy); err != nil {
+			return 0, "", err
+		}
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(addrs[0], strconv.Itoa(int(srvs[0].Port))))
@@ -1051,7 +1084,7 @@ func tunneled(t *testing.T, s *serving, work string, p probe) (int, string, erro
 		conn.SetDeadline(deadline)
 	}
 	if p.mail {
-		return mailed(conn, strings.TrimSuffix(srvs[0].Target, "."), s.wildcard)
+		return mailed(conn, host, s.wildcard)
 	}
 	req, err := http.NewRequest(p.method, "http://"+srv.Fqdn+p.path, strings.NewReader(p.body))
 	if err != nil {
