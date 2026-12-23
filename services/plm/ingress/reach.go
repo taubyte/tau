@@ -15,7 +15,6 @@ import (
 type reached struct {
 	projects Projects
 	callers  Callers
-	linker   Linker
 	assets   Assets
 }
 
@@ -26,12 +25,10 @@ func reach(h service.Host) (reached, []io.Closer) {
 	links := authority.Links()
 	assets := storage.New(h.Peer())
 	also := []io.Closer{identities, links, assets}
-	projects := linked.Projects{Links: links}
 	return reached{
 		// THE PROJECT TABLE IS AUTH'S: who a project's owner is and what roles it
 		// granted.
-		projects: projects,
-		linker:   projects,
+		projects: linked.Projects{Links: links},
 		// WHO A CALLER IS IS AUTH'S TO SAY, from their tau token.
 		callers: identities,
 		assets:  assets,

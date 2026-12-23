@@ -389,14 +389,14 @@ func TestTheStreamSaysHowTheRunEnded(t *testing.T) {
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, status)
 }
 
-func TestBuildsByHandAndByUpload(t *testing.T) {
+func TestABuildByHand(t *testing.T) {
 	var got []string
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got = append(got, r.Method+" "+r.URL.Path+" "+r.URL.RawQuery+" "+string(body))
 		switch r.URL.Path {
 		case "/cloud":
-			w.Write([]byte(`{"fqdn":"tau.test","uploads":true}`))
+			w.Write([]byte(`{"fqdn":"tau.test"}`))
 		default:
 			w.WriteHeader(http.StatusAccepted)
 			w.Write([]byte(`{"job_id":"j1"}`))
@@ -405,21 +405,12 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 
 	cloud, err := c.Cloud(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, Cloud{Fqdn: "tau.test", Uploads: true}, cloud)
+	require.Equal(t, Cloud{Fqdn: "tau.test"}, cloud)
 
 	job, err := c.Build(t.Context(), "p", "git.test/a/b", "refs/heads/main", "abc")
 	require.NoError(t, err)
 	require.Equal(t, "j1", job)
-
-	job, err = c.Upload(t.Context(), "p", "", "refs/heads/main", bytes.NewReader([]byte("bundle")))
-	require.NoError(t, err)
-	require.Equal(t, "j1", job)
-	_, err = c.Upload(t.Context(), "p", "git.test/a/lib", "refs/heads/main", bytes.NewReader([]byte("code")))
-	require.NoError(t, err)
-
 	require.Equal(t, "POST /build/p  "+`{"commit_sha":"abc","ref":"refs/heads/main","repository_key":"git.test/a/b"}`, got[1])
-	require.Equal(t, "POST /upload/p ref=refs%2Fheads%2Fmain bundle", got[2])
-	require.Equal(t, "POST /upload/p ref=refs%2Fheads%2Fmain&repository=git.test%2Fa%2Flib code", got[3])
 }
 
 func TestBuildsTheCloudRefuses(t *testing.T) {
@@ -429,7 +420,6 @@ func TestBuildsTheCloudRefuses(t *testing.T) {
 	})
 	_, err := c.Build(t.Context(), "p", "k", "refs/pull/1/head", "abc")
 	require.ErrorContains(t, err, "is neither a branch nor a tag")
-	_, err = c.Upload(t.Context(), "p", "", "refs/heads/x", bytes.NewReader(nil))
 	require.True(t, IsStatus(err, http.StatusUnprocessableEntity))
 	_, err = c.Cloud(t.Context())
 	require.Error(t, err)
@@ -482,7 +472,7 @@ func TestARequestWithABodyIsNotSentAgain(t *testing.T) {
 		w.Header().Set("Retry-After", "0")
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
-	_, err := c.Upload(t.Context(), "proj", "", "refs/heads/main", bytes.NewReader([]byte("bundle")))
+	_, err := c.Build(t.Context(), "proj", "git.test/a/b", "refs/heads/main", "abc")
 	require.True(t, IsStatus(err, http.StatusTooManyRequests))
 	require.Equal(t, int32(1), hits.Load(), "its body is spent")
 }

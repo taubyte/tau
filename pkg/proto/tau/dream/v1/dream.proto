@@ -1,7 +1,8 @@
 syntax = "proto3";
 
 // A dream cloud as a tool outside its process reaches it: a development cloud
-// on one machine, whose builds start from folders on that machine. Each call is the
+// on one machine, whose builds start from folders on that machine, committed into
+// its mirror and built there as any cloud builds a push. Each call is the
 // cloud's own Go method of the same name (instance/dream/build.go), so what a
 // test does in process a tool does over the wire.
 //
@@ -16,10 +17,6 @@ service DreamService {
   // Commit makes a folder the newest commit of a repository's branch in the
   // cloud's mirror, which its builders clone every repository from.
   rpc Commit(CommitRequest) returns (Push);
-
-  // Upload keeps a folder, with what its packages build to, as a commit in the
-  // cloud's uploads: what `tau build` hands a development cloud.
-  rpc Upload(UploadRequest) returns (Push);
 
   // Import brings in a project from its repositories, as a developer does on their
   // own machine: auth issues its id, and its repositories are linked and proven.
@@ -36,14 +33,6 @@ message CommitRequest {
   string branch = 2;
   // dir is a folder on the machine the cloud runs on. It is only read.
   string dir = 3;
-}
-
-message UploadRequest {
-  string repository = 1;
-  string branch = 2;
-  string dir = 3;
-  // built is a package's name to the file, on the cloud's machine, it builds to.
-  map<string, string> built = 4;
 }
 
 // Push is a commit of a repository, as a forge's delivery names one.

@@ -12,7 +12,7 @@ import (
 )
 
 func TestAScheduleCarriesTheFiringBlockItsAuthorWrote(t *testing.T) {
-	r := deploy(t, "with/cron/queue", "nightly.example.com", cacherWASM(t))
+	r := deploy(t, "with/cron/queue", "nightly.example.com")
 
 	// The node must serve the project first: Schedules only enumerates what a node
 	// already holds.

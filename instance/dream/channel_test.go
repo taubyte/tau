@@ -15,7 +15,7 @@ import (
 // end. projects/with/channel is compiled.
 
 func TestAGuestDialsAChannelAndASecondGuestAnswers(t *testing.T) {
-	r := deploy(t, "with/channel/function", "reserve.example.com", cacherWASM(t))
+	r := deploy(t, "with/channel/function", "reserve.example.com")
 
 	// The grant carries the resolved server, asked of the compiled project (idOf).
 	spec, err := r.node.Worker().Resolve(t.Context(), r.function("dialer"))

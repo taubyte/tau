@@ -2,8 +2,6 @@ package instance
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -183,21 +181,17 @@ func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
 
 func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	mn := peertest.Net(t)
-	dir := filepath.Join(t.TempDir(), "uploads")
-	section := builder.Config{Uploads: dir, Mirror: "file://" + t.TempDir()}
+	section := builder.Config{Mirror: "file://" + t.TempDir()}
 	cfg := Config{Services: []string{service.Builder}, Sections: map[string]any{service.Builder: section}}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	require.Contains(t, n.Services(), service.Builder)
-	require.DirExists(t, dir, "the uploads directory is the builder's to make")
 
-	// A DIRECTORY IT CANNOT MAKE refuses the node, rather than a door that fails
-	// on the first upload.
-	file := filepath.Join(t.TempDir(), "a file")
-	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	section.Uploads = filepath.Join(file, "below")
+	// A MIRROR THAT IS NOT A FOLDER refuses the node, rather than a clone that fails
+	// on the first push.
+	section.Mirror = "https://mirror.example.com"
 	refused, _, _ := makeNode(t, mn, Config{Services: []string{service.Builder}, Sections: map[string]any{service.Builder: section}})
-	require.ErrorContains(t, refused.Start(t.Context()), "uploads")
+	require.ErrorContains(t, refused.Start(t.Context()), "is not a file:// directory")
 }
 
 func TestAResourceNothingBuiltIsABrokenSite(t *testing.T) {

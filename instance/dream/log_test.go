@@ -62,7 +62,7 @@ func (r *running) onLimited(ctx context.Context, at specs.Address, path string, 
 }
 
 func TestRecordsReadBackInTheOrderTheyWereAppended(t *testing.T) {
-	r := deploy(t, "with/sync/log", "audit.example.com", cacherWASM(t))
+	r := deploy(t, "with/sync/log", "audit.example.com")
 
 	// The log's clock is the log's: a record's `at` must be at or after this.
 	since := time.Now().Unix()
@@ -169,7 +169,7 @@ func TestRecordsReadBackInTheOrderTheyWereAppended(t *testing.T) {
 }
 
 func TestARecordAppendedOnOneNodeIsReadOnAnother(t *testing.T) {
-	cloud := deployFleet(t, 2, "with/sync/log", "audit.example.com", cacherWASM(t))
+	cloud := deployFleet(t, 2, "with/sync/log", "audit.example.com")
 
 	// A loop rather than require.Eventually, since the result (which node took the
 	// append, and its cursor) must come back on this goroutine. Budget: formingBudget.

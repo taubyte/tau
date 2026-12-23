@@ -27,7 +27,7 @@ import (
 // so a read of that key is what proves a message arrived.
 
 func TestAPublishedMessageReachesItsSubscriberAcrossTheSwarm(t *testing.T) {
-	cloud := deployFleet(t, 2, "with/stream/distributed", "orders.example.com", cacherWASM(t))
+	cloud := deployFleet(t, 2, "with/stream/distributed", "orders.example.com")
 	publishing, reading := cloud[0], cloud[1]
 
 	var stream invoke.Grant
@@ -84,7 +84,7 @@ var logServices = append(append([]string{}, fleetServices...), service.Keyring, 
 // address, and sets their credential.
 func servingLog(t *testing.T, name, creds, declared, address string) *running {
 	t.Helper()
-	r := deployServing(t, streamPointedAt(t, name, declared, address), "orders.example.com", cacherWASM(t), nil, logServices...)
+	r := deployServing(t, streamPointedAt(t, name, declared, address), "orders.example.com", logServices...)
 	setSecret(t, r.node, r.project, "prod", r.idOf(t, "secret", creds), []byte("tau:s3cret"))
 	return r
 }
@@ -203,7 +203,7 @@ func TestStreamsKeepTheirSubscribersApartAcrossNamespaces(t *testing.T) {
 
 func TestANatsStreamIsSplitBetweenTheNodesHoldingIt(t *testing.T) {
 	server, address := natsServer(t)
-	cloud := deployFleetServing(t, 2, logServices, cacherWASM(t), nil,
+	cloud := deployFleetServing(t, 2, logServices,
 		deployed{name: streamPointedAt(t, "with/stream/nats", "127.0.0.1:4222", address), host: "orders.example.com"}).fleets[0]
 	first, second := cloud[0], cloud[1]
 	setSecret(t, first.node, first.project, "prod", first.idOf(t, "secret", "natscreds"), []byte("tau:s3cret"))

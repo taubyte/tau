@@ -12,7 +12,7 @@ import (
 // gateway's handler, placement, the worker's resolve and pool, and a wasm function's
 // warm call. Each package's own benchmark stops at a fake; this is what they add up to.
 func BenchmarkARequestThroughTheGateway(b *testing.B) {
-	r := deploy(b, "with/function/wasm", "hello.example.com", handlerWASM(b))
+	r := deploy(b, "with/function/wasm", "hello.example.com")
 	handler := r.node.Handler()
 
 	serve := func() int {

@@ -4,8 +4,6 @@ package dream_test
 
 import (
 	"net"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -26,15 +24,6 @@ import (
 // host too — manifests' index is what maps a name to a deployment, and the
 // label walk starts there.
 const withDNSApex = "example.com"
-
-// warrenWASM is the dns-resolver fixture: `geo` gets a record, `quiet` exists
-// and holds nothing of the type asked, anything else does not exist.
-func warrenWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "warren.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/warren")
-	return code
-}
 
 // asking asks this node's own server over UDP, which is the only interface a
 // real resolver has.
@@ -66,7 +55,9 @@ func asking(t *testing.T, n *dream.Node) func(string, uint16) *dns.Msg {
 
 func dnsCloud(t *testing.T) func(string, uint16) *dns.Msg {
 	t.Helper()
-	r := deployServing(t, "with/dns", withDNSApex, warrenWASM(t), nil,
+	// Its resolver is the warren fixture: `geo` gets a record, `quiet` exists and
+	// holds nothing of the type asked, anything else does not exist.
+	r := deployServing(t, "with/dns", withDNSApex,
 		service.Manifests, service.Worker, service.DNS, storageService.Descriptor.Name, service.Registry)
 	return asking(t, r.node)
 }

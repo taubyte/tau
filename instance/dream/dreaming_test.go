@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -52,7 +53,7 @@ func TestAFleetServesARequestEndToEnd(t *testing.T) {
 func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 	// Two nodes of one shape both run everything; the gateway on one reaches a worker
 	// wherever placement puts it.
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Copies: 2, Services: nodeDream.Names(nodeDream.Shipped{})})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Copies: 2, Services: nodeDream.Names(nodeDream.Shipped{}), Container: containers.Docker})
 	require.NoError(t, err)
 	defer u.Close()
 
@@ -62,7 +63,7 @@ func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 	edge, compute := nodeOf(t, u, pids[0]), nodeOf(t, u, pids[1])
 
 	// BUILT AS A PUSH IS, by the cloud's builder.
-	publish(t, u, pids, deployed{name: "with/function/wasm", host: "hello.example.com"}, artifacts{"": handlerWASM(t)})
+	publish(t, u, pids, deployed{name: "with/function/wasm", host: "hello.example.com"})
 
 	// Each node finds the other's services before anything is routed.
 	require.Eventually(t, func() bool {

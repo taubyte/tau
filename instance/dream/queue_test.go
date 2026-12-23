@@ -21,7 +21,7 @@ type lastOf struct{ s *string }
 func (l *lastOf) String() string { return *l.s }
 
 func TestAnItemSentByAGuestIsDeliveredToOne(t *testing.T) {
-	r := deploy(t, "with/sync/queue", "jobs.example.com", cacherWASM(t))
+	r := deploy(t, "with/sync/queue", "jobs.example.com")
 
 	// The guest is the producer. Retried, since queue consensus forms in the background
 	// and an early send is told `unavailable`. Budget: formingBudget.

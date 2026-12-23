@@ -14,6 +14,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	primitivesService "github.com/taubyte/tau/services/primitives"
@@ -34,12 +35,13 @@ func TestAScheduleFiresOnceAcrossAFleet(t *testing.T) {
 		Configure: func(_ int, c *instance.Config) {
 			c.Sections[service.Primitives] = primitivesService.Config{Sweep: time.Second}
 		},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
 	// The host is inert: a cron reaches its target through the worker.
-	cloud := publish(t, u, u.Pids(), deployed{name: "with/cron/skip", host: "cron.example.com"}, artifacts{"": cacherWASM(t)})
+	cloud := publish(t, u, u.Pids(), deployed{name: "with/cron/skip", host: "cron.example.com"})
 	require.Len(t, cloud, 2)
 	first, second := cloud[0], cloud[1]
 
@@ -109,11 +111,12 @@ func TestACronInADeploymentNothingTouchedFires(t *testing.T) {
 		Configure: func(_ int, c *instance.Config) {
 			c.Sections[service.Primitives] = primitivesService.Config{Sweep: time.Second}
 		},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	cloud := publish(t, u, u.Pids(), deployed{name: "with/cron/skip", host: "cron.example.com"}, artifacts{"": cacherWASM(t)})
+	cloud := publish(t, u, u.Pids(), deployed{name: "with/cron/skip", host: "cron.example.com"})
 	require.Len(t, cloud, 2)
 	fires := invoke.Grant{Kind: "sync", Label: "fires", Handle: specs.Handle(cloud[0].project, "prod", cloud[0].idOf(t, "sync", "fires"))}
 

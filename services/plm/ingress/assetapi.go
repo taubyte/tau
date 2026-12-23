@@ -82,9 +82,6 @@ func asEvents(stored io.ReadCloser) io.ReadCloser {
 
 type cloudResponse struct {
 	Fqdn string `json:"fqdn"`
-	// Uploads is whether this is a development cloud that takes a developer's
-	// build straight in (buildapi.go).
-	Uploads bool `json:"uploads,omitempty"`
 }
 
 // handleCloud is GET /cloud: the name this cloud serves under, which every
@@ -104,5 +101,5 @@ func (s *Service) handleCloud(w http.ResponseWriter, r *http.Request) {
 		respond(w, problem(http.StatusServiceUnavailable, "this plm node was given no cloud fqdn"))
 		return
 	}
-	writeJSON(w, http.StatusOK, cloudResponse{Fqdn: s.cloudFqdn, Uploads: s.uploads != nil})
+	writeJSON(w, http.StatusOK, cloudResponse{Fqdn: s.cloudFqdn})
 }

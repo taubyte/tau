@@ -9,7 +9,6 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	auth "github.com/taubyte/tau/services/auth/client"
-	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // Defaults, each a Config field set through New, never a shared package global.
@@ -84,11 +83,6 @@ type Config struct {
 	// node is writing yet (jobapi.go). Zero means the matching default.
 	FollowBackoff    time.Duration `yaml:"followBackoff"`
 	FollowBackoffMax time.Duration `yaml:"followBackoffMax"`
-
-	// Uploads is the directory a development cloud keeps a developer's build in
-	// (pkg/uploads); empty is a cloud with no upload door, which is every
-	// cloud but a development one. A builder names the same directory to read them.
-	Uploads string `yaml:"uploads"`
 }
 
 // Valid is why routes could not run with c, or nil.
@@ -166,13 +160,6 @@ type Projects interface {
 // refuses is ErrBadCredential or an Unauthenticated connect error.
 type Callers interface {
 	Caller(ctx context.Context, token string) (string, error)
-}
-
-// Linker is auth's links as an upload reads them: the repositories a project is
-// linked to.
-type Linker interface {
-	// ProjectRecord is one linked project; an unknown id is linked.ErrNotFound.
-	ProjectRecord(ctx context.Context, projectID string) (linked.Record, error)
 }
 
 // Jobs is build's private side as ingress sees it: plm.proto's five RPCs

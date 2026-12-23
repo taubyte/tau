@@ -16,7 +16,7 @@ import (
 // either does not cross.
 
 func TestAnObjectCrossesTheSwarm(t *testing.T) {
-	cloud := deployFleet(t, 2, "with/storage/object", "receipts.example.com", cacherWASM(t))
+	cloud := deployFleet(t, 2, "with/storage/object", "receipts.example.com")
 	first, second := cloud[0], cloud[1]
 
 	// A put answers the ETag it stored under, which is the content id. Not retried: a

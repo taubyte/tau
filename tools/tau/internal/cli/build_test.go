@@ -16,9 +16,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	projectpb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
-	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/builder/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/project"
@@ -265,63 +263,37 @@ func TestAPackageFromAnotherRepositoryIsNotBuiltHere(t *testing.T) {
 	require.Contains(t, text, "nothing in main's deployments is built from this directory")
 }
 
-func TestABuildIsHandedOnlyToACloudThatTakesOne(t *testing.T) {
+// A CLOUD RUNS ONLY WHAT IT BUILT, so a build here, by somebody signed in to a
+// cloud and in a directory linked to its project, hands that cloud nothing.
+func TestABuildPublishesNothing(t *testing.T) {
 	x := newTester(t)
 	buildable(t, x)
 	x.login()
-
-	x.ok("build", x.dir)
-	require.Empty(t, x.f.uploaded, "a cloud takes no build")
-
-	x.f.uploads = true
-	unbound := x.run("build", x.dir)
-	require.NotZero(t, unbound.code)
-	require.Contains(t, unbound.stderr, "not bound to a project", "an upload names the id the cloud issued")
-	require.Empty(t, x.f.uploaded)
-
 	x.link(issued)
+	x.f.calls = nil
+
+	raw := x.ok("build", x.dir, "-o", "json")
 	var out buildOutput
-	require.NoError(t, json.Unmarshal([]byte(x.ok("build", x.dir, "-o", "json")), &out))
-	require.Equal(t, "success", out.Status)
-	require.NotEmpty(t, out.Pushed)
-	require.Equal(t, []string{issued + " upload refs/heads/main"}, x.f.queued)
+	require.NoError(t, json.Unmarshal([]byte(raw), &out))
+	require.Len(t, out.Built, 1)
+	require.NotContains(t, raw, `"job"`)
+	require.Empty(t, x.f.queued)
 
-	b, err := uploads.UnpackBundle(bytes.NewReader(x.f.uploaded), t.TempDir())
-	require.NoError(t, err)
-	require.FileExists(t, filepath.Join(b.Tree, "project.yaml"))
-	require.FileExists(t, filepath.Join(b.Tree, "services", "shared", "greeting"))
-	require.NoDirExists(t, filepath.Join(b.Tree, ".tau"))
-	product, ok := b.Product(out.Built[0].Recipe)
-	require.True(t, ok, "the product travels under its recipe")
-	product.Close()
-
-	// The linked project id is the one it is handed under.
-	x.link("proj-linked")
-	x.ok("build", x.dir)
-	require.Equal(t, "proj-linked upload refs/heads/main", x.f.queued[1])
-
-	x.f.finish = plmv1.JobStatus_JobStatusFailed
-	r := x.run("build", x.dir)
-	require.Equal(t, 1, r.code)
-	require.Contains(t, r.stderr, "failed")
-	require.Contains(t, r.stderr, "stored: built proj-linked upload", "the deploy's log is shown")
-}
-
-func TestABuildForACloudThatCannotBeAsked(t *testing.T) {
-	x := newTester(t)
-	buildable(t, x)
-	x.login()
+	// Nor does it ask the cloud anything: one that cannot answer changes nothing.
 	x.f.fqdn = ""
 	r := x.run("build", x.dir)
 	require.Zero(t, r.code, r.stderr)
-	require.Contains(t, r.stderr, "built here only")
+	require.Empty(t, x.f.queued)
+	for _, c := range x.f.calls {
+		require.NotContains(t, c, "/cloud", "where the cloud is is not asked")
+		require.NotContains(t, c, "/build/", "nor is it asked to build")
+	}
 }
 
 func TestABuildAgainstThePublishedConfiguration(t *testing.T) {
 	x := newTester(t)
 	buildable(t, x)
 	x.login()
-	x.f.uploads = true
 
 	r := x.run("build", x.dir, "--published")
 	require.NotZero(t, r.code, "nothing is published yet")
@@ -418,7 +390,6 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	x := newTester(t)
 	buildable(t, x)
 	x.login()
-	x.f.uploads = true
 	pkg := filepath.Join(x.dir, "package", "hello-code.yaml")
 	body, err := os.ReadFile(pkg)
 	require.NoError(t, err)
@@ -450,7 +421,7 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	product, err := os.ReadFile(filepath.Join(code, out.Built[0].File))
 	require.NoError(t, err)
 	require.Equal(t, "from the code repository", string(product))
-	require.Equal(t, id+" upload refs/heads/main github.com/acme/lib", x.f.queued[0], "handed over as a commit of the code repository")
+	require.Empty(t, x.f.queued, "and it is handed to nothing")
 
 	// Another repository's build plans nothing here.
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", code, "--project", id, "--repo", "github.com/acme/other", "-o", "json")), &out))

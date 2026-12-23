@@ -293,9 +293,6 @@ func (c *Client) Fqdn(ctx context.Context) (string, error) {
 // Cloud is what a cloud says about itself.
 type Cloud struct {
 	Fqdn string `json:"fqdn"`
-	// Uploads is a development cloud that takes a developer's build straight
-	// in; no cloud does.
-	Uploads bool `json:"uploads"`
 }
 
 // Cloud asks the cloud what it is.
@@ -317,23 +314,6 @@ func (c *Client) Build(ctx context.Context, projectID, repositoryKey, ref, commi
 	}
 	var out queued
 	err = c.json(ctx, http.MethodPost, []string{"build", projectID}, bytes.NewReader(body), &out)
-	return out.JobID, err
-}
-
-// Upload carries a developer's build into a development cloud, which queues it
-// as a commit, for ref, of repository — the project's configuration when "".
-func (c *Client) Upload(ctx context.Context, projectID, repository, ref string, bundle io.Reader) (string, error) {
-	q := url.Values{"ref": {ref}}
-	if repository != "" {
-		q.Set("repository", repository)
-	}
-	resp, err := c.do(ctx, http.MethodPost, []string{"upload", projectID}, q, bundle)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	var out queued
-	err = json.NewDecoder(resp.Body).Decode(&out)
 	return out.JobID, err
 }
 

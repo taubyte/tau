@@ -18,6 +18,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -44,11 +45,12 @@ func inRegionAt(t *testing.T, region, name, host string) (*running, *nodeDream.C
 			storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth, service.CM,
 		},
 		Configure: func(_ int, c *instance.Config) { c.Region = region },
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	r := publish(t, u, u.Pids()[:1], deployed{name: name, host: host, regions: schema.WithRegion(region)}, artifacts{"": handlerWASM(t)})[0]
+	r := publish(t, u, u.Pids()[:1], deployed{name: name, host: host, regions: schema.WithRegion(region)})[0]
 	return r, u
 }
 
@@ -115,11 +117,9 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	// A RESOURCE REMOVED IN A LATER REVISION LEAVES ITS REGION'S VIEW: the cache goes,
 	// region-2 still holds the deployment, at the new revision, with only the
 	// certificate that follows into every view.
-	later := t.TempDir()
-	require.NoError(t, os.CopyFS(later, os.DirFS(projectDir("with/views"))))
+	later := assembled(t, "with/views")
 	require.NoError(t, os.Remove(filepath.Join(later, "cache", "sessions.yaml")))
-	_, built := projectAs(t, later, artifacts{"": handlerWASM(t)}, schema.WithRegion("region-2"))
-	build(t, u2, "with/views", later, built)
+	build(t, u2, "with/views", later)
 	held, revision := viewHeld(t, r2, "region-2")
 	require.EqualValues(t, 2, revision)
 	require.Equal(t, map[string]bool{"certificate/example-com": true}, held)

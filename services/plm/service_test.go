@@ -85,7 +85,6 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	for name, section := range map[string]map[string]any{
 		"a section of the wrong shape": {"callTimeout": []any{"many"}},
 		"a namespace that is not one":  {"tenancy": []any{"not a namespace"}},
-		"uploads it cannot keep":       {"uploads": "/dev/null/uploads"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)

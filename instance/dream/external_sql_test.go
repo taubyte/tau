@@ -128,7 +128,7 @@ func TestAnExternalMySQLIsReachedAsDeclared(t *testing.T) {
 func externalSQL(t *testing.T, name string, s server, port int) {
 	s.start(t, port)
 
-	r := deployServing(t, pointedAt(t, name, port), "orders.example.com", kitchenSinkWASM(t), nil,
+	r := deployServing(t, pointedAt(t, name, port), "orders.example.com",
 		service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives, service.Keyring, service.Vault, storageService.Descriptor.Name, service.Registry)
 
 	// The credentials are a secret set the way a developer sets one; the first exec

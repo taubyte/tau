@@ -63,7 +63,7 @@ BENCH_PKGS = ./services/gateway/ ./services/manifests/ ./pkg/rendezvous/ ./servi
 COUNT ?= 5
 bench:
 	go test -run '^$$' -bench '$(if $(BENCH),$(BENCH),.)' -benchmem -count=$(COUNT) -timeout 60m $(FLAGS) $(BENCH_PKGS)
-	GOMEMLIMIT=$(GOMEMLIMIT) go test -tags dreaming -run '^$$' -bench '$(if $(BENCH),$(BENCH),.)' -benchmem -count=$(COUNT) -timeout 60m $(FLAGS) ./instance/dream/
+	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(AS_ROOT) -tags dreaming -run '^$$' -bench '$(if $(BENCH),$(BENCH),.)' -benchmem -count=$(COUNT) -timeout 60m $(FLAGS) ./instance/dream/
 
 # bench-tcc is the compile's benchmarks the same way: the explorer's keystroke, a
 # node's first read of a project, and the checks each runs.
@@ -86,8 +86,10 @@ test-cli:
 	cd tools/tau && go vet ./... && go test -exec $(LEAKCHECK) -timeout 10m $(FLAGS) ./...
 	cd tools/tau && GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -timeout 20m $(FLAGS) ./e2e/
 
-# test-corpus puts every project under instance/dream/projects through `tau build`
-# and `tau ci run` against a cloud that builds in containers, once with its services
+# test-corpus has a cloud that builds in containers build every project under
+# instance/dream/projects twice, the commit `tau ci run` follows on its forge and the
+# folder a dream project is linked to, and has `tau build` plan the same recipes
+# on this machine, once with its services
 # on two nodes and once with each service on a node of its own, and follows a live
 # build that holds in one, so it needs a
 # docker daemon and, for the cloud's restricted build egress, root. The first
@@ -96,8 +98,13 @@ test-cli:
 test-corpus:
 	cd tools/tau && GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -timeout 150m -v $(FLAGS) -run '$(if $(RUN),$(RUN),^(TestEveryCorpusProjectBuildsBothWays|TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode|TestTheDomainCorpusBuildsBothWays|TestTauCIRunFollowsALiveBuild)$$)' ./e2e/
 
+# test-dreaming runs every dreaming package. instance/dream's clouds build what they
+# deploy, as any cloud does, in containers behind the cloud's restricted build
+# egress, so it needs a docker daemon and root, and its builds take it past the
+# others' timeout.
 test-dreaming:
-	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(DREAM_PKGS)
+	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(filter-out ./instance/dream,$(DREAM_PKGS))
+	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags dreaming -timeout 60m $(FLAGS) ./instance/dream
 
 test-raft:
 	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags raft_integration -p 1 -timeout 20m $(FLAGS) ./pkg/raft/...
@@ -200,10 +207,11 @@ test-build:
 	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags docker_integration -count=1 -v -timeout 15m -run '^TestARealBuild' ./services/builder/artifact/
 
 # test-external-databases deploys projects/with/database/{postgres,mysql}/sql and
-# projects/with/stream/kafka against real servers the test starts in docker. No firewall is installed for a
-# server the TEST runs, so it needs a docker daemon and no sudo.
+# projects/with/stream/kafka against real servers the test starts in docker. The
+# cloud builds each project, behind the restricted build egress, so it needs a
+# docker daemon and root.
 test-external-databases:
-	go test -exec $(LEAKCHECK) -tags 'dreaming docker_integration' -run '^TestAnExternal' -count=1 -timeout 15m $(FLAGS) ./instance/dream/
+	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -run '^TestAnExternal' -count=1 -timeout 15m $(FLAGS) ./instance/dream/
 
 # test-forges runs the forge drivers against real servers in docker: Gitea and
 # Forgejo for the gitea driver, GitLab CE for the gitlab driver, at the images

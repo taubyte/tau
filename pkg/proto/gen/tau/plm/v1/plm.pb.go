@@ -193,8 +193,8 @@ func (*Empty) Descriptor() ([]byte, []int) {
 //     every project holding a proven link to the repository, a job for each:
 //     a repository may belong to several projects, and each builds it with its
 //     own environments and resources. A caller queuing for one project (a build
-//     by hand, an upload) names it, and the project must hold a proven link to
-//     the repository.
+//     by hand) names it, and the project must hold a proven link to the
+//     repository.
 //
 // NOT HERE: the payload's
 // per-commit `commits[].added|modified|removed` list — provider-shaped,

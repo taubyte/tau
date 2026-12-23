@@ -6,10 +6,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,6 +22,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/instance/dream/corpustest"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
@@ -55,31 +55,15 @@ import (
 // (same database id, label, environment and model) under another project and host,
 // so isolation can be tested; its project id is a real CIDv0 of its name.
 // with/function/wasm is the smallest project and the first to read when the corpus
-// turns red. A project is built as a developer's plm is: uploaded with what its
-// packages build to, shipped components standing in for sources nobody built.
+// turns red. A project is built as any cloud builds one: its folder, laid out with
+// the sources its packages build (corpustest), is committed into the cloud's
+// mirror, and its builder builds that commit in containers.
 
-// artifacts maps a workload's label to what its package builds to, "" being the
-// default; a map since the authorizer project needs a second world.
-type artifacts map[string][]byte
-
-// of is the component this resource runs, which is its own entry when it has one.
-func (a artifacts) of(label string) []byte {
-	if code, named := a[label]; named {
-		return code
-	}
-	return a[""]
-}
-
-// project compiles a project under projects/ and returns what it compiled to (for
-// idOf), and what each package it runs builds to, by package name.
-func project(t *testing.T, name string, components artifacts) (*pb.Compiled, map[string][]byte) {
-	t.Helper()
-	return projectAs(t, name, components, schema.WithNoRegions())
-}
-
-// projectAs is project placed by the Regions given: WithNoRegions for the corpus,
-// or WithRegion("region-1") for one region of a larger cloud.
-func projectAs(t testing.TB, name string, components artifacts, regions schema.Regions) (*pb.Compiled, map[string][]byte) {
+// projectAs compiles a project under projects/, placed by the Regions given
+// (WithNoRegions for the corpus, or WithRegion("region-1") for one region of a
+// larger cloud), and returns what it compiled to (for idOf) and the name of each
+// package it runs that the cloud builds.
+func projectAs(t testing.TB, name string, regions schema.Regions) (*pb.Compiled, map[string]bool) {
 	t.Helper()
 
 	// It is compiled before the cloud issues the project its id.
@@ -102,29 +86,22 @@ func projectAs(t testing.TB, name string, components artifacts, regions schema.R
 	root := compiled.GetObject()
 	require.NotNil(t, root, "%s compiled to something with no object in it", name)
 
-	// WHAT RUNS IS A PACKAGE, built under the package's name; the workload naming it
-	// is what the author's label says to run.
-	pointed := map[string][]byte{}
+	// WHAT RUNS IS A PACKAGE, and the workload naming it is what the author's label
+	// says to run.
+	built := map[string]bool{}
 	runs := 0
 	for _, w := range runnersIn(root) {
 		pkg, ok := root.GetPackage()[w.pkg]
 		require.True(t, ok, "%s: %s runs package %s, which is not at the project's root", name, w.label, w.pkg)
-		// An image is its own artifact, read straight off the package, and a builtin
-		// ships with the runtime, so nothing is staged for either.
-		if kind := pkg.GetSource().GetKind(); kind == specs.PackageSourceKindImage || kind == specs.PackageSourceKindBuiltin {
-			runs++
-			continue
-		}
-		code := components.of(w.label)
-		require.NotEmpty(t, code, "%s names %q and nothing was handed in for it", name, w.label)
-		if held, built := pointed[pkg.GetName()]; built {
-			require.Equal(t, held, code, "%s: two workloads run one package and were handed different builds", name)
-		}
-		pointed[pkg.GetName()] = code
 		runs++
+		// An image is its own artifact, read straight off the package, and a builtin
+		// ships with the runtime, so the cloud builds neither.
+		if kind := pkg.GetSource().GetKind(); kind != specs.PackageSourceKindImage && kind != specs.PackageSourceKindBuiltin {
+			built[pkg.GetName()] = true
+		}
 	}
 	require.NotZero(t, runs, "%s has nothing to run", name)
-	return compiled, pointed
+	return compiled, built
 }
 
 // runner is a workload as what it runs is named: its label, and its package's id.
@@ -249,18 +226,18 @@ type deployed struct {
 	regions schema.Regions
 }
 
-// publish builds one project in a running cloud, uploaded with what components
-// stand in for, and answers a door onto it through each node named, once each of
-// them reads what was built: placement chooses which node runs a workload.
-func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, components artifacts) []*running {
+// publish builds one project in a running cloud from its folder, and answers a door
+// onto it through each node named, once each of them reads what was built:
+// placement chooses which node runs a workload.
+func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed) []*running {
 	t.Helper()
 
 	regions := at.regions
 	if regions == nil {
 		regions = schema.WithNoRegions()
 	}
-	obj, built := projectAs(t, at.name, components, regions)
-	project, outcome := build(t, u, at.name, at.name, built)
+	obj, built := projectAs(t, at.name, regions)
+	project, outcome := build(t, u, at.name, assembled(t, at.name))
 
 	out := make([]*running, 0, len(pids))
 	for _, id := range pids {
@@ -268,7 +245,7 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 		// WHAT WAS BUILT REACHES EVERY NODE through what its worker looks it up in, so a
 		// node is handed over once it reads each package's build.
 		for pkgID, pkg := range obj.GetObject().GetPackage() {
-			if _, ran := built[pkg.GetName()]; !ran {
+			if !built[pkg.GetName()] {
 				continue
 			}
 			require.Eventually(t, func() bool {
@@ -285,47 +262,54 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 	return out
 }
 
-// build is the project under projects/name, its tree at dir, imported into u and
-// built, its packages standing in for their builds: the id auth issued it, and how
-// the build ended, which is a success.
-func build(t testing.TB, u *nodeDream.Cloud, name, dir string, built map[string][]byte) (string, nodeDream.Outcome) {
+// assembled is the project under projects/name, or at the path name, laid out as
+// its configuration repository: its declarations, and the sources its packages
+// build.
+func assembled(t testing.TB, name string) string {
 	t.Helper()
-	files := map[string]string{}
-	at := t.TempDir()
-	for pkg, code := range built {
-		files[pkg] = filepath.Join(at, pkg)
-		require.NoError(t, os.WriteFile(files[pkg], code, 0o644))
-	}
-	// A PACKAGE BUILT FROM ANOTHER REPOSITORY is built by a push of that one, after
-	// the configuration it is built against is published.
-	from := gitSources(t, dir)
-	config, code := map[string]string{}, map[string]map[string]string{}
-	for pkg, file := range files {
-		repository, elsewhere := from[pkg]
-		if !elsewhere {
-			config[pkg] = file
-			continue
-		}
-		if code[repository] == nil {
-			code[repository] = map[string]string{}
-		}
-		code[repository][pkg] = file
+	dir := t.TempDir()
+	require.NoError(t, corpustest.Assemble(projectDir(name), dir))
+	return dir
+}
+
+// build imports the project under projects/name into u, then builds tree, its
+// configuration repository, and each code repository it names, as a cloud builds a
+// push of each: the id auth issued it, and how the configuration's build ended,
+// which is a success.
+func build(t testing.TB, u *nodeDream.Cloud, name, tree string) (string, nodeDream.Outcome) {
+	t.Helper()
+	codes, err := corpustest.CodeOf(tree)
+	require.NoError(t, err)
+	code := make([]string, len(codes))
+	for i, c := range codes {
+		key, err := repokey.Parse(c.URL)
+		require.NoError(t, err)
+		code[i] = key.String()
 	}
 
 	// One configuration repository per project, so a later build of it is a new commit.
 	slug := importName(name)
 	repository := "dream.test/" + slug + "/config"
-	project, err := u.Import(t.Context(), slug, repository, slices.Collect(maps.Keys(code))...)
+	project, err := u.Import(t.Context(), slug, repository, code...)
 	require.NoError(t, err)
-	push, err := u.Upload(repository, "main", projectDir(dir), config)
-	require.NoError(t, err)
-	out := built1(t, u, name, push)
-	for repository, files := range code {
-		pushed, err := u.Upload(repository, "main", t.TempDir(), files)
-		require.NoError(t, err)
-		built1(t, u, repository, pushed)
+	out := committed(t, u, name, repository, tree)
+	// A PACKAGE BUILT FROM ANOTHER REPOSITORY is built by a push of that one, after
+	// the configuration it is built against is published.
+	for i, c := range codes {
+		dir := t.TempDir()
+		require.NoError(t, c.Assemble(dir))
+		committed(t, u, code[i], code[i], dir)
 	}
 	return project, out
+}
+
+// committed is dir committed into u's mirror as the newest of repository's main,
+// and built.
+func committed(t testing.TB, u *nodeDream.Cloud, name, repository, dir string) nodeDream.Outcome {
+	t.Helper()
+	commit, err := u.Commit(repository, "main", dir)
+	require.NoError(t, err)
+	return built1(t, u, name, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
 }
 
 // importName is the name a project under projects/name, or at the path name, is
@@ -361,45 +345,18 @@ func built1(t testing.TB, u *nodeDream.Cloud, name string, push nodeDream.Push) 
 	return out
 }
 
-// gitSources is the repository each package of the project under projects/name is
-// built from when that is not the project's own, by package name.
-func gitSources(t testing.TB, name string) map[string]string {
-	t.Helper()
-	c, err := schema.New(schema.WithLocal(projectDir(name)), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
-	require.NoError(t, err)
-	obj, _, err := c.Compile(context.Background())
-	require.NoError(t, err)
-	compiled, err := specs.Map(obj)
-	require.NoError(t, err)
-	out := map[string]string{}
-	for _, pkg := range compiled.GetObject().GetPackage() {
-		if git := pkg.GetSource().GetGit(); git != "" {
-			key, err := repokey.Parse(git)
-			require.NoError(t, err)
-			out[pkg.GetName()] = key.String()
-		}
-	}
-	return out
-}
-
 // deploy starts a cloud, publishes the named project, and answers a door onto
 // its one node. Nothing waits for the project to be in use: a node resolves it on
 // first ask, so a test's first assertion is the one that retries.
-func deploy(t testing.TB, name, host string, wasm []byte) *running {
+func deploy(t testing.TB, name, host string) *running {
 	t.Helper()
-	return deployWith(t, name, host, wasm, nil)
-}
-
-// deployWith is deploy for a project needing more than one binary (see artifacts).
-func deployWith(t testing.TB, name, host string, wasm []byte, extra map[string][]byte) *running {
-	t.Helper()
-	return deployServing(t, name, host, wasm, extra,
+	return deployServing(t, name, host,
 		service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives, storageService.Descriptor.Name, service.Registry)
 }
 
-// deployServing is deployWith over a chosen set of services: a zone answered by a
+// deployServing is deploy over a chosen set of services: a zone answered by a
 // function is reached over UDP and needs no gateway.
-func deployServing(t testing.TB, name, host string, wasm []byte, extra map[string][]byte, services ...string) *running {
+func deployServing(t testing.TB, name, host string, services ...string) *running {
 	t.Helper()
 
 	// SOMEBODY BUILDS IT: the project is built as a push is, by a builder, linked
@@ -410,30 +367,17 @@ func deployServing(t testing.TB, name, host string, wasm []byte, extra map[strin
 			services = append(services, need)
 		}
 	}
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: services})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: services, Container: containers.Docker})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
 	pids := u.Pids()
 	require.NotEmpty(t, pids)
-
-	held := artifacts{"": wasm}
-	for label, code := range extra {
-		held[label] = code
-	}
-
-	return publish(t, u, pids[:1], deployed{name: name, host: host}, held)[0]
-}
-
-func handlerWASM(t testing.TB) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "handler.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/handler")
-	return code
+	return publish(t, u, pids[:1], deployed{name: name, host: host})[0]
 }
 
 func TestTheSmallestProjectAnswers(t *testing.T) {
-	r := deploy(t, "with/function/wasm", "hello.example.com", handlerWASM(t))
+	r := deploy(t, "with/function/wasm", "hello.example.com")
 
 	got := r.ask(t, http.MethodGet, "/")
 	require.Equal(t, 200, got.Code, "a GET reached the function")
@@ -445,22 +389,15 @@ func TestTheSmallestProjectAnswers(t *testing.T) {
 }
 
 func TestAFunctionThatNamesAComponentRunsItsArtifact(t *testing.T) {
-	r := deploy(t, "with/component", "shared.example.com", handlerWASM(t))
+	r := deploy(t, "with/component", "shared.example.com")
 
 	got := r.ask(t, http.MethodGet, "/")
 	require.Equal(t, 200, got.Code, "the component the function names answered")
 	require.Equal(t, "/", got.Header().Get("x-path"), "and the request reached it")
 }
 
-func kitchenSinkWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "cacher.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/cacher")
-	return code
-}
-
 func TestAProjectWithAKvDatabaseKeepsSomething(t *testing.T) {
-	r := deploy(t, "with/database/distributed/kv/crdt", "keep.example.com", kitchenSinkWASM(t))
+	r := deploy(t, "with/database/distributed/kv/crdt", "keep.example.com")
 
 	// A write is 204 and a refusal 403, so the status names the arm that answered.
 	stored := r.ask(t, http.MethodPost, "/kv-put/sessions/token-1")
@@ -478,7 +415,7 @@ func TestAProjectWithAKvDatabaseKeepsSomething(t *testing.T) {
 }
 
 func TestALedgerAnswersEveryNodeWithWhatItsLeaderCommitted(t *testing.T) {
-	cloud := deployFleet(t, 4, "with/database/distributed/kv/raft", "ledger.example.com", kitchenSinkWASM(t))
+	cloud := deployFleet(t, 4, "with/database/distributed/kv/raft", "ledger.example.com")
 
 	// The first write is retried: raft.New waits for peers before bootstrapping, so
 	// the first caller starts the group. Budget: formingBudget.
@@ -562,7 +499,7 @@ func keeper(project string) specs.Address {
 }
 
 func TestAKvDatabaseAnswersFromANodeThatNeverTookTheWrite(t *testing.T) {
-	cloud := deployFleet(t, 3, "with/database/distributed/kv/crdt", "keep.example.com", kitchenSinkWASM(t))
+	cloud := deployFleet(t, 3, "with/database/distributed/kv/crdt", "keep.example.com")
 
 	// A CRDT write is 204 on the first try: no group to form.
 	stored, err := cloud[0].on(t.Context(), keeper(cloud[0].project), http.MethodPost, "/kv-put/sessions/token-1")
@@ -615,7 +552,7 @@ func TestAKvDatabaseAnswersFromANodeThatNeverTookTheWrite(t *testing.T) {
 }
 
 func TestTwoProjectsNamingTheirKvTheSameThingNeverSeeEachOthersWrites(t *testing.T) {
-	u := deployFleetOf(t, 3, kitchenSinkWASM(t), nil,
+	u := deployFleetOf(t, 3,
 		deployed{name: "with/database/distributed/kv/crdt", host: "keep.example.com"},
 		deployed{name: "with/database/distributed/kv/crdt-b", host: "keepb.example.org"})
 	shop, market := u.fleets[0], u.fleets[1]
@@ -719,7 +656,7 @@ func TestTwoProjectsNamingTheirKvTheSameThingNeverSeeEachOthersWrites(t *testing
 }
 
 func TestTwoProjectsNamingTheirLedgerTheSameThingAreTwoGroups(t *testing.T) {
-	u := deployFleetOf(t, 3, kitchenSinkWASM(t), nil,
+	u := deployFleetOf(t, 3,
 		deployed{name: "with/database/distributed/kv/raft", host: "ledger.example.com"},
 		deployed{name: "with/database/distributed/kv/raft-b", host: "ledgerb.example.org"})
 	shop, market := u.fleets[0], u.fleets[1]
@@ -807,17 +744,9 @@ func TestTwoProjectsNamingTheirLedgerTheSameThingAreTwoGroups(t *testing.T) {
 
 // deployFleet is deploy over several nodes in one region, whose settings hold each
 // ledger on three nodes: three survives losing one.
-func deployFleet(t *testing.T, copies int, name, host string, wasm []byte) []*running {
+func deployFleet(t *testing.T, copies int, name, host string) []*running {
 	t.Helper()
-	return deployFleetWith(t, copies, name, host, wasm, nil)
-}
-
-// deployFleetWith is deployFleet for a project that needs more than one binary,
-// keyed by the label the author wrote — see the artifacts map.
-func deployFleetWith(t *testing.T, copies int, name, host string, wasm []byte, extra map[string][]byte) []*running {
-	t.Helper()
-	return deployFleetOf(t, copies, wasm, extra,
-		deployed{name: name, host: host}).fleets[0]
+	return deployFleetOf(t, copies, deployed{name: name, host: host}).fleets[0]
 }
 
 // cloud is what deployFleetOf leaves running: dream's own handle on the
@@ -834,13 +763,13 @@ var fleetServices = []string{
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per
 // project and a settle barrier waiting for all of them.
-func deployFleetOf(t *testing.T, copies int, wasm []byte, extra map[string][]byte, projects ...deployed) cloud {
+func deployFleetOf(t *testing.T, copies int, projects ...deployed) cloud {
 	t.Helper()
-	return deployFleetServing(t, copies, fleetServices, wasm, extra, projects...)
+	return deployFleetServing(t, copies, fleetServices, projects...)
 }
 
 // deployFleetServing is deployFleetOf with the services every node runs named.
-func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte, extra map[string][]byte, projects ...deployed) cloud {
+func deployFleetServing(t *testing.T, copies int, services []string, projects ...deployed) cloud {
 	t.Helper()
 	require.NotEmpty(t, projects, "a cloud with nothing published in it proves nothing")
 
@@ -848,9 +777,10 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 	region := cm.Defaults()
 	region.Replication = 3
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: services,
-		Copies:   copies,
-		Settings: &region,
+		Services:  services,
+		Copies:    copies,
+		Settings:  &region,
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
@@ -863,15 +793,9 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 		nodes = append(nodes, nodeOf(t, u, id))
 	}
 
-	// Every extra binary is keyed by the author's label.
-	held := artifacts{"": wasm}
-	for label, code := range extra {
-		held[label] = code
-	}
-
 	fleets := make([][]*running, 0, len(projects))
 	for _, at := range projects {
-		fleets = append(fleets, publish(t, u, pids, at, held))
+		fleets = append(fleets, publish(t, u, pids, at))
 	}
 
 	// Every node must have every project and the placement set before anything is

@@ -51,7 +51,6 @@ func TestABuilderRefusesWhatItCannotBuildWith(t *testing.T) {
 		"a section of the wrong shape":  {"mirror": map[string]any{"many": "places"}},
 		"a mirror that is not a url":    {"mirror": "somewhere"},
 		"a mirror that is not a folder": {"mirror": "https://mirror.example.com"},
-		"uploads it cannot keep":        {"uploads": "/dev/null/uploads"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
@@ -127,11 +126,9 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 	require.Error(t, err, "a commit the repository does not hold is not planned")
 }
 
-func TestADevelopmentCloudsBuilderReadsItsMirrorAndUploads(t *testing.T) {
+func TestADevelopmentCloudsBuilderReadsItsMirror(t *testing.T) {
 	mn := peertest.Net(t)
-	uploads := t.TempDir() + "/uploads"
 	h := lone(t, mn, map[string]any{
-		"uploads": uploads,
 		"mirror":  "file://" + t.TempDir(),
 		"domains": map[string]any{"trusted": true},
 	})
@@ -139,5 +136,7 @@ func TestADevelopmentCloudsBuilderReadsItsMirrorAndUploads(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, r.Start(t.Context()))
 	t.Cleanup(func() { r.Close() })
-	require.DirExists(t, uploads, "the uploads directory is the build's to make")
+
+	_, err = New(lone(t, mn, map[string]any{"mirror": "https://example.com/mirror"}))
+	require.ErrorContains(t, err, "is not a file:// directory")
 }

@@ -13,8 +13,8 @@ import (
 // Clone is a clone on disk, read for where a commit is.
 type Clone struct{ repo *git.Repository }
 
-// OpenClone is the clone at dir, and false for a directory that is not one: a tree
-// unpacked from an upload holds no history.
+// OpenClone is the clone at dir, and false for a directory that is not one, which
+// holds no history.
 func OpenClone(dir string) (Clone, bool, error) {
 	repo, err := git.PlainOpen(dir)
 	if errors.Is(err, git.ErrRepositoryNotExists) {

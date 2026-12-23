@@ -35,7 +35,7 @@ func TestAServiceAnswersThroughTheGateway(t *testing.T) {
 	require.NotEmpty(t, pids)
 
 	// NOTHING IS STAGED: the image is the artifact, named in the document.
-	at := publish(t, u, pids[:1], deployed{name: "with/service", host: "whoami.example.com"}, artifacts{})[0]
+	at := publish(t, u, pids[:1], deployed{name: "with/service", host: "whoami.example.com"})[0]
 
 	whoami := specs.Address{Project: at.project, Environment: "prod", Kind: "service", Name: "whoami"}
 

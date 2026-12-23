@@ -21,17 +21,15 @@ import (
 
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/builder/artifact"
-	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
 // build.go is `tau build`: the project built on this machine by the same plan,
 // recipes (artifact.Plan, artifact.Recipe) and engine a cloud's build uses, named by
-// the same recipe digest. It publishes nothing, except to a development cloud that
-// takes uploads (a dream cloud), which deploys the result as a push.
+// the same recipe digest. It publishes nothing: a cloud runs only what it built, so
+// what is built here stays here.
 
 // OutDir is where a build's products land, per environment, relative to the
 // project directory.
@@ -54,8 +52,6 @@ type buildOutput struct {
 	Branch     string   `json:"branch"`
 	Built      []built  `json:"built"`
 	Skipped    []string `json:"skipped,omitempty"`
-	Pushed     string   `json:"job,omitempty"`
-	Status     string   `json:"status,omitempty"`
 }
 
 func runBuild(cmd *cobra.Command, env Env, dir string) error {
@@ -121,7 +117,6 @@ func runBuild(cmd *cobra.Command, env Env, dir string) error {
 	}
 
 	out := buildOutput{Project: src.project, Repository: src.repository, Branch: branch, Built: []built{}, Skipped: skipped}
-	products := map[string]string{}
 	log := env.Stderr
 	if jsonOut(cmd) {
 		log = io.Discard
@@ -139,29 +134,12 @@ func runBuild(cmd *cobra.Command, env Env, dir string) error {
 		if err := make1(ctx, engine, recipes[i], log, filepath.Join(dir, file)); err != nil {
 			return fmt.Errorf("building package/%s for %s: %w", item.Name, item.Environment, err)
 		}
-		products[digest] = filepath.Join(dir, file)
 		out.Built = append(out.Built, built{Environment: item.Environment, Kind: specs.KindPackage, Name: item.Name, ID: item.ID, Recipe: digest, File: file})
 	}
 	if err := writeRecipes(dir, environments, out.Built); err != nil {
 		return err
 	}
-
-	// A BUILD AGAINST WHAT IS PUBLISHED, OF THE CONFIGURATION, IS HANDED BACK
-	// TO NOTHING: handing it over would deploy this directory's configuration,
-	// which is not the one it was built against.
-	if !src.published || src.repository != "" {
-		if err := pushBuild(cmd, env, dir, tree, files, branch, products, src.repository, &out); err != nil {
-			return err
-		}
-	}
-
-	if err := emit(cmd, env, out, renderBuild(env, out)); err != nil {
-		return err
-	}
-	if out.Status == "failed" || out.Status == "cancelled" {
-		return &exitError{code: 1, msg: "the cloud's build of job " + out.Pushed + " " + out.Status}
-	}
-	return nil
+	return emit(cmd, env, out, renderBuild(env, out))
 }
 
 // source is what a build plans from: the project, the deployments, and which
@@ -171,7 +149,6 @@ type source struct {
 	// repository is "" for the project's configuration directory, whose bare
 	// paths it builds, and a code repository's key otherwise.
 	repository  string
-	published   bool
 	deployments []artifact.Deployment
 	keys        artifact.Keys
 }
@@ -254,7 +231,7 @@ func planFor(cmd *cobra.Command, env Env, dir, tree, branch string) (source, err
 	if err != nil {
 		return source{}, err
 	}
-	src := source{project: flagString(cmd, "project"), repository: repo, published: true, keys: keys}
+	src := source{project: flagString(cmd, "project"), repository: repo, keys: keys}
 	if src.project == "" {
 		if !p.IsProject() {
 			return source{}, errors.New("--project is required to build a code repository")
@@ -405,65 +382,6 @@ func writeRecipes(dir string, environments []string, all []built) error {
 	return nil
 }
 
-// pushBuild hands the build to a development cloud that takes one, and
-// follows the deploy it queues. A cloud that takes none is told nothing; no
-// cloud configured is a build that stays on this machine.
-func pushBuild(cmd *cobra.Command, env Env, dir, tree string, files []string, branch string, products map[string]string, repository string, out *buildOutput) error {
-	cl, err := client(cmd, env)
-	if err != nil {
-		// NO CLOUD IS A BUILD THAT STAYS ON THIS MACHINE, which is most of
-		// what a build is for.
-		return nil
-	}
-	cloud, err := cl.Cloud(cmd.Context())
-	if err != nil {
-		fmt.Fprintf(env.Stderr, "built here only; %s could not be asked whether it takes a build: %v\n", cl.Base(), err)
-		return nil
-	}
-	if !cloud.Uploads {
-		return nil
-	}
-	id, err := projectIDOf(cmd, dir)
-	if err != nil {
-		return err
-	}
-
-	var bundle bytes.Buffer
-	if err := uploads.PackBundle(&bundle, tree, files, products); err != nil {
-		return err
-	}
-	job, err := cl.Upload(cmd.Context(), id, repository, "refs/heads/"+branch, &bundle)
-	if err != nil {
-		return err
-	}
-	out.Pushed = job
-
-	log := env.Stderr
-	if jsonOut(cmd) {
-		log = io.Discard
-	}
-	fmt.Fprintf(log, "%s takes uploads: deploying it as job %s\n", cl.Base(), job)
-	final, err := awaitJob(cmd, cl, job, log)
-	if err != nil {
-		return err
-	}
-	out.Status = jobStatus(final)
-	return nil
-}
-
-// projectIDOf is --project, or the project the directory's link names: the cloud
-// issues a project its id, which no configuration carries.
-func projectIDOf(cmd *cobra.Command, dir string) (string, error) {
-	if id := flagString(cmd, "project"); id != "" {
-		return id, nil
-	}
-	l, err := config.ReadLink(dir)
-	if err != nil {
-		return "", err
-	}
-	return l.ProjectID, nil
-}
-
 func renderBuild(env Env, out buildOutput) string {
 	t := theme(env)
 	var b strings.Builder
@@ -479,9 +397,6 @@ func renderBuild(env Env, out buildOutput) string {
 	}
 	if len(rows) > 0 {
 		b.WriteString(t.Table([]string{"ENVIRONMENT", "RESOURCE", "RECIPE", "FILE"}, rows))
-	}
-	if out.Pushed != "" {
-		b.WriteString(fmt.Sprintf("job %s: %s\n", out.Pushed, out.Status))
 	}
 	return b.String()
 }

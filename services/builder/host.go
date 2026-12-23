@@ -12,12 +12,10 @@ import (
 	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/pkg/uploads"
 	auth "github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/builder/artifact"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/deploy"
-	"github.com/taubyte/tau/services/builder/uploaded"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	registry "github.com/taubyte/tau/services/registry/client"
@@ -27,11 +25,6 @@ import (
 
 // Config is the builder's section, and the cloud-wide keys it reads.
 type Config struct {
-	// Uploads is the directory a development cloud keeps a developer's build in
-	// (pkg/uploads): a push of an uploaded commit is checked out and built
-	// from it. Empty is a cloud with no uploads.
-	Uploads string `yaml:"uploads"`
-
 	// Mirror is a file:// directory of repositories, each under its key, cloned from
 	// in place of its forge: a development cloud's, so a CI run needs no forge to hold
 	// the code. A repository it holds no folder for is its forge's.
@@ -154,7 +147,7 @@ type fromCM struct {
 }
 
 // compose is what a push is read and run with: the forge's clone, and the container
-// engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
+// engine. The section's mirror sits in front of the forge.
 func compose(region string, cfg Config, projects links, table manifests.Table, secrets artifact.Secrets, cm fromCM) (builderclient.Executor, error) {
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
@@ -192,13 +185,6 @@ func compose(region string, cfg Config, projects links, table manifests.Table, s
 			return nil, fmt.Errorf("builder: mirror %q is not a file:// directory", cfg.Mirror)
 		}
 		checkout = deploy.NewMirror(cfg.Mirror, checkout)
-	}
-	if cfg.Uploads != "" {
-		held, err := uploads.Open(cfg.Uploads)
-		if err != nil {
-			return nil, fmt.Errorf("builder: uploads: %w", err)
-		}
-		checkout, engine = uploaded.Checkout(held, checkout), uploaded.Engine(held, engine)
 	}
 
 	// THE CLOUD HAS THE ONE REGION ITS NODES SERVE, so a deploy places everything there.

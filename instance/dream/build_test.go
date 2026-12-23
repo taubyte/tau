@@ -201,50 +201,8 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	require.Empty(t, out.Environments)
 }
 
-// AN UPLOADED BUILD IS WHAT RUNS: the tree and its product go through the upload
-// door, the build records the product live, and the worker reads it from the
-// records to answer the request.
-func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
-	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{
-		service.PLM, service.Builder, service.Manifests, service.Auth, service.Worker, service.Gateway,
-		service.Database, service.Primitives, storageService.Descriptor.Name, service.Registry, service.CM,
-	}})
-	require.NoError(t, err)
-	t.Cleanup(u.Close)
-
-	const repository = "github.com/acme/wasm"
-	push, err := u.Upload(repository, "main", projectDir("with/function/wasm"), map[string]string{
-		"hello-code": filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "handler.wasm"),
-	})
-	require.NoError(t, err)
-	_, err = u.Import(ctx, "wasm", repository)
-	require.NoError(t, err)
-	outs, err := u.Build(ctx, push)
-	require.NoError(t, err)
-	out := only(t, outs)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
-	require.Len(t, out.Environments, 1)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
-
-	r := &running{node: nodeOf(t, u, u.Pids()[0]), host: "hello.example.com"}
-	got := r.ask(t, http.MethodGet, "/")
-	require.Equal(t, 200, got.Code, "%s", got.Body.String())
-	require.Equal(t, "/", got.Header().Get("x-path"), "the handler built, answering")
-}
-
-func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Builder}})
-	require.NoError(t, err)
-	t.Cleanup(u.Close)
-	_, err = u.Upload("github.com/acme/wasm", "main", projectDir("with/function/wasm"), map[string]string{"nobody": "x"})
-	require.ErrorContains(t, err, "builds no package/nobody")
-	_, err = u.Upload("github.com/acme/wasm", "main", t.TempDir(), nil)
-	require.Error(t, err, "a tree with no project")
-}
-
 // A TOOL OUTSIDE THE PROCESS BUILDS AS A TEST DOES: DreamService is the cloud's
-// own Commit, Import, Upload and Build, over the wire.
+// own Commit, Import and Build, over the wire.
 func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
@@ -277,11 +235,6 @@ func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.GetPlan().GetStatus(), "%s", out.GetPlan().GetReason())
 	require.Len(t, out.GetEnvironments(), 1)
 
-	_, err = dream.Upload(ctx, connect.NewRequest(&dreamv1.UploadRequest{Repository: repository, Branch: "main", Dir: dir, Built: map[string]string{"nobody": "x"}}))
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	uploaded, err := dream.Upload(ctx, connect.NewRequest(&dreamv1.UploadRequest{Repository: repository, Branch: "main", Dir: dir}))
-	require.NoError(t, err)
-	require.Equal(t, "refs/heads/main", uploaded.Msg.GetRef())
 	_, err = dream.Commit(ctx, connect.NewRequest(&dreamv1.CommitRequest{Repository: "not a key", Branch: "main", Dir: dir}))
 	require.Error(t, err)
 	_, err = dream.Import(ctx, connect.NewRequest(&dreamv1.ImportRequest{Name: "placement"}))
@@ -364,16 +317,6 @@ func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 	require.ErrorContains(t, err, "no node runs plm", "a push is built through plm")
 	_, err = u.Import(ctx, "app", "github.com/acme/app")
 	require.ErrorContains(t, err, "no node runs auth")
-	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
-	require.ErrorContains(t, err, "no node runs manifests", "a code repository's recipes are what its project publishes")
-}
-
-func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Manifests, service.Auth}})
-	require.NoError(t, err)
-	t.Cleanup(u.Close)
-	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
-	require.ErrorContains(t, err, "is linked to no project")
 }
 
 func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {
@@ -386,8 +329,6 @@ func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(dir, "nowhere"), filepath.Join(dir, "dangling")))
 	_, err = u.Commit("github.com/acme/placement", "main", dir)
 	require.ErrorContains(t, err, "dangling", "a file the folder names and cannot give")
-	_, err = u.Upload("github.com/acme/placement", "main", dir, nil)
-	require.NoError(t, err, "an upload carries a folder's regular files, as `tau build` packs one")
 }
 
 func TestABuildItsCallerGaveUpOnIsNotQueued(t *testing.T) {

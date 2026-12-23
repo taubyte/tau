@@ -1,12 +1,9 @@
 package ingress
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,7 +13,6 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/pkg/uploads"
 	auth "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	plmclient "github.com/taubyte/tau/services/plm/client"
@@ -166,119 +162,23 @@ func TestAManualBuildTheBackendRefuses(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
-// aBundle is a developer's build of one file.
-func aBundle(t *testing.T, content string) []byte {
-	t.Helper()
-	tree := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(tree, "project.yaml"), []byte(content), 0o644))
-	var b bytes.Buffer
-	require.NoError(t, uploads.PackBundle(&b, tree, []string{"project.yaml"}, nil))
-	return b.Bytes()
-}
-
-func upload(token, project, ref string, body []byte) *http.Request {
-	return withBody(authed(http.MethodPost, "/upload/"+project+"?ref="+ref, token), body)
-}
-
-// holds says the upload directory holds commit as one of repository, which is what
-// a builder checks it out from.
-func holds(t *testing.T, held *uploads.Dir, repository, commit string) {
-	t.Helper()
-	of, ok := held.Held(commit)
-	require.True(t, ok, "the upload is no commit the directory holds")
-	require.Equal(t, repository, of)
-}
-
+// A CLOUD RUNS ONLY WHAT IT BUILT: no door takes a developer's build in, and the
+// cloud says nothing of one.
 func TestACloudTakesNoUpload(t *testing.T) {
-	h, _ := registered(t)
-	w := h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "x")))
+	h, l := registered(t, WithCloudFqdn("tau.example"))
+	l.Grant(testProject, testUser, auth.Owner)
+	w := h.do(t, withBody(authed(http.MethodPost, "/upload/"+testProject+"?ref=refs/heads/main", "tok-"+testUser), []byte("a build")))
 	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Empty(t, h.jobs.enqueues())
 
-	h, _ = registered(t, WithCloudFqdn("tau.example"))
 	w = h.do(t, authed(http.MethodGet, "/cloud", "tok-x"))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.NotContains(t, w.Body.String(), "uploads")
 }
 
-func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "uploads")
-	h, l := registeredWith(t, Config{Uploads: dir}, WithCloudFqdn("tau.example"))
-	l.Link(testProject, testRepoKey)
-	l.Grant(testProject, testUser, auth.Owner)
-
-	// A BUILDER reads the same directory.
-	held, err := uploads.Open(dir)
-	require.NoError(t, err)
-
-	w := h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "the bundle")))
-	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
-	pushed := h.jobs.enqueues()
-	require.Len(t, pushed, 1)
-	require.Equal(t, testRepoKey, pushed[0].repositoryKey)
-	require.Equal(t, "refs/heads/main", pushed[0].ref)
-	holds(t, held, testRepoKey, pushed[0].commitSHA)
-
-	w = h.do(t, authed(http.MethodGet, "/cloud", "tok-x"))
-	require.Contains(t, w.Body.String(), `"uploads":true`)
-
-	// Somebody who is not a builder on it uploads nothing.
-	w = h.do(t, upload("tok-mallory", testProject, "refs/heads/main", aBundle(t, "x")))
-	require.Equal(t, http.StatusNotFound, w.Code)
-
-	// A ref that is neither a branch nor a tag is refused before the bundle is read.
-	w = h.do(t, upload("tok-"+testUser, testProject, "refs/pull/1/head", aBundle(t, "feature")))
-	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	require.Len(t, entries, 1, "only the first upload was kept")
-
-	// A code repository of the project is uploaded as itself; any other is
-	// refused.
-	l.Link(testProject, "github.com/acme/lib")
-	w = h.do(t, withBody(authed(http.MethodPost, "/upload/"+testProject+"?ref=refs/heads/main&repository=github.com/acme/lib", "tok-"+testUser), aBundle(t, "code")))
-	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
-	code := h.jobs.enqueues()[1]
-	require.Equal(t, "github.com/acme/lib", code.repositoryKey)
-	holds(t, held, "github.com/acme/lib", code.commitSHA)
-	w = h.do(t, withBody(authed(http.MethodPost, "/upload/"+testProject+"?ref=refs/heads/main&repository=github.com/else/lib", "tok-"+testUser), aBundle(t, "code")))
-	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
-
-	// A bundle that cannot be kept is refused with why.
-	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", []byte("x")))
-	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Contains(t, w.Body.String(), "not a bundle")
-	require.Len(t, h.jobs.enqueues(), 2)
-}
-
-func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
-	h := newHarness(t, Config{Uploads: t.TempDir()})
-	h.links.Unlink(testProject, testRepoKey)
-	h.building()
-	w := h.do(t, upload(testToken, testProject, "refs/heads/main", aBundle(t, "x")))
-	require.Equal(t, http.StatusConflict, w.Code, "a caller who may touch the project is told why")
-	require.Contains(t, w.Body.String(), "no proven main repository")
-
-	// A LINK FORGE HAS NOT PROVEN is no link to build from, even for its owner.
-	h, l := registeredWith(t, Config{Uploads: t.TempDir()})
-	l.Pending(testProject, testRepoKey)
-	l.Grant(testProject, testUser, auth.Owner)
-	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "x")))
-	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	require.Empty(t, h.jobs.enqueues())
-
-	// Somebody with no role on it still learns nothing.
-	w = h.do(t, upload("tok-mallory", testProject, "refs/heads/main", aBundle(t, "x")))
-	require.Equal(t, http.StatusNotFound, w.Code)
-}
-
 func TestNewRefusesWhatItCannotServeWith(t *testing.T) {
 	h := servicetest.As(servicetest.New(t, peertest.Net(t)), plmclient.Descriptor.Name)
-	file := filepath.Join(t.TempDir(), "a file")
-	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err := New(h, Config{Uploads: filepath.Join(file, "below")}, &fakeJobs{})
-	require.ErrorContains(t, err, "uploads")
-
-	_, err = New(h, Config{}, nil)
+	_, err := New(h, Config{}, nil)
 	require.ErrorContains(t, err, "no queue")
 }
 

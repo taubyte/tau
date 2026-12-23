@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
 )
 
@@ -24,12 +25,13 @@ import (
 func instancesAt(t *testing.T) *running {
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	pids := u.Pids()
-	return publish(t, u, pids[:1], deployed{name: "with/cache/instances"}, artifacts{"": cacherWASM(t), "may-open": admitterWASM(t)})[0]
+	return publish(t, u, pids[:1], deployed{name: "with/cache/instances"})[0]
 }
 
 func TestAnInstanceIsAdmittedByARealFunction(t *testing.T) {

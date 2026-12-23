@@ -3,8 +3,6 @@
 package dream_test
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/taubyte/tau/core/service"
@@ -14,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
 )
 
@@ -23,16 +22,10 @@ import (
 // compiled, so the guard's `implements: authorizer` and the caller's default
 // `handler` come from the compiler.
 
-func guardWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "guard.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/guard")
-	return code
-}
-
 func TestAGuardDecidesForARealGuest(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.Primitives, service.CM, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	defer u.Close()
@@ -42,10 +35,8 @@ func TestAGuardDecidesForARealGuest(t *testing.T) {
 
 	n := nodeOf(t, u, pids[0])
 
-	// Two artifacts, so this cannot go through deploy: the guard is a different
-	// component in a different world. No gateway or zone; both halves are put to the
-	// worker directly.
-	r := publish(t, u, pids[:1], deployed{name: "with/cache/authorizer"}, artifacts{"": cacherWASM(t), "keeper": guardWASM(t)})[0]
+	// No gateway or zone; both halves are put to the worker directly.
+	r := publish(t, u, pids[:1], deployed{name: "with/cache/authorizer"})[0]
 
 	// THE GRANT CARRIES THE GUARD, resolved where the project was open.
 	spec, err := n.Worker().Resolve(t.Context(), r.function("reacher"))
@@ -103,12 +94,4 @@ func TestAGuardDecidesForARealGuest(t *testing.T) {
 	// reason a refusal is an answer rather than a trap.
 	require.Equal(t, 200, ask("/get/sessions/a", nil).Status)
 	require.Equal(t, "alice", string(ask("/get/sessions/a", nil).Body))
-}
-
-// admitterWASM is the instance validator fixture, exporting `admit`.
-func admitterWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "admitter.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/admitter")
-	return code
 }

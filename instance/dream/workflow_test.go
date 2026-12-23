@@ -14,18 +14,20 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
 // A whole pipeline built from projects/with/workflow. A workflow lowers (one queue
 // and driver per step, a dead-letter queue at the end), so this shows what tcc
-// produces runs. Each function's package is uploaded with a shipped component; the
-// drivers' builtin sources are untouched.
+// produces runs. Each function's package is built by the cloud; the drivers'
+// builtin sources ship with the runtime.
 
 func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.CM, service.Primitives, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, service.Primitives, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	defer u.Close()
@@ -34,7 +36,7 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	require.NotEmpty(t, pids)
 
 	n := nodeOf(t, u, pids[0])
-	r := publish(t, u, pids[:1], deployed{name: "with/workflow"}, artifacts{"": cacherWASM(t)})[0]
+	r := publish(t, u, pids[:1], deployed{name: "with/workflow"})[0]
 
 	// The deployment must be held before anything drains: a node drains the queues of
 	// what it serves.

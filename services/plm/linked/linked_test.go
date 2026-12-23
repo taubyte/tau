@@ -45,29 +45,6 @@ func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
 	got, err := p.Linking(ctx, linkedCfg)
 	require.NoError(t, err)
 	require.Equal(t, []Project{{ID: linkedID, Configures: true}, {ID: "another"}}, got, "configuring one project is not configuring another")
-
-	rec, err := p.ProjectRecord(ctx, linkedID)
-	require.NoError(t, err)
-	require.Equal(t, Record{ID: linkedID, Config: linkedCfg, Code: []string{linkedCode}}, rec)
-
-	_, err = p.ProjectRecord(ctx, "nobody")
-	require.ErrorIs(t, err, ErrNotFound)
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-
-	// SEVERAL CODE REPOSITORIES, in an order that is not sorted: the configuration is
-	// still the main repository, never the first of them.
-	l.Link("many", "github.com/acme/many-config", "github.com/acme/zeta", "github.com/acme/alpha", "github.com/acme/mid")
-	rec, err = p.ProjectRecord(ctx, "many")
-	require.NoError(t, err)
-	require.Equal(t, "github.com/acme/many-config", rec.Config)
-	require.ElementsMatch(t, []string{"github.com/acme/zeta", "github.com/acme/alpha", "github.com/acme/mid"}, rec.Code)
-
-	// A PROJECT WHOSE MAIN REPOSITORY IS PENDING is not linked, its code repositories
-	// proven or not.
-	l.Pending("headless", "github.com/acme/headless")
-	l.Link("headless", "github.com/acme/headless-code")
-	_, err = p.ProjectRecord(ctx, "headless")
-	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
@@ -81,12 +58,12 @@ func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link admits no push")
 	_, err = p.Linking(ctx, "github.com/acme/pending")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link configures nothing")
-	_, err = p.ProjectRecord(ctx, "pending")
-	require.ErrorIs(t, err, ErrNotFound)
+	_, err = p.Linking(ctx, "github.com/acme/unproven")
+	require.ErrorIs(t, err, ErrNotFound, "a pending code repository is built for no project")
 
-	rec, err := p.ProjectRecord(ctx, linkedID)
+	got, err := p.Linking(ctx, linkedCode)
 	require.NoError(t, err)
-	require.Equal(t, []string{linkedCode}, rec.Code, "a pending code repository gates nothing")
+	require.Equal(t, []Project{{ID: linkedID}}, got, "and gates nothing for the project's proven ones")
 }
 
 func TestARoleIsTheOneAuthGives(t *testing.T) {
@@ -110,8 +87,6 @@ func TestWithNoAuthTheLinksSaySo(t *testing.T) {
 	_, err := p.Projects(ctx, linkedCode)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Linking(ctx, linkedCfg)
-	require.ErrorIs(t, err, gone)
-	_, err = p.ProjectRecord(ctx, linkedID)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Role(ctx, linkedID, "x")
 	require.ErrorIs(t, err, gone)

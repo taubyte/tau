@@ -6,8 +6,6 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/taubyte/tau/core/service"
@@ -17,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 )
 
 // The whole edge path with every component real: an HTTP request reaching a
@@ -28,23 +27,10 @@ import (
 // `example.com` and the gateway's host label is `routed`.
 const routedHost = "routed.example.com"
 
-func shaperWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "shaper.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/shaper")
-	return code
-}
-
-func pickerWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "picker.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/picker")
-	return code
-}
-
 func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.CM, service.Gateway, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, service.Gateway, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Container: containers.Docker,
 	})
 	require.NoError(t, err)
 	defer u.Close()
@@ -55,9 +41,7 @@ func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	n := nodeOf(t, u, pids[0])
 
 	// Three artifacts, one per world.
-	routed := publish(t, u, pids[:1], deployed{name: "with/gateway/router", host: routedHost}, artifacts{
-		"": cacherWASM(t), "shaper": shaperWASM(t), "picker": pickerWASM(t),
-	})[0]
+	routed := publish(t, u, pids[:1], deployed{name: "with/gateway/router", host: routedHost})[0]
 
 	ask := func(path string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()

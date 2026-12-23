@@ -5,7 +5,8 @@
 // source: tau/dream/v1/dream.proto
 
 // A dream cloud as a tool outside its process reaches it: a development cloud
-// on one machine, whose builds start from folders on that machine. Each call is the
+// on one machine, whose builds start from folders on that machine, committed into
+// its mirror and built there as any cloud builds a push. Each call is the
 // cloud's own Go method of the same name (instance/dream/build.go), so what a
 // test does in process a tool does over the wire.
 //
@@ -93,75 +94,6 @@ func (x *CommitRequest) GetDir() string {
 	return ""
 }
 
-type UploadRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Repository string                 `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
-	Branch     string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
-	Dir        string                 `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
-	// built is a package's name to the file, on the cloud's machine, it builds to.
-	Built         map[string]string `protobuf:"bytes,4,rep,name=built,proto3" json:"built,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UploadRequest) Reset() {
-	*x = UploadRequest{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UploadRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UploadRequest) ProtoMessage() {}
-
-func (x *UploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UploadRequest.ProtoReflect.Descriptor instead.
-func (*UploadRequest) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *UploadRequest) GetRepository() string {
-	if x != nil {
-		return x.Repository
-	}
-	return ""
-}
-
-func (x *UploadRequest) GetBranch() string {
-	if x != nil {
-		return x.Branch
-	}
-	return ""
-}
-
-func (x *UploadRequest) GetDir() string {
-	if x != nil {
-		return x.Dir
-	}
-	return ""
-}
-
-func (x *UploadRequest) GetBuilt() map[string]string {
-	if x != nil {
-		return x.Built
-	}
-	return nil
-}
-
 // Push is a commit of a repository, as a forge's delivery names one.
 type Push struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -174,7 +106,7 @@ type Push struct {
 
 func (x *Push) Reset() {
 	*x = Push{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[2]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -186,7 +118,7 @@ func (x *Push) String() string {
 func (*Push) ProtoMessage() {}
 
 func (x *Push) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[2]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -199,7 +131,7 @@ func (x *Push) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Push.ProtoReflect.Descriptor instead.
 func (*Push) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{2}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Push) GetRepository() string {
@@ -236,7 +168,7 @@ type ImportRequest struct {
 
 func (x *ImportRequest) Reset() {
 	*x = ImportRequest{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +180,7 @@ func (x *ImportRequest) String() string {
 func (*ImportRequest) ProtoMessage() {}
 
 func (x *ImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +193,7 @@ func (x *ImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportRequest.ProtoReflect.Descriptor instead.
 func (*ImportRequest) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{3}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ImportRequest) GetName() string {
@@ -295,7 +227,7 @@ type Imported struct {
 
 func (x *Imported) Reset() {
 	*x = Imported{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -307,7 +239,7 @@ func (x *Imported) String() string {
 func (*Imported) ProtoMessage() {}
 
 func (x *Imported) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -320,7 +252,7 @@ func (x *Imported) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Imported.ProtoReflect.Descriptor instead.
 func (*Imported) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{4}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Imported) GetProject() string {
@@ -341,7 +273,7 @@ type Built struct {
 
 func (x *Built) Reset() {
 	*x = Built{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +285,7 @@ func (x *Built) String() string {
 func (*Built) ProtoMessage() {}
 
 func (x *Built) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +298,7 @@ func (x *Built) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Built.ProtoReflect.Descriptor instead.
 func (*Built) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{5}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Built) GetOutcomes() []*Outcome {
@@ -389,7 +321,7 @@ type Outcome struct {
 
 func (x *Outcome) Reset() {
 	*x = Outcome{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[6]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -401,7 +333,7 @@ func (x *Outcome) String() string {
 func (*Outcome) ProtoMessage() {}
 
 func (x *Outcome) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[6]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -414,7 +346,7 @@ func (x *Outcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Outcome.ProtoReflect.Descriptor instead.
 func (*Outcome) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{6}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Outcome) GetPlan() *v1.Job {
@@ -448,18 +380,7 @@ const file_tau_dream_v1_dream_proto_rawDesc = "" +
 	"repository\x18\x01 \x01(\tR\n" +
 	"repository\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x10\n" +
-	"\x03dir\x18\x03 \x01(\tR\x03dir\"\xd1\x01\n" +
-	"\rUploadRequest\x12\x1e\n" +
-	"\n" +
-	"repository\x18\x01 \x01(\tR\n" +
-	"repository\x12\x16\n" +
-	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x10\n" +
-	"\x03dir\x18\x03 \x01(\tR\x03dir\x12<\n" +
-	"\x05built\x18\x04 \x03(\v2&.tau.dream.v1.UploadRequest.BuiltEntryR\x05built\x1a8\n" +
-	"\n" +
-	"BuiltEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"P\n" +
+	"\x03dir\x18\x03 \x01(\tR\x03dir\"P\n" +
 	"\x04Push\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -478,10 +399,9 @@ const file_tau_dream_v1_dream_proto_rawDesc = "" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.tau.plm.v1.JobR\x04plan\x123\n" +
 	"\fenvironments\x18\x02 \x03(\v2\x0f.tau.plm.v1.JobR\fenvironments\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\tR\tprojectId2\xf5\x01\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId2\xba\x01\n" +
 	"\fDreamService\x129\n" +
-	"\x06Commit\x12\x1b.tau.dream.v1.CommitRequest\x1a\x12.tau.dream.v1.Push\x129\n" +
-	"\x06Upload\x12\x1b.tau.dream.v1.UploadRequest\x1a\x12.tau.dream.v1.Push\x12=\n" +
+	"\x06Commit\x12\x1b.tau.dream.v1.CommitRequest\x1a\x12.tau.dream.v1.Push\x12=\n" +
 	"\x06Import\x12\x1b.tau.dream.v1.ImportRequest\x1a\x16.tau.dream.v1.Imported\x120\n" +
 	"\x05Build\x12\x12.tau.dream.v1.Push\x1a\x13.tau.dream.v1.BuiltB\xab\x01\n" +
 	"\x10com.tau.dream.v1B\n" +
@@ -499,36 +419,31 @@ func file_tau_dream_v1_dream_proto_rawDescGZIP() []byte {
 	return file_tau_dream_v1_dream_proto_rawDescData
 }
 
-var file_tau_dream_v1_dream_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_tau_dream_v1_dream_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_tau_dream_v1_dream_proto_goTypes = []any{
 	(*CommitRequest)(nil), // 0: tau.dream.v1.CommitRequest
-	(*UploadRequest)(nil), // 1: tau.dream.v1.UploadRequest
-	(*Push)(nil),          // 2: tau.dream.v1.Push
-	(*ImportRequest)(nil), // 3: tau.dream.v1.ImportRequest
-	(*Imported)(nil),      // 4: tau.dream.v1.Imported
-	(*Built)(nil),         // 5: tau.dream.v1.Built
-	(*Outcome)(nil),       // 6: tau.dream.v1.Outcome
-	nil,                   // 7: tau.dream.v1.UploadRequest.BuiltEntry
-	(*v1.Job)(nil),        // 8: tau.plm.v1.Job
+	(*Push)(nil),          // 1: tau.dream.v1.Push
+	(*ImportRequest)(nil), // 2: tau.dream.v1.ImportRequest
+	(*Imported)(nil),      // 3: tau.dream.v1.Imported
+	(*Built)(nil),         // 4: tau.dream.v1.Built
+	(*Outcome)(nil),       // 5: tau.dream.v1.Outcome
+	(*v1.Job)(nil),        // 6: tau.plm.v1.Job
 }
 var file_tau_dream_v1_dream_proto_depIdxs = []int32{
-	7, // 0: tau.dream.v1.UploadRequest.built:type_name -> tau.dream.v1.UploadRequest.BuiltEntry
-	6, // 1: tau.dream.v1.Built.outcomes:type_name -> tau.dream.v1.Outcome
-	8, // 2: tau.dream.v1.Outcome.plan:type_name -> tau.plm.v1.Job
-	8, // 3: tau.dream.v1.Outcome.environments:type_name -> tau.plm.v1.Job
-	0, // 4: tau.dream.v1.DreamService.Commit:input_type -> tau.dream.v1.CommitRequest
-	1, // 5: tau.dream.v1.DreamService.Upload:input_type -> tau.dream.v1.UploadRequest
-	3, // 6: tau.dream.v1.DreamService.Import:input_type -> tau.dream.v1.ImportRequest
-	2, // 7: tau.dream.v1.DreamService.Build:input_type -> tau.dream.v1.Push
-	2, // 8: tau.dream.v1.DreamService.Commit:output_type -> tau.dream.v1.Push
-	2, // 9: tau.dream.v1.DreamService.Upload:output_type -> tau.dream.v1.Push
-	4, // 10: tau.dream.v1.DreamService.Import:output_type -> tau.dream.v1.Imported
-	5, // 11: tau.dream.v1.DreamService.Build:output_type -> tau.dream.v1.Built
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5, // 0: tau.dream.v1.Built.outcomes:type_name -> tau.dream.v1.Outcome
+	6, // 1: tau.dream.v1.Outcome.plan:type_name -> tau.plm.v1.Job
+	6, // 2: tau.dream.v1.Outcome.environments:type_name -> tau.plm.v1.Job
+	0, // 3: tau.dream.v1.DreamService.Commit:input_type -> tau.dream.v1.CommitRequest
+	2, // 4: tau.dream.v1.DreamService.Import:input_type -> tau.dream.v1.ImportRequest
+	1, // 5: tau.dream.v1.DreamService.Build:input_type -> tau.dream.v1.Push
+	1, // 6: tau.dream.v1.DreamService.Commit:output_type -> tau.dream.v1.Push
+	3, // 7: tau.dream.v1.DreamService.Import:output_type -> tau.dream.v1.Imported
+	4, // 8: tau.dream.v1.DreamService.Build:output_type -> tau.dream.v1.Built
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_tau_dream_v1_dream_proto_init() }
@@ -542,7 +457,7 @@ func file_tau_dream_v1_dream_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_dream_v1_dream_proto_rawDesc), len(file_tau_dream_v1_dream_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -1,7 +1,6 @@
 package dream
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,13 +17,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/uploads"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/builder/artifact"
-	"github.com/taubyte/tau/services/builder/uploaded"
-	manifestsService "github.com/taubyte/tau/services/manifests"
 )
 
 // Push is what a cloud builds: a commit of a repository its mirror holds
@@ -187,106 +181,6 @@ func filesOf(dir string) ([]string, error) {
 	return files, err
 }
 
-// Upload keeps dir in the cloud's uploads as a commit of repository's branch,
-// with built standing in for what its packages' recipes make: a package's name to
-// the file it builds to. It is the push that commit is, what `tau build` hands a
-// development cloud; dir itself is only read.
-func (u *Cloud) Upload(repository, branch, dir string, built map[string]string) (Push, error) {
-	recipes, err := u.recipes(repository, branch, dir)
-	if err != nil {
-		return Push{}, err
-	}
-	products := map[string]string{}
-	named := map[string]bool{}
-	for _, byName := range recipes {
-		for name, digest := range byName {
-			if file, ok := built[name]; ok {
-				products[digest], named[name] = file, true
-			}
-		}
-	}
-	for name := range built {
-		if !named[name] {
-			return Push{}, fmt.Errorf("dream: %s builds no package/%s", dir, name)
-		}
-	}
-
-	files, err := filesOf(dir)
-	if err != nil {
-		return Push{}, err
-	}
-	var bundle bytes.Buffer
-	if err := uploads.PackBundle(&bundle, dir, files, products); err != nil {
-		return Push{}, err
-	}
-	held, err := uploads.Open(u.uploads)
-	if err != nil {
-		return Push{}, err
-	}
-	ref := "refs/heads/" + branch
-	commit, err := held.Put(repository, ref, &bundle)
-	if err != nil {
-		return Push{}, err
-	}
-	return Push{Repository: repository, Ref: ref, Commit: commit}, nil
-}
-
-// recipes is the recipe of each package a push of the tree at dir builds: a
-// project's configuration, from its own compile, or a code repository's, against
-// what manifests publishes for the project it is linked to, as a cloud plans
-// either.
-func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]string, error) {
-	if _, err := os.Stat(filepath.Join(dir, "project.yaml")); err == nil {
-		return uploaded.Recipes(dir, branch)
-	}
-	reg, err := u.manifests()
-	if err != nil {
-		return nil, err
-	}
-	ctx := context.Background()
-	links, err := u.linksOf(ctx, "", repository)
-	if err != nil {
-		return nil, err
-	}
-	recipes := map[string]map[string]string{}
-	for _, l := range links {
-		of, err := codeRecipes(ctx, reg, l.Project, repository, dir)
-		if err != nil {
-			return nil, err
-		}
-		for environment, byName := range of {
-			recipes[l.Project+"/"+environment] = byName
-		}
-	}
-	return recipes, nil
-}
-
-// codeRecipes is the recipe of each package of project's deployments that a code
-// repository's tree at dir builds.
-func codeRecipes(ctx context.Context, reg *manifestsService.State, project, repository, dir string) (map[string]map[string]string, error) {
-	environments, err := reg.Environments(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	deployments := make([]artifact.Deployment, 0, len(environments))
-	for _, environment := range environments {
-		pointer, err := reg.Resolve(ctx, project, environment)
-		if err != nil {
-			return nil, err
-		}
-		compiled, err := reg.Object(ctx, pointer.Object)
-		if err != nil {
-			return nil, err
-		}
-		p, err := specs.Load(compiled)
-		if err != nil {
-			return nil, err
-		}
-		deployments = append(deployments, artifact.Deployment{Environment: environment, Project: p})
-	}
-	return uploaded.CodeRecipes(deployments, repository, dir)
-}
-
 // nodes is the cloud's nodes, in the order they started.
 func (u *Cloud) nodes() []*Node {
 	u.runningMu.Lock()
@@ -298,16 +192,6 @@ func (u *Cloud) nodes() []*Node {
 		}
 	}
 	return out
-}
-
-// manifests is the cloud's manifests, on the first node running one.
-func (u *Cloud) manifests() (*manifestsService.State, error) {
-	for _, n := range u.nodes() {
-		if n.Manifests() != nil && n.Manifests().Local() != nil {
-			return n.Manifests().Local(), nil
-		}
-	}
-	return nil, errors.New("dream: no node runs manifests")
 }
 
 // orgsKeeper is a service that keeps the orgs database: auth.

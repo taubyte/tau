@@ -17,7 +17,7 @@ import (
 // only a workload's statement creates the table.
 
 func TestASQLDatabaseAnswersFromANodeThatNeverTookTheWrite(t *testing.T) {
-	cloud := deployFleet(t, 3, "with/database/distributed/sql/crdt", "ledger.example.com", kitchenSinkWASM(t))
+	cloud := deployFleet(t, 3, "with/database/distributed/sql/crdt", "ledger.example.com")
 	ctx := t.Context()
 
 	exec := func(at int, statement string) {

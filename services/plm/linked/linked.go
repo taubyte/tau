@@ -1,5 +1,5 @@
 // Package linked is what a link wrote, as plm reads it from auth: the projects a
-// repository is linked to, the repositories of each, and a user's role on one.
+// repository is linked to, and a user's role on one.
 package linked
 
 import (
@@ -30,11 +30,11 @@ type Projects struct {
 	Links Links
 }
 
-func (p Projects) proven(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
+func (p Projects) proven(ctx context.Context, repository string) ([]*authv1.RepositoryLink, error) {
 	if p.Links == nil {
 		return nil, ErrNoLinks
 	}
-	ls, err := p.Links.Linked(ctx, project, repository)
+	ls, err := p.Links.Linked(ctx, "", repository)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ type Project struct {
 // Linking is every project a repository belongs to, in the order of their ids:
 // build's admission check on a push, which is queued for each of them.
 func (p Projects) Linking(ctx context.Context, repositoryKey string) ([]Project, error) {
-	ls, err := p.proven(ctx, "", repositoryKey)
+	ls, err := p.proven(ctx, repositoryKey)
 	if err != nil {
 		return nil, err
 	}
@@ -90,35 +90,6 @@ func (p Projects) Projects(ctx context.Context, repositoryKey string) ([]string,
 		out[i] = l.ID
 	}
 	return out, nil
-}
-
-// Record is one project's links: its main repository, which is its configuration,
-// and its code repositories.
-type Record struct {
-	ID     string
-	Config string
-	Code   []string
-}
-
-// ProjectRecord is one project's links. A project with no main repository linked
-// is not linked.
-func (p Projects) ProjectRecord(ctx context.Context, projectID string) (Record, error) {
-	ls, err := p.proven(ctx, projectID, "")
-	if err != nil {
-		return Record{}, err
-	}
-	rec := Record{ID: projectID}
-	for _, l := range ls {
-		if l.GetMain() {
-			rec.Config = l.GetRepository()
-		} else {
-			rec.Code = append(rec.Code, l.GetRepository())
-		}
-	}
-	if rec.Config == "" {
-		return Record{}, notLinked(projectID + " has no main repository linked")
-	}
-	return rec, nil
 }
 
 // Role is a user's role on a project.

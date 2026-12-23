@@ -28,7 +28,6 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,10 +51,12 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/instance/dream/corpustest"
 	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/auth"
@@ -67,108 +68,19 @@ import (
 )
 
 // Every project under instance/dream/projects/ goes through both ways a project reaches
-// a cloud: `tau build` (built here, handed to a cloud) and `tau ci run` (the
-// cloud's CI builds the pushed commit). Each must deploy and serve, a refused
-// project must be refused by name both ways, and both must build the same recipe.
-// Sources are the fixture crates (and pkg/invoke/wasm/fixtures/languages,
-// pkg/invoke/warp/fixtures), placed under services/ with the world at wit/.
-
-// crateOf is the fixture crate a source path is: by its own name, unless named here.
-var crateOf = map[string]string{"hello": "handler", "keeper": "cacher", "reader": "cacher"}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	require.NoError(t, err)
-	return root
-}
-
-var sourceLine = regexp.MustCompile(`(?m)^\s*source: (services/[a-z_]+)\s*$`)
+// a cloud, and the cloud builds it either way: `tau ci run` follows the build of the
+// commit pushed to its forge, and the cloud builds the developer's folder committed
+// into its mirror, the folder a dream project is linked to. Each must deploy and
+// serve, a refused project must be refused by name both ways, and `tau build` on
+// this machine must plan the recipes the cloud built. corpustest lays a project out
+// with its sources.
 
 // assemble is a corpus project as the repository it is pushed as.
 func assemble(t *testing.T, name string) string {
 	t.Helper()
-	root := repoRoot(t)
 	dir := t.TempDir()
-	from := filepath.Join(root, "instance", "dream", "projects", filepath.FromSlash(name))
-	require.NoError(t, copyTree(from, dir))
-
-	sources := map[string]bool{}
-	require.NoError(t, filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(p) != ".yaml" {
-			return err
-		}
-		body, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		for _, m := range sourceLine.FindAllStringSubmatch(string(body), -1) {
-			sources[m[1]] = true
-		}
-		return nil
-	}))
-	fixtures := filepath.Join(root, "pkg", "invoke", "wasm", "fixtures")
-	for source := range sources {
-		base := filepath.Base(source)
-		crate := base
-		if named, ok := crateOf[base]; ok {
-			crate = named
-		}
-		if script := filepath.Join(root, "pkg", "invoke", "warp", "fixtures", base); dirExists(script) {
-			require.NoError(t, copyTree(script, filepath.Join(dir, source)))
-			continue
-		}
-		// A SOURCE IN ANOTHER LANGUAGE is its whole directory under
-		// fixtures/languages, as with/languages names it.
-		if lang := filepath.Join(fixtures, "languages", base); dirExists(lang) {
-			require.NoError(t, copyTree(lang, filepath.Join(dir, source)))
-			continue
-		}
-		// A SOURCE NOTHING BUILDS has no crate: a service's source is
-		// a path its author never fills when it names no build.
-		if _, err := os.Stat(filepath.Join(fixtures, crate)); os.IsNotExist(err) {
-			continue
-		}
-		for _, file := range []string{"Cargo.toml", "Cargo.lock", "src/lib.rs"} {
-			require.NoError(t, copyFile(filepath.Join(fixtures, crate, file), filepath.Join(dir, source, file)))
-		}
-	}
-	if len(sources) > 0 {
-		require.NoError(t, copyTree(filepath.Join(root, "pkg", "invoke", "wasm", "wit"), filepath.Join(dir, "wit")))
-	}
+	require.NoError(t, corpustest.Assemble(corpustest.Dir(name), dir))
 	return dir
-}
-
-func dirExists(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && info.IsDir()
-}
-
-func copyTree(from, to string) error {
-	return filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(from, p)
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(to, rel), 0o755)
-		}
-		return copyFile(p, filepath.Join(to, rel))
-	})
-}
-
-func copyFile(from, to string) error {
-	data, err := os.ReadFile(from)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(to, data, 0o644)
 }
 
 // layout is how a corpus cloud spreads the services it ships over its nodes.
@@ -327,51 +239,33 @@ type codeRepo struct {
 	path string
 }
 
-var gitSource = regexp.MustCompile(`git: (https://github\.com/acme/([a-z_-]+))\n(?:\s+branch: [a-z]+\n)?\s+path: (\S+)`)
-
 // codeRepos rewrites each `source.git` in the assembled project to the forge
 // the cloud serves, and assembles the repository it names.
 func codeRepos(t *testing.T, work string, f *fake.Served) []codeRepo {
 	t.Helper()
-	var out []codeRepo
-	require.NoError(t, filepath.WalkDir(work, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(p) != ".yaml" {
-			return err
-		}
-		body, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		for _, m := range gitSource.FindAllStringSubmatch(string(body), -1) {
-			key := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: m[2]}
-			s, err := forges.For(key, f.Token())
+	codes, err := corpustest.CodeOf(work)
+	require.NoError(t, err)
+	out := make([]codeRepo, 0, len(codes))
+	for _, c := range codes {
+		key := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: c.Name}
+		s, err := forges.For(key, f.Token())
+		require.NoError(t, err)
+		addr, err := s.CloneAddress(key, forge.HTTPS)
+		require.NoError(t, err)
+		require.NoError(t, filepath.WalkDir(work, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || filepath.Ext(p) != ".yaml" {
+				return err
+			}
+			body, err := os.ReadFile(p)
 			if err != nil {
 				return err
 			}
-			addr, err := s.CloneAddress(key, forge.HTTPS)
-			if err != nil {
-				return err
-			}
-			body = []byte(strings.ReplaceAll(string(body), m[1], addr.URL))
-
-			dir := t.TempDir()
-			crate := filepath.Base(m[3])
-			if named, ok := crateOf[crate]; ok {
-				crate = named
-			}
-			root := repoRoot(t)
-			for _, file := range []string{"Cargo.toml", "Cargo.lock", "src/lib.rs"} {
-				if err := copyFile(filepath.Join(root, "pkg", "invoke", "wasm", "fixtures", crate, file), filepath.Join(dir, m[3], file)); err != nil {
-					return err
-				}
-			}
-			if err := copyTree(filepath.Join(root, "pkg", "invoke", "wasm", "wit"), filepath.Join(dir, "wit")); err != nil {
-				return err
-			}
-			out = append(out, codeRepo{key: key, dir: dir, path: m[3]})
-		}
-		return os.WriteFile(p, body, 0o644)
-	}))
+			return os.WriteFile(p, []byte(strings.ReplaceAll(string(body), c.URL, addr.URL)), 0o644)
+		}))
+		dir := t.TempDir()
+		require.NoError(t, c.Assemble(dir))
+		out = append(out, codeRepo{key: key, dir: dir, path: c.Path})
+	}
 	return out
 }
 
@@ -641,9 +535,7 @@ func initialised(t *testing.T) string {
 }
 
 type built struct {
-	Built  []builtResource `json:"built"`
-	Job    string          `json:"job"`
-	Status string          `json:"status"`
+	Built []builtResource `json:"built"`
 }
 
 type builtResource struct {
@@ -743,6 +635,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	for _, r := range code {
 		linked = append(linked, r.key)
 	}
+	defer unlinked(t, u.cloud.u, linked...)
 	u.cloud.proven(t, f.Forge, id, linked...)
 	for _, r := range code {
 		pushed(t, f, r)
@@ -759,8 +652,8 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	// THE CLOUD'S OWN BUILD OF EACH PUSHED COMMIT FIRST. The forge reads a proven
 	// link's heads and builds the commit it finds, and a push's job is one per
 	// commit, so `tau ci run` follows that build rather than starting another.
-	// Waiting for it before the upload makes the upload the newest build, which is
-	// what the deployment runs once both are done.
+	// Waiting for it before the folder's build makes the folder's the newest, which
+	// is what the deployment runs once both are done.
 	type ranJob struct{ Job, Status string }
 	ci := tau("ci", "run", "--dir", work, "-o", "json")
 	var ran ranJob
@@ -770,17 +663,9 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.Equal(t, "failed", ran.Status)
 		require.Contains(t, logOf(t, ran.Job), c.refused)
 
-		local := tau("build", work, "-o", "json")
-		require.NotZero(t, local.code, "tau build of a refused project")
-		// REFUSED HERE OR BY THE CLOUD: what only a cloud can judge — its
-		// regions, a zone's proof — is the deploy's refusal, in its log.
-		said := local.stdout + local.stderr
-		var b built
-		if json.Unmarshal([]byte(local.stdout), &b) == nil && b.Job != "" {
-			require.Equal(t, "failed", b.Status)
-			said += logOf(t, b.Job)
-		}
-		require.Contains(t, said, c.refused)
+		job, succeeded := fromFolder(t, u.cloud.u, configRepo, work)
+		require.False(t, succeeded, "the cloud built a refused project's folder")
+		require.Contains(t, logOf(t, job), c.refused)
 		if c.after != "" {
 			now, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
 			require.NoError(t, err)
@@ -811,46 +696,54 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		answered(t, serving, id, work, p)
 	}
 
-	local := tau("build", work, "-o", "json")
-	require.Equal(t, 0, local.code, "tau build\nstdout: %s\nstderr: %s", local.stdout, local.stderr)
-	var uploads []built
-	var b built
-	require.NoError(t, json.Unmarshal([]byte(local.stdout), &b))
-	require.Equal(t, "success", b.Status, "the cloud deployed the upload")
-	uploads = append(uploads, b)
+	// THE CLOUD BUILDS THE FOLDER TOO: a dream project linked to a folder is built
+	// from it, committed into the cloud's mirror, in place of its forge.
+	folder := make([]string, 0, len(linked))
+	job, succeeded := fromFolder(t, u.cloud.u, configRepo, work)
+	require.True(t, succeeded, "the cloud's build of the folder: %s", logOf(t, job))
+	folder = append(folder, job)
 	for _, r := range code {
-		res := tau("build", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
-		require.Equal(t, 0, res.code, "tau build of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
-		var b built
-		require.NoError(t, json.Unmarshal([]byte(res.stdout), &b))
-		require.Equal(t, "success", b.Status)
-		require.NotEmpty(t, b.Built, "%s builds something", r.key)
-		uploads = append(uploads, b)
+		job, succeeded := fromFolder(t, u.cloud.u, r.key, r.dir)
+		require.True(t, succeeded, "the cloud's build of %s's folder: %s", r.key, logOf(t, job))
+		folder = append(folder, job)
 	}
 	for _, p := range c.probes {
 		answered(t, serving, id, work, p)
 	}
 
-	// Local and CI build the same recipes for the same resources; the bytes are the
-	// toolchain's business.
-	local1, cloned := map[string]string{}, map[string]string{}
+	// THIS MACHINE PLANS WHAT THE CLOUD BUILT: `tau build` builds the same recipes
+	// for the same resources, and publishes nothing. The bytes are the toolchain's
+	// business.
+	local := tau("build", work, "-o", "json")
+	require.Equal(t, 0, local.code, "tau build\nstdout: %s\nstderr: %s", local.stdout, local.stderr)
+	var here []built
+	var b built
+	require.NoError(t, json.Unmarshal([]byte(local.stdout), &b))
+	here = append(here, b)
+	for _, r := range code {
+		res := tau("build", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
+		require.Equal(t, 0, res.code, "tau build of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
+		var b built
+		require.NoError(t, json.Unmarshal([]byte(res.stdout), &b))
+		require.NotEmpty(t, b.Built, "%s builds something", r.key)
+		here = append(here, b)
+	}
+
+	fromFolders, cloned := map[string]string{}, map[string]string{}
 	recipes := 0
-	for i, b := range uploads {
-		for k, v := range assetsOf(t, b.Job) {
-			local1[k] = v
-		}
-		log := logOf(t, jobs[i])
+	for i, b := range here {
+		forged, folded := logOf(t, jobs[i]), logOf(t, folder[i])
 		for _, x := range b.Built {
 			recipes++
-			require.Contains(t, log, fmt.Sprintf("building %s/%s for %s (recipe %s)", x.Kind, x.Name, x.Environment, x.Recipe),
-				"the cloud planned the recipe this machine built")
+			line := fmt.Sprintf("building %s/%s for %s (recipe %s)", x.Kind, x.Name, x.Environment, x.Recipe)
+			require.Contains(t, forged, line, "the cloud planned, from its forge, the recipe this machine built")
+			require.Contains(t, folded, line, "and from the folder")
 		}
-		for k, v := range assetsOf(t, jobs[i]) {
-			cloned[k] = v
-		}
+		maps.Copy(fromFolders, assetsOf(t, folder[i]))
+		maps.Copy(cloned, assetsOf(t, jobs[i]))
 	}
-	require.ElementsMatch(t, slices.Collect(maps.Keys(local1)), slices.Collect(maps.Keys(cloned)),
-		"the build on this machine and the cloud's built the same resources")
+	require.ElementsMatch(t, slices.Collect(maps.Keys(fromFolders)), slices.Collect(maps.Keys(cloned)),
+		"the cloud built the same resources from its forge and from the folder")
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
 	// The deployment runs every resource it built at the commit the newest build built.
@@ -868,8 +761,35 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 			require.NoError(c, err)
 			cid, err := serving.worker.Artifacts().Artifact(t.Context(), engine.ArtifactOf(id, at, b.ID))
 			require.NoError(c, err, "package/%s", b.Name)
-			require.Equal(c, local1["prod/"+b.ID], cid, "the upload, the newest build")
+			require.Equal(c, fromFolders["prod/"+b.ID], cid, "the folder's, the newest build")
 		}, time.Minute, 50*time.Millisecond)
+	}
+}
+
+// fromFolder is dir committed as the newest of key's main in the cloud's mirror,
+// the folder a dream project is linked to, and built there: the push's job, and
+// whether everything it queued succeeded.
+func fromFolder(t *testing.T, u *dream.Cloud, key repokey.Key, dir string) (string, bool) {
+	t.Helper()
+	commit, err := u.Commit(key.String(), "main", dir)
+	require.NoError(t, err)
+	outs, err := u.Build(t.Context(), dream.Push{Repository: key.String(), Ref: "refs/heads/main", Commit: commit})
+	require.NoError(t, err)
+	require.Len(t, outs, 1, "%s is one project's", key)
+	succeeded := outs[0].Plan.GetStatus() == plmv1.JobStatus_JobStatusSuccess
+	for _, job := range outs[0].Environments {
+		succeeded = succeeded && job.GetStatus() == plmv1.JobStatus_JobStatusSuccess
+	}
+	return outs[0].Plan.GetId(), succeeded
+}
+
+// unlinked returns each repository to its forge: the mirror holds no folder for
+// it, so the next case's push of it is cloned from the forge.
+func unlinked(t *testing.T, u *dream.Cloud, keys ...repokey.Key) {
+	for _, key := range keys {
+		if err := os.RemoveAll(filepath.Join(u.Mirror(), filepath.FromSlash(key.String()))); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

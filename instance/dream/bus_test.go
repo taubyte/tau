@@ -5,8 +5,6 @@ package dream_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +22,7 @@ import (
 const busFor = "live.example.com"
 
 func TestABrowserAttachesAndAGuestReachesIt(t *testing.T) {
-	cloud := deployFleetWith(t, 2, "with/bus", busFor, cacherWASM(t),
-		map[string][]byte{"doorman": doormanWASM(t)})
+	cloud := deployFleet(t, 2, "with/bus", busFor)
 	publishing, edge := cloud[0], cloud[1]
 
 	// The browser attaches to the other node.
@@ -86,18 +83,10 @@ func TestABrowserAttachesAndAGuestReachesIt(t *testing.T) {
 	}, 60*time.Second, 500*time.Millisecond, "a guest's message never reached the browser")
 }
 
-// doormanWASM is the route's guard: it denies by header and otherwise grants
-// `subscribe` and never `publish`.
-func doormanWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "doorman.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/doorman")
-	return code
-}
-
+// The route's guard is the doorman fixture: it denies by header and otherwise
+// grants `subscribe` and never `publish`.
 func TestAGuardRefusesAnAttachmentBeforeTheUpgrade(t *testing.T) {
-	r := deployWith(t, "with/bus", busFor, cacherWASM(t),
-		map[string][]byte{"doorman": doormanWASM(t)})
+	r := deploy(t, "with/bus", busFor)
 
 	srv := httptest.NewServer(r.node.Handler())
 	defer srv.Close()
@@ -125,8 +114,7 @@ func TestAGuardRefusesAnAttachmentBeforeTheUpgrade(t *testing.T) {
 }
 
 func TestAPlainRequestToABusNameIsToldToUpgrade(t *testing.T) {
-	r := deployWith(t, "with/bus", busFor, cacherWASM(t),
-		map[string][]byte{"doorman": doormanWASM(t)})
+	r := deploy(t, "with/bus", busFor)
 
 	got := r.ask(t, http.MethodGet, "/")
 

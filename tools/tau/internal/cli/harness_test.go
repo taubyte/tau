@@ -82,11 +82,8 @@ type fakeBuild struct {
 	// certificateKey is the key the last certificate upload sent.
 	certificateKey []byte
 
-	// uploads makes this a development cloud that takes a build in.
-	uploads bool
-	// uploaded and queued are what an upload and a manual build were handed.
-	uploaded []byte
-	queued   []string
+	// queued is what each manual build was handed.
+	queued []string
 	// finish is the status a queued job ends in; published is what a
 	// deployment's compiled object reads back as.
 	finish      plmv1.JobStatus
@@ -313,7 +310,7 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 			json.NewEncoder(w).Encode(map[string]string{"error": "this plm node was given no cloud fqdn"})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"fqdn": f.fqdn, "uploads": f.uploads})
+		json.NewEncoder(w).Encode(map[string]any{"fqdn": f.fqdn})
 	}))
 	queue := func(w http.ResponseWriter, what string) {
 		f.mu.Lock()
@@ -346,21 +343,6 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 			return
 		}
 		queue(w, r.PathValue("projectId")+" "+body.Repository+" "+body.Ref+" "+body.Commit)
-	}))
-	mux.HandleFunc("POST /upload/{projectId}", authed(func(w http.ResponseWriter, r *http.Request) {
-		if !f.uploads {
-			denied(w)
-			return
-		}
-		body, _ := io.ReadAll(r.Body)
-		f.mu.Lock()
-		f.uploaded = body
-		f.mu.Unlock()
-		what := r.PathValue("projectId") + " upload " + r.URL.Query().Get("ref")
-		if repo := r.URL.Query().Get("repository"); repo != "" {
-			what += " " + repo
-		}
-		queue(w, what)
 	}))
 	mux.HandleFunc("GET /job/{jid}/logs/{key}", authed(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()

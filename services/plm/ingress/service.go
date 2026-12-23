@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/uploads"
 )
 
 // Service is plm's public half: its routes, attached to its node's HTTP at
@@ -19,9 +18,7 @@ type Service struct {
 	projects  Projects
 	callers   Callers
 	jobs      Jobs
-	linker    Linker
 	assets    Assets
-	uploads   *uploads.Dir
 	cfg       Config
 	cloudFqdn string
 
@@ -100,20 +97,11 @@ func New(h service.Host, cfg Config, jobs Jobs, opts ...Option) (*Service, error
 		}
 	}
 
-	var held *uploads.Dir
-	if effective.Uploads != "" {
-		if held, err = uploads.Open(effective.Uploads); err != nil {
-			return nil, fmt.Errorf("build: uploads: %w", err)
-		}
-	}
-
 	r, also := reach(h)
 	s := &Service{
-		uploads:   held,
 		projects:  r.projects,
 		callers:   r.callers,
 		jobs:      jobs,
-		linker:    r.linker,
 		assets:    r.assets,
 		cfg:       effective,
 		cloudFqdn: o.cloudFqdn,

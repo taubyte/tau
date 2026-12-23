@@ -9,8 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,17 +27,10 @@ import (
 	storageService "github.com/taubyte/tau/services/storage"
 )
 
-// bouncerWASM is the proxy authorizer fixture: it refuses a connection to a proxy
-// that says it speaks "mute", and lets anything else through.
-func bouncerWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "bouncer.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/bouncer")
-	return code
-}
-
 // Two proxies onto one service, both guarded by one authorizer, which decides from
-// what it is asked: the service each proxy says it speaks.
+// what it is asked: the service each proxy says it speaks. The authorizer is the
+// bouncer fixture: it refuses a connection to a proxy that says it speaks "mute",
+// and lets anything else through.
 func TestAProxysAuthorizerDecidesWhichConnectionIsCarried(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{service.Manifests, service.Worker, service.Keyring, service.CM, service.Placement, service.Proxy, service.DNS,
@@ -54,7 +45,7 @@ func TestAProxysAuthorizerDecidesWhichConnectionIsCarried(t *testing.T) {
 
 	pids := u.Pids()
 	require.NotEmpty(t, pids)
-	at := publish(t, u, pids[:1], deployed{name: "with/proxy/authorizer"}, artifacts{"bouncer": bouncerWASM(t)})[0]
+	at := publish(t, u, pids[:1], deployed{name: "with/proxy/authorizer"})[0]
 
 	srv := cmclient.New(u.Peers()[0]).Srv()
 	t.Cleanup(func() { srv.Close() })

@@ -5,7 +5,7 @@ import "github.com/spf13/cobra"
 func buildCommand(env Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "build [dir]",
-		Short: "build the project on this machine, as a cloud would; a development cloud is handed the result",
+		Short: "build the project on this machine, as a cloud would; nothing built here is published",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := flagString(cmd, "dir")

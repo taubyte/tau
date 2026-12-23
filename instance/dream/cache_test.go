@@ -4,8 +4,6 @@ package dream_test
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,16 +13,8 @@ import (
 // A real component reaching real replicated state across real nodes: the label an
 // author wrote reaches the copies the primitives service keeps, through generated
 // bindings.
-// projects/with/cache is compiled.
-
-// cacherWASM is the same fixture pkg/invoke/wasm runs, addressed here by the
-// cid the asset store gives it.
-func cacherWASM(t *testing.T) []byte {
-	t.Helper()
-	code, err := os.ReadFile(filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "cacher.wasm"))
-	require.NoError(t, err, "run `cargo component build --release` in pkg/invoke/wasm/fixtures/cacher")
-	return code
-}
+// projects/with/cache is compiled, and its guest is the cacher fixture the cloud
+// builds.
 
 // Shared ids for the hand-built projects in this package, not derived per the
 // corpus rule; nothing compares them, since a compiled object's id is an index
@@ -35,7 +25,7 @@ const (
 )
 
 func TestARealComponentReachesARealCache(t *testing.T) {
-	r := deploy(t, "with/cache/crdt", "sessions.example.com", cacherWASM(t))
+	r := deploy(t, "with/cache/crdt", "sessions.example.com")
 
 	// The grant survived compile, publish and resolve. No retry: a crdt cache opens no
 	// group and deploy published on this node.
@@ -77,7 +67,7 @@ func TestARealComponentReachesARealCache(t *testing.T) {
 }
 
 func TestACacheReplicatesBetweenNodes(t *testing.T) {
-	cloud := deployFleet(t, 2, "with/cache/crdt", "sessions.example.com", cacherWASM(t))
+	cloud := deployFleet(t, 2, "with/cache/crdt", "sessions.example.com")
 	first, second := cloud[0], cloud[1]
 
 	// Written on the first node, through its guest.

@@ -18,8 +18,6 @@ import (
 
 	"github.com/taubyte/tau/services/builder"
 
-	"github.com/taubyte/tau/services/plm/ingress"
-
 	"github.com/taubyte/tau/pkg/containers"
 
 	auth "github.com/taubyte/tau/services/auth"
@@ -159,9 +157,8 @@ func (d removed) Close() error { return os.RemoveAll(string(d)) }
 type Cloud struct {
 	mesh *mesh.Mesh
 	pids []string
-	// mirror is where its builders clone from (Commit), and uploads where a
-	// developer's plm is kept (Upload).
-	mirror, uploads string
+	// mirror is where its builders clone from (Commit).
+	mirror string
 
 	// buildsMu guards builds, how the cloud builds (builds.go), settled on first
 	// use, and visitor, its own peer, which calls its services from beside them.
@@ -198,15 +195,6 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	}
 	first := genesis.File{Key: genesisKey, Secrets: cfg.Genesis}
 
-	// ONE UPLOADS DIRECTORY PER CLOUD, named in every node's build configuration,
-	// since build, which takes a developer's build, and the builder that builds it
-	// are often two nodes.
-	held, err := os.MkdirTemp("", "tau-uploads-")
-	if err != nil {
-		m.Close()
-		return nil, err
-	}
-	m.OnClose(removed(held))
 	mirror, err := os.MkdirTemp("", "tau-mirror-")
 	if err != nil {
 		m.Close()
@@ -214,10 +202,10 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	}
 	m.OnClose(removed(mirror))
 
-	u := &Cloud{mesh: m, mirror: mirror, uploads: held}
+	u := &Cloud{mesh: m, mirror: mirror}
 	copies := max(cfg.Copies, 1)
 	for index := range copies {
-		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, first, held, mirror) })
+		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, first, mirror) })
 		if err != nil {
 			u.Close()
 			return nil, fmt.Errorf("dream: node %d: %w", index, err)
@@ -262,7 +250,7 @@ func (u *Cloud) Close() {
 	u.mesh.Close()
 }
 
-func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first genesis.File, uploads, mirror string) error {
+func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first genesis.File, mirror string) error {
 	ctx := m.Context()
 	h := p.Host()
 
@@ -284,11 +272,10 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 	}
 	// A cloud is one developer's cloud, so sign-up is open.
 	nodeConfig.Sections = map[string]any{service.Auth: auth.Config{SignUp: auth.SignUpOpen}}
-	// A development cloud serves declared zones unproven, takes a developer's build,
-	// and clones from its mirror.
-	nodeConfig.Sections[service.PLM] = ingress.Config{Uploads: uploads}
+	// A development cloud serves declared zones unproven and clones from its mirror,
+	// where a linked folder is committed: it builds what it runs, as any cloud does.
 	nodeConfig.Sections[service.Builder] = builder.Config{
-		Uploads: uploads, Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
+		Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
 	}
 	if cfg.Configure != nil {
 		cfg.Configure(index, &nodeConfig)
