@@ -1,0 +1,316 @@
+package client_test
+
+import (
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/pkg/certificate/acme"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/services/cm/client"
+	"github.com/taubyte/tau/services/cm/cmtest"
+	"github.com/taubyte/tau/services/keyring/keyringtest"
+)
+
+const (
+	certificateID = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f7081aa"
+	cloudZone     = "tau.example.io"
+	customZone    = "shop.test"
+)
+
+// cloud is one cm, on a node of its own, ordering nothing, and a node running no cm
+// that finds it by discovery; the public DNS cm looks a claim's proof up in.
+type cloud struct {
+	node *servicetest.Instance
+	dns  *cmtest.Zone
+}
+
+func served(t *testing.T) cloud {
+	t.Helper()
+	mn := peertest.Net(t)
+	ring := servicetest.New(t, mn)
+	keyringtest.Serve(t, ring).Ringed(t)
+	dns := cmtest.ServeZone(t)
+	at := servicetest.New(t, mn, ring)
+	cmtest.Serve(t, at, client.HostConfig{CloudFqdn: cloudZone, CM: client.Config{Resolver: dns.Addr}})
+	n := servicetest.New(t, mn, at)
+	servicetest.Finds(t, n, client.Protocol, at.ID())
+	return cloud{node: n, dns: dns}
+}
+
+// leafOf is a self-signed chain naming names, valid from notBefore to notAfter, and
+// its key, both PEM.
+func leafOf(t *testing.T, notBefore, notAfter time.Time, names ...string) (chain, key []byte) {
+	t.Helper()
+	signer, keyPEM, err := acme.MintKey()
+	require.NoError(t, err)
+	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{SerialNumber: serial, DNSNames: names, NotBefore: notBefore, NotAfter: notAfter}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, signer.Public(), signer)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), keyPEM
+}
+
+// led is fn's answer once cm's database has a leader: until it elects one, cm
+// refuses a write as Unavailable, which its callers retry.
+func led[T any](t *testing.T, fn func() (T, error)) (T, error) {
+	t.Helper()
+	var (
+		got T
+		err error
+	)
+	require.Eventually(t, func() bool {
+		got, err = fn()
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, 30*time.Second, 50*time.Millisecond, "cm's database never elected a leader")
+	return got, err
+}
+
+func chainOf(c tls.Certificate) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Certificate[0]})
+}
+
+func TestADeploymentKeepsTheGeneratedDomainItWasFirstGiven(t *testing.T) {
+	c := served(t)
+	g := client.New(c.node).Generated()
+	t.Cleanup(func() { g.Close() })
+	d := &cmv1.DeploymentRef{Project: project, Environment: "prod"}
+
+	_, err := g.Get(t.Context(), d)
+	require.ErrorIs(t, err, client.ErrNotAssigned)
+	given, err := led(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(t.Context(), d) })
+	require.NoError(t, err)
+	require.NotEmpty(t, given.GetLabel())
+	require.True(t, strings.HasPrefix(given.GetFqdn(), given.GetLabel()+"."), "its fqdn is its label under the cloud's generated zone")
+	again, err := g.Assign(t.Context(), d)
+	require.NoError(t, err)
+	require.Equal(t, given.GetLabel(), again.GetLabel(), "asked again, it is given the same")
+	read, err := g.Get(t.Context(), d)
+	require.NoError(t, err)
+	require.Equal(t, given.GetFqdn(), read.GetFqdn())
+
+	_, err = g.Assign(t.Context(), &cmv1.DeploymentRef{Project: "not a project", Environment: "prod"})
+	require.ErrorIs(t, err, client.ErrBadDeployment)
+}
+
+func TestAProxyKeepsTheSrvIDItWasFirstGiven(t *testing.T) {
+	c := served(t)
+	s := client.New(c.node).Srv()
+	t.Cleanup(func() { s.Close() })
+	r := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: project, Environment: "prod"}, Resource: certificateID}
+
+	_, err := s.Get(t.Context(), r)
+	require.ErrorIs(t, err, client.ErrNotAssigned)
+	given, err := led(t, func() (*cmv1.SrvName, error) { return s.Assign(t.Context(), r) })
+	require.NoError(t, err)
+	require.Equal(t, given.GetId()+".srv."+service.Zone("servicetest"), given.GetFqdn(), "an SRV id is named under the cloud's services zone")
+	read, err := s.Get(t.Context(), r)
+	require.NoError(t, err)
+	require.Equal(t, given.GetId(), read.GetId())
+
+	_, err = s.Assign(t.Context(), &cmv1.ResourceRef{Deployment: r.Deployment, Resource: "not a resource"})
+	require.ErrorIs(t, err, client.ErrBadDeployment)
+}
+
+func TestADomainIsProvenOnceItsClaimIsPublished(t *testing.T) {
+	c := served(t)
+	d := client.New(c.node).Domains()
+	t.Cleanup(func() { d.Close() })
+	www := "www." + customZone
+
+	claim, err := led(t, func() (*cmv1.DomainClaim, error) { return d.Claim(t.Context(), project, www) })
+	require.NoError(t, err)
+	require.Equal(t, "txt", claim.GetType())
+	require.ErrorIs(t, d.Prove(t.Context(), project, www), client.ErrUnproven, "nothing is published yet")
+
+	c.dns.Set(claim.GetEntry(), claim.GetToken())
+	require.NoError(t, d.Prove(t.Context(), project, www))
+	require.ErrorIs(t, d.Prove(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708193", www), client.ErrUnproven, "another project's claim is its own")
+
+	_, err = d.Claim(t.Context(), "", www)
+	require.ErrorIs(t, err, client.ErrBadClaim)
+	err = d.Prove(t.Context(), "not a project", www)
+	require.ErrorIs(t, err, client.ErrUnproven)
+	require.ErrorContains(t, err, `project "not a project"`)
+}
+
+func TestANodeThatFindsNoCMIsToldSo(t *testing.T) {
+	c := client.New(servicetest.New(t, peertest.Net(t)))
+	d := &cmv1.DeploymentRef{Project: project, Environment: "prod"}
+
+	_, err := c.Generated().Assign(t.Context(), d)
+	require.ErrorIs(t, err, client.ErrNoPeers)
+	_, err = c.Srv().Get(t.Context(), &cmv1.ResourceRef{Deployment: d, Resource: certificateID})
+	require.ErrorIs(t, err, client.ErrNoPeers)
+	_, err = c.Kept().Held(t.Context(), &cmv1.CertificateRef{Project: project, Id: certificateID}, true)
+	require.ErrorIs(t, err, client.ErrNoPeers)
+	_, err = c.Domains().Claim(t.Context(), project, "www."+customZone)
+	require.ErrorIs(t, err, client.ErrNoPeers)
+	err = c.Domains().Prove(t.Context(), project, "www."+customZone)
+	require.ErrorIs(t, err, client.ErrUnproven)
+	require.ErrorIs(t, err, client.ErrNoPeers)
+
+	certs, err := c.Certificates(client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}, Zone: cloudZone}})
+	require.NoError(t, err)
+	t.Cleanup(func() { certs.Close() })
+	_, answered := certs.Challenge("token")
+	require.False(t, answered)
+	_, err = certs.ForCertificate(t.Context(), client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: "www." + customZone}}})
+	require.ErrorIs(t, err, client.ErrNoPeers)
+}
+
+func TestAnUploadedCertificateIsServedUntilANewerOneIs(t *testing.T) {
+	c := served(t)
+	kept := client.New(c.node).Kept()
+	t.Cleanup(func() { kept.Close() })
+	ref := &cmv1.CertificateRef{Project: project, Id: certificateID}
+	www := "www." + customZone
+	now := time.Now()
+
+	_, err := kept.Held(t.Context(), ref, true)
+	require.ErrorIs(t, err, client.ErrNotKept)
+	chain, key := leafOf(t, now.Add(-time.Hour), now.Add(time.Hour), www)
+	_, err = led(t, func() (*cmv1.Issued, error) {
+		return kept.Upload(t.Context(), ref, chain, key, []string{"deep." + www})
+	})
+	require.ErrorIs(t, err, client.ErrUnfit)
+	_, err = kept.Upload(t.Context(), ref, chain, key, []string{www})
+	require.NoError(t, err)
+	held, err := kept.Held(t.Context(), ref, true)
+	require.NoError(t, err)
+	require.Equal(t, chain, held.GetChain())
+	_, err = kept.Certificate(t.Context(), "api."+cloudZone)
+	require.ErrorIs(t, err, client.ErrNotKept, "a cloud ordering nothing keeps none of its own names")
+
+	certs, err := client.New(c.node).Issued(client.HostConfig{CloudFqdn: cloudZone}, "servicetest")
+	require.NoError(t, err)
+	t.Cleanup(func() { certs.Close() })
+	require.False(t, certs.Ordering())
+	_, answered := certs.Challenge("token")
+	require.False(t, answered, "a cloud ordering nothing answers no CA")
+
+	declared := client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: www, Zone: customZone}}}
+	served, err := certs.ForCertificate(t.Context(), declared)
+	require.NoError(t, err)
+	require.Equal(t, chain, chainOf(served))
+	require.Equal(t, 1, certs.Cached())
+	require.Equal(t, []string{www}, certs.Held())
+	require.Eventually(t, func() bool { return certs.Sessions() == 1 }, 10*time.Second, 20*time.Millisecond)
+
+	newer, newerKey := leafOf(t, now.Add(-time.Hour), now.Add(2*time.Hour), www)
+	_, err = kept.Upload(t.Context(), ref, newer, newerKey, []string{www})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		got, err := certs.ForCertificate(t.Context(), declared)
+		return err == nil && string(chainOf(got)) == string(newer)
+	}, 10*time.Second, 20*time.Millisecond, "cm tells a node holding one of a newer one")
+
+	_, err = certs.Certificate(t.Context(), "api."+cloudZone)
+	require.ErrorIs(t, err, client.ErrDisabled, "a cloud ordering nothing issues none of its own names")
+	_, err = certs.GetCertificate(&tls.ClientHelloInfo{})
+	require.ErrorContains(t, err, "names no server")
+	_, err = certs.GetCertificate(&tls.ClientHelloInfo{ServerName: "api." + cloudZone})
+	require.ErrorIs(t, err, client.ErrDisabled)
+	require.NotNil(t, certs.TLSConfig().GetCertificate)
+	require.NoError(t, certs.Close())
+}
+
+// A client told the cloud orders certificates asks cm for them; a cm that orders none
+// refuses, and the refusal is the client's to name.
+func TestAClientAskingACMThatOrdersNoneIsToldItIsDisabled(t *testing.T) {
+	c := served(t)
+	certs, err := client.New(c.node).Certificates(client.Config{Certificate: client.CertificateConfig{
+		ACME: pkgcertificate.ACME{Enabled: true},
+		Zone: cloudZone,
+	}})
+	require.NoError(t, err)
+	t.Cleanup(func() { certs.Close() })
+	require.True(t, certs.Ordering())
+
+	_, answered := certs.Challenge("token")
+	require.False(t, answered, "cm gives no account thumbprint")
+	_, err = certs.Certificate(t.Context(), "api."+cloudZone)
+	require.ErrorIs(t, err, client.ErrDisabled)
+	_, err = certs.Certificate(t.Context(), "api.elsewhere.test")
+	require.ErrorIs(t, err, client.ErrNotZone)
+}
+
+func TestAPublicServiceInACloudIssuingNoneServesNoOwnName(t *testing.T) {
+	c := served(t)
+	named, err := client.New(c.node).Named(client.HostConfig{CloudFqdn: cloudZone}, "servicetest")
+	require.NoError(t, err)
+	_, err = named.Certificate(&tls.ClientHelloInfo{ServerName: "cm." + service.Zone("servicetest")})
+	require.ErrorIs(t, err, client.ErrIssuesNone)
+	require.NoError(t, named.Close())
+
+	ordering := client.HostConfig{CloudFqdn: cloudZone, CM: client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
+	named, err = client.New(c.node).Named(ordering, "servicetest")
+	require.NoError(t, err)
+	_, err = named.Certificate(&tls.ClientHelloInfo{ServerName: "cm." + service.Zone("servicetest")})
+	require.ErrorIs(t, err, client.ErrDisabled, "its name is asked of cm, which orders none here")
+	require.NoError(t, named.Close())
+
+	certs, err := client.New(c.node).Issued(client.HostConfig{}, "servicetest")
+	require.NoError(t, err)
+	require.Nil(t, certs, "a cloud with no zone serves no certificate")
+	_, err = client.New(c.node).Issued(client.HostConfig{CM: client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}, "servicetest")
+	require.ErrorIs(t, err, client.ErrNoZone)
+}
+
+func TestACertificatesClientNeedsANodeAndAZone(t *testing.T) {
+	_, err := client.New(nil).Certificates(client.Config{})
+	require.ErrorIs(t, err, client.ErrNoHost)
+	n := servicetest.New(t, peertest.Net(t))
+	_, err = client.New(n).Certificates(client.Config{})
+	require.ErrorIs(t, err, client.ErrNoZone, "a cloud ordering none still serves uploads under its zone")
+	_, err = client.New(n).Certificates(client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}})
+	require.ErrorIs(t, err, client.ErrNoZone)
+}
+
+func TestACertificateConfigIsCheckedAndFilled(t *testing.T) {
+	on := pkgcertificate.ACME{Enabled: true}
+	got, err := client.CertificateConfig{ACME: on, Zone: "Tau.Example.IO.", Services: "tau.servicetest."}.Normalised()
+	require.NoError(t, err)
+	require.Equal(t, "tau.example.io", got.Zone)
+	require.Equal(t, "tau.servicetest", got.Services)
+	require.Equal(t, client.ChallengeDNS, got.Challenge, "dns-01 is the default")
+
+	_, err = client.CertificateConfig{ACME: on, Zone: cloudZone, Challenge: client.ChallengeHTTP}.Normalised()
+	require.NoError(t, err)
+	_, err = client.CertificateConfig{ACME: on, Zone: cloudZone, Challenge: client.ChallengeHTTP, Wildcard: true}.Normalised()
+	require.ErrorContains(t, err, "dns-01 only")
+	_, err = client.CertificateConfig{ACME: on, Zone: cloudZone, Challenge: "tls-alpn-01"}.Normalised()
+	require.ErrorContains(t, err, "neither")
+	_, err = client.CertificateConfig{ACME: on}.Normalised()
+	require.ErrorIs(t, err, client.ErrNoZone)
+	_, err = client.CertificateConfig{Zone: cloudZone}.Normalised()
+	require.ErrorIs(t, err, client.ErrDisabled)
+}
+
+func TestARefusalIsNamedByItsSentinel(t *testing.T) {
+	for code, want := range map[connect.Code]error{
+		connect.CodeInvalidArgument:    client.ErrNotZone,
+		connect.CodeFailedPrecondition: client.ErrUnproven,
+		connect.CodeUnimplemented:      client.ErrDisabled,
+	} {
+		require.ErrorIs(t, client.Unwire(connect.NewError(code, errors.New("no"))), want)
+	}
+	other := connect.NewError(connect.CodeInternal, errors.New("no"))
+	require.Equal(t, other, client.Unwire(other), "any other refusal is itself")
+	plain := errors.New("no")
+	require.Equal(t, plain, client.Unwire(plain))
+}
