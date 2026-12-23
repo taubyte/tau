@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -18,20 +19,27 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
 // aRegistry keeps what it is sent whole, by identity, and reads it back by the cid
-// it named it.
+// it named it. What it resolves is bound for a reader that caches it, and a keep
+// tells that reader the identity changed.
 type aRegistry struct {
 	registryv1connect.UnimplementedRegistryServiceHandler
 
-	mu    sync.Mutex
-	kept  map[Identity]Artifact
-	bytes map[string][]byte
-	here  []bool
-	ended []bool
+	watches *protocolcache.Server
+
+	mu     sync.Mutex
+	kept   map[Identity]Artifact
+	bytes  map[string][]byte
+	here   []bool
+	ended  []bool
+	asked  int
+	forgot map[string][]uint64
 
 	// refuse is every keep's answer once its head came.
 	refuse error
@@ -40,7 +48,26 @@ type aRegistry struct {
 }
 
 func newRegistry() *aRegistry {
-	return &aRegistry{kept: map[Identity]Artifact{}, bytes: map[string][]byte{}}
+	return &aRegistry{
+		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
+		kept:    map[Identity]Artifact{},
+		bytes:   map[string][]byte{},
+		forgot:  map[string][]uint64{},
+	}
+}
+
+func indexKey(id Identity) string { return id.Project + "/" + id.Resource + "/" + id.Commit }
+
+func (r *aRegistry) resolves() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.asked
+}
+
+func (r *aRegistry) released() map[string][]uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.forgot
 }
 
 func (r *aRegistry) Keep(_ context.Context, stream *connect.ClientStream[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
@@ -65,13 +92,15 @@ func (r *aRegistry) Keep(_ context.Context, stream *connect.ClientStream[registr
 		}
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.ended = append(r.ended, ended)
 	if !ended {
+		r.mu.Unlock()
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no end"))
 	}
 	a := Artifact{Identity: id, CID: "bafy-" + id.Commit, Size: uint64(body.Len()), Kept: time.UnixMilli(1700000000000)}
 	r.kept[id], r.bytes[a.CID] = a, body.Bytes()
+	r.mu.Unlock()
+	r.watches.Changed(indexKey(id))
 	return connect.NewResponse(&registryv1.KeepResponse{Artifact: WireArtifact(a), Holders: 2}), nil
 }
 
@@ -81,12 +110,34 @@ func (r *aRegistry) Resolve(_ context.Context, req *connect.Request[registryv1.R
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	a, ok := r.kept[id]
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("never kept"))
+	r.asked++
+	r.mu.Unlock()
+	a, bound, err := protocolcache.Bound(r.watches, req.Header(), func() (Artifact, protocolcache.Depends, error) {
+		var d protocolcache.Depends
+		d.Read(indexKey(id))
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		a, ok := r.kept[id]
+		if !ok {
+			return Artifact{}, d, connect.NewError(connect.CodeNotFound, errors.New("never kept"))
+		}
+		return a, d, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return connect.NewResponse(WireArtifact(a)), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(WireArtifact(a)), bound), nil
+}
+
+func (r *aRegistry) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
+	return r.watches.Watch(ctx, stream)
+}
+
+func (r *aRegistry) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
+	r.mu.Lock()
+	r.forgot[req.Msg.GetSession()] = append(r.forgot[req.Msg.GetSession()], req.Msg.GetEntries()...)
+	r.mu.Unlock()
+	return connect.NewResponse(r.watches.Forget(req.Msg)), nil
 }
 
 func (r *aRegistry) Read(_ context.Context, req *connect.Request[registryv1.ReadRequest], stream *connect.ServerStream[registryv1.ReadResponse]) error {
@@ -117,6 +168,7 @@ func served(t *testing.T, r *aRegistry) (caller taupeer.Node, at taupeer.Node) {
 	at, caller = mn.Mock(t.Context()), mn.Mock(t.Context())
 	t.Cleanup(at.Close)
 	t.Cleanup(caller.Close)
+	t.Cleanup(r.watches.Close)
 	rpc.SetRetry(caller, rpc.Retry{For: 50 * time.Millisecond})
 	mux := http.NewServeMux()
 	mux.Handle(registryv1connect.NewRegistryServiceHandler(r, codec.Option()))
@@ -193,6 +245,71 @@ func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
 	got, err := reading{t}.all(c.Read(ctx, a.CID))
 	require.NoError(t, err)
 	require.Equal(t, []byte("abc"), got)
+}
+
+// AN INDEX KEEPS WHAT A REGISTRY ANSWERED until that registry says it changed: asked
+// again, it asks nothing; kept again, it reads the new artifact. What no registry kept
+// is asked each time, and an identity missing a part is never asked at all.
+func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
+	ctx := t.Context()
+	r := newRegistry()
+	caller, _ := served(t, r)
+	c := New(caller)
+	t.Cleanup(func() { c.Close() })
+	x := c.Index()
+	t.Cleanup(func() { x.Close() })
+
+	_, err := x.Resolve(ctx, Identity{Project: "p"})
+	require.ErrorIs(t, err, ErrIncomplete)
+	require.Zero(t, r.resolves())
+	for range 2 {
+		_, err = x.Resolve(ctx, shop)
+		require.ErrorIs(t, err, ErrNotFound)
+	}
+	require.Equal(t, 2, r.resolves(), "an absence is asked again")
+	require.Zero(t, x.Held())
+
+	first, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
+	require.NoError(t, err)
+	require.EventuallyWithT(t, func(ct *assert.CollectT) {
+		a, err := x.Resolve(ctx, shop)
+		assert.NoError(ct, err)
+		assert.Equal(ct, first.Artifact, a)
+		assert.Equal(ct, 1, x.Held(), "kept once bound on a live session")
+	}, 10*time.Second, 20*time.Millisecond)
+	require.Equal(t, 1, x.Live())
+	asked := r.resolves()
+	a, err := x.Resolve(ctx, shop)
+	require.NoError(t, err)
+	require.Equal(t, first.Artifact, a)
+	require.Equal(t, asked, r.resolves(), "a kept answer is not asked again")
+
+	again, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abcdef")))
+	require.NoError(t, err)
+	require.NotEqual(t, first.Artifact, again.Artifact)
+	require.EventuallyWithT(t, func(ct *assert.CollectT) {
+		a, err := x.Resolve(ctx, shop)
+		assert.NoError(ct, err)
+		assert.Equal(ct, again.Artifact, a)
+	}, 10*time.Second, 20*time.Millisecond)
+
+	require.NoError(t, x.Close())
+	require.Zero(t, x.Live())
+}
+
+// A RELEASE REACHES THE REGISTRY on the session the reader opened there, naming the
+// entries it no longer caches.
+func TestARemoteReleasesWhatItForgotOnItsSession(t *testing.T) {
+	ctx := t.Context()
+	r := newRegistry()
+	remote := remoteOf(t, r)
+	stream, err := remote.Watch(ctx)
+	require.NoError(t, err)
+	require.True(t, stream.Receive(), stream.Err())
+	session := stream.Msg().GetReady().GetSession()
+	require.NotEmpty(t, session)
+	require.NoError(t, remote.Forget(ctx, session, []uint64{7, 9}))
+	require.Equal(t, map[string][]uint64{session: {7, 9}}, r.released())
 }
 
 func TestWhatNoRegistryHoldsIsNotFound(t *testing.T) {
