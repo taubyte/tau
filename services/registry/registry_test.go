@@ -2,7 +2,10 @@ package registry
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"testing"
@@ -11,7 +14,10 @@ import (
 	"connectrpc.com/connect"
 	blockformat "github.com/ipfs/go-block-format"
 	"github.com/ipfs/go-cid"
+	"github.com/libp2p/go-libp2p/core/crypto"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multihash"
+	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -405,6 +411,143 @@ func TestABlockThatRottedIsFetchedAgain(t *testing.T) {
 	require.Equal(t, b, c.read(c.at(1).Here(ctx, k.CID)))
 }
 
+// A BLOCK THAT WENT MISSING IS FETCHED AGAIN: verifying what it holds, a node finds
+// the hole and fills it from another holder.
+func TestABlockThatWentMissingIsFetchedAgain(t *testing.T) {
+	ctx := t.Context()
+	timing := quick
+	timing.Verify = 100 * time.Millisecond
+	c := newCloud(t, 2, holding(2, 2), timing)
+	b := content(14, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	waitFor(t, func() bool { return len(c.holders(k.CID)) == 2 }, "both nodes never held the artifact")
+
+	s := c.regs[1]
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+	top, err := s.blocks.dag.BlockStore().Get(ctx, root)
+	require.NoError(t, err)
+	links, err := linksOf(root, top.RawData())
+	require.NoError(t, err)
+	require.NotEmpty(t, links, "an artifact this size is more than one block")
+	require.NoError(t, s.blocks.dag.BlockStore().DeleteBlock(ctx, links[0]))
+
+	waitFor(t, func() bool {
+		has, err := s.blocks.dag.BlockStore().Has(ctx, links[0])
+		return err == nil && has
+	}, "the missing block was never fetched again")
+	require.Equal(t, b, c.read(c.at(1).Here(ctx, k.CID)))
+}
+
+// A SWEEP THAT CANNOT READ A ROOT IT KEEPS DELETES NOTHING: a block its codec cannot
+// decode might link to anything, so nothing can be called unreached. A root it keeps
+// that is not here reaches nothing, and what no root reaches goes.
+func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(1, 1), quick)
+	s := c.regs[0]
+	b := content(15, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+
+	garbage := []byte("not a dag-pb node")
+	sum, err := multihash.Sum(garbage, multihash.SHA2_256, -1)
+	require.NoError(t, err)
+	broken := cid.NewCidV1(cid.DagProtobuf, sum)
+	blk, err := blockformat.NewBlockWithCid(garbage, broken)
+	require.NoError(t, err)
+	require.NoError(t, s.blocks.dag.BlockStore().Put(ctx, blk))
+
+	before := blocksHere(t, s)
+	_, err = s.blocks.sweep(ctx, []cid.Cid{broken})
+	require.Error(t, err)
+	require.Equal(t, before, blocksHere(t, s), "nothing was deleted")
+	_, err = s.blocks.complete(ctx, broken)
+	require.Error(t, err, "a block its codec cannot decode is not a complete root")
+	leaf, err := linksOf(cid.NewCidV1(cid.Raw, sum), garbage)
+	require.NoError(t, err)
+	require.Empty(t, leaf, "a raw leaf links to nothing, whatever its bytes")
+
+	gone, err := s.blocks.sweep(ctx, []cid.Cid{root, unkept(t)})
+	require.NoError(t, err)
+	require.NotZero(t, gone)
+	has, err := s.blocks.dag.BlockStore().Has(ctx, broken)
+	require.NoError(t, err)
+	require.False(t, has, "a block no root reaches goes")
+	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)))
+}
+
+// A HOLDER THAT LOST ITS BLOCKS FORWARDS A READ to a holder that still has them, and
+// a read of its own copy alone is not found. A root every holder lost is not found
+// anywhere, from a node that never held it too.
+func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 3, holding(2, 2), quick)
+	b := content(12, 600<<10)
+	k := c.keepOn(0, shop("c1"), b)
+	holders := c.desired(k.CID, 2)
+	waitFor(t, func() bool {
+		return slices.Equal(c.holders(k.CID), holders) && slices.Equal(indexed(t, c.regs[0], k.CID), holders)
+	}, "the nodes rendezvous names never alone held the artifact")
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+	var held []int
+	away := -1
+	for i, s := range c.regs {
+		if slices.Contains(holders, s.self.String()) {
+			held = append(held, i)
+		} else {
+			away = i
+		}
+	}
+	require.Len(t, held, 2)
+	require.NotEqual(t, -1, away)
+
+	lost := c.regs[held[0]]
+	require.NoError(t, lost.blocks.dag.BlockStore().DeleteBlock(ctx, root))
+	require.Equal(t, b, c.read(c.at(held[0]).Read(ctx, k.CID)), "read from the holder that still has it")
+	_, err = c.at(held[0]).Here(ctx, k.CID)
+	require.ErrorIs(t, err, client.ErrNotFound)
+	_, err = c.at(away).Here(ctx, k.CID)
+	require.ErrorIs(t, err, client.ErrNotFound, "a node that never held it has no copy of its own")
+
+	other := c.regs[held[1]].blocks.dag.BlockStore()
+	top, err := other.Get(ctx, root)
+	require.NoError(t, err)
+	links, err := linksOf(root, top.RawData())
+	require.NoError(t, err)
+	require.NotEmpty(t, links, "an artifact this size is more than one block")
+	require.NoError(t, other.DeleteBlock(ctx, links[len(links)-1]))
+	r, err := c.at(held[1]).Here(ctx, k.CID)
+	if err == nil {
+		_, err = io.ReadAll(r)
+		r.Close()
+	}
+	require.Error(t, err, "a copy missing a block fails its read rather than ending short")
+
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	require.NoError(t, err)
+	gone, err := libp2ppeer.IDFromPrivateKey(key)
+	require.NoError(t, err)
+	_, err = c.wire(c.indexOf(c.leader())).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: gone.String(), Held: true}))
+	require.NoError(t, err)
+	waitFor(t, func() bool { return slices.Contains(indexed(t, c.regs[away], k.CID), gone.String()) },
+		"the index never named the holder long gone")
+
+	require.NoError(t, other.DeleteBlock(ctx, root))
+	_, err = c.at(away).Read(ctx, k.CID)
+	require.ErrorIs(t, err, client.ErrNotFound, "every holder named, the one long gone last, is tried")
+}
+
+// AN INDEX WRITE SAYS WHETHER TO TRY AGAIN: one that found this node not writing is
+// Unavailable, anything else Internal.
+func TestAnIndexWriteSaysWhetherToTryAgain(t *testing.T) {
+	require.NoError(t, written(nil))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(written(fmt.Errorf("index: %w", replication.ErrNotWriter))))
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(written(errors.New("disk full"))))
+}
+
 func TestAKeepThatBrokeOffLeavesNoBlocks(t *testing.T) {
 	ctx := t.Context()
 	timing := quick
@@ -549,6 +692,31 @@ func TestEveryOneToldOfTheIndexHearsEachChange(t *testing.T) {
 		require.Equal(t, []string{"artifact/" + shop("c1").Project + "/" + shop("c1").Resource + "/c1"}, h.keys)
 		require.Equal(t, 1, h.resets)
 	}
+}
+
+// A RESET OF THE INDEX IS A CHANGE to whoever waits on one: what it held may be
+// anything now.
+func TestAResetOfTheIndexWakesWhoeverWaitsOnAChange(t *testing.T) {
+	s := newSignal()
+	changed := s.next()
+	s.Reset()
+	select {
+	case <-changed:
+	default:
+		t.Fatal("a reset woke no one waiting on a change")
+	}
+}
+
+// A REGISTRY'S INDEX IS ON ITS NODE'S RAFT GROUPS: on a node that opens none it
+// refuses to start, rather than keep what nothing indexes.
+func TestARegistryOnANodeWithNoRaftGroupsDoesNotStart(t *testing.T) {
+	p := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(p.Close)
+	h, err := service.On(p, "test").Host(service.Registry)
+	require.NoError(t, err)
+	s, err := New(h)
+	require.NoError(t, err)
+	require.ErrorContains(t, s.Start(t.Context()), "opens no raft groups")
 }
 
 func TestTheRegistryWaitsOnlyPositiveTimes(t *testing.T) {
