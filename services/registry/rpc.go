@@ -15,6 +15,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/samyfodil/musql/replication"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
@@ -86,7 +87,7 @@ func (s *server) keep(ctx context.Context, id client.Identity, body *keepBody, h
 		return client.Artifact{}, nil, err
 	}
 	a := client.Artifact{Identity: id, CID: root.String(), Size: body.size, Kept: s.h.Now().Truncate(time.Millisecond)}
-	if err := s.record(ctx, a, h); err != nil {
+	if err := s.recorded(ctx, a, h); err != nil {
 		release()
 		return client.Artifact{}, nil, errors.Join(err, s.letGo(ctx, root))
 	}
@@ -343,6 +344,22 @@ func (h handler) Held(ctx context.Context, req *connect.Request[registryv1.HeldR
 // record writes a as kept and held here, wherever the index is written.
 func (s *server) record(ctx context.Context, a client.Artifact, h http.Header) error {
 	return s.recordAs(ctx, a, s.self.String(), h)
+}
+
+// recorded records a kept here, waiting out an index with no node to write it for
+// as long as a client waits for a service: its bytes are here, and a keep that sent
+// them cannot be sent again. A record is the same row each time it is written.
+func (s *server) recorded(ctx context.Context, a client.Artifact, h http.Header) error {
+	var refused error
+	err := rpc.RetryOf(s.h.Peer()).Do(ctx, func() error {
+		err := s.record(ctx, a, h)
+		if connect.CodeOf(err) == connect.CodeUnavailable {
+			return err
+		}
+		refused = err
+		return nil
+	})
+	return errors.Join(err, refused)
 }
 
 func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string, h http.Header) error {

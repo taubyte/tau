@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
@@ -426,6 +427,38 @@ func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
 	n, err := c.regs[0].await(t.Context(), unkept(t).String())
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.Zero(t, n)
+}
+
+// A keep reaching a node while the index has no leader waits for one: the bytes it
+// sent are here, and a keep cannot be sent again.
+func TestAKeepWaitsOutAnIndexWithNoLeader(t *testing.T) {
+	c := newCloud(t, 3, holding(1, 1), quick)
+	f := c.follower()
+	at := c.at(c.indexOf(f))
+	rpc.SetRetry(f.h.Peer(), rpc.Retry{For: time.Minute})
+	c.nodes[c.indexOf(c.leader())].Close()
+	k, err := at.Keep(t.Context(), shop("c1"), bytes.NewReader(content(16, 10)))
+	require.NoError(t, err)
+	got, err := at.Resolve(t.Context(), shop("c1"))
+	require.NoError(t, err)
+	require.Equal(t, k.CID, got.CID)
+}
+
+// One that waited as long as a client waits and found no leader is refused, to be
+// tried again, and the bytes it sent are let go.
+func TestAKeepNoIndexRecordsIsRefusedAndLetGo(t *testing.T) {
+	timing := quick
+	timing.Verify = 100 * time.Millisecond
+	c := newCloud(t, 2, holding(1, 1), timing)
+	f := c.follower()
+	at := c.at(c.indexOf(f))
+	rpc.SetRetry(f.h.Peer(), rpc.Retry{For: 300 * time.Millisecond})
+	c.nodes[c.indexOf(c.leader())].Close()
+	started := time.Now()
+	_, err := at.Keep(t.Context(), shop("c1"), bytes.NewReader(content(17, 10)))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.GreaterOrEqual(t, time.Since(started), 300*time.Millisecond, "it waited for a leader")
+	waitFor(t, func() bool { return blocksHere(t, f) == 0 }, "what the keep wrote was never swept")
 }
 
 func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {
