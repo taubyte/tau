@@ -669,7 +669,6 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	// commit, so `tau ci run` follows that build rather than starting another.
 	// Waiting for it before the folder's build makes the folder's the newest, which
 	// is what the deployment runs once both are done.
-	type ranJob struct{ Job, Status string }
 	ci := tau("ci", "run", "--dir", work, "-o", "json")
 	var ran ranJob
 	if c.refused != "" {
@@ -692,17 +691,10 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.Empty(t, envs, "nothing was published for a refused project")
 		return
 	}
-	require.Equal(t, 0, ci.code, "tau ci run\nstdout: %s\nstderr: %s", ci.stdout, ci.stderr)
-	require.NoError(t, json.Unmarshal([]byte(ci.stdout), &ran))
-	require.Equal(t, "success", ran.Status)
-	jobs := []string{ran.Job}
+	jobs := []string{succeededJob(t, "tau ci run", ci)}
 	for _, r := range code {
 		res := tau("ci", "run", "--dir", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
-		require.Equal(t, 0, res.code, "tau ci run of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
-		var ran ranJob
-		require.NoError(t, json.Unmarshal([]byte(res.stdout), &ran))
-		require.Equal(t, "success", ran.Status)
-		jobs = append(jobs, ran.Job)
+		jobs = append(jobs, succeededJob(t, "tau ci run of "+r.key.String(), res))
 	}
 	if c.deployed != nil {
 		c.deployed(t, work)
@@ -858,6 +850,22 @@ func logOf(t *testing.T, job string) string {
 		said += ok(t, "logs", "--", view.ID)
 	}
 	return said
+}
+
+// ranJob is what `tau ci run -o json` says of the job it followed.
+type ranJob struct{ Job, Status string }
+
+// succeededJob is the job a `tau ci run` followed, which had to succeed: a failed
+// one fails the test with what the job said.
+func succeededJob(t *testing.T, what string, res result) string {
+	t.Helper()
+	var ran ranJob
+	require.NoError(t, json.Unmarshal([]byte(res.stdout), &ran), "%s\nstdout: %s\nstderr: %s", what, res.stdout, res.stderr)
+	if ran.Status != "success" {
+		t.Fatalf("%s: job %s %s\nstderr: %s\n%s", what, ran.Job, ran.Status, res.stderr, logOf(t, ran.Job))
+	}
+	require.Equal(t, 0, res.code, "%s\nstdout: %s\nstderr: %s", what, res.stdout, res.stderr)
+	return ran.Job
 }
 
 // answered asks the serving nodes what the internet would, until they answer. work
