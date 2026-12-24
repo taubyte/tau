@@ -2,6 +2,7 @@ package auth
 
 import (
 	"testing"
+	"time"
 
 	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
 
@@ -127,6 +128,11 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	other := f.peer()
 	elsewhere, err := (&sessionHandler{other}).Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
+	// The cloud's secrets are off the genesis ring before late joins, so its first
+	// rotation pass has none to move, which would leave it holding the key.
+	require.Eventually(t, func() bool {
+		return f.s.secrets.Rotate(ctx) == nil && f.s.secrets.Transient() == 0
+	}, 30*time.Second, 20*time.Millisecond, "the cloud's secrets never left the genesis ring")
 	late := f.peer()
 
 	// A node that may not write auth's database yet answers its reads, and refuses
