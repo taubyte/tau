@@ -17,13 +17,15 @@ func living(life string) *declared {
 	return d
 }
 
-// dialed is a connection to l, and the time it was opened.
+// dialed is a connection to l, and the time it was opened: before the dial, since the
+// proxy can accept, and start its clocks, before the dial returns here.
 func dialed(t *testing.T, l net.Listener) (net.Conn, time.Time) {
 	t.Helper()
+	opened := time.Now()
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	return c, time.Now()
+	return c, opened
 }
 
 // ended is whether the far end closed c within wait, rather than staying silent.

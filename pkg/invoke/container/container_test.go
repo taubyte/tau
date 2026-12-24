@@ -283,6 +283,19 @@ func (f *fakeBackend) snapshot() (created []*core.ContainerConfig, stopped, remo
 		append([]core.ContainerID(nil), f.removed...)
 }
 
+// made is every container created, one whose port was taken included: a start that
+// lost its port to another process chose again (startAttempts), and each it made is
+// one to clean up.
+func (f *fakeBackend) made() []core.ContainerID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := make([]core.ContainerID, len(f.created))
+	for i := range f.created {
+		ids[i] = core.ContainerID(fmt.Sprintf("c%d", i+1))
+	}
+	return ids
+}
+
 type fakeImage struct {
 	rt   *fakeBackend
 	name string
@@ -521,8 +534,8 @@ func TestAContainerThatNeverListensFailsWithinTheBudget(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotReady)
 
 	_, stopped, removed := rt.snapshot()
-	require.Len(t, stopped, 1, "and the container it gave up on is cleaned up")
-	require.Len(t, removed, 1)
+	require.ElementsMatch(t, rt.made(), stopped, "and the container it gave up on is cleaned up")
+	require.ElementsMatch(t, rt.made(), removed)
 }
 
 func TestAContainerThatExitsIsReportedAsExitedNotAsSlow(t *testing.T) {
@@ -613,8 +626,8 @@ func TestCloseStopsAndRemoves(t *testing.T) {
 
 	require.NoError(t, inst.Close())
 	_, stopped, removed := rt.snapshot()
-	require.Len(t, stopped, 1)
-	require.Len(t, removed, 1)
+	require.ElementsMatch(t, rt.made(), stopped)
+	require.ElementsMatch(t, rt.made(), removed)
 
 	require.NoError(t, inst.Close(), "closing twice is not an error")
 
