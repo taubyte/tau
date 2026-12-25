@@ -621,10 +621,14 @@ github.com/samyfodil/warp v0.0.0-20261204170508-34aa74449136 h1:BxIO3s57fiL3nnZI
 github.com/samyfodil/warp v0.0.0-20261204170508-34aa74449136/go.mod h1:dTwEC32+cRBWV+ZQQJOe8o/o1z6fAZwkrF0MKEqc7hM=
 github.com/samyfodil/warp v0.0.0-20261205100220-db0ac07c453e h1:ttmk/2ESB41iHwnhQ0CvFTGE6m8aNGYwNGbVa2/bUE8=
 github.com/samyfodil/warp v0.0.0-20261205100220-db0ac07c453e/go.mod h1:dTwEC32+cRBWV+ZQQJOe8o/o1z6fAZwkrF0MKEqc7hM=
+github.com/samyfodil/warp v0.3.1-0.20261223105321-6819385f6560 h1:gp1krjkBGMSc0mWnk9zOeXL1EBesDiVCbAyCkLu5NpI=
+github.com/samyfodil/warp v0.3.1-0.20261223105321-6819385f6560/go.mod h1:wGuNQlwncm997HFIF+DG6DusVtoj+HoF+MK4oWXWkp8=
 github.com/samyfodil/wazy v0.7.0 h1:5Eaxv0OKcs+fZkRC3nwLjgCEvipCez+CfvvaxthwAPg=
 github.com/samyfodil/wazy v0.7.0/go.mod h1:jpXcoooWi9CQPnN1fzwt/A0w3AMRn/s6PQDunF55SIM=
 github.com/samyfodil/wazy v0.8.2 h1:/mh1Qff4xRimI/gDXi7kzdrnCXJ8SueXnfvHVJ+yY5w=
 github.com/samyfodil/wazy v0.8.2/go.mod h1:jpXcoooWi9CQPnN1fzwt/A0w3AMRn/s6PQDunF55SIM=
+github.com/samyfodil/wazy v0.10.0 h1:decqajkp9N8H3AzjsEXfqfTkwgpwDCmf/LQQGBWip5U=
+github.com/samyfodil/wazy v0.10.0/go.mod h1:jpXcoooWi9CQPnN1fzwt/A0w3AMRn/s6PQDunF55SIM=
 github.com/sergi/go-diff v1.2.0/go.mod h1:STckp+ISIX8hZLjrqAeVduY0gWCT9IjLuqbuNXdaHfM=
 github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 h1:n661drycOFuPLCN3Uc8sB6B/s6Z4t2xvBgU1htSHuq8=
 github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3/go.mod h1:A0bzQcvG0E7Rwjx0REVgAGH58e96+X0MeOfepqsbeW4=

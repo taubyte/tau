@@ -63,8 +63,8 @@ require (
 	github.com/pkg/sftp v1.13.9
 	github.com/pterm/pterm v0.12.65
 	github.com/samyfodil/musql v0.7.0
-	github.com/samyfodil/warp v0.0.0-20261205100220-db0ac07c453e
-	github.com/samyfodil/wazy v0.8.2
+	github.com/samyfodil/warp v0.3.1-0.20261223105321-6819385f6560
+	github.com/samyfodil/wazy v0.10.0
 	github.com/spf13/afero v1.11.0
 	github.com/stretchr/testify v1.11.1
 	github.com/urfave/cli/v2 v2.25.7

@@ -250,8 +250,8 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
-	github.com/samyfodil/warp v0.0.0-20261205100220-db0ac07c453e // indirect
-	github.com/samyfodil/wazy v0.8.2 // indirect
+	github.com/samyfodil/warp v0.3.1-0.20261223105321-6819385f6560 // indirect
+	github.com/samyfodil/wazy v0.10.0 // indirect
 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
 	github.com/sirupsen/logrus v1.9.3 // indirect
 	github.com/skeema/knownhosts v1.3.1 // indirect
