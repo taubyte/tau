@@ -319,6 +319,26 @@ func TestAnIdleSpecCostsNothing(t *testing.T) {
 	require.Equal(t, 2, started)
 }
 
+// Held is every spec with an instance now, and a spec reaped is no longer one: it
+// is what a worker tells placement it has hot.
+func TestHeldIsWhatHasAnInstanceNow(t *testing.T) {
+	e := newFakeRuntime("fake")
+	p, clock := newPool(t, e, func() []Option { return []Option{WithIdleTimeout(time.Minute)} })
+	ctx := context.Background()
+	require.Empty(t, p.Held(nil))
+
+	_, err := p.Do(ctx, spec("shop", "r1"), &Request{})
+	require.NoError(t, err)
+	clock.advance(30 * time.Second)
+	_, err = p.Do(ctx, spec("cart", "r1"), &Request{})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []Spec{spec("shop", "r1"), spec("cart", "r1")}, p.Held(nil))
+
+	clock.advance(31 * time.Second)
+	require.Equal(t, 1, p.Reap())
+	require.Equal(t, []Spec{spec("cart", "r1")}, p.Held(nil))
+}
+
 // A standing spec keeps one instance however long it idles; once it sits, it is
 // reaped like any.
 func TestAStandingSpecKeepsOneInstance(t *testing.T) {

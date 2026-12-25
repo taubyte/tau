@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -35,10 +36,18 @@ type Carrier interface {
 	Carrying(ctx context.Context, service, resource string, self libp2ppeer.ID) (bool, error)
 }
 
-// running is the services this worker runs instances of, by the handle placement
-// knows each by: what it reports holding.
+// warmth is what the worker reads of its pool: how many instances of a spec it
+// holds, and every spec it holds one of. *invoke.Pool is one.
+type warmth interface {
+	Warm(invoke.Spec) int
+	Held(dst []invoke.Spec) []invoke.Spec
+}
+
+// running is the workloads this worker runs instances of, and the services
+// placement granted it lately, by the handle placement knows each by: what it
+// reports holding.
 type running struct {
-	pool interface{ Warm(invoke.Spec) int }
+	pool warmth
 	now  func() time.Time
 
 	mu sync.Mutex
@@ -52,7 +61,7 @@ type ran struct {
 	granted time.Time
 }
 
-func newRunning(pool interface{ Warm(invoke.Spec) int }, now func() time.Time) *running {
+func newRunning(pool warmth, now func() time.Time) *running {
 	return &running{pool: pool, now: now, by: map[string]ran{}}
 }
 
@@ -69,12 +78,17 @@ func (r *running) grant(spec invoke.Spec) {
 	r.by[engine.HandleOf(spec)] = ran{spec: spec, granted: r.now()}
 }
 
-// held is the handles of the services with an instance here, or granted lately,
+// held is the handles of the workloads with an instance here, so a caller placement
+// advises is sent where the one it calls is hot, and of the services granted lately,
 // sorted; the rest are forgotten.
 func (r *running) held() []string {
+	warm := r.pool.Held(nil)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out []string
+	out := make([]string, 0, len(warm)+len(r.by))
+	for _, spec := range warm {
+		out = append(out, engine.HandleOf(spec))
+	}
 	for handle, it := range r.by {
 		if r.pool.Warm(it.spec) == 0 && (it.granted.IsZero() || r.now().Sub(it.granted) >= grantFor) {
 			delete(r.by, handle)
@@ -83,7 +97,7 @@ func (r *running) held() []string {
 		out = append(out, handle)
 	}
 	sort.Strings(out)
-	return out
+	return slices.Compact(out)
 }
 
 // provisioned is the pool the worker runs through, asking placement's permission

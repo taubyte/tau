@@ -20,10 +20,22 @@ func serviceSpec(id, revision string) invoke.Spec {
 	return invoke.Spec{Runtime: "fake", Name: "shop/prod/service/" + id, Project: "shop", Environment: "prod", Kind: specs.KindService, Revision: revision}
 }
 
-// warm is how many instances a pool holds of each spec, by name.
-type warm map[string]int
+// warm is the specs a pool holds an instance of, by name.
+type warm map[string]invoke.Spec
 
-func (w warm) Warm(spec invoke.Spec) int { return w[spec.Name] }
+func (w warm) Warm(spec invoke.Spec) int {
+	if _, ok := w[spec.Name]; ok {
+		return 1
+	}
+	return 0
+}
+
+func (w warm) Held(dst []invoke.Spec) []invoke.Spec {
+	for _, s := range w {
+		dst = append(dst, s)
+	}
+	return dst
+}
 
 // ticking is a clock a test moves.
 type ticking struct{ at time.Time }
@@ -41,14 +53,33 @@ func TestAServiceIsReportedWhileItRunsOrWasGranted(t *testing.T) {
 	r.saw(api)
 	require.Equal(t, []string{"shop/prod/db"}, r.held(), "a service seen with nothing running was reported")
 
-	pool[api.Name] = 1
+	pool[api.Name] = api
 	r.saw(api)
 	clock.at = clock.at.Add(grantFor)
 	require.Equal(t, []string{"shop/prod/api"}, r.held(), "a grant whose instance never ran was reported past its time")
 
-	pool[db.Name] = 1
+	pool[db.Name] = db
 	r.saw(db)
 	require.Equal(t, []string{"shop/prod/api", "shop/prod/db"}, r.held())
+}
+
+// A function with an instance here is reported by its handle, as a service is,
+// placement asking nothing first: a caller placement advises then reaches a worker
+// where it is hot. Two revisions of one function are one handle.
+func TestAWorkloadWithAnInstanceIsReported(t *testing.T) {
+	pool := warm{}
+	r := newRunning(pool, time.Now)
+	require.Empty(t, r.held())
+
+	old := invoke.Spec{Name: "shop/prod/function/checkout", Project: "shop", Environment: "prod", Kind: specs.KindFunction, Revision: "r1"}
+	current := old
+	current.Revision = "r2"
+	pool["old"], pool["current"] = old, current
+	require.Equal(t, []string{"shop/prod/checkout"}, r.held())
+
+	delete(pool, "old")
+	delete(pool, "current")
+	require.Empty(t, r.held(), "a function reaped was still reported")
 }
 
 // unstartable is a tier that starts nothing, so a call that reaches it says so.

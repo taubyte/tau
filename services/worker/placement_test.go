@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -77,4 +79,21 @@ func TestTheWorkerReportsWhatItHolds(t *testing.T) {
 	require.Equal(t, 1.0, got.Room)
 	require.Zero(t, got.Handling)
 	require.Empty(t, got.Placements)
+}
+
+// A function the worker ran is reported by its handle beside its deployment while its
+// instance lives: what a caller placement advises about the function is sent by.
+func TestTheWorkerReportsAFunctionItHoldsAnInstanceOf(t *testing.T) {
+	n, _, _ := makeNode(t, peertest.Net(t), Config{Services: []string{Manifests, Worker}},
+		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
+	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
+
+	_, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{})
+	require.NoError(t, err)
+
+	var reported []string
+	for _, p := range (reporting{n.worker, n.running}).Report().Placements {
+		reported = append(reported, p.Resource)
+	}
+	require.ElementsMatch(t, []string{"shop/prod", specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")}, reported)
 }

@@ -654,6 +654,20 @@ func (p *Pool) Warm(spec Spec) int {
 	return len(g.slots)
 }
 
+// Held appends to dst every spec with an instance held now.
+func (p *Pool) Held(dst []Spec) []Spec {
+	p.groups.Range(func(_, held any) bool {
+		g := held.(*group)
+		g.mu.Lock()
+		if len(g.slots) > 0 {
+			dst = append(dst, g.spec)
+		}
+		g.mu.Unlock()
+		return true
+	})
+	return dst
+}
+
 // Close shuts every instance down. It is safe to call twice.
 func (p *Pool) Close() error {
 	p.mu.Lock()
