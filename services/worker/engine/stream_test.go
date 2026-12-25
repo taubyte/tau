@@ -7,12 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // A connection across a real libp2p stream, answered by the worker's raw listener.
 
-func dbTarget() specs.Address {
-	return specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"}
+func dbTarget() worker.Callee {
+	return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"}}
 }
 
 func TestAConnectionReachesAWorkload(t *testing.T) {
@@ -52,7 +53,7 @@ func TestAMissingTargetIsNotWorthAnotherNode(t *testing.T) {
 	h := newHarness(t)
 
 	_, err := newWorkerClient(t, h).Conn(t.Context(),
-		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "ghost"}, "pg")
+		worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "ghost"}}, "pg")
 	require.Error(t, err)
 	require.ErrorIs(t, err, ErrNoConnection)
 	require.NotErrorIs(t, err, ErrUnreachableNode, "another node would say the same thing")

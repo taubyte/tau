@@ -38,6 +38,7 @@ import (
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/utils/regex"
 )
 
@@ -268,13 +269,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// and a guard decides whether there is traffic to shape. Running it after would
 	// hand somebody's filter a request the policy had not admitted, and would make
 	// the refusal depend on what the transformer did to it first.
-	if code, why := s.admitted(ctx, m, projectName, environment, req); why != "" {
+	if code, why := s.admitted(ctx, m, proj, projectName, environment, req); why != "" {
 		refuse(w, code, why)
 		return
 	}
 
 	// THE TRANSFORMER RUNS BEFORE THE REQUEST IS ROUTED, and may answer it.
-	if answer, code, why := s.shaped(ctx, m, projectName, environment, req); why != "" {
+	if answer, code, why := s.shaped(ctx, m, proj, projectName, environment, req); why != "" {
 		refuse(w, code, why)
 		return
 	} else if answer != nil {
@@ -323,7 +324,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A package's files are read here rather than run: the same place in the order,
 	// and nothing is invoked.
 	if m.handler().Kind == packageKind {
-		res, code, why := s.serveFiles(ctx, m, projectName, environment, req)
+		res, code, why := s.serveFiles(ctx, m, proj, projectName, environment, req)
 		if why != "" {
 			refuse(w, code, why)
 			return
@@ -339,7 +340,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// WHERE IT GOES, which is the route's own answer unless a function decides.
 	// The router runs AFTER the transformer: one that saw the request first would be
 	// deciding from a body somebody was about to redact.
-	at, answer, code, why := s.destination(ctx, m, projectName, environment, req)
+	at, answer, code, why := s.destination(ctx, m, proj, projectName, environment, req)
 	if why != "" {
 		refuse(w, code, why)
 		return
@@ -401,19 +402,19 @@ func writeTo(w http.ResponseWriter, res *invoke.Response) {
 
 // admitted asks the gateway's guard whether this request may pass; an empty reason
 // passes. A refusal says little: the guard's reason is for the operator.
-func (s *Service) admitted(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (int, string) {
+func (s *Service) admitted(ctx context.Context, m match, p *specs.Project, projectName, environment string, req *invoke.Request) (int, string) {
 	name, scope := m.guard()
 	if name == "" {
 		return 0, ""
 	}
 
-	admission, err := s.admits.AdmitRequest(ctx, specs.Address{
+	admission, err := s.admits.AdmitRequest(ctx, worker.CalleeOf(p, specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
-	}, req)
+	}), req)
 	if err != nil {
 		return http.StatusServiceUnavailable, "the function that guards this name could not be run"
 	}
@@ -434,46 +435,46 @@ func (s *Service) admitted(ctx context.Context, m match, projectName, environmen
 //
 // It answers (address, nil, 0, "") to invoke, (_, answer, 0, "") to serve that
 // response, and (_, nil, code, why) to refuse.
-func (s *Service) destination(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (specs.Address, *invoke.Response, int, string) {
+func (s *Service) destination(ctx context.Context, m match, p *specs.Project, projectName, environment string, req *invoke.Request) (worker.Callee, *invoke.Response, int, string) {
 	router, scope := m.router()
 	if router == "" {
-		return m.address(projectName, environment), nil, 0, ""
+		return worker.CalleeOf(p, m.address(projectName, environment)), nil, 0, ""
 	}
 
-	out, err := s.workers.Route(ctx, specs.Address{
+	out, err := s.workers.Route(ctx, worker.CalleeOf(p, specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        router,
-	}, req)
+	}), req)
 	if err != nil {
 		s.logger.Warnf("%s/%s router %s could not be run: %v", projectName, environment, router, err)
-		return specs.Address{}, nil, http.StatusServiceUnavailable,
+		return worker.Callee{}, nil, http.StatusServiceUnavailable,
 			"the function that routes this name could not be run"
 	}
 
 	switch {
 	case out.Answer != nil:
-		return specs.Address{}, out.Answer, 0, ""
+		return worker.Callee{}, out.Answer, 0, ""
 
 	case out.None != "":
 		// THE ROUTER RAN AND SAID NOTHING HANDLES THIS, which is the one case
 		// where a 404 is the truth rather than a guess.
-		return specs.Address{}, nil, http.StatusNotFound, "nothing here handles that"
+		return worker.Callee{}, nil, http.StatusNotFound, "nothing here handles that"
 
 	case out.To != nil:
 		at, name := m.at(out.To.Path())
-		return specs.Address{
+		return worker.CalleeOf(p, specs.Address{
 			Project:     projectName,
 			Environment: environment,
 			Scope:       at,
 			Kind:        out.To.Kind,
 			Name:        name,
-		}, nil, 0, ""
+		}), nil, 0, ""
 	}
 
-	return specs.Address{}, nil, http.StatusBadGateway, "that router decided nothing"
+	return worker.Callee{}, nil, http.StatusBadGateway, "that router decided nothing"
 }
 
 // shaped runs the gateway's transformer over req, before it is routed. It may
@@ -481,20 +482,20 @@ func (s *Service) destination(ctx context.Context, m match, projectName, environ
 //
 // It answers (answer, 0, "") to answer with that response, (nil, 0, "") to carry
 // on, and (nil, code, why) to refuse.
-func (s *Service) shaped(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
+func (s *Service) shaped(ctx context.Context, m match, p *specs.Project, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
 	t := m.gateway.Transformer
 	if t == "" {
 		return nil, 0, ""
 	}
 	scope, name := m.at(t)
 
-	out, err := s.workers.Transform(ctx, specs.Address{
+	out, err := s.workers.Transform(ctx, worker.CalleeOf(p, specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
-	}, req)
+	}), req)
 	if err != nil {
 		s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, t, err)
 		return nil, http.StatusServiceUnavailable, "the function every request to this name passes through could not be run"

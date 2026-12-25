@@ -152,7 +152,7 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	reached, err := workers.New(edge.Node)
 	require.NoError(t, err)
 	t.Cleanup(func() { reached.Close() })
-	res, err := reached.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+	res, err := reached.Invoke(t.Context(), workers.Callee{Address: workerTarget()}, &invoke.Request{Method: "GET", Path: "/"})
 	require.Error(t, err, "the tier starts nothing in this test")
 	require.Nil(t, res)
 	require.NotContains(t, err.Error(), "no worker is ready", "a worker was found and asked")

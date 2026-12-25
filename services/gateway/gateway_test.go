@@ -320,6 +320,63 @@ func TestAFullWorkerHandsTheRequestOn(t *testing.T) {
 	require.Len(t, h.Workers.seen(), 1, "the worker with room answered")
 }
 
+// The fixture's own ids, which is what placement knows each resource by.
+var (
+	supportAgent = specs.Handle("shop", "prod", "3011aa5b-db11-89f5-a04e-842c06d1683b")
+	doormanGuard = specs.Handle("shop", "prod", "af29ff4e-81a7-8312-a5dc-f84560db074f")
+	redactFilter = specs.Handle("shop", "prod", "797c21f6-a1f7-8fd2-b816-bf62fd33d1d7")
+	apiService   = specs.Handle("shop", "prod", "fb541c6f-95ab-84b9-9524-aedc777b654c")
+	edgeRouter   = specs.Handle("shop", "prod", "9abde29e-09f5-84f3-acc1-c0d77ed7a6f4")
+	checkoutFunc = specs.Handle("shop", "prod", "b3c6aee6-e3c1-4dc9-9f9f-9eadb062307e")
+)
+
+// A WORKER HOLDING AN INSTANCE OF THE ROUTE'S HANDLER TAKES THE REQUEST, ahead of the
+// deployment's top worker, which would have to start one.
+func TestAWorkerWithAnInstanceOfTheHandlerTakesTheRequest(t *testing.T) {
+	h := newHarnessWith(t, compiled(t), Config{}, setup{full: true})
+	h.hot(supportAgent)
+
+	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Empty(t, h.Full.seen(), "the deployment's top worker was asked, though it holds no instance")
+	require.Len(t, h.Workers.seen(), 1)
+	require.Contains(t, h.Placement.Asked(), supportAgent)
+}
+
+// EVERY CALL THE GATEWAY MAKES NAMES ITS RESOURCE BY ITS HANDLE: the guard, the
+// transformer, a handler reached over its port, the router and the function it
+// chose. With the worker with room holding an instance of each, the full worker the
+// deployment's advice puts first is asked nothing.
+func TestEveryCallIsPlacedByItsResourcesHandle(t *testing.T) {
+	h := newHarnessWith(t, compiled(t), Config{CloudFqdn: busCloud}, setup{full: true})
+	handles := []string{doormanGuard, redactFilter, apiService, edgeRouter, checkoutFunc}
+	for _, handle := range handles {
+		h.hot(handle)
+	}
+	h.Workers.routing = map[string]*invoke.Routing{
+		"edge-router": {To: &invoke.Destination{Kind: specs.KindFunction, Name: "checkout"}},
+	}
+
+	presence, _ := busNamed(t, "presence", busCloud)
+	require.Equal(t, http.StatusUpgradeRequired, h.do(t, http.MethodGet, "http://"+presence+"/", "").Code)
+	require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://shop.example.com/checkout", "an order").Code)
+	require.Equal(t, http.StatusOK, h.do(t, http.MethodGet, "http://api.example.com/orders", "").Code)
+
+	require.Len(t, h.Workers.guards(), 1)
+	require.Len(t, h.Workers.asked(), 1)
+	require.Len(t, h.Workers.asksRouted(), 1)
+	require.Len(t, h.Workers.seen(), 2)
+	require.Empty(t, h.Full.guards())
+	require.Empty(t, h.Full.asked())
+	require.Empty(t, h.Full.asksRouted())
+	require.Empty(t, h.Full.seen())
+
+	asked := h.Placement.Asked()
+	for _, handle := range handles {
+		require.Contains(t, asked, handle)
+	}
+}
+
 func TestWhatTheWorkerSaysBecomesWhatTheClientIsTold(t *testing.T) {
 	type testCase struct {
 		err  error

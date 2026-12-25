@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/model"
 )
 
@@ -321,8 +322,8 @@ type dialled struct {
 	to   string
 }
 
-func (d *dialled) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
-	d.at, d.port = at, port
+func (d *dialled) Conn(ctx context.Context, at worker.Callee, port string) (net.Conn, error) {
+	d.at, d.port = at.Address, port
 	return (&net.Dialer{}).DialContext(ctx, "tcp", d.to)
 }
 

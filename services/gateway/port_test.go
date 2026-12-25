@@ -11,6 +11,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 func TestARouteThatNamesAPortIsDeliveredOverIt(t *testing.T) {
@@ -45,10 +46,11 @@ func TestAPortThatCannotBeReachedIsAFailedRoute(t *testing.T) {
 	require.GreaterOrEqual(t, w.Code, 500)
 }
 
-// hangUp is a workload whose port accepts and closes.
-type hangUp struct{ recordingWorkers }
+// hangUp is a workload whose port accepts and closes; a delivery over a port asks
+// the workers nothing else.
+type hangUp struct{ Workers }
 
-func (*hangUp) Conn(context.Context, specs.Address, string) (net.Conn, error) {
+func (*hangUp) Conn(context.Context, worker.Callee, string) (net.Conn, error) {
 	client, workload := net.Pipe()
 	workload.Close()
 	return client, nil
@@ -56,9 +58,10 @@ func (*hangUp) Conn(context.Context, specs.Address, string) (net.Conn, error) {
 
 func TestAWorkloadThatHangsUpIsAnError(t *testing.T) {
 	s := &Service{workers: &hangUp{}}
-	_, err := s.deliver(t.Context(), specs.Address{Kind: "service", Name: "api"}, "metrics", &invoke.Request{})
+	api := worker.Callee{Address: specs.Address{Kind: "service", Name: "api"}}
+	_, err := s.deliver(t.Context(), api, "metrics", &invoke.Request{})
 	require.ErrorContains(t, err, `service/api on port "metrics"`)
 
-	_, err = s.deliver(t.Context(), specs.Address{Kind: "service", Name: "api"}, "metrics", &invoke.Request{Method: "BAD METHOD"})
+	_, err = s.deliver(t.Context(), api, "metrics", &invoke.Request{Method: "BAD METHOD"})
 	require.ErrorContains(t, err, "building the request")
 }

@@ -9,7 +9,7 @@ import (
 	"net/http"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // A workload declaring `ports: {http: 8080, metrics: 9090}` is invoked on the first.
@@ -19,7 +19,7 @@ import (
 
 // deliver is one request to where the route sends it: invoked, or spoken over
 // a connection to the port the route named.
-func (s *Service) deliver(ctx context.Context, at specs.Address, port string, req *invoke.Request) (*invoke.Response, error) {
+func (s *Service) deliver(ctx context.Context, at worker.Callee, port string, req *invoke.Request) (*invoke.Response, error) {
 	if port == "" {
 		return s.workers.Invoke(ctx, at, req)
 	}

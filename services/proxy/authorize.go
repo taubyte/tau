@@ -7,6 +7,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // The authorizer is asked once per connection, before it is forwarded or routed, so it
@@ -25,13 +26,13 @@ func (s *Service) authorized(ctx context.Context, r specs.Resource, b Bind, scop
 	}
 
 	at, name := specs.RefPath(scope, guard)
-	out, err := s.reach.workers.Authorize(ctx, specs.Address{
+	out, err := s.reach.workers.Authorize(ctx, worker.Callee{Address: specs.Address{
 		Project:     b.Project,
 		Environment: b.Environment,
 		Scope:       at,
 		Kind:        specs.KindFunction,
 		Name:        name,
-	}, conn)
+	}}, conn)
 	if err != nil {
 		return fmt.Errorf("proxy: authorizer %s could not be run: %w", guard, err)
 	}

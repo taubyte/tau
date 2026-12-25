@@ -23,6 +23,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // DefaultTimeout bounds one call to a provider.
@@ -46,7 +47,7 @@ var (
 
 // Workers opens a connection to one of a workload's named ports.
 type Workers interface {
-	Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error)
+	Conn(ctx context.Context, at worker.Callee, port string) (net.Conn, error)
 }
 
 // Secrets resolves the credential a model resource names. It is the same
@@ -208,7 +209,7 @@ func (i *Inferences) reach(grant invoke.Grant) (string, *http.Client, error) {
 
 		client := &http.Client{Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return workers.Conn(ctx, at, port)
+				return workers.Conn(ctx, worker.Callee{Address: at}, port)
 			},
 			// ONE CONNECTION PER CALL. Placement decides which node answers,
 			// and a pooled connection would pin every later call of this

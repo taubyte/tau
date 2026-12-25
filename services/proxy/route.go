@@ -10,6 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // The router sees the raw bytes, before the transformers: the inverse of a gateway.
@@ -54,7 +55,7 @@ func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope 
 	buf := make([]byte, limit)
 
 	for {
-		d, err := s.reach.workers.Direct(decide, at, conn, peeked)
+		d, err := s.reach.workers.Direct(decide, worker.Callee{Address: at}, conn, peeked)
 		if err != nil {
 			return specs.Address{}, "", peeked, fmt.Errorf("proxy: asking %s: %w", at.Name, err)
 		}
@@ -95,7 +96,7 @@ func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope 
 // lastWord asks once more with everything that arrived, and takes no for an
 // answer.
 func (s *Service) lastWord(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte, b Bind, scope []string) (specs.Address, string, []byte, error) {
-	d, err := s.reach.workers.Direct(ctx, at, conn, peeked)
+	d, err := s.reach.workers.Direct(ctx, worker.Callee{Address: at}, conn, peeked)
 	if err != nil {
 		return specs.Address{}, "", peeked, fmt.Errorf("proxy: asking %s: %w", at.Name, err)
 	}

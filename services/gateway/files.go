@@ -20,8 +20,8 @@ const packageKind = specs.GatewayRoutesEntryHandlerKindPackage
 
 // serveFiles has a worker answer a request from the package the route names, or
 // says why not.
-func (s *Service) serveFiles(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
-	at := m.address(projectName, environment)
+func (s *Service) serveFiles(ctx context.Context, m match, p *specs.Project, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
+	at := worker.CalleeOf(p, m.address(projectName, environment))
 	h := m.handler()
 	res, err := s.workers.Files(ctx, at, site.Serving{Mode: h.Mode, Index: h.Index, NotFound: h.NotFound}, req.Method, req.Path)
 	switch {

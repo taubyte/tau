@@ -1,9 +1,10 @@
 // Client chooses which node runs a request, the one place that choice is made. It
-// routes on the placement service's advice for the deployment: the workers holding it
-// first, then the others, each by room (any worker can fetch the project). Where
-// placement cannot be asked, it falls back to every worker discovery names. A failure
-// to reach a node moves to the next candidate; a node that answered is the answer,
-// since retrying a 500 would run the workload twice.
+// routes on the placement service's advice: the workers holding an instance of the
+// workload first, then those holding the deployment, then the others, each by room
+// (any worker can fetch the project). Where placement cannot be asked, it falls back
+// to every worker discovery names. A failure to reach a node moves to the next
+// candidate; a node that answered is the answer, since retrying a 500 would run the
+// workload twice.
 
 package client
 
@@ -31,6 +32,26 @@ var (
 	ErrNoHost    = errors.New("placement: no host to dial from")
 	ErrNoneReady = errors.New("placement: no worker is ready to take this")
 )
+
+// Callee is a workload as a caller reaches it through placement: the address it
+// names, and the handle placement knows the resource by when the caller resolved it
+// from its compiled project. A worker holding an instance of it is asked first; with
+// no handle, the deployment's holders are.
+type Callee struct {
+	specs.Address
+	Handle string
+}
+
+// CalleeOf is at as a caller holding the compiled project p names it: with the handle
+// of the resource p holds there, the one a worker reports an instance of. A resource
+// p does not hold has none, and the worker asked says it is missing.
+func CalleeOf(p *specs.Project, at specs.Address) Callee {
+	out := Callee{Address: at}
+	if _, id, err := p.Resource(at.Scope, at.Kind, at.Name); err == nil {
+		out.Handle = specs.Handle(at.Project, at.Environment, id)
+	}
+	return out
+}
 
 // Client is the workers as n reaches them: a request routed to a worker and run
 // there.
@@ -84,11 +105,11 @@ func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
 }
 
 // Invoke runs one request on whichever node should take it.
-func (w *Client) Invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
+func (w *Client) Invoke(ctx context.Context, at Callee, req *invoke.Request) (*invoke.Response, error) {
 	var out *invoke.Response
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Invoke(ctx, at, req)
+		out, err = c.Invoke(ctx, at.Address, req)
 		return err
 	})
 	return out, err
@@ -101,11 +122,11 @@ func (w *Client) Invoke(ctx context.Context, at specs.Address, req *invoke.Reque
 // transformer is a workload of the same deployment, so the node that is warm for
 // the project is warm for its transformers too. A gateway that ran them itself
 // would need a component tier on every edge node and would lose the warmth.
-func (w *Client) Transform(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
+func (w *Client) Transform(ctx context.Context, at Callee, req *invoke.Request) (*invoke.Outcome, error) {
 	var out *invoke.Outcome
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Transform(ctx, at, req)
+		out, err = c.Transform(ctx, at.Address, req)
 		return err
 	})
 	return out, err
@@ -113,11 +134,11 @@ func (w *Client) Transform(ctx context.Context, at specs.Address, req *invoke.Re
 
 // Route asks a router, on whichever node should take it, where one request
 // should go.
-func (w *Client) Route(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error) {
+func (w *Client) Route(ctx context.Context, at Callee, req *invoke.Request) (*invoke.Routing, error) {
 	var out *invoke.Routing
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Route(ctx, at, req)
+		out, err = c.Route(ctx, at.Address, req)
 		return err
 	})
 	return out, err
@@ -129,11 +150,11 @@ func (w *Client) Route(ctx context.Context, at specs.Address, req *invoke.Reques
 // IT IS THE SAME PLACEMENT AS THE WORKLOAD'S, which is the point rather than an
 // economy: a router is a workload of the same deployment, so the node warm for
 // the project is warm for its router too.
-func (w *Client) Direct(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+func (w *Client) Direct(ctx context.Context, at Callee, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	var out *invoke.Direction
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Direct(ctx, at, conn, peeked)
+		out, err = c.Direct(ctx, at.Address, conn, peeked)
 		return err
 	})
 	return out, err
@@ -142,11 +163,11 @@ func (w *Client) Direct(ctx context.Context, at specs.Address, conn *invoke.Conn
 // Authorize asks a proxy authorizer, on whichever node should take it, whether one
 // connection may be carried: the same placement as the workload's, for the reason
 // Direct gives.
-func (w *Client) Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
+func (w *Client) Authorize(ctx context.Context, at Callee, conn *invoke.Connection) (*invoke.Verdict, error) {
 	var out *invoke.Verdict
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Authorize(ctx, at, conn)
+		out, err = c.Authorize(ctx, at.Address, conn)
 		return err
 	})
 	return out, err
@@ -156,7 +177,7 @@ func (w *Client) Authorize(ctx context.Context, at specs.Address, conn *invoke.C
 // take its deployment, whether a caller may attach to one of its instances.
 func (w *Client) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	project, environment, _ := specs.SplitHandle(handle)
-	at := specs.Address{Project: project, Environment: environment}
+	at := Callee{Address: specs.Address{Project: project, Environment: environment}}
 	return w.somewhere(ctx, at, func(c *node) error {
 		return c.AdmitInstance(ctx, handle, settings, instance)
 	})
@@ -165,11 +186,11 @@ func (w *Client) AdmitInstance(ctx context.Context, handle string, settings map[
 // Files answers one request out of a package's built files, on whichever node should
 // take the package: a gateway forwards a route serving files as it forwards any
 // other.
-func (w *Client) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
+func (w *Client) Files(ctx context.Context, at Callee, serving site.Serving, method, path string) (*invoke.Response, error) {
 	var out *invoke.Response
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Files(ctx, at, serving, method, path)
+		out, err = c.Files(ctx, at.Address, serving, method, path)
 		return err
 	})
 	return out, err
@@ -177,11 +198,11 @@ func (w *Client) Files(ctx context.Context, at specs.Address, serving site.Servi
 
 // AdmitRequest asks the guard at at, on whichever node should take it, what req may
 // do.
-func (w *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+func (w *Client) AdmitRequest(ctx context.Context, at Callee, req *invoke.Request) (*invoke.Admission, error) {
 	var out *invoke.Admission
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.AdmitRequest(ctx, at, req)
+		out, err = c.AdmitRequest(ctx, at.Address, req)
 		return err
 	})
 	return out, err
@@ -189,11 +210,11 @@ func (w *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke
 
 // Lookup asks a zone's dns resolver, on whichever node should take it, about one
 // name.
-func (w *Client) Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error) {
+func (w *Client) Lookup(ctx context.Context, at Callee, q invoke.Question) (*invoke.Resolution, error) {
 	var out *invoke.Resolution
 	err := w.somewhere(ctx, at, func(c *node) error {
 		var err error
-		out, err = c.Lookup(ctx, at, q)
+		out, err = c.Lookup(ctx, at.Address, q)
 		return err
 	})
 	return out, err
@@ -207,7 +228,7 @@ func (w *Client) Lookup(ctx context.Context, at specs.Address, q invoke.Question
 // method on — what it needs is the PEER, which nodeFor exists to hide. Building an
 // http.Client to reach something that is not HTTP would make the two look alike and
 // help nobody.
-func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
+func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, error) {
 	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
@@ -216,7 +237,7 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 
 	var last error
 	for _, peer := range candidates {
-		conn, err := dialWorkload(ctx, w.n, peer, at, port)
+		conn, err := dialWorkload(ctx, w.n, peer, at.Address, port)
 		if err == nil {
 			return conn, nil
 		}
@@ -239,7 +260,7 @@ func (w *Client) Conn(ctx context.Context, at specs.Address, port string) (net.C
 // somewhere runs call against the warmest node that will take this address,
 // trying the next one only when a node could not be REACHED or had no room, until
 // every candidate has been asked.
-func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*node) error) error {
+func (w *Client) somewhere(ctx context.Context, at Callee, call func(*node) error) error {
 	var held [16]libp2ppeer.ID
 	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
@@ -274,15 +295,30 @@ func (w *Client) somewhere(ctx context.Context, at specs.Address, call func(*nod
 }
 
 // candidates appends to dst the peers that could take this, as placement advises
-// them: those holding the deployment first, since a warm node with less room is
+// them: those holding an instance of the workload first, since a hot one starts
+// nothing; then those holding the deployment, since a warm node with less room is
 // still the better choice than a cold one with more — the fetch it saves is a
 // whole compiled project over the wire. Where placement cannot be asked, every
 // worker discovery names, and this node's own.
-func (w *Client) candidates(ctx context.Context, at specs.Address, dst []libp2ppeer.ID) []libp2ppeer.ID {
+func (w *Client) candidates(ctx context.Context, at Callee, dst []libp2ppeer.ID) []libp2ppeer.ID {
+	start := len(dst)
+	if at.Handle != "" {
+		if instances, err := w.advice.Advise(ctx, service.Worker, at.Handle); err == nil {
+			for _, c := range instances {
+				if c.Holds {
+					dst = append(dst, c.Peer)
+				}
+			}
+		}
+	}
+	hot := len(dst)
+
 	advice, err := w.advice.Advise(ctx, service.Worker, placements.Deployment(at.Project, at.Environment))
 	if err == nil && len(advice) > 0 {
 		for _, c := range advice {
-			dst = append(dst, c.Peer)
+			if !slices.Contains(dst[start:hot], c.Peer) {
+				dst = append(dst, c.Peer)
+			}
 		}
 		return dst
 	}
@@ -290,11 +326,11 @@ func (w *Client) candidates(ctx context.Context, at specs.Address, dst []libp2pp
 	// does not favour itself.
 	found := w.found()
 	for _, id := range found {
-		if id != w.self {
+		if id != w.self && !slices.Contains(dst[start:hot], id) {
 			dst = append(dst, id)
 		}
 	}
-	if slices.Contains(found, w.self) {
+	if slices.Contains(found, w.self) && !slices.Contains(dst[start:hot], w.self) {
 		dst = append(dst, w.self)
 	}
 	return dst

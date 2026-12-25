@@ -9,9 +9,9 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
-	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // Every interface here is declared by the consumer and as narrow as the use.
@@ -35,7 +35,7 @@ type Hosts interface {
 // could serve were the ones that named nobody.
 type Admits interface {
 	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
-	AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error)
+	AdmitRequest(ctx context.Context, at worker.Callee, req *invoke.Request) (*invoke.Admission, error)
 }
 
 // Workers runs a request against a resource.
@@ -46,7 +46,7 @@ type Admits interface {
 // *services/worker.Client satisfies it for a fixed peer; a placement-aware
 // implementation satisfies it for a fleet.
 type Workers interface {
-	Invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error)
+	Invoke(ctx context.Context, at worker.Callee, req *invoke.Request) (*invoke.Response, error)
 
 	// Transform runs one request through a transformer — a function this
 	// gateway declares that traffic passes through on its way in.
@@ -56,22 +56,22 @@ type Workers interface {
 	// deployment, so the node that is warm for the project is warm for its
 	// transformers; a gateway that ran them itself would need a component tier
 	// on every edge node and would lose that warmth.
-	Transform(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Outcome, error)
+	Transform(ctx context.Context, at worker.Callee, req *invoke.Request) (*invoke.Outcome, error)
 
 	// Route asks a router where one request should go. Same reasons as
 	// Transform: a router is a workload of this deployment and decides per
 	// request, so it runs where the project is warm.
-	Route(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error)
+	Route(ctx context.Context, at worker.Callee, req *invoke.Request) (*invoke.Routing, error)
 
 	// Conn opens a connection to one of a workload's ports, by the name it
 	// declared — what a route that names a port is delivered over. See
 	// port.go.
-	Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error)
+	Conn(ctx context.Context, at worker.Callee, port string) (net.Conn, error)
 
 	// Files answers one request out of a package's built files, served as the
 	// route says. A worker serves them, as it serves every other route; the
 	// gateway reads no artifact. See files.go.
-	Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error)
+	Files(ctx context.Context, at worker.Callee, serving site.Serving, method, path string) (*invoke.Response, error)
 }
 
 // Buses attaches a caller to an ephemeral bus.

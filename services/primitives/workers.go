@@ -33,9 +33,9 @@ func (w *workersOn) Schedules(ctx context.Context) []Schedule {
 }
 
 func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {
-	return w.placed.Invoke(ctx, specs.Address{
+	return w.placed.Invoke(ctx, worker.Callee{Address: specs.Address{
 		Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name,
-	}, req)
+	}}, req)
 }
 
 // schedulesOf is crons as a worker lists them, in this service's shape: every field

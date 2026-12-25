@@ -15,6 +15,7 @@ import (
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
@@ -253,18 +254,15 @@ func TestTheClientIsTheSameWorker(t *testing.T) {
 	h := newHarness(t)
 	c := newWorkerClient(t, h)
 
-	res, err := c.Invoke(t.Context(), specs.Address{
-		Project: "shop", Environment: "prod", Kind: "service", Name: "api",
-	}, &invoke.Request{Method: "GET", Path: "/orders"})
+	api := worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "api"}}
+	res, err := c.Invoke(t.Context(), api, &invoke.Request{Method: "GET", Path: "/orders"})
 	require.NoError(t, err)
 	require.Equal(t, 200, res.Status)
 	require.Equal(t, []string{"/orders"}, res.Headers["X-Path"])
 
 	// A nil request is one with nothing in it rather than a panic: a queue
 	// delivery and a channel dial both carry no method and no path.
-	_, err = c.Invoke(t.Context(), specs.Address{
-		Project: "shop", Environment: "prod", Kind: "service", Name: "api",
-	}, nil)
+	_, err = c.Invoke(t.Context(), api, nil)
 	require.NoError(t, err)
 }
 
@@ -282,7 +280,7 @@ func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	_, called := spec.Settings[specs.WorkloadBlockKeyExecutionCall]
 	require.False(t, called, "a module's default export is its tier's to know")
 
-	_, err = newWorkerClient(t, h).Invoke(t.Context(), greet, &invoke.Request{Method: "GET", Path: "/"})
+	_, err = newWorkerClient(t, h).Invoke(t.Context(), worker.Callee{Address: greet}, &invoke.Request{Method: "GET", Path: "/"})
 	require.ErrorIs(t, err, invoke.ErrNoRuntime)
 	require.ErrorContains(t, err, `"warp"`)
 	require.Empty(t, h.Runtime.specs(), "nothing was started on another tier")
@@ -292,19 +290,19 @@ func TestEverySentinelSurvivesTheWireToTheClient(t *testing.T) {
 	h := newBareHarness(t)
 	c := newWorkerClient(t, h)
 
-	at := func(kind, name string) specs.Address {
-		return specs.Address{Project: "shop", Environment: "prod", Kind: kind, Name: name}
+	at := func(kind, name string) worker.Callee {
+		return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: kind, Name: name}}
 	}
 
-	_, err := c.Invoke(t.Context(), specs.Address{}, nil)
+	_, err := c.Invoke(t.Context(), worker.Callee{}, nil)
 	require.ErrorIs(t, err, ErrNoTarget)
 
 	_, err = c.Invoke(t.Context(), at("service", "nope"), nil)
 	require.ErrorIs(t, err, specs.ErrNotFound)
 
-	_, err = c.Invoke(t.Context(), specs.Address{
+	_, err = c.Invoke(t.Context(), worker.Callee{Address: specs.Address{
 		Project: "shop", Environment: "staging", Kind: "service", Name: "api",
-	}, nil)
+	}}, nil)
 	require.ErrorIs(t, err, manifests.ErrNotPublished)
 
 	_, err = c.Invoke(t.Context(), at("cache", "orders"), nil)
@@ -320,7 +318,7 @@ func TestAWebsiteIsServedAtItsGatewayAndNeverRun(t *testing.T) {
 	// What a website is is the gateway it compiled into, which reads its package's
 	// files; nothing runs one, so asking the worker to is refused by name.
 	_, err := newWorkerClient(t, h).Invoke(t.Context(),
-		specs.Address{Project: "shop", Environment: "prod", Kind: "website", Name: "storefront"},
+		worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "website", Name: "storefront"}},
 		&invoke.Request{Method: "GET", Path: "/"})
 	require.ErrorIs(t, err, ErrNoRuntime)
 	require.Empty(t, h.Runtime.specs(), "nothing was started")

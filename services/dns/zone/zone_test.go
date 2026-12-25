@@ -60,12 +60,12 @@ func (h *held) At(_ context.Context, at manifests.Deployment) (*specs.Project, m
 type workers struct {
 	answer  *invoke.Resolution
 	err     error
-	targets []worker.Target
+	targets []worker.Callee
 	asked   []invoke.Question
 }
 
-func (w *workers) Lookup(_ context.Context, t worker.Target, q invoke.Question) (*invoke.Resolution, error) {
-	w.targets = append(w.targets, t)
+func (w *workers) Lookup(_ context.Context, at worker.Callee, q invoke.Question) (*invoke.Resolution, error) {
+	w.targets = append(w.targets, at)
 	w.asked = append(w.asked, q)
 	return w.answer, w.err
 }
@@ -270,10 +270,16 @@ func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"geo 60 IN A 203.0.113.9"}, got.Records)
 
-	require.Equal(t, []worker.Target{{
-		Project: "shop", Environment: "prod",
-		Scope: []string{"billing", "dns"},
-		Kind:  "function", Name: "warren",
+	// The handle is the resolver's own id, so a worker holding an instance of it is
+	// asked first.
+	warren := uuid.NewSHA1(uuid.NameSpaceURL, []byte("/namespace/billing/namespace/dns/function/warren.yaml")).String()
+	require.Equal(t, []worker.Callee{{
+		Address: worker.Target{
+			Project: "shop", Environment: "prod",
+			Scope: []string{"billing", "dns"},
+			Kind:  "function", Name: "warren",
+		},
+		Handle: specs.Handle("shop", "prod", warren),
 	}}, w.targets, "its own deployment, its own scope, and a function like any other")
 	require.Equal(t, "geo.example.com.", w.asked[0].Name)
 }

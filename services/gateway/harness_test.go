@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -53,9 +54,13 @@ type harness struct {
 	Reg     *manifeststest.Register
 	Workers *recordingWorkers
 	// Full is the worker with no room setup.full advises first, nil without it.
-	Full  *recordingWorkers
-	CM    *cmmock.CM
-	clock *fakeClock
+	Full *recordingWorkers
+	// Placement is what setup.full advises from, nil without it; workers and full
+	// are the peers Workers and Full answer on.
+	Placement     *placementtest.Placement
+	workers, full libp2ppeer.ID
+	CM            *cmmock.CM
+	clock         *fakeClock
 
 	mn       *taupeer.Mocknet
 	nodes    []*servicetest.Instance
@@ -122,6 +127,7 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 		placement.Set(service.Worker, placements.Deployment("shop", "prod"), placements.Advice{Candidates: []placements.Candidate{
 			{Peer: full.ID(), Holds: true}, {Peer: workers.ID()},
 		}})
+		h.Placement, h.workers, h.full = placement, workers.ID(), full.ID()
 		found = append(found, placements.Protocol)
 	}
 	certs := h.instance(t)
@@ -153,6 +159,14 @@ func (h *harness) instance(t testing.TB) *servicetest.Instance {
 	in := servicetest.New(t, h.mn, h.nodes...)
 	h.nodes = append(h.nodes, in)
 	return in
+}
+
+// hot has placement advise the worker with room as the one holding an instance of the
+// resource at handle, as placement advises one it was told so.
+func (h *harness) hot(handle string) {
+	h.Placement.Set(service.Worker, handle, placements.Advice{Candidates: []placements.Candidate{
+		{Peer: h.workers, Holds: true}, {Peer: h.full},
+	}})
 }
 
 // publish publishes compiled as the next revision of shop/prod, claiming its names

@@ -557,6 +557,46 @@ func TestAFullWorkerHandsTheConnectionOn(t *testing.T) {
 	require.Equal(t, "db", at.Name, "the full worker was asked first")
 }
 
+// A WORKER HOLDING AN INSTANCE OF WHAT A PROXY FORWARDS TO CARRIES THE CONNECTION,
+// ahead of the deployment's top worker: the proxy names the workload to placement
+// by its handle.
+func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
+	w := &workers{said: "pong:"}
+	c := newCloud(t, servable(), w)
+	c.placing(t)
+	busy := &workers{err: invoke.ErrAtCapacity}
+	full := servicetest.New(t, c.mn, c.nodes...)
+	workertest.Serve(t, full, busy)
+	c.nodes = append(c.nodes, full)
+	c.placement.Set(service.Worker, placements.Deployment(projectID, "prod"), placements.Advice{Candidates: []placements.Candidate{
+		{Peer: full.ID(), Holds: true}, {Peer: c.nodes[1].ID()},
+	}})
+	db := specs.Handle(projectID, "prod", appID)
+	c.placement.Set(service.Worker, db, placements.Advice{Candidates: []placements.Candidate{
+		{Peer: c.nodes[1].ID(), Holds: true}, {Peer: full.ID()},
+	}})
+
+	s, _ := c.proxy(t, Config{})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = conn.Write([]byte("ping"))
+	require.NoError(t, err)
+	require.NoError(t, conn.(*net.TCPConn).CloseWrite())
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	got, err := io.ReadAll(conn)
+	require.NoError(t, err)
+	require.Equal(t, "pong:ping", string(got))
+
+	at, _ := busy.asked()
+	require.Empty(t, at.Name, "the deployment's top worker was asked, though it holds no instance")
+	require.Contains(t, c.placement.Asked(), db)
+}
+
 func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {
 	w := &workers{}
 	l, _ := serve(t, servable(), w)

@@ -30,7 +30,7 @@ type Projects interface {
 
 // Lookups asks a zone's resolver function about one name, on a worker that runs it.
 type Lookups interface {
-	Lookup(ctx context.Context, t worker.Target, q invoke.Question) (*invoke.Resolution, error)
+	Lookup(ctx context.Context, at worker.Callee, q invoke.Question) (*invoke.Resolution, error)
 }
 
 // Zones is the adapter. Construct it with New.
@@ -144,13 +144,13 @@ func (z *Zones) Resolve(ctx context.Context, c *Covered, q invoke.Question) (*in
 
 	// The path arrives from the root (pkg/specs), so the asker is nobody.
 	scope, name := specs.RefPath(nil, c.Zone.Resolver)
-	out, err := z.lookups.Lookup(ctx, worker.Target{
+	out, err := z.lookups.Lookup(ctx, worker.CalleeOf(c.declared, worker.Target{
 		Project:     c.project,
 		Environment: c.environment,
 		Scope:       scope,
 		Kind:        specs.KindFunction,
 		Name:        name,
-	}, q)
+	}), q)
 	if err != nil {
 		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", c.Zone.Resolver, c.Zone.Fqdn, err)
 	}

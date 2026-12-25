@@ -116,8 +116,8 @@ func worldsHarness(t *testing.T) (*harness, *worker.Client) {
 	return h, newWorkerClient(t, h)
 }
 
-func fn(name string) specs.Address {
-	return specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: name}
+func fn(name string) worker.Callee {
+	return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: name}}
 }
 
 func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
@@ -397,7 +397,7 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		t.Cleanup(func() { running.Close() })
 		c := newWorkerClientTo(t, h, server)
 
-		at := specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}
+		at := worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}}
 		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
 		if s.err != nil {
 			require.ErrorIs(t, err, ErrNoArtifact, "an unbuilt package is a deployment missing a piece, on every node")
@@ -409,7 +409,7 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		require.Equal(t, "GET /orders/42 "+site.ModeSPA+" home.html 404.html", string(got.Body))
 	}
 
-	_, err := plain.Files(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}, site.Serving{}, http.MethodGet, "/")
+	_, err := plain.Files(t.Context(), worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}}, site.Serving{}, http.MethodGet, "/")
 	require.ErrorIs(t, err, ErrNoFiles, "an engine on its own serves no files")
 
 	handler := &handler{s: serving{Service: h.Worker}}

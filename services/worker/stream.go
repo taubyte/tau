@@ -6,6 +6,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/stream"
 )
@@ -77,5 +78,5 @@ func (p placed) Invoke(ctx context.Context, at specs.Address, req *invoke.Reques
 	if p.node.workers == nil {
 		return p.node.worker.Invoke(ctx, at, req)
 	}
-	return p.node.workers.Invoke(ctx, at, req)
+	return p.node.workers.Invoke(ctx, client.Callee{Address: at}, req)
 }

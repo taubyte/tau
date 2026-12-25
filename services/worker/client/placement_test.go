@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 	worker "github.com/taubyte/tau/services/worker/client"
@@ -146,12 +147,45 @@ func (a admitting) Files(_ context.Context, _ worker.Target, serving site.Servin
 	return &invoke.Response{Status: 200, Body: []byte(serving.Mode + path)}, nil
 }
 
-func at() specs.Address {
-	return specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}
+// at is a function as a caller that resolved nothing names it.
+func at() worker.Callee {
+	return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}}
+}
+
+// resolved is at() as a caller that resolved it names it, by its handle.
+func resolved() worker.Callee {
+	c := at()
+	c.Handle = checkout
+	return c
+}
+
+// A callee named from a compiled project carries the handle of the resource it holds
+// at the address, the one a worker reports an instance of; a resource it does not
+// hold carries none.
+func TestACalleeIsNamedByItsResourcesHandle(t *testing.T) {
+	comp, err := schema.New(schema.WithLocal("../../../pkg/tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"), schema.WithProject("shop"))
+	require.NoError(t, err)
+	obj, _, err := comp.Compile(t.Context())
+	require.NoError(t, err)
+	compiled, err := specs.Map(obj)
+	require.NoError(t, err)
+	p, err := specs.Of(compiled)
+	require.NoError(t, err)
+
+	fn := at().Address
+	require.Equal(t, worker.Callee{Address: fn, Handle: checkout}, worker.CalleeOf(p, fn))
+
+	missing := fn
+	missing.Name = "nobody"
+	require.Equal(t, worker.Callee{Address: missing}, worker.CalleeOf(p, missing))
 }
 
 // deployment is what placement is asked about for at().
 const deployment = "shop/prod"
+
+// checkout is the handle placement knows at()'s function by: the basic fixture's id
+// for it.
+var checkout = specs.Handle("shop", "prod", "b3c6aee6-e3c1-4dc9-9f9f-9eadb062307e")
 
 // cloud is a network with placement on a node of its own.
 type cloud struct {
@@ -236,6 +270,91 @@ func TestAWarmNodeIsPreferred(t *testing.T) {
 
 	// ONE QUESTION, about the deployment: placement answers the warm nodes first.
 	require.Equal(t, []string{deployment}, c.placement.Asked())
+}
+
+// hot has placement advise, for at()'s function, the workers holding an instance of
+// it and then others, as placement advises any resource.
+func (c *cloud) hot(holding []libp2ppeer.ID, others ...libp2ppeer.ID) {
+	var a placements.Advice
+	for _, p := range holding {
+		a.Candidates = append(a.Candidates, placements.Candidate{Peer: p, Holds: true})
+	}
+	for _, p := range others {
+		a.Candidates = append(a.Candidates, placements.Candidate{Peer: p})
+	}
+	c.placement.Set(service.Worker, checkout, a)
+}
+
+// A WORKER WITH AN INSTANCE OF THE FUNCTION IS ASKED FIRST, ahead of the deployment's
+// top holder, which would start one.
+func TestAWorkerHoldingAnInstanceIsTriedFirst(t *testing.T) {
+	c := newCloud(t)
+	top, instance := &answering{}, &answering{}
+	w, in := c.reaching(t, top)
+	other := c.worker(t, instance)
+	c.advise(in.ID(), other.ID())
+	c.hot([]libp2ppeer.ID{other.ID()}, in.ID())
+
+	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.NoError(t, err)
+	require.Equal(t, 1, instance.count(), "the worker holding an instance took it")
+	require.Equal(t, 0, top.count())
+	require.Equal(t, []string{checkout, deployment}, c.placement.Asked())
+}
+
+// A worker with an instance and no room hands the call on in the deployment's order,
+// and is not asked again where that order names it too.
+func TestAFullWorkerWithAnInstanceHandsTheCallToTheDeployment(t *testing.T) {
+	c := newCloud(t)
+	top, full := &answering{}, &answering{err: invoke.ErrAtCapacity}
+	w, in := c.reaching(t, top)
+	other := c.worker(t, full)
+	c.advise(other.ID(), in.ID())
+	c.hot([]libp2ppeer.ID{other.ID()})
+
+	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.NoError(t, err)
+	require.Equal(t, 1, full.count(), "the full worker was asked once")
+	require.Equal(t, 1, top.count())
+}
+
+// Advice naming no worker with an instance leaves the deployment's order as it is.
+func TestNoInstanceAnywhereLeavesTheDeploymentsOrder(t *testing.T) {
+	c := newCloud(t)
+	top, second := &answering{}, &answering{}
+	w, in := c.reaching(t, top)
+	other := c.worker(t, second)
+	c.advise(in.ID(), other.ID())
+	c.hot(nil, other.ID())
+
+	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.NoError(t, err)
+	require.Equal(t, 1, top.count())
+	require.Equal(t, 0, second.count())
+	require.Equal(t, []string{checkout, deployment}, c.placement.Asked())
+}
+
+// Where placement advises nobody for the deployment, a worker with an instance still
+// leads the workers discovery finds, this node's own included, and none is asked
+// twice.
+func TestAWorkerWithAnInstanceLeadsTheDiscoveredOnes(t *testing.T) {
+	c := newCloud(t)
+	local, far := &answering{err: invoke.ErrAtCapacity}, &answering{}
+	c.worker(t, far)
+	w, in := c.reaching(t, local)
+	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	c.hot([]libp2ppeer.ID{in.ID()})
+
+	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.NoError(t, err)
+	require.Equal(t, 1, local.count(), "this node's own worker holds the instance, so it was asked first")
+	require.Equal(t, 1, far.count())
+
+	far.fail(invoke.ErrAtCapacity)
+	_, err = w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.ErrorIs(t, err, invoke.ErrAtCapacity)
+	require.Equal(t, 2, local.count(), "this node's own worker was asked twice in one call")
+	require.Equal(t, 2, far.count())
 }
 
 func TestNothingReadyIsSaidPlainly(t *testing.T) {
@@ -469,7 +588,7 @@ func TestAConnectionToOurOwnWorkloadIsCarriedByTheTransport(t *testing.T) {
 // passed over.
 func TestCronsAreListedByAWorkerThatAnswers(t *testing.T) {
 	c := newCloud(t)
-	nightly := worker.Schedule{Handle: "shop/prod/nightly", Spec: "0 3 * * *", Fires: []worker.Target{at()}}
+	nightly := worker.Schedule{Handle: "shop/prod/nightly", Spec: "0 3 * * *", Fires: []worker.Target{at().Address}}
 	local := &answering{crons: []worker.Schedule{nightly}}
 	w, _ := c.reaching(t, local)
 

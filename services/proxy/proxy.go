@@ -34,17 +34,18 @@ import (
 	"github.com/taubyte/tau/pkg/splice"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 // Workers opens a connection to a workload, wherever it runs. The proxy does not
 // choose a node: that is a routing decision made from live measurements.
 type Workers interface {
-	Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error)
+	Conn(ctx context.Context, at worker.Callee, port string) (net.Conn, error)
 
 	// Direct asks a proxy router where one connection goes, and Authorize asks an
 	// authorizer whether it is carried at all. Both are placed as the workload is.
-	Direct(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
-	Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error)
+	Direct(ctx context.Context, at worker.Callee, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
+	Authorize(ctx context.Context, at worker.Callee, conn *invoke.Connection) (*invoke.Verdict, error)
 }
 
 // Projects reads a deployment's compiled project.
@@ -432,7 +433,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind, up *upgrade)
 	dial, cancel := context.WithTimeout(ctx, s.cfg.ConnectTimeout)
 	defer cancel()
 
-	to, err := s.reach.workers.Conn(dial, at, port)
+	to, err := s.reach.workers.Conn(dial, worker.CalleeOf(proj, at), port)
 	if err != nil {
 		s.warn("proxy: %s/%s reaching %s/%s: %s", b.Environment, b.Name, at.Kind, at.Name, err)
 		return
