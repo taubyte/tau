@@ -39,6 +39,9 @@ func (b *aBuilder) Build(_ context.Context, req *connect.Request[builderv1.Work]
 
 func (b *aBuilder) Cancel(_ context.Context, req *connect.Request[builderv1.Run]) (*connect.Response[plmv1.Empty], error) {
 	b.asked = append(b.asked, "cancel "+req.Msg.GetJobId())
+	if req.Msg.GetJobId() == "publishing" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("job publishing is publishing"))
+	}
 	return connect.NewResponse(&plmv1.Empty{}), nil
 }
 
@@ -86,6 +89,9 @@ func TestABuilderIsReachedOverItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "bafylog", sealed.GetLog())
 	require.Equal(t, []string{"plan j", "build prod", "cancel j", "seal JobStatusSuccess"}, b.asked)
+	err = c.Cancel(ctx, &builderv1.Run{JobId: "publishing", Attempt: 1})
+	require.ErrorIs(t, err, ErrNotCancellable, "a refusal is the client's to name")
+	require.ErrorContains(t, err, "job publishing is publishing")
 
 	events, err := c.Follow(ctx, &plmv1.FollowRequest{JobId: "j", Attempt: 1})
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
@@ -173,13 +174,14 @@ func (c Config) withDefaults() (Config, error) {
 	if c.PublishTimeout == 0 {
 		c.PublishTimeout = DefaultPublishTimeout
 	}
-	// The publish is spent out of ClaimMargin (ack, ship the log, write the terminal
-	// record), so it must fit inside it.
-	if c.PublishTimeout >= c.ClaimMargin {
+	// ClaimMargin is spent after a run's deadline: its last critical zone may still be
+	// going, then the ack, the log shipped and the terminal record written, so both
+	// must fit inside it.
+	if c.PublishTimeout+builderclient.CriticalWithin >= c.ClaimMargin {
 		return c, fmt.Errorf(
-			"build: publishTimeout (%s) must be shorter than claimMargin (%s), which is what the "+
-				"publish and the acknowledgement share",
-			c.PublishTimeout, c.ClaimMargin)
+			"build: publishTimeout (%s) and a builder's critical zone (%s) must fit inside claimMargin (%s), "+
+				"which is what the end of a run, the publish and the acknowledgement share",
+			c.PublishTimeout, builderclient.CriticalWithin, c.ClaimMargin)
 	}
 
 	c.Queue.Name = plmclient.QueueDomain

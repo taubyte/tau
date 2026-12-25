@@ -4,19 +4,22 @@
 // and BuilderService to other tau nodes over p2p/rpc and reachable no other way.
 // The public side, taking webhooks off the internet, is services/plm/ingress.
 //
-// Four rules:
+// Five rules:
 //
 //  1. Every RPC is leader-only, reads included; a follower answers
 //     CodeUnavailable (leader.go). No forwarding, no leader cache, no staleness.
 //  2. Ack is the commit point. A run's terminal event is written only after the
 //     queue accepted the ack, the one compare-and-swap here: the loser of a
-//     leadership flap gets ErrStaleDelivery and publishes nothing.
+//     leadership flap gets ErrStaleDelivery and settles nothing.
 //  3. The claim's deadline bounds the run (less a margin, capped by
 //     BuildTimeout); a run outliving its claim is a second claimer.
 //  4. Cancel is an event, and a job's read and the entry it decides are one
 //     section (section.go's jobLock), so Cancel and Retry on rpc goroutines
 //     cannot interleave with the claim loop. Across nodes nothing is locked: the
 //     fold (events.go) gives every node the same job from the same events.
+//  5. A claimed job is cancelled only once its run's builder has stopped the
+//     run, and that builder refuses while the run is in a critical zone or has
+//     ended: a cancelled job never runs what its build published.
 //
 // A section's write is made while the deciding read's section is still held
 // (runtime: a handle dies when withJob returns), by the body that took that read
@@ -40,14 +43,18 @@
 // names; when the job is settled plm has the builder seal it, which compresses it
 // into the logs instance of its environment's assets bucket, and its cid lands on
 // the record, only if the whole log was stored. An artifact is kept by the registry
-// under the project, the resource and the commit it was built from, and a run that
-// succeeds publishes a revision of its environment pinning that commit for each
-// resource it built, before its job settles; a worker names the artifact from the
-// revision it holds and asks the registry where it is.
+// under the project, the resource and the commit it was built from, and a run's last
+// task, at its builder, publishes a revision of its environment pinning that commit
+// for each resource it built, before its job settles; a worker names the artifact
+// from the revision it holds and asks the registry where it is. plm never writes to
+// manifests: it takes the internet's pushes, so what a cloud runs is never its to
+// change.
 //
 // Known gaps: a record's identity fields other than ID are whatever the body
 // hands over; a log can reach the asset store with no cid reaching any job if
 // leadership is lost after the builder seals it (bounded by PublishTimeout; the job
-// is rebuilt); and nothing bounds how much a build stores. A finished job is
+// is rebuilt); nothing bounds how much a build stores; and a run that published
+// whose plm node died before settling it leaves its job claimed, so a cancel after
+// its builder let the log go records Cancelled over what runs. A finished job is
 // erased after JobRetention, whether or not what it built still runs.
 package jobs

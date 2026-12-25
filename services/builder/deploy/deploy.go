@@ -1,6 +1,6 @@
 // Package deploy is what a push to a project's configuration repository does: a
 // deploy is a commit that arrived through plm's ingress, was authorized, and became
-// a watched job. It compiles the job's deployment and hands it to plm, which
+// a watched job. It compiles the job's deployment and hands it to the run, which
 // publishes it once the run has succeeded.
 //
 // The pushed branch picks the deployments through the project's environment

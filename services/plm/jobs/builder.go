@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +13,6 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	manifests "github.com/taubyte/tau/services/manifests/client"
 )
 
 // step performs one cycle of the claim loop, which Start calls on a ticker; tests
@@ -83,7 +80,13 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 		Configures:    rec.Configures,
 	}
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
-	defer context.AfterFunc(runCtx, func() { r.Cancel(context.WithoutCancel(ctx), which) })()
+	defer context.AfterFunc(runCtx, func() {
+		// A RUN PAST ITS CLAIM is ended by its builder, which bounds it by Within: a cancel
+		// would have it end as cancelled, not failed.
+		if !errors.Is(context.Cause(runCtx), context.DeadlineExceeded) {
+			r.Cancel(context.WithoutCancel(ctx), which)
+		}
+	})()
 
 	// The build minute starts after the claim, before the builderclient.
 	started := s.now()
@@ -93,12 +96,15 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 	}
 
 	built, err := r.Build(ctx, work)
-	if err := s.abandoned(ctx, r, which, err, built.GetError() != ""); err != nil {
+	if err := s.abandoned(ctx, r, which, err, built.GetError() != "" || built.GetCancelled()); err != nil {
 		return fmt.Errorf("job %s abandoned: %w", rec.ID, err)
 	}
 	var runErr error
 	if msg := built.GetError(); msg != "" {
 		runErr = errors.New(msg)
+	}
+	if built.GetCancelled() {
+		runErr = errRunCancelled
 	}
 	p, err := s.produced(ctx, rec, built)
 	if err != nil && runErr == nil {
@@ -113,10 +119,6 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 func (s *server) produced(ctx context.Context, rec jobRecord, built *builderv1.Built) (produced, error) {
 	stored := built.GetStored()
 	p := produced{attempt: rec.Attempt, assets: make(map[assetRef]string, len(stored))}
-	if d := built.GetDeployment(); d != nil {
-		compiled := manifests.PublicationOf(d)
-		p.deployment = &compiled
-	}
 	for _, kept := range stored {
 		if kept.GetResourceId() == "" || kept.GetCid() == "" {
 			return p, errors.New("build: a stored artifact names its resource and its cid")
@@ -132,141 +134,6 @@ func (s *server) produced(ctx context.Context, rec jobRecord, built *builderv1.B
 		})
 	}
 	return p, nil
-}
-
-// publishTries is how many times a publish reads what its environment runs, when
-// another publish keeps moving it on.
-const publishTries = 5
-
-// errArriving is a pointer whose revision's manifest has not reached the node read:
-// a publish built on it would drop what that revision pins.
-var errArriving = errors.New("build: what the environment runs is still arriving")
-
-// publish puts what a run made where a worker reads it, once settle's first section
-// found the job still the run's: one revision of the job's environment, pinning the
-// commit of every resource the run built. A build that could not say so did not
-// succeed: no worker would run it. said is what it did, for the run's log.
-//
-// A job cancelled or reopened while it ran publishes nothing. A cancel landing between
-// that section and the one that settles loses: the build runs under a job that says
-// Cancelled. Closing that window takes manifests withdrawing a build, which the settling
-// section finding its job ended would ask for.
-func (s *server) publish(ctx context.Context, rec jobRecord, p produced) (said []string, err error) {
-	if rec.ProjectID == "" || (p.deployment == nil && len(p.assets) == 0) {
-		return nil, nil
-	}
-	for tries := 1; ; tries++ {
-		line, err := s.deploy(ctx, rec, p)
-		// Another publish moved the environment past what this one read: read again.
-		if (errors.Is(err, manifests.ErrStaleRevision) || errors.Is(err, errArriving)) && tries < publishTries {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		return []string{line}, nil
-	}
-}
-
-// deploy publishes one revision past what the job's environment runs: the deployment
-// a configuration push compiled or, for a code push, the one the environment runs,
-// either way pinning what it ran with and what this run built. Rows are
-// content-addressed, so an unchanged revision moves no pointer.
-func (s *server) deploy(ctx context.Context, rec jobRecord, p produced) (string, error) {
-	project, environment := rec.ProjectID, rec.Environment
-	current, err := s.manifests.Resolve(ctx, project, environment)
-	published := err == nil
-	if err != nil && !errors.Is(err, manifests.ErrNotPublished) {
-		return "", fmt.Errorf("build: reading what %s runs: %w", environment, err)
-	}
-	var m manifests.Manifest
-	if published {
-		m, _, err = s.manifests.Manifest(ctx, project, environment)
-		switch {
-		case errors.Is(err, manifests.ErrNotPublished):
-			return "", fmt.Errorf("%w: %s at revision %d", errArriving, environment, current.Revision)
-		case err != nil:
-			return "", fmt.Errorf("build: reading what %s lists: %w", environment, err)
-		}
-	}
-
-	var d manifests.Publication
-	switch {
-	case p.deployment != nil:
-		d = *p.deployment
-	case !published:
-		return "", fmt.Errorf("build: %s runs nothing for what this push built to run in", environment)
-	default:
-		if d, err = s.republished(ctx, current, m); err != nil {
-			return "", err
-		}
-	}
-	d.Project, d.Environment = project, environment
-	d.Builds = maps.Clone(m.Builds)
-	for ref := range p.assets {
-		if d.Builds == nil {
-			d.Builds = map[string]string{}
-		}
-		d.Builds[ref.resource] = rec.CommitSHA
-	}
-
-	if published {
-		if current.Object == manifests.IDOf(d.Compiled) && slices.Equal(current.Hosts, d.Hosts) && sameViews(m, d) && maps.Equal(m.Builds, d.Builds) {
-			return fmt.Sprintf("%s unchanged at revision %d (%s)", environment, current.Revision, current.Object), nil
-		}
-		// Past a manifest whose pointer never moved, too.
-		d.Revision = max(current.Revision, m.Revision) + 1
-	} else {
-		d.Revision = 1
-	}
-	id, err := s.manifests.Publish(ctx, d)
-	if err != nil {
-		return "", fmt.Errorf("build: publishing %s: %w", environment, err)
-	}
-	line := fmt.Sprintf("%s published as revision %d (%s)", environment, d.Revision, id)
-	if len(p.assets) > 0 {
-		line += fmt.Sprintf(", running %s for %d resources", rec.CommitSHA, len(p.assets))
-	}
-	return line, nil
-}
-
-// republished is what an environment runs as a publication of it: the same objects,
-// views and names, for a code push to publish again with its builds pinned.
-func (s *server) republished(ctx context.Context, current manifests.Pointer, m manifests.Manifest) (manifests.Publication, error) {
-	whole, err := s.manifests.Object(ctx, m.Object)
-	if err != nil {
-		return manifests.Publication{}, fmt.Errorf("build: reading what %s runs: %w", m.Environment, err)
-	}
-	d := manifests.Publication{Compiled: whole, Hosts: current.Hosts}
-	if m.Whole {
-		return d, nil
-	}
-	d.Views = make([]manifests.View, 0, len(m.Views))
-	for _, destination := range slices.Sorted(maps.Keys(m.Views)) {
-		view, err := s.manifests.Object(ctx, m.Views[destination])
-		if err != nil {
-			return manifests.Publication{}, fmt.Errorf("build: reading what %s runs in %s: %w", m.Environment, destination, err)
-		}
-		d.Views = append(d.Views, manifests.View{Destination: destination, Compiled: view, Hosts: m.Hosts[destination]})
-	}
-	return d, nil
-}
-
-// sameViews is whether m lists exactly d's views, so an unchanged push moves no
-// pointer while a changed set of destinations does.
-func sameViews(m manifests.Manifest, d manifests.Publication) bool {
-	if m.Whole != (d.Views == nil) || len(m.Views) != len(d.Views) {
-		return false
-	}
-	for _, v := range d.Views {
-		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
-			return false
-		}
-		if !slices.Equal(m.Hosts[v.Destination], v.Hosts) {
-			return false
-		}
-	}
-	return true
 }
 
 // accountBuild emits what one run occupied a builder for, before settle, so a slow
@@ -366,17 +233,20 @@ func (s *server) forget(id string) {
 func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work builderclient.Work, started time.Time, r builderclient.Builder) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	planned, err := r.Plan(ctx, work)
-	if err := s.abandoned(ctx, r, which, err, planned.GetError() != ""); err != nil {
+	if err := s.abandoned(ctx, r, which, err, planned.GetError() != "" || planned.GetCancelled()); err != nil {
 		return fmt.Errorf("job %s abandoned: %w", rec.ID, err)
 	}
 	var runErr error
 	if msg := planned.GetError(); msg != "" {
 		runErr = errors.New(msg)
 	}
+	if planned.GetCancelled() {
+		runErr = errRunCancelled
+	}
 	said := planned.GetSaid()
 	s.accountBuild(ctx, rec, started, runErr)
 
-	wanted, _, err := s.taken(d)
+	wanted, err := s.taken(d)
 	if err != nil || !wanted {
 		s.discard(ctx, r, which)
 		return err
@@ -417,6 +287,10 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 		if j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 			return j.requeue()
 		}
+		if errors.Is(runErr, errRunCancelled) {
+			left = plmv1.JobStatus_JobStatusCancelled
+			return j.finish(left, "cancelled")
+		}
 		if runErr != nil {
 			left = plmv1.JobStatus_JobStatusFailed
 			return j.fail(strings.TrimSpace(strings.TrimSpace(said)+"\nerror: "+runErr.Error()), produced{})
@@ -432,9 +306,8 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 
 // taken is settling's first section: the ack, which is the commit point, and
 // whether what the run made is still wanted. A record gone, or neither terminal nor
-// this run's claim, wants nothing: a reopened job's item goes back. claimed is the
-// job still this run's, which a success settles.
-func (s *server) taken(d queue.Delivery) (wanted, claimed bool, err error) {
+// this run's claim, wants nothing: a reopened job's item goes back.
+func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 	err = s.withJob(d.ID, func(j *held) error {
 		if err := j.ack(s.work, d); err != nil {
 			return err
@@ -442,14 +315,13 @@ func (s *server) taken(d queue.Delivery) (wanted, claimed bool, err error) {
 		if !j.found() {
 			return nil
 		}
-		claimed = j.rec().status() == plmv1.JobStatus_JobStatusClaimed
-		if !j.rec().terminal() && !claimed {
+		if !j.rec().terminal() && j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 			return j.requeue()
 		}
 		wanted = true
 		return nil
 	})
-	return wanted, claimed, err
+	return wanted, err
 }
 
 // abandoned is a run's call that did not get an answer about the run: the builder
@@ -495,7 +367,7 @@ func (s *server) seal(ctx context.Context, r builderclient.Builder, sealing *bui
 // cid: three sections with the network call between the last two.
 //
 // The ack is the commit point: a node whose claim expired or which lost leadership
-// learns it in the first section and publishes nothing. The second section reads
+// learns it in the first section and settles nothing. The second section reads
 // again, since the record may have become terminal (keep the status, file what was
 // built), stayed Claimed by this run, or been reopened by a cancel and retry (put
 // the item back). What it leaves the job as is the log's last record, so the kept
@@ -507,18 +379,10 @@ func (s *server) seal(ctx context.Context, r builderclient.Builder, sealing *bui
 // and says so; the job's status does not hang on it.
 func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.Builder, rec jobRecord, p produced, runErr error) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
-	wanted, claimed, err := s.taken(d)
+	wanted, err := s.taken(d)
 	if err != nil || !wanted {
 		s.discard(ctx, r, which)
 		return err
-	}
-	// OUTSIDE EVERY SECTION, as the seal is: a publish waits on manifests.
-	var said []string
-	if runErr == nil && claimed {
-		said, runErr = s.publish(ctx, rec, p)
-		if runErr != nil {
-			said = append(said, "error: "+runErr.Error())
-		}
 	}
 
 	var (
@@ -545,6 +409,12 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.B
 			return j.requeue()
 		}
 
+		if errors.Is(runErr, errRunCancelled) {
+			// A RUN ITS BUILDER SAYS A CANCEL STOPPED published nothing: its job is
+			// cancelled, by whichever of this and the cancel's own entry lands first.
+			left = plmv1.JobStatus_JobStatusCancelled
+			return j.finish(left, "cancelled")
+		}
 		if runErr != nil {
 			// AN ERROR FROM A RUN IS TERMINAL. The queue's retry exists for a builder
 			// that DIED — which is a claim that expired, not an error returned — and
@@ -565,7 +435,7 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r builderclient.B
 
 	// OUTSIDE EVERY SECTION, holding nothing. Past the record, so the log ends with
 	// what it left the job as.
-	sealed, err := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left, Said: said})
+	sealed, err := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left})
 	if err != nil {
 		return errInternal("build: job %s: sealing its log: %v", rec.ID, err)
 	}

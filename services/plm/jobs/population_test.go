@@ -794,7 +794,10 @@ func TestEveryReadModifyWriteOfAJobRecordIsOneSection(t *testing.T) {
 	population := map[string]site{
 		// jobs.go
 		"server.cancel": {record: true, queue: true, index: true},
-		"server.retry":  {record: true, queue: true, index: true},
+		// Which run a cancel asks its builder to stop; it decides no write, since the
+		// cancel's own section reads the claim again.
+		"server.claimOf": {},
+		"server.retry":   {record: true, queue: true, index: true},
 		// queue.go
 		"server.resume":            {queue: true},
 		"server.create":            {record: true, queue: true, index: true},

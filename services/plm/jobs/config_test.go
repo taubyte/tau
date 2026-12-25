@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/queue"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
@@ -94,6 +95,10 @@ func TestAPublishTimeoutMustFitInsideTheClaimMargin(t *testing.T) {
 	for name, c := range map[string]Config{
 		"the whole margin": {ClaimMargin: 30 * time.Second, PublishTimeout: 30 * time.Second},
 		"more than it":     {ClaimMargin: time.Second, PublishTimeout: time.Minute},
+		"with a builder's critical zone": {
+			ClaimMargin:    builderclient.CriticalWithin + 5*time.Second,
+			PublishTimeout: 5 * time.Second,
+		},
 	} {
 		_, err := c.withDefaults()
 		require.ErrorContains(t, err, "publishTimeout", name)

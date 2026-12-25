@@ -131,6 +131,10 @@ func (o *out) Deploy(manifests.Publication) error {
 	return errors.New("a build compiles no deployment")
 }
 
+func (o *out) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
+	return step(ctx)
+}
+
 func (o *out) text() string {
 	o.mu.Lock()
 	defer o.mu.Unlock()

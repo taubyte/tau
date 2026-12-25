@@ -109,9 +109,9 @@ type Domains struct {
 
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
 // from auth's links, a build's secrets from the vault, its artifacts kept in the
-// registry and its logs in the storage service, a code push's configuration read from
-// manifests and zones proven by cm, each reached from h. The builder service serves
-// them; what a run compiled and built, plm publishes.
+// registry and its logs in the storage service, what a run made published to
+// manifests, where a code push's configuration is read, and zones proven by cm, each
+// reached from h. The builder service serves them.
 func Open(h service.Host, cfg Config) (*Runs, error) {
 	logs, err := cfg.Logs.withDefaults()
 	if err != nil {
@@ -121,7 +121,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	linkedTo := auth.New(h.Peer()).Links()
 	projectSecrets := vault.New(h.Peer())
 	assets := kept{logs: storage.New(h.Peer()), artifacts: registry.New(h.Peer())}
-	r := newRuns(nil, assets, h, logs)
+	r := newRuns(nil, assets, table, h, logs)
 	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
 	domains, err := provers(h, cfg)
 	if err != nil {

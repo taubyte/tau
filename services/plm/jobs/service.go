@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/pkg/tenancy"
 	auth "github.com/taubyte/tau/services/auth/client"
 	builderclient "github.com/taubyte/tau/services/builder/client"
-	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	"github.com/taubyte/tau/services/plm/linked"
 )
@@ -65,9 +64,6 @@ type server struct {
 	builders   Builders
 	busy       busy
 	dispatched sync.WaitGroup
-
-	// manifests is where a success publishes the commit each resource it built runs.
-	manifests *manifests.Reached
 
 	// meter is where this service says what it accounted for. Nil is the
 	// ordinary case; see meter.go.
@@ -174,7 +170,6 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 	// before anything is queued.
 	links := auth.New(h.Peer()).Links()
 	builders := builderclient.New(h.Peer())
-	table := manifests.New(h.Peer()).Table()
 	s := &server{
 		host:          h.Peer().Host(),
 		store:         o.store,
@@ -182,9 +177,8 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 		repos:         linked.Projects{Links: links},
 		cfg:           effective,
 		builders:      builders,
-		manifests:     table,
 		authz:         AllowAnyPeer(),
-		owned:         []io.Closer{links, builders, table},
+		owned:         []io.Closer{links, builders},
 		tenancy:       served,
 		now:           o.now,
 		serverOptions: o.serverOptions,

@@ -786,7 +786,7 @@ func (n *network) linking(t testing.TB, repos *repositories) {
 	in.Start(t, service.Auth, repos.On(in.For(t, service.Auth)))
 }
 
-// manifesting is manifests on n, where a success says what it built.
+// manifesting is manifests on n, where a builder publishes what a run made.
 func (n *network) manifesting(t testing.TB) {
 	t.Helper()
 	n.manifests = n.instance(t)
@@ -797,13 +797,29 @@ func (n *network) manifesting(t testing.TB) {
 func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *servicetest.Instance, error) {
 	t.Helper()
 	in := n.instance(t)
-	for _, id := range []protocol.ID{auth.Protocol, builderclient.Protocol, manifests.Protocol} {
+	n.finding(t, in, auth.Protocol, builderclient.Protocol)
+	s, err := newServer(servicetest.As(in, plmclient.Descriptor.Name), cfg, opts...)
+	return s, in, err
+}
+
+// finding returns once in's discovery finds each of ids that another node of n serves.
+func (n *network) finding(t testing.TB, in *servicetest.Instance, ids ...protocol.ID) {
+	t.Helper()
+	for _, id := range ids {
 		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
 			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 		}
 	}
-	s, err := newServer(servicetest.As(in, plmclient.Descriptor.Name), cfg, opts...)
-	return s, in, err
+}
+
+// published is what the cloud runs, read from in the way a worker reads it: from
+// manifests, over the network.
+func (n *network) published(t testing.TB, in *servicetest.Instance) *manifests.Reached {
+	t.Helper()
+	n.finding(t, in, manifests.Protocol)
+	table := manifests.New(in).Table()
+	t.Cleanup(func() { table.Close() })
+	return table
 }
 
 // harness is a constructed (but not started) server and everything under it.
@@ -815,6 +831,8 @@ type harness struct {
 	records *fakeRecords
 	repos   *repositories
 	builder *fakeBuilder
+	// manifests is what the cloud runs, which the builder publishes to.
+	manifests *manifests.Reached
 	// onBuilder is the builder's runs the jobs go to, executed by builder and keeping
 	// what they made in assets, at builderID.
 	onBuilder builderclient.Builder
@@ -849,6 +867,11 @@ func (h *harness) serving(t testing.TB, b builderclient.Builder) {
 type stamped struct{ c *testClock }
 
 func (s stamped) Now() time.Time { return s.c.now() }
+
+// cancel is a caller cancelling the job id.
+func (h *harness) cancel(id string) error {
+	return h.server.cancel(context.Background(), id)
+}
 
 // step is one claim cycle, returned once what it handed out has run: a run is on
 // its own goroutine, and a test reads what it did.
@@ -922,10 +945,12 @@ func newHarnessOver(t testing.TB, over Store, store *fakeStore, opts ...option) 
 }
 
 // rig is what a harness's jobs run on: a fake build executed by a builder's runs
-// at their own peer id, keeping what they make in keep.
+// on an instance of their own, keeping what they make in keep and publishing it to
+// the manifests of the network.
 type rig struct {
 	build     *fakeBuilder
 	runs      builderclient.Builder
+	on        *servicetest.Instance
 	at        peer.ID
 	logDir    string
 	listening *rpc.Server
@@ -938,16 +963,17 @@ func newRig(t testing.TB, n *network, clock *testClock, keep buildertest.Assets)
 	// default is a scratch directory shared by every process on the box — fine
 	// for a node, wrong for a test that must not see another test's leftovers.
 	logDir := t.TempDir()
-	runs := buildertest.Runs(t, build, keep, stamped{clock}, buildertest.Logs{Dir: logDir, KeepSealed: keptSealed})
-	return rig{build: build, runs: runs, logDir: logDir}
+	on := n.instance(t)
+	n.finding(t, on, manifests.Protocol)
+	runs := buildertest.Runs(t, on, build, keep, stamped{clock}, buildertest.Logs{Dir: logDir, KeepSealed: keptSealed})
+	return rig{build: build, runs: runs, on: on, logDir: logDir}
 }
 
-// serve is r's runs a builder on n, at the instance it runs on.
-func (r *rig) serve(t testing.TB, n *network) {
+// serve is r's runs a builder, at the instance they run on.
+func (r *rig) serve(t testing.TB) {
 	t.Helper()
-	in := n.instance(t)
-	r.listening = buildertest.Serve(t, in, r.runs)
-	r.at = in.ID()
+	r.listening = buildertest.Serve(t, r.on, r.runs)
+	r.at = r.on.ID()
 }
 
 func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep buildertest.Assets, opts ...option) *harness {
@@ -975,7 +1001,7 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 	clock := newClock()
 	on := newRig(t, n, clock, keep)
 	if building {
-		on.serve(t, n)
+		on.serve(t)
 	}
 
 	var cfg Config
@@ -989,7 +1015,7 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 
 	assets, _ := keep.(*fakeAssets)
 	return &harness{
-		server: s, store: store, records: records, repos: repos,
+		server: s, store: store, records: records, repos: repos, manifests: n.published(t, in),
 		builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir, clock: clock, host: in.Host(), net: n, in: in, building: on.listening,
 	}
 }

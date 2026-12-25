@@ -24,7 +24,7 @@ func (l Local) List(_ context.Context, projectID string, emit func(jobID string)
 	return l.s.list(projectID, func(ref *plmv1.JobRef) error { return emit(ref.GetId()) })
 }
 
-func (l Local) Cancel(_ context.Context, jobID string) error { return l.s.cancel(jobID) }
+func (l Local) Cancel(ctx context.Context, jobID string) error { return l.s.cancel(ctx, jobID) }
 
 func (l Local) Retry(_ context.Context, jobID string) error { return l.s.retry(jobID) }
 

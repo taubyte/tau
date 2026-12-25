@@ -61,7 +61,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	clock := newClock()
 	assets := newAssets()
 	on := newRig(t, n, clock, assets)
-	on.serve(t, n)
+	on.serve(t)
 
 	records := newRecords(t)
 	s, in, err := n.server(t, Config{}, append([]option{withClock(clock.now), withStore(store), withRecords(records)}, opts...)...)
@@ -79,7 +79,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 
 	return &wireHarness{
 		harness: &harness{
-			server: s, store: store, records: records, repos: repos, clock: clock, host: in.Host(), net: n, in: in,
+			server: s, store: store, records: records, repos: repos, manifests: n.published(t, in), clock: clock, host: in.Host(), net: n, in: in,
 			builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir,
 		},
 		authorizer: authorizer,

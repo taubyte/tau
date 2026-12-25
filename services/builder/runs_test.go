@@ -21,6 +21,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	registry "github.com/taubyte/tau/services/registry/client"
 	storage "github.com/taubyte/tau/services/storage/client"
 )
@@ -198,10 +199,20 @@ func newTestRuns(t *testing.T, exec builderclient.Executor, assets Assets, logs 
 	if logs.Dir == "" {
 		logs.Dir = t.TempDir()
 	}
-	r, err := NewRuns(exec, assets, now{}, logs)
+	r, err := NewRuns(exec, assets, manifeststest.Memory(t), now{}, logs)
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	return r
+}
+
+// running is project's environment published as running something, which a code
+// push pins its build in.
+func running(t *testing.T, r *Runs, w builderclient.Work) {
+	t.Helper()
+	_, err := r.manifests.Publish(t.Context(), manifests.Publication{
+		Project: w.ProjectID, Environment: w.Environment, Revision: 1, Compiled: []byte(w.Environment),
+	})
+	require.NoError(t, err)
 }
 
 func work(job, environment string) builderclient.Work {
@@ -214,11 +225,11 @@ func sealing(job string, status plmv1.JobStatus) *builderv1.Sealing {
 }
 
 func TestRunsNeedSomethingToRunWithAndAClock(t *testing.T) {
-	_, err := NewRuns(nil, nil, now{}, Logs{})
+	_, err := NewRuns(nil, nil, nil, now{}, Logs{})
 	require.Error(t, err)
-	_, err = NewRuns(says{}, nil, nil, Logs{})
+	_, err = NewRuns(says{}, nil, nil, nil, Logs{})
 	require.Error(t, err)
-	_, err = NewRuns(says{}, nil, now{}, Logs{MaxBytes: -1})
+	_, err = NewRuns(says{}, nil, nil, now{}, Logs{MaxBytes: -1})
 	require.Error(t, err)
 }
 
@@ -259,6 +270,7 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact")}, store, Logs{})
 	w := work("build", "prod")
 	w.Prelude = "main feeds prod\n"
+	running(t, r, w)
 	built, err := r.Build(t.Context(), w)
 	require.NoError(t, err)
 	require.Empty(t, built.GetError())
@@ -273,7 +285,11 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.NotEmpty(t, sealed.GetLog())
 	require.NotZero(t, sealed.GetBytes())
 	lines, statuses := store.log(t, sealed.GetLog())
-	require.Equal(t, []string{"main feeds prod"}, lines, "what the plan said opens the build's log")
+	p, err := r.manifests.Resolve(t.Context(), w.ProjectID, w.Environment)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"QmResource": w.CommitSHA}, p.Builds, "and the run pinned its commit for what it built")
+	require.Equal(t, []string{"main feeds prod", fmt.Sprintf("prod published as revision 2 (%s), running %s for 1 resources", p.Object, w.CommitSHA)}, lines,
+		"what the plan said opens the build's log, and what it published ends the run")
 	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, statuses,
 		"the log opens with the claim and ends with how the job was settled")
 
@@ -348,7 +364,9 @@ func TestABuilderRunsOneRunAtATimeAndACancelStopsIt(t *testing.T) {
 
 	require.NoError(t, r.Cancel(t.Context(), &builderv1.Run{JobId: "another", Attempt: 1}), "another run is nothing to stop")
 	require.NoError(t, r.Cancel(t.Context(), &builderv1.Run{JobId: "build", Attempt: 1}))
-	require.Equal(t, context.Canceled.Error(), (<-done).GetError())
+	built := <-done
+	require.Equal(t, context.Canceled.Error(), built.GetError())
+	require.True(t, built.GetCancelled())
 }
 
 func TestTheEndOfTheCallThatAskedEndsTheRun(t *testing.T) {
@@ -363,7 +381,9 @@ func TestTheEndOfTheCallThatAskedEndsTheRun(t *testing.T) {
 	}()
 	<-build.started
 	cancel()
-	require.Equal(t, context.Canceled.Error(), (<-done).GetError())
+	built := <-done
+	require.Equal(t, context.Canceled.Error(), built.GetError())
+	require.False(t, built.GetCancelled(), "a caller gone is not a cancel")
 }
 
 func TestADiscardedLogIsNotKept(t *testing.T) {
@@ -425,27 +445,37 @@ func (d deploys) Run(_ context.Context, _ builderclient.Work, out builderclient.
 	return nil
 }
 
-// A RUN'S DEPLOYMENT COMES BACK TO PLM WHOLE, which publishes it: a publication cut
-// into no views is not one published whole.
-func TestABuildHandsBackWhatItCompiled(t *testing.T) {
-	for name, compiled := range map[string]manifests.Publication{
-		"whole":    {Compiled: []byte("the object"), Hosts: []string{"shop.example.com"}},
-		"cut":      {Compiled: []byte("the object"), Views: []manifests.View{{Destination: "region-1", Compiled: []byte("a view"), Hosts: []string{"a.example.com"}}}},
-		"cut none": {Compiled: []byte("the object"), Views: []manifests.View{}},
+// A RUN PUBLISHES ITS DEPLOYMENT AS COMPILED, under the run's project and
+// environment: a publication cut into no views is not one published whole.
+func TestABuildPublishesWhatItCompiled(t *testing.T) {
+	for name, tc := range map[string]struct {
+		compiled manifests.Publication
+		whole    bool
+		views    map[string]manifests.ObjectID
+	}{
+		"whole":    {compiled: manifests.Publication{Compiled: []byte("the object"), Hosts: []string{"shop.example.com"}}, whole: true},
+		"cut":      {compiled: manifests.Publication{Compiled: []byte("the object"), Views: []manifests.View{{Destination: "region-1", Compiled: []byte("a view"), Hosts: []string{"a.example.com"}}}}, views: map[string]manifests.ObjectID{"region-1": manifests.IDOf([]byte("a view"))}},
+		"cut none": {compiled: manifests.Publication{Compiled: []byte("the object"), Views: []manifests.View{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newTestRuns(t, deploys{compiled: compiled, times: 1}, &keeper{}, Logs{})
-			built, err := r.Build(t.Context(), work("build", "prod"))
+			r := newTestRuns(t, deploys{compiled: tc.compiled, times: 1}, &keeper{}, Logs{})
+			w := work("build", "prod")
+			built, err := r.Build(t.Context(), w)
 			require.NoError(t, err)
 			require.Empty(t, built.GetError())
-			require.Equal(t, compiled, manifests.PublicationOf(built.GetDeployment()))
+			p, err := r.manifests.Resolve(t.Context(), w.ProjectID, w.Environment)
+			require.NoError(t, err)
+			require.Equal(t, uint64(1), p.Revision)
+			require.Equal(t, manifests.IDOf(tc.compiled.Compiled), p.Object)
+			m, _, err := r.manifests.Manifest(t.Context(), w.ProjectID, w.Environment)
+			require.NoError(t, err)
+			require.Equal(t, tc.whole, m.Whole)
+			require.Len(t, m.Views, len(tc.views))
+			for destination, id := range tc.views {
+				require.Equal(t, id, m.Views[destination])
+			}
 		})
 	}
-
-	r := newTestRuns(t, keeps{resource: "QmR", content: strings.NewReader("x")}, &keeper{}, Logs{})
-	built, err := r.Build(t.Context(), work("build", "prod"))
-	require.NoError(t, err)
-	require.Nil(t, built.GetDeployment(), "a code push compiles none")
 }
 
 func TestARunDeploysItsEnvironmentOnce(t *testing.T) {
@@ -761,7 +791,7 @@ func TestARetryOfARunReplacesTheLogItLeft(t *testing.T) {
 func TestClosingRunsDropsEveryLogAndStopsTheRunInHand(t *testing.T) {
 	dir := t.TempDir()
 	build := newWaits()
-	r, err := NewRuns(build, nil, now{}, Logs{Dir: dir})
+	r, err := NewRuns(build, nil, nil, now{}, Logs{Dir: dir})
 	require.NoError(t, err)
 	done := make(chan *builderv1.Built, 1)
 	go func() {

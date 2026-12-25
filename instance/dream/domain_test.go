@@ -63,6 +63,10 @@ type buildLog struct {
 
 func (*buildLog) Asset(context.Context, string, io.Reader) error { return nil }
 
+func (*buildLog) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
+	return step(ctx)
+}
+
 func (l *buildLog) Deploy(p manifests.Publication) error {
 	if l.deployed == nil {
 		l.deployed = map[string]manifests.Publication{}
@@ -71,13 +75,13 @@ func (l *buildLog) Deploy(p manifests.Publication) error {
 	return nil
 }
 
-// publisher is where plm publishes a deployment.
+// publisher is where a builder publishes a deployment.
 type publisher interface {
 	Publish(ctx context.Context, p manifests.Publication) (manifests.ObjectID, error)
 }
 
-// publish is what plm does once a run succeeded: each environment's deployment, under
-// the job's project, here at the revision the test names.
+// publish is what a builder does once a run succeeded: each environment's deployment,
+// under the job's project, here at the revision the test names.
 func (l *buildLog) publish(t *testing.T, to publisher, project string, revision uint64) {
 	t.Helper()
 	for environment, p := range l.deployed {

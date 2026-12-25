@@ -2,9 +2,9 @@
 // hands a run, the events a run's log is made of, and the client plm hands a run
 // with. A builder is the private service that builds: plm takes webhooks and the
 // job API off the internet and holds the queue and the job records, but no clone
-// credentials and no runtime; a builder clones, compiles and runs a repository's
-// code, and hands plm what it made, which plm publishes. It is reached over p2p
-// alone, by plm handing it a run.
+// credentials, no runtime and no way to change what a cloud runs; a builder clones,
+// compiles and runs a repository's code, and publishes what it made to manifests. It
+// is reached over p2p alone, by plm handing it a run.
 package client
 
 import (
@@ -30,6 +30,14 @@ var Descriptor = service.Descriptor{Name: service.Builder, Protocol: Protocol}
 
 // ErrBusy is a builder asked to run while it runs something.
 var ErrBusy = errors.New("builder: already running a job")
+
+// ErrNotCancellable is a cancel a run refused: one in a critical zone (Output's
+// Critical), or one that has already ended. Its job settles as the run ends.
+var ErrNotCancellable = errors.New("builder: the run cannot be cancelled")
+
+// CriticalWithin is the longest a critical zone lasts. A run ends at the latest this
+// long after its Within, since a zone it entered in time is still allowed to finish.
+const CriticalWithin = 15 * time.Second
 
 // Work is everything a run is given, derived by plm's jobs rather than carried
 // in from the push.
@@ -80,9 +88,16 @@ type Output interface {
 	Asset(ctx context.Context, resourceID string, content io.Reader) error
 
 	// Deploy hands over what a configuration push compiled for the run's
-	// environment, once. Its project, environment and revision are plm's to set:
-	// plm publishes it once the run has succeeded.
+	// environment, once. Its project, environment and revision are the run's to
+	// set: the builder publishes it once the run has succeeded.
 	Deploy(p manifests.Publication) error
+
+	// Critical runs step in a critical zone of the run, which a cancel cannot cut:
+	// for a step that must not stop halfway. It is entered only while the run is still
+	// wanted, and until step returns a cancel is refused (ErrNotCancellable), doing
+	// saying why. step runs on a context no cancel reaches, which the builder ends
+	// after a bound of its own, so a zone always ends; step must honour it.
+	Critical(ctx context.Context, doing string, step func(context.Context) error) error
 }
 
 // Builder executes one job, on a builder (services/builder).

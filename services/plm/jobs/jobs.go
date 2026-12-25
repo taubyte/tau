@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"time"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	builderclient "github.com/taubyte/tau/services/builder/client"
 )
 
 // jobHandler is the connect adapter for JobService: each method authorizes, leads
@@ -40,7 +43,7 @@ func (h *jobHandler) Cancel(ctx context.Context, req *connect.Request[plmv1.JobR
 	if err := h.s.allow(ctx, ActCancel, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	if err := h.s.cancel(req.Msg.GetId()); err != nil {
+	if err := h.s.cancel(ctx, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&plmv1.Empty{}), nil
@@ -126,42 +129,110 @@ func (s *server) list(projectID string, emit func(*plmv1.JobRef) error) error {
 	return nil
 }
 
-// cancel writes the terminal record, withdraws the queue item and, if this node
-// runs the job, stops it, all in one section. The record is what cancels: since
-// the claimer's re-read and its claiming entry are a section too (builder.go's
-// begin), a claimer either reads Cancelled and drops the delivery or has
-// registered its run for the stop. A run on another node settles against a
-// terminal record, writing its log and never a status.
-func (s *server) cancel(id string) error {
+// cancelTries is how many times a cancel asks again for a job claimed while it was
+// being cancelled.
+const cancelTries = 3
+
+// cancel stops a job. A claimed job's run is asked first, at its builder and outside
+// every section: a run its builder will not stop, in a critical zone or ended, keeps
+// its job, which settles as the run ends, and the cancel is FailedPrecondition. Then
+// one section writes the terminal record, withdraws the queue item and, if this node
+// runs the job, stops it here too. The record is what cancels: since the claimer's
+// re-read and its claiming entry are a section too (builder.go's begin), a claimer
+// either reads Cancelled and drops the delivery or has claimed an attempt this cancel
+// did not ask about, whose builder is asked in turn.
+func (s *server) cancel(ctx context.Context, id string) error {
 	if err := requireJobID(id); err != nil {
 		return err
 	}
-
-	return s.withJob(id, func(j *held) error {
-		if !j.found() {
-			return errNotFound("no job %s", id)
-		}
-		rec := j.rec()
-		if rec.status() == plmv1.JobStatus_JobStatusCancelled {
-			// Cancelling a cancelled job succeeds, and finishes off a withdrawal whose entry
-			// did not land.
-			return j.withdraw()
-		}
-		if rec.terminal() {
-			return errFailedPrecondition("job %s already finished as %s", id, rec.status())
-		}
-
-		// Record first, withdrawal second (the queue does its own Batch). A crash between
-		// leaves a cancelled job with an item, which the next claim drops; the other
-		// order would leave an open job reconcile pushes back.
-		if err := j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"); err != nil {
+	for tries := 1; ; tries++ {
+		asked, err := s.stopAtBuilder(ctx, id)
+		if err != nil {
 			return err
 		}
-		if err := j.withdraw(); err != nil {
+		var again bool
+		err = s.withJob(id, func(j *held) error {
+			if !j.found() {
+				return errNotFound("no job %s", id)
+			}
+			rec := j.rec()
+			if rec.status() == plmv1.JobStatus_JobStatusCancelled {
+				// Cancelling a cancelled job succeeds, and finishes off a withdrawal whose entry
+				// did not land.
+				return j.withdraw()
+			}
+			if rec.terminal() {
+				return errFailedPrecondition("job %s already finished as %s", id, rec.status())
+			}
+			if rec.status() == plmv1.JobStatus_JobStatusClaimed && rec.Attempt != asked {
+				again = true
+				return nil
+			}
+
+			// Record first, withdrawal second (the queue does its own Batch). A crash between
+			// leaves a cancelled job with an item, which the next claim drops; the other
+			// order would leave an open job reconcile pushes back.
+			if err := j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"); err != nil {
+				return err
+			}
+			if err := j.withdraw(); err != nil {
+				return err
+			}
+			return j.stopRun()
+		})
+		if err != nil || !again {
 			return err
 		}
-		return j.stopRun()
+		if tries == cancelTries {
+			return errUnavailable("job %s was claimed again while it was cancelled: cancel it again", id)
+		}
+	}
+}
+
+// stopAtBuilder asks the builder of id's claimed run to stop it, and is the attempt it
+// asked about, none when the job is not claimed. A builder out of reach is waited
+// for until the claim is over and its last critical zone with it, by when the run
+// has ended whatever it was doing.
+func (s *server) stopAtBuilder(ctx context.Context, id string) (uint32, error) {
+	rec, err := s.claimOf(id)
+	if err != nil {
+		return 0, err
+	}
+	if rec.status() != plmv1.JobStatus_JobStatusClaimed {
+		return 0, nil
+	}
+	err = s.askToStop(ctx, id, rec)
+	switch {
+	case err == nil:
+		return rec.Attempt, nil
+	case errors.Is(err, builderclient.ErrNotCancellable):
+		return 0, errFailedPrecondition("job %s cannot be cancelled: %v", id, err)
+	case s.now().After(time.Unix(0, rec.ClaimedUntil).Add(builderclient.CriticalWithin)):
+		return rec.Attempt, nil
+	default:
+		return 0, errUnavailable("job %s: its builder did not answer the cancel: %v", id, err)
+	}
+}
+
+// claimOf is id's record as it reads now, for a cancel to learn which run to ask.
+func (s *server) claimOf(id string) (rec jobRecord, err error) {
+	err = s.withJob(id, func(j *held) error {
+		rec = j.rec()
+		return nil
 	})
+	return rec, err
+}
+
+func (s *server) askToStop(ctx context.Context, id string, rec jobRecord) error {
+	at, err := peer.Decode(rec.Builder)
+	if err != nil {
+		return fmt.Errorf("the claim names no builder: %w", err)
+	}
+	b, err := s.builders.At(at)
+	if err != nil {
+		return err
+	}
+	return b.Cancel(ctx, &builderv1.Run{JobId: id, Attempt: rec.Attempt})
 }
 
 // retry re-queues a finished job; a non-terminal one is a FailedPrecondition. The

@@ -10,7 +10,6 @@ syntax = "proto3";
 // from the job record which builder holds the run and proxies Follow there.
 package tau.builder.v1;
 
-import "tau/manifests/v1/manifests.proto";
 import "tau/plm/v1/plm.proto";
 
 service BuilderService {
@@ -23,7 +22,9 @@ service BuilderService {
   rpc Build(Work) returns (Built);
 
   // Cancel stops a run this builder holds; its Plan or Build then answers as the
-  // run ended. A run it does not hold is nothing to stop.
+  // run ended, cancelled. A run in a critical zone, or one that has ended, is
+  // refused as FailedPrecondition: it cannot be stopped, and its job settles as
+  // the run ends. A run that has not arrived yet is turned away when it does.
   rpc Cancel(Run) returns (tau.plm.v1.Empty);
 
   // Seal ends a run's log with how build settled the job, and keeps the log in the
@@ -68,24 +69,24 @@ message Run {
   uint32 attempt = 2;
 }
 
-// Planned is how a plan ended: error empty is a success.
+// Planned is how a plan ended: error empty is a success. cancelled is a plan a
+// cancel stopped, whose environments are nobody's to queue.
 message Planned {
   string error = 1;
   repeated string environments = 2;
   // said is what the plan wrote, which opens each environment job's log.
   string said = 3;
+  bool cancelled = 4;
 }
 
 // Built is how a build ended: error empty is a success, anything else is the
-// build's failure in its own words. stored is what it kept either way.
+// build's failure in its own words. stored is what it kept either way. A success
+// has published what it made: the builder publishes, never plm. cancelled is a
+// build a cancel stopped, which published nothing.
 message Built {
   string error = 1;
   repeated Stored stored = 2;
-  // deployment is what a configuration push compiled for the run's environment, as
-  // manifests publishes it. plm publishes it once the run has succeeded, under the
-  // job's project and environment and one revision past what that environment runs,
-  // so what a failed or cancelled run compiled never runs. A code push compiles none.
-  tau.manifests.v1.PublishRequest deployment = 3;
+  bool cancelled = 3;
 }
 
 // Stored is one artifact of a run, kept: the builder puts it in the storage

@@ -25,7 +25,7 @@ import (
 //	                                                     -> the sha one success built
 //	/build/terminal/<%020 unix>/<seg(id)>                retention
 //
-// What a success built runs is not here: a run tells manifests (builder.go publish).
+// What a success built runs is not here: its builder publishes it to manifests.
 //
 // TWO NODES NEVER WRITE ONE KEY WITH DIFFERENT CONTENT (AGENTS.md rule 1): a key
 // with a value names the event it was written beside, and an event its writer and

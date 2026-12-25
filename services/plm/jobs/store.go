@@ -85,7 +85,8 @@ type jobRecord struct {
 	// that the holder itself notices.
 	Holder string
 	// Builder is the builder the job's last run went to, kept once it ended: where a
-	// follow of that run is proxied, until the builder has let its log go.
+	// cancel asks the run to stop, and where a follow of that run is proxied until the
+	// builder has let its log go.
 	Builder string
 	// Reason is why a job reached Failed. The proto's Job has no field for it,
 	// so it is stored and not served — it is what distinguishes a builder's own

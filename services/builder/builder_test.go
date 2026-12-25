@@ -39,7 +39,8 @@ func served(t *testing.T, runs *Runs) builderclient.Builder {
 
 func TestABuilderServesItsRunsOverItsProtocol(t *testing.T) {
 	store := &keeper{}
-	c := served(t, newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact")}, store, Logs{}))
+	runs := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact")}, store, Logs{})
+	c := served(t, runs)
 
 	planned, err := c.Plan(t.Context(), work("plan", ""))
 	require.NoError(t, err)
@@ -49,8 +50,10 @@ func TestABuilderServesItsRunsOverItsProtocol(t *testing.T) {
 
 	w := work("build", "prod")
 	w.Prelude = "main feeds prod\n"
+	running(t, runs, w)
 	built, err := c.Build(t.Context(), w)
 	require.NoError(t, err)
+	require.Empty(t, built.GetError())
 	require.Len(t, built.GetStored(), 1)
 
 	following, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
@@ -61,8 +64,14 @@ func TestABuilderServesItsRunsOverItsProtocol(t *testing.T) {
 	said, err := following.Receive()
 	require.NoError(t, err)
 	require.Equal(t, "main feeds prod", said.GetMessage())
+	published, err := following.Receive()
+	require.NoError(t, err)
+	require.Contains(t, published.GetMessage(), "prod published as revision 2")
 
-	require.NoError(t, c.Cancel(t.Context(), &builderv1.Run{JobId: "build", Attempt: 1}))
+	err = c.Cancel(t.Context(), &builderv1.Run{JobId: "build", Attempt: 1})
+	require.ErrorIs(t, err, builderclient.ErrNotCancellable, "a run that has ended is past cancelling")
+	require.ErrorContains(t, err, "job build's run has ended")
+	require.NoError(t, c.Cancel(t.Context(), &builderv1.Run{JobId: "never", Attempt: 1}), "one that never came is turned away")
 	sealed, err := c.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	require.NotEmpty(t, sealed.GetLog())

@@ -20,6 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/services/builder/buildertest"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 )
 
@@ -50,7 +51,7 @@ func newDispatchHarness(t *testing.T) *dispatchHarness {
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 	return &dispatchHarness{
-		harness: &harness{server: s, store: store, records: records, repos: repos, clock: clock, host: in.Host(), net: n, in: in},
+		harness: &harness{server: s, store: store, records: records, repos: repos, manifests: n.published(t, in), clock: clock, host: in.Host(), net: n, in: in},
 		Jobs:    plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 	}
 }
@@ -147,8 +148,9 @@ func (r *onceReader) Read(p []byte) (int, error) {
 func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	t.Helper()
 	in := h.net.instance(t)
+	h.net.finding(t, in, manifests.Protocol)
 	r := &aBuilder{node: in, host: in.Host(), assets: newAssets(), handed: make(chan handed)}
-	r.runs = buildertest.Runs(t, driven{r}, r.assets, stamped{h.clock}, buildertest.Logs{Dir: t.TempDir()})
+	r.runs = buildertest.Runs(t, in, driven{r}, r.assets, stamped{h.clock}, buildertest.Logs{Dir: t.TempDir()})
 	r.listen = buildertest.Serve(t, in, r.runs)
 	h.joined(t, in)
 	return r

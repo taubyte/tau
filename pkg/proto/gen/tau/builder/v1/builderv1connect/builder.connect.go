@@ -63,7 +63,9 @@ type BuilderServiceClient interface {
 	// log stays open on this builder until Seal.
 	Build(context.Context, *connect.Request[v1.Work]) (*connect.Response[v1.Built], error)
 	// Cancel stops a run this builder holds; its Plan or Build then answers as the
-	// run ended. A run it does not hold is nothing to stop.
+	// run ended, cancelled. A run in a critical zone, or one that has ended, is
+	// refused as FailedPrecondition: it cannot be stopped, and its job settles as
+	// the run ends. A run that has not arrived yet is turned away when it does.
 	Cancel(context.Context, *connect.Request[v1.Run]) (*connect.Response[v11.Empty], error)
 	// Seal ends a run's log with how build settled the job, and keeps the log in the
 	// storage service. A plan's log is not kept, nor a discarded one, and either seals
@@ -162,7 +164,9 @@ type BuilderServiceHandler interface {
 	// log stays open on this builder until Seal.
 	Build(context.Context, *connect.Request[v1.Work]) (*connect.Response[v1.Built], error)
 	// Cancel stops a run this builder holds; its Plan or Build then answers as the
-	// run ended. A run it does not hold is nothing to stop.
+	// run ended, cancelled. A run in a critical zone, or one that has ended, is
+	// refused as FailedPrecondition: it cannot be stopped, and its job settles as
+	// the run ends. A run that has not arrived yet is turned away when it does.
 	Cancel(context.Context, *connect.Request[v1.Run]) (*connect.Response[v11.Empty], error)
 	// Seal ends a run's log with how build settled the job, and keeps the log in the
 	// storage service. A plan's log is not kept, nor a discarded one, and either seals

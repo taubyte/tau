@@ -105,7 +105,7 @@ func (b *hosted) Start(ctx context.Context) error {
 	return nil
 }
 
-// onInstance is a server over h's records, manifests and storage, its queue in store,
+// onInstance is a server over h's records and storage, its queue in store,
 // and what it opened for them, closed after it.
 func onInstance(h service.Host, cfg Config, store Store, more ...option) (*server, []io.Closer, error) {
 	records, also, err := recordsOn(h)

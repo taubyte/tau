@@ -17,7 +17,6 @@ import (
 	"connectrpc.com/connect"
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
-	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/livelog"
@@ -51,14 +50,19 @@ type Clock interface {
 // Runs is a builder's runs: one at a time, each one's log kept until it is sealed
 // or, unsealed, until SealWithin has passed.
 type Runs struct {
-	exec   builderclient.Executor
-	assets Assets
-	clock  Clock
-	cfg    Logs
+	exec      builderclient.Executor
+	assets    Assets
+	manifests manifests.Table
+	clock     Clock
+	cfg       Logs
+	// criticalWithin bounds each critical zone of a run.
+	criticalWithin time.Duration
 
 	mu      sync.Mutex
 	running *inHand
 	logs    map[string]*runLog
+	// turnedAway is each run cancelled before it arrived, forgotten after SealWithin.
+	turnedAway map[string]*time.Timer
 
 	also []io.Closer
 }
@@ -70,6 +74,11 @@ type inHand struct {
 	job     string
 	attempt uint32
 	cancel  context.CancelFunc
+	// critical is what the run is doing in a critical zone (critical.go), empty
+	// outside one.
+	critical string
+	// cancelled is a cancel having stopped the run.
+	cancelled bool
 }
 
 // runLog is one run's log and what sealing it needs.
@@ -89,8 +98,8 @@ type runLog struct {
 }
 
 // NewRuns is runs executed by exec, artifacts and logs kept in assets when there is
-// one, events stamped by clock.
-func NewRuns(exec builderclient.Executor, assets Assets, clock Clock, logs Logs) (*Runs, error) {
+// one, what they made published to published, events stamped by clock.
+func NewRuns(exec builderclient.Executor, assets Assets, published manifests.Table, clock Clock, logs Logs) (*Runs, error) {
 	if exec == nil || clock == nil {
 		return nil, errors.New("builder: runs need something to run with and a clock")
 	}
@@ -98,23 +107,27 @@ func NewRuns(exec builderclient.Executor, assets Assets, clock Clock, logs Logs)
 	if err != nil {
 		return nil, err
 	}
-	return newRuns(exec, assets, clock, logs), nil
+	return newRuns(exec, assets, published, clock, logs), nil
 }
 
-func newRuns(exec builderclient.Executor, assets Assets, clock Clock, logs Logs) *Runs {
-	return &Runs{exec: exec, assets: assets, clock: clock, cfg: logs, logs: map[string]*runLog{}}
+func newRuns(exec builderclient.Executor, assets Assets, published manifests.Table, clock Clock, logs Logs) *Runs {
+	return &Runs{exec: exec, assets: assets, manifests: published, clock: clock, cfg: logs,
+		criticalWithin: builderclient.CriticalWithin, logs: map[string]*runLog{}, turnedAway: map[string]*time.Timer{}}
 }
 
 // take is w in hand: its log opened, and a context its Cancel ends, as does the
-// end of the call that asked for it.
-func (r *Runs) take(ctx context.Context, w builderclient.Work) (context.Context, *runLog, func(), error) {
+// end of the call that asked for it. letGo ends it.
+func (r *Runs) take(ctx context.Context, w builderclient.Work) (context.Context, *runLog, *inHand, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.running != nil {
 		return nil, nil, nil, connect.NewError(connect.CodeUnavailable, builderclient.ErrBusy)
 	}
-	// THE SAME RUN AGAIN replaces the log it left, whose file has the same name.
 	key := runKey(w.JobID, w.Attempt)
+	if _, cancelled := r.turnedAway[key]; cancelled {
+		return nil, nil, nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("builder: job %s was cancelled before its run arrived", w.JobID))
+	}
+	// THE SAME RUN AGAIN replaces the log it left, whose file has the same name.
 	if old, ok := r.logs[key]; ok {
 		r.drop(key, old)
 	}
@@ -128,15 +141,23 @@ func (r *Runs) take(ctx context.Context, w builderclient.Work) (context.Context,
 	} else {
 		ctx, cancel = context.WithCancel(ctx)
 	}
-	r.running = &inHand{job: w.JobID, attempt: w.Attempt, cancel: cancel}
+	h := &inHand{job: w.JobID, attempt: w.Attempt, cancel: cancel}
+	r.running = h
 	r.logs[key] = l
 	l.expiry = time.AfterFunc(r.cfg.SealWithin, func() { r.expire(key, l) })
-	return ctx, l, func() {
-		cancel()
-		r.mu.Lock()
+	return ctx, l, h, nil
+}
+
+// letGo ends the run h, which take put in hand, and is whether a cancel stopped it.
+// From here a cancel is refused: the run has ended.
+func (r *Runs) letGo(h *inHand) (cancelled bool) {
+	h.cancel()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.running == h {
 		r.running = nil
-		r.mu.Unlock()
-	}, nil
+	}
+	return h.cancelled
 }
 
 func runKey(job string, attempt uint32) string {
@@ -171,14 +192,17 @@ func (r *Runs) open(w builderclient.Work) (*runLog, error) {
 // Plan reads which environments the pushed commit feeds, from a checkout of that
 // commit: one the repository does not hold fails there.
 func (r *Runs) Plan(ctx context.Context, w builderclient.Work) (*builderv1.Planned, error) {
-	ctx, l, done, err := r.take(ctx, w)
+	ctx, l, h, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
+	defer r.letGo(h)
 	said := &capped{max: maxSaid}
 	environments, err := r.plan(ctx, w, io.MultiWriter(said, writer{l: l, r: r}))
-	out := &builderv1.Planned{Environments: environments, Said: said.String()}
+	out := &builderv1.Planned{Environments: environments, Said: said.String(), Cancelled: r.letGo(h)}
+	if out.Cancelled {
+		out.Environments = nil
+	}
 	if err != nil {
 		r.say(l, "error: %v\n", err)
 		out.Error = err.Error()
@@ -195,27 +219,33 @@ func (r *Runs) plan(ctx context.Context, w builderclient.Work, out io.Writer) (e
 	return r.exec.Plan(ctx, w, out)
 }
 
-// Build builds one environment, and returns once the run has ended, what it
-// stored kept either way.
+// Build builds one environment and, once that has succeeded, publishes what it made.
+// It returns once the run has ended, what it stored kept either way.
 func (r *Runs) Build(ctx context.Context, w builderclient.Work) (*builderv1.Built, error) {
-	ctx, l, done, err := r.take(ctx, w)
+	ctx, l, h, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
-	out := &output{writer: writer{l: l, r: r}, runs: r, work: w}
+	defer r.letGo(h)
+	out := &output{writer: writer{l: l, r: r}, runs: r, work: w, hand: h}
 	if w.Prelude != "" {
 		io.WriteString(out, w.Prelude)
 	}
-	built := &builderv1.Built{}
-	if err := r.build(ctx, w, out); err != nil {
+	err = r.build(ctx, w, out)
+	out.mu.Lock()
+	m := made{deployment: out.deployment, stored: out.stored}
+	out.mu.Unlock()
+	if err == nil {
+		var line string
+		if line, err = r.publish(ctx, h, w, m); line != "" {
+			r.say(l, "%s\n", line)
+		}
+	}
+	built := &builderv1.Built{Stored: m.stored, Cancelled: r.letGo(h)}
+	if err != nil {
 		r.say(l, "error: %v\n", err)
 		built.Error = err.Error()
 	}
-	out.mu.Lock()
-	built.Stored = out.stored
-	built.Deployment = out.deployment
-	out.mu.Unlock()
 	return built, nil
 }
 
@@ -229,12 +259,35 @@ func (r *Runs) build(ctx context.Context, w builderclient.Work, out builderclien
 	return r.exec.Run(ctx, w, out)
 }
 
-// Cancel stops the run in hand when it is that one.
+// Cancel stops the run in hand when it is that one. A run in a critical zone refuses,
+// and so does one that has ended, whose log is still held: neither can be stopped
+// any more, and its job settles as the run ends. A run this builder has not seen
+// is turned away if it arrives while an unsealed log would still be held.
 func (r *Runs) Cancel(_ context.Context, run *builderv1.Run) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	key := runKey(run.GetJobId(), run.GetAttempt())
 	if h := r.running; h != nil && h.job == run.GetJobId() && h.attempt == run.GetAttempt() {
+		if h.critical != "" {
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: job %s is %s", builderclient.ErrNotCancellable, h.job, h.critical))
+		}
+		h.cancelled = true
 		h.cancel()
+		return nil
+	}
+	if _, held := r.logs[key]; held {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: job %s's run has ended", builderclient.ErrNotCancellable, run.GetJobId()))
+	}
+	if _, already := r.turnedAway[key]; !already {
+		var forget *time.Timer
+		forget = time.AfterFunc(r.cfg.SealWithin, func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.turnedAway[key] == forget {
+				delete(r.turnedAway, key)
+			}
+		})
+		r.turnedAway[key] = forget
 	}
 	return nil
 }
@@ -534,17 +587,18 @@ func (c *capped) Write(p []byte) (int, error) {
 
 func (c *capped) String() string { return c.buf.String() }
 
-// output is a build's builderclient.Output: its log, its artifacts kept in the storage
-// service by this builder, so their bytes never cross build, and the deployment it
-// compiled, which plm publishes.
+// output is a build's builderclient.Output: its log, its artifacts kept in the
+// registry by this builder, so their bytes never cross build, and the deployment it
+// compiled, which the run publishes once it has succeeded.
 type output struct {
 	writer
 	runs *Runs
 	work builderclient.Work
+	hand *inHand
 
 	mu         sync.Mutex
 	stored     []*builderv1.Stored
-	deployment *manifestsv1.PublishRequest
+	deployment *manifests.Publication
 }
 
 func (o *output) Deploy(p manifests.Publication) error {
@@ -556,7 +610,7 @@ func (o *output) Deploy(p manifests.Publication) error {
 	if o.deployment != nil {
 		return fmt.Errorf("builder: job %s: a run compiles its environment once", o.work.JobID)
 	}
-	o.deployment = p.Proto()
+	o.deployment = &p
 	return nil
 }
 
@@ -610,6 +664,10 @@ func (r *Runs) Close() error {
 	}
 	for key, l := range r.logs {
 		r.drop(key, l)
+	}
+	for key, forget := range r.turnedAway {
+		forget.Stop()
+		delete(r.turnedAway, key)
 	}
 	r.mu.Unlock()
 	var errs []error

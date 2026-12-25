@@ -24,6 +24,9 @@ import (
 // to another builder.
 var errBuilderLost = errors.New("build: the builder running it went away")
 
+// errRunCancelled is a run its builder says a cancel stopped.
+var errRunCancelled = errors.New("build: the run was cancelled")
+
 // Builders is the builders a plm node can hand a run to.
 type Builders interface {
 	// Peers is every builder there is now.

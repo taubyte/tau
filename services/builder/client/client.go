@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -50,8 +52,14 @@ func (r *Remote) Build(ctx context.Context, w Work) (*builderv1.Built, error) {
 	return res.Msg, nil
 }
 
+// Cancel stops the run which, or is ErrNotCancellable: the builder refuses a run in a
+// critical zone, and one that has ended.
 func (r *Remote) Cancel(ctx context.Context, which *builderv1.Run) error {
 	_, err := r.rpc.Cancel(ctx, connect.NewRequest(which))
+	var cerr *connect.Error
+	if errors.As(err, &cerr) && cerr.Code() == connect.CodeFailedPrecondition {
+		return fmt.Errorf("%w: %s", ErrNotCancellable, cerr.Message())
+	}
 	return err
 }
 

@@ -400,14 +400,14 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 
 	record := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
-	require.Contains(t, record.Reason, "build: reading what prod runs")
+	require.Contains(t, record.Reason, "builder: reading what prod runs")
 	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
 		"and the ref did not move, so the next build is a full one")
 }
 
-// A CONFIGURATION PUSH'S DEPLOYMENT IS PUBLISHED BY PLM once its run succeeded, one
-// revision past what the environment runs; one that compiled to what already runs
-// moves nothing, and the log says which.
+// A CONFIGURATION PUSH'S DEPLOYMENT IS PUBLISHED BY ITS BUILDER once its run
+// succeeded, one revision past what the environment runs; one that compiled to what
+// already runs moves nothing, and the log says which.
 func TestADeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) {
 	h := newWireHarness(t)
 	compiled := []byte("prod as compiled")
@@ -452,8 +452,8 @@ func TestADeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) {
 	require.Equal(t, manifests.IDOf(compiled), p.Object)
 }
 
-// A DEPLOYMENT PLM COULD NOT PUBLISH IS A FAILED JOB, whose log says why, and a run
-// that failed publishes nothing it compiled.
+// A DEPLOYMENT ITS BUILDER COULD NOT PUBLISH IS A FAILED JOB, whose log says why, and
+// a run that failed publishes nothing it compiled.
 func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
 	h := newWireHarness(t)
 	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
@@ -477,8 +477,8 @@ func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
 	require.True(t, h.mustStep(t))
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
-	require.Contains(t, rec.Reason, "build: reading what prod runs")
-	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: build: reading what prod runs")
+	require.Contains(t, rec.Reason, "builder: reading what prod runs")
+	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: builder: reading what prod runs")
 }
 
 // A PUSH THAT FEEDS NO ENVIRONMENT, a feature branch or a tag in no format, is not
