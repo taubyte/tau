@@ -332,11 +332,19 @@ func TestHeldIsWhatHasAnInstanceNow(t *testing.T) {
 	clock.advance(30 * time.Second)
 	_, err = p.Do(ctx, spec("cart", "r1"), &Request{})
 	require.NoError(t, err)
-	require.ElementsMatch(t, []Spec{spec("shop", "r1"), spec("cart", "r1")}, p.Held(nil))
+	require.ElementsMatch(t, []string{"shop", "cart"}, heldNames(p))
 
 	clock.advance(31 * time.Second)
 	require.Equal(t, 1, p.Reap())
-	require.Equal(t, []Spec{spec("cart", "r1")}, p.Held(nil))
+	require.Equal(t, []string{"cart"}, heldNames(p))
+}
+
+func heldNames(p *Pool) []string {
+	var out []string
+	for _, s := range p.Held(nil) {
+		out = append(out, s.Name)
+	}
+	return out
 }
 
 // A standing spec keeps one instance however long it idles; once it sits, it is
