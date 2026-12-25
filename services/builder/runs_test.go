@@ -651,6 +651,8 @@ func TestALogIsNeverOpenedThroughASymlinkPlantedAtItsPath(t *testing.T) {
 func TestTheLogDirectoryIsOneNobodyElseCanWriteIn(t *testing.T) {
 	shared := filepath.Join(t.TempDir(), "tau-builder-logs")
 	require.NoError(t, os.Mkdir(shared, 0o777))
+	// Shared whatever the umask took off it.
+	require.NoError(t, os.Chmod(shared, 0o777))
 	r := newTestRuns(t, says{}, nil, Logs{Dir: shared})
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
