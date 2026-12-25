@@ -2,28 +2,26 @@ package worker
 
 import (
 	"context"
-	"errors"
+	"net/http"
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/worker/engine"
 )
-
-// oneObject is manifests that resolve every deployment to one object.
-type oneObject struct{}
-
-func (oneObject) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{Object: "object"}, nil
-}
-
-func (oneObject) Object(context.Context, manifests.ObjectID) ([]byte, error) {
-	return []byte("compiled"), nil
-}
 
 // asked is placement answering a worker's ask as told, keeping what it was asked.
 type asked struct {
@@ -40,35 +38,75 @@ func (a *asked) Provision(_ context.Context, service, resource string) (bool, st
 	return a.allowed, "no room", a.err
 }
 
-// A project the worker does not hold is loaded only once placement allows it; a
-// refusal fails the load, and a placement that cannot be asked holds nothing up.
-func TestAProjectIsLoadedOnPlacementsPermission(t *testing.T) {
-	ctx := t.Context()
-	p := &asked{allowed: true}
-	src := newProvisioning(oneObject{}, p)
-	_, err := src.Object(ctx, "object")
-	require.NoError(t, err, "an object never resolved was asked about")
-	require.Empty(t, p.of)
+// refusing is placement on the network refusing every instance a node asks to
+// start, keeping what it was asked.
+type refusing struct {
+	placementv1connect.UnimplementedPlacementServiceHandler
 
-	_, err = src.Resolve(ctx, "shop", "prod")
-	require.NoError(t, err)
-	compiled, err := src.Object(ctx, "object")
-	require.NoError(t, err)
-	require.Equal(t, []byte("compiled"), compiled)
-	require.Equal(t, []string{"worker shop/prod"}, p.of)
+	mu sync.Mutex
+	of []string
+}
 
-	p.allowed = false
-	_, err = src.Resolve(ctx, "shop", "prod")
-	require.NoError(t, err)
-	_, err = src.Object(ctx, "object")
-	require.ErrorIs(t, err, ErrRefused)
-	require.ErrorContains(t, err, "no room")
+func (r *refusing) Provision(_ context.Context, req *connect.Request[placementv1.ProvisionRequest]) (*connect.Response[placementv1.ProvisionResponse], error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.of = append(r.of, req.Msg.GetService()+" "+req.Msg.GetResource())
+	return connect.NewResponse(&placementv1.ProvisionResponse{Reason: "no room"}), nil
+}
 
-	p.err = errors.New("placement is out")
-	_, err = src.Resolve(ctx, "shop", "prod")
+func (r *refusing) asks() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.of...)
+}
+
+// servePlacement runs p as placement on a node of its own, which n's worker finds.
+func servePlacement(t *testing.T, mn *taupeer.Mocknet, n *node, p placementv1connect.PlacementServiceHandler) {
+	t.Helper()
+	in := servicetest.New(t, mn)
+	mux := http.NewServeMux()
+	mux.Handle(placementv1connect.NewPlacementServiceHandler(p, codec.Option()))
+	srv, err := rpc.Listen(t.Context(), in.Host(), placements.Protocol, mux)
 	require.NoError(t, err)
-	_, err = src.Object(ctx, "object")
-	require.NoError(t, err, "a placement that could not be asked held the load up")
+	t.Cleanup(func() { srv.Close() })
+	servicetest.Meet(t, mn, n.host.Node, in.Node, placements.Protocol)
+}
+
+// A worker serves a function's first request on a deployment it does not hold
+// without asking placement, whether placement would refuse it or cannot be reached,
+// and the report after it names the deployment.
+func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
+	for name, reachable := range map[string]bool{"refusing": true, "out of reach": false} {
+		t.Run(name, func(t *testing.T) {
+			mn := peertest.Net(t)
+			answers := &answering{name: "wasm", status: 200}
+			n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
+			n.Manifests().Publish(t, manifests.Publication{
+				Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
+			})
+			deployment := placements.Deployment("shop", "prod")
+
+			p := &refusing{}
+			if reachable {
+				servePlacement(t, mn, n, p)
+				allowed, reason, err := n.placement.Provision(t.Context(), engine.Descriptor.Name, deployment)
+				require.NoError(t, err, "the worker does not reach the placement that refuses")
+				require.False(t, allowed)
+				require.Equal(t, "no room", reason)
+			}
+			before := p.asks()
+			require.Empty(t, n.Worker().Placements(), "the worker is not cold")
+
+			res, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+			require.NoError(t, err)
+			require.Equal(t, 200, res.Status)
+			require.Len(t, answers.seen(), 1)
+			require.Equal(t, before, p.asks(), "the cold load asked placement")
+
+			got := reporting{n.worker, n.running}.Report()
+			require.Equal(t, []placements.Placement{{Resource: deployment}}, got.Placements)
+		})
+	}
 }
 
 // The worker tells placement its room and the deployments it holds, none until a

@@ -335,7 +335,7 @@ func (n *Service) open() error {
 	n.closers = append(n.closers, closerFunc(func() { pool.Close() }))
 
 	svc, err := engine.New(n.host.Peer().Host(), n.cfg,
-		engine.WithManifests(newProvisioning(n.views, n.placement)),
+		engine.WithManifests(n.views),
 		engine.WithPool(provisioned{Pool: pool, placement: n.placement, running: n.running}),
 		engine.WithArtifacts(n.Artifacts()),
 		engine.WithClock(n.host.Now))
