@@ -102,6 +102,7 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 			require.Equal(t, 200, res.Status)
 			require.Len(t, answers.seen(), 1)
 			require.Equal(t, before, p.asks(), "the cold load asked placement")
+			require.Equal(t, []string{deployment}, n.Placements())
 
 			got := reporting{n.worker, n.running}.Report()
 			require.Equal(t, []placements.Placement{{Resource: deployment}}, got.Placements)
@@ -112,11 +113,15 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 // The worker tells placement its room and the deployments it holds, none until a
 // request loads one.
 func TestTheWorkerReportsWhatItHolds(t *testing.T) {
-	n, _, _ := makeNode(t, peertest.Net(t), Config{Services: []string{Manifests, Worker}}, prebuilt())
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, prebuilt())
 	got := reporting{n.worker, n.running}.Report()
 	require.Equal(t, 1.0, got.Room)
 	require.Zero(t, got.Handling)
 	require.Empty(t, got.Placements)
+
+	bare, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
+	require.Nil(t, bare.Placements(), "a node running no worker holds something")
 }
 
 // A function the worker ran is reported by its handle beside its deployment while its
