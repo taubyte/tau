@@ -28,6 +28,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -420,11 +421,11 @@ func startingIn(t *testing.T, n *network, cluster leader, opts ...option) *harne
 	return &harness{server: s, cluster: cluster, stores: records, clock: tick, in: in}
 }
 
-// found waits until in finds what serves on n: manifests, a worker, another
-// primitives node.
+// found waits until in finds what serves on n: manifests, a worker, placement,
+// another primitives node.
 func found(t *testing.T, in *servicetest.Instance, n *network) {
 	t.Helper()
-	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, Protocol} {
+	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, placements.Protocol, Protocol} {
 		if !slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool {
 			return o != in && slices.Contains(o.Host().Mux().Protocols(), id)
 		}) {

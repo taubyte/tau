@@ -9,6 +9,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/worker/client"
 )
 
 // Schedules answers what this node should fire, the cron half of consume.go. A cron
@@ -108,13 +109,13 @@ func scheduleOf(proj *specs.Project, name, environment string, scope []string, c
 				continue
 			}
 			at, fired := specs.RefPath(scope, reach.Target())
-			out.Fires = append(out.Fires, Target{
+			out.Fires = append(out.Fires, client.CalleeOf(proj, Target{
 				Project:     name,
 				Environment: environment,
 				Scope:       at,
 				Kind:        kind,
 				Name:        fired,
-			})
+			}))
 		}
 	}
 

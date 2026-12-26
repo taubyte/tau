@@ -227,6 +227,11 @@ message CronTarget {
 
   string kind = 4;
   string name = 5;
+
+  // handle is the target's as placement knows it, read where the compiled project
+  // is open, so a fire goes first to a worker holding an instance of it. It places
+  // the fire and resolves nothing: what is invoked is the address.
+  string handle = 6;
 }
 
 // CronStart is one workflow a schedule begins a run of.

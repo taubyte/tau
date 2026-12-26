@@ -126,8 +126,9 @@ type Schedule struct {
 	// one schedule does not fire at the same instant.
 	Jitter time.Duration
 
-	// Fires is every target this cron edges to, in the form Invoke takes.
-	Fires []Target
+	// Fires is every target this cron edges to, in the form Invoke takes, each with
+	// the handle placement knows it by.
+	Fires []Callee
 
 	// Starts is every workflow it begins a run of, as the first step's queue grant: a
 	// start is a send, not an invocation. The entry record remains on Settings.

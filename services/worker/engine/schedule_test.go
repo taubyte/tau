@@ -63,6 +63,8 @@ func TestACronsTargetsComeOffItsAccessBlock(t *testing.T) {
 	require.Equal(t, "poll-mentions", got.Fires[0].Name)
 	require.Equal(t, "shop", got.Fires[0].Project)
 	require.Equal(t, "prod", got.Fires[0].Environment)
+	require.Equal(t, specs.Handle("shop", "prod", "73652a6e-c6d9-8cba-8fae-7f841e9b4d8d"), got.Fires[0].Handle,
+		"the handle placement knows the target by, so a fire goes to a worker holding an instance of it")
 }
 
 func TestACronStartsAWorkflow(t *testing.T) {

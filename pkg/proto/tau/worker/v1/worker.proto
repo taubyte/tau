@@ -325,10 +325,19 @@ message Cron {
   int64 jitter_ms = 9;
   // Every target it fires, and every workflow it starts as the grant of its first
   // step's queue.
-  repeated Target fires = 10;
+  reserved 10;
+  repeated Callee fires = 13;
   repeated Grant starts = 11;
   // Why this cloud will not fire some part of it.
   string refused = 12;
+}
+
+// Callee is a workload as a caller reaches it through placement: its target, and
+// the handle placement knows it by, which a worker holding an instance of it
+// reports.
+message Callee {
+  Target target = 1;
+  string handle = 2;
 }
 
 message CronsResponse {

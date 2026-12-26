@@ -1059,9 +1059,13 @@ type CronTarget struct {
 	Environment string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
 	// scope is where the target lives inside the project — an application, a
 	// workflow — as the segments the compiled object nests it under.
-	Scope         []string `protobuf:"bytes,3,rep,name=scope,proto3" json:"scope,omitempty"`
-	Kind          string   `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string   `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	Scope []string `protobuf:"bytes,3,rep,name=scope,proto3" json:"scope,omitempty"`
+	Kind  string   `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name  string   `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	// handle is the target's as placement knows it, read where the compiled project
+	// is open, so a fire goes first to a worker holding an instance of it. It places
+	// the fire and resolves nothing: what is invoked is the address.
+	Handle        string `protobuf:"bytes,6,opt,name=handle,proto3" json:"handle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1127,6 +1131,13 @@ func (x *CronTarget) GetKind() string {
 func (x *CronTarget) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *CronTarget) GetHandle() string {
+	if x != nil {
+		return x.Handle
 	}
 	return ""
 }
@@ -1492,14 +1503,15 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x16\n" +
 	"\x06prefix\x18\x02 \x01(\tR\x06prefix\"\x1f\n" +
 	"\tCacheKeys\x12\x12\n" +
-	"\x04keys\x18\x01 \x03(\tR\x04keys\"\x86\x01\n" +
+	"\x04keys\x18\x01 \x03(\tR\x04keys\"\x9e\x01\n" +
 	"\n" +
 	"CronTarget\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x14\n" +
 	"\x05scope\x18\x03 \x03(\tR\x05scope\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"9\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x16\n" +
+	"\x06handle\x18\x06 \x01(\tR\x06handle\"9\n" +
 	"\tCronStart\x12\x16\n" +
 	"\x06handle\x18\x01 \x01(\tR\x06handle\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\"\xc1\x01\n" +

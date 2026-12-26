@@ -341,7 +341,10 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 	every := Schedule{
 		Handle: "shop/prod/QmNightly", ID: "QmNightly", Name: "nightly", Scope: []string{"billing"}, Path: "/billing/nightly",
 		Spec: "0 3 * * *", Timezone: "Europe/Paris", OnOverlap: "skip", Jitter: 30 * time.Second,
-		Fires:   []Target{{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"}},
+		Fires: []worker.Callee{{
+			Address: Target{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"},
+			Handle:  "shop/prod/QmInvoice",
+		}},
 		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps", Ops: []string{"start"}, Settings: map[string]string{"a": "b"}, Refused: "no"}},
 		Refused: "one edge named nothing",
 	}

@@ -73,7 +73,7 @@ func TestTargetsConnectionsAndCronsCrossWhole(t *testing.T) {
 	s := Schedule{
 		Handle: "shop/prod/c", ID: "c", Name: "nightly", Scope: []string{"billing"}, Path: "/billing/nightly",
 		Spec: "0 3 * * *", Timezone: "Europe/Paris", OnOverlap: "skip", Jitter: 2 * time.Second,
-		Fires:   []Target{at},
+		Fires:   []Callee{{Address: at, Handle: "shop/prod/f"}},
 		Starts:  []invoke.Grant{{Kind: "queue", Label: "steps", Handle: "shop/prod/q", Ops: []string{"send"}, Settings: map[string]string{"k": "v"}}},
 		Refused: "no",
 	}

@@ -9,9 +9,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
+	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -29,8 +33,9 @@ func aCron() worker.Schedule {
 		Timezone:  "Europe/Paris",
 		OnOverlap: "skip",
 		Jitter:    30 * time.Second,
-		Fires: []worker.Target{{
-			Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice",
+		Fires: []worker.Callee{{
+			Address: worker.Target{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"},
+			Handle:  "shop/prod/QmInvoice",
 		}},
 		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps"}},
 		Refused: "one edge named nothing",
@@ -60,7 +65,7 @@ func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
 	require.Equal(t, from.Jitter, to.Jitter)
 	require.Equal(t, from.Starts, to.Starts)
 	require.Equal(t, from.Refused, to.Refused)
-	require.Equal(t, []Target{{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"}}, to.Fires)
+	require.Equal(t, []Target{{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice", Handle: "shop/prod/QmInvoice"}}, to.Fires)
 }
 
 func TestACronThatFiresNothingStillCrosses(t *testing.T) {
@@ -113,6 +118,34 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 		require.True(t, taken.Load(), "fire %d reached a full worker first", i)
 	}
 	require.Len(t, ran.seen(), 4, "every fire ran once, on the worker with room")
+}
+
+// A FIRE GOES TO THE WORKER HOLDING AN INSTANCE OF ITS TARGET, named to placement by
+// the handle the worker listing the cron gave it, ahead of the deployment's top
+// worker, which would have to start one.
+func TestAFireGoesToAWorkerWithItsTargetHot(t *testing.T) {
+	n := newNetwork(t)
+	advice := placementtest.Serve(t, n.instance(t))
+	s := nightly("0 3 * * *")
+	s.Fires[0].Handle = specs.Handle(projectID, "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")
+	held := &listing{schedules: []Schedule{s}}
+	cold, hot := &fires{status: 200}, &fires{status: 200}
+	coldAt, hotAt := n.instance(t), n.instance(t)
+	workertest.Serve(t, coldAt, &firing{held: held, fired: cold})
+	workertest.Serve(t, hotAt, &firing{held: held, fired: hot})
+	advice.Set(service.Worker, placements.Deployment(projectID, "prod"), placements.Advice{Candidates: []placements.Candidate{
+		{Peer: coldAt.ID(), Holds: true}, {Peer: hotAt.ID()},
+	}})
+	advice.Set(service.Worker, s.Fires[0].Handle, placements.Advice{Candidates: []placements.Candidate{
+		{Peer: hotAt.ID(), Holds: true}, {Peer: coldAt.ID()},
+	}})
+
+	h := startingIn(t, n, newCluster())
+	h.turn(t, at(2, 30))
+	h.turn(t, at(3, 0))
+	require.Eventually(t, func() bool { return len(hot.seen()) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Empty(t, cold.seen(), "the deployment's top worker was asked, though it holds no instance")
+	require.Contains(t, advice.Asked(), s.Fires[0].Handle)
 }
 
 // workersAt is the workers as the clock on in reaches them.

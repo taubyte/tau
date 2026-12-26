@@ -9,6 +9,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	primitivesService "github.com/taubyte/tau/services/primitives/client"
@@ -143,5 +144,8 @@ func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, crons, 1, "the cron of a deployment no request has touched")
 	require.Equal(t, "nightly", crons[0].Name)
-	require.Equal(t, []client.Target{{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"}}, crons[0].Fires)
+	require.Equal(t, []client.Callee{{
+		Address: client.Target{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"},
+		Handle:  specs.Handle(projectID, "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"),
+	}}, crons[0].Fires, "each fire with the handle placement knows its target by")
 }

@@ -14,8 +14,8 @@ func CronWire(s Schedule) *workerv1.Cron {
 		Spec: s.Spec, Timezone: s.Timezone, OnOverlap: s.OnOverlap, JitterMs: s.Jitter.Milliseconds(),
 		Refused: s.Refused,
 	}
-	for _, t := range s.Fires {
-		out.Fires = append(out.Fires, TargetWire(t))
+	for _, c := range s.Fires {
+		out.Fires = append(out.Fires, &workerv1.Callee{Target: TargetWire(c.Address), Handle: c.Handle})
 	}
 	for _, g := range s.Starts {
 		out.Starts = append(out.Starts, &workerv1.Grant{
@@ -31,8 +31,8 @@ func CronOf(w *workerv1.Cron) Schedule {
 		Spec: w.GetSpec(), Timezone: w.GetTimezone(), OnOverlap: w.GetOnOverlap(),
 		Jitter: time.Duration(w.GetJitterMs()) * time.Millisecond, Refused: w.GetRefused(),
 	}
-	for _, t := range w.GetFires() {
-		out.Fires = append(out.Fires, TargetOf(t))
+	for _, c := range w.GetFires() {
+		out.Fires = append(out.Fires, Callee{Address: TargetOf(c.GetTarget()), Handle: c.GetHandle()})
 	}
 	for _, g := range w.GetStarts() {
 		out.Starts = append(out.Starts, invoke.Grant{

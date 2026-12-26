@@ -32,10 +32,12 @@ func (w *workersOn) Schedules(ctx context.Context) []Schedule {
 	return schedulesOf(crons)
 }
 
+// Fire runs a fire where placement advises, naming its target by the handle the
+// worker listing the cron gave it.
 func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {
 	return w.placed.Invoke(ctx, worker.Callee{Address: specs.Address{
 		Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name,
-	}}, req)
+	}, Handle: at.Handle}, req)
 }
 
 // schedulesOf is crons as a worker lists them, in this service's shape: every field
@@ -46,7 +48,7 @@ func schedulesOf(crons []worker.Schedule) []Schedule {
 	for _, s := range crons {
 		fires := make([]Target, 0, len(s.Fires))
 		for _, at := range s.Fires {
-			fires = append(fires, Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name})
+			fires = append(fires, Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name, Handle: at.Handle})
 		}
 		out = append(out, Schedule{
 			Handle: s.Handle, Name: s.Name, ID: s.ID, Path: s.Path,

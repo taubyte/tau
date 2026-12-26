@@ -56,6 +56,11 @@ type Target struct {
 
 	Kind string
 	Name string
+
+	// Handle is the target as placement knows it, which the worker listing the cron
+	// read from the compiled project: a fire goes first to a worker holding an
+	// instance of it.
+	Handle string
 }
 
 // key is this target as one string, for the item id it takes part in. It is
@@ -525,6 +530,7 @@ func owed(schedule Schedule, slot time.Time) []queue.Item {
 				Scope:       target.Scope,
 				Kind:        target.Kind,
 				Name:        target.Name,
+				Handle:      target.Handle,
 			}},
 		}, target.Kind+"/"+target.Name)
 	}
@@ -595,6 +601,7 @@ func (c *crons) invoke(ctx context.Context, schedule Schedule, fire *primitivesv
 		Scope:       fire.GetTarget().GetScope(),
 		Kind:        fire.GetTarget().GetKind(),
 		Name:        fire.GetTarget().GetName(),
+		Handle:      fire.GetTarget().GetHandle(),
 	}
 	slot := time.Unix(fire.GetSlot(), 0).UTC()
 

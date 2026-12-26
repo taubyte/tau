@@ -588,7 +588,7 @@ func TestAConnectionToOurOwnWorkloadIsCarriedByTheTransport(t *testing.T) {
 // passed over.
 func TestCronsAreListedByAWorkerThatAnswers(t *testing.T) {
 	c := newCloud(t)
-	nightly := worker.Schedule{Handle: "shop/prod/nightly", Spec: "0 3 * * *", Fires: []worker.Target{at().Address}}
+	nightly := worker.Schedule{Handle: "shop/prod/nightly", Spec: "0 3 * * *", Fires: []worker.Callee{resolved()}}
 	local := &answering{crons: []worker.Schedule{nightly}}
 	w, _ := c.reaching(t, local)
 

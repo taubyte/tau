@@ -819,9 +819,12 @@ var errNotHere = errors.New("this worker runs only what a cron fires")
 func (f *firing) Crons(ctx context.Context) ([]worker.Schedule, error) {
 	var out []worker.Schedule
 	for _, s := range f.held.of(ctx) {
-		var fires []worker.Target
+		var fires []worker.Callee
 		for _, at := range s.Fires {
-			fires = append(fires, worker.Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name})
+			fires = append(fires, worker.Callee{
+				Address: worker.Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name},
+				Handle:  at.Handle,
+			})
 		}
 		out = append(out, worker.Schedule{
 			Handle: s.Handle, ID: s.ID, Name: s.Name, Path: s.Path, Spec: s.Spec, Timezone: s.Timezone,
