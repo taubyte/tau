@@ -79,28 +79,31 @@ func Finds(t testing.TB, from taupeer.Node, id protocol.ID, at ...libp2ppeer.ID)
 
 // Told waits until each of nodes knows every protocol each other one serves.
 // identify drops the pushes past a burst from one subnet, and every mock peer
-// shares one, so nodes that met before they served may never tell each other. Told
-// reconnects such a pair: identify's answer on a new connection is not limited.
+// shares one, so nodes that met before they served may never tell each other.
+// Told reconnects such a pair, a second apart for as long as it is untold:
+// identify's answer on a new connection is not limited, but it comes from a
+// snapshot identify refreshes on its own goroutine, which a node that has just
+// started serving may not have taken yet.
 func Told(t testing.TB, nodes ...taupeer.Node) {
 	t.Helper()
-	for i, a := range nodes {
-		for _, b := range nodes[i+1:] {
-			if knows(a, b) && knows(b, a) {
-				continue
-			}
-			require.NoError(t, a.Host().Network().ClosePeer(b.ID()))
-			require.NoError(t, a.Host().Connect(t.Context(), b.Host().Peerstore().PeerInfo(b.ID())))
-		}
-	}
+	reconnected := map[[2]int]time.Time{}
 	require.Eventually(t, func() bool {
-		for _, a := range nodes {
-			for _, b := range nodes {
-				if a != b && !knows(a, b) {
-					return false
+		told := true
+		for i, a := range nodes {
+			for j := i + 1; j < len(nodes); j++ {
+				b := nodes[j]
+				if knows(a, b) && knows(b, a) {
+					continue
+				}
+				told = false
+				if pair := [2]int{i, j}; time.Since(reconnected[pair]) >= time.Second {
+					reconnected[pair] = time.Now()
+					a.Host().Network().ClosePeer(b.ID())
+					a.Host().Connect(t.Context(), b.Host().Peerstore().PeerInfo(b.ID()))
 				}
 			}
 		}
-		return true
+		return told
 	}, 10*time.Second, 10*time.Millisecond, "a node was never told what another serves")
 }
 
