@@ -77,8 +77,8 @@ func (b *imageBackend) Create(_ context.Context, config *core.ContainerConfig) (
 	return "fake-id", nil
 }
 func (b *imageBackend) Remove(context.Context, core.ContainerID) error { return b.removeErr }
-func (b *imageBackend) Clean(_ context.Context, age time.Duration, ref string) error {
-	b.cleanCalls = append(b.cleanCalls, age.String()+" "+ref)
+func (b *imageBackend) Clean(_ context.Context, age time.Duration, ref string, spare ...string) error {
+	b.cleanCalls = append(b.cleanCalls, strings.Join(append([]string{age.String(), ref}, spare...), " "))
 	return nil
 }
 
@@ -251,7 +251,8 @@ func TestCleanupFailure(t *testing.T) {
 func TestClientCleanUsesTheBackend(t *testing.T) {
 	backend := &imageBackend{}
 	require.NoError(t, newClient(t, backend).Clean(context.Background(), time.Hour, "ref"))
-	assert.Equal(t, []string{"1h0m0s ref"}, backend.cleanCalls)
+	require.NoError(t, newClient(t, backend).Clean(context.Background(), time.Minute, "ref/*", "ref/kept:latest"))
+	assert.Equal(t, []string{"1h0m0s ref", "1m0s ref/* ref/kept:latest"}, backend.cleanCalls, "what it spares too")
 }
 
 // choosingFrom is a client that chooses its backend from f.

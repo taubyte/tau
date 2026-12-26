@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"errors"
+	"path"
 	"sync"
 	"testing"
 	"time"
@@ -43,6 +44,20 @@ func TestAKeptImageIsLoadedFromTheNodesAssetsAndRunByItsName(t *testing.T) {
 	defer rt.mu.Unlock()
 	require.Equal(t, []string{keptShop + " the archive"}, rt.loaded, "loaded once, then present")
 	require.Zero(t, rt.pulls, "nothing can pull an image a build made")
+}
+
+// A KEPT IMAGE'S NAME IS MADE OF ITS ARTIFACT, in a scope only kept images are in;
+// any other image is its reference.
+func TestAKeptImageIsNamedInAScopeOfItsOwn(t *testing.T) {
+	require.Equal(t, keptShop, Named(Image{Ref: "bafyshop", Kept: true}))
+	require.Equal(t, "nginx:1.27", Named(Image{Ref: "nginx:1.27"}))
+
+	in, err := path.Match(KeptImages, Named(Image{Ref: "bafyshop", Kept: true}))
+	require.NoError(t, err)
+	require.True(t, in)
+	in, err = path.Match(KeptImages, Named(Image{Ref: "nginx:1.27"}))
+	require.NoError(t, err)
+	require.False(t, in)
 }
 
 // INSTANCES STARTING TOGETHER LOAD IT ONCE.

@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
+	"github.com/taubyte/tau/pkg/containers/gc"
 	"github.com/taubyte/tau/pkg/invoke"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -82,7 +83,12 @@ type options struct {
 	built    bool
 	factory  opensDatabases
 	now      func() time.Time
+	daemon   gc.Backend
 }
+
+// withDaemon is the daemon the node's container tier runs on, as far as a sweep of
+// its images reaches it.
+func withDaemon(d gc.Backend) Option { return func(o *options) { o.daemon = d } }
 
 // WithRuntimes are the tiers the node was given.
 func WithRuntimes(rts ...invoke.Runtime) Option {
@@ -196,6 +202,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		return n, factory, err
 	}
 	n.given = o.runtimes
+	n.daemon = o.daemon
 	if o.built {
 		n.lookup = everythingBuilt{}
 	}

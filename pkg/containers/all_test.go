@@ -179,8 +179,7 @@ func TestContainerCleanUpInterval_Integration(t *testing.T) {
 	// The collector starts only once the image is known to exist: started
 	// before the build, a build slower than one interval had the image
 	// collected before it could be seen.
-	err = gc.Start(
-		ctx,
+	collector, err := gc.New(cli,
 		gc.Interval(20*time.Second),
 		gc.MaxAge(10*time.Second),
 		gc.Reference(testGCImage),
@@ -189,6 +188,7 @@ func TestContainerCleanUpInterval_Integration(t *testing.T) {
 		t.Error(err)
 		return
 	}
+	go collector.Run(ctx)
 
 	time.Sleep(25 * time.Second)
 

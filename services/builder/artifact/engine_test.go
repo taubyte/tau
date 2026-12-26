@@ -56,7 +56,7 @@ func (b *hostBackend) Wait(ctx context.Context, _ core.ContainerID) error {
 		return ctx.Err()
 	}
 }
-func (b *hostBackend) Clean(context.Context, time.Duration, string) error {
+func (b *hostBackend) Clean(context.Context, time.Duration, string, ...string) error {
 	return nil
 }
 

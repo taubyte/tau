@@ -126,8 +126,9 @@ func (i *DockerImage) Instantiate(ctx context.Context, options ...RunOption) (*C
 	return c, nil
 }
 
-// Clean removes images older than age, optionally scoped to one reference.
-func (c *Client) Clean(ctx context.Context, age time.Duration, reference string) error {
+// Clean removes images older than age, optionally scoped to a reference pattern,
+// leaving every image spared.
+func (c *Client) Clean(ctx context.Context, age time.Duration, reference string, spare ...string) error {
 	if c.backend == nil {
 		backend, err := c.defaultBackend()
 		if err != nil {
@@ -136,7 +137,7 @@ func (c *Client) Clean(ctx context.Context, age time.Duration, reference string)
 		c.backend = backend
 	}
 
-	return c.backend.Clean(ctx, age, reference)
+	return c.backend.Clean(ctx, age, reference, spare...)
 }
 
 // Name returns the name of the image

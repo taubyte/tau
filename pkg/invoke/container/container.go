@@ -339,9 +339,22 @@ func (e *Runtime) launch(ctx context.Context, spec invoke.Spec, mounts []core.Vo
 	}
 }
 
-// keptRegistry is the registry a kept image is named in on the daemon. It is no
+// KeptRegistry is the registry a kept image is named in on the daemon. It is no
 // registry at all, so nothing can pull an image of that name: only a load makes one.
-const keptRegistry = "registry.tau.invalid"
+const KeptRegistry = "registry.tau.invalid"
+
+// KeptImages is the reference pattern the name of every kept image matches, and
+// nothing else's.
+const KeptImages = KeptRegistry + "/*"
+
+// Named is the name the daemon knows img by: a kept image's is made of its
+// artifact, and any other image is its reference.
+func Named(img Image) string {
+	if !img.Kept {
+		return img.Ref
+	}
+	return KeptRegistry + "/" + img.Ref + ":latest"
+}
 
 // present makes img present on the daemon before a container is created from it,
 // and answers it as the daemon names it. An image is pulled where it is missing: a
@@ -361,7 +374,7 @@ func (e *Runtime) present(ctx context.Context, img Image) (Image, error) {
 		return img, nil
 	}
 	artifact := img.Ref
-	img.Ref = keptRegistry + "/" + artifact + ":latest"
+	img.Ref = Named(img)
 	im := e.node.Image(img.Ref)
 	if im == nil || im.Exists(ctx) {
 		return img, nil

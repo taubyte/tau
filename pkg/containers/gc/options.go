@@ -20,12 +20,20 @@ func MaxAge(t time.Duration) Option {
 	}
 }
 
-// Reference scopes the sweep to a single image reference. Without it the
-// collector removes every image on the host old enough to qualify, including
+// Reference scopes the sweep to the images a reference pattern names. Without it
+// the collector removes every image on the host old enough to qualify, including
 // ones that have nothing to do with tau.
 func Reference(ref string) Option {
 	return func(o *config) error {
 		o.reference = ref
+		return nil
+	}
+}
+
+// Sparing leaves, at each sweep, the images s names.
+func Sparing(s Spared) Option {
+	return func(o *config) error {
+		o.spared = s
 		return nil
 	}
 }

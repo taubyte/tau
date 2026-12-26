@@ -56,6 +56,7 @@ func Run(t *testing.T, b Backend) {
 	t.Run("LogsFollowAWorkingContainer", func(t *testing.T) { testLogsFollow(t, b) })
 	t.Run("RemoveIsFinal", func(t *testing.T) { testRemoveIsFinal(t, b) })
 	t.Run("CleanKeepsRecentImages", func(t *testing.T) { testCleanKeepsRecentImages(t, b) })
+	t.Run("CleanSparesWhatItIsTold", func(t *testing.T) { testCleanSparesWhatItIsTold(t, b) })
 	t.Run("BuildFromDockerfile", func(t *testing.T) { testBuildFromDockerfile(t, b) })
 	t.Run("SavedImageLoadsUnderAnotherName", func(t *testing.T) { testSaveAndLoad(t, b) })
 	t.Run("HealthCheck", func(t *testing.T) {
@@ -308,6 +309,38 @@ func testCleanKeepsRecentImages(t *testing.T, b Backend) {
 	require.NoError(t, b.Backend.Clean(ctx, 100*365*24*time.Hour, b.Image), "a sweep must not error")
 
 	assert.True(t, image.Exists(ctx), "an image younger than the cutoff must survive the sweep")
+}
+
+// testCleanSparesWhatItIsTold loads the test image under two names of a scope its
+// own, and sweeps that scope sparing one: the other goes, the one spared stays,
+// and the image the two were loaded from, outside the scope, is not touched.
+func testCleanSparesWhatItIsTold(t *testing.T, b Backend) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	base := b.Backend.Image(b.Image)
+	require.NoError(t, base.Pull(ctx))
+	archive, err := base.Save(ctx)
+	require.NoError(t, err, "saving a pulled image must succeed")
+	saved, err := io.ReadAll(archive)
+	require.NoError(t, err)
+	require.NoError(t, archive.Close())
+
+	scope := fmt.Sprintf("registry.tau.invalid/tau-conformance-sweep-%d", time.Now().UnixNano())
+	held, old := b.Backend.Image(scope+"-held:latest"), b.Backend.Image(scope+"-old:latest")
+	t.Cleanup(func() {
+		removeCtx, removeCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer removeCancel()
+		held.Remove(removeCtx)
+		old.Remove(removeCtx)
+	})
+	require.NoError(t, held.Load(ctx, bytes.NewReader(saved)))
+	require.NoError(t, old.Load(ctx, bytes.NewReader(saved)))
+
+	require.NoError(t, b.Backend.Clean(ctx, 0, scope+"-*", held.Name()), "a sweep must not error")
+	assert.True(t, held.Exists(ctx), "a spared image must survive the sweep")
+	assert.False(t, old.Exists(ctx), "an image in scope and not spared must go")
+	assert.True(t, base.Exists(ctx), "an image outside the scope must not be touched")
 }
 
 func testBuildFromDockerfile(t *testing.T, b Backend) {

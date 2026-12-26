@@ -203,6 +203,58 @@ func TestCleanJoinsRemoveFailures(t *testing.T) {
 	assert.False(t, daemon.called("DELETE /images/sha256:new"))
 }
 
+// A SCOPED SWEEP REMOVES THE NAMES IT MATCHES and leaves those spared, and the names
+// of the same image outside its scope; an unscoped one removes images, and leaves
+// every one a spared name is on.
+func TestCleanRemovesTheNamesItMatchesAndSparesTheRest(t *testing.T) {
+	ctx := context.Background()
+	images := jsonBody(`[` +
+		`{"Id":"sha256:a","Created":1,"RepoTags":["registry.tau.invalid/old:latest","nginx:latest"]},` +
+		`{"Id":"sha256:b","Created":1,"RepoTags":["registry.tau.invalid/held:latest"]}]`)
+	removed := jsonBody(`[]`)
+
+	backend, daemon := newFakeDaemonBackend(t, map[string]http.HandlerFunc{
+		"GET /images/json": images,
+		"DELETE /images/registry.tau.invalid/old:latest": removed,
+	})
+	require.NoError(t, backend.Clean(ctx, time.Hour, "registry.tau.invalid/*", "registry.tau.invalid/held:latest"))
+	assert.True(t, daemon.called("DELETE /images/registry.tau.invalid/old:latest"))
+	assert.False(t, daemon.called("DELETE /images/registry.tau.invalid/held:latest"), "spared")
+	assert.False(t, daemon.called("DELETE /images/nginx:latest"), "outside the scope, on the same image")
+	assert.False(t, daemon.called("DELETE /images/sha256:a"), "a scoped sweep removes names, not the image they name")
+
+	backend, daemon = newFakeDaemonBackend(t, map[string]http.HandlerFunc{
+		"GET /images/json":        images,
+		"DELETE /images/sha256:a": removed,
+	})
+	require.NoError(t, backend.Clean(ctx, time.Hour, "", "registry.tau.invalid/held:latest"))
+	assert.True(t, daemon.called("DELETE /images/sha256:a"))
+	assert.False(t, daemon.called("DELETE /images/sha256:b"), "an image a spared name is on stays")
+}
+
+// naming is whether a reference pattern names a tag.
+type naming struct {
+	pattern, tag string
+	named        bool
+}
+
+// A REFERENCE NAMES A TAG as the daemon's filter reads one: the whole tag, or the
+// name it tags.
+func TestAReferenceNamesATagOrTheNameItTags(t *testing.T) {
+	for _, c := range []naming{
+		{"alpine", "alpine:latest", true},
+		{"alpine:latest", "alpine:latest", true},
+		{"alpine:3", "alpine:latest", false},
+		{"registry.tau.invalid/*", "registry.tau.invalid/bafy:latest", true},
+		{"registry.tau.invalid/*", "nginx:latest", false},
+		{"localhost:5000/app", "localhost:5000/app", true},
+		{"localhost:5000/*", "localhost:5000/app:1", true},
+		{"[", "alpine:latest", false},
+	} {
+		assert.Equal(t, c.named, named(c.pattern, c.tag), "%s names %s", c.pattern, c.tag)
+	}
+}
+
 func TestPullAndBuildReportStreamedErrors(t *testing.T) {
 	for _, line := range []string{`{"error":"bad thing"}`, `{"errorDetail":{"message":"bad thing"}}`} {
 		backend, _ := newFakeDaemonBackend(t, map[string]http.HandlerFunc{

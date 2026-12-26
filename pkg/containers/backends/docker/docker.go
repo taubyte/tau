@@ -9,7 +9,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -534,8 +537,9 @@ func (b *Backend) Remove(ctx context.Context, id core.ContainerID) error {
 	return nil
 }
 
-// Clean removes images older than age, optionally scoped to one reference.
-func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string) error {
+// Clean removes images older than age, optionally scoped to a reference pattern,
+// leaving every image a tag of which is spared.
+func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string, spare ...string) error {
 	if b.client == nil {
 		return fmt.Errorf("Docker client not initialized")
 	}
@@ -552,20 +556,51 @@ func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string
 
 	cutoff := time.Now().Add(-age).Unix()
 
+	// A SCOPED SWEEP REMOVES THE NAMES IT MATCHES, not the image they name: one
+	// image can carry a name outside the scope too, and removing it by its id would
+	// take that name with it. The image goes once its last name does.
 	var errs []error
+	remove := func(ref string) {
+		if _, err := b.client.ImageRemove(ctx, ref, client.ImageRemoveOptions{
+			Force:         true,
+			PruneChildren: true,
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("removing image %s: %w", ref, err))
+		}
+	}
 	for _, img := range res.Items {
 		if img.Created >= cutoff {
 			continue
 		}
-		if _, err := b.client.ImageRemove(ctx, img.ID, client.ImageRemoveOptions{
-			Force:         true,
-			PruneChildren: true,
-		}); err != nil {
-			errs = append(errs, fmt.Errorf("removing image %s: %w", img.ID, err))
+		if reference == "" {
+			if !slices.ContainsFunc(img.RepoTags, func(tag string) bool { return slices.Contains(spare, tag) }) {
+				remove(img.ID)
+			}
+			continue
+		}
+		for _, tag := range img.RepoTags {
+			if named(reference, tag) && !slices.Contains(spare, tag) {
+				remove(tag)
+			}
 		}
 	}
 
 	return errors.Join(errs...)
+}
+
+// named reports whether the reference pattern names tag, as the daemon's reference
+// filter reads it: the whole tag, or the name it tags. A malformed pattern names
+// nothing, and the daemon refused it before listing anything anyway.
+func named(pattern, tag string) bool {
+	if in, err := path.Match(pattern, tag); in || err != nil {
+		return in
+	}
+	name := tag
+	if i := strings.LastIndex(tag, ":"); i > strings.LastIndex(tag, "/") {
+		name = tag[:i]
+	}
+	in, err := path.Match(pattern, name)
+	return in && err == nil
 }
 
 func (b *Backend) Wait(ctx context.Context, id core.ContainerID) error {

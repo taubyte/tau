@@ -44,9 +44,11 @@ type Backend interface {
 	// Clean removes images older than age. A build node pulls a new image for
 	// every toolchain version it sees, so without this its disk fills up.
 	//
-	// reference scopes the sweep to one image reference; empty means every
-	// image the backend can see, including ones tau never pulled.
-	Clean(ctx context.Context, age time.Duration, reference string) error
+	// reference scopes the sweep to the images whose name matches it, a pattern
+	// as path.Match reads one; empty means every image the backend can see,
+	// including ones tau never pulled. An image named in spare is left whatever
+	// its age.
+	Clean(ctx context.Context, age time.Duration, reference string, spare ...string) error
 
 	HealthCheck(ctx context.Context) error
 	Capabilities() BackendCapabilities

@@ -12,7 +12,9 @@ import (
 	"net"
 	"os"
 	"os/user"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -1259,8 +1261,9 @@ func (b *Backend) Inspect(ctx context.Context, id core.ContainerID) (*core.Conta
 	return info, nil
 }
 
-// Clean removes images older than age, optionally scoped to one reference.
-func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string) error {
+// Clean removes images older than age, optionally scoped to a reference pattern,
+// leaving every image spared.
+func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string, spare ...string) error {
 	if b.client == nil {
 		return fmt.Errorf("containerd client not initialized")
 	}
@@ -1278,10 +1281,16 @@ func (b *Backend) Clean(ctx context.Context, age time.Duration, reference string
 
 	var errs []error
 	for _, img := range list {
-		if reference != "" && img.Name != reference {
-			continue
+		if reference != "" {
+			in, err := path.Match(reference, img.Name)
+			if err != nil {
+				return fmt.Errorf("matching images to %q: %w", reference, err)
+			}
+			if !in {
+				continue
+			}
 		}
-		if img.CreatedAt.After(cutoff) {
+		if img.CreatedAt.After(cutoff) || slices.Contains(spare, img.Name) {
 			continue
 		}
 		// SynchronousDelete so the content is actually released before this

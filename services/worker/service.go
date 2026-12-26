@@ -25,6 +25,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/containers"
+	"github.com/taubyte/tau/pkg/containers/gc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/warp"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
@@ -90,6 +91,12 @@ type Service struct {
 	running       *running
 	runtimes      []invoke.Runtime
 
+	// daemon is the one the container tier runs on, or, in this package's tests,
+	// one standing in for it; sweeper removes the images of builds from it that no
+	// deployment held here runs any more.
+	daemon  gc.Backend
+	sweeper *gc.Collector
+
 	// closers are everything opened, in order; Close walks them backwards. Openers on
 	// the request path add to it, so it is guarded by closersMu.
 	closersMu sync.Mutex
@@ -101,6 +108,7 @@ type Service struct {
 	dispatchDone   chan struct{}
 	subscribeDone  chan struct{}
 	checkpointDone chan struct{}
+	sweepDone      chan struct{}
 	closeOnce      sync.Once
 	closeErr       error
 }
@@ -182,6 +190,15 @@ func (n *Service) Start(ctx context.Context) error {
 	n.closers = append(n.closers, serving)
 	h.Serve(engine.Protocol, n)
 
+	// THE SWEEP keeps a node's disk from filling with the images of old builds: one
+	// the container tier loaded goes once it is older than the sweep's age and no
+	// deployment this worker holds runs it.
+	if n.daemon != nil {
+		if n.sweeper, err = n.imageSweep(n.daemon); err != nil {
+			return err
+		}
+	}
+
 	// THE LOOPS OUTLIVE THE CALL THAT STARTED THEM, so they take a context of their
 	// own that Close cancels.
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
@@ -204,6 +221,13 @@ func (n *Service) Start(ctx context.Context) error {
 		go func() {
 			defer close(n.checkpointDone)
 			n.disks.Run(loopCtx, checkpointTick)
+		}()
+	}
+	if n.sweeper != nil {
+		n.sweepDone = make(chan struct{})
+		go func() {
+			defer close(n.sweepDone)
+			n.sweeper.Run(loopCtx)
 		}()
 	}
 	return nil
@@ -230,11 +254,12 @@ func (n *Service) open() error {
 		if err != nil {
 			return err
 		}
-		tier, err := containerTier(n.container, disks, n.vault, n.artifacts)
+		tier, daemon, err := containerTier(n.container, disks, n.vault, n.artifacts)
 		if err != nil {
 			return err
 		}
 		tiers = append(tiers, tier)
+		n.daemon = daemon
 	}
 
 	publisher, err := n.streamPublisher()
@@ -470,7 +495,7 @@ func (n *Service) Close() error {
 	n.closeOnce.Do(func() {
 		if n.loopsStop != nil {
 			n.loopsStop()
-			for _, done := range []chan struct{}{n.reportDone, n.standDone, n.dispatchDone, n.subscribeDone, n.checkpointDone} {
+			for _, done := range []chan struct{}{n.reportDone, n.standDone, n.dispatchDone, n.subscribeDone, n.checkpointDone, n.sweepDone} {
 				if done != nil {
 					<-done
 				}
