@@ -1705,7 +1705,8 @@ func rootAttributes() []*Attribute {
 }
 
 // artifactAttributes is what each environment keeps of what its builds made. Both
-// are the region's when absent, which its operator sets.
+// are the region's when absent, which its operator sets. Each varies by
+// environment, a suffix of its name: here an environment named preview keeps 2.
 //
 //	artifacts:
 //	    versions: 10

@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -32,15 +34,16 @@ func keepingCloud(t *testing.T) (*nodeDream.Cloud, *registry.Client) {
 	return u, kept
 }
 
-// AN ENVIRONMENT KEEPS AS MANY BUILDS OF EACH RESOURCE AS ITS PROJECT SAYS. Pushed
-// four times, keeping two: the two oldest builds are dropped, and the one it runs is
-// kept.
+// AN ENVIRONMENT KEEPS AS MANY BUILDS OF EACH RESOURCE AS ITS PROJECT SAYS FOR IT,
+// and every build a revision manifests keeps runs. Pushed five times, prod keeping
+// three where the project's other environments would keep ten: the two oldest builds
+// are dropped once no kept revision runs them, and the three newest are kept.
 func TestAnEnvironmentKeepsAsManyBuildsAsItsProjectSays(t *testing.T) {
 	const (
 		name    = "with/artifacts/versions"
 		pkgID   = "4912949f-7349-4bcf-b161-8d79fa45cfc8"
-		pushes  = 4
-		keeps   = 2
+		pushes  = 5
+		keeps   = 3
 		changed = "services/answer/src/index.js"
 	)
 	ctx := t.Context()
@@ -65,12 +68,18 @@ func TestAnEnvironmentKeepsAsManyBuildsAsItsProjectSays(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, commits[pushes-1], runs.Builds[pkgID], "prod runs its newest build")
 	for i, commit := range commits {
-		_, err := kept.Resolve(ctx, registry.Identity{Project: project, Environment: "prod", Resource: pkgID, Commit: commit})
+		id := registry.Identity{Project: project, Environment: "prod", Resource: pkgID, Commit: commit}
 		if i < pushes-keeps {
-			require.ErrorIs(t, err, registry.ErrNotFound, "push %d's build is past the two prod keeps", i)
+			// The registry's periodic pass drops the last of them, once the final
+			// publish leaves no kept revision running it.
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				_, err := kept.Resolve(ctx, id)
+				assert.ErrorIs(c, err, registry.ErrNotFound)
+			}, 2*time.Minute, time.Second, "push %d's build is past the three prod keeps", i)
 			continue
 		}
-		require.NoError(t, err, "push %d's build is one of the two prod keeps", i)
+		_, err := kept.Resolve(ctx, id)
+		require.NoError(t, err, "push %d's build is one of the three prod keeps", i)
 	}
 }
 
