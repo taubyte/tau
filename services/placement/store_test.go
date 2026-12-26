@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/placement/client"
 )
 
@@ -77,8 +78,14 @@ func newStore(t *testing.T) (*checked, *told, *testClock) {
 
 func advised(t *testing.T, s *checked, service, resource string, n int) ([]candidate, protocolcache.Depends) {
 	t.Helper()
+	return advisedUnder(t, s, quiet, service, resource, n)
+}
+
+// advisedUnder is advised under pol, whose load a workload's pair is ordered by.
+func advisedUnder(t *testing.T, s *checked, pol policy, service, resource string, n int) ([]candidate, protocolcache.Depends) {
+	t.Helper()
 	var d protocolcache.Depends
-	cs, err := s.advise(t.Context(), service, resource, n, &d)
+	cs, err := s.advise(t.Context(), service, resource, n, pol, &d)
 	require.NoError(t, err)
 	return cs, d
 }
@@ -249,7 +256,7 @@ func TestAClosedStoreIsAnError(t *testing.T) {
 	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}, quiet))
 	require.NoError(t, s.db.Close())
 	var d protocolcache.Depends
-	_, err := s.advise(ctx, "worker", "r", 3, &d)
+	_, err := s.advise(ctx, "worker", "r", 3, quiet, &d)
 	require.Error(t, err)
 	_, _, err = s.sightOf(ctx, "a", "worker")
 	require.Error(t, err)
@@ -403,4 +410,100 @@ func TestANodeHoldingManySocketsLeavesANodeToGrowOnto(t *testing.T) {
 	cs, _ := advised(t, s, "proxy", "db.shop.example.com", 3)
 	require.Equal(t, []string{"p", "p", "p", "q"}, peersOf(cs))
 	require.Equal(t, 2, carriersOf(t, policy{load: 10}, cs, unbounded), "a busy proxy holding many sockets grew onto nobody")
+}
+
+// ranking is the nodes rendezvous ranks for resource, highest first.
+func ranking(resource string, nodes ...string) []string {
+	peers := make([]rendezvous.Peer, len(nodes))
+	for i, n := range nodes {
+		peers[i] = rendezvous.Peer{ID: n, Accepts: true}
+	}
+	return rendezvous.Desired(resource, peers, len(nodes))
+}
+
+// A WORKLOAD STAYS HOT ON A COUPLE OF NODES. Of those holding it, the two rendezvous
+// ranks highest for its handle come first, the less busy of them first and the
+// higher ranked on a tie, then the other holders by room, then a node to grow onto.
+func TestAWorkloadsPairComesFirstTheLessBusyOfItFirst(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newStore(t)
+	pol := policy{candidates: 3, load: 100}
+	const fn = "shop/prod/checkout"
+	ranked := ranking(fn, "a", "b", "c", "d")
+	reported := func(peer string, handling uint64) {
+		t.Helper()
+		// The pair has the least room, so room alone would put it last.
+		room := 0.2 + 0.2*float64(slices.Index(ranked, peer))
+		require.NoError(t, s.keep(ctx, report{peer: peer, service: "worker", room: room, handling: handling,
+			placements: []placed{{resource: fn}, {resource: "shop/prod"}}}, pol))
+	}
+	for _, peer := range ranked {
+		reported(peer, 0)
+	}
+	require.NoError(t, s.keep(ctx, report{peer: "e", service: "worker", room: 1}, pol))
+
+	cs, _ := advisedUnder(t, s, pol, "worker", fn, 3)
+	require.Equal(t, []string{ranked[0], ranked[1], ranked[3], ranked[2]}, holdersOf(cs), "both idle, the higher ranked first")
+	require.Equal(t, []string{ranked[0], ranked[1], ranked[3], ranked[2], "e"}, peersOf(cs))
+
+	reported(ranked[0], 20)
+	cs, _ = advisedUnder(t, s, pol, "worker", fn, 3)
+	require.Equal(t, []string{ranked[0], ranked[1], ranked[3], ranked[2]}, holdersOf(cs), "a load in the same band is a tie")
+
+	reported(ranked[0], 30)
+	cs, _ = advisedUnder(t, s, pol, "worker", fn, 3)
+	require.Equal(t, []string{ranked[1], ranked[0], ranked[3], ranked[2]}, holdersOf(cs), "the busier of the pair went first")
+
+	reported(ranked[1], 100)
+	cs, _ = advisedUnder(t, s, pol, "worker", fn, 3)
+	require.Equal(t, []string{ranked[0], ranked[1], ranked[3], ranked[2]}, holdersOf(cs), "the busier of the pair went first")
+
+	cs, _ = advisedUnder(t, s, pol, "worker", "shop/prod", 3)
+	require.Equal(t, []string{ranked[3], ranked[2], ranked[1], ranked[0]}, holdersOf(cs), "a deployment is no workload, and its holders go by room")
+}
+
+// A workload one node holds has that node first, however busy, and one nobody holds
+// is any node by room.
+func TestAWorkloadHeldByOneNodeOrNoneHasNoPair(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newStore(t)
+	pol := policy{candidates: 3, load: 100}
+	const fn = "shop/prod/checkout"
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.2, handling: 500, placements: []placed{{resource: fn}}}, pol))
+	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.9}, pol))
+	require.NoError(t, s.keep(ctx, report{peer: "c", service: "worker", room: 0.5}, pol))
+
+	cs, _ := advisedUnder(t, s, pol, "worker", fn, 3)
+	require.Equal(t, []string{"a"}, holdersOf(cs))
+	require.Equal(t, []string{"a", "b", "c"}, peersOf(cs))
+
+	cs, _ = advisedUnder(t, s, pol, "worker", "shop/prod/nobody", 3)
+	require.Empty(t, holdersOf(cs))
+	require.Equal(t, []string{"b", "c", "a"}, peersOf(cs))
+}
+
+// Every placement node orders a workload's holders the same from the same state,
+// whatever order the reports came in.
+func TestAWorkloadsPairIsTheSameOnEveryNode(t *testing.T) {
+	ctx := t.Context()
+	pol := policy{candidates: 3, load: 100}
+	const fn = "shop/prod/checkout"
+	reports := []report{
+		{peer: "a", service: "worker", room: 0.5, handling: 10, placements: []placed{{resource: fn}}},
+		{peer: "b", service: "worker", room: 0.5, handling: 60, placements: []placed{{resource: fn}}},
+		{peer: "c", service: "worker", room: 0.5, handling: 30, placements: []placed{{resource: fn}}},
+		{peer: "d", service: "worker", room: 0.5, placements: []placed{{resource: fn}}},
+		{peer: "e", service: "worker", room: 0.5, handling: 99, placements: []placed{{resource: fn}}},
+	}
+	var answers [][]string
+	for _, order := range [][]int{{0, 1, 2, 3, 4}, {4, 3, 2, 1, 0}, {2, 0, 4, 1, 3}} {
+		s, _, _ := newStore(t)
+		for _, i := range order {
+			require.NoError(t, s.keep(ctx, reports[i], pol))
+		}
+		cs, _ := advisedUnder(t, s, pol, "worker", fn, 3)
+		answers = append(answers, peersOf(cs))
+	}
+	require.Equal(t, answers[0], answers[1])
+	require.Equal(t, answers[0], answers[2])
 }

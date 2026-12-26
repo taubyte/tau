@@ -1,10 +1,13 @@
 package placement
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -31,11 +34,55 @@ func (p policy) band(handling uint64) int {
 	return 1
 }
 
+// paired puts a workload's pair first among the nodes holding it, so it stays hot
+// on a couple of them and spreads when they are busy: the two that rendezvous ranks
+// highest for the resource, the one in the lower band of handling first and the
+// higher ranked on a tie, each with every socket it holds. The other holders keep
+// their order. Bands are what a report tells readers of, so every placement node
+// orders the pair the same from the same state and a reader hears when it turns. A
+// resource naming no workload of a deployment keeps the order it came in.
+func (p policy) paired(resource string, holders []candidate) {
+	project, environment, id := specs.SplitHandle(resource)
+	if project == "" || environment == "" || id == "" {
+		return
+	}
+	var peers []rendezvous.Peer
+	for _, c := range holders {
+		if !slices.ContainsFunc(peers, func(o rendezvous.Peer) bool { return o.ID == c.peer }) {
+			peers = append(peers, rendezvous.Peer{ID: c.peer, Accepts: true})
+		}
+	}
+	if len(peers) < 2 {
+		return
+	}
+	pair := rendezvous.Desired(resource, peers, 2)
+	if p.band(handlingOf(holders, pair[1])) < p.band(handlingOf(holders, pair[0])) {
+		pair[0], pair[1] = pair[1], pair[0]
+	}
+	slices.SortStableFunc(holders, func(a, b candidate) int {
+		return cmp.Compare(placeIn(pair, a.peer), placeIn(pair, b.peer))
+	})
+}
+
+// handlingOf is what peer reported it is handling, read off its first socket.
+func handlingOf(holders []candidate, peer string) uint64 {
+	return holders[slices.IndexFunc(holders, func(c candidate) bool { return c.peer == peer })].handling
+}
+
+// placeIn is where peer sorts against pair: its place in it, or after both.
+func placeIn(pair []string, peer string) int {
+	if i := slices.Index(pair, peer); i >= 0 {
+		return i
+	}
+	return len(pair)
+}
+
 // carriers is how many of a resource's candidates to use now, within b: the first
 // holding it, and each next while every one in use is past the load; once every
-// holder is, one more not holding it yet, to grow onto. Holders come ranked by room,
-// then load, so the ones in use are the least busy. With nobody holding it, the
-// first candidate.
+// holder is, one more not holding it yet, to grow onto. Holders come with a
+// workload's pair first, the less busy of it first, then ranked by room, then load,
+// so the ones in use are the least busy of those it stays hot on. With nobody holding
+// it, the first candidate.
 func (p policy) carriers(cs []candidate, b bounds) int {
 	var holders []uint64
 	held, nodes := map[string]bool{}, map[string]bool{}

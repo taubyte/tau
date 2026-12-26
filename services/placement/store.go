@@ -275,10 +275,11 @@ func (s *store) grant(ctx context.Context, peer, service, resource string, most 
 }
 
 // advise is resource's candidates among service's nodes: every one holding it
-// first, each socket of it, then the others, each by room, then by what they are
-// handling, up to n nodes and always one that does not hold it when there is one,
-// to grow onto; d is what the answer was read from.
-func (s *store) advise(ctx context.Context, service, resource string, n int, d *protocolcache.Depends) ([]candidate, error) {
+// first, each socket of it, a workload's pair ahead of the rest (policy.paired), then
+// the others, each by room, then by what they are handling, up to n nodes and always
+// one that does not hold it when there is one, to grow onto; d is what the answer was
+// read from.
+func (s *store) advise(ctx context.Context, service, resource string, n int, pol policy, d *protocolcache.Depends) ([]candidate, error) {
 	d.Read(placementKey(service, resource))
 	d.Listed(reportsOf(service))
 	if ok, err := s.ready(ctx); err != nil || !ok {
@@ -305,6 +306,7 @@ func (s *store) advise(ctx context.Context, service, resource string, n int, d *
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	pol.paired(resource, out)
 	nodes := len(held)
 	n = max(n, nodes+1)
 	rows, err = db.Query(ctx, `SELECT peer, room, handling, addresses FROM reports WHERE service = ? ORDER BY room DESC, handling, peer`, service)

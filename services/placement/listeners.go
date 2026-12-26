@@ -110,7 +110,7 @@ func (h handler) Listeners(ctx context.Context, req *connect.Request[placementv1
 		}
 		out := &placementv1.ListenersResponse{}
 		for _, l := range ls {
-			cs, err := h.srv.store.advise(ctx, service.Proxy, l.host, pol.candidates, &d)
+			cs, err := h.srv.store.advise(ctx, service.Proxy, l.host, pol.candidates, pol, &d)
 			if err != nil {
 				return nil, d, err
 			}

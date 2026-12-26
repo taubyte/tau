@@ -115,7 +115,7 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 		for i, resource := range resources {
 			a := &placementv1.Advice{Resource: resource}
 			if allowed[i] {
-				cs, err := h.srv.store.advise(ctx, service, resource, max(pol.candidates, within[i].least), &d)
+				cs, err := h.srv.store.advise(ctx, service, resource, max(pol.candidates, within[i].least), pol, &d)
 				if err != nil {
 					return nil, d, err
 				}

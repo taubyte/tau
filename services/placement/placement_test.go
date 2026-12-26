@@ -230,10 +230,10 @@ func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 
 	s := c.leader().store
 	require.Eventually(t, func() bool {
-		cs, err := s.advise(ctx, "worker", "kept", 3, &protocolcache.Depends{})
+		cs, err := s.advise(ctx, "worker", "kept", 3, quiet, &protocolcache.Depends{})
 		return err == nil && len(cs) == 1 && cs[0].holds
 	}, 10*time.Second, 20*time.Millisecond, "the garbage collector never kept what the worker holds")
-	cs, err := s.advise(ctx, "worker", "reported", 3, &protocolcache.Depends{})
+	cs, err := s.advise(ctx, "worker", "reported", 3, quiet, &protocolcache.Depends{})
 	require.NoError(t, err)
 	require.False(t, cs[0].holds, "what the worker no longer holds is still held")
 }
@@ -305,7 +305,7 @@ func TestTheCollectorReleasesAStatelessServicePastItsMost(t *testing.T) {
 
 	s := c.leader().store
 	holding := func(resource string) []string {
-		cs, err := s.advise(ctx, "worker", resource, 10, &protocolcache.Depends{})
+		cs, err := s.advise(ctx, "worker", resource, 10, quiet, &protocolcache.Depends{})
 		require.NoError(t, err)
 		var out []string
 		for _, c := range cs {
@@ -376,7 +376,7 @@ func TestAReleaseThatCannotBeMadeIsSaid(t *testing.T) {
 	t.Cleanup(func() { held.Close() })
 	require.NoError(t, worker.Update(ctx, "worker", kept.Report()))
 	holding := func() int {
-		cs, err := srv.store.advise(ctx, "worker", surplus, 3, &protocolcache.Depends{})
+		cs, err := srv.store.advise(ctx, "worker", surplus, 3, pol, &protocolcache.Depends{})
 		require.NoError(t, err)
 		n := 0
 		for _, c := range cs {
@@ -441,7 +441,7 @@ func (c *cloud) holding(service string, r client.Reports) string {
 
 // holdersIn is every node placement's store holds resource of service on.
 func holdersIn(ctx context.Context, t require.TestingT, s *store, service, resource string) []string {
-	cs, err := s.advise(ctx, service, resource, 10, &protocolcache.Depends{})
+	cs, err := s.advise(ctx, service, resource, 10, quiet, &protocolcache.Depends{})
 	require.NoError(t, err)
 	return holdersOf(cs)
 }

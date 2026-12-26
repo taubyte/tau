@@ -17,6 +17,7 @@ import (
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raftsql"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/placement/client"
@@ -233,10 +234,50 @@ func (k *kernel) inOrder(what string, part []sighted) bool {
 	return true
 }
 
-// advice is seen, the answer to advising service's resource up to n nodes, against
-// st: holders first, then the best of the free, always one to grow onto when there is
-// one.
-func (k *kernel) advice(st state, service, resource string, n int, seen []sighted) {
+// pairOf is the two holders of a workload's handle the kernel expects first, in
+// order: the two scoring highest for the handle, the one whose handling sits in the
+// lower band of load first, the higher score on a tie. A resource that is no
+// workload's handle, or one held by fewer than two nodes, has none.
+func pairOf(resource string, holders []sighted, load int) []string {
+	parts := strings.SplitN(resource, "/", 3)
+	if len(parts) != 3 || slices.Contains(parts, "") {
+		return nil
+	}
+	var nodes []sighted
+	for _, h := range holders {
+		if !slices.ContainsFunc(nodes, func(o sighted) bool { return o.peer == h.peer }) {
+			nodes = append(nodes, h)
+		}
+	}
+	if len(nodes) < 2 {
+		return nil
+	}
+	slices.SortFunc(nodes, func(a, b sighted) int {
+		return cmp.Or(cmp.Compare(rendezvous.Score(resource, b.peer), rendezvous.Score(resource, a.peer)), cmp.Compare(a.peer, b.peer))
+	})
+	first, second := nodes[0], nodes[1]
+	if bandOf(second.handling, load) < bandOf(first.handling, load) {
+		first, second = second, first
+	}
+	return []string{first.peer, second.peer}
+}
+
+// bandOf is where handling sits against load: under a quarter, under it, or past it,
+// everything past a load of none.
+func bandOf(handling int64, load int) int {
+	switch {
+	case load <= 0 || handling >= int64(load):
+		return 2
+	case handling*4 < int64(load):
+		return 0
+	}
+	return 1
+}
+
+// advice is seen, the answer to advising service's resource up to n nodes under a
+// load, against st: holders first, a workload's pair ahead of the others, then the
+// best of the free, always one to grow onto when there is one.
+func (k *kernel) advice(st state, service, resource string, n, load int, seen []sighted) {
 	what := service + "'s " + resource
 	reported := map[string]reportRow{}
 	for _, r := range st.reports {
@@ -265,6 +306,16 @@ func (k *kernel) advice(st state, service, resource string, n int, seen []sighte
 	}
 	slices.SortFunc(holders, ranked)
 	slices.SortFunc(free, ranked)
+	pair := pairOf(resource, holders, load)
+	var ahead []sighted
+	for _, peer := range pair {
+		for _, h := range holders {
+			if h.peer == peer {
+				ahead = append(ahead, h)
+			}
+		}
+	}
+	holders = append(ahead, slices.DeleteFunc(holders, func(h sighted) bool { return slices.Contains(pair, h.peer) })...)
 
 	first := 0
 	for first < len(seen) && seen[first].holds {
@@ -277,7 +328,11 @@ func (k *kernel) advice(st state, service, resource string, n int, seen []sighte
 			return
 		}
 	}
-	if !k.inOrder(what, held) || !k.inOrder(what, rest) {
+	if len(pair) > 0 && len(held) >= len(ahead) && !slices.Equal(held[:len(ahead)], ahead) {
+		k.t.Fatalf("kernel: advice on %s names %v first, where its pair is %s then %s", what, held[:len(ahead)], pair[0], pair[1])
+		return
+	}
+	if !k.inOrder(what, held[min(len(ahead), len(held)):]) || !k.inOrder(what, rest) {
 		return
 	}
 	if !slices.Equal(held, holders) {
@@ -525,7 +580,7 @@ func (k *kernel) agree(views []view, candidates, load int) {
 				}
 				continue
 			}
-			k.advice(v.at, a.service, a.resource, max(candidates, a.within.least), a.candidates)
+			k.advice(v.at, a.service, a.resource, max(candidates, a.within.least), load, a.candidates)
 			k.carriers(a.candidates, a.within, load, a.carriers)
 		}
 	}
@@ -741,9 +796,9 @@ func (c *checked) grant(ctx context.Context, peer, service, resource string, mos
 	return granted, nil
 }
 
-func (c *checked) advise(ctx context.Context, service, resource string, n int, d *protocolcache.Depends) ([]candidate, error) {
+func (c *checked) advise(ctx context.Context, service, resource string, n int, pol policy, d *protocolcache.Depends) ([]candidate, error) {
 	before, ok := c.before(ctx)
-	cs, err := c.store.advise(ctx, service, resource, n, d)
+	cs, err := c.store.advise(ctx, service, resource, n, pol, d)
 	if err != nil {
 		return cs, err
 	}
@@ -751,7 +806,7 @@ func (c *checked) advise(ctx context.Context, service, resource string, n int, d
 		if !after.equal(before) {
 			c.k.t.Fatalf("kernel: advice on %s's %s changed the database", service, resource)
 		}
-		c.k.advice(before, service, resource, n, sightsOf(cs))
+		c.k.advice(before, service, resource, n, pol.load, sightsOf(cs))
 	}
 	return cs, nil
 }
@@ -806,29 +861,61 @@ var (
 func TestTheKernelRefusesAdviceThatIsNotTheStates(t *testing.T) {
 	k, r := underKernel(t)
 	st := held()
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, holdsB, freeC})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, holdsB, freeC})
 	require.Empty(t, r.take())
-	k.advice(st, "worker", "r", 4, []sighted{holdsA, holdsB, freeC, freeE})
+	k.advice(st, "worker", "r", 4, 100, []sighted{holdsA, holdsB, freeC, freeE})
 	require.Empty(t, r.take())
 
-	k.advice(st, "worker", "r", 3, []sighted{holdsB, holdsA, freeC})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsB, holdsA, freeC})
 	require.Contains(t, r.take(), "out of order")
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, freeC, holdsB})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, freeC, holdsB})
 	require.Contains(t, r.take(), "after a node that does not")
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, freeC})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, freeC})
 	require.Contains(t, r.take(), "names holders")
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, holdsB, {peer: "d", room: 0.8}})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, holdsB, {peer: "d", room: 0.8}})
 	require.Contains(t, r.take(), "d, no node that reported")
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, holdsB, {peer: "c", room: 0.7, handling: 9}})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, holdsB, {peer: "c", room: 0.7, handling: 9}})
 	require.Contains(t, r.take(), "where c reported")
-	k.advice(st, "worker", "r", 3, []sighted{holdsA, holdsB, freeE})
+	k.advice(st, "worker", "r", 3, 100, []sighted{holdsA, holdsB, freeE})
 	require.Contains(t, r.take(), "passes over c")
-	k.advice(st, "worker", "r", 2, []sighted{holdsA, holdsB})
+	k.advice(st, "worker", "r", 2, 100, []sighted{holdsA, holdsB})
 	require.Contains(t, r.take(), "no node to grow onto")
-	k.advice(st, "worker", "r", 4, []sighted{holdsA, holdsB, freeC})
+	k.advice(st, "worker", "r", 4, 100, []sighted{holdsA, holdsB, freeC})
 	require.Contains(t, r.take(), "leaving out e")
-	k.advice(st, "worker", "r", 2, []sighted{holdsA, holdsB, freeC, freeE})
+	k.advice(st, "worker", "r", 2, 100, []sighted{holdsA, holdsB, freeC, freeE})
 	require.Contains(t, r.take(), "past the 3 asked")
+}
+
+// A workload's advice names its pair first, and the kernel refuses one naming another
+// holder there.
+func TestTheKernelRefusesAWorkloadsAdviceWithoutItsPairFirst(t *testing.T) {
+	k, r := underKernel(t)
+	const fn = "shop/prod/checkout"
+	st := state{reports: []reportRow{
+		{peer: "a", service: "worker", room: 0.9},
+		{peer: "b", service: "worker", room: 0.5},
+		{peer: "c", service: "worker", room: 0.7},
+	}}
+	holders := make(map[string]sighted, len(st.reports))
+	var all []sighted
+	for _, rep := range st.reports {
+		st.placements = append(st.placements, placementRow{service: "worker", resource: fn, peer: rep.peer})
+		holders[rep.peer] = sighted{peer: rep.peer, holds: true, room: rep.room, resource: fn}
+		all = append(all, holders[rep.peer])
+	}
+	pair := pairOf(fn, all, 100)
+	require.Len(t, pair, 2)
+	rest := slices.DeleteFunc([]string{"a", "b", "c"}, func(p string) bool { return slices.Contains(pair, p) })[0]
+
+	k.advice(st, "worker", fn, 3, 100, []sighted{holders[pair[0]], holders[pair[1]], holders[rest]})
+	require.Empty(t, r.take())
+	k.advice(st, "worker", fn, 3, 100, []sighted{holders[pair[1]], holders[pair[0]], holders[rest]})
+	require.Contains(t, r.take(), "where its pair is")
+	k.advice(st, "worker", fn, 3, 100, []sighted{holders[rest], holders[pair[0]], holders[pair[1]]})
+	require.Contains(t, r.take(), "where its pair is")
+
+	require.Nil(t, pairOf("shop/prod", all, 100), "a deployment has no pair")
+	require.Nil(t, pairOf(fn, all[:1], 100), "one holder has no pair")
 }
 
 func TestTheKernelRefusesCarriersOutsideTheLoadAndTheBounds(t *testing.T) {
