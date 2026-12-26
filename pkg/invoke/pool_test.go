@@ -409,6 +409,91 @@ func TestAFailedRequestRetiresTheInstance(t *testing.T) {
 	require.Equal(t, 1, closed)
 }
 
+// A failed request sharing its instance with others retires it, and the last
+// request out closes it.
+func TestAFailedRequestBesideOthersClosesTheInstanceOnceTheyAreOut(t *testing.T) {
+	e := newFakeRuntime("fake")
+	boom := errors.New("the guest panicked")
+	entered := make(chan struct{}, 2)
+	finish := make(chan error, 2)
+	e.serve = func(ctx context.Context, req *Request) (*Response, error) {
+		entered <- struct{}{}
+		if err := <-finish; err != nil {
+			return nil, err
+		}
+		return &Response{Status: 200}, nil
+	}
+	p, _ := newPool(t, e, nil)
+	s := spec("shop", "r1")
+	s.Concurrency = 2
+
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := p.Do(context.Background(), s, &Request{})
+			done <- err
+		}()
+	}
+	<-entered
+	<-entered
+	finish <- boom
+	require.ErrorIs(t, <-done, boom)
+	require.Zero(t, p.Warm(s), "a failed instance is given no more requests")
+	_, closed := e.counts()
+	require.Zero(t, closed, "the instance was closed under a request still in it")
+
+	finish <- nil
+	require.NoError(t, <-done)
+	_, closed = e.counts()
+	require.Equal(t, 1, closed, "the last request out did not close the retired instance")
+}
+
+// A released spec closes its idle instances at once and a busy one when its request
+// is done; it stands no more, and the next request starts a new one.
+func TestAReleasedSpecLetsItsInstancesGo(t *testing.T) {
+	e := newFakeRuntime("fake")
+	block := make(chan struct{})
+	busy := make(chan struct{}, 1)
+	e.serve = func(ctx context.Context, req *Request) (*Response, error) {
+		if req.Path == "/slow" {
+			busy <- struct{}{}
+			<-block
+		}
+		return &Response{Status: 200}, nil
+	}
+	p, clock := newPool(t, e, func() []Option { return []Option{WithIdleTimeout(time.Minute)} })
+	ctx := context.Background()
+	s := spec("api", "r1")
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.Do(ctx, s, &Request{Path: "/slow"})
+		done <- err
+	}()
+	<-busy
+	require.NoError(t, p.Stand(ctx, s))
+	require.Equal(t, 2, p.Warm(s), "standing beside a busy instance started no second one")
+
+	p.Release(s)
+	p.Release(spec("never", "r1"))
+	require.Zero(t, p.Warm(s), "a released spec still holds an instance")
+	require.Empty(t, p.Held(nil), "a released spec is still held")
+	_, closed := e.counts()
+	require.Equal(t, 1, closed, "the idle instance was not closed, or the busy one was")
+
+	close(block)
+	require.NoError(t, <-done, "the request in flight was cut off")
+	_, closed = e.counts()
+	require.Equal(t, 2, closed, "the busy instance was kept once its request was done")
+
+	_, err := p.Do(ctx, s, &Request{})
+	require.NoError(t, err)
+	started, _ := e.counts()
+	require.Equal(t, 3, started, "a request after the release started no instance")
+	clock.advance(time.Hour)
+	require.Equal(t, 1, p.Reap(), "a released spec still stood")
+}
+
 func TestATimeoutIsEnforcedPerRequest(t *testing.T) {
 	e := newFakeRuntime("fake")
 	e.serve = func(ctx context.Context, req *Request) (*Response, error) {

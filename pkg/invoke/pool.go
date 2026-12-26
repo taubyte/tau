@@ -154,6 +154,10 @@ type slot struct {
 	inst     Instance
 	inUse    int
 	lastUsed time.Time
+
+	// retired is a slot out of its group with requests still in it: the last one out
+	// closes its instance.
+	retired bool
 }
 
 // NewPool builds a pool over the registered runtimes.
@@ -524,13 +528,16 @@ func (p *Pool) acquire(ctx context.Context, rt Runtime, g *group) (*slot, *group
 
 // release returns a slot, or retires the instance if the request failed: a
 // malformed request and a wedged process look alike, and a cold start is cheaper
-// than guessing which.
+// than guessing which. A retired instance is closed by the last request out of it.
 func (p *Pool) release(g *group, s *slot, failed bool) {
 	g.mu.Lock()
 	s.inUse--
 	s.lastUsed = p.opts.now()
 
-	if !failed {
+	if failed {
+		s.retired = true
+	}
+	if !s.retired {
 		g.mu.Unlock()
 		return
 	}
@@ -640,6 +647,34 @@ func (p *Pool) Sit(spec Spec) {
 	g.mu.Lock()
 	g.standing = false
 	g.mu.Unlock()
+}
+
+// Release lets spec's instances go: an idle one is closed now and one serving a
+// request once its last is done, and none stands any more. A request after it starts
+// a new one.
+func (p *Pool) Release(spec Spec) {
+	held, ok := p.groups.Load(spec.key())
+	if !ok {
+		return
+	}
+	g := held.(*group)
+	var idle []Instance
+	g.mu.Lock()
+	g.standing = false
+	for _, s := range g.slots {
+		if s.inUse == 0 {
+			idle = append(idle, s.inst)
+			continue
+		}
+		s.retired = true
+	}
+	g.slots = nil
+	p.leaveIfEmpty(g)
+	g.mu.Unlock()
+
+	for _, inst := range idle {
+		inst.Close()
+	}
 }
 
 // Warm reports how many instances of a spec are currently held.
