@@ -218,5 +218,8 @@ func TestTheWorkerReportsAFunctionItHoldsAnInstanceOf(t *testing.T) {
 	for _, p := range (reporting{n.worker, n.running}).Report().Placements {
 		reported = append(reported, p.Resource)
 	}
-	require.ElementsMatch(t, []string{"shop/prod", specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")}, reported)
+	checkout := specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")
+	require.ElementsMatch(t, []string{"shop/prod", checkout}, reported)
+	require.Equal(t, []string{checkout}, n.Instances(), "the instance it holds, by handle")
+	require.Nil(t, (&Service{}).Instances(), "a worker that never started holds none")
 }

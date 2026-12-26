@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -407,6 +408,21 @@ func (n *Service) Placements() []string {
 		return nil
 	}
 	return n.worker.Placements()
+}
+
+// Instances is the workloads this node holds a live instance of, by the handle
+// placement knows each by, sorted. For operators and tests.
+func (n *Service) Instances() []string {
+	if n.pool == nil {
+		return nil
+	}
+	held := n.pool.Held(nil)
+	out := make([]string, 0, len(held))
+	for _, spec := range held {
+		out = append(out, engine.HandleOf(spec))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // At and Resolve are what the worker holds: a deployment's compiled project, and what

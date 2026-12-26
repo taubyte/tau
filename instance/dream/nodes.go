@@ -62,6 +62,15 @@ func (n *Node) Worker() *engine.Service {
 	return nil
 }
 
+// Instances is the workloads n's worker holds a live instance of, by handle, or
+// nothing when it runs none.
+func (n *Node) Instances() []string {
+	if n.runs(n.handed.Worker) {
+		return n.handed.Worker.Instances()
+	}
+	return nil
+}
+
 // Artifacts is where n's worker looks a built resource's artifact up, once started.
 func (n *Node) Artifacts() engine.Artifacts {
 	if n.runs(n.handed.Worker) {
