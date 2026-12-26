@@ -1,0 +1,12 @@
+id: 8a4effac-82ce-4daa-a51a-f6eda71cf2cf
+description: answers server-sent events a while apart, and echoes what it is sent
+package: httpbin-code
+# the image binds $PORT when it is told one, so it is told this number
+ports:
+    http:
+        number: 8080
+execution:
+    memory: 64MB
+scale:
+    min: 1
+    max: 1

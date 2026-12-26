@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -199,6 +200,11 @@ type probe struct {
 	// mail speaks SMTP to proxy rather than HTTP, and sends one message once the
 	// session is upgraded with STARTTLS; it answers 250 when the message was taken.
 	mail bool
+	// spread asks host over a socket, as the internet does, and is how long at least
+	// its answer takes from first byte to last: one the gateway held whole arrives
+	// at once. trailer is a trailer the answer must end with.
+	spread  time.Duration
+	trailer string
 }
 
 // corpusCase is one project: what proves it deployed, or why it is refused.
@@ -466,6 +472,14 @@ var corpus = []corpusCase{
 	{name: "with/gateway/router", probes: []probe{
 		{host: "routed.example.com", method: http.MethodPost, path: "/whoami", body: "body", status: 200, contains: "/prod/function/saw-whoami"},
 		{host: "routed.example.com", method: http.MethodPost, path: "/answer", status: http.StatusFound},
+	}},
+	// A ROUTE ONTO A PORT carries HTTP as it comes: four events a second apart reach
+	// the client a second apart, ended by the trailer the container sent after them,
+	// and a body reaches the container as it was sent, which httpbin echoes in base64
+	// as it has no declared type.
+	{name: "with/gateway/port", probes: []probe{
+		{host: "httpbin.example.com", method: http.MethodPost, path: "/anything", body: "carried as it was sent", status: 200, contains: "base64,Y2FycmllZCBhcyBpdCB3YXMgc2VudA==", budget: 3 * time.Minute},
+		{host: "httpbin.example.com", method: http.MethodGet, path: "/sse?count=4&duration=3s", status: 200, contains: `"id":3`, spread: 1500 * time.Millisecond, trailer: "Server-Timing"},
 	}},
 	{name: "with/storage/object", probes: []probe{
 		{function: "cacher", method: http.MethodPost, path: "/obj-put/receipts/2026/01", body: "a receipt", status: 200},
@@ -905,6 +919,8 @@ func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, 
 	switch {
 	case p.host != "" && p.roots != nil:
 		return secured(t, s, p)
+	case p.host != "" && p.spread > 0:
+		return streamed(t, s, p)
 	case p.host != "":
 		req := httptest.NewRequest(p.method, "http://"+p.host+p.path, strings.NewReader(p.body))
 		req.Host = p.host
@@ -926,6 +942,39 @@ func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, 
 		return 0, "", err
 	}
 	return res.Status, string(res.Body), nil
+}
+
+// streamed asks host over a socket of its own and answers only an answer that took
+// p.spread or longer to arrive after its first byte, and ended with p.trailer.
+func streamed(t *testing.T, s *serving, p probe) (int, string, error) {
+	edge := httptest.NewServer(s.gateway.Handler())
+	defer edge.Close()
+	req, err := http.NewRequestWithContext(t.Context(), p.method, edge.URL+p.path, strings.NewReader(p.body))
+	if err != nil {
+		return 0, "", err
+	}
+	req.Host = p.host
+	res, err := edge.Client().Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer res.Body.Close()
+
+	var body bytes.Buffer
+	if _, err := io.CopyN(&body, res.Body, 1); err != nil {
+		return 0, "", err
+	}
+	first := time.Now()
+	if _, err := io.Copy(&body, res.Body); err != nil {
+		return 0, "", err
+	}
+	if took := time.Since(first); took < p.spread {
+		return 0, "", fmt.Errorf("%d %s arrived within %s of its first byte, not over %s", res.StatusCode, body.String(), took, p.spread)
+	}
+	if p.trailer != "" && res.Trailer.Get(p.trailer) == "" {
+		return 0, "", fmt.Errorf("%d %s ended without a %s trailer", res.StatusCode, body.String(), p.trailer)
+	}
+	return res.StatusCode, body.String(), nil
 }
 
 // lookup asks the node's own DNS server for name's A record over UDP, the one

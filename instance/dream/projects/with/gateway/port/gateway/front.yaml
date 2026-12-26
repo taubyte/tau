@@ -1,0 +1,10 @@
+id: dae6bf99-fe29-4249-a8a8-1dbbbe1241b2
+description: the one way in, onto httpbin's port rather than an invocation of it
+routes:
+    - path: /
+      match: prefix
+      methods: [GET, POST]
+      handler:
+          service:
+              name: httpbin
+              port: http

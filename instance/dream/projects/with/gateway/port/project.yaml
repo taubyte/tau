@@ -1,0 +1,5 @@
+name: portstream
+description: a gateway route onto a service's port, whose answers stream - each event reaches the client as the container writes it
+environments:
+    prod:
+        branches: ["*"]

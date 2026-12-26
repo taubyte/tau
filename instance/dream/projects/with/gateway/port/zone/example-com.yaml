@@ -1,0 +1,7 @@
+id: bec058d8-2321-4610-84bb-119b9c407e45
+description: the zone this project answers for
+fqdn: example.com
+inject:
+    - name: httpbin
+      to:
+          gateway: front

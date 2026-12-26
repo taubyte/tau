@@ -1,0 +1,5 @@
+id: f296806f-f69a-46bb-a9fa-3ef0b6f2d594
+oci: {}
+source:
+    # go-httpbin 2.21.0, from ghcr.io rather than Docker Hub
+    image: ghcr.io/mccutchen/go-httpbin@sha256:809250d14e94397f4729f617931068a9ea048231fc1a11c9e3c7cb8c28bbab8d
