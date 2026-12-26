@@ -25,6 +25,11 @@ func TestAProjectIsAssembledWithTheSourceEachPackageBuilds(t *testing.T) {
 	languages := t.TempDir()
 	require.NoError(t, Assemble(Dir("with/languages"), languages))
 	require.DirExists(t, filepath.Join(languages, "services", "golang"), "a language is its directory")
+
+	image := t.TempDir()
+	require.NoError(t, Assemble(Dir("with/package/dockerfile"), image))
+	require.FileExists(t, filepath.Join(image, "services", "site", "Dockerfile"), "an image's source is its Dockerfile's context")
+	require.FileExists(t, filepath.Join(image, "services", "site", ".dockerignore"), "with what it leaves out")
 }
 
 func TestASourceNothingBuildsIsLeftEmpty(t *testing.T) {

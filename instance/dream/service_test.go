@@ -39,18 +39,42 @@ func TestAServiceAnswersThroughTheGateway(t *testing.T) {
 
 	whoami := specs.Address{Project: at.project, Environment: "prod", Kind: "service", Name: "whoami"}
 
+	// A path only the container could answer with: whoami echoes the request line
+	// into its body.
+	proof := fmt.Sprintf("/tau-proof-%d", time.Now().UnixNano())
+	servedThroughTheGateway(t, at, whoami, proof, func(body string) bool { return strings.Contains(body, "GET "+proof+" ") })
+}
+
+// AN IMAGE THE CLOUD BUILT FROM A DOCKERFILE answers as one somebody else built does:
+// the build keeps it in the registry, and the worker loads it from there into its
+// daemon. The page, and the file holding the build's argument, are only in that
+// image, and only in the stage the package names: the last one never serves.
+func TestAServiceBuiltFromADockerfileAnswersThroughTheGateway(t *testing.T) {
+	at := deployServing(t, "with/package/dockerfile", "site.example.com",
+		service.Manifests, service.Worker, service.Gateway, storageService.Descriptor.Name, service.Registry)
+
+	site := specs.Address{Project: at.project, Environment: "prod", Kind: "service", Name: "site"}
+	for path, want := range map[string]string{
+		"/":             "built from a Dockerfile\n",
+		"/greeting.txt": "hello from a Dockerfile\n",
+	} {
+		servedThroughTheGateway(t, at, site, path, func(body string) bool { return body == want })
+	}
+}
+
+// servedThroughTheGateway asks the gateway in front of at for path until it answers
+// 200 with a body ok accepts, and says what it last got when it never does.
+func servedThroughTheGateway(t *testing.T, at *running, svc specs.Address, path string, ok func(body string) bool) {
+	t.Helper()
+
 	// A REAL SOCKET IN FRONT OF THE GATEWAY, so the request is HTTP on the wire and
 	// not a handler call.
 	edge := httptest.NewServer(at.node.Handler())
 	t.Cleanup(edge.Close)
 
-	// A path only the container could answer with: whoami echoes the request line
-	// into its body.
-	proof := fmt.Sprintf("/tau-proof-%d", time.Now().UnixNano())
-
 	var last string
 	require.Eventually(t, func() bool {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, edge.URL+proof, nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, edge.URL+path, nil)
 		if err != nil {
 			last = err.Error()
 			return false
@@ -67,11 +91,11 @@ func TestAServiceAnswersThroughTheGateway(t *testing.T) {
 		if res.StatusCode != http.StatusOK {
 			// The gateway gives a status, not a cause; the worker says why, so a red run names
 			// it.
-			_, werr := at.on(t.Context(), whoami, http.MethodGet, proof)
+			_, werr := at.on(t.Context(), svc, http.MethodGet, path)
 			last += fmt.Sprintf(" (the worker says: %v)", werr)
 		}
-		return res.StatusCode == http.StatusOK && strings.Contains(string(body), "GET "+proof+" ")
+		return res.StatusCode == http.StatusOK && ok(string(body))
 	}, 3*time.Minute, time.Second,
-		// A cold pull and first start fit this budget.
-		"the service never answered: %s", &lastSaid{&last})
+		// A cold pull or load and first start fit this budget.
+		"%s never answered %s: %s", svc.Name, path, &lastSaid{&last})
 }

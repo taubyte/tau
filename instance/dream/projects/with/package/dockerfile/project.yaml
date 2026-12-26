@@ -1,0 +1,5 @@
+name: dockerbuild
+description: a service whose image the cloud builds from a Dockerfile in the project, at the stage its package names and with its variables as the build's arguments, behind one route
+environments:
+    prod:
+        branches: ["*"]

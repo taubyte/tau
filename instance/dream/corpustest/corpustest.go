@@ -1,8 +1,9 @@
 // Package corpustest lays a project of instance/dream/projects out as the
 // repositories it is pushed as, for a test that has a cloud build it. The corpus
 // holds declarations only; the source a package builds from is a fixture: a crate
-// of pkg/invoke/wasm/fixtures, a directory of its languages/, or a script of
-// pkg/invoke/warp/fixtures. The world every crate binds goes at wit/.
+// of pkg/invoke/wasm/fixtures, a directory of its languages/, a script of
+// pkg/invoke/warp/fixtures, or a Dockerfile's context of
+// pkg/invoke/container/fixtures. The world every crate binds goes at wit/.
 package corpustest
 
 import (
@@ -111,6 +112,9 @@ func writeSource(source, dir string) error {
 	base := filepath.Base(source)
 	if script := filepath.Join(Root(), "pkg", "invoke", "warp", "fixtures", base); isDir(script) {
 		return copyTree(script, dir)
+	}
+	if image := filepath.Join(Root(), "pkg", "invoke", "container", "fixtures", base); isDir(image) {
+		return copyTree(image, dir)
 	}
 	fixtures := filepath.Join(Root(), "pkg", "invoke", "wasm", "fixtures")
 	if lang := filepath.Join(fixtures, "languages", base); isDir(lang) {

@@ -1,0 +1,5 @@
+name: dockerfilesecrets
+description: MUST BE REFUSED by the build - a package built from a Dockerfile and granted a secret, which no RUN of the Dockerfile is given a way to read
+environments:
+    prod:
+        branches: ["*"]

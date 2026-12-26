@@ -1,0 +1,10 @@
+id: dd61b148-b8c4-4e03-9b11-7739e2570400
+description: an image built from a Dockerfile, granted a secret its build cannot read
+oci: {}
+source: services/site
+build:
+    dockerfile:
+        path: Dockerfile
+secret:
+    token:
+        ops: [get]

@@ -424,6 +424,12 @@ var corpus = []corpusCase{
 	{name: "with/volume", probes: []probe{
 		{host: "volume.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 	}},
+	// AN IMAGE THE CLOUD BUILT FROM A DOCKERFILE, kept in the registry and loaded by the
+	// worker: the page, and the file the build's argument wrote, from the stage named.
+	{name: "with/package/dockerfile", probes: []probe{
+		{host: "site.example.com", method: http.MethodGet, path: "/", status: 200, answer: "built from a Dockerfile\n", budget: 3 * time.Minute},
+		{host: "site.example.com", method: http.MethodGet, path: "/greeting.txt", status: 200, answer: "hello from a Dockerfile\n", budget: 3 * time.Minute},
+	}},
 	// A PROXY'S SERVICE is reached as a client reaches it: its SRV record names the
 	// host and port, and a raw connection there reaches the container.
 	{name: "with/proxy/raw", probes: []probe{
@@ -517,6 +523,8 @@ var corpus = []corpusCase{
 	// and says which.
 	{name: "with/placement", refused: "which this build does not serve"},
 	{name: "refused/service/noartifact", refused: "is of type oci and names no image and no build"},
+	{name: "refused/package/imagebysteps", refused: "package/api-code is an image built by steps, and an image is built from a Dockerfile"},
+	{name: "refused/package/dockerfilesecrets", refused: "package/site-code is built from a Dockerfile and granted secrets, which its RUN cannot read"},
 	{name: "refused/environments/missing", refused: "declares no environments"},
 	{name: "refused/environments/unfed", refused: "environment staging is fed by no branch and no tag"},
 	{name: "refused/environments/tagformat", refused: `environment production: tag format "v[0-9"`},

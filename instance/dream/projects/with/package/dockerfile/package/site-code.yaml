@@ -1,0 +1,10 @@
+id: 4e389997-4927-417c-a998-bcc7fb3353ec
+description: an image built from the Dockerfile at the root of its source; its last stage never serves, so the one that answers is the stage named
+oci: {}
+source: services/site
+variables:
+    GREETING:
+        value: hello from a Dockerfile
+build:
+    dockerfile:
+        target: serve

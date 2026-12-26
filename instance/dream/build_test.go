@@ -19,6 +19,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	dreamv1 "github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1/dreamv1connect"
@@ -81,6 +82,44 @@ func only(t testing.TB, outs []nodeDream.Outcome) nodeDream.Outcome {
 	t.Helper()
 	require.Len(t, outs, 1, "a repository one project links is one outcome")
 	return outs[0]
+}
+
+// WHAT THE BUILD CANNOT MAKE IS REFUSED BY NAME, in a cloud that builds images, and
+// nothing of the project is published: an image built by steps, and a Dockerfile
+// granted a secret its RUN has no way to read. Each compiles; the build refuses it.
+func TestAnImageTheBuildCannotMakeIsRefusedByName(t *testing.T) {
+	ctx := t.Context()
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
+		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name, service.Registry},
+		Container: containers.Docker,
+	})
+	require.NoError(t, err)
+	t.Cleanup(u.Close)
+
+	for name, reason := range map[string]string{
+		"refused/package/imagebysteps":      "package/api-code is an image built by steps, and an image is built from a Dockerfile",
+		"refused/package/dockerfilesecrets": "package/site-code is built from a Dockerfile and granted secrets, which its RUN cannot read",
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := "dream.test/" + importName(name) + "/config"
+			commit, err := u.Commit(repository, "main", assembled(t, name))
+			require.NoError(t, err)
+			project, err := u.Import(ctx, importName(name), repository)
+			require.NoError(t, err)
+
+			outs, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
+			require.NoError(t, err)
+			out := only(t, outs)
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+			require.Len(t, out.Environments, 1)
+			require.Equal(t, plmv1.JobStatus_JobStatusFailed, out.Environments[0].GetStatus())
+			require.Contains(t, out.Environments[0].GetReason(), reason)
+
+			envs, err := nodeOf(t, u, u.Pids()[0]).Manifests().Local().Environments(ctx, project)
+			require.NoError(t, err)
+			require.Empty(t, envs, "nothing was published for a refused project")
+		})
+	}
 }
 
 // A REPOSITORY TWO PROJECTS LINK is built for each: a push of it is a plan and a

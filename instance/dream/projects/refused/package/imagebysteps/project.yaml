@@ -1,0 +1,5 @@
+name: imagebysteps
+description: MUST BE REFUSED by the build - an image built by steps; steps leave files, and the image a container daemon loads is one a Dockerfile builds
+environments:
+    prod:
+        branches: ["*"]

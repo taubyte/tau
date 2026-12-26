@@ -1,0 +1,8 @@
+id: 8f326379-6005-46a6-9bb5-dded447d93ee
+description: runs the image its package would be, were it built
+package: api-code
+execution:
+    memory: 64MB
+scale:
+    min: 1
+    max: 1

@@ -1,0 +1,8 @@
+id: 28661148-6b0d-4917-8858-36dccaf8ea6b
+description: serves the files its image was built with, on the port it is told in $PORT, since it declares none
+package: site-code
+execution:
+    memory: 64MB
+scale:
+    min: 1
+    max: 1

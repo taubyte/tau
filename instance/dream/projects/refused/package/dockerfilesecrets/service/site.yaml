@@ -1,0 +1,8 @@
+id: 701ea77f-b02e-4977-9b5c-f3f5f6d1a2b9
+description: runs the image its package would be, were it built
+package: site-code
+execution:
+    memory: 64MB
+scale:
+    min: 1
+    max: 1
