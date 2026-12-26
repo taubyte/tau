@@ -47,6 +47,12 @@ type Region struct {
 	RegistryReplicas int
 	RegistryBarrier  int
 
+	// ArtifactVersions is how many builds of each resource an environment keeps,
+	// and ArtifactSize the most, in bytes, its artifacts may take, where its
+	// project does not say. Zero is no limit.
+	ArtifactVersions int
+	ArtifactSize     int64
+
 	// Retention is T: how long a removal is remembered. Zero is the database's own
 	// default.
 	Retention time.Duration
@@ -77,10 +83,12 @@ type Region struct {
 // Placement names three nodes per resource, checks on a service three of its 10-second report
 // intervals late, forgets a node two minutes after it cannot reach it, and has a
 // second node take a resource as well once one is handling a thousand things.
-// Manifests keeps a deployment's last three revisions.
+// Manifests keeps a deployment's last three revisions. An environment keeps ten
+// builds of each resource, within 20 GiB.
 func Defaults() Region {
 	return Region{
 		Replication: 2, StorageReplicas: 3, StorageBarrier: 2, RegistryReplicas: 3, RegistryBarrier: 2,
+		ArtifactVersions: 10, ArtifactSize: 20 << 30,
 		PlacementCandidates: 3, PlacementStale: 30 * time.Second, PlacementGone: 2 * time.Minute,
 		PlacementLoad: 1000, Revisions: DefaultRevisions,
 	}
@@ -103,6 +111,8 @@ func (r Region) Wire() *cmv1.Settings {
 		StorageBarrier:     uint32(r.StorageBarrier),
 		RegistryReplicas:   uint32(r.RegistryReplicas),
 		RegistryBarrier:    uint32(r.RegistryBarrier),
+		ArtifactVersions:   uint32(r.ArtifactVersions),
+		ArtifactSize:       r.ArtifactSize,
 		RetentionMs:        r.Retention.Milliseconds(),
 		ServiceRetentionMs: millis(r.Retentions),
 
@@ -145,6 +155,8 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 
 		RegistryReplicas: int(res.Msg.GetRegistryReplicas()),
 		RegistryBarrier:  int(res.Msg.GetRegistryBarrier()),
+		ArtifactVersions: int(res.Msg.GetArtifactVersions()),
+		ArtifactSize:     res.Msg.GetArtifactSize(),
 
 		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
 		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleMs()) * time.Millisecond,

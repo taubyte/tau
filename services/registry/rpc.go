@@ -67,10 +67,11 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 }
 
 // keep adds content, as a tree when it is one, and records it as id, held here. Until
-// it is recorded, no sweep runs here; when it cannot be, this node lets it go again.
-// What it kept is pinned until the release it returns: the record is the leader's
-// once it returns, and this node's index may not have it yet, so its repair would
-// read the root as one no artifact names.
+// it is recorded, no sweep runs here; when it cannot be, this node lets it go again,
+// unless it held those bytes already for another artifact. What it kept is pinned
+// until the release it returns: the record is the leader's once it returns, and this
+// node's index may not have it yet, so its repair would read the root as one no
+// artifact names.
 func (s *server) keep(ctx context.Context, id client.Identity, tree bool, body *keepBody, h http.Header) (client.Artifact, func(), error) {
 	s.writing.RLock()
 	defer s.writing.RUnlock()
@@ -89,13 +90,20 @@ func (s *server) keep(ctx context.Context, id client.Identity, tree bool, body *
 		return client.Artifact{}, nil, err
 	}
 	release := s.pin(root)
-	if err := s.local.hold(ctx, root); err != nil {
+	had, err := s.local.has(ctx, root)
+	if err == nil && !had {
+		err = s.local.hold(ctx, root)
+	}
+	if err != nil {
 		release()
 		return client.Artifact{}, nil, err
 	}
 	a := client.Artifact{Identity: id, CID: root.String(), Size: body.size, Kept: s.h.Now().Truncate(time.Millisecond)}
 	if err := s.recorded(ctx, a, h); err != nil {
 		release()
+		if had {
+			return client.Artifact{}, nil, err
+		}
 		return client.Artifact{}, nil, errors.Join(err, s.letGo(ctx, root))
 	}
 	return a, release, nil
@@ -375,7 +383,11 @@ func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string,
 		return err
 	}
 	if conn == nil {
-		return written(s.index.record(ctx, a, holder))
+		l, err := s.limitsOf(ctx, a.Identity)
+		if err != nil {
+			return err
+		}
+		return written(s.index.record(ctx, a, holder, l))
 	}
 	defer conn.Close()
 	_, err = registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
@@ -405,13 +417,15 @@ func (s *server) holdAs(ctx context.Context, root, holder string, held bool, h h
 
 // written is a write to the index as the wire says it: one that found this node no
 // longer leading, or leading before it applied all before it, is Unavailable, to be
-// retried.
+// retried, and a keep past its environment's size is ResourceExhausted.
 func written(err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, replication.ErrNotWriter):
 		return connect.NewError(connect.CodeUnavailable, err)
+	case errors.Is(err, client.ErrOverSize):
+		return connect.NewError(connect.CodeResourceExhausted, err)
 	}
 	return connect.NewError(connect.CodeInternal, err)
 }

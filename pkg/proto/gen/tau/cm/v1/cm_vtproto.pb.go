@@ -83,6 +83,20 @@ func (m *Settings) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.ArtifactSize != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.ArtifactSize))
+		i--
+		dAtA[i] = 0x1
+		i--
+		dAtA[i] = 0x88
+	}
+	if m.ArtifactVersions != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.ArtifactVersions))
+		i--
+		dAtA[i] = 0x1
+		i--
+		dAtA[i] = 0x80
+	}
 	if m.RegistryBarrier != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RegistryBarrier))
 		i--
@@ -1274,6 +1288,12 @@ func (m *Settings) SizeVT() (n int) {
 	if m.RegistryBarrier != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.RegistryBarrier))
 	}
+	if m.ArtifactVersions != 0 {
+		n += 2 + protohelpers.SizeOfVarint(uint64(m.ArtifactVersions))
+	}
+	if m.ArtifactSize != 0 {
+		n += 2 + protohelpers.SizeOfVarint(uint64(m.ArtifactSize))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -2088,6 +2108,44 @@ func (m *Settings) UnmarshalVT(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.RegistryBarrier |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 16:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ArtifactVersions", wireType)
+			}
+			m.ArtifactVersions = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ArtifactVersions |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 17:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ArtifactSize", wireType)
+			}
+			m.ArtifactSize = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ArtifactSize |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

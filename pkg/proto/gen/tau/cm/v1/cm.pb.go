@@ -101,6 +101,11 @@ type Settings struct {
 	// registry_barrier how many hold them before a keep returns.
 	RegistryReplicas uint32 `protobuf:"varint,14,opt,name=registry_replicas,json=registryReplicas,proto3" json:"registry_replicas,omitempty"`
 	RegistryBarrier  uint32 `protobuf:"varint,15,opt,name=registry_barrier,json=registryBarrier,proto3" json:"registry_barrier,omitempty"`
+	// artifact_versions is how many builds of each resource an environment keeps,
+	// and artifact_size the most, in bytes, its artifacts may take, where its
+	// project does not say.
+	ArtifactVersions uint32 `protobuf:"varint,16,opt,name=artifact_versions,json=artifactVersions,proto3" json:"artifact_versions,omitempty"`
+	ArtifactSize     int64  `protobuf:"varint,17,opt,name=artifact_size,json=artifactSize,proto3" json:"artifact_size,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -215,6 +220,20 @@ func (x *Settings) GetRegistryReplicas() uint32 {
 func (x *Settings) GetRegistryBarrier() uint32 {
 	if x != nil {
 		return x.RegistryBarrier
+	}
+	return 0
+}
+
+func (x *Settings) GetArtifactVersions() uint32 {
+	if x != nil {
+		return x.ArtifactVersions
+	}
+	return 0
+}
+
+func (x *Settings) GetArtifactSize() int64 {
+	if x != nil {
+		return x.ArtifactSize
 	}
 	return 0
 }
@@ -1364,7 +1383,7 @@ var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\n" +
 	"\x12tau/cm/v1/cm.proto\x12\ttau.cm.v1\x1a\x1ctau/keyring/v1/keyring.proto\x1a(tau/protocolcache/v1/protocolcache.proto\"\a\n" +
-	"\x05Empty\"\xc9\x05\n" +
+	"\x05Empty\"\x9b\x06\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
 	"\x10storage_replicas\x18\x02 \x01(\rR\x0fstorageReplicas\x12'\n" +
@@ -1378,7 +1397,9 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\x0eplacement_load\x18\b \x01(\rR\rplacementLoad\x12\x1c\n" +
 	"\trevisions\x18\r \x01(\rR\trevisions\x12+\n" +
 	"\x11registry_replicas\x18\x0e \x01(\rR\x10registryReplicas\x12)\n" +
-	"\x10registry_barrier\x18\x0f \x01(\rR\x0fregistryBarrier\x1aE\n" +
+	"\x10registry_barrier\x18\x0f \x01(\rR\x0fregistryBarrier\x12+\n" +
+	"\x11artifact_versions\x18\x10 \x01(\rR\x10artifactVersions\x12#\n" +
+	"\rartifact_size\x18\x11 \x01(\x03R\fartifactSize\x1aE\n" +
 	"\x17ServiceRetentionMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01J\x04\b\x04\x10\x05J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x11retention_secondsR\x17placement_stale_secondsR\x16placement_gone_seconds\"\x87\x01\n" +

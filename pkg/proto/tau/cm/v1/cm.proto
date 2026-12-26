@@ -90,6 +90,11 @@ message Settings {
   // registry_barrier how many hold them before a keep returns.
   uint32 registry_replicas = 14;
   uint32 registry_barrier = 15;
+  // artifact_versions is how many builds of each resource an environment keeps,
+  // and artifact_size the most, in bytes, its artifacts may take, where its
+  // project does not say.
+  uint32 artifact_versions = 16;
+  int64 artifact_size = 17;
 }
 
 // CertificateRequest names a certificate kept: a name in the cloud's zone, or a

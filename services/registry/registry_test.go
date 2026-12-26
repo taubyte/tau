@@ -671,10 +671,12 @@ func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
 }
 
 // AN INDEX WRITE SAYS WHETHER TO TRY AGAIN: one that found this node not writing is
-// Unavailable, anything else Internal.
+// Unavailable, one past its environment's size ResourceExhausted, anything else
+// Internal.
 func TestAnIndexWriteSaysWhetherToTryAgain(t *testing.T) {
 	require.NoError(t, written(nil))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(written(fmt.Errorf("index: %w", replication.ErrNotWriter))))
+	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(written(fmt.Errorf("%w: past its 1KiB", client.ErrOverSize))))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(written(errors.New("disk full"))))
 }
 

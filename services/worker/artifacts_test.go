@@ -32,7 +32,8 @@ func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
 // once the registry says so.
 func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Registry, Worker}})
+	// The registry keeps under what manifests says each deployment runs.
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Registry, Worker}})
 	artifacts := n.Artifacts()
 	id := registry.Identity{Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee"}
 

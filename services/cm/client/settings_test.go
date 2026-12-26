@@ -49,6 +49,8 @@ func TestTheDefaultsAreWhatARegionNobodySetComputesWith(t *testing.T) {
 	require.Equal(t, 3, d.RegistryReplicas)
 	require.Equal(t, 2, d.RegistryBarrier, "a keep returns once losing one holder loses nothing")
 	require.LessOrEqual(t, d.RegistryBarrier, d.RegistryReplicas)
+	require.Equal(t, 10, d.ArtifactVersions)
+	require.Equal(t, int64(20<<30), d.ArtifactSize)
 	require.Zero(t, d.Retention, "the database's own T")
 	require.Equal(t, 3, d.Revisions, "a deployment can roll back twice")
 }

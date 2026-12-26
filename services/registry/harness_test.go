@@ -22,6 +22,8 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/registry/client"
 )
 
@@ -37,13 +39,17 @@ func holding(replicas, barrier int) cm.Region {
 	return r
 }
 
-// cloud is registry nodes, each beside a cm answering the region's settings, and a
-// node running nothing that the test calls them from.
+// cloud is registry nodes, each beside a cm answering the region's settings, a node
+// of its own running manifests, which they read what each deployment runs from, and
+// a node running nothing that the test calls them from.
 type cloud struct {
 	t     *testing.T
 	mn    *taupeer.Mocknet
 	nodes []*servicetest.Instance
 	regs  []*server
+
+	deploys   *servicetest.Instance
+	published *manifeststest.Register
 
 	caller  *servicetest.Instance
 	reach   *client.Client
@@ -53,6 +59,8 @@ type cloud struct {
 func newCloud(t *testing.T, n int, region cm.Region, timing Timing) *cloud {
 	t.Helper()
 	c := &cloud{t: t, mn: peertest.Net(t)}
+	c.deploys = servicetest.New(t, c.mn)
+	c.published = manifeststest.Serve(t, c.deploys)
 	for range n {
 		c.add(region, timing)
 	}
@@ -63,7 +71,11 @@ func newCloud(t *testing.T, n int, region cm.Region, timing Timing) *cloud {
 // add is one more registry node, beside the cm it reads the region's settings from.
 func (c *cloud) add(region cm.Region, timing Timing) (*server, *cmmock.CM) {
 	c.t.Helper()
-	in := servicetest.New(c.t, c.mn, c.nodes...)
+	others := c.nodes
+	if c.deploys != nil {
+		others = append([]*servicetest.Instance{c.deploys}, others...)
+	}
+	in := servicetest.New(c.t, c.mn, others...)
 	m := cmmock.New(region)
 	in.Start(c.t, service.CM, m.On(in.For(c.t, service.CM)))
 	s, err := New(in.For(c.t, service.Registry), withTiming(timing))
@@ -80,6 +92,9 @@ func (c *cloud) settle() {
 	for i, in := range c.nodes {
 		nodes[i] = in
 	}
+	if c.deploys != nil {
+		nodes = append(nodes, c.deploys)
+	}
 	servicetest.Told(c.t, nodes...)
 	for _, in := range c.nodes {
 		var others []libp2ppeer.ID
@@ -89,6 +104,9 @@ func (c *cloud) settle() {
 			}
 		}
 		servicetest.Finds(c.t, in, client.Protocol, others...)
+		if c.deploys != nil {
+			servicetest.Finds(c.t, in, manifests.Protocol, c.deploys.ID())
+		}
 	}
 	require.Eventually(c.t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "the index never elected a leader")
 }

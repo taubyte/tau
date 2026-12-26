@@ -59,9 +59,9 @@ func (x *index) ready(ctx context.Context) (bool, error) {
 	return n > 0, nil
 }
 
-// commit runs fn in one commit naming changedKey and keys, the tables made first when
-// they are not yet.
-func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error, keys ...string) error {
+// commit runs fn in one commit naming changedKey and the keys fn names, the tables
+// made first when they are not yet.
+func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) ([]string, error)) error {
 	ok, err := x.ready(ctx)
 	if err != nil {
 		return err
@@ -80,7 +80,8 @@ func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error, keys ..
 		x.made.Store(true)
 	}
 	return x.db.Write(ctx, func(tx *boost.Tx) ([]string, error) {
-		if err := fn(tx); err != nil {
+		keys, err := fn(tx)
+		if err != nil {
 			return nil, err
 		}
 		return append([]string{changedKey}, keys...), nil
@@ -88,29 +89,44 @@ func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error, keys ..
 }
 
 // record names a as kept, in place of what its identity named before, and holder as
-// holding its bytes.
-func (x *index) record(ctx context.Context, a client.Artifact, holder string) error {
-	return x.commit(ctx, func(tx *boost.Tx) error {
+// holding its bytes, under what its environment may keep: the builds l drops are
+// dropped in the same commit, and one that takes the environment past its size is
+// not recorded at all.
+func (x *index) record(ctx context.Context, a client.Artifact, holder string, l limits) error {
+	return x.commit(ctx, func(tx *boost.Tx) ([]string, error) {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO artifacts (project, environment, resource, commit_id, cid, size, kept_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (project, environment, resource, commit_id) DO UPDATE SET cid = excluded.cid, size = excluded.size, kept_ms = excluded.kept_ms`,
 			a.Project, a.Environment, a.Resource, a.Commit, a.CID, int64(a.Size), a.Kept.UnixMilli()); err != nil {
-			return err
+			return nil, err
 		}
-		_, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder)
-		return err
-	}, artifactKey(a.Identity))
+		if _, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder); err != nil {
+			return nil, err
+		}
+		dropped, err := l.prune(ctx, tx, a)
+		if err != nil {
+			return nil, err
+		}
+		if err := l.within(ctx, tx, a); err != nil {
+			return nil, err
+		}
+		keys := []string{artifactKey(a.Identity)}
+		for _, id := range dropped {
+			keys = append(keys, artifactKey(id))
+		}
+		return keys, nil
+	})
 }
 
 // hold marks holder as holding every block of root, or as no longer holding them.
 func (x *index) hold(ctx context.Context, root, holder string, held bool) error {
-	return x.commit(ctx, func(tx *boost.Tx) error {
+	return x.commit(ctx, func(tx *boost.Tx) ([]string, error) {
 		if held {
 			_, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, root, holder)
-			return err
+			return nil, err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM held WHERE cid = ? AND peer = ?`, root, holder)
-		return err
+		return nil, err
 	})
 }
 

@@ -417,6 +417,14 @@ func TestWhatNoRegistryHoldsIsNotFound(t *testing.T) {
 	require.NotErrorIs(t, Unwire(connect.NewError(connect.CodeUnavailable, errors.New("x"))), ErrNotFound)
 }
 
+func TestAKeepPastItsEnvironmentsSizeIsOverSize(t *testing.T) {
+	err := Unwire(connect.NewError(connect.CodeResourceExhausted, errors.New("past its 20GiB")))
+	require.ErrorIs(t, err, ErrOverSize)
+	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), "the status stays readable")
+	require.ErrorContains(t, err, "past its 20GiB")
+	require.NotErrorIs(t, Unwire(connect.NewError(connect.CodeNotFound, errors.New("x"))), ErrOverSize)
+}
+
 func TestAnEmptyArtifactReadsAsNothing(t *testing.T) {
 	ctx := t.Context()
 	r := remoteOf(t, newRegistry())

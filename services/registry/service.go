@@ -11,6 +11,9 @@
 // answer, and each moves its own copies to match it (repair.go): it fetches what it
 // should hold, and lets go of what it should not once every node that should holds
 // it.
+//
+// An environment keeps as many builds of each resource, and as much in all, as its
+// project says and the region says where it does not (limits.go).
 package registry
 
 import (
@@ -36,6 +39,7 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cm "github.com/taubyte/tau/services/cm/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/registry/client"
 )
 
@@ -95,14 +99,15 @@ type server struct {
 	timing Timing
 	self   libp2ppeer.ID
 
-	region  settings
-	peers   discovery.Resolver
-	reach   *client.Client
-	blocks  *blocks
-	local   holdings
-	db      *raftsql.Database
-	index   *index
-	changed *signal
+	region      settings
+	deployments deployments
+	peers       discovery.Resolver
+	reach       *client.Client
+	blocks      *blocks
+	local       holdings
+	db          *raftsql.Database
+	index       *index
+	changed     *signal
 	// watches is the sessions of readers caching what this node resolved.
 	watches *protocolcache.Server
 	server  *rpc.Server
@@ -140,6 +145,7 @@ func (s *server) Start(ctx context.Context) error {
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.pinned = map[cid.Cid]int{}
 	s.region = cm.New(p).Settings()
+	s.deployments = manifests.New(p).Table()
 	s.peers = discovery.Find(p, client.Protocol)
 	s.reach = client.New(p)
 	s.local = holdings{store: namespace.Wrap(p.Store(), ds.NewKey("registry"))}
@@ -200,6 +206,9 @@ func (s *server) Close() error {
 	}
 	if s.region != nil {
 		errs = append(errs, s.region.Close())
+	}
+	if s.deployments != nil {
+		errs = append(errs, s.deployments.Close())
 	}
 	if s.watches != nil {
 		s.watches.Close()

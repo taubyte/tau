@@ -31,6 +31,10 @@ var (
 
 	// ErrIncomplete is an identity missing a part.
 	ErrIncomplete = errors.New("registry: an artifact is named by its project, its environment, its resource and its commit")
+
+	// ErrOverSize is a keep refused because what its environment keeps would take
+	// more than the environment's size.
+	ErrOverSize = errors.New("registry: over the environment's size")
 )
 
 // Identity names an artifact: the project it belongs to, the environment and the id
@@ -258,8 +262,11 @@ func (s *streamed) Close() error {
 
 // Unwire is a status as the error it was sent as.
 func Unwire(err error) error {
-	if connect.CodeOf(err) == connect.CodeNotFound {
+	switch connect.CodeOf(err) {
+	case connect.CodeNotFound:
 		return fmt.Errorf("%w: %w", ErrNotFound, err)
+	case connect.CodeResourceExhausted:
+		return fmt.Errorf("%w: %w", ErrOverSize, err)
 	}
 	return err
 }
