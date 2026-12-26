@@ -482,6 +482,39 @@ func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
 	assert.Assert(t, ro && rw, "a volume declares a read mount and a write mount: %v", schema.OpsOf("volume"))
 }
 
+// A stateless service mounts no volume, for reading or for writing: its instances
+// come and go wherever the platform puts them, and a volume is one owner's. A
+// stateful one may, and a stateless one reaching anything else is not refused.
+func TestAStatelessServiceMountsNoVolume(t *testing.T) {
+	const vol = "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nquota: 1GB\n"
+	const db = "id: 2a36498e-808b-8101-a0fd-38cc074805ad\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
+	mounting := func(stateless, op string) string {
+		return appBody + stateless + "volume:\n    data:\n        ops: [" + op + "]\n        path: /data\n"
+	}
+
+	for _, op := range []string{"mount-rw", "mount-ro"} {
+		found := auditDocs(t, nil, map[string]string{
+			"/volume/data.yaml": vol,
+			"/service/a.yaml":   mounting("stateless: true\n", op),
+		})
+		f := findOne(t, found, "is stateless and mounts volume/data")
+		assert.Equal(t, f.Severity, schema.Broken, op)
+		assert.Equal(t, f.Kind, "service")
+		assert.Equal(t, f.Name, "a")
+		assert.Equal(t, f.ID, "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8", "the finding is not the service's")
+	}
+
+	for name, docs := range map[string]map[string]string{
+		"stateful": {"/volume/data.yaml": vol, "/service/a.yaml": mounting("", "mount-rw")},
+		"said so":  {"/volume/data.yaml": vol, "/service/a.yaml": mounting("stateless: false\n", "mount-rw")},
+		"no mount": {"/database/d.yaml": db, "/service/a.yaml": appBody + "stateless: true\ndatabase:\n    d:\n        ops: [get, put]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hasNo(t, auditDocs(t, nil, docs), "is stateless")
+		})
+	}
+}
+
 func TestAuditReportsALoweringFaultAgainstItsSource(t *testing.T) {
 	const wf = "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nstart: reserve\nsteps:\n    - name: reserve\n      call:\n          function: %s\n      attempts: 2\n"
 

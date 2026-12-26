@@ -21179,6 +21179,12 @@
           "type": "array",
           "x-tau-section": "network"
         },
+        "stateless": {
+          "description": "This service keeps nothing an instance must not lose: any instance may be stopped, and another started on any node without asking, with the instances past the most stopped again. Omitted means stateful, each new instance granted within the scale. A stateless service mounts no volume.",
+          "title": "Stateless",
+          "type": "boolean",
+          "x-tau-section": "scale"
+        },
         "scale": {
           "properties": {
             "min": {

@@ -952,6 +952,12 @@ func fillService(s mapping.Source, at string, out *pb.Service) error {
 				return err
 			}
 			out.Package = x
+		case "stateless":
+			x, err := mapping.Bool(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Stateless = &x
 		case "tags":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {

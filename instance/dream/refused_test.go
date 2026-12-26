@@ -81,6 +81,14 @@ func TestASyncHeldToAnotherTypeIsRefused(t *testing.T) {
 	require.Empty(t, brokenIn(t, "with/workflow"), "the queues a workflow lowers into are asked only for a queue's verbs, and hand what gives up to a queue")
 }
 
+// A stateless service's instances come and go wherever the platform puts them, so
+// it mounts no volume: a volume is one owner's.
+func TestAStatelessServiceMountingAVolumeIsRefused(t *testing.T) {
+	c := refusal{"refused/service/statelessvolume", "b1e25932-7b83-4cac-be17-9c7d434daaf4", "is stateless and mounts volume/data"}
+	require.Equal(t, []string{"service: " + c.reason}, brokenIn(t, c.project))
+	refusedAtDeploy(t, c)
+}
+
 func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	const id = "b4e7b14d-e4da-871a-b7d8-4f1a39413614"
 	dir := filepath.Join("projects", "refused/environments/missing")

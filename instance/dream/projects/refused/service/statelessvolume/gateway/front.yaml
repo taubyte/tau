@@ -1,0 +1,9 @@
+id: c028d0bb-abff-412d-9b74-a9c8a9b3ed12
+description: the one way in, so the only thing wrong here is the mount
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          service:
+              name: api

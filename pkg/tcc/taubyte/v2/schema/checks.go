@@ -1709,6 +1709,44 @@ func (deadLetterIsAQueue) Check(a *audit, in []interp.Instance) []Finding {
 	return out
 }
 
+// statelessMounts: a stateless service's instances are stopped, and more started,
+// wherever and whenever the platform needs, so one mounting a filesystem would hand
+// state to whichever instance came last. An access entry loads before it is known to
+// reach a volume, so the refusal is here.
+type statelessMounts struct{}
+
+func (statelessMounts) Check(a *audit, in []interp.Instance) []Finding {
+	stateless := map[string]compiled{}
+	for _, res := range held(in) {
+		if b := boolIn(res.fields, "stateless"); b != nil && *b {
+			stateless[res.id] = res
+		}
+	}
+
+	var out []Finding
+	for _, e := range a.Edges {
+		svc, holds := stateless[e.From]
+		target, known := a.byID[e.To]
+		if !holds || !known || e.Field != "" {
+			continue
+		}
+		entry, _ := valueAt(svc.fields, append(strings.Split(e.In, "/"), e.Entry)...).(map[string]any)
+		if !mounts(target.kind, ops(entry)) {
+			continue
+		}
+		out = append(out, Finding{Broken, svc.kind, svc.name, svc.scope,
+			fmt.Sprintf("is stateless and mounts %s/%s", target.kind, target.name),
+			"A stateless service's instances are stopped, and others started on any node, without asking anyone, and a " + target.kind + " is state one owner holds at a time. Drop `stateless`, or keep what it writes somewhere every instance reaches, such as a database or a storage.", svc.id})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].before(out[j]) })
+	return out
+}
+
+// mounts is whether any of asked is one of kind's verbs that attaches a filesystem.
+func mounts(kind string, asked []string) bool {
+	return slices.ContainsFunc(OpsOf(kind), func(v Verb) bool { return v.Mounted && slices.Contains(asked, v.Name) })
+}
+
 // handlerPorts: only a workload that listens has ports; the schema cannot
 // condition the handler's port field on the kind.
 type handlerPorts struct{}

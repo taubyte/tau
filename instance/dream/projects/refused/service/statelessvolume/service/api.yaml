@@ -1,0 +1,15 @@
+id: 68852ecb-d792-427a-9685-a427e0d60e07
+package: whoami-code
+stateless: true
+volume:
+    data:
+        ops: [mount-rw]
+        path: /data
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB
+scale:
+    min: 0
+    max: 2

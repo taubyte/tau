@@ -1155,6 +1155,7 @@ type Service struct {
 	Sandbox       map[string]*SandboxEntry      `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Scale         *ServiceScale                 `protobuf:"bytes,43462654,opt,name=scale,proto3" json:"scale,omitempty"`
 	Secret        map[string]*SecretEntry       `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stateless     *bool                         `protobuf:"varint,176498072,opt,name=stateless,proto3,oneof" json:"stateless,omitempty"`
 	Storage       map[string]*StorageEntry      `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Stream        map[string]*StreamEntry       `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Sync          map[string]*SyncEntry         `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1342,6 +1343,13 @@ func (x *Service) GetSecret() map[string]*SecretEntry {
 		return x.Secret
 	}
 	return nil
+}
+
+func (x *Service) GetStateless() bool {
+	if x != nil && x.Stateless != nil {
+		return *x.Stateless
+	}
+	return false
 }
 
 func (x *Service) GetStorage() map[string]*StorageEntry {
@@ -12646,7 +12654,7 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x02in\x18ٌ\xe2\t \x03(\tR\x02in\x12\x1a\n" +
 	"\x04mesh\x18\xb2\xac\x83\b \x01(\bH\x00R\x04mesh\x88\x01\x01\x12\x1d\n" +
 	"\btopology\x18\xfa\xc9\xc0= \x01(\tR\btopologyB\a\n" +
-	"\x05_mesh\"\xa4\x19\n" +
+	"\x05_mesh\"\xd8\x19\n" +
 	"\aService\x12;\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Service.AgentEntryR\x05agent\x126\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Service.BusEntryR\x03bus\x12;\n" +
@@ -12668,7 +12676,8 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\treadiness\x18\xf5\xb8\xf4\x95\x01 \x01(\v2 .tau.project.v1.ServiceReadinessR\treadiness\x12B\n" +
 	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Service.SandboxEntryR\asandbox\x125\n" +
 	"\x05scale\x18\xfe\xdf\xdc\x14 \x01(\v2\x1c.tau.project.v1.ServiceScaleR\x05scale\x12>\n" +
-	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Service.SecretEntryR\x06secret\x12A\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Service.SecretEntryR\x06secret\x12$\n" +
+	"\tstateless\x18\x98˔T \x01(\bH\x00R\tstateless\x88\x01\x01\x12A\n" +
 	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Service.StorageEntryR\astorage\x12?\n" +
 	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Service.StreamEntryR\x06stream\x128\n" +
 	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Service.SyncEntryR\x04sync\x12\x16\n" +
@@ -12734,7 +12743,9 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"h\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\f\n" +
+	"\n" +
+	"_stateless\"h\n" +
 	"\n" +
 	"AgentEntry\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x14\n" +
@@ -17106,6 +17117,7 @@ func file_tau_project_v1_project_proto_init() {
 		return
 	}
 	file_tau_project_v1_project_proto_msgTypes[11].OneofWrappers = []any{}
+	file_tau_project_v1_project_proto_msgTypes[12].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[13].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[14].OneofWrappers = []any{}
 	file_tau_project_v1_project_proto_msgTypes[16].OneofWrappers = []any{}

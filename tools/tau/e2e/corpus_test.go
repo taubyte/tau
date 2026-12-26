@@ -485,6 +485,7 @@ var corpus = []corpusCase{
 	// and says which.
 	{name: "with/placement", refused: "which this build does not serve"},
 	{name: "refused/service/noartifact", refused: "is of type oci and names no image and no build"},
+	{name: "refused/service/statelessvolume", refused: "is stateless and mounts volume/data"},
 	{name: "refused/environments/missing", refused: "declares no environments"},
 	{name: "refused/environments/unfed", refused: "environment staging is fed by no branch and no tag"},
 	{name: "refused/environments/tagformat", refused: `environment production: tag format "v[0-9"`},

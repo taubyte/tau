@@ -2701,6 +2701,24 @@ func (m *Service) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x92
 		}
 	}
+	if m.Stateless != nil {
+		i--
+		if *m.Stateless {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x5
+		i--
+		dAtA[i] = 0xa1
+		i--
+		dAtA[i] = 0xa4
+		i--
+		dAtA[i] = 0xd9
+		i--
+		dAtA[i] = 0xc0
+	}
 	if m.Liveness != nil {
 		size, err := m.Liveness.MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
@@ -27758,6 +27776,9 @@ func (m *Service) SizeVT() (n int) {
 		l = m.Liveness.SizeVT()
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
+	if m.Stateless != nil {
+		n += 6
+	}
 	if len(m.Mcp) > 0 {
 		for k, v := range m.Mcp {
 			_ = k
@@ -44217,6 +44238,27 @@ func (m *Service) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 176498072:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Stateless", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			b := bool(v != 0)
+			m.Stateless = &b
 		case 195623874:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Mcp", wireType)
