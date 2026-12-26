@@ -136,10 +136,18 @@ func (s linkService) link(ctx context.Context, project, repository string) (*con
 	return connect.NewResponse(ls[0]), nil
 }
 
-func (s linkService) Credentials(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkCredentials], error) {
-	rec, err := s.l.Of(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+func (s linkService) HookSecret(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkHookSecret], error) {
+	rec, err := s.l.HookSecret(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
 	if err != nil {
 		return nil, wired(err)
 	}
 	return connect.NewResponse(rec), nil
+}
+
+func (s linkService) DeployKey(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkDeployKey], error) {
+	k, err := s.l.DeployKey(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	if err != nil {
+		return nil, wired(err)
+	}
+	return connect.NewResponse(&authv1.LinkDeployKey{Key: k}), nil
 }

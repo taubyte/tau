@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,12 +60,13 @@ type fakeBuild struct {
 	byProj  map[string][]string
 	logs    map[string]string
 	secrets map[string]map[string][]byte
-	// links is each link's credentials, as auth keeps them, by project and
-	// repository.
-	links    map[string]*authv1.LinkCredentials
-	fqdn     string
-	calls    []string
-	dropOnce bool
+	// hookSecrets and deployKeys are each link's credentials, as auth keeps them:
+	// apart, by project and repository.
+	hookSecrets map[string][]byte
+	deployKeys  map[string]string
+	fqdn        string
+	calls       []string
+	dropOnce    bool
 	// failSecrets makes every secret write a 503.
 	failSecrets bool
 	// pushAfter counts down list calls; at zero, pushed runs (under mu).
@@ -117,14 +119,15 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 			"job-live": {Id: "job-live", Status: plmv1.JobStatus_JobStatusClaimed, RepositoryKey: "github.com/acme/pay", Ref: "refs/heads/main", CommitSha: "0123456789abcdef0123", Timestamp: 1700000050, Attempt: 1, Environment: "prod"},
 			"job-2":    {Id: "job-2", Status: plmv1.JobStatus_JobStatusFailed, RepositoryKey: "github.com/acme/cfg", Ref: "refs/heads/main", CommitSha: "fedcba", Timestamp: 1700000100, Attempt: 2, Environment: "prod"},
 		},
-		byProj:  map[string][]string{"proj-1": {"job-1", "job-2"}},
-		logs:    map[string]string{"job-1": "step one\nstep two\n", "job-live": "step one\nstep two\n"},
-		runLogs: map[string]string{},
-		gone:    map[string]bool{},
-		refused: map[string]bool{},
-		secrets: map[string]map[string][]byte{},
-		links:   map[string]*authv1.LinkCredentials{},
-		fqdn:    "cloud.example",
+		byProj:      map[string][]string{"proj-1": {"job-1", "job-2"}},
+		logs:        map[string]string{"job-1": "step one\nstep two\n", "job-live": "step one\nstep two\n"},
+		runLogs:     map[string]string{},
+		gone:        map[string]bool{},
+		refused:     map[string]bool{},
+		secrets:     map[string]map[string][]byte{},
+		hookSecrets: map[string][]byte{},
+		deployKeys:  map[string]string{},
+		fqdn:        "cloud.example",
 	}
 	f.auth = newFakeAuth(func() int64 { return time.Now().Unix() })
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), replication.Leader(func() bool { return true }))
@@ -678,7 +681,8 @@ type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
 
-// linkCreds is where auth keeps a link's credentials: one record per link.
+// linkCreds is where auth keeps a link's credentials: its hook secret and its
+// deploy key, each apart.
 type linkCreds struct{ f *fakeBuild }
 
 func linkKey(project, repository string) string { return project + " " + repository }
@@ -689,41 +693,60 @@ func (c linkCreds) Keep(_ context.Context, project, repository string, hookSecre
 	if c.f.failSecrets {
 		return errors.New("auth's credentials are not kept")
 	}
-	c.f.links[linkKey(project, repository)] = &authv1.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
+	c.f.hookSecrets[linkKey(project, repository)] = hookSecret
+	c.f.deployKeys[linkKey(project, repository)] = deployKey
 	return nil
 }
 
 func (c linkCreds) Drop(_ context.Context, project, repository string) error {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	delete(c.f.links, linkKey(project, repository))
+	delete(c.f.hookSecrets, linkKey(project, repository))
+	delete(c.f.deployKeys, linkKey(project, repository))
 	return nil
 }
 
-func (c linkCreds) Read(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
+func (c linkCreds) HookSecret(_ context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	rec, ok := c.f.links[linkKey(project, repository)]
+	s, ok := c.f.hookSecrets[linkKey(project, repository)]
 	if !ok {
 		return nil, orgs.ErrNoCredentials
 	}
-	return rec, nil
+	return &authv1.LinkHookSecret{Secret: s}, nil
 }
 
-// link is one link's credentials as auth keeps them; nil when none are.
-func (f *fakeBuild) link(project string, repository repokey.Key) *authv1.LinkCredentials {
+func (c linkCreds) DeployKey(_ context.Context, project, repository string) (*authv1.LinkDeployKey, error) {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	k, ok := c.f.deployKeys[linkKey(project, repository)]
+	if !ok {
+		return nil, orgs.ErrNoCredentials
+	}
+	return &authv1.LinkDeployKey{Key: k}, nil
+}
+
+// hookSecret is a link's hook secret as auth keeps it; nil when none is.
+func (f *fakeBuild) hookSecret(project string, repository repokey.Key) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.links[linkKey(project, repository.String())]
+	return f.hookSecrets[linkKey(project, repository.String())]
 }
 
-// linksOf is every repository of project auth keeps credentials for.
+// deployKey is a link's deploy key as auth keeps it; empty when none is.
+func (f *fakeBuild) deployKey(project string, repository repokey.Key) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.deployKeys[linkKey(project, repository.String())]
+}
+
+// linksOf is every repository of project auth keeps a credential for.
 func (f *fakeBuild) linksOf(project string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
-	for k := range f.links {
-		if p, repository, _ := strings.Cut(k, " "); p == project {
+	for _, k := range slices.Concat(slices.Collect(maps.Keys(f.hookSecrets)), slices.Collect(maps.Keys(f.deployKeys))) {
+		if p, repository, _ := strings.Cut(k, " "); p == project && !slices.Contains(out, repository) {
 			out = append(out, repository)
 		}
 	}

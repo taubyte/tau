@@ -62,7 +62,8 @@ type provider struct {
 	// forge is the host for a forge provider; empty for OIDC.
 	forge string
 	oidc  *oidc.Provider
-	// secret is the vault name of the client secret.
+	// secret is the name of the client secret among auth's own, as genesis.yaml
+	// gives it.
 	secret string
 	// client reaches the provider's endpoints: a forge's own transport, so a
 	// forge behind a private CA is signed in through, or auth's for OIDC.

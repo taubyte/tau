@@ -234,11 +234,12 @@ type Hooks interface {
 
 // Links is auth's links as forge reads and proves them (auth.LinksOn): a project's
 // or a repository's, every one when neither is named, pending ones too; a link's
-// credentials; the write that proves one; and the one saying whether its deploy key
-// still reads the repository.
+// hook secret and its deploy key, each asked for alone; the write that proves one;
+// and the one saying whether its deploy key still reads the repository.
 type Links interface {
 	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
-	Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
+	HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error)
+	DeployKey(ctx context.Context, project, repository string) (string, error)
 	Prove(ctx context.Context, project, repository string) error
 	KeyRead(ctx context.Context, project, repository string, refused bool) error
 }

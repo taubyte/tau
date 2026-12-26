@@ -28,7 +28,7 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.CallTimeout)
 	defer cancel()
 
-	creds, err := d.links.Of(ctx, project, repository)
+	deployKey, err := d.links.DeployKey(ctx, project, repository)
 	switch {
 	case errors.Is(err, auth.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
 		// Unlinked since the hook was read.
@@ -44,11 +44,11 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 		d.log.Infof("hook %s: %q names no repository: %v", project, repository, err)
 		return errUnconfigured
 	}
-	if creds.GetDeployKey() == "" {
+	if deployKey == "" {
 		d.log.Infof("hook %s: %s has no deploy key to prove its link with", project, repository)
 		return errKeyRefused
 	}
-	if _, err := d.reader.Heads(ctx, key, creds.GetDeployKey()); err != nil {
+	if _, err := d.reader.Heads(ctx, key, deployKey); err != nil {
 		d.log.Infof("hook %s: %s's deploy key does not read it: %v", project, repository, err)
 		return errKeyRefused
 	}

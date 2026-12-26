@@ -42,9 +42,10 @@ const (
 	testKey     = "-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----"
 )
 
-// kept is the credentials a link is kept with: its hook's secret and the deploy key.
-func kept(secret string) *authv1.LinkCredentials {
-	return &authv1.LinkCredentials{HookSecret: []byte(secret), DeployKey: testKey}
+// keep keeps a link's credentials in links: its hook's secret and the deploy key.
+func keep(links *authmock.Links, project, repository, secret string) {
+	links.KeepHookSecret(project, repository, &authv1.LinkHookSecret{Secret: []byte(secret)})
+	links.KeepDeployKey(project, repository, testKey)
 }
 
 // fakeDeliveries stands in for the git host's answers: a delivery verifies when
@@ -178,7 +179,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 	t.Helper()
 	links := authmock.NewLinks()
 	links.Link(testProject, testRepoKey)
-	links.Keep(testProject, testRepoKey, kept(testSecret))
+	keep(links, testProject, testRepoKey, testSecret)
 	return newHarnessOver(t, cfg, links)
 }
 
@@ -255,7 +256,7 @@ func (f *fixed) asked() int {
 // secret is the hook secret testRepoKey's link is kept with from now on; none is a
 // link with no hook.
 func (h *harness) secret(s string) {
-	h.links.Keep(testProject, testRepoKey, kept(s))
+	keep(h.links, testProject, testRepoKey, s)
 }
 
 // hookWith is testProject's hook, its one repository proven, kept with secret.

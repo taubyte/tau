@@ -85,8 +85,10 @@ const (
 	OrgServiceListLinksProcedure = "/tau.auth.v1.OrgService/ListLinks"
 	// LinkServiceLinksProcedure is the fully-qualified name of the LinkService's Links RPC.
 	LinkServiceLinksProcedure = "/tau.auth.v1.LinkService/Links"
-	// LinkServiceCredentialsProcedure is the fully-qualified name of the LinkService's Credentials RPC.
-	LinkServiceCredentialsProcedure = "/tau.auth.v1.LinkService/Credentials"
+	// LinkServiceHookSecretProcedure is the fully-qualified name of the LinkService's HookSecret RPC.
+	LinkServiceHookSecretProcedure = "/tau.auth.v1.LinkService/HookSecret"
+	// LinkServiceDeployKeyProcedure is the fully-qualified name of the LinkService's DeployKey RPC.
+	LinkServiceDeployKeyProcedure = "/tau.auth.v1.LinkService/DeployKey"
 	// LinkServiceRoleProcedure is the fully-qualified name of the LinkService's Role RPC.
 	LinkServiceRoleProcedure = "/tau.auth.v1.LinkService/Role"
 	// LinkServiceProveProcedure is the fully-qualified name of the LinkService's Prove RPC.
@@ -650,7 +652,13 @@ func (UnimplementedOrgServiceHandler) ListLinks(context.Context, *connect.Reques
 // LinkServiceClient is a client for the tau.auth.v1.LinkService service.
 type LinkServiceClient interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
-	Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error)
+	// HookSecret is a link's webhook secret, which forge verifies a delivery with.
+	// One there is not is NotFound.
+	HookSecret(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkHookSecret], error)
+	// DeployKey is a link's deploy key, which forge reads the repository with and a
+	// builder clones it with; it carries nothing of the hook secret. One there is not
+	// is NotFound.
+	DeployKey(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkDeployKey], error)
 	// Role is a user's role on a project: the one their membership of its org or
 	// space gives them. A project the user holds no role on is NotFound.
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
@@ -687,10 +695,16 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Links")),
 			connect.WithClientOptions(opts...),
 		),
-		credentials: connect.NewClient[v1.CredentialsRequest, v1.LinkCredentials](
+		hookSecret: connect.NewClient[v1.CredentialsRequest, v1.LinkHookSecret](
 			httpClient,
-			baseURL+LinkServiceCredentialsProcedure,
-			connect.WithSchema(linkServiceMethods.ByName("Credentials")),
+			baseURL+LinkServiceHookSecretProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("HookSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		deployKey: connect.NewClient[v1.CredentialsRequest, v1.LinkDeployKey](
+			httpClient,
+			baseURL+LinkServiceDeployKeyProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("DeployKey")),
 			connect.WithClientOptions(opts...),
 		),
 		role: connect.NewClient[v1.LinkRoleRequest, v1.LinkRoleAnswer](
@@ -728,13 +742,14 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // linkServiceClient implements LinkServiceClient.
 type linkServiceClient struct {
-	links       *connect.Client[v1.LinksRequest, v1.ListLinksResponse]
-	credentials *connect.Client[v1.CredentialsRequest, v1.LinkCredentials]
-	role        *connect.Client[v1.LinkRoleRequest, v1.LinkRoleAnswer]
-	prove       *connect.Client[v1.ProveLinkRequest, v1.RepositoryLink]
-	keyRead     *connect.Client[v1.KeyReadRequest, v1.RepositoryLink]
-	named       *connect.Client[v1.NamedRequest, v1.ProjectNames]
-	projects    *connect.Client[v1.AllProjectsRequest, v1.ListOrgProjectsResponse]
+	links      *connect.Client[v1.LinksRequest, v1.ListLinksResponse]
+	hookSecret *connect.Client[v1.CredentialsRequest, v1.LinkHookSecret]
+	deployKey  *connect.Client[v1.CredentialsRequest, v1.LinkDeployKey]
+	role       *connect.Client[v1.LinkRoleRequest, v1.LinkRoleAnswer]
+	prove      *connect.Client[v1.ProveLinkRequest, v1.RepositoryLink]
+	keyRead    *connect.Client[v1.KeyReadRequest, v1.RepositoryLink]
+	named      *connect.Client[v1.NamedRequest, v1.ProjectNames]
+	projects   *connect.Client[v1.AllProjectsRequest, v1.ListOrgProjectsResponse]
 }
 
 // Links calls tau.auth.v1.LinkService.Links.
@@ -742,9 +757,14 @@ func (c *linkServiceClient) Links(ctx context.Context, req *connect.Request[v1.L
 	return c.links.CallUnary(ctx, req)
 }
 
-// Credentials calls tau.auth.v1.LinkService.Credentials.
-func (c *linkServiceClient) Credentials(ctx context.Context, req *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error) {
-	return c.credentials.CallUnary(ctx, req)
+// HookSecret calls tau.auth.v1.LinkService.HookSecret.
+func (c *linkServiceClient) HookSecret(ctx context.Context, req *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkHookSecret], error) {
+	return c.hookSecret.CallUnary(ctx, req)
+}
+
+// DeployKey calls tau.auth.v1.LinkService.DeployKey.
+func (c *linkServiceClient) DeployKey(ctx context.Context, req *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkDeployKey], error) {
+	return c.deployKey.CallUnary(ctx, req)
 }
 
 // Role calls tau.auth.v1.LinkService.Role.
@@ -775,7 +795,13 @@ func (c *linkServiceClient) Projects(ctx context.Context, req *connect.Request[v
 // LinkServiceHandler is an implementation of the tau.auth.v1.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
-	Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error)
+	// HookSecret is a link's webhook secret, which forge verifies a delivery with.
+	// One there is not is NotFound.
+	HookSecret(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkHookSecret], error)
+	// DeployKey is a link's deploy key, which forge reads the repository with and a
+	// builder clones it with; it carries nothing of the hook secret. One there is not
+	// is NotFound.
+	DeployKey(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkDeployKey], error)
 	// Role is a user's role on a project: the one their membership of its org or
 	// space gives them. A project the user holds no role on is NotFound.
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
@@ -808,10 +834,16 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Links")),
 		connect.WithHandlerOptions(opts...),
 	)
-	linkServiceCredentialsHandler := connect.NewUnaryHandler(
-		LinkServiceCredentialsProcedure,
-		svc.Credentials,
-		connect.WithSchema(linkServiceMethods.ByName("Credentials")),
+	linkServiceHookSecretHandler := connect.NewUnaryHandler(
+		LinkServiceHookSecretProcedure,
+		svc.HookSecret,
+		connect.WithSchema(linkServiceMethods.ByName("HookSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	linkServiceDeployKeyHandler := connect.NewUnaryHandler(
+		LinkServiceDeployKeyProcedure,
+		svc.DeployKey,
+		connect.WithSchema(linkServiceMethods.ByName("DeployKey")),
 		connect.WithHandlerOptions(opts...),
 	)
 	linkServiceRoleHandler := connect.NewUnaryHandler(
@@ -848,8 +880,10 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
 			linkServiceLinksHandler.ServeHTTP(w, r)
-		case LinkServiceCredentialsProcedure:
-			linkServiceCredentialsHandler.ServeHTTP(w, r)
+		case LinkServiceHookSecretProcedure:
+			linkServiceHookSecretHandler.ServeHTTP(w, r)
+		case LinkServiceDeployKeyProcedure:
+			linkServiceDeployKeyHandler.ServeHTTP(w, r)
 		case LinkServiceRoleProcedure:
 			linkServiceRoleHandler.ServeHTTP(w, r)
 		case LinkServiceProveProcedure:
@@ -873,8 +907,12 @@ func (UnimplementedLinkServiceHandler) Links(context.Context, *connect.Request[v
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Links is not implemented"))
 }
 
-func (UnimplementedLinkServiceHandler) Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Credentials is not implemented"))
+func (UnimplementedLinkServiceHandler) HookSecret(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkHookSecret], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.HookSecret is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) DeployKey(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkDeployKey], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.DeployKey is not implemented"))
 }
 
 func (UnimplementedLinkServiceHandler) Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error) {

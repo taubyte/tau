@@ -163,9 +163,10 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoHook)
 
 	at := time.Unix(1700000000, 0)
-	links.Keep(testProject, "github.com/acme/config", &authv1.LinkCredentials{HookSecret: []byte("cfg")})
-	links.Keep(testProject, "github.com/acme/code", &authv1.LinkCredentials{HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at.UnixNano()})
-	links.Keep(testProject, "github.com/acme/none", &authv1.LinkCredentials{DeployKey: testKey})
+	links.KeepHookSecret(testProject, "github.com/acme/config", &authv1.LinkHookSecret{Secret: []byte("cfg")})
+	links.KeepHookSecret(testProject, "github.com/acme/code", &authv1.LinkHookSecret{Secret: []byte("new"), Previous: []byte("old"), ReplacedAt: at.UnixNano()})
+	links.KeepHookSecret(testProject, "github.com/acme/none", &authv1.LinkHookSecret{})
+	links.KeepDeployKey(testProject, "github.com/acme/none", testKey)
 	hook, err := hooks.Hook(ctx, testProject)
 	require.NoError(t, err)
 	require.Equal(t, Hook{Project: testProject, Repositories: []HookRepository{
@@ -173,11 +174,11 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 		{Key: "github.com/acme/code", Secret: []byte("new"), Previous: []byte("old"), Replaced: at},
 	}}, hook)
 
-	links.FailOn(authmock.AskCredentials, authDown)
+	links.FailOn(authmock.AskHookSecret, authDown)
 	_, err = hooks.Hook(ctx, testProject)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.NotErrorIs(t, err, ErrNoHook, "an unreachable auth is not an answer")
-	links.FailOn(authmock.AskCredentials, nil)
+	links.FailOn(authmock.AskHookSecret, nil)
 
 	links.Fail(authDown)
 	_, err = hooks.Hook(ctx, testProject)

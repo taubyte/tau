@@ -15,7 +15,6 @@ import (
 	githost "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
@@ -46,8 +45,8 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 			// the delivery is verified by trying them in turn.
 			h.links.Unlink(testProject, testRepoKey)
 			h.links.Link(testProject, f.Keys().Admin.String(), key.String())
-			h.links.Keep(testProject, f.Keys().Admin.String(), &authv1.LinkCredentials{HookSecret: adminSecret.Expose(), DeployKey: testKey})
-			h.links.Keep(testProject, key.String(), &authv1.LinkCredentials{HookSecret: secret.Expose(), DeployKey: testKey})
+			keep(h.links, testProject, f.Keys().Admin.String(), string(adminSecret.Expose()))
+			keep(h.links, testProject, key.String(), string(secret.Expose()))
 			h.door.deliveries = registry{reg}
 
 			post := func(d githost.Delivery, tamper bool) *httptest.ResponseRecorder {

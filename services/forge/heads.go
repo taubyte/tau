@@ -118,7 +118,7 @@ func (d *door) readHeads(ctx context.Context, r due) {
 	moved := false
 	defer func() { r.w.wait(d.clock.Now(), moved, d.cfg) }()
 
-	creds, err := d.links.Of(ctx, r.project, r.repository)
+	deployKey, err := d.links.DeployKey(ctx, r.project, r.repository)
 	switch {
 	case errors.Is(err, auth.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
 		return
@@ -126,7 +126,7 @@ func (d *door) readHeads(ctx context.Context, r due) {
 		d.log.Infof("heads: reading %s's deploy key in %s: %v", r.repository, r.project, err)
 		return
 	}
-	if creds.GetDeployKey() == "" {
+	if deployKey == "" {
 		// A host with no deploy keys (Gerrit) is followed by its feed alone.
 		return
 	}
@@ -135,7 +135,7 @@ func (d *door) readHeads(ctx context.Context, r due) {
 		d.log.Infof("heads: %q names no repository: %v", r.repository, err)
 		return
 	}
-	heads, err := d.reader.Heads(ctx, key, creds.GetDeployKey())
+	heads, err := d.reader.Heads(ctx, key, deployKey)
 	refused := git.Refused(err)
 	if err != nil && !refused {
 		d.log.Infof("heads: reading %s: %v", r.repository, err)

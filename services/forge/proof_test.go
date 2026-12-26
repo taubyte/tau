@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/plm/plmtest"
 )
@@ -76,9 +75,11 @@ func TestALinkWhoseDeployKeyDoesNotReadIsNotProven(t *testing.T) {
 	}
 	for _, tc := range []testCase{
 		{"the key reads nothing", func(h *harness) { h.reader.err = errors.New("ssh: unable to authenticate") }, http.StatusConflict},
-		{"no key kept", func(h *harness) {
-			h.links.Keep(testProject, testRepoKey, &authv1.LinkCredentials{HookSecret: []byte(testSecret)})
-		}, http.StatusConflict},
+		{"an empty key kept", func(h *harness) { h.links.KeepDeployKey(testProject, testRepoKey, "") }, http.StatusConflict},
+		{"its key dropped since the hook was read", func(h *harness) {
+			h.links.FailOn(authmock.AskDeployKey, connect.NewError(connect.CodeNotFound, errUnlinked))
+		}, http.StatusNotFound},
+		{"its key out of reach", func(h *harness) { h.links.FailOn(authmock.AskDeployKey, authDown) }, http.StatusServiceUnavailable},
 		{"unlinked since", func(h *harness) {
 			h.links.FailOn(authmock.AskProve, connect.NewError(connect.CodeNotFound, errUnlinked))
 		}, http.StatusNotFound},
@@ -117,7 +118,7 @@ func TestARepositoryNoKeyNamesIsNotRead(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.links.Unlink(testProject, testRepoKey)
 	h.links.Pending(testProject, "not a key")
-	h.links.Keep(testProject, "not a key", &authv1.LinkCredentials{HookSecret: []byte(testSecret), DeployKey: testKey})
+	keep(h.links, testProject, "not a key", testSecret)
 
 	require.Equal(t, http.StatusInternalServerError, h.do(t, webhookRequest(ping())).Code)
 	require.Empty(t, h.reader.reads())

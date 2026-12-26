@@ -88,6 +88,7 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 
 	kept := authmock.NewLinks()
 	kept.Link("private", repository)
+	kept.KeepHookSecret("private", repository, &authv1.LinkHookSecret{Secret: []byte("forge's alone")})
 	mn := peertest.Net(t)
 	auth := servicetest.New(t, mn)
 	auth.Start(t, service.Auth, kept.On(auth.For(t, service.Auth)))
@@ -113,17 +114,18 @@ func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T
 
 	// Another key stored under the name: refused by the host.
 	stranger, _ := gittest.KeyPair(t)
-	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: stranger})
+	kept.KeepDeployKey("private", repository, stranger)
 	_, err = plan(commit)
 	require.Error(t, err, "a key the host does not admit reads nothing")
 
 	// The link's key: the commit is cloned from the forge and planned.
-	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: deployKey})
+	kept.KeepDeployKey("private", repository, deployKey)
 	environments, err := plan(commit)
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod"}, environments)
 	_, err = plan(strings.Repeat("0", 40))
 	require.Error(t, err, "a commit the repository does not hold is not planned")
+	require.Empty(t, kept.HookSecretsAsked(), "the builder asked auth for the link's hook secret")
 }
 
 func TestADevelopmentCloudsBuilderReadsItsMirror(t *testing.T) {

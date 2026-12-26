@@ -371,7 +371,7 @@ func TestTheCacheHasACeiling(t *testing.T) {
 	for i := range 8 {
 		project := fmt.Sprintf("hook-%d", i)
 		h.links.Link(project, testRepoKey)
-		h.links.Keep(project, testRepoKey, kept(testSecret))
+		keep(h.links, project, testRepoKey, testSecret)
 	}
 
 	for i := range 8 {
@@ -408,8 +408,8 @@ func TestAbsentNamesTheAnswersThatDeny(t *testing.T) {
 func TestAReplacedHookSecretVerifiesForTheGraceOnly(t *testing.T) {
 	h := newHarness(t, Config{HookSecretGrace: 10 * time.Minute, SecretCacheTTL: time.Hour})
 	replaced := h.clock.Now()
-	h.links.Keep(testProject, testRepoKey, &authv1.LinkCredentials{
-		HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: replaced.UnixNano(), DeployKey: testKey,
+	h.links.KeepHookSecret(testProject, testRepoKey, &authv1.LinkHookSecret{
+		Secret: []byte("new"), Previous: []byte("old"), ReplacedAt: replaced.UnixNano(),
 	})
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)

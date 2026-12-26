@@ -16,8 +16,8 @@ import (
 
 // Links is the links auth keeps, as the cloud's own services reach them: plm finds a
 // push's project, a project's repositories and a caller's role on a project, forge
-// verifies a push with a link's hook secret and proves the link, and a builder
-// clones with its deploy key.
+// verifies a push with a link's hook secret and proves the link with its deploy key,
+// and a builder clones with the deploy key.
 type Links struct {
 	reach *rpc.Reacher[linkClient]
 }
@@ -45,11 +45,12 @@ func (linkDialer) Dial(h host.Host, id libp2ppeer.ID) (linkClient, error) {
 	return linkClient{LinkServiceClient: authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn: conn}, nil
 }
 
-// Of is one link's credentials; ErrNoCredentials when auth keeps none.
-func (c *Links) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
-	var out *authv1.LinkCredentials
+// HookSecret is one link's webhook secret, with the one it replaced;
+// ErrNoCredentials when auth keeps none.
+func (c *Links) HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
+	var out *authv1.LinkHookSecret
 	err := c.reach.Do(ctx, func(api linkClient) error {
-		res, err := api.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
+		res, err := api.HookSecret(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
 		if err == nil {
 			out = res.Msg
 		}
@@ -57,6 +58,23 @@ func (c *Links) Of(ctx context.Context, project, repository string) (*authv1.Lin
 	})
 	if connect.CodeOf(err) == connect.CodeNotFound {
 		return nil, errors.Join(ErrNoCredentials, err)
+	}
+	return out, err
+}
+
+// DeployKey is one link's deploy key, the private half; ErrNoCredentials when auth
+// keeps none.
+func (c *Links) DeployKey(ctx context.Context, project, repository string) (string, error) {
+	var out string
+	err := c.reach.Do(ctx, func(api linkClient) error {
+		res, err := api.DeployKey(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
+		if err == nil {
+			out = res.Msg.GetKey()
+		}
+		return err
+	})
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return "", errors.Join(ErrNoCredentials, err)
 	}
 	return out, err
 }

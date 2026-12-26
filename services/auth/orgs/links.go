@@ -15,7 +15,7 @@ import (
 
 // A repository is linked to a project one at a time, the project's main repository
 // first. The client installs the webhook and the deploy key at the git host and
-// hands auth their secret halves, which auth keeps sealed, one record per project
+// hands auth their secret halves, which auth keeps sealed, each apart, per project
 // and repository, so two projects sharing one never touch each other's. A link
 // builds nothing until forge proves it. Linking and unlinking take admin in the
 // project's space.
@@ -43,12 +43,14 @@ type Link struct {
 }
 
 // Credentials is where a link's credentials are kept: sealed, apart from the links'
-// table, which holds no secret. Keep replaces what is kept for the link, at the time
-// given. Read is ErrNoCredentials for a link none are kept for.
+// table, which holds no secret, and each apart from the other, since different
+// services need them. Keep replaces both for the link, at the time given, and Drop
+// removes both. A read is ErrNoCredentials for a link none are kept for.
 type Credentials interface {
 	Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error
 	Drop(ctx context.Context, project, repository string) error
-	Read(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
+	HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error)
+	DeployKey(ctx context.Context, project, repository string) (*authv1.LinkDeployKey, error)
 }
 
 // LinkSchema makes the links' table.

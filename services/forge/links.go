@@ -22,19 +22,19 @@ func (l linkedHooks) Hook(ctx context.Context, project string) (Hook, error) {
 	}
 	hook := Hook{Project: project}
 	for _, link := range ls {
-		rec, err := l.links.Of(ctx, project, link.GetRepository())
+		rec, err := l.links.HookSecret(ctx, project, link.GetRepository())
 		switch {
 		case errors.Is(err, auth.ErrNoCredentials):
 			continue
 		case err != nil:
 			return Hook{}, err
 		}
-		if len(rec.GetHookSecret()) == 0 {
+		if len(rec.GetSecret()) == 0 {
 			continue
 		}
-		repo := HookRepository{Key: link.GetRepository(), Proven: link.GetProvenUnix() != 0, Secret: rec.GetHookSecret()}
-		if len(rec.GetPreviousHookSecret()) > 0 {
-			repo.Previous, repo.Replaced = rec.GetPreviousHookSecret(), time.Unix(0, rec.GetReplacedAt())
+		repo := HookRepository{Key: link.GetRepository(), Proven: link.GetProvenUnix() != 0, Secret: rec.GetSecret()}
+		if len(rec.GetPrevious()) > 0 {
+			repo.Previous, repo.Replaced = rec.GetPrevious(), time.Unix(0, rec.GetReplacedAt())
 		}
 		hook.Repositories = append(hook.Repositories, repo)
 	}

@@ -7,13 +7,21 @@ import (
 
 	"connectrpc.com/connect"
 
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	auth "github.com/taubyte/tau/services/auth/client"
 )
 
 // links is auth's links as a run reads them: a project's main repository, and the
-// deploy key a link keeps.
+// deploy key a link keeps. A link's hook secret is forge's, and a run has no way to
+// ask for it.
 type links struct {
-	auth *auth.Links
+	auth linked
+}
+
+// linked is what a run reads of auth's links.
+type linked interface {
+	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
+	DeployKey(ctx context.Context, project, repository string) (string, error)
 }
 
 // MainRepository is the repository a bare-path resource is built from: the project's
@@ -37,12 +45,9 @@ func (l links) MainRepository(ctx context.Context, projectID string) (string, er
 // kept is cloned with none — which is what a public repository needs, and what
 // makes a private one fail at the clone with the forge's own refusal.
 func (l links) DeployKey(ctx context.Context, projectID, repositoryKey string) (string, error) {
-	rec, err := l.auth.Of(ctx, projectID, repositoryKey)
-	switch {
-	case errors.Is(err, auth.ErrNoCredentials):
+	key, err := l.auth.DeployKey(ctx, projectID, repositoryKey)
+	if errors.Is(err, auth.ErrNoCredentials) {
 		return "", nil
-	case err != nil:
-		return "", err
 	}
-	return rec.GetDeployKey(), nil
+	return key, err
 }

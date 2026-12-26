@@ -88,15 +88,15 @@ func TestLinkInstallsEverythingFromTheClient(t *testing.T) {
 
 	require.Len(t, x.f.linksOf(id), 2)
 	for _, k := range []repokey.Key{cfg, code} {
-		require.Len(t, x.f.link(id, k).GetHookSecret(), forge.SecretSize)
-		require.Contains(t, x.f.link(id, k).GetDeployKey(), "OPENSSH PRIVATE KEY")
+		require.Len(t, x.f.hookSecret(id, k), forge.SecretSize)
+		require.Contains(t, x.f.deployKey(id, k), "OPENSSH PRIVATE KEY")
 		hooks, keys := hooksOn(t, x, f, k)
 		require.Len(t, hooks, 1)
 		require.Equal(t, hookOf(id), hooks[0].Callback, "aimed at the cloud's own name for its forge service")
 		require.Len(t, keys, 1)
 		require.Equal(t, titleOf(id), keys[0].Title, "named for the cloud and the project")
 	}
-	require.NotEqual(t, x.f.link(id, cfg).GetHookSecret(), x.f.link(id, code).GetHookSecret(), "one secret per repository")
+	require.NotEqual(t, x.f.hookSecret(id, cfg), x.f.hookSecret(id, code), "one secret per repository")
 	require.True(t, f.LastDeployKeyReadOnly())
 
 	for _, c := range x.f.calls {
@@ -156,7 +156,7 @@ func TestARelinkIsRefusedBeforeTheForge(t *testing.T) {
 	cfg := f.Keys().Admin
 	x.ok("link", "--dir", x.dir, cfg.String())
 	hooks, keys := hooksOn(t, x, f, cfg)
-	secret := x.f.link(id, cfg).GetHookSecret()
+	secret := x.f.hookSecret(id, cfg)
 
 	r := x.run("link", "--dir", x.dir, cfg.String())
 	require.NotZero(t, r.code)
@@ -164,7 +164,7 @@ func TestARelinkIsRefusedBeforeTheForge(t *testing.T) {
 	again, againKeys := hooksOn(t, x, f, cfg)
 	require.Equal(t, hooks, again)
 	require.Equal(t, keys, againKeys)
-	require.Equal(t, secret, x.f.link(id, cfg).GetHookSecret())
+	require.Equal(t, secret, x.f.hookSecret(id, cfg))
 }
 
 func TestLinkManualPrintsWhatToInstall(t *testing.T) {
@@ -185,7 +185,7 @@ func TestLinkManualPrintsWhatToInstall(t *testing.T) {
 	require.Len(t, out.Install, 1)
 	require.Equal(t, hookOf(id), out.Install[0].Webhook)
 	require.True(t, strings.HasPrefix(out.Install[0].DeployKey, "ssh-ed25519 "))
-	wire, err := forge.SchemeHubSHA256.Wire(forge.SecretFrom(x.f.link(id, cfg).GetHookSecret()))
+	wire, err := forge.SchemeHubSHA256.Wire(forge.SecretFrom(x.f.hookSecret(id, cfg)))
 	require.NoError(t, err)
 	require.Equal(t, wire, out.Install[0].Secret)
 	require.Empty(t, f.LastHookWire(), "--manual sends nothing to the forge")
@@ -305,7 +305,8 @@ func TestUnlinkRemovesTheLinkAndWhatItInstalled(t *testing.T) {
 	hooks, keys := hooksOn(t, x, f, code)
 	require.Empty(t, hooks)
 	require.Empty(t, keys)
-	require.Nil(t, x.f.link(id, code), "an unlinked repository's credentials are kept")
+	require.Nil(t, x.f.hookSecret(id, code), "an unlinked repository's hook secret is kept")
+	require.Empty(t, x.f.deployKey(id, code), "an unlinked repository's deploy key is kept")
 	l, err := config.ReadLink(x.dir)
 	require.NoError(t, err)
 	require.Equal(t, []string{cfg.String()}, l.Repositories)

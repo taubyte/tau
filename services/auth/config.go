@@ -29,11 +29,12 @@ type Config struct {
 	Redirects []string
 
 	// Forges are this cloud's OAuth apps, one per forge host. The client
-	// secret of each is in the vault under OAuthSecretName(host).
+	// secret of each is auth's own, from genesis.yaml under
+	// OAuthSecretName(host).
 	Forges []ForgeApp
 
 	// OIDC are bring-your-own OpenID Connect providers. The client secret of
-	// each is in the vault under OIDCSecretName(name).
+	// each is auth's own, from genesis.yaml under OIDCSecretName(name).
 	OIDC []OIDCProvider
 
 	// AccessTTL, RefreshTTL and InviteTTL default to DefaultAccessTTL,

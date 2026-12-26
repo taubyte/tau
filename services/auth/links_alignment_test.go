@@ -46,11 +46,16 @@ func told(t *testing.T, l *authclient.Links, project string) []string {
 	say("role u1: %s", role)
 	_, err = l.Role(ctx, project, "u2")
 	say("role u2: %s", connect.CodeOf(err))
-	creds, err := l.Of(ctx, project, shopRepo)
+	hook, err := l.HookSecret(ctx, project, "GitHub.com/Acme/Shop")
 	require.NoError(t, err)
-	say("deploy key %s", creds.GetDeployKey())
-	_, err = l.Of(ctx, project, "github.com/acme/other")
-	say("credentials of other: %v", errors.Is(err, ErrNoCredentials))
+	say("hook secret %s previous=%q", hook.GetSecret(), hook.GetPrevious())
+	key, err := l.DeployKey(ctx, project, "GitHub.com/Acme/Shop")
+	require.NoError(t, err)
+	say("deploy key %s", key)
+	_, err = l.HookSecret(ctx, project, "github.com/acme/other")
+	say("hook secret of other: %v", errors.Is(err, ErrNoCredentials))
+	_, err = l.DeployKey(ctx, project, "github.com/acme/other")
+	say("deploy key of other: %v", errors.Is(err, ErrNoCredentials))
 	return out
 }
 
@@ -71,7 +76,8 @@ func TestTheLinksMockAnswersAsAuthDoes(t *testing.T) {
 	mock := authmock.NewLinks()
 	mock.Pending(p.ID, shopRepo)
 	mock.Grant(p.ID, "u1", orgs.Owner)
-	mock.Keep(p.ID, shopRepo, &authv1.LinkCredentials{HookSecret: []byte("hook"), DeployKey: "deploy"})
+	mock.KeepHookSecret(p.ID, shopRepo, &authv1.LinkHookSecret{Secret: []byte("hook")})
+	mock.KeepDeployKey(p.ID, shopRepo, "deploy")
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.Auth, mock.On(node.For(t, service.Auth)))
@@ -124,10 +130,11 @@ func TestTheLinksMockFailsAndHolds(t *testing.T) {
 	// ONE CALL FAILS ALONE, the others answering.
 	mock.Link("QmShop", shopRepo)
 	for call, ask := range map[authmock.Call]func() error{
-		authmock.AskCredentials: func() error { _, err := l.Of(t.Context(), "QmShop", shopRepo); return err },
-		authmock.AskRole:        func() error { _, err := l.Role(t.Context(), "QmShop", "u1"); return err },
-		authmock.AskProve:       func() error { return l.Prove(t.Context(), "QmShop", shopRepo) },
-		authmock.AskKeyRead:     func() error { return l.KeyRead(t.Context(), "QmShop", shopRepo, true) },
+		authmock.AskHookSecret: func() error { _, err := l.HookSecret(t.Context(), "QmShop", shopRepo); return err },
+		authmock.AskDeployKey:  func() error { _, err := l.DeployKey(t.Context(), "QmShop", shopRepo); return err },
+		authmock.AskRole:       func() error { _, err := l.Role(t.Context(), "QmShop", "u1"); return err },
+		authmock.AskProve:      func() error { return l.Prove(t.Context(), "QmShop", shopRepo) },
+		authmock.AskKeyRead:    func() error { return l.KeyRead(t.Context(), "QmShop", shopRepo, true) },
 	} {
 		mock.FailOn(call, connect.NewError(connect.CodeUnavailable, errors.New("down")))
 		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(ask()), "call %d", call)

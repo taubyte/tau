@@ -138,10 +138,10 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 		repo := fmt.Sprintf("github.com/acme/r%02d", i)
 		repos = append(repos, repo)
 		links.Link(testProject, repo)
-		links.Keep(testProject, repo, &authv1.LinkCredentials{DeployKey: testKey})
+		links.KeepDeployKey(testProject, repo, testKey)
 	}
 	links.Pending("p-pending", "github.com/acme/pending")
-	links.Keep("p-pending", "github.com/acme/pending", &authv1.LinkCredentials{DeployKey: testKey})
+	links.KeepDeployKey("p-pending", "github.com/acme/pending", testKey)
 	h := newHarnessOver(t, Config{HeadsReaders: 3}, links)
 	self := h.door.network.Self()
 	held := func(network []rendezvous.Peer) (mine, theirs []string) {
@@ -187,21 +187,23 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 func TestALinkWithNoKeyToReadWithIsNotRead(t *testing.T) {
 	links := authmock.NewLinks()
 	links.Link(testProject, "github.com/acme/keyless", "review.example/acme/gerrit")
-	links.Keep(testProject, "review.example/acme/gerrit", &authv1.LinkCredentials{HookSecret: []byte(testSecret)})
+	links.KeepHookSecret(testProject, "review.example/acme/gerrit", &authv1.LinkHookSecret{Secret: []byte(testSecret)})
+	links.KeepDeployKey(testProject, "review.example/acme/gerrit", "")
 	h := newHarnessOver(t, Config{}, links)
 	h.round(t.Context(), map[link]*watched{})
-	require.Empty(t, h.reader.reads(), "no credentials, or none but a hook secret (a host with no deploy keys)")
+	require.Empty(t, h.reader.reads(), "no deploy key, or an empty one (a host with no deploy keys)")
+	require.Empty(t, links.HookSecretsAsked(), "reading heads needs no hook secret")
 }
 
 func TestWhatCannotBeAskedIsLogged(t *testing.T) {
 	h := watching(t, Config{})
-	h.links.FailOn(authmock.AskCredentials, authDown)
+	h.links.FailOn(authmock.AskDeployKey, authDown)
 	h.round(t.Context(), map[link]*watched{})
 	require.Contains(t, h.logs.joined(), "heads: reading "+testRepoKey+"'s deploy key in "+testProject+": unavailable: down")
 
 	links := authmock.NewLinks()
 	links.Link(testProject, "not a repository")
-	links.Keep(testProject, "not a repository", &authv1.LinkCredentials{DeployKey: testKey})
+	links.KeepDeployKey(testProject, "not a repository", testKey)
 	h = newHarnessOver(t, Config{}, links)
 	h.round(t.Context(), map[link]*watched{})
 	require.Contains(t, h.logs.joined(), `heads: "not a repository" names no repository`)

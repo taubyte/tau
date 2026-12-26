@@ -385,13 +385,27 @@ func (h linkHandler) link(ctx context.Context, project, repository string) (*con
 	return connect.NewResponse(linkToWire(ls[0])), nil
 }
 
-// Credentials is one link's credentials, for the cloud's own services.
-func (h linkHandler) Credentials(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkCredentials], error) {
+// HookSecret is one link's webhook secret, for forge.
+func (h linkHandler) HookSecret(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkHookSecret], error) {
 	k, err := repository(req.Msg.GetRepository())
 	if err != nil {
 		return nil, wire(err)
 	}
-	rec, err := h.s.orgs.credentials.Read(ctx, req.Msg.GetProject(), k.String())
+	return credential(h.s.orgs.credentials.HookSecret(ctx, req.Msg.GetProject(), k.String()))
+}
+
+// DeployKey is one link's deploy key alone, for forge and a builder.
+func (h linkHandler) DeployKey(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkDeployKey], error) {
+	k, err := repository(req.Msg.GetRepository())
+	if err != nil {
+		return nil, wire(err)
+	}
+	return credential(h.s.orgs.credentials.DeployKey(ctx, req.Msg.GetProject(), k.String()))
+}
+
+// credential is one of a link's credentials as LinkService answers it: NotFound for
+// a link none are kept for.
+func credential[T any](rec *T, err error) (*connect.Response[T], error) {
 	if errors.Is(err, ErrNoCredentials) {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}

@@ -2,6 +2,7 @@ package builder
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -76,7 +77,7 @@ func TestAClonesDeployKeyIsItsOwnProjects(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, key, "none kept clones with none: a public repository")
 
-	kept.Keep(linkedID, linkedCode, &authv1.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"})
+	kept.KeepDeployKey(linkedID, linkedCode, "-----BEGIN OPENSSH PRIVATE KEY-----")
 	key, err = l.DeployKey(ctx, linkedID, linkedCode)
 	require.NoError(t, err)
 	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)
@@ -87,4 +88,25 @@ func TestAClonesDeployKeyIsItsOwnProjects(t *testing.T) {
 	kept.Fail(errors.New("auth is not reachable"))
 	_, err = l.DeployKey(ctx, linkedID, linkedCode)
 	require.Error(t, err)
+}
+
+// A RUN CANNOT READ A LINK'S HOOK SECRET, which is forge's: what it reads auth's links
+// through asks for a project's links and a deploy key and nothing else, and auth is
+// asked for no hook secret when the deploy key is read.
+func TestARunCannotReadAHookSecret(t *testing.T) {
+	var asks []string
+	for m := range reflect.TypeFor[linked]().Methods() {
+		asks = append(asks, m.Name)
+	}
+	require.Equal(t, []string{"DeployKey", "Linked"}, asks)
+
+	kept := authmock.NewLinks()
+	kept.Link(linkedID, linkedCfg)
+	kept.KeepHookSecret(linkedID, linkedCfg, &authv1.LinkHookSecret{Secret: []byte("forge's alone")})
+	kept.KeepDeployKey(linkedID, linkedCfg, "-----BEGIN OPENSSH PRIVATE KEY-----")
+	l := linkedTo(t, kept)
+	key, err := l.DeployKey(t.Context(), linkedID, linkedCfg)
+	require.NoError(t, err)
+	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)
+	require.Empty(t, kept.HookSecretsAsked(), "a run asked auth for a hook secret")
 }
