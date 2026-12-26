@@ -206,11 +206,10 @@ func (listener) Dial(ctx context.Context, port string) (net.Conn, error) {
 	return conn, err
 }
 
-// servingOnAPort is a node serving servedOnAPort, and the grant its dialer dials
-// the channel with.
-func servingOnAPort(t *testing.T) (*node, invoke.Grant) {
+// servingOnAPort is a node on mn serving servedOnAPort, and the grant its dialer
+// dials the channel with.
+func servingOnAPort(t *testing.T, mn *taupeer.Mocknet) (*node, invoke.Grant) {
 	t.Helper()
-	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, withoutTiers(), WithRuntimes(listening{}), prebuilt())
 	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: servedOnAPort(t),
@@ -240,7 +239,7 @@ func readToTheEnd(t *testing.T, n *node, grant invoke.Grant) {
 // the dialer is answered with everything the server wrote back. The node reaches
 // only its own worker, so the connection is the pool's own.
 func TestAChannelServedOnAPortIsTheBytesOnItsSocket(t *testing.T) {
-	n, grant := servingOnAPort(t)
+	n, grant := servingOnAPort(t, peertest.Net(t))
 	n.workers = nil
 	readToTheEnd(t, n, grant)
 }
@@ -249,7 +248,7 @@ func TestAChannelServedOnAPortIsTheBytesOnItsSocket(t *testing.T) {
 // the connection the node opens to itself, and is half-closed there as over a
 // stream to any other node.
 func TestAPlacedChannelToAPortOnThisNodeIsHalfClosed(t *testing.T) {
-	n, grant := servingOnAPort(t)
+	n, grant := servingOnAPort(t, peertest.Net(t))
 	require.NotNil(t, n.workers)
 	findsItself(t, n)
 	readToTheEnd(t, n, grant)

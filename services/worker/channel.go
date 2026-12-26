@@ -140,7 +140,7 @@ func (c *channels) connect(ctx context.Context, grant invoke.Grant, at specs.Add
 // can route, through the local worker where it cannot.
 func (c *channels) conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
 	if c.node.workers != nil {
-		return c.node.workers.Conn(ctx, client.Callee{Address: at}, port)
+		return c.node.workers.Conn(ctx, c.node.calleeOf(ctx, at), port)
 	}
 	if c.node.worker != nil {
 		return c.node.worker.Conn(ctx, at, port)
@@ -150,7 +150,7 @@ func (c *channels) conn(ctx context.Context, at specs.Address, port string) (net
 
 func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
 	if c.node.workers != nil {
-		return c.node.workers.Invoke(ctx, client.Callee{Address: at}, req)
+		return c.node.workers.Invoke(ctx, c.node.calleeOf(ctx, at), req)
 	}
 	if c.node.worker != nil {
 		return c.node.worker.Invoke(ctx, at, req)

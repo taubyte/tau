@@ -1,0 +1,105 @@
+package worker
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
+	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
+)
+
+// A worker calling a workload names it to placement by its handle, as a gateway does:
+// a channel's far end, a delivery's subscriber or consumer, and a model served on a
+// port.
+
+// The fixtures' handles: compiled's checkout, and servedOnAPort's whoami.
+var (
+	checkoutHandle = specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")
+	whoamiHandle   = specs.Handle("shop", "prod", "016a1c7b-5cd0-42b6-8c17-e012a1bce602")
+)
+
+// advisedBy is placement on a node of its own, which n finds over the network,
+// advising n as the one worker holding shop/prod and each handle given.
+func advisedBy(t *testing.T, mn *taupeer.Mocknet, n *node, handles ...string) *placementtest.Placement {
+	t.Helper()
+	in := servicetest.New(t, mn)
+	p := placementtest.Serve(t, in)
+	servicetest.Meet(t, mn, n.host.Node, in.Node, placements.Protocol)
+	here := placements.Advice{Candidates: []placements.Candidate{{Peer: n.host.ID(), Holds: true}}}
+	for _, resource := range append(handles, placements.Deployment("shop", "prod")) {
+		p.Set(service.Worker, resource, here)
+	}
+	return p
+}
+
+func TestAChannelNamesTheFunctionServingItByItsHandle(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
+	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
+	p := advisedBy(t, mn, n, checkoutHandle)
+
+	got, err := (&channels{node: n.Service}).Dial(t.Context(), channelGrant(), []byte("x"))
+	require.NoError(t, err)
+	require.Equal(t, []byte("200"), got)
+	require.Contains(t, p.Asked(), checkoutHandle)
+}
+
+func TestAChannelServedOnAPortNamesTheServiceByItsHandle(t *testing.T) {
+	mn := peertest.Net(t)
+	n, grant := servingOnAPort(t, mn)
+	p := advisedBy(t, mn, n, whoamiHandle)
+
+	readToTheEnd(t, n, grant)
+	require.Contains(t, p.Asked(), whoamiHandle)
+}
+
+// A delivery, a stream's to its subscriber or a queue's to its consumer, names the
+// workload it runs by its handle. One in a deployment this node cannot read names
+// only the deployment, and the worker asked says what is missing.
+func TestADeliveryNamesItsWorkloadByItsHandle(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
+	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
+	p := advisedBy(t, mn, n, checkoutHandle)
+
+	res, err := placed{node: n.Service}.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "POST", Path: "/"})
+	require.NoError(t, err)
+	require.Equal(t, 200, res.Status)
+	require.Contains(t, p.Asked(), checkoutHandle)
+
+	before := len(p.Asked())
+	ghost := specs.Address{Project: "ghost", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"}
+	require.Equal(t, ghost, n.calleeOf(t.Context(), ghost).Address)
+	require.Empty(t, n.calleeOf(t.Context(), ghost).Handle, "a deployment nothing published has no resource to name")
+	placed{node: n.Service}.Invoke(t.Context(), ghost, &invoke.Request{Method: "POST", Path: "/"})
+	asked := p.Asked()[before:]
+	require.NotEmpty(t, asked)
+	for _, resource := range asked {
+		require.Equal(t, placements.Deployment("ghost", "prod"), resource)
+	}
+}
+
+// A model served on a workload's port is dialled through placement, naming the
+// workload by its handle.
+func TestAModelServedOnAPortNamesItsWorkloadByItsHandle(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _ := servingOnAPort(t, mn)
+	p := advisedBy(t, mn, n, whoamiHandle)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	conn, err := n.inferenceWorkers().Conn(ctx, specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "whoami"}, "http")
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.Contains(t, p.Asked(), whoamiHandle)
+}

@@ -2,10 +2,12 @@ package worker
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/stream"
@@ -78,5 +80,21 @@ func (p placed) Invoke(ctx context.Context, at specs.Address, req *invoke.Reques
 	if p.node.workers == nil {
 		return p.node.worker.Invoke(ctx, at, req)
 	}
-	return p.node.workers.Invoke(ctx, client.Callee{Address: at}, req)
+	return p.node.workers.Invoke(ctx, p.node.calleeOf(ctx, at), req)
+}
+
+// Conn opens a connection to one of a workload's ports through placement.
+func (p placed) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
+	return p.node.workers.Conn(ctx, p.node.calleeOf(ctx, at), port)
+}
+
+// calleeOf is at as placement knows it, as a gateway names what it calls: with the
+// handle of the resource its deployment holds there, read from the compiled project
+// this node's worker holds. A worker holding an instance of it is asked first.
+func (n *Service) calleeOf(ctx context.Context, at specs.Address) client.Callee {
+	p, _, err := n.worker.At(ctx, manifests.Deployment{Project: at.Project, Environment: at.Environment})
+	if err != nil {
+		return client.Callee{Address: at}
+	}
+	return client.CalleeOf(p, at)
 }
