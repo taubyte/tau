@@ -131,6 +131,9 @@ func (c *crossing) Flush() {
 	}
 }
 
+// Unwrap is the writer underneath, for what a ResponseController asks of it.
+func (c *crossing) Unwrap() http.ResponseWriter { return c.w }
+
 func (c *crossing) accounted(now time.Time) Accounted {
 	op := OpRefuse
 	switch {

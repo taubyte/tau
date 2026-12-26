@@ -127,11 +127,12 @@ type Config struct {
 	// Timeout bounds one request end to end. Default 30s.
 	Timeout time.Duration
 
-	// MaxBody is the largest request body accepted, in bytes. Default 32MB.
+	// MaxBody is the largest request body read whole, in bytes. Default 32MB.
 	//
 	// A LIMIT IS NOT OPTIONAL HERE. The invocation model buffers a whole body
 	// before the workload sees any of it, so an unbounded upload is an
-	// unbounded allocation on a public listener.
+	// unbounded allocation on a public listener. A body streamed to a port is
+	// never held, so it is bounded by Timeout instead (see port.go).
 	MaxBody int64
 
 	// CacheBudget bounds the bytes of answers kept for gateways that say `caching:`.

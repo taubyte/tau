@@ -136,13 +136,12 @@ func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request,
 
 // keepable is how long an answer may be kept: the handler's own Cache-Control when it
 // says, the gateway's ttl when it does not, and never for what is private to one caller.
-func keepable(res *invoke.Response, ttl time.Duration) time.Duration {
-	switch res.Status {
+func keepable(status int, h http.Header, ttl time.Duration) time.Duration {
+	switch status {
 	case 0, http.StatusOK, http.StatusMovedPermanently, http.StatusNotFound:
 	default:
 		return 0
 	}
-	h := http.Header(res.Headers)
 	if len(h.Values("Set-Cookie")) > 0 {
 		return 0
 	}
@@ -187,7 +186,7 @@ func (k *kept) served(w http.ResponseWriter, now time.Time) {
 // keep stores res under key when it may be kept, and marks it a miss either way.
 func (s *Service) keep(w http.ResponseWriter, key answerKey, ttl time.Duration, res *invoke.Response) {
 	w.Header().Set(cacheHeader, "miss")
-	ttl = keepable(res, ttl)
+	ttl = keepable(res.Status, res.Headers, ttl)
 	if ttl <= 0 {
 		return
 	}

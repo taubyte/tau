@@ -299,6 +299,10 @@ type recordingWorkers struct {
 	site     *site.Files
 	filesErr error
 	filed    []filed
+
+	// listening is where a test's own workload answers every port a route names: a
+	// real socket, which the worker's splice carries as it carries a container's.
+	listening string
 }
 
 // filed is one package route a worker was asked to answer.
@@ -496,13 +500,20 @@ func (w *recordingWorkers) served(c call) (*invoke.Response, error) {
 
 // Conn stands in for a connection to a workload's named port: what is spoken
 // over it is HTTP, answered the way Invoke answers, and recorded with the
-// port it came in on.
-func (w *recordingWorkers) Conn(_ context.Context, at worker.Target, port string) (net.Conn, error) {
+// port it came in on. A test serving its own workload is dialled instead.
+func (w *recordingWorkers) Conn(ctx context.Context, at worker.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
-	err := w.err
+	err, listening := w.err, w.listening
+	if err != nil || listening != "" {
+		w.calls = append(w.calls, call{at: at, port: port})
+	}
 	w.mu.Unlock()
 	if err != nil {
 		return nil, err
+	}
+	if listening != "" {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", listening)
 	}
 
 	client, workload := net.Pipe()

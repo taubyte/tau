@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/textproto"
 	"slices"
@@ -63,8 +64,9 @@ type Service struct {
 	meter Meter
 
 	// logger is where a failure the caller is not told about is said: the
-	// service's own log, tau.gateway.
-	logger Logger
+	// service's own log, tau.gateway. relayLog is the same, for a port's proxy.
+	logger   Logger
+	relayLog *log.Logger
 
 	// issuer orders a certificate. See tls.go.
 	issuer Issuer
@@ -103,7 +105,9 @@ func New(h service.Host) (*Service, error) {
 		return nil, err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	return &Service{h: h, section: cfg, now: h.Now, logger: logging.Logger("tau.gateway")}, nil
+	s := &Service{h: h, section: cfg, now: h.Now, logger: logging.Logger("tau.gateway")}
+	s.relayLog = log.New(warnings{s}, "", 0)
+	return s, nil
 }
 
 // assemble validates its section and takes what the gateway reaches. It binds
@@ -242,11 +246,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := readBody(w, r, s.cfg.MaxBody)
-	billed.in = int64(len(body))
-	if err != nil {
-		refuse(w, http.StatusRequestEntityTooLarge, "the request body is too large")
-		return
+	// A BODY THAT STREAMS is left on the connection, to be read as it is sent on.
+	streamed := m.streams()
+	var body []byte
+	if !streamed {
+		body, err = readBody(w, r, s.cfg.MaxBody)
+		billed.in = int64(len(body))
+		if err != nil {
+			refuse(w, http.StatusRequestEntityTooLarge, "the request body is too large")
+			return
+		}
 	}
 
 	req := &x.req
@@ -350,7 +359,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if router, _ := m.router(); router == "" {
 		port = m.handler().Port
 	}
-	res, err := s.deliver(ctx, at, port, req)
+	if port != "" {
+		c := &relayed{s: s, w: w, billed: billed, at: at, port: port}
+		if cached {
+			c.keep, c.key, c.ttl = true, key, routeTtl(m.gateway)
+		}
+		c.serve(ctx, r, req, streamed)
+		return
+	}
+
+	res, err := s.workers.Invoke(ctx, at, req)
 	if err != nil {
 		s.logger.Warnf("%s/%s %s/%s could not be served: %v", at.Project, at.Environment, at.Kind, at.Name, err)
 		refuse(w, statusFor(err), "this route could not be served")

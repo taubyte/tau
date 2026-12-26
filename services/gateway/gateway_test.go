@@ -624,16 +624,28 @@ func TestAWorkloadThatCannotServeIsLoggedWithItsReason(t *testing.T) {
 
 	require.Equal(t, http.StatusBadGateway, w.Code)
 	require.NotContains(t, w.Body.String(), "127.0.0.1", "the reason is the operator's, not the caller's")
-	require.Len(t, log.lines, 1)
-	require.Contains(t, log.lines[0], "the container answered nothing on 127.0.0.1:42759")
-	require.Contains(t, log.lines[0], "shop/prod")
+	lines := log.said()
+	require.Len(t, lines, 1)
+	require.Contains(t, lines[0], "the container answered nothing on 127.0.0.1:42759")
+	require.Contains(t, lines[0], "shop/prod")
 }
 
-// said keeps what a gateway logged.
-type said struct{ lines []string }
+// said keeps what a gateway logged, from whichever goroutine logged it.
+type said struct {
+	mu    sync.Mutex
+	lines []string
+}
 
 func (s *said) Warnf(format string, args ...any) {
+	s.mu.Lock()
 	s.lines = append(s.lines, fmt.Sprintf(format, args...))
+	s.mu.Unlock()
+}
+
+func (s *said) said() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.lines...)
 }
 
 // undeclared is a body whose length the request does not state, as a chunked
