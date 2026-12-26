@@ -1,0 +1,4 @@
+id: 70704471-7a02-46c8-8a5f-bc3ca822de93
+oci: {}
+source:
+    image: istio/tcp-echo-server@sha256:782259608d5ce934e1a07ce4a3f2664934b6806d50430fd20b7bf429ea500272

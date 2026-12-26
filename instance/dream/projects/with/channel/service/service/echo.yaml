@@ -1,0 +1,11 @@
+id: f5a9230b-9d54-49f9-9855-66b3808453ee
+description: echoes each line it reads off its socket behind "hello", and hangs up only once it has read to the end of what it was sent - so a dialer is answered at all only if the end of its request reached the container
+package: echo-code
+ports:
+    tcp:
+        number: 9000
+execution:
+    memory: 64MB
+scale:
+    min: 0
+    max: 1

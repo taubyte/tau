@@ -1,0 +1,7 @@
+id: 3bc160ba-9094-487b-9f8b-39cf673eae7b
+description: delivered to the echo container's port, whose server reads to the end of the request before it hangs up
+protocol: echo
+serve:
+    service:
+        name: echo
+        port: tcp

@@ -1,5 +1,5 @@
 name: channelapp
-description: a channel served by a container on one of its named ports - the bytes a function dials go to that socket, not through an http wrapper
+description: channels served by containers on their named ports - the bytes a function dials go to that socket, not through an http wrapper, and their end does too, so a server reading to the end of a request answers
 environments:
     prod:
         branches: ["*"]

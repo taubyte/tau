@@ -206,27 +206,51 @@ func (listener) Dial(ctx context.Context, port string) (net.Conn, error) {
 	return conn, err
 }
 
-// A CHANNEL SERVED ON A CONTAINER'S PORT is the bytes the dialer sent, on that
-// socket, half-closed so a server reading to the end knows the request ended, and
-// the dialer is answered with everything the server wrote back. The node reaches
-// only its own worker, so the connection is the pool's own.
-func TestAChannelServedOnAPortIsTheBytesOnItsSocket(t *testing.T) {
+// servingOnAPort is a node serving servedOnAPort, and the grant its dialer dials
+// the channel with.
+func servingOnAPort(t *testing.T) (*node, invoke.Grant) {
+	t.Helper()
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, withoutTiers(), WithRuntimes(listening{}), prebuilt())
 	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: servedOnAPort(t),
 	})
-	n.workers = nil
 
 	spec, err := n.Worker().Resolve(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "dialer"})
 	require.NoError(t, err)
 	require.Len(t, spec.Reaches, 1)
 	grant := spec.Reaches[0]
 	require.True(t, grant.Connects(), "the channel is not served on a port: %v", grant.Settings)
+	return n, grant
+}
 
+// readToTheEnd dials grant from n and requires the answer of a server that read
+// the request to its end.
+func readToTheEnd(t *testing.T, n *node, grant invoke.Grant) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	got, err := (&channels{node: n.Service}).Dial(ctx, grant, []byte("GET /reserved HTTP/1.0\r\n\r\n"))
 	require.NoError(t, err)
 	require.Equal(t, "read to the end on http: GET /reserved HTTP/1.0\r\n\r\n", string(got))
+}
+
+// A CHANNEL SERVED ON A CONTAINER'S PORT is the bytes the dialer sent, on that
+// socket, half-closed so a server reading to the end knows the request ended, and
+// the dialer is answered with everything the server wrote back. The node reaches
+// only its own worker, so the connection is the pool's own.
+func TestAChannelServedOnAPortIsTheBytesOnItsSocket(t *testing.T) {
+	n, grant := servingOnAPort(t)
+	n.workers = nil
+	readToTheEnd(t, n, grant)
+}
+
+// A CHANNEL TO A PORT ON THIS NODE, placed, goes through the node's own worker over
+// the connection the node opens to itself, and is half-closed there as over a
+// stream to any other node.
+func TestAPlacedChannelToAPortOnThisNodeIsHalfClosed(t *testing.T) {
+	n, grant := servingOnAPort(t)
+	require.NotNil(t, n.workers)
+	findsItself(t, n)
+	readToTheEnd(t, n, grant)
 }

@@ -8,3 +8,5 @@ execution:
 channel:
     reserve:
         ops: [dial]
+    echo:
+        ops: [dial]

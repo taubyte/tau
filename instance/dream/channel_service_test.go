@@ -35,23 +35,39 @@ func TestAChannelServedByAContainerDeliversToItsNamedPort(t *testing.T) {
 	// THE GRANT CARRIES THE PORT'S NAME, and is not refused for naming one.
 	spec, err := at.node.Worker().Resolve(t.Context(), at.function("dialer"))
 	require.NoError(t, err)
-	require.Len(t, spec.Reaches, 1)
-	require.Empty(t, spec.Reaches[0].Refused)
-	require.Equal(t, "http", spec.Reaches[0].Settings["serve/port"])
+	ports := map[string]string{}
+	for _, grant := range spec.Reaches {
+		require.Empty(t, grant.Refused)
+		ports[grant.Label] = grant.Settings["serve/port"]
+	}
+	require.Equal(t, map[string]string{"reserve": "http", "echo": "tcp"}, ports)
 
 	proof := fmt.Sprintf("/tau-channel-%d", time.Now().UnixNano())
 	request := "GET " + proof + " HTTP/1.0\r\nHost: whoami\r\n\r\n"
+	got := answered(t, at, "/dial/reserve", request)
+	require.True(t, strings.HasPrefix(got, "HTTP/1.0 200"), got)
+	require.Contains(t, got, "GET "+proof+" ")
 
+	// THE END OF THE REQUEST REACHES THE CONTAINER: echo hangs up only once it has
+	// read to the end of what it was sent, and the dialer and the container are on
+	// one node.
+	require.Equal(t, "hello "+proof+"\n", answered(t, at, "/dial/echo", proof+"\n"))
+}
+
+// answered is what the dialer answers once dialling path with body succeeds.
+func answered(t *testing.T, at *running, path, body string) string {
+	t.Helper()
 	var last string
+	var got []byte
 	require.Eventually(t, func() bool {
-		res, err := at.onCarrying(t.Context(), at.function("dialer"), http.MethodPost, "/dial/reserve", request)
+		res, err := at.onCarrying(t.Context(), at.function("dialer"), http.MethodPost, path, body)
 		if err != nil {
 			last = err.Error()
 			return false
 		}
 		last = fmt.Sprintf("%d %s", res.Status, res.Body)
-		return res.Status == 200 &&
-			strings.HasPrefix(string(res.Body), "HTTP/1.0 200") &&
-			strings.Contains(string(res.Body), "GET "+proof+" ")
+		got = res.Body
+		return res.Status == 200
 	}, 3*time.Minute, time.Second, "the channel never reached the container's port: %s", &lastSaid{&last})
+	return string(got)
 }

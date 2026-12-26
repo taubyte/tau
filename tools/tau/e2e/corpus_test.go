@@ -391,8 +391,11 @@ var corpus = []corpusCase{
 	{name: "with/channel/function", probes: []probe{
 		{function: "dialer", method: http.MethodPost, path: "/dial/reserve", body: "hello", status: 200},
 	}},
+	// A CHANNEL'S END REACHES THE CONTAINER: echo hangs up only once it has read to
+	// the end of the request, so it answers only a dialer whose end got there.
 	{name: "with/channel/service", probes: []probe{
 		{function: "dialer", method: http.MethodPost, path: "/dial/reserve", body: "GET /tau-corpus HTTP/1.0\r\nHost: whoami\r\n\r\n", status: 200, contains: "GET /tau-corpus ", budget: 3 * time.Minute},
+		{function: "dialer", method: http.MethodPost, path: "/dial/echo", body: "to the end\nof the request\n", status: 200, answer: "hello to the end\nhello of the request\n", budget: 3 * time.Minute},
 	}},
 	{name: "with/service", probes: []probe{
 		{host: "whoami.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -76,9 +77,9 @@ func (s *selfHost) dial(ctx context.Context, id protocol.ID) (net.Conn, error) {
 	if l == nil {
 		return nil, unreached{fmt.Errorf("%s: %w", id, ErrNotServedHere)}
 	}
-	client, server := net.Pipe()
+	client, server := selfPipe(s.ID())
 	select {
-	case l.conns <- &selfConn{Conn: server, from: s.ID()}:
+	case l.conns <- server:
 		return client, nil
 	case <-l.done:
 		err := unreached{fmt.Errorf("%s: %w", id, ErrNotServedHere)}
@@ -123,10 +124,43 @@ type selfAddr struct{ id peer.ID }
 func (selfAddr) Network() string  { return "self" }
 func (a selfAddr) String() string { return a.id.String() }
 
-// selfConn is a conn this node opened to itself, which names it as the caller.
+// selfConn is one end of a conn this node opened to itself, which names the node as
+// the far end. It is a pipe each way, so either way ends on its own, as a libp2p
+// stream's does: a dialer done sending is still waiting for its answer.
 type selfConn struct {
-	net.Conn
-	from peer.ID
+	in, out net.Conn
+	from    peer.ID
 }
+
+// selfPipe is both ends of a conn the node from opened to itself, in one allocation.
+func selfPipe(from peer.ID) (*selfConn, *selfConn) {
+	ends := new([2]selfConn)
+	ends[0].in, ends[1].out = net.Pipe()
+	ends[1].in, ends[0].out = net.Pipe()
+	ends[0].from, ends[1].from = from, from
+	return &ends[0], &ends[1]
+}
+
+func (c *selfConn) Read(b []byte) (int, error)  { return c.in.Read(b) }
+func (c *selfConn) Write(b []byte) (int, error) { return c.out.Write(b) }
+
+// CloseWrite ends what this end sends: the far end reads to the end of it, and can
+// still answer.
+func (c *selfConn) CloseWrite() error { return c.out.Close() }
+
+// CloseRead stops this end reading, and the far end's writes fail from then on.
+func (c *selfConn) CloseRead() error { return c.in.Close() }
+
+func (c *selfConn) Close() error { return errors.Join(c.in.Close(), c.out.Close()) }
+
+func (c *selfConn) LocalAddr() net.Addr  { return c.in.LocalAddr() }
+func (c *selfConn) RemoteAddr() net.Addr { return c.in.RemoteAddr() }
+
+func (c *selfConn) SetDeadline(t time.Time) error {
+	return errors.Join(c.in.SetReadDeadline(t), c.out.SetWriteDeadline(t))
+}
+
+func (c *selfConn) SetReadDeadline(t time.Time) error  { return c.in.SetReadDeadline(t) }
+func (c *selfConn) SetWriteDeadline(t time.Time) error { return c.out.SetWriteDeadline(t) }
 
 func (c *selfConn) RemotePeerID() peer.ID { return c.from }
