@@ -1,0 +1,7 @@
+id: 58c91b37-ab51-4cb9-8202-c77aacfad1ad
+description: the zone this project answers for
+fqdn: example.com
+inject:
+    - name: stateless
+      to:
+          gateway: front

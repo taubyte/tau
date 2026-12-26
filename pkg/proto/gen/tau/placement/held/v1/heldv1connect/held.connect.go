@@ -38,11 +38,14 @@ const (
 const (
 	// HeldServicePlacementsProcedure is the fully-qualified name of the HeldService's Placements RPC.
 	HeldServicePlacementsProcedure = "/tau.placement.held.v1.HeldService/Placements"
+	// HeldServiceReleaseProcedure is the fully-qualified name of the HeldService's Release RPC.
+	HeldServiceReleaseProcedure = "/tau.placement.held.v1.HeldService/Release"
 )
 
 // HeldServiceClient is a client for the tau.placement.held.v1.HeldService service.
 type HeldServiceClient interface {
 	Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error)
+	Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error)
 }
 
 // NewHeldServiceClient constructs a client for the tau.placement.held.v1.HeldService service. By
@@ -62,12 +65,19 @@ func NewHeldServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(heldServiceMethods.ByName("Placements")),
 			connect.WithClientOptions(opts...),
 		),
+		release: connect.NewClient[v1.ReleaseRequest, v1.ReleaseResponse](
+			httpClient,
+			baseURL+HeldServiceReleaseProcedure,
+			connect.WithSchema(heldServiceMethods.ByName("Release")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // heldServiceClient implements HeldServiceClient.
 type heldServiceClient struct {
 	placements *connect.Client[v1.PlacementsRequest, v1.PlacementsResponse]
+	release    *connect.Client[v1.ReleaseRequest, v1.ReleaseResponse]
 }
 
 // Placements calls tau.placement.held.v1.HeldService.Placements.
@@ -75,9 +85,15 @@ func (c *heldServiceClient) Placements(ctx context.Context, req *connect.Request
 	return c.placements.CallUnary(ctx, req)
 }
 
+// Release calls tau.placement.held.v1.HeldService.Release.
+func (c *heldServiceClient) Release(ctx context.Context, req *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error) {
+	return c.release.CallUnary(ctx, req)
+}
+
 // HeldServiceHandler is an implementation of the tau.placement.held.v1.HeldService service.
 type HeldServiceHandler interface {
 	Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error)
+	Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error)
 }
 
 // NewHeldServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -93,10 +109,18 @@ func NewHeldServiceHandler(svc HeldServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(heldServiceMethods.ByName("Placements")),
 		connect.WithHandlerOptions(opts...),
 	)
+	heldServiceReleaseHandler := connect.NewUnaryHandler(
+		HeldServiceReleaseProcedure,
+		svc.Release,
+		connect.WithSchema(heldServiceMethods.ByName("Release")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.placement.held.v1.HeldService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case HeldServicePlacementsProcedure:
 			heldServicePlacementsHandler.ServeHTTP(w, r)
+		case HeldServiceReleaseProcedure:
+			heldServiceReleaseHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -108,4 +132,8 @@ type UnimplementedHeldServiceHandler struct{}
 
 func (UnimplementedHeldServiceHandler) Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.held.v1.HeldService.Placements is not implemented"))
+}
+
+func (UnimplementedHeldServiceHandler) Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.held.v1.HeldService.Release is not implemented"))
 }

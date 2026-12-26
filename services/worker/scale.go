@@ -13,13 +13,16 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
-// A service is stateful: its author sets how few and how many instances run,
-// and placement keeps the count between them. This worker runs the instances
-// placement has it carry, kept through reaping, and asks before it starts a
-// service's first instance for a request.
+// A service's author sets how few and how many instances run, and placement keeps
+// the count between them. This worker runs the instances placement has it carry,
+// kept through reaping. A stateful service's first instance here, for a request or
+// to carry it, waits for placement's grant; a stateless one starts without asking,
+// as a function does, and placement's collector has the nodes past its most release
+// it.
 
 const (
 	// standEvery is how often the worker asks placement which services it carries.
@@ -37,10 +40,12 @@ type Carrier interface {
 }
 
 // warmth is what the worker reads of its pool: how many instances of a spec it
-// holds, and every spec it holds one of. *invoke.Pool is one.
+// holds, and every spec it holds one of, and how it lets a spec's instances go.
+// *invoke.Pool is one.
 type warmth interface {
 	Warm(invoke.Spec) int
 	Held(dst []invoke.Spec) []invoke.Spec
+	Release(invoke.Spec)
 }
 
 // running is the workloads this worker runs instances of, and the services
@@ -100,10 +105,37 @@ func (r *running) held() []string {
 	return slices.Compact(out)
 }
 
+// release lets go of every instance of the stateless service handle names, which
+// the next report then does not name. A stateful one is kept: its instances own what
+// they hold.
+func (r *running) release(handle string) error {
+	kept := fmt.Errorf("%w: %s is stateful", placements.ErrKept, handle)
+	r.mu.Lock()
+	it, ran := r.by[handle]
+	r.mu.Unlock()
+	if ran && !it.spec.Stateless {
+		return kept
+	}
+	var let []invoke.Spec
+	for _, spec := range r.pool.Held(nil) {
+		if engine.HandleOf(spec) != handle {
+			continue
+		}
+		if !spec.Stateless {
+			return kept
+		}
+		let = append(let, spec)
+	}
+	for _, spec := range let {
+		r.pool.Release(spec)
+	}
+	return nil
+}
+
 // provisioned is the pool the worker runs through, asking placement's permission
-// before it starts a service's first instance on this node: the service may be at
-// its most instances elsewhere. A placement that cannot be asked does not hold a
-// request up.
+// before it starts a stateful service's first instance on this node: the service may
+// be at its most instances elsewhere. A placement that cannot be asked does not hold
+// a request up.
 type provisioned struct {
 	*invoke.Pool
 	placement Provisioner
@@ -113,7 +145,7 @@ type provisioned struct {
 var _ engine.Pool = provisioned{}
 
 func (p provisioned) admit(ctx context.Context, spec invoke.Spec) error {
-	if spec.Kind != specs.KindService {
+	if spec.Kind != specs.KindService || spec.Stateless {
 		return nil
 	}
 	if p.Pool.Warm(spec) > 0 {
@@ -203,9 +235,10 @@ type standing struct {
 }
 
 // step is one pass. A service placement cannot be asked about keeps what it had,
-// and one it does not stand yet stands only once placement grants it: a reader
-// that has not seen the other holders may say carry to two nodes, and the grant
-// is counted where they are written.
+// and a stateful one it does not stand yet stands only once placement grants it: a
+// reader that has not seen the other holders may say carry to two nodes, and the
+// grant is counted where they are written. A stateless one stands without asking;
+// one carried twice is released by placement's collector.
 func (s *standing) step(ctx context.Context) {
 	if s.stood == nil {
 		s.stood = map[string]invoke.Spec{}
@@ -228,7 +261,7 @@ func (s *standing) step(ctx context.Context) {
 			logger.Warnf("standing %s: %v", svc.Handle, err)
 			continue
 		}
-		if _, held := s.stood[svc.Handle]; !held {
+		if _, held := s.stood[svc.Handle]; !held && !svc.Stateless {
 			asking, cancel := context.WithTimeout(ctx, askFor)
 			allowed, _, err := s.provisioner.Provision(asking, engine.Descriptor.Name, svc.Handle)
 			cancel()

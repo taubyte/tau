@@ -87,6 +87,7 @@ func TestAStatelessServiceMountingAVolumeIsRefused(t *testing.T) {
 	c := refusal{"refused/service/statelessvolume", "b1e25932-7b83-4cac-be17-9c7d434daaf4", "is stateless and mounts volume/data"}
 	require.Equal(t, []string{"service: " + c.reason}, brokenIn(t, c.project))
 	refusedAtDeploy(t, c)
+	require.Empty(t, brokenIn(t, "with/stateless"), "a stateless service mounting nothing has nothing broken")
 }
 
 func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {

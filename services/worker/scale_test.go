@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -35,6 +36,21 @@ func (w warm) Held(dst []invoke.Spec) []invoke.Spec {
 		dst = append(dst, s)
 	}
 	return dst
+}
+
+func (w warm) Release(spec invoke.Spec) {
+	for k, s := range w {
+		if s.Name == spec.Name && s.Revision == spec.Revision {
+			delete(w, k)
+		}
+	}
+}
+
+// statelessSpec is a resolved stateless service's spec.
+func statelessSpec(id, revision string) invoke.Spec {
+	s := serviceSpec(id, revision)
+	s.Stateless = true
+	return s
 }
 
 // ticking is a clock a test moves.
@@ -262,4 +278,60 @@ func TestAServiceStandsOnlyOnPlacementsGrant(t *testing.T) {
 	require.True(t, pool.up["shop/prod/service/db"])
 	s.step(ctx)
 	require.Len(t, grant.of, 3, "a service already standing was asked about again")
+}
+
+// A stateless service's first instance here asks placement nothing, as a function's
+// does, whether for a request or to carry it, and whatever placement would answer.
+func TestAStatelessServiceStartsWithoutAsking(t *testing.T) {
+	ctx := t.Context()
+	pool, err := invoke.NewPool(invoke.WithRuntime(unstartable{}))
+	require.NoError(t, err)
+	t.Cleanup(func() { pool.Close() })
+	placement := &asked{}
+	p := provisioned{Pool: pool, placement: placement, running: newRunning(pool, time.Now)}
+	api := statelessSpec("api", "r1")
+	for name, call := range map[string]func() error{
+		"do":        func() error { _, err := p.Do(ctx, api, &invoke.Request{}); return err },
+		"transform": func() error { _, err := p.Transform(ctx, api, &invoke.Request{}); return err },
+		"direct":    func() error { _, err := p.Direct(ctx, api, &invoke.Connection{}, nil); return err },
+		"authorize": func() error { _, err := p.Authorize(ctx, api, &invoke.Connection{}); return err },
+		"route":     func() error { _, err := p.Route(ctx, api, &invoke.Request{}); return err },
+		"conn":      func() error { _, err := p.Conn(ctx, api, "http"); return err },
+	} {
+		require.ErrorIs(t, call(), errUnstartable, name)
+	}
+	require.Empty(t, placement.of, "a stateless service asked placement before it started")
+
+	stand := &standingPool{up: map[string]bool{}}
+	svc := engine.Scaled{Target: engine.Target{Name: "api"}, Handle: "shop/prod/api", Min: 1, Stateless: true}
+	s := &standing{services: held{services: []engine.Scaled{svc}}, pool: stand, provisioner: placement,
+		carrier: &carriers{carry: map[string]bool{"shop/prod/api": true}}, running: newRunning(warm{}, time.Now)}
+	s.step(ctx)
+	require.True(t, stand.up["shop/prod/service/api"], "a carried stateless service waited for a grant")
+	require.Empty(t, placement.of, "a stateless service asked placement before it stood")
+}
+
+// Placement's collector has a node release a stateless service: every instance of it
+// here goes, under every revision. A stateful one is kept, warm or granted, and a
+// service never run here releases nothing.
+func TestOnlyAStatelessServiceIsReleased(t *testing.T) {
+	pool := warm{}
+	r := newRunning(pool, time.Now)
+	old, current, other := statelessSpec("api", "r1"), statelessSpec("api", "r2"), statelessSpec("cart", "r1")
+	pool["old"], pool["current"], pool["other"] = old, current, other
+
+	require.NoError(t, r.release("shop/prod/api"))
+	require.Equal(t, warm{"other": other}, pool, "the release reached past the service it named, or left some of it")
+	require.Equal(t, []string{"shop/prod/cart"}, r.held())
+	require.NoError(t, r.release("shop/prod/never"), "a service never run here released something")
+
+	db := serviceSpec("db", "r1")
+	pool["db"] = db
+	require.ErrorIs(t, r.release("shop/prod/db"), placements.ErrKept)
+	require.Contains(t, pool, "db", "a stateful service's instance was let go")
+
+	queue := serviceSpec("queue", "r1")
+	r.grant(queue)
+	require.ErrorIs(t, r.release("shop/prod/queue"), placements.ErrKept, "a stateful service granted here was released")
+	require.Contains(t, r.held(), "shop/prod/queue")
 }

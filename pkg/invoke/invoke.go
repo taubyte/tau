@@ -75,6 +75,11 @@ type Spec struct {
 	// exit is the answer. Carried from schema.Completes so no tier names a kind.
 	Completes bool
 
+	// Stateless is a workload whose instances keep nothing that must outlive them: any
+	// may be released, and another started anywhere. Carried from the service's
+	// `stateless` so the worker reads it off the spec it is handed.
+	Stateless bool
+
 	// Ports are what this workload binds inside its container, by name
 	// (`ports: {pg: {number: 5432}}`). Empty means the $PORT contract.
 	Ports map[string]int

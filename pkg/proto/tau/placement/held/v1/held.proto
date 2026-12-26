@@ -17,9 +17,25 @@ message PlacementsResponse {
   repeated tau.placement.v1.Placement placements = 1;
 }
 
+// ReleaseRequest is the garbage collector asking a node's service to let go of a
+// resource that runs on more nodes than its most, this node one the collector
+// picked to give it up.
+message ReleaseRequest {
+  string service = 1;
+  string resource = 2;
+}
+
+// ReleaseResponse is what the service holds once it let the resource go.
+message ReleaseResponse {
+  repeated tau.placement.v1.Placement placements = 1;
+}
+
 // HeldService is a node's reporting services, answering placement's garbage
-// collector on one protocol per node: what the service named holds now. A
-// service the node does not run is NotFound.
+// collector on one protocol per node: what the service named holds now, and
+// letting a resource go. A service the node does not run is NotFound; one that
+// releases nothing is Unimplemented, and a resource it keeps whatever the count,
+// FailedPrecondition.
 service HeldService {
   rpc Placements(PlacementsRequest) returns (PlacementsResponse);
+  rpc Release(ReleaseRequest) returns (ReleaseResponse);
 }

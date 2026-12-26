@@ -15,6 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1/heldv1connect"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	"github.com/taubyte/tau/pkg/specs"
@@ -108,6 +110,84 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 			require.Equal(t, []placements.Placement{{Resource: deployment}, {Resource: specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")}}, got.Placements)
 		})
 	}
+}
+
+const (
+	statelessID = "6eb53e54-da09-4a1c-af39-f5ab9c0d3274"
+	statefulID  = "e20dd9ed-9388-4495-9cfe-cbf8a85a3880"
+)
+
+// statelessBeside is a project of two services on one image, the first stateless and
+// the second not.
+func statelessBeside(t testing.TB) []byte {
+	t.Helper()
+	const runs = "package: image\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n"
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":       projectYAML,
+		"/package/image.yaml": "id: " + imagePackageID + "\noci: {}\nsource:\n    image: traefik/whoami\n",
+		"/service/api.yaml":   "id: " + statelessID + "\nstateless: true\n" + runs,
+		"/service/db.yaml":    "id: " + statefulID + "\n" + runs,
+	})
+}
+
+// A stateless service's first instance on a node starts without asking placement,
+// where a stateful one's is refused. Placement's collector, asking the node over its
+// held protocol, has the stateless one let go and the next report leave it out; the
+// stateful one is kept.
+func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing.T) {
+	ctx := t.Context()
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, withoutTiers(), WithRuntimes(listening{}), prebuilt())
+	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: statelessBeside(t)})
+	p := &refusing{}
+	servePlacement(t, mn, n, p)
+	api := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "api"}
+	db := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "db"}
+	apiHandle, dbHandle := specs.Handle("shop", "prod", statelessID), specs.Handle("shop", "prod", statefulID)
+
+	spec, err := n.Worker().Resolve(ctx, api)
+	require.NoError(t, err)
+	require.True(t, spec.Stateless, "the service's stateless did not reach its spec")
+	stands := map[string]bool{}
+	for _, s := range n.Worker().Services(ctx) {
+		stands[s.Target.Name] = s.Stateless
+	}
+	require.Equal(t, map[string]bool{"api": true, "db": false}, stands, "what the standing loop reads of each service")
+	conn, err := n.Worker().Conn(ctx, api, "http")
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.Empty(t, p.asks(), "a stateless service asked placement before it started")
+
+	_, err = n.Worker().Conn(ctx, db, "http")
+	require.ErrorIs(t, err, ErrRefused, "a stateful service started without placement's grant")
+	require.Equal(t, []string{"worker " + dbHandle}, p.asks())
+	stateful, err := n.Worker().Resolve(ctx, db)
+	require.NoError(t, err)
+	require.False(t, stateful.Stateless)
+	require.NoError(t, n.pool.Stand(ctx, stateful))
+	require.Contains(t, n.running.held(), apiHandle)
+	require.Contains(t, n.running.held(), dbHandle)
+
+	gc := servicetest.New(t, mn)
+	servicetest.Meet(t, mn, gc.Node, n.host.Node, placements.HeldProtocol)
+	rc, err := rpc.NewClient(gc.Host(), n.host.ID(), placements.HeldProtocol)
+	require.NoError(t, err)
+	t.Cleanup(rc.Close)
+	held := heldv1connect.NewHeldServiceClient(rc.HTTP(), rc.URL(), codec.Option())
+
+	res, err := held.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: engine.Descriptor.Name, Resource: apiHandle}))
+	require.NoError(t, err)
+	var after []string
+	for _, pl := range res.Msg.GetPlacements() {
+		after = append(after, pl.GetResource())
+	}
+	require.NotContains(t, after, apiHandle, "the answer still names what was released")
+	require.Contains(t, after, dbHandle)
+	require.Zero(t, n.pool.Warm(spec), "the stateless service's instance was kept")
+
+	_, err = held.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: engine.Descriptor.Name, Resource: dbHandle}))
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a stateful service was released: %v", err)
+	require.Equal(t, 1, n.pool.Warm(stateful))
 }
 
 // The worker tells placement its room and the deployments it holds, none until a

@@ -166,8 +166,9 @@ var Table = map[string]map[string]Class{
 		"Update": W, "Advise": R, "Provision": W, "Watch": R, "Forget": R,
 		"Listeners": R,
 	},
-	// What a node's services hold, which they report anyway.
-	"tau.placement.held.v1.HeldService": {"Placements": R},
+	// What a node's services hold, which they report anyway. A release stops
+	// instances, which only placement's collector asks for.
+	"tau.placement.held.v1.HeldService": {"Placements": R, "Release": W},
 	// Which artifact an identity names is cloud metadata; its bytes are a tenant's
 	// build. Record and Held are between registry nodes. Watch and Forget are a
 	// reader's session over what it caches, which names entry numbers only.

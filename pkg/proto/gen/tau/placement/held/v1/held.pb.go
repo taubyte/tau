@@ -116,6 +116,106 @@ func (x *PlacementsResponse) GetPlacements() []*v1.Placement {
 	return nil
 }
 
+// ReleaseRequest is the garbage collector asking a node's service to let go of a
+// resource that runs on more nodes than its most, this node one the collector
+// picked to give it up.
+type ReleaseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
+	Resource      string                 `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseRequest) Reset() {
+	*x = ReleaseRequest{}
+	mi := &file_tau_placement_held_v1_held_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseRequest) ProtoMessage() {}
+
+func (x *ReleaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_held_v1_held_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseRequest.ProtoReflect.Descriptor instead.
+func (*ReleaseRequest) Descriptor() ([]byte, []int) {
+	return file_tau_placement_held_v1_held_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ReleaseRequest) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *ReleaseRequest) GetResource() string {
+	if x != nil {
+		return x.Resource
+	}
+	return ""
+}
+
+// ReleaseResponse is what the service holds once it let the resource go.
+type ReleaseResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Placements    []*v1.Placement        `protobuf:"bytes,1,rep,name=placements,proto3" json:"placements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseResponse) Reset() {
+	*x = ReleaseResponse{}
+	mi := &file_tau_placement_held_v1_held_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseResponse) ProtoMessage() {}
+
+func (x *ReleaseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_held_v1_held_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseResponse.ProtoReflect.Descriptor instead.
+func (*ReleaseResponse) Descriptor() ([]byte, []int) {
+	return file_tau_placement_held_v1_held_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ReleaseResponse) GetPlacements() []*v1.Placement {
+	if x != nil {
+		return x.Placements
+	}
+	return nil
+}
+
 var File_tau_placement_held_v1_held_proto protoreflect.FileDescriptor
 
 const file_tau_placement_held_v1_held_proto_rawDesc = "" +
@@ -126,10 +226,18 @@ const file_tau_placement_held_v1_held_proto_rawDesc = "" +
 	"\x12PlacementsResponse\x12;\n" +
 	"\n" +
 	"placements\x18\x01 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
-	"placements2p\n" +
+	"placements\"F\n" +
+	"\x0eReleaseRequest\x12\x18\n" +
+	"\aservice\x18\x01 \x01(\tR\aservice\x12\x1a\n" +
+	"\bresource\x18\x02 \x01(\tR\bresource\"N\n" +
+	"\x0fReleaseResponse\x12;\n" +
+	"\n" +
+	"placements\x18\x01 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
+	"placements2\xca\x01\n" +
 	"\vHeldService\x12a\n" +
 	"\n" +
-	"Placements\x12(.tau.placement.held.v1.PlacementsRequest\x1a).tau.placement.held.v1.PlacementsResponseB\xe0\x01\n" +
+	"Placements\x12(.tau.placement.held.v1.PlacementsRequest\x1a).tau.placement.held.v1.PlacementsResponse\x12X\n" +
+	"\aRelease\x12%.tau.placement.held.v1.ReleaseRequest\x1a&.tau.placement.held.v1.ReleaseResponseB\xe0\x01\n" +
 	"\x19com.tau.placement.held.v1B\tHeldProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1;heldv1\xa2\x02\x03TPH\xaa\x02\x15Tau.Placement.Held.V1\xca\x02\x15Tau\\Placement\\Held\\V1\xe2\x02!Tau\\Placement\\Held\\V1\\GPBMetadata\xea\x02\x18Tau::Placement::Held::V1b\x06proto3"
 
 var (
@@ -144,21 +252,26 @@ func file_tau_placement_held_v1_held_proto_rawDescGZIP() []byte {
 	return file_tau_placement_held_v1_held_proto_rawDescData
 }
 
-var file_tau_placement_held_v1_held_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_tau_placement_held_v1_held_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_tau_placement_held_v1_held_proto_goTypes = []any{
 	(*PlacementsRequest)(nil),  // 0: tau.placement.held.v1.PlacementsRequest
 	(*PlacementsResponse)(nil), // 1: tau.placement.held.v1.PlacementsResponse
-	(*v1.Placement)(nil),       // 2: tau.placement.v1.Placement
+	(*ReleaseRequest)(nil),     // 2: tau.placement.held.v1.ReleaseRequest
+	(*ReleaseResponse)(nil),    // 3: tau.placement.held.v1.ReleaseResponse
+	(*v1.Placement)(nil),       // 4: tau.placement.v1.Placement
 }
 var file_tau_placement_held_v1_held_proto_depIdxs = []int32{
-	2, // 0: tau.placement.held.v1.PlacementsResponse.placements:type_name -> tau.placement.v1.Placement
-	0, // 1: tau.placement.held.v1.HeldService.Placements:input_type -> tau.placement.held.v1.PlacementsRequest
-	1, // 2: tau.placement.held.v1.HeldService.Placements:output_type -> tau.placement.held.v1.PlacementsResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: tau.placement.held.v1.PlacementsResponse.placements:type_name -> tau.placement.v1.Placement
+	4, // 1: tau.placement.held.v1.ReleaseResponse.placements:type_name -> tau.placement.v1.Placement
+	0, // 2: tau.placement.held.v1.HeldService.Placements:input_type -> tau.placement.held.v1.PlacementsRequest
+	2, // 3: tau.placement.held.v1.HeldService.Release:input_type -> tau.placement.held.v1.ReleaseRequest
+	1, // 4: tau.placement.held.v1.HeldService.Placements:output_type -> tau.placement.held.v1.PlacementsResponse
+	3, // 5: tau.placement.held.v1.HeldService.Release:output_type -> tau.placement.held.v1.ReleaseResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_tau_placement_held_v1_held_proto_init() }
@@ -172,7 +285,7 @@ func file_tau_placement_held_v1_held_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_placement_held_v1_held_proto_rawDesc), len(file_tau_placement_held_v1_held_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

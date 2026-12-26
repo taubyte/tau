@@ -90,6 +90,9 @@ func specOf(t Target, home []string, p manifests.Pointer, proj *specs.Project, r
 		Label:       workload.Name,
 		Completes:   schema.CompletesOf(t.Kind),
 	}
+	if t.Kind == specs.KindService {
+		spec.Stateless = statelessOf(specs.ReadService(r))
+	}
 	if _, scope, _, ok := proj.Locate(resourceID); ok {
 		spec.Scope = scope
 	}
@@ -870,6 +873,10 @@ func settingsOf(w specs.WorkloadBlock) map[string]string {
 	}
 	return out
 }
+
+// statelessOf is whether a service's author said it keeps nothing; omitted, it is
+// stateful.
+func statelessOf(svc specs.Service) bool { return svc.Stateless != nil && *svc.Stateless }
 
 // servedHere is a kind this service answers rather than hands to a tier, so tier and
 // artifact have no answer rather than failing.

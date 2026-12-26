@@ -44,6 +44,14 @@ func (r reporting) Report() placements.Report {
 	return out
 }
 
+var _ placements.Releases = reporting{}
+
+// Release lets go of a stateless service placement's collector found on more nodes
+// than its most, this one among those it picked to give it up.
+func (r reporting) Release(_ context.Context, resource string) error {
+	return r.services.release(resource)
+}
+
 // Provisioner is placement as a worker asks it before starting a service's
 // instance. *services/placement/client.Client is one.
 type Provisioner interface {

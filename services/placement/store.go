@@ -327,6 +327,42 @@ func (s *store) advise(ctx context.Context, service, resource string, n int, d *
 	return out, rows.Err()
 }
 
+// crowd is a resource held on more than one node, its holders in advise's order.
+type crowd struct {
+	service, resource string
+	holders           []string
+}
+
+// crowded is every resource a service holds on more than one node, with the holders
+// that reported ranked as advise ranks them: by room, then by what they are
+// handling, then by peer.
+func (s *store) crowded(ctx context.Context) ([]crowd, error) {
+	if ok, err := s.ready(ctx); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := s.db.Reads().Query(ctx, `SELECT p.service, p.resource, p.peer
+		FROM placements p JOIN reports r ON r.peer = p.peer AND r.service = p.service
+		JOIN (SELECT service, resource FROM placements GROUP BY service, resource HAVING count(DISTINCT peer) > 1) c
+			ON c.service = p.service AND c.resource = p.resource
+		ORDER BY p.service, p.resource, r.room DESC, r.handling, p.peer`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []crowd
+	var service, resource, peer string
+	for rows.Next(&service, &resource, &peer) {
+		if n := len(out); n == 0 || out[n-1].service != service || out[n-1].resource != resource {
+			out = append(out, crowd{service: service, resource: resource})
+		}
+		last := &out[len(out)-1]
+		if !slices.Contains(last.holders, peer) {
+			last.holders = append(last.holders, peer)
+		}
+	}
+	return out, rows.Err()
+}
+
 func split(addresses string) []string {
 	if addresses == "" {
 		return nil

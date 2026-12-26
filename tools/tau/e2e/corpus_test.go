@@ -400,6 +400,11 @@ var corpus = []corpusCase{
 	{name: "with/service", probes: []probe{
 		{host: "whoami.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 	}},
+	// A STATELESS SERVICE starts on the node a request lands on, asking placement
+	// nothing first.
+	{name: "with/stateless", probes: []probe{
+		{host: "stateless.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+	}},
 	// A PROXY'S SERVICE is reached as a client reaches it: its SRV record names the
 	// host and port, and a raw connection there reaches the container.
 	{name: "with/proxy/raw", probes: []probe{

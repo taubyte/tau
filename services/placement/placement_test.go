@@ -2,6 +2,8 @@ package placement
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -9,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -253,6 +256,359 @@ func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 	require.NoError(t, held.Close())
 	require.NoError(t, held.Close(), "releasing twice")
 }
+
+// releasing is a node's service that lets a resource go when placement's collector
+// asks, keeping what it was asked to release.
+type releasing struct {
+	starting
+	asked []string
+}
+
+func (r *releasing) Release(_ context.Context, resource string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, resource)
+	r.r.Placements = slices.DeleteFunc(r.r.Placements, func(p client.Placement) bool { return p.Resource == resource })
+	return nil
+}
+
+func (r *releasing) released() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.asked)
+}
+
+// The collector has the nodes holding a stateless service past its most let it go:
+// the ones advise ranks last, whichever order they reported in, the one ranked first
+// keeping it. A stateful service held past its most is never released, and neither
+// is a stateless one within it.
+func TestTheCollectorReleasesAStatelessServicePastItsMost(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, cm.Defaults())
+	const stateless, whoamiStateless = "b0b85b50-2ac1-4b91-9bb3-5f8b3a79a310", "3749a3c8-5d14-4aad-821c-89cebd29a53f"
+	c.publish(stateless, corpus(t, stateless, "with/stateless"), scales{
+		"22059088-24ac-486a-a7d0-97d5ffdfe2a3": {least: 1},
+		"21248c9a-b1ed-4f7a-a8f9-4581e2376471": {least: 1},
+		"58c91b37-ab51-4cb9-8202-c77aacfad1ad": {least: 1},
+		"170eb843-e7cd-4a2f-94ad-2155f31316b5": {least: 1},
+		whoamiStateless:                        {most: 1},
+	})
+	const stateful, whoamiStateful = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
+	c.publish(stateful, corpus(t, stateful, "with/service"), scales{
+		"089306f1-2ae6-807d-9324-e9f01fd2a8a1": {least: 1},
+		"6c30eb10-4634-8310-8e9c-8870a6c02bc2": {least: 1},
+		"9ed83b3f-ee41-4d6d-94c7-1e63394a294c": {least: 1},
+		"2860b5e9-9323-8e6b-b892-a2aa5fcf1704": {least: 1},
+		whoamiStateful:                         {least: 1, most: 1},
+	})
+	surplus, kept := specs.Handle(stateless, "prod", whoamiStateless), specs.Handle(stateful, "prod", whoamiStateful)
+
+	s := c.leader().store
+	holding := func(resource string) []string {
+		cs, err := s.advise(ctx, "worker", resource, 10, &protocolcache.Depends{})
+		require.NoError(t, err)
+		var out []string
+		for _, c := range cs {
+			if c.holds {
+				out = append(out, c.peer)
+			}
+		}
+		return out
+	}
+
+	// THE FIRST TO REPORT IS RANKED LAST, so a node that held the service alone is the
+	// one released once a roomier node holds it too.
+	var nodes []*releasing
+	var peers []string
+	for _, room := range []float64{0.5, 0.7, 0.9} {
+		cl, at := c.outside()
+		r := &releasing{starting: starting{r: client.Report{Room: room, Placements: []client.Placement{{Resource: surplus}, {Resource: kept}}}}}
+		held, err := client.Hold(ctx, at, "worker", r)
+		require.NoError(t, err)
+		t.Cleanup(func() { held.Close() })
+		require.NoError(t, cl.Update(ctx, "worker", r.Report()))
+		nodes, peers = append(nodes, r), append(peers, at.ID().String())
+		if len(nodes) == 1 {
+			require.Eventually(t, func() bool { return slices.Equal(holding(surplus), peers) }, 10*time.Second, 20*time.Millisecond)
+			c.leader().trim(ctx, c.leader().policy(ctx))
+			require.Equal(t, []string{peers[0]}, holding(surplus), "a stateless service within its most was released")
+			require.Empty(t, r.released())
+		}
+	}
+
+	require.Eventually(t, func() bool { return slices.Equal(holding(surplus), peers[2:]) }, 10*time.Second, 20*time.Millisecond,
+		"the stateless service past its most was never released from the nodes ranked last")
+	require.Empty(t, nodes[2].released(), "the node ranked first was asked to release")
+	for _, r := range nodes[:2] {
+		require.Equal(t, []string{surplus}, slices.Compact(r.released()), "a node released something other than the surplus")
+	}
+	require.ElementsMatch(t, peers, holding(kept), "a stateful service was released")
+}
+
+// A release the collector cannot make is said, and leaves what placement holds: a
+// peer it cannot name, a node whose service cannot be reached, and one that keeps
+// what it holds, whether asked directly or by a sweep finding it past the most.
+func TestAReleaseThatCannotBeMadeIsSaid(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, cm.Defaults())
+	const project, whoami = "b0b85b50-2ac1-4b91-9bb3-5f8b3a79a310", "3749a3c8-5d14-4aad-821c-89cebd29a53f"
+	c.publish(project, corpus(t, project, "with/stateless"), scales{
+		"22059088-24ac-486a-a7d0-97d5ffdfe2a3": {least: 1},
+		"21248c9a-b1ed-4f7a-a8f9-4581e2376471": {least: 1},
+		"58c91b37-ab51-4cb9-8202-c77aacfad1ad": {least: 1},
+		"170eb843-e7cd-4a2f-94ad-2155f31316b5": {least: 1},
+		whoami:                                 {most: 1},
+	})
+	surplus := specs.Handle(project, "prod", whoami)
+	srv := c.leader()
+	pol := srv.policy(ctx)
+
+	require.Error(t, srv.release(ctx, "not a peer", "worker", surplus, pol))
+	_, silent := c.outside()
+	require.Error(t, srv.release(ctx, silent.ID().String(), "worker", surplus, pol), "a node serving nothing released")
+
+	first, _ := c.outside()
+	require.NoError(t, first.Update(ctx, "worker", client.Report{Room: 0.9, Placements: []client.Placement{{Resource: surplus}}}))
+	worker, at := c.outside()
+	kept := keeping{resource: surplus}
+	held, err := client.Hold(ctx, at, "worker", kept)
+	require.NoError(t, err)
+	t.Cleanup(func() { held.Close() })
+	require.NoError(t, worker.Update(ctx, "worker", kept.Report()))
+	holding := func() int {
+		cs, err := srv.store.advise(ctx, "worker", surplus, 3, &protocolcache.Depends{})
+		require.NoError(t, err)
+		n := 0
+		for _, c := range cs {
+			if c.holds {
+				n++
+			}
+		}
+		return n
+	}
+	require.Eventually(t, func() bool { return holding() == 2 }, 10*time.Second, 20*time.Millisecond)
+
+	err = srv.release(ctx, at.ID().String(), "worker", surplus, pol)
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "the collector was not told the node keeps it: %v", err)
+	srv.trim(ctx, pol)
+	require.Equal(t, 2, holding(), "a release refused forgot what the node holds")
+}
+
+// keeping is a node's service holding resource, which it keeps whatever the count.
+type keeping struct{ resource string }
+
+func (k keeping) Report() client.Report {
+	return client.Report{Room: 0.5, Placements: []client.Placement{{Resource: k.resource}}}
+}
+
+func (keeping) Release(_ context.Context, resource string) error {
+	return fmt.Errorf("%w: %s", client.ErrKept, resource)
+}
+
+// statelessDeployment is the with/stateless corpus project published in a cloud's
+// region, and the handle of its service, which runs on at most one node.
+type statelessDeployment struct {
+	project  string
+	compiled []byte
+	service  string
+}
+
+func deployStateless(c *cloud) statelessDeployment {
+	c.t.Helper()
+	const project, whoami = "b0b85b50-2ac1-4b91-9bb3-5f8b3a79a310", "3749a3c8-5d14-4aad-821c-89cebd29a53f"
+	d := statelessDeployment{project: project, compiled: corpus(c.t, project, "with/stateless"), service: specs.Handle(project, "prod", whoami)}
+	c.publish(project, d.compiled, scales{
+		"22059088-24ac-486a-a7d0-97d5ffdfe2a3": {least: 1},
+		"21248c9a-b1ed-4f7a-a8f9-4581e2376471": {least: 1},
+		"58c91b37-ab51-4cb9-8202-c77aacfad1ad": {least: 1},
+		"170eb843-e7cd-4a2f-94ad-2155f31316b5": {least: 1},
+		whoami:                                 {most: 1},
+	})
+	return d
+}
+
+// holding is a node running service as r says, which reported it once and answers
+// placement's collector: its peer id.
+func (c *cloud) holding(service string, r client.Reports) string {
+	c.t.Helper()
+	cl, at := c.outside()
+	held, err := client.Hold(c.t.Context(), at, service, r)
+	require.NoError(c.t, err)
+	c.t.Cleanup(func() { held.Close() })
+	require.NoError(c.t, cl.Update(c.t.Context(), service, r.Report()))
+	return at.ID().String()
+}
+
+// holdersIn is every node placement's store holds resource of service on.
+func holdersIn(ctx context.Context, t require.TestingT, s *store, service, resource string) []string {
+	cs, err := s.advise(ctx, service, resource, 10, &protocolcache.Depends{})
+	require.NoError(t, err)
+	return holdersOf(cs)
+}
+
+// holdingOne is a report of room, holding resource alone.
+func holdingOne(room float64, resource string) client.Report {
+	return client.Report{Room: room, Placements: []client.Placement{{Resource: resource}}}
+}
+
+func releasingAt(room float64, resource string) *releasing {
+	return &releasing{starting: starting{r: holdingOne(room, resource)}}
+}
+
+// errBusy is a release a node's service could not make this time.
+var errBusy = errors.New("busy starting another instance")
+
+// faltering is a node's service whose first releases fail, as a busy one's do, and
+// which lets the resource go once they are spent.
+type faltering struct {
+	releasing
+	failing int
+}
+
+func (f *faltering) Release(ctx context.Context, resource string) error {
+	if f.fails(resource) {
+		return errBusy
+	}
+	return f.releasing.Release(ctx, resource)
+}
+
+// fails is whether this release fails, kept as asked when it does.
+func (f *faltering) fails(resource string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failing == 0 {
+		return false
+	}
+	f.failing--
+	f.asked = append(f.asked, resource)
+	return true
+}
+
+// A release that fails part-way through a sweep leaves that node holding the
+// resource, and the rest of the sweep is still asked; the next sweep asks that node
+// again, and once every node past the most let it go, no sweep asks again.
+func TestAReleaseThatFailsIsAskedAgainOnTheNextSweep(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, cm.Defaults(), withSweep(time.Hour))
+	d := deployStateless(c)
+	srv := c.leader()
+	kept, idle := releasingAt(0.9, d.service), releasingAt(0.5, d.service)
+	busy := &faltering{releasing: releasing{starting: starting{r: holdingOne(0.7, d.service)}}, failing: 1}
+	first, second, third := c.holding("worker", kept), c.holding("worker", busy), c.holding("worker", idle)
+	holdsOn := func(peers ...string) func(*assert.CollectT) {
+		return func(ct *assert.CollectT) {
+			require.ElementsMatch(ct, peers, holdersIn(ctx, ct, srv.store, "worker", d.service))
+		}
+	}
+	require.EventuallyWithT(t, holdsOn(first, second, third), 10*time.Second, 20*time.Millisecond)
+
+	// RANKED BEFORE THE IDLE NODE, the busy one is asked first: its failure does not
+	// end the sweep.
+	srv.sweep(ctx)
+	require.Equal(t, []string{d.service}, busy.released(), "the busy node was not asked")
+	require.Equal(t, []string{d.service}, idle.released(), "a release that failed ended the sweep")
+	require.EventuallyWithT(t, holdsOn(first, second), 10*time.Second, 20*time.Millisecond,
+		"a release that failed forgot what its node holds, or one made was not kept")
+
+	srv.sweep(ctx)
+	require.Equal(t, []string{d.service, d.service}, busy.released(), "the node whose release failed was not asked again")
+	require.EventuallyWithT(t, holdsOn(first), 10*time.Second, 20*time.Millisecond, "the release asked again was not kept")
+
+	srv.sweep(ctx)
+	require.Len(t, busy.released(), 2, "a node that let it go was asked again")
+	require.Len(t, idle.released(), 1, "a node that let it go was asked again")
+	require.Empty(t, kept.released(), "the node ranked first was asked to release")
+}
+
+// A stateless service whose deployment left the region is not the collector's to
+// release, however many nodes still hold it: its most is no longer this region's.
+func TestAServiceNoLongerDeployedHereIsNotReleased(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, cm.Defaults(), withSweep(time.Hour))
+	d := deployStateless(c)
+	c.withdraw(d.project, 2, d.compiled)
+	srv := c.leader()
+	require.Eventually(t, func() bool {
+		ok, _, _, err := srv.allowed(ctx, d.service)
+		return err == nil && !ok
+	}, settle, 20*time.Millisecond, "placement never read that the deployment left the region")
+	first, second := releasingAt(0.9, d.service), releasingAt(0.5, d.service)
+	peers := []string{c.holding("worker", first), c.holding("worker", second)}
+	require.EventuallyWithT(t, func(ct *assert.CollectT) {
+		require.ElementsMatch(ct, peers, holdersIn(ctx, ct, srv.store, "worker", d.service))
+	}, 10*time.Second, 20*time.Millisecond)
+
+	srv.sweep(ctx)
+	require.Empty(t, first.released())
+	require.Empty(t, second.released(), "a service deployed elsewhere was released past a most this region does not hold")
+	require.ElementsMatch(t, peers, holdersIn(ctx, t, srv.store, "worker", d.service))
+}
+
+// Placement whose database cannot be read releases nothing and answers Unavailable,
+// never an empty answer: a trim asks no node to let anything go, a release a node
+// made is said when its answer cannot be kept, and advice, grants and listeners are
+// refused. Closed, it says so.
+func TestPlacementThatCannotReadReleasesNothing(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, cm.Defaults(), withSweep(time.Hour))
+	d := deployStateless(c)
+	const proxied = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"
+	c.place(proxied, 1, corpus(t, proxied, "with/proxy/raw"), scales{
+		"6042a9d3-158c-4c7b-b755-596d201fd3d0": {least: 1},
+		"7a31792b-97f2-4aaf-8439-0d3f1ba48c9a": {least: 1},
+		"b3189863-5e79-4425-8464-a8b059d9cf74": {least: 1},
+		"6f7ee141-7543-4b04-a324-edfd22b43e07": {least: 1, most: 1},
+	})
+	srv := c.leader()
+	pol := srv.policy(ctx)
+	first, second := releasingAt(0.9, d.service), releasingAt(0.5, d.service)
+	c.holding("worker", first)
+	past := c.holding("worker", second)
+	require.EventuallyWithT(t, func(ct *assert.CollectT) {
+		require.Len(ct, holdersIn(ctx, ct, srv.store, "worker", d.service), 2)
+		ls, err := srv.proxies(ctx)
+		require.NoError(ct, err)
+		require.NotEmpty(ct, ls)
+	}, settle, 20*time.Millisecond, "placement never held the service on both nodes, or never read the region's proxy")
+
+	require.NoError(t, srv.db.Close())
+	srv.trim(ctx, pol)
+	require.Empty(t, first.released())
+	require.Empty(t, second.released(), "a trim that could not read asked a node to release")
+	require.Error(t, srv.release(ctx, past, "worker", d.service, pol), "a release whose answer could not be kept was not said")
+	require.Equal(t, []string{d.service}, second.released(), "the node was not asked")
+
+	h := handler{srv}
+	_, err := h.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{"api.example.com"}}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "advice read of nothing: %v", err)
+	_, err = h.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "api.example.com"}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a grant read of nothing: %v", err)
+	_, err = h.Listeners(ctx, connect.NewRequest(&placementv1.ListenersRequest{}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "listeners read of nothing: %v", err)
+
+	// Its database closed under it, the node answers nothing more; closed, the kernel
+	// asks it nothing.
+	srv.Close()
+	_, err = h.Listeners(ctx, connect.NewRequest(&placementv1.ListenersRequest{}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a closed placement answered: %v", err)
+}
+
+// Placement is found as its client looks for it, and is not made on a node whose
+// configuration it cannot read.
+func TestPlacementIsWhatItsClientLooksFor(t *testing.T) {
+	in := servicetest.New(t, peertest.Net(t))
+	s, err := New(servicetest.As(in, client.Descriptor.Name))
+	require.NoError(t, err)
+	require.Equal(t, client.Descriptor, s.Descriptor())
+
+	in.Configure(client.Descriptor.Name, unreadable)
+	_, err = New(servicetest.As(in, client.Descriptor.Name))
+	require.ErrorIs(t, err, errUnreadable)
+}
+
+var errUnreadable = errors.New("the node's configuration cannot be read")
+
+func unreadable(any) error { return errUnreadable }
 
 // A stale service that cannot be reached is forgotten once it has been silent longer
 // than the policy keeps it; one still reporting is kept.

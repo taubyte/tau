@@ -44,11 +44,12 @@ func (s *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Proje
 }
 
 // Scaled is one service in a deployment this node holds, with the scale its author
-// set and the handle placement knows it by.
+// set, whether it is stateless, and the handle placement knows it by.
 type Scaled struct {
-	Target Target
-	Handle string
-	Min    int
+	Target    Target
+	Handle    string
+	Min       int
+	Stateless bool
 }
 
 // Services is every service in the deployments this node holds, sorted by handle.
@@ -65,10 +66,12 @@ func (s *Service) Services(ctx context.Context) []Scaled {
 				if err != nil {
 					continue
 				}
+				svc := specs.ReadService(r)
 				out = append(out, Scaled{
-					Target: Target{Project: name, Environment: environment, Scope: append([]string(nil), scope...), Kind: specs.KindService, Name: service},
-					Handle: specs.Handle(name, environment, id),
-					Min:    int(specs.ReadServiceScale(r).Min),
+					Target:    Target{Project: name, Environment: environment, Scope: append([]string(nil), scope...), Kind: specs.KindService, Name: service},
+					Handle:    specs.Handle(name, environment, id),
+					Min:       int(svc.Scale.Min),
+					Stateless: statelessOf(svc),
 				})
 			}
 		})

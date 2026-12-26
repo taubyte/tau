@@ -85,8 +85,12 @@ func (srv *server) policy(ctx context.Context) policy {
 }
 
 // bounds is how few and how many nodes should hold a resource: a service's scale,
-// and for anything else at least one and no ceiling.
-type bounds struct{ least, most int }
+// and for anything else at least one and no ceiling. stateless is a service whose
+// instances past the most the garbage collector releases.
+type bounds struct {
+	least, most int
+	stateless   bool
+}
 
 var unbounded = bounds{least: 1}
 
@@ -121,6 +125,7 @@ func (srv *server) allowed(ctx context.Context, resource string) (bool, string, 
 	if err != nil {
 		return false, "", unbounded, err
 	}
-	scale := specs.ReadServiceScale(r)
-	return true, "", bounds{least: int(scale.Min), most: int(scale.Max)}, nil
+	svc := specs.ReadService(r)
+	stateless := svc.Stateless != nil && *svc.Stateless
+	return true, "", bounds{least: int(svc.Scale.Min), most: int(svc.Scale.Max), stateless: stateless}, nil
 }
