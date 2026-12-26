@@ -29,6 +29,7 @@ import (
 type Assets interface {
 	Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error)
 	Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error)
+	KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error)
 }
 
 // kept is the two services a builder keeps what a job made in.
@@ -43,6 +44,10 @@ func (k kept) Put(ctx context.Context, at storage.Address, name string, o storag
 
 func (k kept) Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
 	return k.artifacts.Keep(ctx, id, content)
+}
+
+func (k kept) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
+	return k.artifacts.KeepTree(ctx, id, archive)
 }
 
 func (k kept) Close() error { return errors.Join(k.logs.Close(), k.artifacts.Close()) }

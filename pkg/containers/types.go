@@ -48,6 +48,9 @@ type DockerImage struct {
 	backend          core.Backend
 	image            string
 	buildTarball     io.Reader
+	dockerfile       string
+	target           string
+	args             map[string]string
 	output           io.Writer
 	restrictedEgress bool
 	rebuild          bool

@@ -62,6 +62,7 @@ type buildLog struct {
 }
 
 func (*buildLog) Asset(context.Context, string, io.Reader) error { return nil }
+func (*buildLog) Tree(context.Context, string, io.Reader) error  { return nil }
 
 func (*buildLog) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
 	return step(ctx)

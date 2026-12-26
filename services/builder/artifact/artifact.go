@@ -106,7 +106,14 @@ type Spec struct {
 	// and the first that fails ends the build.
 	Steps []Step
 
-	// Variables are the package's values, every step's environment.
+	// Dockerfile is the Dockerfile an image is built from instead, relative to Path,
+	// which is its context; Target is the stage the image is, empty for the last.
+	// The image is the product, saved as the archive a container daemon loads.
+	Dockerfile string
+	Target     string
+
+	// Variables are the package's values: every step's environment, or a
+	// Dockerfile's build arguments.
 	Variables map[string]string
 
 	// Output is what to collect afterwards, relative to Path. It is a file for a
@@ -142,16 +149,18 @@ type Step struct {
 // to be one recipe.
 func (s Spec) Digest() string {
 	type digestInput struct {
-		Path      string            `json:"path"`
-		Steps     []Step            `json:"steps"`
-		Variables map[string]string `json:"variables"`
-		Output    string            `json:"output"`
-		Type      string            `json:"type,omitempty"`
-		Language  string            `json:"language,omitempty"`
-		Entry     string            `json:"entry,omitempty"`
-		Secrets   []string          `json:"secrets,omitempty"`
+		Path       string            `json:"path"`
+		Steps      []Step            `json:"steps"`
+		Dockerfile string            `json:"dockerfile,omitempty"`
+		Target     string            `json:"target,omitempty"`
+		Variables  map[string]string `json:"variables"`
+		Output     string            `json:"output"`
+		Type       string            `json:"type,omitempty"`
+		Language   string            `json:"language,omitempty"`
+		Entry      string            `json:"entry,omitempty"`
+		Secrets    []string          `json:"secrets,omitempty"`
 	}
-	named, _ := json.Marshal(digestInput{filepath.ToSlash(s.Path), s.Steps, s.Variables, s.Output, s.Type, s.Language, s.Entry, s.Secrets})
+	named, _ := json.Marshal(digestInput{filepath.ToSlash(s.Path), s.Steps, filepath.ToSlash(s.Dockerfile), s.Target, s.Variables, s.Output, s.Type, s.Language, s.Entry, s.Secrets})
 	sum := sha256.Sum256(named)
 	return hex.EncodeToString(sum[:])
 }
@@ -356,8 +365,16 @@ func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main 
 			return fmt.Errorf("artifact: building package/%s for %s: %w", item.Name, item.Environment, err)
 		}
 
-		err = out.Asset(ctx, item.ID, product)
-		product.Close()
+		keep := out.Asset
+		if recipes[i].Dockerfile != "" {
+			keep = out.Tree
+		}
+		err = keep(ctx, item.ID, product)
+		if closed := product.Close(); closed != nil {
+			// What was kept is kept; a product this machine could not let go of
+			// costs it room, not the build.
+			say(out, "package/%s for %s: %v", item.Name, item.Environment, closed)
+		}
 		if err != nil {
 			return fmt.Errorf("artifact: storing package/%s for %s: %w", item.Name, item.Environment, err)
 		}
@@ -537,15 +554,22 @@ func (b *Builder) backedBy(res specs.Buildable, pushed, main string) (bool, erro
 // Recipe turns one item into the build it runs in checkout.
 func Recipe(i Item, checkout string) (Spec, error) {
 	build := i.Package.Build
+	dockerfile := build.Kind == specs.PackageBuildKindDockerfile
 	switch {
-	case build.Kind == specs.PackageBuildKindDockerfile:
-		// A Dockerfile produces an image, which needs a registry this cloud lacks.
-		return Spec{}, fmt.Errorf("%w: package/%s is built from a Dockerfile, and storing an image needs a registry",
-			ErrNotBuiltHere, i.Name)
 	case len(build.Inputs) > 0:
 		// Refused rather than built without them: a build that reads .inputs/<name>
 		// would fail, or quietly build without what it embeds.
 		return Spec{}, fmt.Errorf("%w: package/%s reads other packages' artifacts as inputs",
+			ErrNotBuiltHere, i.Name)
+	case i.Package.Type == specs.PackageTypeOci && !dockerfile:
+		// Steps leave files, and what a container daemon loads is an image a
+		// Dockerfile built.
+		return Spec{}, fmt.Errorf("%w: package/%s is an image built by steps, and an image is built from a Dockerfile",
+			ErrNotBuiltHere, i.Name)
+	case dockerfile && len(i.Secrets) > 0:
+		// Refused rather than built without them: a step reads a secret through the
+		// vault it is given, and a Dockerfile's RUN is given none.
+		return Spec{}, fmt.Errorf("%w: package/%s is built from a Dockerfile and granted secrets, which its RUN cannot read",
 			ErrNotBuiltHere, i.Name)
 	}
 
@@ -572,6 +596,16 @@ func Recipe(i Item, checkout string) (Spec, error) {
 		spec.Variables[v.Name] = v.Value
 	}
 
+	if dockerfile {
+		// The Dockerfile is relative to the source, which is its context, and
+		// never outside it.
+		spec.Dockerfile = within(build.DockerfilePath)
+		if spec.Dockerfile == "" {
+			return Spec{}, fmt.Errorf("artifact: package/%s names its Dockerfile %q, which is not a file in its source", i.Name, build.DockerfilePath)
+		}
+		spec.Target = build.DockerfileTarget
+		return spec, nil
+	}
 	if len(spec.Steps) == 0 {
 		return Spec{}, fmt.Errorf("artifact: package/%s declares a build that runs nothing", i.Name)
 	}

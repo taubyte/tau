@@ -30,9 +30,6 @@ func Verbose() Option {
 	}
 }
 
-// Backend is the backend the client runs on.
-func (c *Client) Backend() core.Backend { return c.backend }
-
 // New creates a client, initialising the backend immediately (docker first, then
 // containerd) unless WithBackend gave one.
 func New(options ...Option) (dockerClient *Client, err error) {

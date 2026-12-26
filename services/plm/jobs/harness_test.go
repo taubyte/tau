@@ -631,6 +631,12 @@ func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, content io.
 	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(f.stored[cid]))}, Holders: 1}, nil
 }
 
+// KeepTree keeps an image's archive as Keep keeps any artifact: what a tree is made
+// of is the registry's.
+func (f *fakeAssets) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
+	return f.Keep(ctx, id, archive)
+}
+
 func (f *fakeAssets) put(ctx context.Context, content io.Reader, o storage.Object) (string, error) {
 	f.mu.Lock()
 	block, err := f.block, f.err

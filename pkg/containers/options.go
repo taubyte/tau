@@ -34,6 +34,32 @@ func Dockerfile(dockerfile string) ImageOption {
 	}
 }
 
+// BuildFile is where the Dockerfile is within the build's tarball; the default is
+// "Dockerfile" at its root.
+func BuildFile(name string) ImageOption {
+	return func(i *DockerImage) error {
+		i.dockerfile = name
+		return nil
+	}
+}
+
+// Target is the stage of a multi-stage Dockerfile the image is; the default is the
+// last one.
+func Target(stage string) ImageOption {
+	return func(i *DockerImage) error {
+		i.target = stage
+		return nil
+	}
+}
+
+// BuildArgs are the build's arguments, each read by an ARG of the Dockerfile.
+func BuildArgs(args map[string]string) ImageOption {
+	return func(i *DockerImage) error {
+		i.args = args
+		return nil
+	}
+}
+
 // Rebuild builds the image from its tarball even when one by its name exists.
 func Rebuild() ImageOption {
 	return func(i *DockerImage) error {

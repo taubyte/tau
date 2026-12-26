@@ -70,15 +70,19 @@ func (panics) Run(context.Context, builderclient.Work, builderclient.Output) err
 	panic("nil map write")
 }
 
-// keeps is a build that keeps one artifact.
+// keeps is a build that keeps one artifact, an image's archive when tree says so.
 type keeps struct {
 	resource string
 	content  io.Reader
+	tree     bool
 }
 
 func (keeps) Plan(context.Context, builderclient.Work, io.Writer) ([]string, error) { return nil, nil }
 
 func (k keeps) Run(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
+	if k.tree {
+		return out.Tree(ctx, k.resource, k.content)
+	}
 	return out.Asset(ctx, k.resource, k.content)
 }
 
@@ -116,6 +120,8 @@ type keeper struct {
 	err  error
 	// none answers with no cid.
 	none bool
+	// trees is each cid kept as a tree.
+	trees []string
 }
 
 func (k *keeper) Put(_ context.Context, _ storage.Address, _ string, o storage.Object, content io.Reader) (storage.Version, error) {
@@ -131,6 +137,16 @@ func (k *keeper) Keep(_ context.Context, id registry.Identity, content io.Reader
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(k.kept[cid]))}, Holders: 1}, nil
+}
+
+func (k *keeper) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
+	kept, err := k.Keep(ctx, id, archive)
+	if err == nil {
+		k.mu.Lock()
+		k.trees = append(k.trees, kept.CID)
+		k.mu.Unlock()
+	}
+	return kept, err
 }
 
 func (k *keeper) keep(content io.Reader, meta map[string]string, id registry.Identity) (string, error) {
@@ -281,6 +297,22 @@ func TestEachEnvironmentKeepsItsOwnBuildOfACommit(t *testing.T) {
 		require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: environment, Resource: "QmResource", Commit: w.CommitSHA}, store.ids[cid])
 		require.Equal(t, "built for "+environment, string(store.kept[cid]))
 	}
+}
+
+// AN IMAGE IS KEPT AS A TREE, under the same name an artifact is.
+func TestABuildKeepsAnImageAsATree(t *testing.T) {
+	store := &keeper{}
+	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the image's archive"), tree: true}, store, Logs{})
+	w := work("build", "prod")
+	running(t, r, w)
+	built, err := r.Build(t.Context(), w)
+	require.NoError(t, err)
+	require.Empty(t, built.GetError())
+	require.Len(t, built.GetStored(), 1)
+	cid := built.GetStored()[0].GetCid()
+	require.Equal(t, []string{cid}, store.trees)
+	require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: "prod", Resource: "QmResource", Commit: w.CommitSHA}, store.ids[cid])
+	require.Equal(t, "the image's archive", string(store.kept[cid]))
 }
 
 func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
@@ -519,6 +551,7 @@ func TestAnArtifactNeedsAnEnvironmentAResourceContentAndAStore(t *testing.T) {
 		"no store":             {"prod", keeps{resource: "QmR", content: strings.NewReader("x")}, nil},
 		"a store that refuses": {"prod", keeps{resource: "QmR", content: strings.NewReader("x")}, &keeper{err: errors.New("storage is down")}},
 		"a store with no cid":  {"prod", keeps{resource: "QmR", content: strings.NewReader("x")}, &keeper{none: true}},
+		"an image it refuses":  {"prod", keeps{resource: "QmR", content: strings.NewReader("x"), tree: true}, &keeper{err: errors.New("not a tar")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newTestRuns(t, tc.build, tc.store, Logs{})
@@ -553,6 +586,10 @@ func (shortStore) Keep(context.Context, registry.Identity, io.Reader) (registry.
 	return registry.Kept{}, errors.New("a short store keeps no artifact")
 }
 
+func (shortStore) KeepTree(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+	return registry.Kept{}, errors.New("a short store keeps no artifact")
+}
+
 // swallowingStore reads what it is handed, ignores a read that failed, and answers
 // with a cid anyway.
 type swallowingStore struct{}
@@ -563,6 +600,10 @@ func (swallowingStore) Put(_ context.Context, _ storage.Address, _ string, _ sto
 }
 
 func (swallowingStore) Keep(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+	return registry.Kept{}, errors.New("a swallowing store keeps no artifact")
+}
+
+func (swallowingStore) KeepTree(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
 	return registry.Kept{}, errors.New("a swallowing store keeps no artifact")
 }
 

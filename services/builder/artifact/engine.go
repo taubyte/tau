@@ -66,11 +66,15 @@ func NewEngine(backend core.Backend, opts ...EngineOption) (*Containers, error) 
 	return c, nil
 }
 
-// Make runs one build, a step at a time, and returns what it produced.
+// Make runs one build, a step at a time, and returns what it produced; a Dockerfile
+// is built into an image instead (image.go).
 //
 // Every step has the vault at /.taubyte when the spec has one, and the log masks each
 // value it serves from then on, across steps.
 func (c *Containers) Make(ctx context.Context, spec Spec, log io.Writer) (io.ReadCloser, error) {
+	if spec.Dockerfile != "" {
+		return c.image(ctx, spec, log)
+	}
 	var mounts []containers.RunOption
 	flush := func() {}
 	if spec.Vault != nil {

@@ -87,6 +87,11 @@ type Output interface {
 	// grammar, so a worker arrives at the same one.
 	Asset(ctx context.Context, resourceID string, content io.Reader) error
 
+	// Tree hands over one built image as Asset does, as the archive it saves as,
+	// which the registry keeps as the tree of its files: an image sharing a layer
+	// with another holds it once.
+	Tree(ctx context.Context, resourceID string, archive io.Reader) error
+
 	// Deploy hands over what a configuration push compiled for the run's
 	// environment, once. Its project, environment and revision are the run's to
 	// set: the builder publishes it once the run has succeeded.

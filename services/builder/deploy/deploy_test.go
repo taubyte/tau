@@ -108,6 +108,7 @@ type out struct {
 }
 
 func (o *out) Asset(context.Context, string, io.Reader) error { return nil }
+func (o *out) Tree(context.Context, string, io.Reader) error  { return nil }
 
 func (o *out) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
 	return step(ctx)

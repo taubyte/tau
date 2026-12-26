@@ -615,6 +615,16 @@ func (o *output) Deploy(p manifests.Publication) error {
 }
 
 func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader) error {
+	return o.keep(ctx, resourceID, false, content)
+}
+
+func (o *output) Tree(ctx context.Context, resourceID string, archive io.Reader) error {
+	return o.keep(ctx, resourceID, true, archive)
+}
+
+// keep keeps content in the registry as the run's artifact of resourceID, as the
+// tree of its files when tree says it is an image's archive.
+func (o *output) keep(ctx context.Context, resourceID string, tree bool, content io.Reader) error {
 	switch {
 	case o.work.Environment == "":
 		return errors.New("builder: a plan builds nothing, so it has no artifact to keep")
@@ -626,7 +636,11 @@ func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader
 		return connect.NewError(connect.CodeUnavailable, errors.New("builder: no registry to keep an artifact in"))
 	}
 	id := registry.Identity{Project: o.work.ProjectID, Environment: o.work.Environment, Resource: resourceID, Commit: o.work.CommitSHA}
-	k, err := o.runs.assets.Keep(ctx, id, content)
+	keep := o.runs.assets.Keep
+	if tree {
+		keep = o.runs.assets.KeepTree
+	}
+	k, err := keep(ctx, id, content)
 	if err != nil {
 		return fmt.Errorf("builder: job %s: keeping %s: %w", o.work.JobID, resourceID, err)
 	}

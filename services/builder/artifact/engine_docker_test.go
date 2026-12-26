@@ -3,6 +3,7 @@
 package artifact_test
 
 import (
+	"archive/tar"
 	"context"
 	"io"
 	"os"
@@ -50,6 +51,45 @@ func TestARealBuild(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "hello", string(body))
 	require.Contains(t, log.String(), "building")
+}
+
+// A REAL DOCKERFILE BUILDS INTO AN IMAGE ARCHIVE a daemon loads: the stage asked
+// for, its argument given, saved naming no reference.
+func TestARealImageBuild(t *testing.T) {
+	e, err := artifact.NewEngine(nil)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	dockerfile := "FROM busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 AS serve\n" +
+		"ARG GREETING=unset\nCOPY www /www\nRUN echo \"$GREETING\" > /www/greeting\n" +
+		"FROM serve AS other\nRUN false\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(dockerfile), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "www"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "www", "index.html"), []byte("hello"), 0o644))
+
+	var log strings.Builder
+	product, err := e.Make(t.Context(), artifact.Spec{
+		Dir:        dir,
+		Dockerfile: "Dockerfile",
+		Target:     "serve",
+		Variables:  map[string]string{"GREETING": "hi"},
+	}, &log)
+	needsEgressRestriction(t, err)
+	require.NoError(t, err, "log: %s", log.String())
+	defer product.Close()
+
+	var names []string
+	tr := tar.NewReader(product)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		names = append(names, h.Name)
+	}
+	require.Contains(t, names, "manifest.json", "the archive is one a daemon loads")
+	require.NotEmpty(t, log.String(), "the build said what it did")
 }
 
 func TestARealBuildThatFails(t *testing.T) {

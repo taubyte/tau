@@ -51,8 +51,6 @@ var (
 
 	advisoryRotation = excuse{inert, "how often a secret's value is expected to rotate. The vocabulary calls it advisory: it states an expectation and asks the cloud to do nothing."}
 
-	dockerfileRefused = excuse{handled, "where a package's Dockerfile is and which stage is its image. The build service refuses a dockerfile build by name (ErrNotBuiltHere): storing the image it makes needs a registry this cloud lacks, so neither field is ever served weaker than written."}
-
 	inputsRefused = excuse{handled, "another package's artifact a build reads. The build service refuses a package with inputs by name (ErrNotBuiltHere) rather than building it without what it would embed."}
 
 	cacheDisposable = excuse{notServed, "directories a step keeps for its next build. A cache is disposable by definition — a build never depends on finding one — and this build keeps none, so every step starts clean: slower, never wrong."}
@@ -88,11 +86,9 @@ var preparatoryKinds = map[string]string{
 var unread = map[string]excuse{
 	"*/tags": noTagReader,
 
-	"package/build/dockerfile/path":   dockerfileRefused,
-	"package/build/dockerfile/target": dockerfileRefused,
-	"package/build/inputs/*/name":     inputsRefused,
-	"package/build/steps/*/cache":     cacheDisposable,
-	"package/watch":                   watchEveryPush,
+	"package/build/inputs/*/name": inputsRefused,
+	"package/build/steps/*/cache": cacheDisposable,
+	"package/watch":               watchEveryPush,
 
 	"secret/rotation": advisoryRotation,
 

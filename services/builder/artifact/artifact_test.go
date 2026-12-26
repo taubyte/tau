@@ -97,12 +97,13 @@ type out struct {
 	mu     sync.Mutex
 	log    bytes.Buffer
 	assets map[string]string
+	trees  map[string]string
 	err    error
 	// environment is the one the job being run builds, as the builder's output knows.
 	environment string
 }
 
-func newOut() *out { return &out{assets: map[string]string{}} }
+func newOut() *out { return &out{assets: map[string]string{}, trees: map[string]string{}} }
 
 func (o *out) Write(p []byte) (int, error) {
 	o.mu.Lock()
@@ -123,6 +124,17 @@ func (o *out) Asset(_ context.Context, resourceID string, content io.Reader) err
 	// The same shape a builder composes, so what these tests read back is
 	// what a real record holds.
 	o.assets[o.environment+"/"+resourceID] = string(body)
+	return nil
+}
+
+func (o *out) Tree(_ context.Context, resourceID string, archive io.Reader) error {
+	body, err := io.ReadAll(archive)
+	if err != nil {
+		return err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.trees[o.environment+"/"+resourceID] = string(body)
 	return nil
 }
 
@@ -549,20 +561,63 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	}
 }
 
-func TestADockerfileBuildIsRefusedByName(t *testing.T) {
+// A DOCKERFILE IS BUILT INTO AN IMAGE, with the package's variables as its arguments,
+// and the image is handed over as a tree, while a step's product is handed over as
+// its bytes.
+func TestADockerfileBuildIsHandedOverAsAnImage(t *testing.T) {
 	e := &engine{}
 	config := projectConfig(t, everyBranch, map[string]string{
 		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: out.wasm\n" + steps("rust:1.83", "cargo build"),
 		"package/worker-pool-code.yaml": "id: d9a3beab-acba-814a-86b2-c2d0d4b6c355\noci: {}\n" +
-			"source: services/pool\nbuild:\n    dockerfile:\n        target: runtime\n",
+			"source: services/pool\nbuild:\n    dockerfile:\n        path: build/Dockerfile\n        target: runtime\n" +
+			"variables:\n    GREETING:\n        value: hello\n",
 	})
+	o := newOut()
 
-	err := planned(t.Context(), builder(t, deployed(t, config), &checkout{dir: source(t)}, e, mainRepo), work(mainRepo), newOut())
+	require.NoError(t, planned(t.Context(), builder(t, deployed(t, config), &checkout{dir: source(t)}, e, mainRepo), work(mainRepo), o))
 
+	var image artifact.Spec
+	for _, spec := range e.seen() {
+		if spec.Dockerfile != "" {
+			image = spec
+		}
+	}
+	require.Equal(t, "services/pool", image.Path)
+	require.Equal(t, "build/Dockerfile", image.Dockerfile, "relative to the source, its context")
+	require.Equal(t, "runtime", image.Target)
+	require.Equal(t, map[string]string{"GREETING": "hello"}, image.Variables)
+	require.Empty(t, image.Steps)
+	require.Equal(t, map[string]string{"prod/d9a3beab-acba-814a-86b2-c2d0d4b6c355": "built "}, o.trees)
+	require.Equal(t, map[string]string{"prod/9e8d979a-aea2-8466-a7fb-4f98ebd0071b": "built out.wasm"}, o.assets)
+}
+
+// WHAT AN IMAGE BUILD CANNOT DO IS REFUSED BY NAME: an image built by steps, a
+// Dockerfile's RUN reading a secret, a Dockerfile outside the source.
+func TestAnImageBuildRefusesWhatItCannotDo(t *testing.T) {
+	image := func(build specs.PackageBuild) artifact.Item {
+		return artifact.Item{Name: "pool", Path: "services/pool", Package: specs.Package{Type: specs.PackageTypeOci, Build: build}}
+	}
+	dockerfile := specs.PackageBuild{Kind: specs.PackageBuildKindDockerfile, DockerfilePath: "Dockerfile"}
+
+	spec, err := artifact.Recipe(image(dockerfile), "/checkout")
+	require.NoError(t, err)
+	require.Equal(t, artifact.Spec{Dir: "/checkout", Path: "services/pool", Type: specs.PackageTypeOci, Dockerfile: "Dockerfile"}, spec)
+
+	_, err = artifact.Recipe(image(specs.PackageBuild{Kind: specs.PackageBuildKindSteps, Steps: []specs.PackageBuildStepsEntry{{Name: "b", Image: "go:1.23"}}}), "/checkout")
 	require.ErrorIs(t, err, artifact.ErrNotBuiltHere)
-	require.ErrorContains(t, err, "package/worker-pool-code is built from a Dockerfile")
-	require.Empty(t, e.seen(), "nothing was built, rather than everything but that one")
+	require.ErrorContains(t, err, "package/pool is an image built by steps, and an image is built from a Dockerfile")
+
+	granted := image(dockerfile)
+	granted.Secrets = map[string]string{"stripe": stripeID}
+	_, err = artifact.Recipe(granted, "/checkout")
+	require.ErrorIs(t, err, artifact.ErrNotBuiltHere)
+	require.ErrorContains(t, err, "package/pool is built from a Dockerfile and granted secrets, which its RUN cannot read")
+
+	for _, path := range []string{"../Dockerfile", ".", ""} {
+		_, err = artifact.Recipe(image(specs.PackageBuild{Kind: specs.PackageBuildKindDockerfile, DockerfilePath: path}), "/checkout")
+		require.ErrorContains(t, err, "which is not a file in its source", path)
+	}
 }
 
 func TestAPackageWithNoSourceIsNotBuilt(t *testing.T) {

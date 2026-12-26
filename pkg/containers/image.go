@@ -3,6 +3,7 @@ package containers
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -58,12 +59,27 @@ func (i *DockerImage) buildImage(ctx context.Context) error {
 	err := i.backend.Image(i.image).Build(ctx, &core.DockerfileBuild{
 		Context:        i.buildTarball,
 		RestrictEgress: i.restrictedEgress,
+		Dockerfile:     i.dockerfile,
+		Target:         i.target,
+		Args:           i.args,
+		Output:         i.output,
 	})
 	if err != nil {
 		return errorImageBuildDockerFile(err)
 	}
 
 	return nil
+}
+
+// Save is the image as an archive, naming no reference, which a backend loads; the
+// caller closes it.
+func (i *DockerImage) Save(ctx context.Context) (io.ReadCloser, error) {
+	return i.backend.Image(i.image).Save(ctx)
+}
+
+// Remove removes the image from the machine.
+func (i *DockerImage) Remove(ctx context.Context) error {
+	return i.backend.Image(i.image).Remove(ctx)
 }
 
 // Pull retrieves latest changes to the image from docker hub.
