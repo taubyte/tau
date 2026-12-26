@@ -26,6 +26,10 @@ func keeping(versions int, size int64) cm.Region {
 	return r
 }
 
+// untidy is the registry's timing in a test whose builds are dropped by keeps alone:
+// its periodic pass runs once, at the start.
+var untidy = Timing{Repair: time.Hour, Keep: quick.Keep, Fetch: quick.Fetch, Verify: quick.Verify}
+
 // said is a project's artifacts block; zero is a limit it does not write.
 func said(versions, size int64) *pb.RootArtifacts {
 	a := &pb.RootArtifacts{}
@@ -48,15 +52,23 @@ type deployed struct {
 	builds      map[string]string
 }
 
-// runs publishes d, as a build publishes what it compiled.
+// runs publishes d, as a build publishes what it compiled: shop, declaring its two
+// resources as the packages answer and other.
 func (c *cloud) runs(d deployed) {
 	c.t.Helper()
-	compiled, err := specs.Encode(&pb.Compiled{Object: &pb.Root{
-		Id: shop("").Project, Name: "shop", Artifacts: d.keeps,
-		Environments: map[string]*pb.RootEnvironmentsEntry{d.environment: {Branches: []string{"main"}}},
-	}})
+	project := shop("").Project
+	compiled, err := specs.Encode(&pb.Compiled{
+		Object: &pb.Root{
+			Id: project, Name: "shop", Artifacts: d.keeps,
+			Environments: map[string]*pb.RootEnvironmentsEntry{d.environment: {Branches: []string{"main"}}},
+		},
+		Indexes: map[string]*pb.Strings{
+			"projects/" + project + "/package/answer/links": {Values: []string{shop("").Resource}},
+			"projects/" + project + "/package/other/links":  {Values: []string{other("").Resource}},
+		},
+	})
 	require.NoError(c.t, err)
-	p := manifests.Publication{Project: shop("").Project, Environment: d.environment, Revision: d.revision, Compiled: compiled, Builds: d.builds}
+	p := manifests.Publication{Project: project, Environment: d.environment, Revision: d.revision, Compiled: compiled, Builds: d.builds}
 	if d.regions != nil {
 		p.Views = make([]manifests.View, 0, len(d.regions))
 		for _, region := range d.regions {
@@ -88,11 +100,13 @@ func (c *cloud) kept(id client.Identity, want bool) {
 	}
 }
 
-// PAST ITS COUNT, THE OLDEST BUILD OF A RESOURCE IS DROPPED, its bytes let go once
-// nothing names them, and a reader caching it is told. Each resource counts its own.
+// PAST ITS COUNT, THE OLDEST BUILD OF A RESOURCE IS DROPPED by the keep of a newer
+// one, its bytes let go once nothing names them, and a reader caching it is told. The
+// count runs back from the build the deployment runs, and each resource counts its
+// own.
 func TestBeyondItsVersionsTheOldestBuildOfAResourceIsDropped(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 2, keeping(2, 0), quick)
+	c := newCloud(t, 2, keeping(2, 0), untidy)
 	x := c.discovered().Index()
 	t.Cleanup(func() { x.Close() })
 
@@ -101,13 +115,15 @@ func TestBeyondItsVersionsTheOldestBuildOfAResourceIsDropped(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, first.Artifact, a)
 	c.keepOn(1, shop("c2"), content(42, 10))
-	c.keepOn(0, other("c1"), content(43, 10))
-	c.keepOn(1, other("c2"), content(44, 10))
+	c.keepOn(0, shop("c3"), content(43, 10))
+	c.keepOn(1, other("c1"), content(44, 10))
+	c.keepOn(0, other("c2"), content(45, 10))
+	c.runs(deployed{environment: "prod", revision: 1, builds: map[string]string{shop("").Resource: "c3", other("").Resource: "c2"}})
 	c.kept(shop("c1"), true)
 
-	c.keepOn(0, shop("c3"), content(45, 10))
+	c.keepOn(1, shop("c4"), content(46, 10))
 	c.kept(shop("c1"), false)
-	for _, id := range []client.Identity{shop("c2"), shop("c3"), other("c1"), other("c2")} {
+	for _, id := range []client.Identity{shop("c2"), shop("c3"), shop("c4"), other("c1"), other("c2")} {
 		c.kept(id, true)
 	}
 	require.EventuallyWithT(t, func(ct *assert.CollectT) {
@@ -117,31 +133,38 @@ func TestBeyondItsVersionsTheOldestBuildOfAResourceIsDropped(t *testing.T) {
 	waitFor(t, func() bool { return len(c.holders(first.CID)) == 0 }, "the bytes nothing names were kept")
 }
 
-// WHAT A DEPLOYMENT RUNS IS NEVER DROPPED, however old, and the count its project
-// says for the environment is the one kept to. Another environment keeps to its own.
-func TestWhatADeploymentRunsIsNeverDropped(t *testing.T) {
-	c := newCloud(t, 1, keeping(10, 0), quick)
+// A BUILD THE DEPLOYMENT HAS NOT REACHED IS KEPT, past any count: what is built is
+// published after it is kept. Once a publish runs a later one it is counted, and the
+// periodic pass drops it, though no keep came. A build a revision manifests keeps
+// runs is never dropped, as a rollback publishes one of those. The count is the one
+// the project says for the environment.
+func TestABuildTheDeploymentHasNotReachedIsKept(t *testing.T) {
+	c := newCloud(t, 1, keeping(1, 0), quick)
 	c.keepOn(0, shop("c1"), content(51, 10))
-	c.runs(deployed{environment: "prod", revision: 1, keeps: said(1, 0), builds: map[string]string{shop("").Resource: "c1"}})
+	c.runs(deployed{environment: "prod", revision: 1, keeps: said(2, 0), builds: map[string]string{shop("").Resource: "c1"}})
+	for i, commit := range []string{"c2", "c3", "c4"} {
+		c.keepOn(0, shop(commit), content(52+uint64(i), 10))
+	}
+	for _, commit := range []string{"c1", "c2", "c3", "c4"} {
+		c.kept(shop(commit), true)
+	}
 
-	c.keepOn(0, shop("c2"), content(52, 10))
-	c.kept(shop("c1"), true)
-	c.kept(shop("c2"), true)
-
-	c.keepOn(0, shop("c3"), content(53, 10))
+	c.runs(deployed{environment: "prod", revision: 2, keeps: said(2, 0), builds: map[string]string{shop("").Resource: "c4"}})
 	c.kept(shop("c2"), false)
-	c.kept(shop("c1"), true)
-	c.kept(shop("c3"), true)
+	for _, commit := range []string{"c1", "c3", "c4"} {
+		c.kept(shop(commit), true)
+	}
 
+	// AN ENVIRONMENT THAT RUNS NOTHING keeps every build: none is older than what runs.
 	for i, commit := range []string{"c1", "c2", "c3"} {
-		c.keepOn(0, shopIn("staging", commit), content(54+uint64(i), 10))
+		c.keepOn(0, shopIn("staging", commit), content(56+uint64(i), 10))
 	}
 	c.kept(shopIn("staging", "c1"), true)
 }
 
-// A KEEP PAST ITS ENVIRONMENT'S SIZE IS REFUSED, naming what it would take and why,
-// and drops nothing. What an environment takes is its bytes times the copies the
-// region keeps of each and the regions it runs in.
+// A KEEP PAST ITS ENVIRONMENT'S SIZE IS REFUSED, naming what it would take, why, and
+// the builds holding the room, and drops nothing. What an environment takes is its
+// bytes times the copies the region keeps of each and the regions it runs in.
 func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 	ctx := t.Context()
 	region := keeping(10, 0)
@@ -155,7 +178,8 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 	_, err := c.at(0).Keep(ctx, shop("c2"), bytes.NewReader(content(62, 600)))
 	require.ErrorIs(t, err, client.ErrOverSize)
 	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
-	require.ErrorContains(t, err, "keeping "+shop("").Resource+" at c2 would take "+shop("").Project+"/prod to 4KiB704B, past its 3KiB928B: 1KiB176B held, 2 copies, 2 regions")
+	require.ErrorContains(t, err, "keeping package/answer at c2 would take "+shop("").Project+"/prod to 4KiB704B, past its 3KiB928B: "+
+		"1KiB176B held, 2 copies, 2 regions; held by package/answer at c1 (600B, deployed)")
 	c.kept(shop("c2"), false)
 	c.kept(shop("c1"), true)
 	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)))
@@ -168,15 +192,21 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 }
 
 // WHAT THE COUNT DROPS MAKES ROOM: a keep is held to the size once the builds past
-// the count are gone, and every resource of the environment counts toward it.
+// the count are gone. Every resource of the environment counts toward it, and one
+// the deployment runs no build of keeps all of its own.
 func TestWhatTheCountDropsMakesRoomForAKeep(t *testing.T) {
-	c := newCloud(t, 1, keeping(1, 3000), quick)
-	c.keepOn(0, shop("c1"), content(71, 2000))
-	c.keepOn(0, shop("c2"), content(72, 2000))
+	c := newCloud(t, 1, keeping(2, 3500), untidy)
+	for i, commit := range []string{"c1", "c2", "c3"} {
+		c.keepOn(0, shop(commit), content(71+uint64(i), 1000))
+	}
+	c.runs(deployed{environment: "prod", revision: 1, builds: map[string]string{shop("").Resource: "c3"}})
+	c.keepOn(0, shop("c4"), content(74, 1000))
 	c.kept(shop("c1"), false)
 
-	_, err := c.at(0).Keep(t.Context(), other("c1"), bytes.NewReader(content(73, 2000)))
+	_, err := c.at(0).Keep(t.Context(), other("c1"), bytes.NewReader(content(75, 1000)))
 	require.ErrorIs(t, err, client.ErrOverSize, "another resource's build counts in its environment")
+	require.ErrorContains(t, err, "held by package/answer at c2 (1000B), package/answer at c3 (1000B, deployed), package/answer at c4 (1000B)")
+	c.kept(shop("c2"), true)
 }
 
 // BYTES TWO ARTIFACTS OF AN ENVIRONMENT NAME COUNT ONCE, as they are kept once.
@@ -193,6 +223,7 @@ func TestBytesAnEnvironmentKeepsTwiceCountOnce(t *testing.T) {
 	c.runs(deployed{environment: "staging", revision: 1, keeps: said(0, 100)})
 	_, err := c.at(0).Keep(ctx, shopIn("staging", "c1"), bytes.NewReader(b))
 	require.ErrorIs(t, err, client.ErrOverSize)
+	require.ErrorContains(t, err, "held by nothing else")
 	require.NoError(t, c.regs[0].sweep(ctx))
 	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)), "what prod names is still held here")
 }
@@ -203,6 +234,8 @@ func TestARegionSettingNoLimitKeepsEverything(t *testing.T) {
 	for i, commit := range []string{"c1", "c2", "c3"} {
 		c.keepOn(0, shop(commit), content(91+uint64(i), 2000))
 	}
+	c.runs(deployed{environment: "prod", revision: 1, builds: map[string]string{shop("").Resource: "c3"}})
+	c.keepOn(0, shop("c4"), content(94, 2000))
 	c.kept(shop("c1"), true)
 }
 

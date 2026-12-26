@@ -103,19 +103,61 @@ func (x *index) record(ctx context.Context, a client.Artifact, holder string, l 
 		if _, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder); err != nil {
 			return nil, err
 		}
-		dropped, err := l.prune(ctx, tx, a)
+		dropped, err := l.prune(ctx, tx, a.Project, a.Environment, a.Identity)
 		if err != nil {
 			return nil, err
 		}
 		if err := l.within(ctx, tx, a); err != nil {
 			return nil, err
 		}
-		keys := []string{artifactKey(a.Identity)}
-		for _, id := range dropped {
-			keys = append(keys, artifactKey(id))
-		}
-		return keys, nil
+		return append(artifactKeys(dropped), artifactKey(a.Identity)), nil
 	})
+}
+
+// prune drops the builds of an environment l no longer keeps, in a commit only when
+// there are some: a commit wakes every node's repair.
+func (x *index) prune(ctx context.Context, project, environment string, l limits) error {
+	if ok, err := x.ready(ctx); err != nil || !ok {
+		return err
+	}
+	doomed, err := l.doomed(ctx, x.db.Reads(), project, environment, client.Identity{})
+	if err != nil || len(doomed) == 0 {
+		return err
+	}
+	return x.commit(ctx, func(tx *boost.Tx) ([]string, error) {
+		dropped, err := l.prune(ctx, tx, project, environment, client.Identity{})
+		return artifactKeys(dropped), err
+	})
+}
+
+// artifactKeys is the key of each artifact ids names.
+func artifactKeys(ids []client.Identity) []string {
+	keys := make([]string, 0, len(ids)+1)
+	for _, id := range ids {
+		keys = append(keys, artifactKey(id))
+	}
+	return keys
+}
+
+// environment is one environment the index keeps builds of.
+type environment struct{ project, environment string }
+
+// environments is every environment the index keeps builds of.
+func (x *index) environments(ctx context.Context) ([]environment, error) {
+	if ok, err := x.ready(ctx); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := x.db.Reads().Query(ctx, `SELECT DISTINCT project, environment FROM artifacts ORDER BY project, environment`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []environment
+	var e environment
+	for rows.Next(&e.project, &e.environment) {
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 // hold marks holder as holding every block of root, or as no longer holding them.

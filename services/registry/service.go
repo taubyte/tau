@@ -101,6 +101,7 @@ type server struct {
 
 	region      settings
 	deployments deployments
+	projects    *projects
 	peers       discovery.Resolver
 	reach       *client.Client
 	blocks      *blocks
@@ -150,6 +151,10 @@ func (s *server) Start(ctx context.Context) error {
 	s.reach = client.New(p)
 	s.local = holdings{store: namespace.Wrap(p.Store(), ds.NewKey("registry"))}
 	var err error
+	if s.projects, err = manifests.NewCache(s.deployments, loadProject); err != nil {
+		s.Close()
+		return fmt.Errorf("registry: %w", err)
+	}
 	if s.blocks, err = blocksOf(p); err != nil {
 		s.Close()
 		return err
@@ -169,8 +174,9 @@ func (s *server) Start(ctx context.Context) error {
 		return fmt.Errorf("registry: listen on %s: %w", client.Protocol, err)
 	}
 	h.Serve(client.Protocol, s)
-	s.wg.Add(1)
+	s.wg.Add(2)
 	go s.repairs()
+	go s.tidies()
 	return nil
 }
 
