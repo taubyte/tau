@@ -410,7 +410,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind, up *upgrade)
 	}
 
 	conn := s.connectionOf(r, b, from)
-	if err := s.authorized(ctx, r, b, scope, conn); err != nil {
+	if err := s.authorized(ctx, proj, r, b, scope, conn); err != nil {
 		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
 		return
 	}
@@ -421,7 +421,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind, up *upgrade)
 		peeked []byte
 	)
 	if specs.ReadProxy(r).Routing == specs.ProxyRoutingRouter {
-		at, port, peeked, err = s.directed(ctx, r, b, scope, conn, from)
+		at, port, peeked, err = s.directed(ctx, proj, r, b, scope, conn, from)
 	} else {
 		at, port, err = s.forwardedTo(r, b, scope)
 	}

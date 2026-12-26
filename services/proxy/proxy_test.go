@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,6 +111,9 @@ func (d defaultOf) apply(p *pb.Proxy) { p.Tls.Default = string(d) }
 // compiledBytes is a project with one proxy forwarding to one service, compiled by
 // tcc as a build compiles it, as manifests holds it; with no proxy, the project
 // without it.
+// declaredID is the id compiledBytes gives the declaration at path when it names none.
+func declaredID(path string) string { return uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() }
+
 func compiledBytes(t *testing.T, d *declared) []byte {
 	t.Helper()
 
@@ -140,7 +144,7 @@ func compiledBytes(t *testing.T, d *declared) []byte {
 	fs := fsys.NewMem()
 	for path, doc := range docs {
 		if path != "/project.yaml" && !strings.HasPrefix(doc, "id: ") {
-			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
+			doc = "id: " + declaredID(path) + "\n" + doc
 		}
 		require.NoError(t, fs.WriteFile(path, []byte(doc), 0o644))
 	}
@@ -595,6 +599,66 @@ func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
 	at, _ := busy.asked()
 	require.Empty(t, at.Name, "the deployment's top worker was asked, though it holds no instance")
 	require.Contains(t, c.placement.Asked(), db)
+}
+
+// crowded is a worker with no room for anything a proxy asks of it, counting each
+// ask.
+type crowded struct{ asks atomic.Int32 }
+
+func (c *crowded) authorize(specs.Address, *invoke.Connection) (*invoke.Verdict, error) {
+	c.asks.Add(1)
+	return nil, invoke.ErrAtCapacity
+}
+
+func (c *crowded) direct(*invoke.Connection, []byte) (*invoke.Direction, error) {
+	c.asks.Add(1)
+	return nil, invoke.ErrAtCapacity
+}
+
+// EVERY FUNCTION A PROXY ASKS IS PLACED BY ITS HANDLE: its authorizer and its router,
+// as the workload it carries to is. With the worker with room holding an instance of
+// each, the full worker the deployment's advice puts first is asked nothing.
+func TestTheAuthorizerAndTheRouterArePlacedByTheirHandles(t *testing.T) {
+	allowed := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
+	steered := &steering{answer: func([]byte) *invoke.Direction {
+		return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Name: "db", Port: "pg"}}
+	}}
+	res := guardedProxy()
+	routed(res)
+	c := newCloud(t, res, &workers{said: "pong:", authorize: allowed.authorize, direct: steered.direct})
+	c.placing(t)
+	crowd := &crowded{}
+	busy := &workers{err: invoke.ErrAtCapacity, authorize: crowd.authorize, direct: crowd.direct}
+	full := servicetest.New(t, c.mn, c.nodes...)
+	workertest.Serve(t, full, busy)
+	c.nodes = append(c.nodes, full)
+	c.placement.Set(service.Worker, placements.Deployment(projectID, "prod"), placements.Advice{Candidates: []placements.Candidate{
+		{Peer: full.ID(), Holds: true}, {Peer: c.nodes[1].ID()},
+	}})
+	handles := []string{
+		specs.Handle(projectID, "prod", declaredID("/namespace/edge/function/bouncer.yaml")),
+		specs.Handle(projectID, "prod", declaredID("/function/usher.yaml")),
+		specs.Handle(projectID, "prod", appID),
+	}
+	for _, handle := range handles {
+		c.placement.Set(service.Worker, handle, placements.Advice{Candidates: []placements.Candidate{
+			{Peer: c.nodes[1].ID(), Holds: true}, {Peer: full.ID()},
+		}})
+	}
+
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.Equal(t, "pong:ping", says(t, sock, "ping"))
+
+	require.Zero(t, crowd.asks.Load(), "the deployment's top worker was asked, though it holds no instance")
+	at, _ := busy.asked()
+	require.Empty(t, at.Name)
+	require.Len(t, steered.peeks(), 1)
+	asked := c.placement.Asked()
+	for _, handle := range handles {
+		require.Contains(t, asked, handle)
+	}
 }
 
 func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {

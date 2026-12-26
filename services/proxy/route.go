@@ -32,14 +32,15 @@ const DefaultDecide = 5 * time.Second
 // ErrUndecided is a router that never got there.
 var ErrUndecided = errors.New("proxy: the router did not decide")
 
-// directed asks this proxy's router where the connection goes, reading as much
-// of it as the router asks for. It answers with the destination and everything
-// it had to read, which the caller replays to the workload.
-func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope []string, conn *invoke.Connection, from net.Conn) (specs.Address, string, []byte, error) {
-	at, err := s.routerAt(r, b, scope)
+// directed asks this proxy's router, in the compiled project proj, where the
+// connection goes, reading as much of it as the router asks for. It answers with the
+// destination and everything it had to read, which the caller replays to the workload.
+func (s *Service) directed(ctx context.Context, proj *specs.Project, r specs.Resource, b Bind, scope []string, conn *invoke.Connection, from net.Conn) (specs.Address, string, []byte, error) {
+	router, err := s.routerAt(r, b, scope)
 	if err != nil {
 		return specs.Address{}, "", nil, err
 	}
+	at := worker.CalleeOf(proj, router)
 
 	decide, cancel := context.WithTimeout(ctx, s.cfg.decideTimeout())
 	defer cancel()
@@ -55,7 +56,7 @@ func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope 
 	buf := make([]byte, limit)
 
 	for {
-		d, err := s.reach.workers.Direct(decide, worker.Callee{Address: at}, conn, peeked)
+		d, err := s.reach.workers.Direct(decide, at, conn, peeked)
 		if err != nil {
 			return specs.Address{}, "", peeked, fmt.Errorf("proxy: asking %s: %w", at.Name, err)
 		}
@@ -95,8 +96,8 @@ func (s *Service) directed(ctx context.Context, r specs.Resource, b Bind, scope 
 
 // lastWord asks once more with everything that arrived, and takes no for an
 // answer.
-func (s *Service) lastWord(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte, b Bind, scope []string) (specs.Address, string, []byte, error) {
-	d, err := s.reach.workers.Direct(ctx, worker.Callee{Address: at}, conn, peeked)
+func (s *Service) lastWord(ctx context.Context, at worker.Callee, conn *invoke.Connection, peeked []byte, b Bind, scope []string) (specs.Address, string, []byte, error) {
+	d, err := s.reach.workers.Direct(ctx, at, conn, peeked)
 	if err != nil {
 		return specs.Address{}, "", peeked, fmt.Errorf("proxy: asking %s: %w", at.Name, err)
 	}
