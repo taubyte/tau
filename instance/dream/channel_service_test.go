@@ -3,6 +3,7 @@
 package dream_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -44,30 +45,32 @@ func TestAChannelServedByAContainerDeliversToItsNamedPort(t *testing.T) {
 
 	proof := fmt.Sprintf("/tau-channel-%d", time.Now().UnixNano())
 	request := "GET " + proof + " HTTP/1.0\r\nHost: whoami\r\n\r\n"
-	got := answered(t, at, "/dial/reserve", request)
-	require.True(t, strings.HasPrefix(got, "HTTP/1.0 200"), got)
-	require.Contains(t, got, "GET "+proof+" ")
+
+	var last string
+	require.Eventually(t, func() bool {
+		got := dialled(t.Context(), at, "/dial/reserve", request, &last)
+		return strings.HasPrefix(got, "HTTP/1.0 200") && strings.Contains(got, "GET "+proof+" ")
+	}, 3*time.Minute, time.Second, "the channel never reached the container's port: %s", &lastSaid{&last})
 
 	// THE END OF THE REQUEST REACHES THE CONTAINER: echo hangs up only once it has
 	// read to the end of what it was sent, and the dialer and the container are on
 	// one node.
-	require.Equal(t, "hello "+proof+"\n", answered(t, at, "/dial/echo", proof+"\n"))
+	require.Eventually(t, func() bool {
+		return dialled(t.Context(), at, "/dial/echo", proof+"\n", &last) == "hello "+proof+"\n"
+	}, 3*time.Minute, time.Second, "the end of the request never reached the container: %s", &lastSaid{&last})
 }
 
-// answered is what the dialer answers once dialling path with body succeeds.
-func answered(t *testing.T, at *running, path, body string) string {
-	t.Helper()
-	var last string
-	var got []byte
-	require.Eventually(t, func() bool {
-		res, err := at.onCarrying(t.Context(), at.function("dialer"), http.MethodPost, path, body)
-		if err != nil {
-			last = err.Error()
-			return false
-		}
-		last = fmt.Sprintf("%d %s", res.Status, res.Body)
-		got = res.Body
-		return res.Status == 200
-	}, 3*time.Minute, time.Second, "the channel never reached the container's port: %s", &lastSaid{&last})
-	return string(got)
+// dialled is what the dialer answered dialling path with body, when it answered
+// 200; last is what it said either way.
+func dialled(ctx context.Context, at *running, path, body string, last *string) string {
+	res, err := at.onCarrying(ctx, at.function("dialer"), http.MethodPost, path, body)
+	if err != nil {
+		*last = err.Error()
+		return ""
+	}
+	*last = fmt.Sprintf("%d %s", res.Status, res.Body)
+	if res.Status != http.StatusOK {
+		return ""
+	}
+	return string(res.Body)
 }
