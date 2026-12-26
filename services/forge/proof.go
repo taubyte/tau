@@ -21,19 +21,34 @@ import (
 // installed both with admin on the repository, so both together say the project's
 // owner holds it. Until then the link builds nothing and blocks no one.
 
+// A RELINK IS PROVEN THE SAME WAY, by its own new hook and deploy key, while the
+// link goes on serving with the ones it has: auth swaps them only then.
+
 // prove is the second half, on a delivery the link's hook signed: its deploy key
-// reads the repository, and auth marks the link proven. The project's hook is then
-// asked again, so the next delivery reads it proven.
-func (d *door) prove(ctx context.Context, project, repository string) error {
+// reads the repository, and auth marks the link proven. With relink naming a
+// relink's credentials, it is a delivery the relink's hook signed, and the
+// relink's deploy key that reads, and auth has those credentials serve. The
+// project's hook is then asked again, so the next delivery reads what auth wrote.
+func (d *door) prove(ctx context.Context, project, repository, relink string) error {
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.CallTimeout)
 	defer cancel()
 
-	deployKey, err := d.links.DeployKey(ctx, project, repository)
+	what := "link"
+	if relink != "" {
+		what = "relink"
+	}
+	var deployKey string
+	var err error
+	if relink == "" {
+		deployKey, err = d.links.DeployKey(ctx, project, repository)
+	} else {
+		deployKey, err = d.links.RelinkDeployKey(ctx, project, repository, relink)
+	}
 	switch {
 	case errors.Is(err, auth.ErrNoCredentials), connect.CodeOf(err) == connect.CodeNotFound:
-		// Unlinked since the hook was read.
+		// Unlinked, or relinked again, since the hook was read.
 		d.cached.drop(project)
-		d.log.Infof("hook %s: %s is no longer linked: %v", project, repository, err)
+		d.log.Infof("hook %s: the %s of %s is gone: %v", project, what, repository, err)
 		return errDenied
 	case err != nil:
 		d.log.Infof("hook %s: reading %s's deploy key: %v", project, repository, err)
@@ -45,15 +60,20 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 		return errUnconfigured
 	}
 	if deployKey == "" {
-		d.log.Infof("hook %s: %s has no deploy key to prove its link with", project, repository)
+		d.log.Infof("hook %s: %s has no deploy key to prove its %s with", project, repository, what)
 		return errKeyRefused
 	}
 	if _, err := d.reader.Heads(ctx, key, deployKey); err != nil {
-		d.log.Infof("hook %s: %s's deploy key does not read it: %v", project, repository, err)
+		d.log.Infof("hook %s: the deploy key of the %s of %s does not read it: %v", project, what, repository, err)
 		return errKeyRefused
 	}
-	if err := d.links.Prove(ctx, project, repository); err != nil {
-		d.log.Infof("hook %s: proving %s: %v", project, repository, err)
+	if relink == "" {
+		err = d.links.Prove(ctx, project, repository)
+	} else {
+		err = d.links.ProveRelink(ctx, project, repository, relink)
+	}
+	if err != nil {
+		d.log.Infof("hook %s: proving the %s of %s: %v", project, what, repository, err)
 		if connect.CodeOf(err) == connect.CodeNotFound {
 			d.cached.drop(project)
 			return errDenied
@@ -61,7 +81,7 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 		return errUnavailable
 	}
 	d.cached.drop(project)
-	d.log.Infof("hook %s: proved the link of %s", project, repository)
+	d.log.Infof("hook %s: proved the %s of %s", project, what, repository)
 	return nil
 }
 

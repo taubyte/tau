@@ -82,6 +82,47 @@ func TestALinksHookSecretAndDeployKeyAreReadEachAlone(t *testing.T) {
 // Each other call carries auth's answer: a project's or a repository's links, a
 // user's role, a project's names, a proof and a key read, and auth's error for one
 // there is none of.
+// A relink's credentials are read by the id its link names, each alone, and proving
+// them has them serve; once proven, the id names what the link serves with.
+func TestARelinksCredentialsAreReadByTheirIDAndProven(t *testing.T) {
+	ctx := t.Context()
+	kept := mock.NewLinks()
+	kept.Link("p", shop)
+	kept.KeepHookSecret("p", shop, &authv1.LinkHookSecret{Secret: []byte("hook")})
+	kept.KeepDeployKey("p", shop, "key")
+	kept.Relink("p", shop, "r1", []byte("hook-2"), "key-2")
+	c, _ := served(t, kept, mock.NewIdentities())
+	links := c.Links()
+	t.Cleanup(func() { links.Close() })
+
+	ls, err := links.Linked(ctx, "p", shop)
+	require.NoError(t, err)
+	require.Equal(t, "r1", ls[0].GetRelink())
+	hook, err := links.RelinkHookSecret(ctx, "p", "GitHub.com/Acme/Shop", "r1")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hook-2"), hook.GetSecret())
+	key, err := links.RelinkDeployKey(ctx, "p", shop, "r1")
+	require.NoError(t, err)
+	require.Equal(t, "key-2", key)
+	_, err = links.RelinkHookSecret(ctx, "p", shop, "r0")
+	require.ErrorIs(t, err, client.ErrNoCredentials)
+	_, err = links.RelinkDeployKey(ctx, "p", shop, "r0")
+	require.ErrorIs(t, err, client.ErrNoCredentials)
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(links.ProveRelink(ctx, "p", shop, "r0")))
+
+	require.NoError(t, links.ProveRelink(ctx, "p", shop, "r1"))
+	hook, err = links.HookSecret(ctx, "p", shop)
+	require.NoError(t, err)
+	require.Equal(t, [2]string{"hook-2", "hook"}, [2]string{string(hook.GetSecret()), string(hook.GetPrevious())})
+	key, err = links.RelinkDeployKey(ctx, "p", shop, "r1")
+	require.NoError(t, err, "the id names the credentials the link serves with now")
+	require.Equal(t, "key-2", key)
+	hook, err = links.RelinkHookSecret(ctx, "p", shop, "r1")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hook-2"), hook.GetSecret())
+	require.NoError(t, links.ProveRelink(ctx, "p", shop, "r1"), "a relink proven proves again as nothing")
+}
+
 func TestLinksCarryAuthsAnswers(t *testing.T) {
 	ctx := t.Context()
 	kept := mock.NewLinks()

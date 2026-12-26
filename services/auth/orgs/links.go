@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/samyfodil/musql/boost"
 
@@ -19,9 +20,17 @@ import (
 // and repository, so two projects sharing one never touch each other's. A link
 // builds nothing until forge proves it. Linking and unlinking take admin in the
 // project's space.
+//
+// Linking a repository linked already relinks it: the client hands over a new
+// pair the same way. A pending link takes it at once, its old pair having proved
+// nothing. A proven link goes on serving with its old pair, the new one kept beside
+// it as its relink, until forge proves the new one as it proves a link; the new
+// pair then serves, the old hook secret is kept as the one it replaced, for a
+// delivery signed just before, and the old deploy key goes. Each pair is kept under
+// an id of its own and never written over, so which serves is the links' table's
+// to say, in one transaction.
 
 var (
-	ErrLinked     = errors.New("orgs: the repository is already linked to the project")
 	ErrMainLinked = errors.New("orgs: the main repository is unlinked last")
 	// ErrNoCredentials is a link no credentials are kept for.
 	ErrNoCredentials = client.ErrNoCredentials
@@ -40,20 +49,29 @@ type Link struct {
 	// KeyRefused is when forge found the link's deploy key refused by the git host;
 	// zero while the key reads the repository.
 	KeyRefused int64
+	// Credentials names the pair the link serves with; empty for an imported link.
+	Credentials string
+	// Relink names the pair a relink handed over, which serves once forge proves it;
+	// empty while none waits.
+	Relink string
 }
 
 // Credentials is where a link's credentials are kept: sealed, apart from the links'
 // table, which holds no secret, and each apart from the other, since different
-// services need them. Keep replaces both for the link, at the time given, and Drop
-// removes both. A read is ErrNoCredentials for a link none are kept for.
+// services need them. Each pair is kept under an id of its own, written once: Keep
+// keeps one, Drop removes one, DropDeployKey its deploy key alone. A read is
+// ErrNoCredentials for a pair none is kept for.
 type Credentials interface {
-	Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error
-	Drop(ctx context.Context, project, repository string) error
-	HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error)
-	DeployKey(ctx context.Context, project, repository string) (*authv1.LinkDeployKey, error)
+	Keep(ctx context.Context, project, repository, id string, hookSecret []byte, deployKey string) error
+	Drop(ctx context.Context, project, repository, id string) error
+	DropDeployKey(ctx context.Context, project, repository, id string) error
+	HookSecret(ctx context.Context, project, repository, id string) ([]byte, error)
+	DeployKey(ctx context.Context, project, repository, id string) (string, error)
 }
 
-// LinkSchema makes the links' table.
+// LinkSchema makes the links' table. credentials names the pair a link serves with
+// and relink one waiting for forge's proof; previous is the pair credentials
+// replaced, at replaced, of which only the hook secret is kept.
 var LinkSchema = []string{
 	`CREATE TABLE IF NOT EXISTS repository_links (
 		project_id TEXT NOT NULL,
@@ -64,9 +82,66 @@ var LinkSchema = []string{
 		linked_by TEXT NOT NULL,
 		proven INTEGER NOT NULL,
 		key_refused INTEGER NOT NULL,
+		credentials TEXT NOT NULL,
+		relink TEXT NOT NULL,
+		previous TEXT NOT NULL,
+		replaced INTEGER NOT NULL,
 		PRIMARY KEY (project_id, repository)
 	)`,
 	`CREATE INDEX IF NOT EXISTS repository_links_repository ON repository_links (repository)`,
+}
+
+// linkColumns is a link's row, as linkRow.fields scans it.
+const linkColumns = `project_id, repository, host, main, linked_by, linked, proven, key_refused, credentials, relink, previous, replaced`
+
+// linkRow is a link as its row holds it, with the pair the one it serves with
+// replaced, and when.
+type linkRow struct {
+	Link
+	previous string
+	replaced int64
+}
+
+func (r *linkRow) fields() []any {
+	return []any{&r.Project, &r.Repository, &r.Host, &r.Main, &r.LinkedBy, &r.Linked, &r.Proven, &r.KeyRefused, &r.Credentials, &r.Relink, &r.previous, &r.replaced}
+}
+
+// pairs is every pair the row names, each to go whole.
+func (r linkRow) pairs() []stale {
+	return []stale{{id: r.Credentials}, {id: r.Relink}, {id: r.previous}}
+}
+
+// linkOf is the row of repository's link to the project; ErrNotFound when there is
+// none.
+func linkOf(ctx context.Context, q query, projectID, repository string) (linkRow, error) {
+	var r linkRow
+	err := q.QueryRow(ctx, `SELECT `+linkColumns+` FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(r.fields()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return linkRow{}, ErrNotFound
+	}
+	return r, err
+}
+
+// stale is a pair a write left no link serving with: to go whole, or only its
+// deploy key, its hook secret kept as the one replaced.
+type stale struct {
+	id        string
+	deployKey bool
+}
+
+// drop removes the pairs a write left stale.
+func (o *Orgs) drop(ctx context.Context, projectID, repository string, pairs []stale) error {
+	var errs []error
+	for _, p := range pairs {
+		switch {
+		case p.id == "":
+		case p.deployKey:
+			errs = append(errs, o.credentials.DropDeployKey(ctx, projectID, repository, p.id))
+		default:
+			errs = append(errs, o.credentials.Drop(ctx, projectID, repository, p.id))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // repository is the canonical key a link is kept under.
@@ -105,29 +180,31 @@ func linksOf(ctx context.Context, q query, projectID string) (int, error) {
 	return n, err
 }
 
-// linkable says whether caller may link repository to the project, and whether it
-// would be the main one.
-func linkable(ctx context.Context, q query, caller, projectID, repository string) (main bool, err error) {
+// linkable says whether caller may link repository to the project: the link there
+// is already, nil when there is none, and whether a new one would be the main one.
+func linkable(ctx context.Context, q query, caller, projectID, repository string) (*linkRow, bool, error) {
 	r, err := projectFor(ctx, q, caller, projectID)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if err := atLeast(r, Admin); err != nil {
-		return false, err
+		return nil, false, err
 	}
-	var linked int
-	if err := q.QueryRow(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&linked); err != nil {
-		return false, err
-	}
-	if linked > 0 {
-		return false, ErrLinked
+	was, err := linkOf(ctx, q, projectID, repository)
+	switch {
+	case err == nil:
+		return &was, false, nil
+	case !errors.Is(err, ErrNotFound):
+		return nil, false, err
 	}
 	n, err := linksOf(ctx, q, projectID)
-	return n == 0, err
+	return nil, n == 0, err
 }
 
 // LinkRepository links repository to a project, keeping its hook secret and deploy
-// key. The link is pending until forge proves it.
+// key. A new link is pending until forge proves it. A repository linked already is
+// relinked: a pending link serves with the new pair at once, and a proven one keeps
+// it as its relink until forge proves it.
 func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string, hookSecret []byte, deployKey string) (Link, error) {
 	k, err := repository(key)
 	if err != nil {
@@ -142,24 +219,48 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 		return Link{}, ErrNotFound
 	}
 	// Nothing is kept for a caller who may not link here.
-	if _, err := linkable(ctx, o.db, caller, projectID, k.String()); err != nil {
+	if _, _, err := linkable(ctx, o.db, caller, projectID, k.String()); err != nil {
 		return Link{}, err
 	}
-	if err := o.credentials.Keep(ctx, projectID, k.String(), hookSecret, deployKey, o.now()); err != nil {
+	id := newID()
+	if err := o.credentials.Keep(ctx, projectID, k.String(), id, hookSecret, deployKey); err != nil {
 		return Link{}, err
 	}
-	out := Link{Project: projectID, Repository: k.String(), Host: k.Host, LinkedBy: caller, Linked: o.now()}
+	var (
+		out  Link
+		gone []stale
+	)
 	err = o.write(ctx, func(tx *boost.Tx) error {
-		main, err := linkable(ctx, tx, caller, projectID, out.Repository)
+		gone = nil
+		was, main, err := linkable(ctx, tx, caller, projectID, k.String())
 		if err != nil {
 			return err
 		}
-		out.Main = main
-		_, err = tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused) VALUES (?, ?, ?, ?, ?, ?, 0, 0)`,
-			out.Project, out.Repository, out.Host, out.Main, out.Linked, out.LinkedBy)
+		at := o.now()
+		switch {
+		case was == nil:
+			out = Link{Project: projectID, Repository: k.String(), Host: k.Host, Main: main, LinkedBy: caller, Linked: at, Credentials: id}
+			_, err = tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused, credentials, relink, previous, replaced) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, '', '', 0)`,
+				out.Project, out.Repository, out.Host, out.Main, out.Linked, out.LinkedBy, id)
+		case was.Proven == 0:
+			out = was.Link
+			out.Credentials, out.Relink = id, ""
+			gone = []stale{{id: was.previous}, {id: was.Credentials, deployKey: true}, {id: was.Relink}}
+			_, err = tx.Exec(ctx, `UPDATE repository_links SET credentials = ?, relink = '', previous = ?, replaced = ? WHERE project_id = ? AND repository = ?`,
+				id, was.Credentials, at, projectID, k.String())
+		default:
+			out = was.Link
+			out.Relink = id
+			gone = []stale{{id: was.Relink}}
+			_, err = tx.Exec(ctx, `UPDATE repository_links SET relink = ? WHERE project_id = ? AND repository = ?`, id, projectID, k.String())
+		}
 		return err
 	})
-	return out, err
+	if err != nil {
+		// No link names the pair kept for it.
+		return Link{}, errors.Join(err, o.credentials.Drop(ctx, projectID, k.String(), id))
+	}
+	return out, o.drop(ctx, projectID, k.String(), gone)
 }
 
 // Import makes a project for caller in a space of orgName, or takes the one of that
@@ -187,14 +288,14 @@ func (o *Orgs) Import(ctx context.Context, caller, orgName, spaceName, projectNa
 	}
 	err = o.write(ctx, func(tx *boost.Tx) error {
 		for _, k := range keys {
-			main, err := linkable(ctx, tx, caller, p.ID, k.String())
-			if errors.Is(err, ErrLinked) {
-				continue
-			}
+			was, main, err := linkable(ctx, tx, caller, p.ID, k.String())
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused) VALUES (?, ?, ?, ?, ?, ?, 0, 0)`,
+			if was != nil {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused, credentials, relink, previous, replaced) VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', '', '', 0)`,
 				p.ID, k.String(), k.Host, main, o.now(), caller); err != nil {
 				return err
 			}
@@ -224,6 +325,39 @@ func (o *Orgs) Prove(ctx context.Context, projectID, key string) error {
 		_, err = tx.Exec(ctx, `UPDATE repository_links SET proven = ? WHERE project_id = ? AND repository = ?`, o.now(), projectID, k.String())
 		return err
 	})
+}
+
+// ProveRelink has the pair credentials names, a relink's, serve, as forge does once
+// it has proven it as it proves a link. The hook secret the link served with is kept
+// as the one replaced; its deploy key goes, as does all of the pair it had replaced,
+// and the new deploy key, which forge just read with, is not refused. A pair
+// serving already proves again as nothing; any other is ErrNotFound.
+func (o *Orgs) ProveRelink(ctx context.Context, projectID, key, credentials string) error {
+	k, err := repository(key)
+	if err != nil {
+		return err
+	}
+	var gone []stale
+	err = o.write(ctx, func(tx *boost.Tx) error {
+		gone = nil
+		was, err := linkOf(ctx, tx, projectID, k.String())
+		switch {
+		case err != nil:
+			return err
+		case credentials != "" && was.Credentials == credentials:
+			return nil
+		case credentials == "" || was.Relink != credentials:
+			return fmt.Errorf("%w: no relink of %s waits with credentials %q", ErrNotFound, k, credentials)
+		}
+		gone = []stale{{id: was.previous}, {id: was.Credentials, deployKey: true}}
+		_, err = tx.Exec(ctx, `UPDATE repository_links SET credentials = ?, relink = '', previous = ?, replaced = ?, key_refused = 0 WHERE project_id = ? AND repository = ?`,
+			credentials, was.Credentials, o.now(), projectID, k.String())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return o.drop(ctx, projectID, k.String(), gone)
 }
 
 // KeyRead records what forge found reading a link's repository with its deploy key:
@@ -281,7 +415,7 @@ func unlinkable(ctx context.Context, q query, caller, projectID, repository stri
 	return nil
 }
 
-// UnlinkRepository removes a link and its credentials.
+// UnlinkRepository removes a link and every pair of credentials it names.
 func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key string) error {
 	k, err := repository(key)
 	if err != nil {
@@ -295,18 +429,34 @@ func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key stri
 	if err := unlinkable(ctx, o.db, caller, projectID, k.String()); err != nil {
 		return err
 	}
-	// The credentials go first: a link left without them fails as unlinked would,
-	// and unlinking it again finishes the job.
-	if err := o.credentials.Drop(ctx, projectID, k.String()); err != nil {
+	was, err := linkOf(ctx, o.db, projectID, k.String())
+	if err != nil {
 		return err
 	}
-	return o.write(ctx, func(tx *boost.Tx) error {
+	// The credentials go first: a link left without them fails as unlinked would,
+	// and unlinking it again finishes the job.
+	if err := o.drop(ctx, projectID, k.String(), was.pairs()); err != nil {
+		return err
+	}
+	var gone []stale
+	err = o.write(ctx, func(tx *boost.Tx) error {
 		if err := unlinkable(ctx, tx, caller, projectID, k.String()); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String())
+		now, err := linkOf(ctx, tx, projectID, k.String())
+		if err != nil {
+			return err
+		}
+		// A relink that landed since names a pair not dropped yet. One landing after
+		// this is a link of its own, whose pair nothing here names.
+		gone = slices.DeleteFunc(now.pairs(), func(s stale) bool { return slices.Contains(was.pairs(), s) })
+		_, err = tx.Exec(ctx, `DELETE FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String())
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	return o.drop(ctx, projectID, k.String(), gone)
 }
 
 // Links is a project's links, the main repository first, for a caller who may see
@@ -370,18 +520,97 @@ func (o *Orgs) LinksOf(ctx context.Context, projectID, key string) ([]Link, erro
 }
 
 func (o *Orgs) scanLinks(ctx context.Context, where string, args ...any) ([]Link, error) {
-	rows, err := o.db.Query(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven, key_refused FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
+	rows, err := o.db.Query(ctx, `SELECT `+linkColumns+` FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Link
 	for rows.Next() {
-		var l Link
-		if err := rows.Scan(&l.Project, &l.Repository, &l.Host, &l.Main, &l.LinkedBy, &l.Linked, &l.Proven, &l.KeyRefused); err != nil {
+		var r linkRow
+		if err := rows.Scan(r.fields()...); err != nil {
 			return nil, err
 		}
-		out = append(out, l)
+		out = append(out, r.Link)
 	}
 	return out, rows.Err()
+}
+
+// named is the pair of a link's credentials a read asks for: the link's canonical
+// repository key, the pair's id, and the link's row.
+type named struct {
+	repository, id string
+	row            linkRow
+}
+
+// pair is the pair credentials names of repository's link to the project: the one
+// it serves with when credentials is empty, otherwise its relink's or the one it
+// serves with. Any other, or a link there is not, is ErrNoCredentials.
+func (o *Orgs) pair(ctx context.Context, projectID, key, credentials string) (named, error) {
+	k, err := repository(key)
+	if err != nil {
+		return named{}, err
+	}
+	if ok, err := o.ready(ctx); err != nil {
+		return named{}, err
+	} else if !ok {
+		return named{}, fmt.Errorf("%w: %s in %s", ErrNoCredentials, k, projectID)
+	}
+	row, err := linkOf(ctx, o.db, projectID, k.String())
+	if errors.Is(err, ErrNotFound) {
+		return named{}, fmt.Errorf("%w: %s is not linked to %s", ErrNoCredentials, k, projectID)
+	}
+	if err != nil {
+		return named{}, err
+	}
+	id := row.Credentials
+	if credentials != "" {
+		if credentials != row.Credentials && credentials != row.Relink {
+			return named{}, fmt.Errorf("%w: %s in %s keeps no credentials %q", ErrNoCredentials, k, projectID, credentials)
+		}
+		id = credentials
+	}
+	if id == "" {
+		return named{}, fmt.Errorf("%w: %s in %s keeps none", ErrNoCredentials, k, projectID)
+	}
+	return named{repository: k.String(), id: id, row: row}, nil
+}
+
+// HookSecret is the webhook secret of a link's pair credentials names (pair). The
+// one it serves with comes with the secret it replaced and when, while kept.
+func (o *Orgs) HookSecret(ctx context.Context, projectID, key, credentials string) (*authv1.LinkHookSecret, error) {
+	n, err := o.pair(ctx, projectID, key, credentials)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := o.credentials.HookSecret(ctx, projectID, n.repository, n.id)
+	if err != nil {
+		return nil, err
+	}
+	out := &authv1.LinkHookSecret{Secret: secret}
+	if n.id != n.row.Credentials || n.row.previous == "" {
+		return out, nil
+	}
+	previous, err := o.credentials.HookSecret(ctx, projectID, n.repository, n.row.previous)
+	switch {
+	case errors.Is(err, ErrNoCredentials):
+	case err != nil:
+		return nil, err
+	default:
+		out.Previous, out.ReplacedAt = previous, n.row.replaced
+	}
+	return out, nil
+}
+
+// DeployKey is the deploy key of a link's pair credentials names (pair).
+func (o *Orgs) DeployKey(ctx context.Context, projectID, key, credentials string) (*authv1.LinkDeployKey, error) {
+	n, err := o.pair(ctx, projectID, key, credentials)
+	if err != nil {
+		return nil, err
+	}
+	k, err := o.credentials.DeployKey(ctx, projectID, n.repository, n.id)
+	if err != nil {
+		return nil, err
+	}
+	return &authv1.LinkDeployKey{Key: k}, nil
 }

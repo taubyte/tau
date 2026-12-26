@@ -121,7 +121,9 @@ type OrgServiceClient interface {
 	ListProjects(context.Context, *connect.Request[v1.ListOrgProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error)
 	GetProject(context.Context, *connect.Request[v1.OrgProjectRequest]) (*connect.Response[v1.OrgProject], error)
 	// LinkRepository links one repository to a project, which takes admin in the
-	// project's space. The first is the project's main repository.
+	// project's space. The first is the project's main repository. A repository
+	// linked already is relinked: the credentials handed over replace a pending
+	// link's at once, and a proven link's once forge proves them (relink).
 	LinkRepository(context.Context, *connect.Request[v1.LinkRepositoryRequest]) (*connect.Response[v1.RepositoryLink], error)
 	// UnlinkRepository removes a link and its credentials. The main repository is
 	// unlinked last.
@@ -395,7 +397,9 @@ type OrgServiceHandler interface {
 	ListProjects(context.Context, *connect.Request[v1.ListOrgProjectsRequest]) (*connect.Response[v1.ListOrgProjectsResponse], error)
 	GetProject(context.Context, *connect.Request[v1.OrgProjectRequest]) (*connect.Response[v1.OrgProject], error)
 	// LinkRepository links one repository to a project, which takes admin in the
-	// project's space. The first is the project's main repository.
+	// project's space. The first is the project's main repository. A repository
+	// linked already is relinked: the credentials handed over replace a pending
+	// link's at once, and a proven link's once forge proves them (relink).
 	LinkRepository(context.Context, *connect.Request[v1.LinkRepositoryRequest]) (*connect.Response[v1.RepositoryLink], error)
 	// UnlinkRepository removes a link and its credentials. The main repository is
 	// unlinked last.
@@ -664,7 +668,9 @@ type LinkServiceClient interface {
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
 	// Prove marks a link proven, which forge does once it has seen the repository's
 	// hook sign a delivery and read the repository with its deploy key. A link
-	// proven already keeps the time it was; one there is not is NotFound.
+	// proven already keeps the time it was; one there is not is NotFound. Naming a
+	// relink's credentials, it proves those the same way, and they replace the ones
+	// the link served with.
 	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
 	// KeyRead records what forge found when it last read a link's repository with
 	// its deploy key: a refusal sets key_refused_unix, keeping the time it was first
@@ -807,7 +813,9 @@ type LinkServiceHandler interface {
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
 	// Prove marks a link proven, which forge does once it has seen the repository's
 	// hook sign a delivery and read the repository with its deploy key. A link
-	// proven already keeps the time it was; one there is not is NotFound.
+	// proven already keeps the time it was; one there is not is NotFound. Naming a
+	// relink's credentials, it proves those the same way, and they replace the ones
+	// the link served with.
 	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
 	// KeyRead records what forge found when it last read a link's repository with
 	// its deploy key: a refusal sets key_refused_unix, keeping the time it was first

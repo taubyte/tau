@@ -9,10 +9,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
+
+	"connectrpc.com/connect"
 
 	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // forgeWork is what `tau link` and `tau unlink` do at the forges, one session per host under
@@ -29,8 +35,6 @@ type repoState struct {
 	key           repokey.Key
 	defaultBranch string
 	created       bool
-	// hooked is whether this cloud's webhook for the project is already there.
-	hooked bool
 }
 
 func (w *forgeWork) session(ctx context.Context, host string) (*forge.Session, error) {
@@ -54,7 +58,7 @@ func (w *forgeWork) session(ctx context.Context, host string) (*forge.Session, e
 
 // inspect reads k at its forge — creating it first when asked and it is not
 // there — and checks the credential may install on it.
-func (w *forgeWork) inspect(ctx context.Context, k repokey.Key, callback *url.URL, create, private bool) (repoState, error) {
+func (w *forgeWork) inspect(ctx context.Context, k repokey.Key, create, private bool) (repoState, error) {
 	s, err := w.session(ctx, k.Host)
 	if err != nil {
 		return repoState{}, err
@@ -85,72 +89,163 @@ func (w *forgeWork) inspect(ctx context.Context, k repokey.Key, callback *url.UR
 	if !access.CanAdmin() {
 		return repoState{}, fmt.Errorf("your %s credential may not administer %s, and installing a webhook and a deploy key takes admin (or run with --manual)", k.Host, st.key)
 	}
-	hooks, err := s.ListPushHooks(ctx, st.key)
-	if err != nil {
-		return repoState{}, fmt.Errorf("listing %s's webhooks: %w", st.key, err)
-	}
-	for _, h := range hooks {
-		if h.Callback == callback.String() {
-			st.hooked = true
-		}
-	}
 	return st, nil
 }
 
-// install puts c's webhook and read-only deploy key on its repository,
-// removing this cloud's earlier ones first when c replaces them.
-func (w *forgeWork) install(ctx context.Context, c repoCreds, callback *url.URL) error {
-	s, err := w.session(ctx, c.repository.Host)
+// ours is this cloud's webhooks and deploy keys for a project on a repository,
+// found by their names, which is how tau finds its own and lets no duplicate pile
+// up: the hook's callback, and the key's title.
+type ours struct {
+	hooks, keys []forge.Handle
+}
+
+func (o ours) none() bool { return len(o.hooks) == 0 && len(o.keys) == 0 }
+
+// oursOn is what of this cloud's there is on k for callback and title.
+func oursOn(ctx context.Context, s *forge.Session, k repokey.Key, callback *url.URL, title string) (ours, error) {
+	var o ours
+	hooks, err := s.ListPushHooks(ctx, k)
 	if err != nil {
-		return err
+		return ours{}, fmt.Errorf("listing %s's webhooks: %w", k, err)
 	}
-	if c.replace {
-		if err := remove(ctx, s, c.repository, callback, c.title); err != nil {
+	for _, h := range hooks {
+		if h.Callback == callback.String() {
+			o.hooks = append(o.hooks, h.Handle)
+		}
+	}
+	keys, err := s.ListDeployKeys(ctx, k)
+	if err != nil {
+		return ours{}, fmt.Errorf("listing %s's deploy keys: %w", k, err)
+	}
+	for _, dk := range keys {
+		if dk.Title == title {
+			o.keys = append(o.keys, dk.Handle)
+		}
+	}
+	return o, nil
+}
+
+// remove deletes them from k.
+func (o ours) remove(ctx context.Context, s *forge.Session, k repokey.Key) error {
+	for _, h := range o.hooks {
+		if err := s.RemovePushHook(ctx, k, h); err != nil {
 			return err
 		}
 	}
-	if _, err := s.RegisterPushHook(ctx, c.repository, callback, c.hook); err != nil {
-		return err
+	for _, dk := range o.keys {
+		if err := s.RemoveDeployKey(ctx, k, dk); err != nil {
+			return err
+		}
 	}
-	_, err = s.InstallDeployKey(ctx, c.repository, c.title, c.authz)
-	return err
+	return nil
 }
 
-// uninstall removes the webhook and deploy key a link installed on k.
+// install puts c's webhook and read-only deploy key on its repository, and is this
+// cloud's earlier ones there. Those go first, unless c relinks a link the cloud has
+// proven: they serve until it proves c's, so they stay, for settle to delete.
+func (w *forgeWork) install(ctx context.Context, c repoCreds, callback *url.URL) (ours, error) {
+	s, err := w.session(ctx, c.repository.Host)
+	if err != nil {
+		return ours{}, err
+	}
+	earlier, err := oursOn(ctx, s, c.repository, callback, c.title)
+	if err != nil {
+		return ours{}, err
+	}
+	if !c.relink {
+		if err := earlier.remove(ctx, s, c.repository); err != nil {
+			return ours{}, err
+		}
+	}
+	if _, err := s.RegisterPushHook(ctx, c.repository, callback, c.hook); err != nil {
+		return ours{}, err
+	}
+	_, err = s.InstallDeployKey(ctx, c.repository, c.title, c.authz)
+	return earlier, err
+}
+
+// uninstall removes the webhooks and deploy keys this cloud's links installed on k.
 func (w *forgeWork) uninstall(ctx context.Context, k repokey.Key, callback *url.URL, title string) error {
 	s, err := w.session(ctx, k.Host)
 	if err != nil {
 		return err
 	}
-	return remove(ctx, s, k, callback, title)
+	o, err := oursOn(ctx, s, k, callback, title)
+	if err != nil {
+		return err
+	}
+	return o.remove(ctx, s, k)
 }
 
-// remove deletes this cloud's webhook for callback and its deploy key named title,
-// found by those names.
-func remove(ctx context.Context, s *forge.Session, k repokey.Key, callback *url.URL, title string) error {
-	hooks, err := s.ListPushHooks(ctx, k)
-	if err != nil {
-		return err
-	}
-	for _, h := range hooks {
-		if h.Callback == callback.String() {
-			if err := s.RemovePushHook(ctx, k, h.Handle); err != nil {
-				return err
+// relinkPoll is how often settle asks the cloud whether it has proven a relink.
+const relinkPoll = 500 * time.Millisecond
+
+// relinking is a repository whose relink the cloud has yet to prove: the
+// credentials it waits with, and this cloud's earlier webhook and deploy key there,
+// which serve until the cloud has proven the new ones.
+type relinking struct {
+	key         repokey.Key
+	credentials string
+	earlier     ours
+}
+
+// settled is how relinks ended: proven, their earlier webhook and deploy key
+// deleted; still waiting when the wait ran out, the earlier ones left serving; or
+// replaced by another relink or an unlink, which deletes what it replaces.
+type settled struct {
+	proven, waiting, replaced []repokey.Key
+}
+
+// settle waits, for as long as wait, for the cloud to prove each relink, and
+// deletes the earlier webhook and deploy key of each it proves.
+func (w *forgeWork) settle(ctx context.Context, orgs authv1connect.OrgServiceClient, project string, rs []relinking, wait time.Duration) (settled, error) {
+	var out settled
+	until, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	tick := time.NewTicker(relinkPoll)
+	defer tick.Stop()
+poll:
+	for len(rs) > 0 {
+		resp, err := orgs.ListLinks(until, connect.NewRequest(&authv1.ListLinksRequest{Project: project}))
+		if err != nil {
+			if until.Err() == nil {
+				return out, err
+			}
+			break
+		}
+		links := resp.Msg.GetLinks()
+		var still []relinking
+		for _, r := range rs {
+			i := slices.IndexFunc(links, func(l *authv1.RepositoryLink) bool { return l.GetRepository() == r.key.String() })
+			switch {
+			case i >= 0 && links[i].GetCredentials() == r.credentials:
+				s, err := w.session(ctx, r.key.Host)
+				if err != nil {
+					return out, err
+				}
+				if err := r.earlier.remove(ctx, s, r.key); err != nil {
+					return out, fmt.Errorf("deleting this cloud's earlier webhook and deploy key on %s: %w", r.key, err)
+				}
+				out.proven = append(out.proven, r.key)
+			case i >= 0 && links[i].GetRelink() == r.credentials:
+				still = append(still, r)
+			default:
+				out.replaced = append(out.replaced, r.key)
 			}
 		}
-	}
-	keys, err := s.ListDeployKeys(ctx, k)
-	if err != nil {
-		return err
-	}
-	for _, dk := range keys {
-		if dk.Title == title {
-			if err := s.RemoveDeployKey(ctx, k, dk.Handle); err != nil {
-				return err
-			}
+		if rs = still; len(rs) == 0 {
+			break
+		}
+		select {
+		case <-until.Done():
+			break poll
+		case <-tick.C:
 		}
 	}
-	return nil
+	for _, r := range rs {
+		out.waiting = append(out.waiting, r.key)
+	}
+	return out, nil
 }
 
 // push pushes dir's HEAD to st's default branch over https with the forge

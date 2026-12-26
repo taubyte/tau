@@ -45,12 +45,23 @@ func (linkDialer) Dial(h host.Host, id libp2ppeer.ID) (linkClient, error) {
 	return linkClient{LinkServiceClient: authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn: conn}, nil
 }
 
-// HookSecret is one link's webhook secret, with the one it replaced;
+// HookSecret is the webhook secret a link serves with, with the one it replaced;
 // ErrNoCredentials when auth keeps none.
 func (c *Links) HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
+	return c.hookSecret(ctx, &authv1.CredentialsRequest{Project: project, Repository: repository})
+}
+
+// RelinkHookSecret is the webhook secret of the credentials a relink of a link
+// handed auth, which RepositoryLink.relink names; ErrNoCredentials once they are
+// neither its relink's nor the ones it serves with.
+func (c *Links) RelinkHookSecret(ctx context.Context, project, repository, credentials string) (*authv1.LinkHookSecret, error) {
+	return c.hookSecret(ctx, &authv1.CredentialsRequest{Project: project, Repository: repository, Credentials: credentials})
+}
+
+func (c *Links) hookSecret(ctx context.Context, req *authv1.CredentialsRequest) (*authv1.LinkHookSecret, error) {
 	var out *authv1.LinkHookSecret
 	err := c.reach.Do(ctx, func(api linkClient) error {
-		res, err := api.HookSecret(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
+		res, err := api.HookSecret(ctx, connect.NewRequest(req))
 		if err == nil {
 			out = res.Msg
 		}
@@ -62,12 +73,23 @@ func (c *Links) HookSecret(ctx context.Context, project, repository string) (*au
 	return out, err
 }
 
-// DeployKey is one link's deploy key, the private half; ErrNoCredentials when auth
-// keeps none.
+// DeployKey is the deploy key a link serves with, the private half;
+// ErrNoCredentials when auth keeps none.
 func (c *Links) DeployKey(ctx context.Context, project, repository string) (string, error) {
+	return c.deployKey(ctx, &authv1.CredentialsRequest{Project: project, Repository: repository})
+}
+
+// RelinkDeployKey is the deploy key of the credentials a relink of a link handed
+// auth, which forge proves the relink with; ErrNoCredentials once they are neither
+// its relink's nor the ones it serves with.
+func (c *Links) RelinkDeployKey(ctx context.Context, project, repository, credentials string) (string, error) {
+	return c.deployKey(ctx, &authv1.CredentialsRequest{Project: project, Repository: repository, Credentials: credentials})
+}
+
+func (c *Links) deployKey(ctx context.Context, req *authv1.CredentialsRequest) (string, error) {
 	var out string
 	err := c.reach.Do(ctx, func(api linkClient) error {
-		res, err := api.DeployKey(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
+		res, err := api.DeployKey(ctx, connect.NewRequest(req))
 		if err == nil {
 			out = res.Msg.GetKey()
 		}
@@ -122,8 +144,19 @@ func (c *Links) Named(ctx context.Context, project string) (org, name string, er
 // Prove marks a link proven, forge's write once it has seen the repository's hook
 // sign a delivery and read the repository with its deploy key.
 func (c *Links) Prove(ctx context.Context, project, repository string) error {
+	return c.prove(ctx, &authv1.ProveLinkRequest{Project: project, Repository: repository})
+}
+
+// ProveRelink has the credentials a relink handed auth serve, forge's write once
+// it has proven them as it proves a link; a connect NotFound once no relink waits
+// with them.
+func (c *Links) ProveRelink(ctx context.Context, project, repository, credentials string) error {
+	return c.prove(ctx, &authv1.ProveLinkRequest{Project: project, Repository: repository, Credentials: credentials})
+}
+
+func (c *Links) prove(ctx context.Context, req *authv1.ProveLinkRequest) error {
 	return c.reach.Do(ctx, func(api linkClient) error {
-		_, err := api.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: project, Repository: repository}))
+		_, err := api.Prove(ctx, connect.NewRequest(req))
 		return err
 	})
 }

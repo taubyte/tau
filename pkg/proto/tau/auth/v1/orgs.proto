@@ -182,6 +182,13 @@ message RepositoryLink {
   // key_refused_unix is when forge found the link's deploy key refused by the git
   // host, zero while the key reads the repository.
   int64 key_refused_unix = 8;
+  // credentials names the hook secret and deploy key the link serves with; empty
+  // for a link none are kept for, as an imported one.
+  string credentials = 9;
+  // relink names the credentials a relink of the proven link handed auth, which
+  // serve once forge proves them; until then the link serves with the ones it has.
+  // Empty when no relink waits.
+  string relink = 10;
 }
 
 // LinkRepositoryRequest carries what the client installed at the git host: the
@@ -241,7 +248,9 @@ service OrgService {
   rpc GetProject(OrgProjectRequest) returns (OrgProject);
 
   // LinkRepository links one repository to a project, which takes admin in the
-  // project's space. The first is the project's main repository.
+  // project's space. The first is the project's main repository. A repository
+  // linked already is relinked: the credentials handed over replace a pending
+  // link's at once, and a proven link's once forge proves them (relink).
   rpc LinkRepository(LinkRepositoryRequest) returns (RepositoryLink);
   // UnlinkRepository removes a link and its credentials. The main repository is
   // unlinked last.
@@ -249,10 +258,13 @@ service OrgService {
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
 }
 
-// CredentialsRequest names one link: a project and one of its repositories.
+// CredentialsRequest names one link: a project and one of its repositories, and
+// which of its credentials: the ones it serves with when credentials is empty,
+// otherwise the ones credentials names, its relink's or those it serves with.
 message CredentialsRequest {
   string project = 1;
   string repository = 2;
+  string credentials = 3;
 }
 
 // LinkHookSecret is a link's webhook secret, which the developer's client made and
@@ -288,7 +300,9 @@ service LinkService {
   rpc Role(LinkRoleRequest) returns (LinkRoleAnswer);
   // Prove marks a link proven, which forge does once it has seen the repository's
   // hook sign a delivery and read the repository with its deploy key. A link
-  // proven already keeps the time it was; one there is not is NotFound.
+  // proven already keeps the time it was; one there is not is NotFound. Naming a
+  // relink's credentials, it proves those the same way, and they replace the ones
+  // the link served with.
   rpc Prove(ProveLinkRequest) returns (RepositoryLink);
   // KeyRead records what forge found when it last read a link's repository with
   // its deploy key: a refusal sets key_refused_unix, keeping the time it was first
@@ -316,6 +330,10 @@ message ProjectNames {
 message ProveLinkRequest {
   string project = 1;
   string repository = 2;
+  // credentials names the relink's credentials proven. Once they serve, the hook
+  // secret they replaced is kept as the previous one and its deploy key goes.
+  // Credentials that serve already prove again as nothing; any other is NotFound.
+  string credentials = 3;
 }
 
 message KeyReadRequest {

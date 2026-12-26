@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -149,22 +150,188 @@ func TestLinkANestedGitLabGroup(t *testing.T) {
 	require.Equal(t, hookOf(id), hooks[0].Callback)
 }
 
-// A repository already linked to the project is refused by auth, and nothing
-// reaches the forge for it.
-func TestARelinkIsRefusedBeforeTheForge(t *testing.T) {
+// A repository linked again before the cloud proved it is relinked at once:
+// its earlier webhook and deploy key, which serve nothing yet, go first.
+func TestARelinkOfAPendingLinkReplacesItsWebhookAndDeployKey(t *testing.T) {
 	x, f, id := linkTester(t)
 	cfg := f.Keys().Admin
 	x.ok("link", "--dir", x.dir, cfg.String())
-	hooks, keys := hooksOn(t, x, f, cfg)
-	secret := x.f.hookSecret(id, cfg)
+	first, firstKeys := hooksOn(t, x, f, cfg)
+	secret, key := x.f.hookSecret(id, cfg), x.f.deployKey(id, cfg)
 
-	r := x.run("link", "--dir", x.dir, cfg.String())
-	require.NotZero(t, r.code)
-	require.Contains(t, r.stderr, "already linked")
-	again, againKeys := hooksOn(t, x, f, cfg)
-	require.Equal(t, hooks, again)
-	require.Equal(t, keys, againKeys)
-	require.Equal(t, secret, x.f.hookSecret(id, cfg))
+	out := x.ok("link", "--dir", x.dir, cfg.String())
+	require.Contains(t, out, "linked as the main repository "+cfg.String())
+	require.Contains(t, out, "deleted this cloud's earlier webhook and deploy key on "+cfg.String())
+	require.Contains(t, out, "pending until the cloud proves the link")
+	after, afterKeys := hooksOn(t, x, f, cfg)
+	require.Len(t, after, 1)
+	require.Len(t, afterKeys, 1)
+	require.NotEqual(t, first[0].Handle, after[0].Handle)
+	require.NotEqual(t, firstKeys[0].Handle, afterKeys[0].Handle)
+	require.NotEqual(t, secret, x.f.hookSecret(id, cfg))
+	require.NotEqual(t, key, x.f.deployKey(id, cfg))
+	require.Empty(t, x.f.relinkOf(id, cfg))
+	hooks, keys := x.f.kept(id, cfg)
+	require.Equal(t, [2]int{2, 1}, [2]int{hooks, keys}, "the hook secret replaced is kept for its grace, its deploy key is not")
+	l, err := config.ReadLink(x.dir)
+	require.NoError(t, err)
+	require.Equal(t, []string{cfg.String()}, l.Repositories)
+}
+
+// relinkWatch is what a relink's link was while the cloud waited to prove it: what
+// was installed at the forge, and the deploy key the link served with.
+type relinkWatch struct {
+	hooks, keys int
+	serving     string
+	err         error
+}
+
+// proveOnceInstalled waits until project's link of k waits on a relink and n
+// webhooks and deploy keys are installed, the relink's beside the earlier ones,
+// notes what the link serves with meanwhile, and has the cloud prove the relink, as
+// forge does once the new webhook and deploy key work.
+func proveOnceInstalled(x *tester, f *fake.Forge, id string, k repokey.Key, n int) <-chan relinkWatch {
+	out := make(chan relinkWatch, 1)
+	go func() {
+		ctx := x.t.Context()
+		s, err := x.forges.For(k, f.Token())
+		if err != nil {
+			out <- relinkWatch{err: err}
+			return
+		}
+		for {
+			hooks, err := s.ListPushHooks(ctx, k)
+			if err != nil {
+				out <- relinkWatch{err: err}
+				return
+			}
+			keys, err := s.ListDeployKeys(ctx, k)
+			if err != nil {
+				out <- relinkWatch{err: err}
+				return
+			}
+			if relink := x.f.relinkOf(id, k); relink != "" && len(hooks) == n && len(keys) == n {
+				w := relinkWatch{hooks: len(hooks), keys: len(keys), serving: x.f.deployKey(id, k)}
+				w.err = x.f.orgs.ProveRelink(ctx, id, k.String(), relink)
+				out <- w
+				return
+			}
+			select {
+			case <-ctx.Done():
+				out <- relinkWatch{err: ctx.Err()}
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}()
+	return out
+}
+
+// A RELINK OF A PROVEN LINK KEEPS THE LINK SERVING: the new webhook and deploy
+// key are installed beside the earlier ones, which serve until the cloud proves the
+// new ones, and go only once it has.
+func TestARelinkOfAProvenLinkDeletesTheEarlierOnesOnceTheCloudProvesIt(t *testing.T) {
+	x, f, id := linkTester(t)
+	cfg := f.Keys().Admin
+	x.ok("link", "--dir", x.dir, cfg.String())
+	require.NoError(t, x.f.orgs.Prove(t.Context(), id, cfg.String()))
+	first, firstKeys := hooksOn(t, x, f, cfg)
+	key := x.f.deployKey(id, cfg)
+
+	watched := proveOnceInstalled(x, f, id, cfg, 2)
+	out := x.ok("link", "--dir", x.dir, cfg.String())
+	w := <-watched
+	require.NoError(t, w.err)
+	require.Equal(t, relinkWatch{hooks: 2, keys: 2, serving: key}, w, "the earlier ones served while the cloud waited")
+
+	require.Contains(t, out, "relinked "+cfg.String())
+	require.Contains(t, out, "the cloud proved the new webhook and deploy key; deleted this cloud's earlier ones on "+cfg.String())
+	require.NotContains(t, out, "pending until the cloud proves the link")
+	after, afterKeys := hooksOn(t, x, f, cfg)
+	require.Len(t, after, 1)
+	require.Len(t, afterKeys, 1)
+	require.NotEqual(t, first[0].Handle, after[0].Handle)
+	require.NotEqual(t, firstKeys[0].Handle, afterKeys[0].Handle)
+	require.NotEqual(t, key, x.f.deployKey(id, cfg))
+	require.Empty(t, x.f.relinkOf(id, cfg))
+	hooks, keys := x.f.kept(id, cfg)
+	require.Equal(t, [2]int{2, 1}, [2]int{hooks, keys}, "the hook secret replaced is kept for its grace, its deploy key is not")
+}
+
+// A relink the cloud has not proven when the wait runs out leaves the earlier
+// webhook and deploy key installed and serving; the next relink, proven, deletes
+// every earlier one.
+func TestARelinkTheCloudHasNotProvenLeavesTheEarlierOnesServing(t *testing.T) {
+	x, f, id := linkTester(t)
+	cfg := f.Keys().Admin
+	x.ok("link", "--dir", x.dir, cfg.String())
+	require.NoError(t, x.f.orgs.Prove(t.Context(), id, cfg.String()))
+	key := x.f.deployKey(id, cfg)
+
+	var got linkOutput
+	require.NoError(t, json.Unmarshal([]byte(x.ok("link", "--dir", x.dir, "--wait", "50ms", "-o", "json", cfg.String())), &got))
+	require.Equal(t, []string{cfg.String()}, got.Relinking)
+	require.Contains(t, x.ok("link", "--dir", x.dir, "--wait", "0s", cfg.String()), "has not proved the new webhook and deploy key on "+cfg.String())
+	hooks, keys := hooksOn(t, x, f, cfg)
+	require.Len(t, hooks, 3)
+	require.Len(t, keys, 3)
+	require.Equal(t, key, x.f.deployKey(id, cfg), "the link serves with what it had")
+	kh, kk := x.f.kept(id, cfg)
+	require.Equal(t, [2]int{2, 2}, [2]int{kh, kk}, "a relink replaced is dropped")
+
+	watched := proveOnceInstalled(x, f, id, cfg, 4)
+	require.Contains(t, x.ok("link", "--dir", x.dir, cfg.String()), "deleted this cloud's earlier ones on "+cfg.String())
+	require.NoError(t, (<-watched).err)
+	hooks, keys = hooksOn(t, x, f, cfg)
+	require.Len(t, hooks, 1)
+	require.Len(t, keys, 1)
+}
+
+// A relink replaced by another while it waits, or by an unlink, deletes nothing:
+// what replaced it deletes what it replaces.
+func TestARelinkReplacedWhileItWaitsDeletesNothing(t *testing.T) {
+	x, f, id := linkTester(t)
+	cfg := f.Keys().Admin
+	x.ok("link", "--dir", x.dir, cfg.String())
+	require.NoError(t, x.f.orgs.Prove(t.Context(), id, cfg.String()))
+
+	done := make(chan error, 1)
+	go func() {
+		ctx := x.t.Context()
+		for x.f.relinkOf(id, cfg) == "" {
+			select {
+			case <-ctx.Done():
+				done <- ctx.Err()
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		_, err := x.f.orgs.LinkRepository(ctx, x.f.someone(), id, cfg.String(), []byte("elsewhere"), "elsewhere")
+		done <- err
+	}()
+	out := x.ok("link", "--dir", x.dir, "--wait", "10s", cfg.String())
+	require.NoError(t, <-done)
+	require.Contains(t, out, cfg.String()+" was relinked again or unlinked meanwhile")
+	hooks, keys := hooksOn(t, x, f, cfg)
+	require.Len(t, hooks, 2)
+	require.Len(t, keys, 2)
+}
+
+// A relink by hand says the earlier webhook and deploy key serve until the cloud
+// proves the new ones.
+func TestAManualRelinkSaysTheEarlierOnesServeUntilProven(t *testing.T) {
+	x, f, id := linkTester(t)
+	cfg := f.Keys().Admin
+	x.ok("link", "--dir", x.dir, cfg.String())
+	require.NoError(t, x.f.orgs.Prove(t.Context(), id, cfg.String()))
+
+	out := x.ok("link", "--manual", "--dir", x.dir, cfg.String())
+	require.Contains(t, out, "relinked "+cfg.String())
+	require.Contains(t, out, "delete them once it has")
+	require.NotContains(t, out, "pending until the cloud proves the link")
+	require.NotEmpty(t, x.f.relinkOf(id, cfg))
+	hooks, _ := hooksOn(t, x, f, cfg)
+	require.Len(t, hooks, 1, "--manual installs nothing")
 }
 
 func TestLinkManualPrintsWhatToInstall(t *testing.T) {

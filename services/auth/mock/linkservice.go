@@ -112,10 +112,17 @@ func (s linkService) Projects(context.Context, *connect.Request[authv1.AllProjec
 }
 
 func (s linkService) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {
-	if err := s.l.Prove(ctx, req.Msg.GetProject(), req.Msg.GetRepository()); err != nil {
+	m := req.Msg
+	var err error
+	if c := m.GetCredentials(); c != "" {
+		err = s.l.ProveRelink(ctx, m.GetProject(), m.GetRepository(), c)
+	} else {
+		err = s.l.Prove(ctx, m.GetProject(), m.GetRepository())
+	}
+	if err != nil {
 		return nil, wired(err)
 	}
-	return s.link(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	return s.link(ctx, m.GetProject(), m.GetRepository())
 }
 
 func (s linkService) KeyRead(ctx context.Context, req *connect.Request[authv1.KeyReadRequest]) (*connect.Response[authv1.RepositoryLink], error) {
@@ -137,7 +144,16 @@ func (s linkService) link(ctx context.Context, project, repository string) (*con
 }
 
 func (s linkService) HookSecret(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkHookSecret], error) {
-	rec, err := s.l.HookSecret(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	m := req.Msg
+	var (
+		rec *authv1.LinkHookSecret
+		err error
+	)
+	if c := m.GetCredentials(); c != "" {
+		rec, err = s.l.RelinkHookSecret(ctx, m.GetProject(), m.GetRepository(), c)
+	} else {
+		rec, err = s.l.HookSecret(ctx, m.GetProject(), m.GetRepository())
+	}
 	if err != nil {
 		return nil, wired(err)
 	}
@@ -145,7 +161,16 @@ func (s linkService) HookSecret(ctx context.Context, req *connect.Request[authv1
 }
 
 func (s linkService) DeployKey(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkDeployKey], error) {
-	k, err := s.l.DeployKey(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	m := req.Msg
+	var (
+		k   string
+		err error
+	)
+	if c := m.GetCredentials(); c != "" {
+		k, err = s.l.RelinkDeployKey(ctx, m.GetProject(), m.GetRepository(), c)
+	} else {
+		k, err = s.l.DeployKey(ctx, m.GetProject(), m.GetRepository())
+	}
 	if err != nil {
 		return nil, wired(err)
 	}

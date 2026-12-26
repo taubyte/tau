@@ -20,58 +20,86 @@ import (
 
 const shopRepo = "github.com/acme/shop"
 
-// A link's credentials are kept sealed among auth's secrets, its hook secret and its
-// deploy key each a secret of its own named for the link however its repository is
-// spelled, the hook secret carrying the one a new one replaced; the cloud's services
-// read each alone, from the auth beside them or over p2p, and dropping the link
-// removes both.
-func TestALinksCredentialsAreKeptApartAndReadByTheCloudsServices(t *testing.T) {
+// A link's credentials are kept sealed among auth's secrets, each pair under an id
+// of its own, its hook secret and its deploy key each a secret of its own named for
+// the link however its repository is spelled; a pair kept beside another touches
+// neither, and dropping a pair, or its deploy key alone, removes what it names.
+func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	l := links{f.s.secrets}
-	_, err := l.HookSecret(ctx, "QmShop", shopRepo)
+	_, err := l.HookSecret(ctx, "QmShop", shopRepo, "one")
 	require.ErrorIs(t, err, ErrNoCredentials)
-	_, err = l.DeployKey(ctx, "QmShop", shopRepo)
+	_, err = l.DeployKey(ctx, "QmShop", shopRepo, "one")
 	require.ErrorIs(t, err, ErrNoCredentials)
 
-	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, []byte("hook-1"), "deploy-1", 1))
-	hook, err := l.HookSecret(ctx, "QmShop", " GitHub.com/Acme/Shop/ ")
+	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, "one", []byte("hook-1"), "deploy-1"))
+	hook, err := l.HookSecret(ctx, "QmShop", " GitHub.com/Acme/Shop/ ", "one")
 	require.NoError(t, err)
-	assert.Equal(t, []byte("hook-1"), hook.GetSecret())
-	assert.Empty(t, hook.GetPrevious())
-	key, err := l.DeployKey(ctx, "QmShop", shopRepo)
+	assert.Equal(t, []byte("hook-1"), hook)
+	key, err := l.DeployKey(ctx, "QmShop", shopRepo, "one")
 	require.NoError(t, err)
-	assert.Equal(t, "deploy-1", key.GetKey())
+	assert.Equal(t, "deploy-1", key)
 	names, err := f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
 	require.Len(t, names, 2, "one secret for each credential")
 	assert.ElementsMatch(t, []string{
-		credentialName("QmShop", shopRepo, hookSecretPart),
-		credentialName("QmShop", shopRepo, deployKeyPart),
+		credentialName("QmShop", shopRepo, "one", hookSecretPart),
+		credentialName("QmShop", shopRepo, "one", deployKeyPart),
 	}, names)
-	link := path.Dir(names[0])
-	assert.Equal(t, link, path.Dir(names[1]), "a link's credentials sit under the link's name")
+	pair := path.Dir(names[0])
+	assert.Equal(t, pair, path.Dir(names[1]), "a pair's credentials sit under the pair's id")
+	assert.Equal(t, "one", path.Base(pair))
+	link := path.Dir(pair)
 	assert.Equal(t, linksPrefix+"QmShop", path.Dir(link))
 	assert.Len(t, path.Base(link), 64, "a repository is named by its digest")
-	assert.NotEqual(t, credentialName("QmShop", shopRepo, deployKeyPart), credentialName("QmOther", shopRepo, deployKeyPart), "two projects sharing a repository share no credentials")
-	assert.NotEqual(t, credentialName("QmShop", shopRepo, deployKeyPart), credentialName("QmShop", shopRepo+"-code", deployKeyPart))
+	assert.NotEqual(t, credentialName("QmShop", shopRepo, "one", deployKeyPart), credentialName("QmOther", shopRepo, "one", deployKeyPart), "two projects sharing a repository share no credentials")
+	assert.NotEqual(t, credentialName("QmShop", shopRepo, "one", deployKeyPart), credentialName("QmShop", shopRepo+"-code", "one", deployKeyPart))
 
-	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, []byte("hook-2"), "deploy-2", 2))
-	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, []byte("hook-2"), "deploy-2", 3))
-	hook, err = l.HookSecret(ctx, "QmShop", shopRepo)
+	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, "two", []byte("hook-2"), "deploy-2"))
+	hook, err = l.HookSecret(ctx, "QmShop", shopRepo, "one")
 	require.NoError(t, err)
-	assert.Equal(t, []byte("hook-2"), hook.GetSecret())
-	assert.Equal(t, []byte("hook-1"), hook.GetPrevious(), "the hook secret a new one replaced was not kept")
-	assert.EqualValues(t, 2, hook.GetReplacedAt(), "keeping the same secret again moved when it was replaced")
+	assert.Equal(t, []byte("hook-1"), hook, "a pair kept beside another wrote over it")
+	hook, err = l.HookSecret(ctx, "QmShop", shopRepo, "two")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hook-2"), hook)
+
+	require.NoError(t, l.DropDeployKey(ctx, "QmShop", shopRepo, "one"))
+	_, err = l.DeployKey(ctx, "QmShop", shopRepo, "one")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	hook, err = l.HookSecret(ctx, "QmShop", shopRepo, "one")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hook-1"), hook, "dropping a deploy key took its hook secret")
+
+	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo, "one"))
+	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo, "two"))
+	names, err = f.s.secrets.List(ctx, linksPrefix)
+	require.NoError(t, err)
+	assert.Empty(t, names, "dropping a pair left a credential behind")
+}
+
+// The cloud's services read a link's credentials through the client, from the auth
+// beside them or over p2p: the pair it serves with, and a relink's by its id while
+// forge has yet to prove it. Proven, the relink's pair serves, the hook secret it
+// replaced coming with it; unlinked, nothing of either is left.
+func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
+	f := newFx(t)
+	ctx := t.Context()
+	_, err := f.s.orgs.CreateOrg(ctx, "u1", "acme")
+	require.NoError(t, err)
+	p, err := f.s.orgs.CreateProject(ctx, "u1", "acme", "", "shop")
+	require.NoError(t, err)
+	_, err = f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-1"), "deploy-1")
+	require.NoError(t, err)
 
 	beside := authclient.New(f.n).Links()
 	t.Cleanup(func() { beside.Close() })
-	got, err := beside.DeployKey(ctx, "QmShop", "GitHub.com/Acme/Shop")
+	got, err := beside.DeployKey(ctx, p.ID, "GitHub.com/Acme/Shop")
 	require.NoError(t, err)
-	assert.Equal(t, "deploy-2", got)
-	_, err = beside.DeployKey(ctx, "QmShop", "github.com/acme/other")
+	assert.Equal(t, "deploy-1", got)
+	_, err = beside.DeployKey(ctx, p.ID, "github.com/acme/other")
 	require.ErrorIs(t, err, ErrNoCredentials)
-	_, err = beside.HookSecret(ctx, "QmShop", "github.com/acme/other")
+	_, err = beside.HookSecret(ctx, p.ID, "github.com/acme/other")
 	require.ErrorIs(t, err, ErrNoCredentials)
 
 	// A node running no auth reads them from one discovery names.
@@ -79,18 +107,52 @@ func TestALinksCredentialsAreKeptApartAndReadByTheCloudsServices(t *testing.T) {
 	servicetest.Meet(t, f.mn, n, f.n, Protocol)
 	far := authclient.New(n).Links()
 	t.Cleanup(func() { far.Close() })
-	farHook, err := far.HookSecret(ctx, "QmShop", shopRepo)
+	hook, err := far.HookSecret(ctx, p.ID, shopRepo)
 	require.NoError(t, err)
-	assert.Equal(t, []byte("hook-2"), farHook.GetSecret())
+	assert.Equal(t, []byte("hook-1"), hook.GetSecret())
+	assert.Empty(t, hook.GetPrevious())
 
-	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo))
-	_, err = far.HookSecret(ctx, "QmShop", shopRepo)
+	require.NoError(t, beside.Prove(ctx, p.ID, shopRepo))
+	relinked, err := f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	require.NoError(t, err)
+	require.NotEmpty(t, relinked.Relink)
+	hook, err = far.HookSecret(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hook-1"), hook.GetSecret(), "the link stopped serving with its pair before forge proved the relink")
+	got, err = far.DeployKey(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	assert.Equal(t, "deploy-1", got)
+	hook, err = far.RelinkHookSecret(ctx, p.ID, shopRepo, relinked.Relink)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hook-2"), hook.GetSecret())
+	got, err = far.RelinkDeployKey(ctx, p.ID, shopRepo, relinked.Relink)
+	require.NoError(t, err)
+	assert.Equal(t, "deploy-2", got)
+	_, err = far.RelinkDeployKey(ctx, p.ID, shopRepo, "not-a-relink")
 	require.ErrorIs(t, err, ErrNoCredentials)
-	_, err = far.DeployKey(ctx, "QmShop", shopRepo)
+
+	require.NoError(t, far.ProveRelink(ctx, p.ID, shopRepo, relinked.Relink))
+	hook, err = far.HookSecret(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hook-2"), hook.GetSecret())
+	assert.Equal(t, []byte("hook-1"), hook.GetPrevious(), "the hook secret replaced went with it")
+	assert.NotZero(t, hook.GetReplacedAt())
+	got, err = far.DeployKey(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	assert.Equal(t, "deploy-2", got)
+	names, err := f.s.secrets.List(ctx, linksPrefix)
+	require.NoError(t, err)
+	assert.Len(t, names, 3, "the replaced deploy key was kept: %v", names)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(far.ProveRelink(ctx, p.ID, shopRepo, "not-a-relink")))
+
+	require.NoError(t, f.s.orgs.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	_, err = far.HookSecret(ctx, p.ID, shopRepo)
+	require.ErrorIs(t, err, ErrNoCredentials)
+	_, err = far.DeployKey(ctx, p.ID, shopRepo)
 	require.ErrorIs(t, err, ErrNoCredentials)
 	names, err = f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
-	assert.Empty(t, names, "dropping a link left a credential behind")
+	assert.Empty(t, names, "unlinking left a credential behind")
 }
 
 // A deploy key read from auth carries nothing of the link's hook secret, the one a
@@ -98,9 +160,14 @@ func TestALinksCredentialsAreKeptApartAndReadByTheCloudsServices(t *testing.T) {
 func TestADeployKeyCarriesNoHookSecret(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	require.NoError(t, links{f.s.secrets}.Keep(ctx, "QmShop", shopRepo, []byte("forge's alone"), "deploy", 1))
+	_, err := f.s.orgs.CreateOrg(ctx, "u1", "acme")
+	require.NoError(t, err)
+	p, err := f.s.orgs.CreateProject(ctx, "u1", "acme", "", "shop")
+	require.NoError(t, err)
+	_, err = f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("forge's alone"), "deploy")
+	require.NoError(t, err)
 	api := f.s.Orgs().Links()
-	res, err := api.DeployKey(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: "QmShop", Repository: shopRepo}))
+	res, err := api.DeployKey(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: shopRepo}))
 	require.NoError(t, err)
 	raw, err := res.Msg.MarshalVT()
 	require.NoError(t, err)

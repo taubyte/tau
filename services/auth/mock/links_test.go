@@ -208,6 +208,59 @@ func TestTheMockRefusesACallAloneOrEveryCall(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(links.KeyRead(ctx, "p", shop, false)), "a key read answers with the link it read")
 }
 
+// The mock keeps a relink of a link beside what it serves with, as auth does: read
+// by its id, refused as its call is, and proven, serving, the hook secret replaced
+// kept with it. An unlink takes a relink with the link.
+func TestTheMockKeepsARelinkUntilItIsProven(t *testing.T) {
+	ctx := t.Context()
+	l := NewLinks()
+	l.Link("p", shop)
+	l.KeepHookSecret("p", shop, &authv1.LinkHookSecret{Secret: []byte("hook")})
+	l.KeepDeployKey("p", shop, "key")
+	l.Relink("q", shop, "r0", []byte("nowhere"), "nowhere")
+	l.Relink("p", "GitHub.com/Acme/Shop", "r1", []byte("hook-2"), "key-2")
+	c, _ := served(t, l, nil)
+	links := c.Links()
+	t.Cleanup(func() { links.Close() })
+
+	ls, err := links.Linked(ctx, "q", "")
+	require.NoError(t, err)
+	require.Empty(t, ls, "a relink of no link makes none")
+	ls, err = links.Linked(ctx, "p", "")
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+	require.Equal(t, "r1", ls[0].GetRelink())
+	down := connect.NewError(connect.CodeUnavailable, errors.New("down"))
+	l.FailOn(AskHookSecret, down)
+	_, err = links.RelinkHookSecret(ctx, "p", shop, "r1")
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	l.FailOn(AskHookSecret, nil)
+	l.FailOn(AskDeployKey, down)
+	_, err = links.RelinkDeployKey(ctx, "p", shop, "r1")
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	l.FailOn(AskDeployKey, nil)
+	l.FailOn(AskProve, down)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(links.ProveRelink(ctx, "p", shop, "r1")))
+	l.FailOn(AskProve, nil)
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(links.ProveRelink(ctx, "p", code, "r1")), "no link, no relink")
+	require.Len(t, l.HookSecretsAsked(), 1, "a relink's hook secret asked is an ask of a hook secret")
+
+	require.NoError(t, links.ProveRelink(ctx, "p", shop, "r1"))
+	require.False(t, l.KeyRefused("p", shop))
+	hook, err := links.HookSecret(ctx, "p", shop)
+	require.NoError(t, err)
+	require.Equal(t, [2]string{"hook-2", "hook"}, [2]string{string(hook.GetSecret()), string(hook.GetPrevious())})
+	key, err := links.DeployKey(ctx, "p", shop)
+	require.NoError(t, err)
+	require.Equal(t, "key-2", key)
+
+	l.Relink("p", shop, "r2", []byte("hook-3"), "key-3")
+	l.Unlink("p", shop)
+	l.Link("p", shop)
+	_, err = links.RelinkHookSecret(ctx, "p", shop, "r2")
+	require.ErrorIs(t, err, client.ErrNoCredentials, "the unlink left the relink")
+}
+
 // An ask held by a gate runs once it is released, seeing what happened meanwhile: a
 // link unlinked while its proof was in flight answers NotFound.
 func TestAHeldAskSeesWhatHappenedWhileItWasHeld(t *testing.T) {

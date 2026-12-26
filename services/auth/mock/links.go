@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -26,6 +27,7 @@ type Links struct {
 	roles       map[[2]string]orgs.Role
 	hookSecrets map[[2]string]*authv1.LinkHookSecret
 	deployKeys  map[[2]string]string
+	relinks     map[[2]string]relinked
 	names       map[string][2]string
 	err         error
 	failOn      map[Call]error
@@ -132,6 +134,7 @@ func NewLinks() *Links {
 		roles:       map[[2]string]orgs.Role{},
 		hookSecrets: map[[2]string]*authv1.LinkHookSecret{},
 		deployKeys:  map[[2]string]string{},
+		relinks:     map[[2]string]relinked{},
 		names:       map[string][2]string{},
 		failOn:      map[Call]error{},
 	}
@@ -163,13 +166,14 @@ func (l *Links) link(project string, proven int64, repositories ...string) {
 	}
 }
 
-// Unlink removes the link between project and repository.
+// Unlink removes the link between project and repository, and a relink of it.
 func (l *Links) Unlink(project, repository string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.all = slices.DeleteFunc(l.all, func(k *authv1.RepositoryLink) bool {
 		return k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository)
 	})
+	delete(l.relinks, [2]string{project, repokey.Normalise(repository)})
 }
 
 // Grant gives user role on project.
@@ -191,6 +195,35 @@ func (l *Links) KeepDeployKey(project, repository, key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.deployKeys[[2]string{project, repokey.Normalise(repository)}] = key
+}
+
+// relinked is the credentials a relink of a link handed auth, waiting for forge to
+// prove them.
+type relinked struct {
+	credentials string
+	hookSecret  []byte
+	deployKey   string
+}
+
+// Relink has a relink of the link between project and repository wait with
+// credentials, its hook secret and deploy key, as auth keeps a proven link's relink.
+func (l *Links) Relink(project, repository, credentials string, hookSecret []byte, deployKey string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	at := [2]string{project, repokey.Normalise(repository)}
+	if i := l.index(at); i >= 0 {
+		k := proto.Clone(l.all[i]).(*authv1.RepositoryLink)
+		k.Relink = credentials
+		l.all[i] = k
+	}
+	l.relinks[at] = relinked{credentials: credentials, hookSecret: hookSecret, deployKey: deployKey}
+}
+
+// index is where in l.all the link at is, -1 when there is none; l.mu held.
+func (l *Links) index(at [2]string) int {
+	return slices.IndexFunc(l.all, func(k *authv1.RepositoryLink) bool {
+		return k.GetProject() == at[0] && k.GetRepository() == at[1]
+	})
 }
 
 // HookSecretsAsked is every link a hook secret was asked for, in order.
@@ -311,6 +344,39 @@ func (l *Links) Prove(_ context.Context, project, repository string) error {
 	return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
 }
 
+// ProveRelink has the credentials a relink waits with serve, as auth does once forge
+// has proven them: the hook secret served with is kept as the one replaced and the
+// deploy key is not refused. Credentials serving already prove as nothing; any other
+// is a NotFound.
+func (l *Links) ProveRelink(_ context.Context, project, repository, credentials string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.failing(AskProve); err != nil {
+		return err
+	}
+	at := [2]string{project, repokey.Normalise(repository)}
+	i := l.index(at)
+	r, waits := l.relinks[at]
+	switch {
+	case i < 0:
+		return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+	case credentials != "" && l.all[i].GetCredentials() == credentials:
+		return nil
+	case !waits || r.credentials != credentials:
+		return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+	}
+	k := proto.Clone(l.all[i]).(*authv1.RepositoryLink)
+	k.Credentials, k.Relink, k.KeyRefusedUnix = credentials, "", 0
+	l.all[i] = k
+	hook := &authv1.LinkHookSecret{Secret: r.hookSecret, ReplacedAt: time.Now().UnixNano()}
+	if old, ok := l.hookSecrets[at]; ok {
+		hook.Previous = old.GetSecret()
+	}
+	l.hookSecrets[at], l.deployKeys[at] = hook, r.deployKey
+	delete(l.relinks, at)
+	return nil
+}
+
 // KeyRead records what forge found reading a link's repository with its deploy key,
 // as auth does; a NotFound for a link there is none of.
 func (l *Links) KeyRead(_ context.Context, project, repository string, refused bool) error {
@@ -387,4 +453,49 @@ func (l *Links) DeployKey(_ context.Context, project, repository string) (string
 		return "", orgs.ErrNoCredentials
 	}
 	return k, nil
+}
+
+// RelinkHookSecret is the hook secret of the credentials named: a relink's, or the
+// ones the link serves with; orgs.ErrNoCredentials for any other.
+func (l *Links) RelinkHookSecret(ctx context.Context, project, repository, credentials string) (*authv1.LinkHookSecret, error) {
+	if l.serving(project, repository, credentials) {
+		return l.HookSecret(ctx, project, repository)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.hooksAsked = append(l.hooksAsked, Ask{Project: project, Repository: repository})
+	if err := l.failing(AskHookSecret); err != nil {
+		return nil, err
+	}
+	r, ok := l.relinks[[2]string{project, repokey.Normalise(repository)}]
+	if !ok || r.credentials != credentials {
+		return nil, orgs.ErrNoCredentials
+	}
+	return &authv1.LinkHookSecret{Secret: r.hookSecret}, nil
+}
+
+// RelinkDeployKey is the deploy key of the credentials named: a relink's, or the
+// ones the link serves with; orgs.ErrNoCredentials for any other.
+func (l *Links) RelinkDeployKey(ctx context.Context, project, repository, credentials string) (string, error) {
+	if l.serving(project, repository, credentials) {
+		return l.DeployKey(ctx, project, repository)
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if err := l.failing(AskDeployKey); err != nil {
+		return "", err
+	}
+	r, ok := l.relinks[[2]string{project, repokey.Normalise(repository)}]
+	if !ok || r.credentials != credentials {
+		return "", orgs.ErrNoCredentials
+	}
+	return r.deployKey, nil
+}
+
+// serving is whether credentials are the ones the link serves with.
+func (l *Links) serving(project, repository, credentials string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	i := l.index([2]string{project, repokey.Normalise(repository)})
+	return i >= 0 && credentials != "" && l.all[i].GetCredentials() == credentials
 }

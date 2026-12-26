@@ -114,7 +114,7 @@ func wire(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrTaken), errors.Is(err, ErrMember), errors.Is(err, ErrLinked):
+	case errors.Is(err, ErrTaken), errors.Is(err, ErrMember):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, ErrForbidden):
 		return connect.NewError(connect.CodePermissionDenied, err)
@@ -148,7 +148,7 @@ func invitationToWire(in Invitation) *authv1.Invitation {
 }
 
 func linkToWire(l Link) *authv1.RepositoryLink {
-	return &authv1.RepositoryLink{Project: l.Project, Repository: l.Repository, Host: l.Host, Main: l.Main, LinkedBy: l.LinkedBy, LinkedUnix: l.Linked, ProvenUnix: l.Proven, KeyRefusedUnix: l.KeyRefused}
+	return &authv1.RepositoryLink{Project: l.Project, Repository: l.Repository, Host: l.Host, Main: l.Main, LinkedBy: l.LinkedBy, LinkedUnix: l.Linked, ProvenUnix: l.Proven, KeyRefusedUnix: l.KeyRefused, Credentials: l.Credentials, Relink: l.Relink}
 }
 
 func projectToWire(p Project) *authv1.OrgProject {
@@ -349,7 +349,12 @@ func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.Prov
 		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Prove(ctx, raftsql.Sent(req.Msg))
 	}
 	project, repository := req.Msg.GetProject(), req.Msg.GetRepository()
-	if err := h.s.orgs.Prove(ctx, project, repository); err != nil {
+	if c := req.Msg.GetCredentials(); c != "" {
+		err = h.s.orgs.ProveRelink(ctx, project, repository, c)
+	} else {
+		err = h.s.orgs.Prove(ctx, project, repository)
+	}
+	if err != nil {
 		return nil, wire(err)
 	}
 	return h.link(ctx, project, repository)
@@ -387,20 +392,12 @@ func (h linkHandler) link(ctx context.Context, project, repository string) (*con
 
 // HookSecret is one link's webhook secret, for forge.
 func (h linkHandler) HookSecret(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkHookSecret], error) {
-	k, err := repository(req.Msg.GetRepository())
-	if err != nil {
-		return nil, wire(err)
-	}
-	return credential(h.s.orgs.credentials.HookSecret(ctx, req.Msg.GetProject(), k.String()))
+	return credential(h.s.orgs.HookSecret(ctx, req.Msg.GetProject(), req.Msg.GetRepository(), req.Msg.GetCredentials()))
 }
 
 // DeployKey is one link's deploy key alone, for forge and a builder.
 func (h linkHandler) DeployKey(ctx context.Context, req *connect.Request[authv1.CredentialsRequest]) (*connect.Response[authv1.LinkDeployKey], error) {
-	k, err := repository(req.Msg.GetRepository())
-	if err != nil {
-		return nil, wire(err)
-	}
-	return credential(h.s.orgs.credentials.DeployKey(ctx, req.Msg.GetProject(), k.String()))
+	return credential(h.s.orgs.DeployKey(ctx, req.Msg.GetProject(), req.Msg.GetRepository(), req.Msg.GetCredentials()))
 }
 
 // credential is one of a link's credentials as LinkService answers it: NotFound for

@@ -21,6 +21,7 @@ const maxHookIDLength = 256
 //	the bytes are authenticated  -> only after the secret
 //	the bytes are interpreted    -> only after the signature
 //	a pending link is proven     -> only by a delivery its own hook signed
+//	a relink is proven           -> only by a delivery its new hook signed
 //	plm is handed the push       -> only after the hook binds the repository
 //
 // No delivery-id replay cache: plm's Enqueue is idempotent on (repository, ref,
@@ -89,10 +90,22 @@ func (d *door) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		push, err = d.deliveries.Verify(look.hook.accepting(d.clock.Now(), d.cfg.HookSecretGrace), r.Header, body)
 	}
 
+	// A DELIVERY A RELINK'S NEW HOOK SIGNED IS HALF OF THE RELINK'S PROOF, as it is
+	// of a link's: the link's own hook still delivers meanwhile, verified above.
+	if relinks := look.hook.relinks(); errors.Is(err, ErrUnverified) && len(relinks.Repositories) > 0 {
+		push, err = d.deliveries.Verify(relinks, r.Header, body)
+		if genuine(err) {
+			if refusal := d.prove(r.Context(), project, push.Repository, relinks.relinkOf(push.Repository)); refusal != nil {
+				respond(w, refusal)
+				return
+			}
+		}
+	}
+
 	// A DELIVERY ITS HOOK SIGNED IS HALF OF A LINK'S PROOF, whatever it is: the ping
 	// a git host sends a new hook, or the first push when that ping was missed.
 	if genuine(err) && look.hook.pending(push.Repository) {
-		if refusal := d.prove(r.Context(), project, push.Repository); refusal != nil {
+		if refusal := d.prove(r.Context(), project, push.Repository, ""); refusal != nil {
 			respond(w, refusal)
 			return
 		}

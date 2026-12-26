@@ -318,6 +318,41 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	require.Contains(t, ok(t, "job", "--profile", "owner", "-o", "json", "--", refused), "does not hold",
 		"the commit the branch does not hold is refused at the forge, by name")
 
+	// A RELINK KEEPS THE MAIN REPOSITORY BUILDING: the new webhook and deploy
+	// key go in beside the earlier ones, which serve until forge proves the new ones
+	// on their hook's ping, and are deleted only then.
+	relinked := make(chan result, 1)
+	go func() {
+		relinked <- tau("link", "--profile", "owner", "--dir", dir, "--wait", "3m", configRepo.String(), "-o", "json")
+	}()
+	var fresh forge.Handle
+	require.Eventually(t, func() bool {
+		for _, h := range installed(t, f.Forge, configRepo) {
+			if h.Handle != hooks[0].Handle {
+				fresh = h.Handle
+			}
+		}
+		return fresh != ""
+	}, time.Minute, 100*time.Millisecond, "the relink installed no webhook beside the earlier one")
+	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, hook, configRepo, wire, linked.Pushed).StatusCode, "the earlier webhook stopped serving while the relink waited")
+	require.Eventually(t, func() bool {
+		return post(t, f.Forge, hook, configRepo, f.HookWire(fresh), "").StatusCode == http.StatusAccepted
+	}, time.Minute, 250*time.Millisecond, "forge never proved the relink")
+	answered := <-relinked
+	require.Equal(t, 0, answered.code, answered.stderr)
+	type relinkAnswer struct {
+		config.Link
+		Relinking []string `json:"relinking"`
+	}
+	var relink relinkAnswer
+	require.NoError(t, json.Unmarshal([]byte(answered.stdout), &relink))
+	require.Empty(t, relink.Relinking, "the relink was proven before link stopped waiting")
+	after := installed(t, f.Forge, configRepo)
+	require.Len(t, after, 1, "the earlier webhook is deleted once the relink is proven")
+	require.Equal(t, fresh, after[0].Handle)
+	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, hook, configRepo, f.HookWire(fresh), linked.Pushed).StatusCode)
+	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, hook, configRepo, wire, linked.Pushed).StatusCode, "a delivery the earlier webhook signed is honoured for the grace")
+
 	// A SECOND TAU USER sees nothing until invited to the project's org, then
 	// reads; removed, the project is a 404 again.
 	r := tauIn(adminPassword+"\n", append([]string{"login", "--profile", "admin", "--name", "root", "--password-stdin"}, cloud.flags()...)...)

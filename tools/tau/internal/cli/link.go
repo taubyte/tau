@@ -31,6 +31,10 @@ import (
 // https://forge.<fqdn>/hook/<id>) and the read-only key, and hands auth their secret
 // halves. Unlinking has auth drop the link and its credentials, then removes
 // the hook and the key, found by their names, which carry the cloud and the project.
+// Linking a repository linked already relinks it: the cloud's earlier hook
+// and key there go at once when the link is pending, and once the cloud proves the
+// new ones when it is proven, since until then they are what serves; --wait bounds
+// how long link waits for that.
 // --create creates a repository that does not exist yet; --push pushes the
 // directory to the main repository last, so that push is its first build;
 // --manual installs nothing and prints what to install.
@@ -97,11 +101,15 @@ func linkCommand(env Env) *cobra.Command {
 			t := theme(env)
 			var b strings.Builder
 			out := linkOutput{Link: *bound}
-			var main repoState
+			var (
+				main    repoState
+				pending bool
+				waits   []relinking
+			)
 			for _, k := range keys {
 				st := repoState{key: k}
 				if !manual {
-					if st, err = at.inspect(cmd.Context(), k, callback, flagBool(cmd, "create"), !flagBool(cmd, "public")); err != nil {
+					if st, err = at.inspect(cmd.Context(), k, flagBool(cmd, "create"), !flagBool(cmd, "public")); err != nil {
 						return err
 					}
 				}
@@ -109,9 +117,6 @@ func linkCommand(env Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				// A hook of this cloud's for this project, on a repository auth has
-				// no link for, is a link's that is gone: it goes with its key.
-				c.replace = st.hooked
 				var paste []manualInstall
 				if manual {
 					if paste, err = manualFor(forges, []repoCreds{c}, callback); err != nil {
@@ -125,9 +130,18 @@ func linkCommand(env Env) *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("linking %s: %w", st.key, err)
 				}
+				// A RELINK OF A PROVEN LINK: the earlier webhook and deploy key
+				// serve until the cloud proves these, so they stay until then.
+				relink := linked.Msg.GetRelink()
+				c.relink = relink != ""
 				role := "linked"
 				if linked.Msg.GetMain() {
 					role, main = "linked as the main repository", st
+				}
+				if c.relink {
+					role = "relinked"
+				} else {
+					pending = true
 				}
 				b.WriteString(t.Done(fmt.Sprintf("%s %s", role, st.key)))
 				if st.created {
@@ -135,12 +149,19 @@ func linkCommand(env Env) *cobra.Command {
 				}
 				if manual {
 					out.Install = append(out.Install, paste...)
+					if c.relink {
+						b.WriteString(t.Muted.Render("  the earlier webhook and deploy key serve until the cloud proves these; delete them once it has") + "\n")
+					}
 					continue
 				}
-				if err := at.install(cmd.Context(), c, callback); err != nil {
+				earlier, err := at.install(cmd.Context(), c, callback)
+				if err != nil {
 					return fmt.Errorf("installing the webhook and deploy key on %s: %w", st.key, err)
 				}
-				if c.replace {
+				switch {
+				case c.relink:
+					waits = append(waits, relinking{key: st.key, credentials: relink, earlier: earlier})
+				case !earlier.none():
 					b.WriteString(t.Muted.Render("  deleted this cloud's earlier webhook and deploy key on "+st.key.String()) + "\n")
 				}
 				b.WriteString(t.Muted.Render("  installed a webhook and a read-only deploy key on "+st.key.String()) + "\n")
@@ -152,7 +173,9 @@ func linkCommand(env Env) *cobra.Command {
 						t.Accent.Render(m.Repository), m.Webhook, m.Secret, m.DeployKey)
 				}
 			}
-			b.WriteString(t.Muted.Render("  pending until the cloud proves the link") + "\n")
+			if pending {
+				b.WriteString(t.Muted.Render("  pending until the cloud proves the link") + "\n")
+			}
 
 			if out.Repositories, err = linkedTo(cmd.Context(), cl, bound.ProjectID); err != nil {
 				return err
@@ -171,6 +194,22 @@ func linkCommand(env Env) *cobra.Command {
 				out.Pushed = commit
 				b.WriteString(t.Muted.Render("  pushed "+commit+" to "+main.key.String()) + "\n")
 			}
+			if len(waits) > 0 {
+				done, err := at.settle(cmd.Context(), cl.Orgs(), bound.ProjectID, waits, flagDuration(cmd, "wait"))
+				for _, k := range done.proven {
+					b.WriteString(t.Muted.Render("  the cloud proved the new webhook and deploy key; deleted this cloud's earlier ones on "+k.String()) + "\n")
+				}
+				for _, k := range done.waiting {
+					out.Relinking = append(out.Relinking, k.String())
+					b.WriteString(t.Muted.Render("  the cloud has not proved the new webhook and deploy key on "+k.String()+" yet: the earlier ones serve until it does, and stay installed until it is linked again") + "\n")
+				}
+				for _, k := range done.replaced {
+					b.WriteString(t.Muted.Render("  "+k.String()+" was relinked again or unlinked meanwhile: its webhooks and deploy keys were left as they are") + "\n")
+				}
+				if err != nil {
+					return err
+				}
+			}
 			return emit(cmd, env, out, b.String())
 		},
 	}
@@ -181,6 +220,7 @@ func linkCommand(env Env) *cobra.Command {
 	cmd.Flags().Bool("push", false, "push this directory to the main repository once it is linked")
 	cmd.Flags().String("callback", "", "the webhook URL to install (default https://forge.<cloud fqdn>/hook/<id>)")
 	cmd.Flags().Bool("manual", false, "install nothing on the forge: print the webhooks and deploy keys to add by hand")
+	cmd.Flags().Duration("wait", time.Minute, "how long a relink waits for the cloud to prove the new webhook and deploy key before leaving the earlier ones installed")
 	return cmd
 }
 
@@ -305,11 +345,14 @@ func forgesFor(env Env, callback *url.URL) (*forge.Registry, error) {
 	return public.Registry(forge.Policy{AllowInsecureCallback: callback.Scheme == "http"})
 }
 
-// linkOutput is what link and unlink print under -o json.
+// linkOutput is what link and unlink print under -o json. Relinking is each
+// repository whose relink the cloud had not proven when the wait ran out, its
+// earlier webhook and deploy key left installed.
 type linkOutput struct {
 	config.Link
-	Pushed  string          `json:"pushed,omitempty"`
-	Install []manualInstall `json:"install,omitempty"`
+	Pushed    string          `json:"pushed,omitempty"`
+	Install   []manualInstall `json:"install,omitempty"`
+	Relinking []string        `json:"relinking,omitempty"`
 }
 
 // manualInstall is what one repository needs installed by hand.
@@ -326,8 +369,9 @@ type repoCreds struct {
 	hook           forge.Secret
 	title          string
 	private, authz string
-	// replace is whether this cloud's earlier hook and key are there to go.
-	replace bool
+	// relink is whether they relink a link the cloud has proven, whose earlier
+	// webhook and deploy key serve until the cloud proves these.
+	relink bool
 }
 
 func newRepoCreds(k repokey.Key, title string) (repoCreds, error) {

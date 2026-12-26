@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,8 +24,12 @@ import (
 // forge and a builder read the repository with the deploy key. Each reads its own
 // over p2p, through auth's client.
 //
-//	links/<project>/<sha256 hex of the normalised repository key>/hook-secret
-//	links/<project>/<sha256 hex of the normalised repository key>/deploy-key
+// Each pair a link is handed is kept under an id of its own, written once and never
+// over another, so a relink keeps its pair beside the one serving and the links'
+// table alone says which serves:
+//
+//	links/<project>/<sha256 hex of the normalised repository key>/<id>/hook-secret
+//	links/<project>/<sha256 hex of the normalised repository key>/<id>/deploy-key
 //
 // A repository key may hold several segments, so the name carries a digest of it.
 
@@ -44,31 +47,19 @@ const (
 
 // credentialName is the secret one of a link's credentials is kept as, the same
 // however the repository is spelled.
-func credentialName(project, repository, part string) string {
+func credentialName(project, repository, id, part string) string {
 	sum := sha256.Sum256([]byte(repokey.Normalise(repository)))
-	return linksPrefix + project + "/" + hex.EncodeToString(sum[:]) + "/" + part
+	return linksPrefix + project + "/" + hex.EncodeToString(sum[:]) + "/" + id + "/" + part
 }
 
-// links is where orgs keeps a link's credentials: sealed among auth's secrets. A
-// new hook secret for a link carries the one it replaces, for a delivery signed just
-// before.
+// links is where orgs keeps a link's credentials: sealed among auth's secrets.
 type links struct{ s *keyring.Secrets }
 
-func (l links) Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error {
-	hook := &authv1.LinkHookSecret{Secret: hookSecret}
-	switch old, err := l.HookSecret(ctx, project, repository); {
-	case errors.Is(err, ErrNoCredentials):
-	case err != nil:
-		return err
-	case !bytes.Equal(old.GetSecret(), hookSecret):
-		hook.Previous, hook.ReplacedAt = old.GetSecret(), at
-	default:
-		hook.Previous, hook.ReplacedAt = old.GetPrevious(), old.GetReplacedAt()
-	}
-	if err := l.seal(ctx, credentialName(project, repository, hookSecretPart), hook); err != nil {
+func (l links) Keep(ctx context.Context, project, repository, id string, hookSecret []byte, deployKey string) error {
+	if err := l.seal(ctx, credentialName(project, repository, id, hookSecretPart), &authv1.LinkHookSecret{Secret: hookSecret}); err != nil {
 		return err
 	}
-	return l.seal(ctx, credentialName(project, repository, deployKeyPart), &authv1.LinkDeployKey{Key: deployKey})
+	return l.seal(ctx, credentialName(project, repository, id, deployKeyPart), &authv1.LinkDeployKey{Key: deployKey})
 }
 
 func (l links) seal(ctx context.Context, name string, m codec.Record) error {
@@ -80,34 +71,39 @@ func (l links) seal(ctx context.Context, name string, m codec.Record) error {
 	return l.s.Set(ctx, linksKey, name, raw)
 }
 
-// Drop removes both of a link's credentials.
-func (l links) Drop(ctx context.Context, project, repository string) error {
+// Drop removes both credentials id names.
+func (l links) Drop(ctx context.Context, project, repository, id string) error {
 	return errors.Join(
-		l.s.Delete(ctx, credentialName(project, repository, hookSecretPart)),
-		l.s.Delete(ctx, credentialName(project, repository, deployKeyPart)),
+		l.s.Delete(ctx, credentialName(project, repository, id, hookSecretPart)),
+		l.DropDeployKey(ctx, project, repository, id),
 	)
 }
 
-func (l links) HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
+// DropDeployKey removes the deploy key id names, keeping its hook secret.
+func (l links) DropDeployKey(ctx context.Context, project, repository, id string) error {
+	return l.s.Delete(ctx, credentialName(project, repository, id, deployKeyPart))
+}
+
+func (l links) HookSecret(ctx context.Context, project, repository, id string) ([]byte, error) {
 	rec := new(authv1.LinkHookSecret)
-	if err := l.open(ctx, project, repository, hookSecretPart, rec); err != nil {
+	if err := l.open(ctx, project, repository, id, hookSecretPart, rec); err != nil {
 		return nil, err
 	}
-	return rec, nil
+	return rec.GetSecret(), nil
 }
 
-func (l links) DeployKey(ctx context.Context, project, repository string) (*authv1.LinkDeployKey, error) {
+func (l links) DeployKey(ctx context.Context, project, repository, id string) (string, error) {
 	rec := new(authv1.LinkDeployKey)
-	if err := l.open(ctx, project, repository, deployKeyPart, rec); err != nil {
-		return nil, err
+	if err := l.open(ctx, project, repository, id, deployKeyPart, rec); err != nil {
+		return "", err
 	}
-	return rec, nil
+	return rec.GetKey(), nil
 }
 
-func (l links) open(ctx context.Context, project, repository, part string, into codec.Record) error {
-	raw, err := l.s.Get(ctx, credentialName(project, repository, part))
+func (l links) open(ctx context.Context, project, repository, id, part string, into codec.Record) error {
+	raw, err := l.s.Get(ctx, credentialName(project, repository, id, part))
 	if errors.Is(err, keyring.ErrNotFound) {
-		return fmt.Errorf("%w: %s %s in %s", ErrNoCredentials, part, repository, project)
+		return fmt.Errorf("%w: %s %s of %s in %s", ErrNoCredentials, part, id, repository, project)
 	}
 	if err != nil {
 		return err

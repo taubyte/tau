@@ -212,7 +212,8 @@ type Hook struct {
 
 // HookRepository is one linked repository, whether forge has proven its link, and
 // its webhook secret, with the secret that one replaced and when, if auth still
-// keeps it.
+// keeps it. Relink is the secret of the credentials a relink handed auth, which
+// RelinkCredentials names, while forge has yet to prove them.
 type HookRepository struct {
 	Key    string
 	Proven bool
@@ -220,6 +221,9 @@ type HookRepository struct {
 
 	Previous []byte
 	Replaced time.Time
+
+	Relink            []byte
+	RelinkCredentials string
 }
 
 // ErrNoHook is a project this cloud cannot verify a delivery for; an answer the
@@ -234,13 +238,17 @@ type Hooks interface {
 
 // Links is auth's links as forge reads and proves them (auth.LinksOn): a project's
 // or a repository's, every one when neither is named, pending ones too; a link's
-// hook secret and its deploy key, each asked for alone; the write that proves one;
-// and the one saying whether its deploy key still reads the repository.
+// hook secret and its deploy key, each asked for alone, and a relink's; the writes
+// that prove a link and a relink; and the one saying whether its deploy key still
+// reads the repository.
 type Links interface {
 	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
 	HookSecret(ctx context.Context, project, repository string) (*authv1.LinkHookSecret, error)
 	DeployKey(ctx context.Context, project, repository string) (string, error)
+	RelinkHookSecret(ctx context.Context, project, repository, credentials string) (*authv1.LinkHookSecret, error)
+	RelinkDeployKey(ctx context.Context, project, repository, credentials string) (string, error)
 	Prove(ctx context.Context, project, repository string) error
+	ProveRelink(ctx context.Context, project, repository, credentials string) error
 	KeyRead(ctx context.Context, project, repository string, refused bool) error
 }
 
@@ -356,6 +364,28 @@ func (h Hook) signed() bool {
 		}
 	}
 	return false
+}
+
+// relinks is the hook as a delivery its relinks' new hooks signed is verified: each
+// repository a relink waits on, under the relink's secret alone.
+func (h Hook) relinks() Hook {
+	out := Hook{Project: h.Project}
+	for _, r := range h.Repositories {
+		if len(r.Relink) > 0 {
+			out.Repositories = append(out.Repositories, HookRepository{Key: r.Key, Proven: r.Proven, Secret: r.Relink, RelinkCredentials: r.RelinkCredentials})
+		}
+	}
+	return out
+}
+
+// relinkOf names the credentials a relink of repository's link waits with.
+func (h Hook) relinkOf(repository string) string {
+	for _, r := range h.Repositories {
+		if r.Key == repository {
+			return r.RelinkCredentials
+		}
+	}
+	return ""
 }
 
 // pending is whether repository's link is one forge has yet to prove.

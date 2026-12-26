@@ -3,7 +3,6 @@ package orgs
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -21,75 +20,122 @@ import (
 	"github.com/taubyte/tau/services/auth/txn"
 )
 
-// memCreds keeps links' credentials in memory, the hook secret and the deploy key
-// each under its own key, failing every call with fail when it is set.
+// memCreds keeps links' credentials in memory, each pair under its id, the hook
+// secret and the deploy key each under its own key, failing every call with fail
+// when it is set, and only a drop with failDrops.
 type memCreds struct {
-	records map[string][]byte
-	fail    error
+	records   map[credsAt][]byte
+	fail      error
+	failDrops error
+	// kept, when set, is told of each pair kept, and the keep waits for its answer.
+	kept chan<- chan struct{}
+	// dropped, when set, runs as a pair is dropped, before it is.
+	dropped func()
 }
+
+// credsAt is where one credential is kept.
+type credsAt struct{ project, repository, id, part string }
 
 const (
 	hookPart   = "hook-secret"
 	deployPart = "deploy-key"
 )
 
-func credsKey(project, repository, part string) string {
-	return project + " " + repository + " " + part
-}
-
-func (m *memCreds) Keep(_ context.Context, project, repository string, hookSecret []byte, deployKey string, _ int64) error {
+func (m *memCreds) Keep(_ context.Context, project, repository, id string, hookSecret []byte, deployKey string) error {
 	if m.fail != nil {
 		return m.fail
+	}
+	if m.kept != nil {
+		release := make(chan struct{})
+		m.kept <- release
+		<-release
 	}
 	if m.records == nil {
-		m.records = map[string][]byte{}
+		m.records = map[credsAt][]byte{}
 	}
-	m.records[credsKey(project, repository, hookPart)] = hookSecret
-	m.records[credsKey(project, repository, deployPart)] = []byte(deployKey)
+	m.records[credsAt{project, repository, id, hookPart}] = hookSecret
+	m.records[credsAt{project, repository, id, deployPart}] = []byte(deployKey)
 	return nil
 }
 
-func (m *memCreds) Drop(_ context.Context, project, repository string) error {
+func (m *memCreds) Drop(ctx context.Context, project, repository, id string) error {
+	if m.dropped != nil {
+		m.dropped()
+	}
+	if err := m.DropDeployKey(ctx, project, repository, id); err != nil {
+		return err
+	}
+	delete(m.records, credsAt{project, repository, id, hookPart})
+	return nil
+}
+
+func (m *memCreds) DropDeployKey(_ context.Context, project, repository, id string) error {
 	if m.fail != nil {
 		return m.fail
 	}
-	delete(m.records, credsKey(project, repository, hookPart))
-	delete(m.records, credsKey(project, repository, deployPart))
+	if m.failDrops != nil {
+		return m.failDrops
+	}
+	delete(m.records, credsAt{project, repository, id, deployPart})
 	return nil
 }
 
-func (m *memCreds) read(project, repository, part string) ([]byte, error) {
+func (m *memCreds) read(project, repository, id, part string) ([]byte, error) {
 	if m.fail != nil {
 		return nil, m.fail
 	}
-	v, ok := m.records[credsKey(project, repository, part)]
+	v, ok := m.records[credsAt{project, repository, id, part}]
 	if !ok {
 		return nil, ErrNoCredentials
 	}
 	return v, nil
 }
 
-func (m *memCreds) HookSecret(_ context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
-	v, err := m.read(project, repository, hookPart)
-	if err != nil {
-		return nil, err
-	}
-	return &authv1.LinkHookSecret{Secret: v}, nil
+func (m *memCreds) HookSecret(_ context.Context, project, repository, id string) ([]byte, error) {
+	return m.read(project, repository, id, hookPart)
 }
 
-func (m *memCreds) DeployKey(_ context.Context, project, repository string) (*authv1.LinkDeployKey, error) {
-	v, err := m.read(project, repository, deployPart)
-	if err != nil {
-		return nil, err
-	}
-	return &authv1.LinkDeployKey{Key: string(v)}, nil
+func (m *memCreds) DeployKey(_ context.Context, project, repository, id string) (string, error) {
+	v, err := m.read(project, repository, id, deployPart)
+	return string(v), err
 }
 
-func (m *memCreds) keys() []string { return slices.Sorted(maps.Keys(m.records)) }
+// keys is every credential kept, as "project repository part", whatever pair it is
+// of.
+func (m *memCreds) keys() []string {
+	out := make([]string, 0, len(m.records))
+	for at := range m.records {
+		out = append(out, at.project+" "+at.repository+" "+at.part)
+	}
+	slices.Sort(out)
+	return out
+}
 
-// credentials is the keys a link's credentials are kept under.
+// ids is every pair kept for a link.
+func (m *memCreds) ids(project, repository string) []string {
+	var out []string
+	for at := range m.records {
+		if at.project == project && at.repository == repository && !slices.Contains(out, at.id) {
+			out = append(out, at.id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// credentials is the keys one pair of a link's credentials is kept under.
 func credentials(project, repository string) []string {
-	return []string{credsKey(project, repository, deployPart), credsKey(project, repository, hookPart)}
+	return []string{project + " " + repository + " " + deployPart, project + " " + repository + " " + hookPart}
+}
+
+// serving is the hook secret and the deploy key a link serves with.
+func serving(t *testing.T, o *Orgs, project, repository string) (string, string) {
+	t.Helper()
+	hook, err := o.HookSecret(t.Context(), project, repository, "")
+	require.NoError(t, err)
+	key, err := o.DeployKey(t.Context(), project, repository, "")
+	require.NoError(t, err)
+	return string(hook.GetSecret()), key.GetKey()
 }
 
 // member makes user a member of acme, or of one of its spaces, with role.
@@ -136,18 +182,21 @@ func TestTheFirstLinkIsTheMainRepositoryAndEachKeepsItsOwnCredentials(t *testing
 
 	l, err := o.LinkRepository(ctx, "u1", p.ID, "GitHub.com/Acme/Shop/", []byte("hook"), "deploy")
 	require.NoError(t, err)
-	require.Equal(t, Link{Project: p.ID, Repository: shopRepo, Host: "github.com", Main: true, LinkedBy: "u1", Linked: l.Linked}, l)
+	require.NotEmpty(t, l.Credentials)
+	require.Equal(t, Link{Project: p.ID, Repository: shopRepo, Host: "github.com", Main: true, LinkedBy: "u1", Linked: l.Linked, Credentials: l.Credentials}, l)
 	require.NotZero(t, l.Linked)
 	require.Zero(t, l.Proven, "a link is pending until forge proves it")
+	require.Equal(t, []string{l.Credentials}, v.ids(p.ID, shopRepo))
 
 	code, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook2"), "deploy")
 	require.NoError(t, err)
 	require.False(t, code.Main)
+	require.NotEqual(t, l.Credentials, code.Credentials)
 
-	require.Equal(t, []byte("hook"), v.records[credsKey(p.ID, shopRepo, hookPart)])
-	require.Equal(t, []byte("deploy"), v.records[credsKey(p.ID, shopRepo, deployPart)])
-	require.Equal(t, []byte("hook2"), v.records[credsKey(p.ID, codeRepo, hookPart)])
-	require.Equal(t, []byte("deploy"), v.records[credsKey(p.ID, codeRepo, deployPart)])
+	hook, key := serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook", "deploy"}, [2]string{hook, key})
+	hook, key = serving(t, o, p.ID, codeRepo)
+	require.Equal(t, [2]string{"hook2", "deploy"}, [2]string{hook, key})
 
 	ls, err := o.Links(ctx, "u1", p.ID)
 	require.NoError(t, err)
@@ -173,17 +222,218 @@ func TestARepositoryLinkedToTwoProjectsKeepsTwoSetsOfCredentials(t *testing.T) {
 	require.Equal(t, credentials(p.ID, shopRepo), v.keys(), "unlinking from one project left the other's credentials alone")
 }
 
-// A relink is refused until it is decided what it does, and nothing is kept for it.
-func TestARepositoryIsLinkedToAProjectOnce(t *testing.T) {
+// A RELINK OF A PENDING LINK SERVES AT ONCE: the pair it replaces proved nothing.
+// Its hook secret is kept as the one replaced and its deploy key goes, and the pair
+// that one had replaced goes whole.
+func TestARelinkOfAPendingLinkServesAtOnce(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	first, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+
+	second, err := o.LinkRepository(ctx, "u1", p.ID, "github.com/ACME/shop", []byte("hook-2"), "deploy-2")
+	require.NoError(t, err)
+	require.NotEqual(t, first.Credentials, second.Credentials)
+	require.Empty(t, second.Relink, "a pending link waits on no proof to take a new pair")
+	require.Equal(t, Link{Project: p.ID, Repository: shopRepo, Host: "github.com", Main: true, LinkedBy: "u1", Linked: first.Linked, Credentials: second.Credentials}, second)
+	hook, key := serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook-2", "deploy-2"}, [2]string{hook, key})
+	rec, err := o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hook"), rec.GetPrevious())
+	require.NotZero(t, rec.GetReplacedAt())
+	require.Equal(t, []string{p.ID + " " + shopRepo + " " + deployPart, p.ID + " " + shopRepo + " " + hookPart, p.ID + " " + shopRepo + " " + hookPart}, v.keys(),
+		"the pair replaced kept its deploy key")
+
+	third, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{second.Credentials, third.Credentials}, v.ids(p.ID, shopRepo), "the pair replaced before was kept")
+	rec, err = o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.NoError(t, err)
+	require.Equal(t, [2]string{"hook-3", "hook-2"}, [2]string{string(rec.GetSecret()), string(rec.GetPrevious())})
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Len(t, ls, 1, "a relink is no second link")
+}
+
+// A RELINK OF A PROVEN LINK SERVES ONCE FORGE PROVES IT: until then the link serves
+// with the pair it has, builds going on, and the relink's pair is read by its id
+// alone. Proven, the relink's pair serves, the hook secret it replaced comes with
+// it, the deploy key it replaced goes, and the new key is not refused.
+func TestARelinkOfAProvenLinkServesOnceForgeProvesIt(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	first, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	require.NoError(t, o.KeyRead(ctx, p.ID, shopRepo, true))
+
+	relink, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	require.NoError(t, err)
+	require.Equal(t, first.Credentials, relink.Credentials)
+	require.NotEmpty(t, relink.Relink)
+	require.NotZero(t, relink.Proven)
+	hook, key := serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook", "deploy"}, [2]string{hook, key}, "the link stopped serving with its pair before forge proved the relink")
+	rec, err := o.HookSecret(ctx, p.ID, shopRepo, relink.Relink)
+	require.NoError(t, err)
+	require.Equal(t, &authv1.LinkHookSecret{Secret: []byte("hook-2")}, rec)
+	k, err := o.DeployKey(ctx, p.ID, shopRepo, relink.Relink)
+	require.NoError(t, err)
+	require.Equal(t, "deploy-2", k.GetKey())
+	_, err = o.HookSecret(ctx, p.ID, shopRepo, "not-a-pair")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	ls, err := o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	require.Equal(t, [2]string{first.Credentials, relink.Relink}, [2]string{ls[0].Credentials, ls[0].Relink})
+
+	require.NoError(t, o.ProveRelink(ctx, p.ID, "GitHub.com/Acme/Shop", relink.Relink))
+	hook, key = serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook-2", "deploy-2"}, [2]string{hook, key})
+	rec, err = o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hook"), rec.GetPrevious())
+	require.NotZero(t, rec.GetReplacedAt())
+	_, err = o.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.ErrorIs(t, err, ErrNoCredentials, "the pair replaced is read as no pair of the link's")
+	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.ErrorIs(t, err, ErrNoCredentials, "the deploy key replaced was kept")
+	ls, err = o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	require.Equal(t, [2]string{relink.Relink, ""}, [2]string{ls[0].Credentials, ls[0].Relink})
+	require.Zero(t, ls[0].KeyRefused, "the key forge just read with is refused")
+	require.Equal(t, relink.Proven, ls[0].Proven, "the link was proven again")
+
+	require.NoError(t, o.ProveRelink(ctx, p.ID, shopRepo, relink.Relink), "a relink proven proves again as nothing")
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, "not-a-relink"), ErrNotFound)
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, ""), ErrNotFound)
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, codeRepo, relink.Relink), ErrNotFound)
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, "nope", relink.Relink), ErrInvalid)
+}
+
+// A second relink replaces one still waiting, whose pair goes, so only the newest
+// is proven.
+func TestASecondRelinkReplacesTheOneWaiting(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	first, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	a, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-a"), "deploy-a")
+	require.NoError(t, err)
+	b, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-b"), "deploy-b")
+	require.NoError(t, err)
+
+	require.ElementsMatch(t, []string{first.Credentials, b.Relink}, v.ids(p.ID, shopRepo))
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, a.Relink), ErrNotFound)
+	require.NoError(t, o.ProveRelink(ctx, p.ID, shopRepo, b.Relink))
+	hook, key := serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook-b", "deploy-b"}, [2]string{hook, key})
+}
+
+// Unlinking drops every pair the link names: the one it serves with, the hook secret
+// that one replaced, and a relink's.
+func TestUnlinkingDropsEveryPairALinkNames(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	r, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	require.NoError(t, err)
+	require.NoError(t, o.ProveRelink(ctx, p.ID, shopRepo, r.Relink))
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
+	require.NoError(t, err)
+	require.Len(t, v.ids(p.ID, shopRepo), 3)
+
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	require.Empty(t, v.keys())
+}
+
+// A RELINK RACING AN UNLINK resolves by the order the two land in the links' table.
+// One whose pair is kept while the unlink lands is a link of its own afterwards,
+// serving with that pair; one landing while an unlink is under way, after the
+// unlink dropped what it read, has its pair dropped with the link.
+func TestARelinkRacingAnUnlinkResolvesByWhichLandsFirst(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
 	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 
-	_, err = o.LinkRepository(ctx, "u1", p.ID, "github.com/ACME/shop", []byte("other"), "other")
-	require.ErrorIs(t, err, ErrLinked)
-	require.Equal(t, []byte("hook"), v.records[credsKey(p.ID, shopRepo, hookPart)])
-	require.Equal(t, []byte("deploy"), v.records[credsKey(p.ID, shopRepo, deployPart)])
+	kept := make(chan chan struct{})
+	v.kept = kept
+	type answer struct {
+		l   Link
+		err error
+	}
+	done := make(chan answer)
+	go func() {
+		l, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+		done <- answer{l, err}
+	}()
+	release := <-kept
+	v.kept = nil
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	close(release)
+	got := <-done
+	require.NoError(t, got.err)
+	require.True(t, got.l.Main, "the relink landed as the project's one link")
+	require.Equal(t, []string{got.l.Credentials}, v.ids(p.ID, shopRepo), "the unlink dropped the pair of a link landing after it")
+	hook, key := serving(t, o, p.ID, shopRepo)
+	require.Equal(t, [2]string{"hook-2", "deploy-2"}, [2]string{hook, key})
+
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	v.dropped = func() {
+		v.dropped = nil
+		_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
+		require.NoError(t, err)
+	}
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	require.Empty(t, v.keys(), "the pair of a relink landing during the unlink was left")
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Empty(t, ls)
+}
+
+// A link write the table refuses after its pair was kept drops the pair, which no
+// link names; a pair a write left stale that cannot be dropped is said, the write
+// standing.
+func TestWhatAWriteLeavesNoLinkNamingIsDropped(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	member(t, o, "u3", "default", Admin)
+
+	kept := make(chan chan struct{})
+	v.kept = kept
+	done := make(chan error)
+	go func() {
+		_, err := o.LinkRepository(ctx, "u3", p.ID, shopRepo, []byte("hook"), "deploy")
+		done <- err
+	}()
+	release := <-kept
+	v.kept = nil
+	_, err := o.SetRole(ctx, "u1", "acme", "default", "u3-name", Viewer)
+	require.NoError(t, err)
+	close(release)
+	require.ErrorIs(t, <-done, ErrForbidden)
+	require.Empty(t, v.keys(), "the pair kept for a link refused was left")
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	a, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-a"), "deploy-a")
+	require.NoError(t, err)
+	down := errors.New("store down")
+	v.failDrops = down
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-b"), "deploy-b")
+	require.ErrorIs(t, err, down)
+	ls, err := o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	require.NotEqual(t, a.Relink, ls[0].Relink, "the relink landed")
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, ls[0].Relink), down)
+	ls, err = o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	require.Empty(t, ls[0].Relink, "the relink was proven")
 }
 
 // Linking and unlinking take admin in the project's space; a member below sees the
@@ -311,6 +561,12 @@ func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
 	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", "p", shopRepo), ErrNotFound)
 	_, err = o.Links(ctx, "u1", "p")
 	require.ErrorIs(t, err, ErrNotFound)
+	_, err = o.HookSecret(ctx, "p", shopRepo, "")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	_, err = o.DeployKey(ctx, "p", shopRepo, "")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	_, err = o.DeployKey(ctx, "p", "nope", "")
+	require.ErrorIs(t, err, ErrInvalid)
 }
 
 func TestEveryLinkCallFailsWithTheDatabase(t *testing.T) {
@@ -328,6 +584,36 @@ func TestEveryLinkCallFailsWithTheDatabase(t *testing.T) {
 	_, err = o.Links(ctx, "u1", p.ID)
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrNotFound)
+	_, err = o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNoCredentials, "a database that cannot answer said nothing is kept")
+	err = o.ProveRelink(ctx, p.ID, shopRepo, "any")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNotFound)
+}
+
+// A store that cannot read a link's credentials says so, rather than that none are
+// kept; the hook secret a link's replaced, gone from the store, is left out.
+func TestALinksCredentialsAreReadOnlyFromAStoreThatAnswers(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	first, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	require.NoError(t, err)
+
+	require.NoError(t, v.Drop(ctx, p.ID, shopRepo, first.Credentials))
+	rec, err := o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.NoError(t, err)
+	require.Equal(t, &authv1.LinkHookSecret{Secret: []byte("hook-2")}, rec)
+
+	v.fail = errors.New("store down")
+	_, err = o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNoCredentials)
+	_, err = o.DeployKey(ctx, p.ID, shopRepo, "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNoCredentials)
 }
 
 // Every link call over the wire, with the codes a client reads.
@@ -345,8 +631,11 @@ func TestLinksOverTheWire(t *testing.T) {
 	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.NoError(t, err)
 
-	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
-	require.Equal(t, connect.CodeAlreadyExists, code(err))
+	relinked, err := c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook-2"), DeployKey: "deploy-2"}))
+	require.NoError(t, err)
+	require.NotEqual(t, l.Msg.GetCredentials(), relinked.Msg.GetCredentials(), "a pending link relinked serves with its new pair")
+	require.Empty(t, relinked.Msg.GetRelink())
+	require.True(t, relinked.Msg.GetMain())
 	_, err = c.LinkRepository(ctx, as("u2", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.Equal(t, connect.CodePermissionDenied, code(err))
 	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: "nope"}))
@@ -451,6 +740,24 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	_, err = c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
 
+	// A relink's credentials are read by their id, and proven, serve.
+	relinked, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("a-2"), "deploy-2")
+	require.NoError(t, err)
+	byID := connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: shopRepo, Credentials: relinked.Relink})
+	hook, err = c.HookSecret(ctx, byID)
+	require.NoError(t, err)
+	require.Equal(t, []byte("a-2"), hook.Msg.GetSecret())
+	key, err = c.DeployKey(ctx, byID)
+	require.NoError(t, err)
+	require.Equal(t, "deploy-2", key.Msg.GetKey())
+	_, err = c.HookSecret(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: shopRepo, Credentials: "other"}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+	swapped, err := c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: shopRepo, Credentials: relinked.Relink}))
+	require.NoError(t, err)
+	require.Equal(t, [2]string{relinked.Relink, ""}, [2]string{swapped.Msg.GetCredentials(), swapped.Msg.GetRelink()})
+	_, err = c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: shopRepo, Credentials: "other"}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+
 	read, err := c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "GitHub.com/Acme/Shop", Refused: true}))
 	require.NoError(t, err)
 	require.NotZero(t, read.Msg.GetKeyRefusedUnix())
@@ -528,6 +835,19 @@ func TestAnImportLinksItsRepositoriesAndKeepsNoCredentials(t *testing.T) {
 	require.False(t, ls[1].Main)
 	require.Zero(t, ls[0].Proven, "pending until it is proven")
 	require.Empty(t, v.keys(), "nothing is kept for an imported link")
+	require.Empty(t, ls[0].Credentials)
+	_, err = o.HookSecret(ctx, p.ID, shopRepo, "")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	_, err = o.DeployKey(ctx, p.ID, shopRepo, "")
+	require.ErrorIs(t, err, ErrNoCredentials)
+
+	// Linked later, an imported link takes the pair at once, none replaced.
+	relinked, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.False(t, relinked.Main)
+	rec, err := o.HookSecret(ctx, p.ID, codeRepo, "")
+	require.NoError(t, err)
+	require.Equal(t, &authv1.LinkHookSecret{Secret: []byte("hook")}, rec)
 
 	again, err := o.Import(ctx, "u1", "acme", "", "store", shopRepo, "github.com/acme/more")
 	require.NoError(t, err)

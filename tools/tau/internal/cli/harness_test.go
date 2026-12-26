@@ -681,63 +681,114 @@ type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
 
-// linkCreds is where auth keeps a link's credentials: its hook secret and its
-// deploy key, each apart.
+// linkCreds is where auth keeps a link's credentials: each pair under its id, its
+// hook secret and its deploy key each apart.
 type linkCreds struct{ f *fakeBuild }
 
-func linkKey(project, repository string) string { return project + " " + repository }
+func linkKey(project, repository, id string) string { return project + " " + repository + " " + id }
 
-func (c linkCreds) Keep(_ context.Context, project, repository string, hookSecret []byte, deployKey string, _ int64) error {
+func (c linkCreds) Keep(_ context.Context, project, repository, id string, hookSecret []byte, deployKey string) error {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
 	if c.f.failSecrets {
 		return errors.New("auth's credentials are not kept")
 	}
-	c.f.hookSecrets[linkKey(project, repository)] = hookSecret
-	c.f.deployKeys[linkKey(project, repository)] = deployKey
+	c.f.hookSecrets[linkKey(project, repository, id)] = hookSecret
+	c.f.deployKeys[linkKey(project, repository, id)] = deployKey
 	return nil
 }
 
-func (c linkCreds) Drop(_ context.Context, project, repository string) error {
+func (c linkCreds) Drop(ctx context.Context, project, repository, id string) error {
+	c.f.mu.Lock()
+	delete(c.f.hookSecrets, linkKey(project, repository, id))
+	c.f.mu.Unlock()
+	return c.DropDeployKey(ctx, project, repository, id)
+}
+
+func (c linkCreds) DropDeployKey(_ context.Context, project, repository, id string) error {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	delete(c.f.hookSecrets, linkKey(project, repository))
-	delete(c.f.deployKeys, linkKey(project, repository))
+	delete(c.f.deployKeys, linkKey(project, repository, id))
 	return nil
 }
 
-func (c linkCreds) HookSecret(_ context.Context, project, repository string) (*authv1.LinkHookSecret, error) {
+func (c linkCreds) HookSecret(_ context.Context, project, repository, id string) ([]byte, error) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	s, ok := c.f.hookSecrets[linkKey(project, repository)]
+	s, ok := c.f.hookSecrets[linkKey(project, repository, id)]
 	if !ok {
 		return nil, orgs.ErrNoCredentials
 	}
-	return &authv1.LinkHookSecret{Secret: s}, nil
+	return s, nil
 }
 
-func (c linkCreds) DeployKey(_ context.Context, project, repository string) (*authv1.LinkDeployKey, error) {
+func (c linkCreds) DeployKey(_ context.Context, project, repository, id string) (string, error) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	k, ok := c.f.deployKeys[linkKey(project, repository)]
+	k, ok := c.f.deployKeys[linkKey(project, repository, id)]
 	if !ok {
-		return nil, orgs.ErrNoCredentials
+		return "", orgs.ErrNoCredentials
 	}
-	return &authv1.LinkDeployKey{Key: k}, nil
+	return k, nil
 }
 
-// hookSecret is a link's hook secret as auth keeps it; nil when none is.
+// hookSecret is the hook secret a link serves with, as auth keeps it; nil when it
+// keeps none.
 func (f *fakeBuild) hookSecret(project string, repository repokey.Key) []byte {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.hookSecrets[linkKey(project, repository.String())]
+	rec, err := f.orgs.HookSecret(context.Background(), project, repository.String(), "")
+	if err != nil {
+		return nil
+	}
+	return rec.GetSecret()
 }
 
-// deployKey is a link's deploy key as auth keeps it; empty when none is.
+// deployKey is the deploy key a link serves with, as auth keeps it; empty when it
+// keeps none.
 func (f *fakeBuild) deployKey(project string, repository repokey.Key) string {
+	rec, err := f.orgs.DeployKey(context.Background(), project, repository.String(), "")
+	if err != nil {
+		return ""
+	}
+	return rec.GetKey()
+}
+
+// kept is how many hook secrets and deploy keys auth keeps for a link, of every
+// pair it names.
+func (f *fakeBuild) kept(project string, repository repokey.Key) (hookSecrets, deployKeys int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.deployKeys[linkKey(project, repository.String())]
+	prefix := linkKey(project, repository.String(), "")
+	for k := range f.hookSecrets {
+		if strings.HasPrefix(k, prefix) {
+			hookSecrets++
+		}
+	}
+	for k := range f.deployKeys {
+		if strings.HasPrefix(k, prefix) {
+			deployKeys++
+		}
+	}
+	return hookSecrets, deployKeys
+}
+
+// relinkOf is the relink project's link of repository waits on; empty when none
+// does.
+func (f *fakeBuild) relinkOf(project string, repository repokey.Key) string {
+	ls, err := f.orgs.LinksOf(context.Background(), project, repository.String())
+	if err != nil || len(ls) == 0 {
+		return ""
+	}
+	return ls[0].Relink
+}
+
+// someone is the user signed in, who made the tester's projects.
+func (f *fakeBuild) someone() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for u := range f.people {
+		return u
+	}
+	return ""
 }
 
 // linksOf is every repository of project auth keeps a credential for.
@@ -746,7 +797,8 @@ func (f *fakeBuild) linksOf(project string) []string {
 	defer f.mu.Unlock()
 	var out []string
 	for _, k := range slices.Concat(slices.Collect(maps.Keys(f.hookSecrets)), slices.Collect(maps.Keys(f.deployKeys))) {
-		if p, repository, _ := strings.Cut(k, " "); p == project && !slices.Contains(out, repository) {
+		p, rest, _ := strings.Cut(k, " ")
+		if repository, _, _ := strings.Cut(rest, " "); p == project && !slices.Contains(out, repository) {
 			out = append(out, repository)
 		}
 	}

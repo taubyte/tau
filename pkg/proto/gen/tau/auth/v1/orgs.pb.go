@@ -1496,8 +1496,15 @@ type RepositoryLink struct {
 	// key_refused_unix is when forge found the link's deploy key refused by the git
 	// host, zero while the key reads the repository.
 	KeyRefusedUnix int64 `protobuf:"varint,8,opt,name=key_refused_unix,json=keyRefusedUnix,proto3" json:"key_refused_unix,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// credentials names the hook secret and deploy key the link serves with; empty
+	// for a link none are kept for, as an imported one.
+	Credentials string `protobuf:"bytes,9,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	// relink names the credentials a relink of the proven link handed auth, which
+	// serve once forge proves them; until then the link serves with the ones it has.
+	// Empty when no relink waits.
+	Relink        string `protobuf:"bytes,10,opt,name=relink,proto3" json:"relink,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RepositoryLink) Reset() {
@@ -1584,6 +1591,20 @@ func (x *RepositoryLink) GetKeyRefusedUnix() int64 {
 		return x.KeyRefusedUnix
 	}
 	return 0
+}
+
+func (x *RepositoryLink) GetCredentials() string {
+	if x != nil {
+		return x.Credentials
+	}
+	return ""
+}
+
+func (x *RepositoryLink) GetRelink() string {
+	if x != nil {
+		return x.Relink
+	}
+	return ""
 }
 
 // LinkRepositoryRequest carries what the client installed at the git host: the
@@ -1852,11 +1873,14 @@ func (x *LinksRequest) GetRepository() string {
 	return ""
 }
 
-// CredentialsRequest names one link: a project and one of its repositories.
+// CredentialsRequest names one link: a project and one of its repositories, and
+// which of its credentials: the ones it serves with when credentials is empty,
+// otherwise the ones credentials names, its relink's or those it serves with.
 type CredentialsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
 	Repository    string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	Credentials   string                 `protobuf:"bytes,3,opt,name=credentials,proto3" json:"credentials,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1901,6 +1925,13 @@ func (x *CredentialsRequest) GetProject() string {
 func (x *CredentialsRequest) GetRepository() string {
 	if x != nil {
 		return x.Repository
+	}
+	return ""
+}
+
+func (x *CredentialsRequest) GetCredentials() string {
+	if x != nil {
+		return x.Credentials
 	}
 	return ""
 }
@@ -2147,9 +2178,13 @@ func (x *ProjectNames) GetProject() string {
 }
 
 type ProveLinkRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Repository    string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Project    string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Repository string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	// credentials names the relink's credentials proven. Once they serve, the hook
+	// secret they replaced is kept as the previous one and its deploy key goes.
+	// Credentials that serve already prove again as nothing; any other is NotFound.
+	Credentials   string `protobuf:"bytes,3,opt,name=credentials,proto3" json:"credentials,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2194,6 +2229,13 @@ func (x *ProveLinkRequest) GetProject() string {
 func (x *ProveLinkRequest) GetRepository() string {
 	if x != nil {
 		return x.Repository
+	}
+	return ""
+}
+
+func (x *ProveLinkRequest) GetCredentials() string {
+	if x != nil {
+		return x.Credentials
 	}
 	return ""
 }
@@ -2455,7 +2497,7 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x14\n" +
 	"\x05space\x18\x03 \x01(\tR\x05space\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"\xfb\x01\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"\xb5\x02\n" +
 	"\x0eRepositoryLink\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
@@ -2468,7 +2510,10 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"linkedUnix\x12\x1f\n" +
 	"\vproven_unix\x18\a \x01(\x03R\n" +
 	"provenUnix\x12(\n" +
-	"\x10key_refused_unix\x18\b \x01(\x03R\x0ekeyRefusedUnix\"\x91\x01\n" +
+	"\x10key_refused_unix\x18\b \x01(\x03R\x0ekeyRefusedUnix\x12 \n" +
+	"\vcredentials\x18\t \x01(\tR\vcredentials\x12\x16\n" +
+	"\x06relink\x18\n" +
+	" \x01(\tR\x06relink\"\x91\x01\n" +
 	"\x15LinkRepositoryRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
@@ -2491,12 +2536,13 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x02 \x01(\tR\n" +
-	"repository\"N\n" +
+	"repository\"p\n" +
 	"\x12CredentialsRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x02 \x01(\tR\n" +
-	"repository\"e\n" +
+	"repository\x12 \n" +
+	"\vcredentials\x18\x03 \x01(\tR\vcredentials\"e\n" +
 	"\x0eLinkHookSecret\x12\x16\n" +
 	"\x06secret\x18\x01 \x01(\fR\x06secret\x12\x1a\n" +
 	"\bprevious\x18\x02 \x01(\fR\bprevious\x12\x1f\n" +
@@ -2509,12 +2555,13 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\":\n" +
 	"\fProjectNames\x12\x10\n" +
 	"\x03org\x18\x01 \x01(\tR\x03org\x12\x18\n" +
-	"\aproject\x18\x02 \x01(\tR\aproject\"L\n" +
+	"\aproject\x18\x02 \x01(\tR\aproject\"n\n" +
 	"\x10ProveLinkRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x02 \x01(\tR\n" +
-	"repository\"d\n" +
+	"repository\x12 \n" +
+	"\vcredentials\x18\x03 \x01(\tR\vcredentials\"d\n" +
 	"\x0eKeyReadRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
