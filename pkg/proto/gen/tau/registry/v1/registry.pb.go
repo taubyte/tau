@@ -176,8 +176,12 @@ func (x *Artifact) GetKeptUnixMs() int64 {
 // KeepHead says which artifact the bytes after it are. It is the first message of
 // a Keep.
 type KeepHead struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Identity      *Identity              `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Identity *Identity              `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	// tree says the bytes are a tar, kept as the tree of its files: each file a DAG
+	// of its own under one directory, so a file two artifacts hold is held once,
+	// as two images share their layers. A Read of its root streams a tar of them.
+	Tree          bool `protobuf:"varint,2,opt,name=tree,proto3" json:"tree,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -217,6 +221,13 @@ func (x *KeepHead) GetIdentity() *Identity {
 		return x.Identity
 	}
 	return nil
+}
+
+func (x *KeepHead) GetTree() bool {
+	if x != nil {
+		return x.Tree
+	}
+	return false
 }
 
 // KeepEnd says the bytes before it are the whole artifact. It is the last message
@@ -759,9 +770,10 @@ const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\x03cid\x18\x02 \x01(\tR\x03cid\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x04R\x04size\x12 \n" +
 	"\fkept_unix_ms\x18\x04 \x01(\x03R\n" +
-	"keptUnixMs\"A\n" +
+	"keptUnixMs\"U\n" +
 	"\bKeepHead\x125\n" +
-	"\bidentity\x18\x01 \x01(\v2\x19.tau.registry.v1.IdentityR\bidentity\"\x1d\n" +
+	"\bidentity\x18\x01 \x01(\v2\x19.tau.registry.v1.IdentityR\bidentity\x12\x12\n" +
+	"\x04tree\x18\x02 \x01(\bR\x04tree\"\x1d\n" +
 	"\aKeepEnd\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x04R\x04size\"\x8c\x01\n" +
 	"\vKeepRequest\x12/\n" +

@@ -38,6 +38,7 @@ type aRegistry struct {
 	bytes  map[string][]byte
 	here   []bool
 	ended  []bool
+	trees  []bool
 	asked  int
 	forgot map[string][]uint64
 
@@ -85,6 +86,9 @@ func (r *aRegistry) Keep(_ context.Context, stream *connect.ClientStream[registr
 	if r.refuse != nil {
 		return nil, r.refuse
 	}
+	r.mu.Lock()
+	r.trees = append(r.trees, stream.Msg().GetHead().GetTree())
+	r.mu.Unlock()
 	var body bytes.Buffer
 	ended := false
 	for stream.Receive() {
@@ -256,6 +260,38 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	back, err := IdentityOf(WireIdentity(shop))
 	require.NoError(t, err)
 	require.Equal(t, shop, back, "the environment crosses the wire")
+}
+
+// A TREE IS SAID SO IN THE HEAD, from one node and through discovery alike, and
+// its bytes cross the wire as any keep's do.
+func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
+	ctx := t.Context()
+	reg := newRegistry()
+	r := remoteOf(t, reg)
+	archive := bytes.Repeat([]byte("tar"), ChunkSize/2)
+	k, err := r.KeepTree(ctx, shop, bytes.NewReader(archive))
+	require.NoError(t, err)
+	require.Equal(t, uint64(len(archive)), k.Size)
+	_, err = r.Keep(ctx, shop, bytes.NewReader([]byte("bytes")))
+	require.NoError(t, err)
+
+	reg.mu.Lock()
+	require.Equal(t, []bool{true, false}, reg.trees)
+	reg.mu.Unlock()
+
+	found := newRegistry()
+	caller, _ := served(t, found)
+	c := New(caller)
+	t.Cleanup(func() { c.Close() })
+	_, err = c.KeepTree(ctx, shop, bytes.NewReader(archive))
+	require.NoError(t, err)
+	_, err = c.KeepTree(ctx, Identity{Project: "p"}, bytes.NewReader(archive))
+	require.ErrorIs(t, err, ErrIncomplete)
+
+	found.mu.Lock()
+	defer found.mu.Unlock()
+	require.Equal(t, []bool{true}, found.trees)
+	require.Equal(t, archive, found.bytes["bafy-c1"])
 }
 
 func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {

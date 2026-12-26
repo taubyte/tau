@@ -54,7 +54,7 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 	if err != nil {
 		return nil, invalid(err)
 	}
-	a, release, err := s.keep(ctx, id, &keepBody{stream: stream}, stream.RequestHeader())
+	a, release, err := s.keep(ctx, id, head.GetTree(), &keepBody{stream: stream}, stream.RequestHeader())
 	if err != nil {
 		return nil, err
 	}
@@ -66,17 +66,24 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 	return connect.NewResponse(&registryv1.KeepResponse{Artifact: client.WireArtifact(a), Holders: uint32(holders)}), nil
 }
 
-// keep adds content and records it as id, held here. Until it is recorded, no sweep
-// runs here; when it cannot be, this node lets it go again. What it kept is pinned
-// until the release it returns: the record is the leader's once it returns, and this
-// node's index may not have it yet, so its repair would read the root as one no
-// artifact names.
-func (s *server) keep(ctx context.Context, id client.Identity, body *keepBody, h http.Header) (client.Artifact, func(), error) {
+// keep adds content, as a tree when it is one, and records it as id, held here. Until
+// it is recorded, no sweep runs here; when it cannot be, this node lets it go again.
+// What it kept is pinned until the release it returns: the record is the leader's
+// once it returns, and this node's index may not have it yet, so its repair would
+// read the root as one no artifact names.
+func (s *server) keep(ctx context.Context, id client.Identity, tree bool, body *keepBody, h http.Header) (client.Artifact, func(), error) {
 	s.writing.RLock()
 	defer s.writing.RUnlock()
-	root, err := s.blocks.add(ctx, body)
+	add := s.blocks.add
+	if tree {
+		add = s.blocks.addTree
+	}
+	root, err := add(ctx, body)
 	if body.err != nil {
 		return client.Artifact{}, nil, invalid(body.err)
+	}
+	if errors.Is(err, errNotATree) {
+		return client.Artifact{}, nil, invalid(err)
 	}
 	if err != nil {
 		return client.Artifact{}, nil, err

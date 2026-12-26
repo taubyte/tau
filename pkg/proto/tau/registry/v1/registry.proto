@@ -36,6 +36,10 @@ message Artifact {
 // a Keep.
 message KeepHead {
   Identity identity = 1;
+  // tree says the bytes are a tar, kept as the tree of its files: each file a DAG
+  // of its own under one directory, so a file two artifacts hold is held once,
+  // as two images share their layers. A Read of its root streams a tar of them.
+  bool tree = 2;
 }
 
 // KeepEnd says the bytes before it are the whole artifact. It is the last message
@@ -96,8 +100,8 @@ service RegistryService {
   rpc Keep(stream KeepRequest) returns (KeepResponse);
   // Resolve is the artifact an identity names; NotFound for one never kept.
   rpc Resolve(ResolveRequest) returns (Artifact);
-  // Read streams the bytes of the DAG under cid, from whichever node holds them;
-  // NotFound when none does.
+  // Read streams the bytes of the DAG under cid, from whichever node holds them,
+  // a tree's as a tar of its files; NotFound when none does.
   rpc Read(ReadRequest) returns (stream ReadResponse);
 
   // Record and Held are between registry nodes: each is sent on to the node

@@ -65,8 +65,8 @@ type RegistryServiceClient interface {
 	Keep(context.Context) *connect.ClientStreamForClient[v1.KeepRequest, v1.KeepResponse]
 	// Resolve is the artifact an identity names; NotFound for one never kept.
 	Resolve(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.Artifact], error)
-	// Read streams the bytes of the DAG under cid, from whichever node holds them;
-	// NotFound when none does.
+	// Read streams the bytes of the DAG under cid, from whichever node holds them,
+	// a tree's as a tar of its files; NotFound when none does.
 	Read(context.Context, *connect.Request[v1.ReadRequest]) (*connect.ServerStreamForClient[v1.ReadResponse], error)
 	// Record and Held are between registry nodes: each is sent on to the node
 	// writing the index.
@@ -188,8 +188,8 @@ type RegistryServiceHandler interface {
 	Keep(context.Context, *connect.ClientStream[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error)
 	// Resolve is the artifact an identity names; NotFound for one never kept.
 	Resolve(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.Artifact], error)
-	// Read streams the bytes of the DAG under cid, from whichever node holds them;
-	// NotFound when none does.
+	// Read streams the bytes of the DAG under cid, from whichever node holds them,
+	// a tree's as a tar of its files; NotFound when none does.
 	Read(context.Context, *connect.Request[v1.ReadRequest], *connect.ServerStream[v1.ReadResponse]) error
 	// Record and Held are between registry nodes: each is sent on to the node
 	// writing the index.

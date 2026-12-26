@@ -91,11 +91,15 @@ func (b *blocks) complete(ctx context.Context, root cid.Cid) (bool, error) {
 	return true, nil
 }
 
-// read is the bytes under root, from the blocks here only.
+// read is the bytes under root, from the blocks here only: a tree's as a tar of its
+// files.
 func (b *blocks) read(ctx context.Context, root cid.Cid) (io.ReadCloser, error) {
 	nd, err := b.local.Get(ctx, root)
 	if err != nil {
 		return nil, err
+	}
+	if isTree(nd) {
+		return treeTar(ctx, b.local, nd), nil
 	}
 	return ufsio.NewDagReader(ctx, nd, b.local)
 }
