@@ -74,7 +74,7 @@ func servePlacement(t *testing.T, mn *taupeer.Mocknet, n *node, p placementv1con
 
 // A worker serves a function's first request on a deployment it does not hold
 // without asking placement, whether placement would refuse it or cannot be reached,
-// and the report after it names the deployment.
+// and the report after it names the deployment and the function it holds an instance of.
 func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 	for name, reachable := range map[string]bool{"refusing": true, "out of reach": false} {
 		t.Run(name, func(t *testing.T) {
@@ -105,7 +105,7 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 			require.Equal(t, []string{deployment}, n.Placements())
 
 			got := reporting{n.worker, n.running}.Report()
-			require.Equal(t, []placements.Placement{{Resource: deployment}}, got.Placements)
+			require.Equal(t, []placements.Placement{{Resource: deployment}, {Resource: specs.Handle("shop", "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")}}, got.Placements)
 		})
 	}
 }
