@@ -73,6 +73,7 @@ message Edge {
 
 // Root is the compiled object's root: its own fields and every resource under it.
 message Root {
+  .tau.project.v1.RootArtifacts artifacts = 404807014;
   string description = 342836027;
   map<string, .tau.project.v1.RootEnvironmentsEntry> environments = 216961149;
   string id = 389575346;
@@ -108,6 +109,12 @@ message Root {
   map<string, .tau.project.v1.Worker> worker = 365841124;
   map<string, .tau.project.v1.Workflow> workflow = 292387824;
   map<string, .tau.project.v1.Zone> zone = 59826224;
+}
+
+// RootArtifacts is the "artifacts" block of Root.
+message RootArtifacts {
+  optional int64 size = 60875054;
+  optional int64 versions = 150367307;
 }
 
 // RootEnvironmentsEntry is one entry of "environments" in Root, keyed by name.

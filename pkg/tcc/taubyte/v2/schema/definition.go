@@ -1701,7 +1701,23 @@ func rootAttributes() []*Attribute {
 		String("title", InSection("identity"), Doc("Title", "What people call the project: free text, shown where it is listed.")),
 		String("description", InSection("identity"), Doc("Description", "Free-form, human-readable description of the project.")),
 		StringSlice("tags", WireDrop(), InSection("identity"), Doc("Tags", "Project-level labels.")),
-	}, scopeRegionAttributes("project")...)
+	}, append(scopeRegionAttributes("project"), artifactAttributes()...)...)
+}
+
+// artifactAttributes is what each environment keeps of what its builds made. Both
+// are the region's when absent, which its operator sets.
+//
+//	artifacts:
+//	    versions: 10
+//	    versions_preview: 2
+//	    size: 20GB
+func artifactAttributes() []*Attribute {
+	return []*Attribute{
+		Int(Key("artifacts", "versions"), MinInt(1), PerEnv(),
+			Doc("Kept Versions", "How many builds of each resource this environment keeps, newest first. An older one is dropped unless a deployment of the environment runs it. Absent means the region's.")),
+		Bytes(Key("artifacts", "size"), MinBytes(1), PerEnv(),
+			Doc("Size", "The most this environment's built artifacts may take, as a human string (e.g. \"20GB\"): their bytes, times the copies the region keeps of each, times the regions the environment runs in. A build that would take it past this is refused. Absent means the region's.")),
+	}
 }
 
 // scopeContainer is the group whose instances hold resources of their own: the

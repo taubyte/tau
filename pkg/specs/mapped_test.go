@@ -14,11 +14,19 @@ import (
 )
 
 func mappedDocRoot() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": map[string]any{}}, "bus": map[string]any{"k": map[string]any{}}, "cache": map[string]any{"k": map[string]any{}}, "certificate": map[string]any{"k": map[string]any{}}, "channel": map[string]any{"k": map[string]any{}}, "cron": map[string]any{"k": map[string]any{}}, "database": map[string]any{"k": map[string]any{}}, "description": "Root.Description", "environments": map[string]any{"k": mappedDocRootEnvironmentsEntry()}, "function": map[string]any{"k": map[string]any{}}, "gateway": map[string]any{"k": map[string]any{}}, "id": "Root.Id", "mcp": map[string]any{"k": map[string]any{}}, "model": map[string]any{"k": map[string]any{}}, "name": "Root.Name", "namespace": map[string]any{"k": map[string]any{}}, "package": map[string]any{"k": map[string]any{}}, "proxy": map[string]any{"k": map[string]any{}}, "regions": mappedDocRegions(), "replication": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": map[string]any{}}, "secret": map[string]any{"k": map[string]any{}}, "service": map[string]any{"k": map[string]any{}}, "smtp": map[string]any{"k": map[string]any{}}, "ssh": map[string]any{"k": map[string]any{}}, "storage": map[string]any{"k": map[string]any{}}, "stream": map[string]any{"k": map[string]any{}}, "sync": map[string]any{"k": map[string]any{}}, "tags": []string{"Root.Tags.0", "Root.Tags.1"}, "title": "Root.Title", "volume": map[string]any{"k": map[string]any{}}, "website": map[string]any{"k": map[string]any{}}, "worker": map[string]any{"k": map[string]any{}}, "workflow": map[string]any{"k": map[string]any{}}, "zone": map[string]any{"k": map[string]any{}}}
+	return map[string]any{"agent": map[string]any{"k": map[string]any{}}, "artifacts": mappedDocRootArtifacts(), "bus": map[string]any{"k": map[string]any{}}, "cache": map[string]any{"k": map[string]any{}}, "certificate": map[string]any{"k": map[string]any{}}, "channel": map[string]any{"k": map[string]any{}}, "cron": map[string]any{"k": map[string]any{}}, "database": map[string]any{"k": map[string]any{}}, "description": "Root.Description", "environments": map[string]any{"k": mappedDocRootEnvironmentsEntry()}, "function": map[string]any{"k": map[string]any{}}, "gateway": map[string]any{"k": map[string]any{}}, "id": "Root.Id", "mcp": map[string]any{"k": map[string]any{}}, "model": map[string]any{"k": map[string]any{}}, "name": "Root.Name", "namespace": map[string]any{"k": map[string]any{}}, "package": map[string]any{"k": map[string]any{}}, "proxy": map[string]any{"k": map[string]any{}}, "regions": mappedDocRegions(), "replication": map[string]any{"k": map[string]any{}}, "sandbox": map[string]any{"k": map[string]any{}}, "secret": map[string]any{"k": map[string]any{}}, "service": map[string]any{"k": map[string]any{}}, "smtp": map[string]any{"k": map[string]any{}}, "ssh": map[string]any{"k": map[string]any{}}, "storage": map[string]any{"k": map[string]any{}}, "stream": map[string]any{"k": map[string]any{}}, "sync": map[string]any{"k": map[string]any{}}, "tags": []string{"Root.Tags.0", "Root.Tags.1"}, "title": "Root.Title", "volume": map[string]any{"k": map[string]any{}}, "website": map[string]any{"k": map[string]any{}}, "worker": map[string]any{"k": map[string]any{}}, "workflow": map[string]any{"k": map[string]any{}}, "zone": map[string]any{"k": map[string]any{}}}
 }
 
 func mappedWantRoot() *pb.Root {
-	return &pb.Root{Agent: map[string]*pb.Agent{"k": {}}, Bus: map[string]*pb.Bus{"k": {}}, Cache: map[string]*pb.Cache{"k": {}}, Certificate: map[string]*pb.Certificate{"k": {}}, Channel: map[string]*pb.Channel{"k": {}}, Cron: map[string]*pb.Cron{"k": {}}, Database: map[string]*pb.Database{"k": {}}, Description: "Root.Description", Environments: map[string]*pb.RootEnvironmentsEntry{"k": mappedWantRootEnvironmentsEntry()}, Function: map[string]*pb.Function{"k": {}}, Gateway: map[string]*pb.Gateway{"k": {}}, Id: "Root.Id", Mcp: map[string]*pb.Mcp{"k": {}}, Model: map[string]*pb.Model{"k": {}}, Name: "Root.Name", Namespace: map[string]*pb.Namespace{"k": {}}, Package: map[string]*pb.Package{"k": {}}, Proxy: map[string]*pb.Proxy{"k": {}}, Regions: mappedWantRegions(), Replication: map[string]*pb.Replication{"k": {}}, Sandbox: map[string]*pb.Sandbox{"k": {}}, Secret: map[string]*pb.Secret{"k": {}}, Service: map[string]*pb.Service{"k": {}}, Smtp: map[string]*pb.Smtp{"k": {}}, Ssh: map[string]*pb.Ssh{"k": {}}, Storage: map[string]*pb.Storage{"k": {}}, Stream: map[string]*pb.Stream{"k": {}}, Sync: map[string]*pb.Sync{"k": {}}, Tags: []string{"Root.Tags.0", "Root.Tags.1"}, Title: "Root.Title", Volume: map[string]*pb.Volume{"k": {}}, Website: map[string]*pb.Website{"k": {}}, Worker: map[string]*pb.Worker{"k": {}}, Workflow: map[string]*pb.Workflow{"k": {}}, Zone: map[string]*pb.Zone{"k": {}}}
+	return &pb.Root{Agent: map[string]*pb.Agent{"k": {}}, Artifacts: mappedWantRootArtifacts(), Bus: map[string]*pb.Bus{"k": {}}, Cache: map[string]*pb.Cache{"k": {}}, Certificate: map[string]*pb.Certificate{"k": {}}, Channel: map[string]*pb.Channel{"k": {}}, Cron: map[string]*pb.Cron{"k": {}}, Database: map[string]*pb.Database{"k": {}}, Description: "Root.Description", Environments: map[string]*pb.RootEnvironmentsEntry{"k": mappedWantRootEnvironmentsEntry()}, Function: map[string]*pb.Function{"k": {}}, Gateway: map[string]*pb.Gateway{"k": {}}, Id: "Root.Id", Mcp: map[string]*pb.Mcp{"k": {}}, Model: map[string]*pb.Model{"k": {}}, Name: "Root.Name", Namespace: map[string]*pb.Namespace{"k": {}}, Package: map[string]*pb.Package{"k": {}}, Proxy: map[string]*pb.Proxy{"k": {}}, Regions: mappedWantRegions(), Replication: map[string]*pb.Replication{"k": {}}, Sandbox: map[string]*pb.Sandbox{"k": {}}, Secret: map[string]*pb.Secret{"k": {}}, Service: map[string]*pb.Service{"k": {}}, Smtp: map[string]*pb.Smtp{"k": {}}, Ssh: map[string]*pb.Ssh{"k": {}}, Storage: map[string]*pb.Storage{"k": {}}, Stream: map[string]*pb.Stream{"k": {}}, Sync: map[string]*pb.Sync{"k": {}}, Tags: []string{"Root.Tags.0", "Root.Tags.1"}, Title: "Root.Title", Volume: map[string]*pb.Volume{"k": {}}, Website: map[string]*pb.Website{"k": {}}, Worker: map[string]*pb.Worker{"k": {}}, Workflow: map[string]*pb.Workflow{"k": {}}, Zone: map[string]*pb.Zone{"k": {}}}
+}
+
+func mappedDocRootArtifacts() map[string]any {
+	return map[string]any{"size": int64(56164), "versions": int64(83472)}
+}
+
+func mappedWantRootArtifacts() *pb.RootArtifacts {
+	return &pb.RootArtifacts{Size: ptr[int64](56164), Versions: ptr[int64](83472)}
 }
 
 func mappedDocRootEnvironmentsEntry() map[string]any {
@@ -862,6 +870,10 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapRoot(mapping.Plain(doc), "x")
 		return err
 	},
+	"RootArtifacts": func(doc map[string]any) error {
+		_, err := mapRootArtifacts(mapping.Plain(doc), "x")
+		return err
+	},
 	"RootEnvironmentsEntry": func(doc map[string]any) error {
 		_, err := mapRootEnvironmentsEntry(mapping.Plain(doc), "x")
 		return err
@@ -1283,6 +1295,7 @@ type mappedCase struct {
 func TestEveryMessageMapsEveryField(t *testing.T) {
 	for _, c := range []mappedCase{
 		{"Root", func() (proto.Message, error) { return mapRoot(mapping.Plain(mappedDocRoot()), "x") }, mappedWantRoot()},
+		{"RootArtifacts", func() (proto.Message, error) { return mapRootArtifacts(mapping.Plain(mappedDocRootArtifacts()), "x") }, mappedWantRootArtifacts()},
 		{"RootEnvironmentsEntry", func() (proto.Message, error) {
 			return mapRootEnvironmentsEntry(mapping.Plain(mappedDocRootEnvironmentsEntry()), "x")
 		}, mappedWantRootEnvironmentsEntry()},
@@ -1481,6 +1494,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Root", []string{"zz_undeclared"}, map[string]any{}},
 		{"Root", []string{"agent"}, map[string]any{"v": "x"}},
 		{"Root", []string{"agent"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
+		{"Root", []string{"artifacts"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"Root", []string{"bus"}, map[string]any{"v": "x"}},
 		{"Root", []string{"bus"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Root", []string{"cache"}, map[string]any{"v": "x"}},
@@ -1544,6 +1558,10 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Root", []string{"workflow"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Root", []string{"zone"}, map[string]any{"v": "x"}},
 		{"Root", []string{"zone"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
+		{"RootArtifacts", []string{"zz_undeclared"}, "x"},
+		{"RootArtifacts", []string{"zz_undeclared"}, map[string]any{}},
+		{"RootArtifacts", []string{"size"}, struct{}{}},
+		{"RootArtifacts", []string{"versions"}, struct{}{}},
 		{"RootEnvironmentsEntry", []string{"zz_undeclared"}, "x"},
 		{"RootEnvironmentsEntry", []string{"zz_undeclared"}, map[string]any{}},
 		{"RootEnvironmentsEntry", []string{"branches"}, struct{}{}},
@@ -3286,6 +3304,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 	} {
 		docs := map[string]func() map[string]any{
 			"Root":                              mappedDocRoot,
+			"RootArtifacts":                     mappedDocRootArtifacts,
 			"RootEnvironmentsEntry":             mappedDocRootEnvironmentsEntry,
 			"RootEnvironmentsEntryShadowsEntry": mappedDocRootEnvironmentsEntryShadowsEntry,
 			"Regions":                           mappedDocRegions,

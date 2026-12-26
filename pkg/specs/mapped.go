@@ -412,6 +412,12 @@ func fillRoot(s mapping.Source, at string, out *pb.Root) error {
 				}
 				out.Agent[key] = x
 			}
+		case "artifacts":
+			x, err := mapRootArtifacts(c, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Artifacts = x
 		case "bus":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -757,6 +763,39 @@ func fillRoot(s mapping.Source, at string, out *pb.Root) error {
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
+	}
+	return nil
+}
+
+func mapRootArtifacts(s mapping.Source, at string) (*pb.RootArtifacts, error) {
+	out := &pb.RootArtifacts{}
+	if err := fillRootArtifacts(s, at, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func fillRootArtifacts(s mapping.Source, at string, out *pb.RootArtifacts) error {
+	for k, v := range s.Values() {
+		switch k {
+		case "size":
+			x, err := mapping.Int(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Size = &x
+		case "versions":
+			x, err := mapping.Int(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Versions = &x
+		default:
+			return mapping.Undeclared(mapping.Under(at, k))
+		}
+	}
+	if err := mapping.Leaf(s, at); err != nil {
+		return err
 	}
 	return nil
 }

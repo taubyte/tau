@@ -24,14 +24,21 @@ type ScalarSpec struct {
 // bytesValidator is the load-time validator for an authored size, so partial
 // (per-field) validation can flag a malformed "banana" as the user types — not only
 // at compile. The wire conversion still happens in Parse; this just rejects an
-// unparseable string early, with file:line.
+// unparseable string early, with file:line. A validator the attribute was given
+// before it, such as MinBytes, runs on a size that parses.
 func bytesValidator() Option {
-	return Validator(func(s string) error {
-		if _, err := units.ParseStrictBytes(s); err != nil {
-			return fmt.Errorf("invalid size %q: %w", s, err)
-		}
-		return nil
-	})
+	return func(a *Attribute) {
+		also := a.Validator
+		Validator(func(s string) error {
+			if _, err := units.ParseStrictBytes(s); err != nil {
+				return fmt.Errorf("invalid size %q: %w", s, err)
+			}
+			if also != nil {
+				return also(s)
+			}
+			return nil
+		})(a)
+	}
 }
 
 // parseBytes parses a memory-size string from field and sets it as bytes (int64).

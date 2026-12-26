@@ -4012,6 +4012,26 @@ export class ProjectConfig extends ResourceConfig {
   unsetMesh(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["regions", "mesh"]);
   }
+
+  async versions(): Promise<number | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["artifacts", "versions"])) as number | undefined;
+  }
+  setVersions(v: number): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["artifacts", "versions"], v);
+  }
+  unsetVersions(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["artifacts", "versions"]);
+  }
+
+  async size(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["artifacts", "size"])) as string | undefined;
+  }
+  setSize(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["artifacts", "size"], v);
+  }
+  unsetSize(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["artifacts", "size"]);
+  }
 }
 
 // --- Compiled resource shapes (decoded from the TNS object) ---

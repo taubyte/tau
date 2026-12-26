@@ -78,6 +78,7 @@ var (
 	IsVariableName   = engine.IsVariableName
 	Captures         = engine.Captures
 	MinInt           = engine.MinInt
+	MinBytes         = engine.MinBytes
 	Nested           = engine.Nested
 	Path             = engine.Path
 	Ref              = engine.Ref

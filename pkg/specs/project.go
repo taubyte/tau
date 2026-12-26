@@ -672,6 +672,34 @@ func (p *Project) Deployments(push schema.Push) []string {
 	return schema.DeploymentNames(p.Environments(), push)
 }
 
+// Artifacts is what a deployment keeps of what its builds made, as its project
+// says for the environment it was compiled for. A limit the project does not set
+// is nil: the region's.
+type Artifacts struct {
+	// Versions is how many builds of each resource are kept.
+	Versions *int64
+	// Size is the most they may take in all, in bytes.
+	Size *int64
+}
+
+// Artifacts is the project's artifacts block.
+func (p *Project) Artifacts() Artifacts {
+	a := p.root.GetArtifacts()
+	var out Artifacts
+	if a == nil {
+		return out
+	}
+	if a.Versions != nil {
+		v := a.GetVersions()
+		out.Versions = &v
+	}
+	if a.Size != nil {
+		v := a.GetSize()
+		out.Size = &v
+	}
+	return out
+}
+
 // hosts.go answers "what names does this project answer on", which is the
 // question a gateway asks before it can route anything.
 //

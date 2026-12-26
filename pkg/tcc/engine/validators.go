@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alecthomas/units"
 	"github.com/google/uuid"
 )
 
@@ -161,6 +162,21 @@ func MinInt(min int) Option {
 		})(a)
 		Annotate("minimum", min)(a)
 	}
+}
+
+// MinBytes returns an Option that validates a Bytes attribute is a size of at least
+// min bytes.
+func MinBytes(min int64) Option {
+	return Validator(func(s string) error {
+		n, err := units.ParseStrictBytes(s)
+		if err != nil {
+			return fmt.Errorf("invalid size %q: %w", s, err)
+		}
+		if n < min {
+			return fmt.Errorf("size %q must be at least %d bytes", s, min)
+		}
+		return nil
+	})
 }
 
 // source: https://github.com/golang/go/blob/go1.20.5/src/net/dnsclient.go#L72-L75

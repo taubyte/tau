@@ -161,6 +161,40 @@ func TestMinInt(t *testing.T) {
 	}
 }
 
+// A size has a floor as a number has: below it, or not a size at all, is refused,
+// on its own or on a Bytes attribute, whose own check runs first.
+func TestMinBytes(t *testing.T) {
+	alone := &Attribute{}
+	MinBytes(1)(alone)
+	sized := Bytes("size", MinBytes(1))
+
+	type testCase struct {
+		val, refused string
+	}
+	for _, test := range []testCase{
+		{"1B", ""},
+		{"64MB", ""},
+		{"1GiB", ""},
+		{"0B", "must be at least 1 bytes"},
+		{"0", "must be at least 1 bytes"},
+		{"banana", "invalid size"},
+	} {
+		for _, attr := range []*Attribute{alone, sized} {
+			err := attr.Validator(test.val)
+			if test.refused == "" && err != nil {
+				t.Errorf("Expected MinBytes(1) to accept %q, but got error: %v", test.val, err)
+			}
+			if test.refused != "" && (err == nil || !strings.Contains(err.Error(), test.refused)) {
+				t.Errorf("Expected MinBytes(1) to refuse %q with %q, but got: %v", test.val, test.refused, err)
+			}
+		}
+	}
+
+	if err := Bytes("size").Validator("0B"); err != nil {
+		t.Errorf("Expected a Bytes attribute with no floor to accept 0B, but got error: %v", err)
+	}
+}
+
 func TestIsDomainName(t *testing.T) {
 	type testCase struct {
 		domain   string
