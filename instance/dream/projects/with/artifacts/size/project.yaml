@@ -1,0 +1,7 @@
+name: keptsize
+description: MUST FAIL TO BUILD - an environment whose artifacts may take 1KiB in all, which its one build takes more than once counted for every copy the region keeps of it
+environments:
+    prod:
+        branches: ["*"]
+artifacts:
+    size: 1KiB

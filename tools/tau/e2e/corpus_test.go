@@ -360,6 +360,10 @@ var corpus = []corpusCase{
 		{function: "greeter", method: http.MethodGet, path: "/", status: 200, answer: "hello from prod"},
 		{environment: "staging", function: "greeter", method: http.MethodGet, path: "/", status: 200, answer: "hello from staging"},
 	}},
+	// AN ENVIRONMENT KEEPING TWO BUILDS OF EACH RESOURCE runs the one it built.
+	{name: "with/artifacts/versions", probes: []probe{
+		{function: "answer", method: http.MethodPost, path: "/", body: "ping", status: 200, answer: "POST ping"},
+	}},
 	// THREE WEBSITES, EACH ON A NAME OF ITS OWN, compiled into the gateway that serves its
 	// package's files: the static one answers a directory with its index and a path it
 	// lacks with its own page and 404, the single-page app at /docs answers every route

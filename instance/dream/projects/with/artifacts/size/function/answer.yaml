@@ -1,0 +1,6 @@
+id: 69f25997-9326-4a9b-b038-0d3cf9b6523e
+description: would run the package, were its build kept
+package: answer-code
+execution:
+    timeout: 15s
+    memory: 64MB

@@ -1,0 +1,6 @@
+id: 8a63e022-92d2-499a-8147-cf55ed003c57
+description: runs the package's newest build, which the environment keeps whatever its count
+package: answer-code
+execution:
+    timeout: 15s
+    memory: 64MB

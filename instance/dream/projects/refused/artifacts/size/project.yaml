@@ -1,0 +1,7 @@
+name: nosize
+description: MUST BE REFUSED - an environment whose artifacts may take no room at all, which would refuse every build
+environments:
+    prod:
+        branches: ["*"]
+artifacts:
+    size: 0B

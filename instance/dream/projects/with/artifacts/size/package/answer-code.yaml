@@ -1,0 +1,13 @@
+id: 809fb286-c450-47a7-83e7-0371b3a3eff0
+description: a bundle bigger than its environment may keep
+source: services/answer
+output: dist
+warp:
+    language: javascript
+    entry: worker.js
+build:
+    steps:
+        - name: build
+          image: ghcr.io/samyfodil/wazy-build-js:1.39.0-cjs0.23.0-node22.23.4
+          commands:
+              - rolldown src/index.js --format esm --platform neutral --file dist/worker.js --sourcemap

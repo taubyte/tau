@@ -1,0 +1,7 @@
+name: noversions
+description: MUST BE REFUSED - an environment keeping no build of anything, which would drop each build as it was kept
+environments:
+    prod:
+        branches: ["*"]
+artifacts:
+    versions: 0

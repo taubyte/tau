@@ -1,0 +1,7 @@
+name: keptversions
+description: an environment keeping two builds of each resource, pushed more often than that - its oldest builds are dropped, and what it runs is kept
+environments:
+    prod:
+        branches: ["*"]
+artifacts:
+    versions: 2
