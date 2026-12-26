@@ -32,17 +32,17 @@ func HandleOf(spec invoke.Spec) string {
 
 // Artifacts answers where a built package's artifact is kept. A workload runs its
 // package, and the deployment's revision names the package's artifact: the project,
-// the package's own id, and the commit the revision pins for it, empty for one it
-// pins none. An image names its artifact and a builtin has none. Absent, a built
-// package is refused with ErrNoArtifact.
+// the environment, the package's own id, and the commit the revision pins for it,
+// empty for one it pins none. An image names its artifact and a builtin has none.
+// Absent, a built package is refused with ErrNoArtifact.
 type Artifacts interface {
 	Artifact(ctx context.Context, id registry.Identity) (string, error)
 }
 
-// ArtifactOf is the artifact a revision names for the resource: its project, the
-// resource, and the commit the revision pins for it.
-func ArtifactOf(project string, p manifests.Pointer, resourceID string) registry.Identity {
-	return registry.Identity{Project: project, Resource: resourceID, Commit: p.Builds[resourceID]}
+// ArtifactOf is the artifact a deployment's revision names for the resource: what
+// the deployment's own environment built of it, at the commit the revision pins.
+func ArtifactOf(at manifests.Deployment, p manifests.Pointer, resourceID string) registry.Identity {
+	return registry.Identity{Project: at.Project, Environment: at.Environment, Resource: resourceID, Commit: p.Builds[resourceID]}
 }
 
 // spec reads a resource and says what to run. Every value comes off the compiled
@@ -927,7 +927,7 @@ func (s *Service) artifactOf(ctx context.Context, t Target, p manifests.Pointer,
 	if s.artifacts == nil {
 		return "", fmt.Errorf("%w: package %s", ErrNoArtifact, pkg.Name)
 	}
-	return s.artifacts.Artifact(ctx, ArtifactOf(t.Project, p, pkg.ID))
+	return s.artifacts.Artifact(ctx, ArtifactOf(manifests.Deployment{Project: t.Project, Environment: t.Environment}, p, pkg.ID))
 }
 
 // envOf is the variables block delivered as environment. A secret is never one: the

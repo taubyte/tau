@@ -1031,7 +1031,8 @@ func (h *harness) built(project, environment, resource string) (string, error) {
 }
 
 // pinned is what a deployment's resource runs: the commit its revision pins, and the
-// cid the registry keeps under the project, the resource and that commit.
+// cid the registry keeps under the project, the environment, the resource and that
+// commit.
 func (h *harness) pinned(project, environment, resource string) (commit, cid string, err error) {
 	p, err := h.manifests.Resolve(context.Background(), project, environment)
 	if errors.Is(err, manifests.ErrNotPublished) {
@@ -1046,7 +1047,7 @@ func (h *harness) pinned(project, environment, resource string) (commit, cid str
 	}
 	h.assets.mu.Lock()
 	defer h.assets.mu.Unlock()
-	cid, ok = h.assets.kept[registry.Identity{Project: project, Resource: resource, Commit: commit}]
+	cid, ok = h.assets.kept[registry.Identity{Project: project, Environment: environment, Resource: resource, Commit: commit}]
 	if !ok {
 		return commit, "", fmt.Errorf("%w: %s/%s runs %s at %s, which the registry does not keep", errNotBuilt, project, environment, resource, commit)
 	}

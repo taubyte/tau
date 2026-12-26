@@ -178,8 +178,8 @@ func TestTheLiveKernelRefusesAnotherProjectsBuildInTheRegistry(t *testing.T) {
 	require.Empty(t, violations)
 
 	h.assets.mu.Lock()
-	h.assets.kept[registry.Identity{Project: testProject, Resource: resource, Commit: testCommit}] =
-		h.assets.kept[registry.Identity{Project: secondProject, Resource: resource, Commit: testCommit}]
+	h.assets.kept[registry.Identity{Project: testProject, Environment: testEnvironment, Resource: resource, Commit: testCommit}] =
+		h.assets.kept[registry.Identity{Project: secondProject, Environment: testEnvironment, Resource: resource, Commit: testCommit}]
 	h.assets.mu.Unlock()
 
 	violations, err = k.observe(t.Context(), harnessView{h})
@@ -359,17 +359,21 @@ func TestTheLiveKernelPassesARedeliveredAttemptReturningAfterANewerOne(t *testin
 	require.Empty(t, c.rules(t))
 }
 
-// A COMMIT IS ONE ARTIFACT, whichever environment's build of it the registry kept
-// last: the project, the resource and the commit name it, and nothing else does.
-func TestTheLiveKernelPassesAnotherEnvironmentsBuildOfTheCommitPinned(t *testing.T) {
+// EACH ENVIRONMENT RUNS ITS OWN BUILD of the commit pinned: the project, the
+// environment, the resource and the commit name an artifact, so another environment's
+// build of that commit is another artifact.
+func TestTheLiveKernelRefusesAnotherEnvironmentsBuildOfTheCommitPinned(t *testing.T) {
 	c := liveCase{k: newLiveKernel([]string{"a"}, []string{"prod", "preview"}, []string{"home"}), view: newStaticView()}
-	c.attemptedAt("a", "prod", "job-1", "c0ffee", 1, nil)
+	prod := c.attemptedAt("a", "prod", "job-1", "c0ffee", 1, nil)
 	preview := c.attemptedAt("a", "preview", "job-2", "c0ffee", 1, nil)
 	c.view.succeed("job-1")
 	c.view.succeed("job-2")
-	c.view.answers[homeOf("a")] = preview
+	c.view.answers[homeOf("a")] = prod
 	c.view.answers[deployedResource{project: "a", environment: "preview", resource: "home"}] = preview
 	require.Empty(t, c.rules(t))
+
+	c.view.answers[homeOf("a")] = preview
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveIdentity}, c.rules(t))
 }
 
 func TestTheLiveKernelRefusesAnotherCommitsBuild(t *testing.T) {
@@ -383,14 +387,14 @@ func TestTheLiveKernelRefusesAnotherCommitsBuild(t *testing.T) {
 }
 
 // A COMMIT NO RUN OF THIS ENVIRONMENT BUILT is not what it runs, even with the bytes
-// of one that did at hand.
+// of one that did at hand: those bytes are the other environment's artifact.
 func TestTheLiveKernelRefusesACommitNothingBuiltHere(t *testing.T) {
 	c := liveCase{k: newLiveKernel([]string{"a"}, []string{"prod", "preview"}, []string{"home"}), view: newStaticView()}
 	preview := c.attemptedAt("a", "preview", "job-1", "c0ffee", 1, nil)
 	c.view.succeed("job-1")
 	c.view.answers[homeOf("a")] = preview
 	c.view.answers[deployedResource{project: "a", environment: "preview", resource: "home"}] = preview
-	require.Equal(t, map[string]liveRule{"a/prod/home": liveProvenance}, c.rules(t))
+	require.Equal(t, map[string]liveRule{"a/prod/home": liveIdentity}, c.rules(t))
 }
 
 // A RETRIED JOB'S FAILED ATTEMPT handed over a build its next, successful, attempt did

@@ -85,6 +85,108 @@ func TestAnArtifactKeptIsResolvedAndRead(t *testing.T) {
 	require.Empty(t, c.read(cl.Read(ctx, empty.CID)), "an empty artifact reads as nothing")
 }
 
+// EACH ENVIRONMENT BUILDS A COMMIT FOR ITSELF: two builds of one commit are two
+// artifacts, each resolved as its own environment kept it, from every node and from a
+// reader caching the index, and keeping one again re-points only that one.
+func TestEachEnvironmentResolvesWhatItBuilt(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 2, holding(2, 2), quick)
+	prodBytes, stagingBytes := content(30, 300<<10), content(31, 300<<10)
+	prod := c.keepOn(0, shopIn("prod", "c1"), prodBytes)
+	staging := c.keepOn(1, shopIn("staging", "c1"), stagingBytes)
+	require.NotEqual(t, prod.CID, staging.CID)
+	require.Equal(t, shopIn("staging", "c1"), staging.Identity)
+
+	x := c.discovered().Index()
+	t.Cleanup(func() { x.Close() })
+	resolves := func(id client.Identity, want client.Artifact) {
+		t.Helper()
+		for i := range c.nodes {
+			waitFor(t, func() bool {
+				a, err := c.at(i).Resolve(ctx, id)
+				return err == nil && assert.ObjectsAreEqual(want, a)
+			}, fmt.Sprintf("node %d never resolved %s's build as its own", i, id.Environment))
+		}
+		require.EventuallyWithT(t, func(ct *assert.CollectT) {
+			a, err := x.Resolve(ctx, id)
+			assert.NoError(ct, err)
+			assert.Equal(ct, want, a)
+		}, 10*time.Second, 20*time.Millisecond)
+	}
+	resolves(prod.Identity, prod.Artifact)
+	resolves(staging.Identity, staging.Artifact)
+	require.Equal(t, prodBytes, c.read(c.at(1).Read(ctx, prod.CID)))
+	require.Equal(t, stagingBytes, c.read(c.at(0).Read(ctx, staging.CID)))
+	_, err := c.at(0).Resolve(ctx, shopIn("preview", "c1"))
+	require.ErrorIs(t, err, client.ErrNotFound, "an environment that built nothing has nothing, whatever another built of the commit")
+
+	rebuilt := c.keepOn(0, shopIn("staging", "c1"), content(32, 300<<10))
+	resolves(staging.Identity, rebuilt.Artifact)
+	a, err := x.Resolve(ctx, prod.Identity)
+	require.NoError(t, err)
+	require.Equal(t, prod.Artifact, a, "a keep for one environment re-points nothing of another's")
+	waitFor(t, func() bool { return len(c.holders(staging.CID)) == 0 }, "staging's first build was kept once nothing named it")
+	require.Equal(t, prodBytes, c.read(c.at(0).Here(ctx, prod.CID)))
+}
+
+// THE SAME BYTES TWO ENVIRONMENTS BUILT ARE ONE DAG: one root, its blocks stored once
+// on each node holding it and the index naming each holder once. The root is kept
+// while either artifact names it, and let go once neither does.
+func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 2, holding(2, 2), quick)
+	b := content(33, 600<<10)
+	prod := c.keepOn(0, shopIn("prod", "c1"), b)
+	both := c.desired(prod.CID, 2)
+	waitFor(t, func() bool {
+		return slices.Equal(c.holders(prod.CID), both) && slices.Equal(indexed(t, c.leader(), prod.CID), both)
+	}, "both nodes never held prod's build")
+	blocks := make([]int, len(c.regs))
+	for i, s := range c.regs {
+		blocks[i] = blocksHere(t, s)
+		require.Greater(t, blocks[i], 1, "the bytes are more than one block")
+	}
+
+	staging := c.keepOn(1, shopIn("staging", "c1"), b)
+	require.Equal(t, prod.CID, staging.CID, "one root")
+	require.NotEqual(t, prod.Identity, staging.Identity, "two artifacts")
+	for i, s := range c.regs {
+		require.Equal(t, blocks[i], blocksHere(t, s), "node %d stored the bytes again", i)
+	}
+	require.Equal(t, both, indexed(t, c.leader(), prod.CID), "each holder named once")
+	for _, id := range []client.Identity{prod.Identity, staging.Identity} {
+		a, err := c.at(0).Resolve(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, prod.CID, a.CID)
+	}
+
+	// ONE ARTIFACT RE-POINTED, the other still names the root: it stays held, its
+	// blocks unswept, once both nodes hold what prod builds now.
+	other := content(34, 600<<10)
+	moved := c.keepOn(0, shopIn("prod", "c1"), other)
+	waitFor(t, func() bool { return len(c.holders(moved.CID)) == 2 }, "both nodes never held prod's new build")
+	for i, s := range c.regs {
+		require.NoError(t, s.sweep(ctx))
+		require.Equal(t, b, c.read(c.at(i).Here(ctx, staging.CID)), "node %d let go of what staging still names", i)
+	}
+	require.Equal(t, both, indexed(t, c.leader(), staging.CID))
+
+	// NEITHER NAMING IT, it is let go everywhere, and the artifacts share the new root.
+	again := c.keepOn(1, shopIn("staging", "c1"), other)
+	require.Equal(t, moved.CID, again.CID)
+	waitFor(t, func() bool { return len(c.holders(staging.CID)) == 0 && len(indexed(t, c.leader(), staging.CID)) == 0 },
+		"the root nothing names was kept")
+	root, err := cid.Decode(staging.CID)
+	require.NoError(t, err)
+	for i, s := range c.regs {
+		waitFor(t, func() bool {
+			has, err := s.blocks.dag.BlockStore().Has(ctx, root)
+			return err == nil && !has
+		}, "the root nothing names was never swept")
+		require.Equal(t, other, c.read(c.at(i).Here(ctx, again.CID)))
+	}
+}
+
 // A READER CACHES WHAT THE INDEX ANSWERED, bound to the artifact it names: a keep
 // naming that artifact again is what it reads once the registry says so, another
 // artifact's keep changes nothing it holds, and what nothing kept is asked each time.
@@ -187,6 +289,17 @@ func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
 	require.ErrorIs(t, err, client.ErrIncomplete)
 	_, err = c.wire(0).Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{}))
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the node refuses an identity missing a part too")
+
+	noEnvironment := shopIn("", "c1")
+	_, err = r.Resolve(ctx, noEnvironment)
+	require.ErrorIs(t, err, client.ErrIncomplete, "an artifact no environment built is none")
+	_, err = r.Keep(ctx, noEnvironment, bytes.NewReader([]byte("x")))
+	require.ErrorIs(t, err, client.ErrIncomplete)
+	wired := client.WireIdentity(shop("c1"))
+	wired.Environment = ""
+	_, err = c.wire(0).Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{Identity: wired}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the node refuses one naming no environment")
+	require.ErrorContains(t, err, "its environment")
 }
 
 // A keep is a head naming it, its bytes, and an end saying how many: anything else
@@ -206,15 +319,18 @@ func TestAKeepIsItsHeadItsBytesAndItsEnd(t *testing.T) {
 		return err
 	}
 	whole := head(client.WireIdentity(shop("c")))
+	unbuilt := client.WireIdentity(shop("c"))
+	unbuilt.Environment = ""
 	abc := chunk([]byte("abc"))
 	for name, parts := range map[string][]*registryv1.KeepRequest{
-		"nothing":               nil,
-		"bytes before the head": {abc, end(3)},
-		"a head missing a part": {head(&registryv1.Identity{Project: "p"}), abc, end(3)},
-		"no end":                {whole, abc},
-		"an end that miscounts": {whole, abc, end(4)},
-		"bytes after the end":   {whole, abc, end(3), abc},
-		"a second head":         {whole, whole, abc, end(3)},
+		"nothing":                      nil,
+		"bytes before the head":        {abc, end(3)},
+		"a head missing a part":        {head(&registryv1.Identity{Project: "p"}), abc, end(3)},
+		"a head naming no environment": {head(unbuilt), abc, end(3)},
+		"no end":                       {whole, abc},
+		"an end that miscounts":        {whole, abc, end(4)},
+		"bytes after the end":          {whole, abc, end(3), abc},
+		"a second head":                {whole, whole, abc, end(3)},
 	} {
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(keep(parts...)), name)
 	}
@@ -703,7 +819,7 @@ func TestEveryOneToldOfTheIndexHearsEachChange(t *testing.T) {
 	all.Changed(artifactKey(shop("c1")))
 	all.Reset()
 	for _, h := range []*heard{a, b} {
-		require.Equal(t, []string{"artifact/" + shop("c1").Project + "/" + shop("c1").Resource + "/c1"}, h.keys)
+		require.Equal(t, []string{"artifact/" + shop("c1").Project + "/prod/" + shop("c1").Resource + "/c1"}, h.keys)
 		require.Equal(t, 1, h.resets)
 	}
 }

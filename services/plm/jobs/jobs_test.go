@@ -499,8 +499,8 @@ func TestAPushFeedingNoEnvironmentSucceedsHavingQueuedNothing(t *testing.T) {
 	require.Empty(t, h.builder.work, "and nothing was built")
 }
 
-// AN ENVIRONMENT PINS THE COMMIT ITS JOB BUILT, and every environment running one
-// commit runs its one artifact: the project, the resource and the commit name it.
+// AN ENVIRONMENT PINS THE COMMIT ITS JOB BUILT, and runs what it built of it: the
+// project, the environment, the resource and the commit name an artifact.
 func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 	h := newWireHarness(t)
 	h.runs(t, testProject, "prod", "preview")
@@ -509,9 +509,9 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 	}
 	plan := h.push(t, testRef, testCommit)
 
-	// ONE JOB PER ENVIRONMENT, each building the commit pushed.
+	// ONE JOB PER ENVIRONMENT, each building the commit pushed for itself.
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("built at "+w.CommitSHA))
+		return out.Asset(ctx, homeID, strings.NewReader("built for "+w.Environment+" at "+w.CommitSHA))
 	}
 	require.True(t, h.mustStep(t), "the plan")
 	require.Len(t, h.mustRecord(t, plan).Children, 2)
@@ -523,7 +523,7 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 		commit, cid, err := h.pinned(project, environment, homeID)
 		require.NoError(t, err)
 		require.Equal(t, testCommit, commit, "%s pins the commit its job built", environment)
-		require.Equal(t, assetCID([]byte("built at "+testCommit)), cid)
+		require.Equal(t, assetCID([]byte("built for "+environment+" at "+testCommit)), cid, "%s runs its own build", environment)
 	}
 
 	_, err := h.built(project, "prod", elsewhereID)

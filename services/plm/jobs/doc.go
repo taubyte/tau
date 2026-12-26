@@ -43,7 +43,8 @@
 // names; when the job is settled plm has the builder seal it, which compresses it
 // into the logs instance of its environment's assets bucket, and its cid lands on
 // the record, only if the whole log was stored. An artifact is kept by the registry
-// under the project, the resource and the commit it was built from, and a run's last
+// under the project, the environment and the resource it was built for and the
+// commit it was built from, and a run's last
 // task, at its builder, publishes a revision of its environment pinning that commit
 // for each resource it built, before its job settles; a worker names the artifact
 // from the revision it holds and asks the registry where it is. plm never writes to

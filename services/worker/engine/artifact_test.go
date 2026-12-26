@@ -77,7 +77,7 @@ func TestArtifactOf(t *testing.T) {
 		says     string // substring of the refusal
 		asks     registry.Identity
 	}
-	built := registry.Identity{Project: "shop", Resource: thePackage, Commit: "c0ffee"}
+	built := registry.Identity{Project: "shop", Environment: "prod", Resource: thePackage, Commit: "c0ffee"}
 	for _, tc := range []testCase{
 		{
 			name:     "a built package is its own artifact at the commit the revision pins",
@@ -100,7 +100,7 @@ func TestArtifactOf(t *testing.T) {
 			pkg:      runs("git", "git", "https://github.com/acme/paylib"),
 			seam:     &asked{err: errUnbuilt},
 			err:      errUnbuilt,
-			asks:     registry.Identity{Project: "shop", Resource: thePackage},
+			asks:     registry.Identity{Project: "shop", Environment: "prod", Resource: thePackage},
 			artifact: "",
 		},
 		{
@@ -182,4 +182,19 @@ func TestTwoWorkloadsNamingOnePackageRunTheSameBuild(t *testing.T) {
 
 	require.Equal(t, first, second, "one package, one build")
 	require.Equal(t, thePackage, seam.id.Resource, "the second asked about the package too, not about itself")
+}
+
+// ONE WORKLOAD IN TWO ENVIRONMENTS runs what each environment built of its package,
+// even at one commit.
+func TestEachEnvironmentRunsItsOwnBuild(t *testing.T) {
+	seam := &asked{answer: "bafybuilt"}
+	s := resolving(seam)
+	pkg := runs("git", "git", "https://github.com/acme/paylib")
+	for _, environment := range []string{"prod", "staging"} {
+		at := aWorkload
+		at.Environment = environment
+		_, err := s.artifactOf(t.Context(), at, pinned, pkg)
+		require.NoError(t, err)
+		require.Equal(t, registry.Identity{Project: "shop", Environment: environment, Resource: thePackage, Commit: "c0ffee"}, seam.id)
+	}
 }

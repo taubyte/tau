@@ -179,6 +179,8 @@ type probe struct {
 	// kind is the invoked resource's kind; zero is a function.
 	kind string
 	dns  string
+	// environment is the deployment an invocation asks; zero is prod.
+	environment string
 	// proxy is a proxy's name, reached as a client would: the SRV name the cloud
 	// gave it (`tau domain srv`), its SRV records, then a raw connection to what a
 	// record names, HTTP spoken over it.
@@ -351,6 +353,12 @@ var corpus = []corpusCase{
 	}, probes: []probe{
 		{host: "vault.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
 		{host: "reader.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
+	}},
+	// TWO ENVIRONMENTS ONE BRANCH FEEDS build a commit once each, with the value each
+	// gives the build, and each runs its own build of it.
+	{name: "with/environments/builds", probes: []probe{
+		{function: "greeter", method: http.MethodGet, path: "/", status: 200, answer: "hello from prod"},
+		{environment: "staging", function: "greeter", method: http.MethodGet, path: "/", status: 200, answer: "hello from staging"},
 	}},
 	// THREE WEBSITES, EACH ON A NAME OF ITS OWN, compiled into the gateway that serves its
 	// package's files: the static one answers a directory with its index and a path it
@@ -780,23 +788,30 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		"the cloud built the same resources from its forge and from the folder")
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
-	// The deployment runs every resource it built at the commit the newest build built.
-	compiled, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
+	// Each deployment runs every resource it built at the commit the newest build built,
+	// as its own environment built it.
+	environments, err := serving.manifests.Manifests().Local().Environments(t.Context(), id)
 	require.NoError(t, err)
-	object, err := serving.manifests.Manifests().Local().Object(t.Context(), compiled.Object)
-	require.NoError(t, err)
-	p, err := specs.Load(object)
-	require.NoError(t, err)
-	// READ AS THE WORKER READS IT: the revision it holds names the commit, and the
-	// registry the artifact kept under it.
-	for _, b := range p.Buildables() {
-		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			_, at, err := serving.worker.Worker().At(t.Context(), manifests.Deployment{Project: id, Environment: "prod"})
-			require.NoError(c, err)
-			cid, err := serving.worker.Artifacts().Artifact(t.Context(), engine.ArtifactOf(id, at, b.ID))
-			require.NoError(c, err, "package/%s", b.Name)
-			require.Equal(c, fromFolders["prod/"+b.ID], cid, "the folder's, the newest build")
-		}, time.Minute, 50*time.Millisecond)
+	require.Contains(t, environments, "prod")
+	for _, environment := range environments {
+		deployment := manifests.Deployment{Project: id, Environment: environment}
+		compiled, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, environment)
+		require.NoError(t, err)
+		object, err := serving.manifests.Manifests().Local().Object(t.Context(), compiled.Object)
+		require.NoError(t, err)
+		p, err := specs.Load(object)
+		require.NoError(t, err)
+		// READ AS THE WORKER READS IT: the revision it holds names the commit, and the
+		// registry the artifact the deployment's environment kept under it.
+		for _, b := range p.Buildables() {
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				_, at, err := serving.worker.Worker().At(t.Context(), deployment)
+				require.NoError(c, err)
+				cid, err := serving.worker.Artifacts().Artifact(t.Context(), engine.ArtifactOf(deployment, at, b.ID))
+				require.NoError(c, err, "%s: package/%s", environment, b.Name)
+				require.Equal(c, fromFolders[environment+"/"+b.ID], cid, "%s: the folder's, the newest build", environment)
+			}, time.Minute, 50*time.Millisecond)
+		}
 	}
 }
 
@@ -936,7 +951,11 @@ func ask(t *testing.T, s *serving, project, work string, p probe) (int, string, 
 	if kind == "" {
 		kind = "function"
 	}
-	res, err := s.worker.Worker().Invoke(t.Context(), specs.Address{Project: project, Environment: "prod", Kind: kind, Name: p.function},
+	environment := p.environment
+	if environment == "" {
+		environment = "prod"
+	}
+	res, err := s.worker.Worker().Invoke(t.Context(), specs.Address{Project: project, Environment: environment, Kind: kind, Name: p.function},
 		&invoke.Request{Method: p.method, Path: p.path, Body: []byte(p.body)})
 	if err != nil {
 		return 0, "", err

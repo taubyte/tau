@@ -1,0 +1,18 @@
+id: a8497145-23d7-47e5-bde6-880037d97230
+description: one recipe, built for each environment with the greeting that environment gives it, so each environment's build of a commit is its own bytes
+source: services/greeting
+output: dist
+warp:
+    language: javascript
+    entry: worker.js
+variables:
+    GREETING:
+        value: hello from prod
+        value_staging: hello from staging
+build:
+    steps:
+        - name: build
+          image: ghcr.io/samyfodil/wazy-build-js:1.39.0-cjs0.23.0-node22.23.4
+          commands:
+              - printf 'export const greeting = "%s";\n' "$GREETING" > src/greeting.js
+              - rolldown src/index.js --format esm --platform neutral --file dist/worker.js

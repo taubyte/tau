@@ -1,6 +1,6 @@
 // Package client is how other services reach the registry: what builds made, kept
-// under the project, the resource and the commit they were built for, and read by the
-// cid of their bytes.
+// under the project, the environment, the resource and the commit they were built
+// for, and read by the cid of their bytes.
 package client
 
 import (
@@ -30,19 +30,24 @@ var (
 	ErrNotFound = errors.New("registry: not found")
 
 	// ErrIncomplete is an identity missing a part.
-	ErrIncomplete = errors.New("registry: an artifact is named by its project, its resource and its commit")
+	ErrIncomplete = errors.New("registry: an artifact is named by its project, its environment, its resource and its commit")
 )
 
-// Identity names an artifact: the project it belongs to, the id of the resource it
-// was built for, and the commit it was built from.
+// Identity names an artifact: the project it belongs to, the environment and the id
+// of the resource it was built for, and the commit it was built from. Each
+// environment builds a commit for itself, so two environments' builds of one commit
+// are two artifacts; when their bytes are the same, they are kept once.
+//
+// The environment is keyed as manifests keys a deployment's, as its name is: one
+// DNS label in its one spelling, which the compile refuses any other.
 type Identity struct {
-	Project, Resource, Commit string
+	Project, Environment, Resource, Commit string
 }
 
 // Valid is nil for an identity with every part.
 func (i Identity) Valid() error {
-	if i.Project == "" || i.Resource == "" || i.Commit == "" {
-		return fmt.Errorf("%w: (%q, %q, %q)", ErrIncomplete, i.Project, i.Resource, i.Commit)
+	if i.Project == "" || i.Environment == "" || i.Resource == "" || i.Commit == "" {
+		return fmt.Errorf("%w: (%q, %q, %q, %q)", ErrIncomplete, i.Project, i.Environment, i.Resource, i.Commit)
 	}
 	return nil
 }
@@ -246,12 +251,12 @@ func Unwire(err error) error {
 
 // WireIdentity is id as it crosses the wire.
 func WireIdentity(id Identity) *registryv1.Identity {
-	return &registryv1.Identity{Project: id.Project, Resource: id.Resource, Commit: id.Commit}
+	return &registryv1.Identity{Project: id.Project, Environment: id.Environment, Resource: id.Resource, Commit: id.Commit}
 }
 
 // IdentityOf is a wire identity, refused when it misses a part.
 func IdentityOf(w *registryv1.Identity) (Identity, error) {
-	id := Identity{Project: w.GetProject(), Resource: w.GetResource(), Commit: w.GetCommit()}
+	id := Identity{Project: w.GetProject(), Environment: w.GetEnvironment(), Resource: w.GetResource(), Commit: w.GetCommit()}
 	return id, id.Valid()
 }
 

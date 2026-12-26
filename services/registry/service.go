@@ -1,7 +1,8 @@
 // Package registry keeps what builds make. An artifact is named by the project, the
-// resource and the commit it was built for; its bytes are a DAG in the registry's own
-// store, exchanged on its own bitswap, held by as many of the region's registry nodes
-// as the region's settings say.
+// environment, the resource and the commit it was built for; its bytes are a DAG in
+// the registry's own store, exchanged on its own bitswap, held by as many of the
+// region's registry nodes as the region's settings say. Bytes two artifacts share are
+// one DAG.
 //
 // Which artifacts exist, and which nodes hold each one's bytes, is an index: a musql
 // database on a raft group of the registry's nodes. Which nodes should hold a root is

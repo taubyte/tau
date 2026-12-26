@@ -139,7 +139,7 @@ func TestAWorkerRunsTheArtifactItsRevisionNames(t *testing.T) {
 	finds(t, nodes[1], registry.Protocol)
 
 	built, err := registry.New(nodes[1].Node).Keep(t.Context(),
-		registry.Identity{Project: "shop", Resource: "checkout", Commit: "c0ffee"}, strings.NewReader("built"))
+		registry.Identity{Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee"}, strings.NewReader("built"))
 	require.NoError(t, err)
 	_, err = held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),
@@ -155,7 +155,7 @@ func TestAWorkerRunsTheArtifactItsRevisionNames(t *testing.T) {
 		if !assert.NoError(c, err) {
 			return
 		}
-		cid, err := artifacts.Artifact(t.Context(), engine.ArtifactOf("shop", p, "checkout"))
+		cid, err := artifacts.Artifact(t.Context(), engine.ArtifactOf(manifests.Deployment{Project: "shop", Environment: "prod"}, p, "checkout"))
 		assert.NoError(c, err)
 		assert.Equal(c, built.CID, cid)
 	}, 10*time.Second, 20*time.Millisecond, "the build published never reached the worker")
@@ -199,7 +199,7 @@ func TestAResourceNothingBuiltIsABrokenSite(t *testing.T) {
 	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := nHas.worker.Artifacts().Artifact(t.Context(), registry.Identity{Project: "0190f3a4-7c1e-7d2a-9b3c-000000000001", Resource: "QmNothing"})
+	_, err := nHas.worker.Artifacts().Artifact(t.Context(), registry.Identity{Project: "0190f3a4-7c1e-7d2a-9b3c-000000000001", Environment: "prod", Resource: "QmNothing"})
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")

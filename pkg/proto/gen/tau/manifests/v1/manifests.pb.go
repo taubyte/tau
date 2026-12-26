@@ -98,8 +98,9 @@ type Pointer struct {
 	// the publisher spelled them.
 	Hosts []string `protobuf:"bytes,3,rep,name=hosts,proto3" json:"hosts,omitempty"`
 	// builds is the commit each resource the platform builds runs at this revision,
-	// by resource id. The project, a resource and its commit name the artifact the
-	// registry keeps, so whoever holds the pointer names it without asking anyone.
+	// by resource id. The project, the environment, a resource and its commit name
+	// the artifact the registry keeps, so whoever holds the pointer names it without
+	// asking anyone.
 	Builds        map[string]string `protobuf:"bytes,4,rep,name=builds,proto3" json:"builds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

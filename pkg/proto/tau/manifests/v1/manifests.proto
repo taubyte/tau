@@ -81,8 +81,9 @@ message Pointer {
   repeated string hosts = 3;
 
   // builds is the commit each resource the platform builds runs at this revision,
-  // by resource id. The project, a resource and its commit name the artifact the
-  // registry keeps, so whoever holds the pointer names it without asking anyone.
+  // by resource id. The project, the environment, a resource and its commit name
+  // the artifact the registry keeps, so whoever holds the pointer names it without
+  // asking anyone.
   map<string, string> builds = 4;
 }
 

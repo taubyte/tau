@@ -15,7 +15,7 @@ func TestATargetIsWorkedOutOncePerObjectAndItsArtifactReadOffEachRevision(t *tes
 
 	first, err := h.Worker.Resolve(t.Context(), target)
 	require.NoError(t, err)
-	require.Equal(t, "registry/shop/"+builtPackage+"@c0ffee", first.Artifact)
+	require.Equal(t, "registry/shop/prod/"+builtPackage+"@c0ffee", first.Artifact)
 	require.NotEmpty(t, first.Reaches)
 
 	// A CODE PUSH publishes the same object again, pinning the commit it built.
@@ -26,7 +26,7 @@ func TestATargetIsWorkedOutOncePerObjectAndItsArtifactReadOffEachRevision(t *tes
 	require.NoError(t, err)
 	again, err := h.Worker.Resolve(t.Context(), target)
 	require.NoError(t, err)
-	require.Equal(t, "registry/shop/"+builtPackage+"@decaf", again.Artifact, "the commit moves without the object, so the artifact is read off each revision")
+	require.Equal(t, "registry/shop/prod/"+builtPackage+"@decaf", again.Artifact, "the commit moves without the object, so the artifact is read off each revision")
 	require.Same(t, &first.Reaches[0], &again.Reaches[0], "and the rest is the spec worked out under this object, not worked out again")
 
 	_, err = h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "nobody"})

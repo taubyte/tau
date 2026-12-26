@@ -16,8 +16,8 @@ import (
 )
 
 // liveKernel rechecks what a deployment's resource runs: the commit its revision pins,
-// and the cid the registry keeps under the project, the resource and that commit,
-// which is what a worker reads. It knows which project each pushed job was queued
+// and the cid the registry keeps under the project, the environment, the resource and
+// that commit, which is what a worker reads. It knows which project each pushed job was queued
 // for, what each run was asked to build at which commit, the bytes it handed over and
 // what it returned, reads a job's status as a caller does, the asset store's bytes by
 // cid, and the answer, and decides nothing the records, manifests or the registry
@@ -29,10 +29,10 @@ import (
 //     nil and the test failed nothing after, and a failure only when one did not, or
 //     none returned;
 //   - held: an answer names bytes the asset store holds, which a run built;
-//   - identity: those bytes were built for the project and resource asked about, at
-//     the commit pinned. Those three name an artifact, so a build of that commit for
-//     another environment is the same artifact, and another project's or another
-//     commit's never is;
+//   - identity: those bytes were built for the project, the environment and the
+//     resource asked about, at the commit pinned. Those four name an artifact, so a
+//     build of that commit for another environment is another artifact, as another
+//     project's or another commit's is;
 //   - provenance: an attempt building the resource for this environment at that
 //     commit succeeded;
 //   - recency: no attempt building it for this environment at another commit returned
@@ -387,7 +387,7 @@ func (k *liveKernel) check(ctx context.Context, v liveView, d deployedResource) 
 	if !ok {
 		return refuse(liveHeld, "%s holds bytes no run built", p.cid), nil
 	}
-	if b.resource.project != d.project || b.resource.resource != d.resource || b.commit != p.commit {
+	if b.resource != d || b.commit != p.commit {
 		return refuse(liveIdentity, "it runs %s at %s, and %s was built for %s at %s, by %s", d.resource, p.commit, p.cid, b.resource, b.commit, b.by), nil
 	}
 

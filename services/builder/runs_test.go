@@ -265,6 +265,24 @@ func TestAPlanThatFailsSaysWhy(t *testing.T) {
 	require.Equal(t, "cloning\n", planned.GetSaid())
 }
 
+// EACH ENVIRONMENT KEEPS WHAT IT BUILT of one commit, under its own name: neither
+// build is the other's.
+func TestEachEnvironmentKeepsItsOwnBuildOfACommit(t *testing.T) {
+	store := &keeper{}
+	for _, environment := range []string{"prod", "staging"} {
+		r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("built for " + environment)}, store, Logs{})
+		w := work("build-"+environment, environment)
+		running(t, r, w)
+		built, err := r.Build(t.Context(), w)
+		require.NoError(t, err)
+		require.Empty(t, built.GetError())
+		require.Len(t, built.GetStored(), 1)
+		cid := built.GetStored()[0].GetCid()
+		require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: environment, Resource: "QmResource", Commit: w.CommitSHA}, store.ids[cid])
+		require.Equal(t, "built for "+environment, string(store.kept[cid]))
+	}
+}
+
 func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	store := &keeper{}
 	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact")}, store, Logs{})
@@ -277,8 +295,8 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.Len(t, built.GetStored(), 1)
 	require.Equal(t, "QmResource", built.GetStored()[0].GetResourceId())
 	require.Equal(t, uint64(len("the artifact")), built.GetStored()[0].GetBytes())
-	require.Equal(t, registry.Identity{Project: w.ProjectID, Resource: "QmResource", Commit: w.CommitSHA},
-		store.ids[built.GetStored()[0].GetCid()], "an artifact is kept as its project's, its resource's and its commit's")
+	require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: "prod", Resource: "QmResource", Commit: w.CommitSHA},
+		store.ids[built.GetStored()[0].GetCid()], "an artifact is kept as its project's, the environment it was built for, its resource's and its commit's")
 
 	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)

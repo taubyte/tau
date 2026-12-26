@@ -58,7 +58,9 @@ func newRegistry() *aRegistry {
 	}
 }
 
-func indexKey(id Identity) string { return id.Project + "/" + id.Resource + "/" + id.Commit }
+func indexKey(id Identity) string {
+	return id.Project + "/" + id.Environment + "/" + id.Resource + "/" + id.Commit
+}
 
 func (r *aRegistry) resolves() int {
 	r.mu.Lock()
@@ -207,7 +209,7 @@ func (rd reading) all(r io.ReadCloser, err error) ([]byte, error) {
 	return io.ReadAll(r)
 }
 
-var shop = Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: "c1"}
+var shop = Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Environment: "prod", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: "c1"}
 
 func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	ctx := t.Context()
@@ -239,6 +241,21 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	require.ErrorIs(t, err, ErrIncomplete)
 	_, err = r.Resolve(ctx, Identity{Resource: "r"})
 	require.ErrorIs(t, err, ErrIncomplete)
+
+	// AN ARTIFACT IS ITS ENVIRONMENT'S: one naming none is no artifact at all, and
+	// the registry is never asked about it.
+	noEnvironment := shop
+	noEnvironment.Environment = ""
+	_, err = r.Keep(ctx, noEnvironment, bytes.NewReader(b))
+	require.ErrorIs(t, err, ErrIncomplete)
+	require.ErrorContains(t, err, "its environment")
+	_, err = r.Resolve(ctx, noEnvironment)
+	require.ErrorIs(t, err, ErrIncomplete)
+	_, err = IdentityOf(&registryv1.Identity{Project: shop.Project, Resource: shop.Resource, Commit: shop.Commit})
+	require.ErrorIs(t, err, ErrIncomplete, "nor one sent naming none")
+	back, err := IdentityOf(WireIdentity(shop))
+	require.NoError(t, err)
+	require.Equal(t, shop, back, "the environment crosses the wire")
 }
 
 func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {

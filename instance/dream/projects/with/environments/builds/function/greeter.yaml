@@ -1,0 +1,6 @@
+id: 8d09598a-83ab-45d1-b9f6-3b796be80c0d
+description: answers the greeting its environment's build baked in, so what it answers says which build it runs
+package: greeting-code
+execution:
+    timeout: 15s
+    memory: 64MB

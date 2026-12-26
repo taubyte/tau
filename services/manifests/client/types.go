@@ -33,8 +33,9 @@ type Pointer struct {
 	Hosts []string
 
 	// Builds is the commit each resource the platform builds runs at this revision,
-	// by resource id. The project, a resource and its commit name the artifact the
-	// registry keeps, so a holder of the pointer names it without asking anyone.
+	// by resource id. The project, the environment, a resource and its commit name the
+	// artifact the registry keeps, so a holder of the pointer names it without asking
+	// anyone.
 	Builds map[string]string
 }
 

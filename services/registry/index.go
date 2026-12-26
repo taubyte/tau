@@ -14,10 +14,11 @@ import (
 )
 
 // The index's tables. An artifact is a row in artifacts, under what names it; a node
-// holding every block of a root is a row in held. A root no artifact names is held
-// by nobody once each holder has let it go.
+// holding every block of a root is a row in held. Two artifacts may name one root,
+// as two environments building the same bytes do, and it is held once. A root no
+// artifact names is held by nobody once each holder has let it go.
 var schema = []string{
-	`CREATE TABLE IF NOT EXISTS artifacts (project TEXT NOT NULL, resource TEXT NOT NULL, commit_id TEXT NOT NULL, cid TEXT NOT NULL, size INTEGER NOT NULL, kept_ms INTEGER NOT NULL, PRIMARY KEY (project, resource, commit_id))`,
+	`CREATE TABLE IF NOT EXISTS artifacts (project TEXT NOT NULL, environment TEXT NOT NULL, resource TEXT NOT NULL, commit_id TEXT NOT NULL, cid TEXT NOT NULL, size INTEGER NOT NULL, kept_ms INTEGER NOT NULL, PRIMARY KEY (project, environment, resource, commit_id))`,
 	`CREATE INDEX IF NOT EXISTS artifacts_by_cid ON artifacts (cid)`,
 	`CREATE TABLE IF NOT EXISTS held (cid TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY (cid, peer))`,
 }
@@ -30,7 +31,7 @@ const changedKey = "index"
 // resolve of it is read from: a reader caching the answer is told when it changes,
 // and not each time a holder does.
 func artifactKey(id client.Identity) string {
-	return "artifact/" + id.Project + "/" + id.Resource + "/" + id.Commit
+	return "artifact/" + id.Project + "/" + id.Environment + "/" + id.Resource + "/" + id.Commit
 }
 
 // index is the registry's database as its handlers and its repair use it.
@@ -91,9 +92,9 @@ func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) error, keys ..
 func (x *index) record(ctx context.Context, a client.Artifact, holder string) error {
 	return x.commit(ctx, func(tx *boost.Tx) error {
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO artifacts (project, resource, commit_id, cid, size, kept_ms) VALUES (?, ?, ?, ?, ?, ?)
-			 ON CONFLICT (project, resource, commit_id) DO UPDATE SET cid = excluded.cid, size = excluded.size, kept_ms = excluded.kept_ms`,
-			a.Project, a.Resource, a.Commit, a.CID, int64(a.Size), a.Kept.UnixMilli()); err != nil {
+			`INSERT INTO artifacts (project, environment, resource, commit_id, cid, size, kept_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (project, environment, resource, commit_id) DO UPDATE SET cid = excluded.cid, size = excluded.size, kept_ms = excluded.kept_ms`,
+			a.Project, a.Environment, a.Resource, a.Commit, a.CID, int64(a.Size), a.Kept.UnixMilli()); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder)
@@ -120,8 +121,8 @@ func (x *index) resolve(ctx context.Context, id client.Identity) (client.Artifac
 	}
 	a := client.Artifact{Identity: id}
 	var size, kept int64
-	err := x.db.Reads().QueryRow(ctx, `SELECT cid, size, kept_ms FROM artifacts WHERE project = ? AND resource = ? AND commit_id = ?`,
-		id.Project, id.Resource, id.Commit).Scan(&a.CID, &size, &kept)
+	err := x.db.Reads().QueryRow(ctx, `SELECT cid, size, kept_ms FROM artifacts WHERE project = ? AND environment = ? AND resource = ? AND commit_id = ?`,
+		id.Project, id.Environment, id.Resource, id.Commit).Scan(&a.CID, &size, &kept)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return client.Artifact{}, client.ErrNotFound

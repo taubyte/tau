@@ -31,11 +31,11 @@ type built struct{ index *registry.Index }
 
 func (b built) Artifact(ctx context.Context, id registry.Identity) (string, error) {
 	if id.Commit == "" {
-		return "", fmt.Errorf("%w: %s's %s", ErrNotBuilt, id.Project, id.Resource)
+		return "", fmt.Errorf("%w: %s/%s's %s", ErrNotBuilt, id.Project, id.Environment, id.Resource)
 	}
 	a, err := b.index.Resolve(ctx, id)
 	if errors.Is(err, registry.ErrNotFound) {
-		return "", fmt.Errorf("%w: %s's %s runs %s, which the registry does not keep", ErrNotBuilt, id.Project, id.Resource, id.Commit)
+		return "", fmt.Errorf("%w: %s/%s's %s runs %s, which the registry does not keep", ErrNotBuilt, id.Project, id.Environment, id.Resource, id.Commit)
 	}
 	if err != nil {
 		return "", err

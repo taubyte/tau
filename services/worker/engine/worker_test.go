@@ -66,9 +66,9 @@ func TestTheTierComesFromTheVocabulary(t *testing.T) {
 
 	spec := h.Runtime.specs()[0]
 	require.Equal(t, "wasm", spec.Runtime)
-	// The seam was asked about the package at the commit the revision pins;
-	// artifact_test.go asserts the arguments.
-	require.Equal(t, "registry/shop/"+builtPackage+"@c0ffee", spec.Artifact)
+	// The seam was asked about the package as the deployment's environment built it,
+	// at the commit the revision pins; artifact_test.go asserts the arguments.
+	require.Equal(t, "registry/shop/prod/"+builtPackage+"@c0ffee", spec.Artifact)
 	require.Equal(t, int64(32_000_000), spec.Memory)
 	require.Equal(t, 20*time.Second, spec.Timeout, "a duration compiles to nanoseconds and comes back a duration")
 }
@@ -106,7 +106,7 @@ func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 	// With a resolver, the same target runs.
 	with := newHarness(t)
 	invokeOver(t, with, target("service", "worker-pool"))
-	require.Contains(t, with.Runtime.specs()[0].Artifact, "registry/shop/")
+	require.Contains(t, with.Runtime.specs()[0].Artifact, "registry/shop/prod/")
 }
 
 // A SECRET IS NEVER HANDED OVER, so a workload whose environment once carried one now

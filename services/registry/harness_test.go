@@ -221,9 +221,12 @@ func content(seed uint64, n int) []byte {
 	return b
 }
 
-// shop is an artifact's identity.
-func shop(commit string) client.Identity {
-	return client.Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: commit}
+// shop is an artifact's identity, as prod built it.
+func shop(commit string) client.Identity { return shopIn("prod", commit) }
+
+// shopIn is the artifact environment built of shop's resource at commit.
+func shopIn(environment, commit string) client.Identity {
+	return client.Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Environment: environment, Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: commit}
 }
 
 // blocksHere is how many blocks s's DAG holds.

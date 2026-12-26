@@ -249,11 +249,12 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed) []*ru
 				continue
 			}
 			require.Eventually(t, func() bool {
-				_, p, err := n.Worker().At(t.Context(), manifests.Deployment{Project: project, Environment: "prod"})
+				prod := manifests.Deployment{Project: project, Environment: "prod"}
+				_, p, err := n.Worker().At(t.Context(), prod)
 				if err != nil {
 					return false
 				}
-				_, err = n.Artifacts().Artifact(t.Context(), engine.ArtifactOf(project, p, pkgID))
+				_, err = n.Artifacts().Artifact(t.Context(), engine.ArtifactOf(prod, p, pkgID))
 				return err == nil
 			}, time.Minute, 50*time.Millisecond, "%s never read package %s of job %s", id, pkgID, outcome.Environments[0].GetId())
 		}

@@ -68,7 +68,7 @@ func resolvers() []Option {
 type concocted struct{}
 
 func (concocted) Artifact(_ context.Context, id registry.Identity) (string, error) {
-	return "registry/" + id.Project + "/" + id.Resource + "@" + id.Commit, nil
+	return "registry/" + id.Project + "/" + id.Environment + "/" + id.Resource + "@" + id.Commit, nil
 }
 
 // builtPackage is the fixture's package whose commit the harness's revision pins.

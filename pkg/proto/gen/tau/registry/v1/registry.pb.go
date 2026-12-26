@@ -5,13 +5,13 @@
 // source: tau/registry/v1/registry.proto
 
 // registry keeps what builds made. An artifact is named by the project it belongs
-// to, the resource it was built for and the commit it was built from, and is its
-// bytes: a DAG in the registry's own blockstore, exchanged on the registry's own
-// bitswap. Its index, which artifact is which DAG and which registry nodes hold
-// it, is a musql database on a raft group of the registry's nodes. A DAG is held
-// by a few of them, the ones rendezvous hashing over the registry nodes discovery
-// finds puts it on, and each node fetches what it should hold and drops what it
-// no longer should once those holders have it.
+// to, the environment and the resource it was built for and the commit it was
+// built from, and is its bytes: a DAG in the registry's own blockstore, exchanged
+// on the registry's own bitswap. Its index, which artifact is which DAG and which
+// registry nodes hold it, is a musql database on a raft group of the registry's
+// nodes. A DAG is held by a few of them, the ones rendezvous hashing over the
+// registry nodes discovery finds puts it on, and each node fetches what it should
+// hold and drops what it no longer should once those holders have it.
 
 package registryv1
 
@@ -35,6 +35,9 @@ const (
 type Identity struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// environment is the one the build made the artifact for: each environment
+	// builds a commit for itself.
+	Environment string `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`
 	// resource is the id of the resource the build made the artifact for.
 	Resource      string `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
 	Commit        string `protobuf:"bytes,3,opt,name=commit,proto3" json:"commit,omitempty"`
@@ -75,6 +78,13 @@ func (*Identity) Descriptor() ([]byte, []int) {
 func (x *Identity) GetProject() string {
 	if x != nil {
 		return x.Project
+	}
+	return ""
+}
+
+func (x *Identity) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
 	}
 	return ""
 }
@@ -738,9 +748,10 @@ var File_tau_registry_v1_registry_proto protoreflect.FileDescriptor
 
 const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\n" +
-	"\x1etau/registry/v1/registry.proto\x12\x0ftau.registry.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"X\n" +
+	"\x1etau/registry/v1/registry.proto\x12\x0ftau.registry.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"z\n" +
 	"\bIdentity\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\x12\x1a\n" +
 	"\bresource\x18\x02 \x01(\tR\bresource\x12\x16\n" +
 	"\x06commit\x18\x03 \x01(\tR\x06commit\"\x89\x01\n" +
 	"\bArtifact\x125\n" +

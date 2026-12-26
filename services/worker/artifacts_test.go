@@ -26,22 +26,24 @@ func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
 	require.ElementsMatch(t, []string{"wasm", "warp"}, tierNames(n))
 }
 
-// WHAT A RESOURCE RUNS IS THE ARTIFACT ITS REVISION NAMES: the project, the resource
-// and the commit the revision pins, as the registry keeps it. The answer is cached,
-// and a keep naming the same artifact again is what runs once the registry says so.
+// WHAT A RESOURCE RUNS IS THE ARTIFACT ITS REVISION NAMES: the project, the
+// environment, the resource and the commit the revision pins, as the registry keeps
+// it. The answer is cached, and a keep naming the same artifact again is what runs
+// once the registry says so.
 func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Registry, Worker}})
 	artifacts := n.Artifacts()
-	id := registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"}
+	id := registry.Identity{Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee"}
 
-	_, err := artifacts.Artifact(t.Context(), registry.Identity{Project: "shop", Resource: "res"})
+	_, err := artifacts.Artifact(t.Context(), registry.Identity{Project: "shop", Environment: "prod", Resource: "res"})
 	require.ErrorIs(t, err, ErrNotBuilt, "a revision pinning nothing for it")
-	require.ErrorContains(t, err, "shop's res", "and it names what was not built")
+	require.ErrorContains(t, err, "shop/prod's res", "and it names what was not built")
 
 	kept := registry.New(n.host.Peer())
 	t.Cleanup(func() { kept.Close() })
-	for _, content := range []string{"built once", "built again"} {
+	runs := func(id registry.Identity, content string) string {
+		t.Helper()
 		// A registry keeps nothing until its index has a leader.
 		var k registry.Kept
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -54,8 +56,20 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 			assert.NoError(c, err)
 			assert.Equal(c, k.CID, got)
 		}, 10*time.Second, 20*time.Millisecond, "%q never ran", content)
+		return k.CID
 	}
+	runs(id, "built once")
+	prod := runs(id, "built again")
 	require.Equal(t, 1, n.index.Held(), "the answer is kept, and kept once")
+
+	// ANOTHER ENVIRONMENT'S BUILD OF THE COMMIT is its own, and leaves prod's running.
+	staging := id
+	staging.Environment = "staging"
+	require.NotEqual(t, prod, runs(staging, "built for staging"))
+	got, err := artifacts.Artifact(t.Context(), id)
+	require.NoError(t, err)
+	require.Equal(t, prod, got)
+	require.Equal(t, 2, n.index.Held())
 }
 
 // A COMMIT THE REGISTRY DOES NOT KEEP IS NOTHING BUILT: the deployment names an
@@ -65,7 +79,7 @@ func TestACommitTheRegistryDoesNotKeepIsNotBuilt(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Registry, Worker}})
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		_, err := n.Artifacts().Artifact(t.Context(), registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"})
+		_, err := n.Artifacts().Artifact(t.Context(), registry.Identity{Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee"})
 		assert.ErrorIs(c, err, ErrNotBuilt)
 		assert.ErrorContains(c, err, "runs c0ffee, which the registry does not keep")
 	}, 10*time.Second, 20*time.Millisecond)
@@ -80,7 +94,7 @@ func TestAnUnreachableRegistryIsNotNothingBuilt(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	_, err := n.Artifacts().Artifact(ctx, registry.Identity{Project: "shop", Resource: "res", Commit: "c0ffee"})
+	_, err := n.Artifacts().Artifact(ctx, registry.Identity{Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee"})
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrNotBuilt)
 }

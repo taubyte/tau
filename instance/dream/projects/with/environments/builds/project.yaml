@@ -1,0 +1,7 @@
+name: envbuilds
+description: two environments one branch feeds, so a push builds its commit once for each - a package whose build reads a value each environment sets differently, and a function of it that answers what its environment's build baked in
+environments:
+    prod:
+        branches: ["*"]
+    staging:
+        branches: ["*"]

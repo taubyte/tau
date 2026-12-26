@@ -3,13 +3,13 @@
 // Source: tau/registry/v1/registry.proto
 
 // registry keeps what builds made. An artifact is named by the project it belongs
-// to, the resource it was built for and the commit it was built from, and is its
-// bytes: a DAG in the registry's own blockstore, exchanged on the registry's own
-// bitswap. Its index, which artifact is which DAG and which registry nodes hold
-// it, is a musql database on a raft group of the registry's nodes. A DAG is held
-// by a few of them, the ones rendezvous hashing over the registry nodes discovery
-// finds puts it on, and each node fetches what it should hold and drops what it
-// no longer should once those holders have it.
+// to, the environment and the resource it was built for and the commit it was
+// built from, and is its bytes: a DAG in the registry's own blockstore, exchanged
+// on the registry's own bitswap. Its index, which artifact is which DAG and which
+// registry nodes hold it, is a musql database on a raft group of the registry's
+// nodes. A DAG is held by a few of them, the ones rendezvous hashing over the
+// registry nodes discovery finds puts it on, and each node fetches what it should
+// hold and drops what it no longer should once those holders have it.
 package registryv1connect
 
 import (

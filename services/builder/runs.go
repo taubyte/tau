@@ -625,7 +625,7 @@ func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader
 	case o.runs.assets == nil:
 		return connect.NewError(connect.CodeUnavailable, errors.New("builder: no registry to keep an artifact in"))
 	}
-	id := registry.Identity{Project: o.work.ProjectID, Resource: resourceID, Commit: o.work.CommitSHA}
+	id := registry.Identity{Project: o.work.ProjectID, Environment: o.work.Environment, Resource: resourceID, Commit: o.work.CommitSHA}
 	k, err := o.runs.assets.Keep(ctx, id, content)
 	if err != nil {
 		return fmt.Errorf("builder: job %s: keeping %s: %w", o.work.JobID, resourceID, err)
