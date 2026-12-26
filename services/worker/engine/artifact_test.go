@@ -73,6 +73,7 @@ func TestArtifactOf(t *testing.T) {
 		pointer manifests.Pointer
 
 		artifact string
+		kept     bool   // read from the registry rather than resolved by the tier
 		err      error  // errors.Is
 		says     string // substring of the refusal
 		asks     registry.Identity
@@ -85,6 +86,7 @@ func TestArtifactOf(t *testing.T) {
 			seam:     &asked{answer: "bafybuilt"},
 			pointer:  pinned,
 			artifact: "bafybuilt",
+			kept:     true,
 			asks:     built,
 		},
 		{
@@ -93,6 +95,7 @@ func TestArtifactOf(t *testing.T) {
 			seam:     &asked{answer: "bafybuilt"},
 			pointer:  pinned,
 			artifact: "bafybuilt",
+			kept:     true,
 			asks:     built,
 		},
 		{
@@ -140,7 +143,7 @@ func TestArtifactOf(t *testing.T) {
 				seam = tc.seam
 			}
 
-			got, err := resolving(seam).artifactOf(t.Context(), aWorkload, tc.pointer, tc.pkg)
+			got, kept, err := resolving(seam).artifactOf(t.Context(), aWorkload, tc.pointer, tc.pkg)
 
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
@@ -151,6 +154,7 @@ func TestArtifactOf(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.artifact, got)
 			}
+			require.Equal(t, tc.kept, kept)
 
 			if tc.seam == nil {
 				return
@@ -172,12 +176,12 @@ func TestTwoWorkloadsNamingOnePackageRunTheSameBuild(t *testing.T) {
 	s := resolving(seam)
 	shared := runs("git", "git", "https://github.com/acme/paylib")
 
-	first, err := s.artifactOf(t.Context(), aWorkload, pinned, shared)
+	first, _, err := s.artifactOf(t.Context(), aWorkload, pinned, shared)
 	require.NoError(t, err)
 
 	other := aWorkload
 	other.Name, other.Kind = "refunds", "worker"
-	second, err := s.artifactOf(t.Context(), other, pinned, shared)
+	second, _, err := s.artifactOf(t.Context(), other, pinned, shared)
 	require.NoError(t, err)
 
 	require.Equal(t, first, second, "one package, one build")
@@ -193,7 +197,7 @@ func TestEachEnvironmentRunsItsOwnBuild(t *testing.T) {
 	for _, environment := range []string{"prod", "staging"} {
 		at := aWorkload
 		at.Environment = environment
-		_, err := s.artifactOf(t.Context(), at, pinned, pkg)
+		_, _, err := s.artifactOf(t.Context(), at, pinned, pkg)
 		require.NoError(t, err)
 		require.Equal(t, registry.Identity{Project: "shop", Environment: environment, Resource: thePackage, Commit: "c0ffee"}, seam.id)
 	}

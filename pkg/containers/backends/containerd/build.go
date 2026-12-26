@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -161,7 +163,7 @@ func (i *containerdImage) Build(ctx context.Context, input *core.DockerfileBuild
 		return err
 	}
 
-	if err := i.runBuildKit(ctx, contextDir, outputDir, configPath, input.DockerfileName(), input.RestrictEgress); err != nil {
+	if err := i.runBuildKit(ctx, contextDir, outputDir, configPath, input); err != nil {
 		return err
 	}
 
@@ -209,9 +211,24 @@ func withOwnCgroupHierarchy() oci.SpecOpts {
 	}
 }
 
+// buildOptions is what buildctl is told of the build beyond its context: the
+// Dockerfile, the stage, and the arguments, in name order.
+func buildOptions(input *core.DockerfileBuild) []string {
+	opts := []string{"--opt", "filename=" + input.DockerfileName()}
+	if input.Target != "" {
+		opts = append(opts, "--opt", "target="+input.Target)
+	}
+	for _, name := range slices.Sorted(maps.Keys(input.Args)) {
+		opts = append(opts, "--opt", "build-arg:"+name+"="+input.Args[name])
+	}
+	return opts
+}
+
 // runBuildKit runs one build and returns the builder's own output on failure —
-// that output is the compiler error, the missing package, the failed RUN.
-func (i *containerdImage) runBuildKit(ctx context.Context, contextDir, outputDir, configPath, dockerfile string, restrictEgress bool) error {
+// that output is the compiler error, the missing package, the failed RUN. The
+// build's Output is given that output whatever the build's end.
+func (i *containerdImage) runBuildKit(ctx context.Context, contextDir, outputDir, configPath string, input *core.DockerfileBuild) error {
+	restrictEgress := input.RestrictEgress
 	rootless := i.backend.isRootlessMode()
 
 	env := buildkitFlags(rootless)
@@ -232,18 +249,19 @@ func (i *containerdImage) runBuildKit(ctx context.Context, contextDir, outputDir
 		own = append(own, withOwnCgroupHierarchy())
 	}
 
+	command := []string{
+		"buildctl-daemonless.sh", "build",
+		"--frontend", "dockerfile.v0",
+		"--local", "context=" + buildContextPath,
+		"--local", "dockerfile=" + buildContextPath,
+	}
+	command = append(command, buildOptions(input)...)
+	command = append(command, "--output", fmt.Sprintf("type=docker,name=%s,dest=%s",
+		i.name, path.Join(buildOutputPath, buildOutputFile)))
 	config := &core.ContainerConfig{
-		Image: buildkitImage,
-		Command: []string{
-			"buildctl-daemonless.sh", "build",
-			"--frontend", "dockerfile.v0",
-			"--local", "context=" + buildContextPath,
-			"--local", "dockerfile=" + buildContextPath,
-			"--opt", "filename=" + dockerfile,
-			"--output", fmt.Sprintf("type=docker,name=%s,dest=%s",
-				i.name, path.Join(buildOutputPath, buildOutputFile)),
-		},
-		Env: env,
+		Image:   buildkitImage,
+		Command: command,
+		Env:     env,
 		// The Dockerfile is repository content, so its RUN steps are untrusted
 		// code and get the same egress policy as build.sh. Restricting the
 		// builder is only half of it; the steps are the other, kept under the
@@ -273,9 +291,15 @@ func (i *containerdImage) runBuildKit(ctx context.Context, contextDir, outputDir
 		return fmt.Errorf("failed to inspect builder of image %s: %w", i.name, err)
 	}
 
+	if input.Output == nil && info.ExitCode == 0 {
+		return nil
+	}
+	said := i.builderOutput(ctx, id)
+	if input.Output != nil {
+		io.WriteString(input.Output, said+"\n")
+	}
 	if info.ExitCode != 0 {
-		return fmt.Errorf("building %s failed with exit code %d: %s",
-			i.name, info.ExitCode, i.builderOutput(ctx, id))
+		return fmt.Errorf("building %s failed with exit code %d: %s", i.name, info.ExitCode, said)
 	}
 
 	return nil

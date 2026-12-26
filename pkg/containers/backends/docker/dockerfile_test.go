@@ -453,7 +453,7 @@ func TestPinNamesEachBaseByTheImageChecked(t *testing.T) {
 		"FROM Test",
 	}, "\n")
 
-	pinned, err := backend.pin(t.Context(), []byte(dockerfile))
+	pinned, err := backend.pin(t.Context(), []byte(dockerfile), nil)
 	require.NoError(t, err)
 	assert.Equal(t, strings.Join([]string{
 		"# builds twice",
@@ -487,7 +487,7 @@ func TestPinPullsABaseTheDaemonDoesNotHave(t *testing.T) {
 		"POST /images/create": jsonBody(`{"status":"Downloaded newer image for alpine:latest"}`),
 	})
 
-	pinned, err := backend.pin(t.Context(), []byte("FROM alpine\n"))
+	pinned, err := backend.pin(t.Context(), []byte("FROM alpine\n"), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "FROM sha256:aaa\n", string(pinned))
 	assert.True(t, daemon.called("POST /images/create"))
@@ -508,7 +508,7 @@ func TestPinRefusesABaseItCannotCheck(t *testing.T) {
 		"missing":   "base image: failed to pull image missing",
 	} {
 		t.Run(base, func(t *testing.T) {
-			_, err := backend.pin(t.Context(), []byte("FROM "+base+"\n"))
+			_, err := backend.pin(t.Context(), []byte("FROM "+base+"\n"), nil)
 			require.ErrorContains(t, err, refused)
 		})
 	}
@@ -516,7 +516,7 @@ func TestPinRefusesABaseItCannotCheck(t *testing.T) {
 	pulled, _ := newFakeDaemonBackend(t, map[string]http.HandlerFunc{
 		"POST /images/create": jsonBody(`{"status":"Downloaded"}`),
 	})
-	_, err := pulled.pin(t.Context(), []byte("FROM gone\n"))
+	_, err := pulled.pin(t.Context(), []byte("FROM gone\n"), nil)
 	require.ErrorContains(t, err, "base image gone")
 }
 
@@ -536,7 +536,7 @@ func TestPinRefusesAFromTheDaemonWouldNotBuild(t *testing.T) {
 		{"ARG BASE=${\nFROM scratch\n", "expanding"},
 	} {
 		t.Run(test.dockerfile, func(t *testing.T) {
-			_, err := backend.pin(t.Context(), []byte(test.dockerfile))
+			_, err := backend.pin(t.Context(), []byte(test.dockerfile), nil)
 			require.ErrorContains(t, err, test.refused)
 		})
 	}
@@ -558,11 +558,11 @@ func TestPinInspectsTheBaseForItsPlatform(t *testing.T) {
 	backend, err := New(core.DockerConfig{Host: "tcp://" + strings.TrimPrefix(server.URL, "http://"), APIVersion: "1.49"})
 	require.NoError(t, err)
 
-	pinned, err := backend.pin(t.Context(), []byte("FROM --platform=linux/arm64 alpine AS a\n"))
+	pinned, err := backend.pin(t.Context(), []byte("FROM --platform=linux/arm64 alpine AS a\n"), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "FROM --platform=linux/arm64 sha256:arm AS a\n", string(pinned))
 
-	_, err = backend.pin(t.Context(), []byte("FROM alpine\n"))
+	_, err = backend.pin(t.Context(), []byte("FROM alpine\n"), nil)
 	require.ErrorContains(t, err, "base image alpine")
 }
 
@@ -575,7 +575,7 @@ func TestRestrictContextAppendsThePinnedDockerfile(t *testing.T) {
 		symlink("Dockerfile", "real"),
 	)
 
-	spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(original), "Dockerfile", t.TempDir(), roomy)
+	spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(original), "Dockerfile", nil, t.TempDir(), roomy)
 	require.NoError(t, err)
 	defer spooled.remove()
 	context, err := spooled.finish()
@@ -591,9 +591,9 @@ func TestRestrictContextRefusesAndLeavesNothing(t *testing.T) {
 	backend, _ := newFakeDaemonBackend(t, nil)
 	dir := t.TempDir()
 
-	_, err := backend.restrictContext(t.Context(), bytes.NewReader(contextOf(t, member{name: "Dockerfile", kind: tar.TypeReg, body: "FROM scratch\nADD http://example.com/x /x\n"})), "Dockerfile", dir, roomy)
+	_, err := backend.restrictContext(t.Context(), bytes.NewReader(contextOf(t, member{name: "Dockerfile", kind: tar.TypeReg, body: "FROM scratch\nADD http://example.com/x /x\n"})), "Dockerfile", nil, dir, roomy)
 	require.ErrorContains(t, err, "fetches an ADD source")
-	_, err = backend.restrictContext(t.Context(), iotest.ErrReader(errors.New("the upload stopped")), "Dockerfile", dir, roomy)
+	_, err = backend.restrictContext(t.Context(), iotest.ErrReader(errors.New("the upload stopped")), "Dockerfile", nil, dir, roomy)
 	require.ErrorContains(t, err, "the upload stopped")
 	left, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -601,7 +601,7 @@ func TestRestrictContextRefusesAndLeavesNothing(t *testing.T) {
 
 	// No Dockerfile is the daemon's error to give, so the context goes as it is.
 	other := contextOf(t, member{name: "other", kind: tar.TypeReg, body: "x"})
-	spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(other), "Dockerfile", dir, roomy)
+	spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(other), "Dockerfile", nil, dir, roomy)
 	require.NoError(t, err)
 	defer spooled.remove()
 	context, err := spooled.finish()

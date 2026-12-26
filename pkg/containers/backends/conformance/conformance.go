@@ -57,6 +57,7 @@ func Run(t *testing.T, b Backend) {
 	t.Run("RemoveIsFinal", func(t *testing.T) { testRemoveIsFinal(t, b) })
 	t.Run("CleanKeepsRecentImages", func(t *testing.T) { testCleanKeepsRecentImages(t, b) })
 	t.Run("BuildFromDockerfile", func(t *testing.T) { testBuildFromDockerfile(t, b) })
+	t.Run("SavedImageLoadsUnderAnotherName", func(t *testing.T) { testSaveAndLoad(t, b) })
 	t.Run("HealthCheck", func(t *testing.T) {
 		assert.NoError(t, b.Backend.HealthCheck(context.Background()))
 	})
@@ -340,6 +341,55 @@ func testBuildFromDockerfile(t *testing.T, b Backend) {
 
 	assert.Equal(t, 0, got.exitCode, "the built image must run, stderr: %s", got.stderr)
 	assert.Contains(t, got.stdout, "built-by-tau", "the built layer must be present")
+}
+
+// testSaveAndLoad builds a stage of a Dockerfile with an argument, saves it, and
+// loads what it saved under another name, after the built one is gone: the image
+// the name then runs is the one built.
+func testSaveAndLoad(t *testing.T, b Backend) {
+	if !b.Backend.Capabilities().SupportsBuild {
+		t.Skip("backend does not build images")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	stamp := time.Now().UnixNano()
+	name := fmt.Sprintf("tau-conformance-save:%d", stamp)
+	loaded := fmt.Sprintf("registry.tau.invalid/tau-conformance-load-%d:latest", stamp)
+	t.Cleanup(func() {
+		removeCtx, removeCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer removeCancel()
+		b.Backend.Image(name).Remove(removeCtx)
+		b.Backend.Image(loaded).Remove(removeCtx)
+	})
+
+	dockerfile := fmt.Sprintf("FROM %s AS serve\nARG GREETING=unset\nRUN echo \"$GREETING\" > /marker\nFROM serve AS other\nRUN echo other > /marker\n", b.Image)
+	var out bytes.Buffer
+	image := b.Backend.Image(name)
+	require.NoError(t, image.Build(ctx, &core.DockerfileBuild{
+		Context: tarOfDockerfile(t, dockerfile),
+		Target:  "serve",
+		Args:    map[string]string{"GREETING": "saved-by-tau"},
+		Output:  &out,
+	}), "building a stage must succeed")
+	assert.NotEmpty(t, out.String(), "the build says what it does")
+
+	archive, err := image.Save(ctx)
+	require.NoError(t, err, "saving a built image must succeed")
+	saved, err := io.ReadAll(archive)
+	require.NoError(t, err)
+	require.NoError(t, archive.Close())
+	require.NoError(t, image.Remove(ctx))
+
+	into := b.Backend.Image(loaded)
+	require.NoError(t, into.Load(ctx, bytes.NewReader(saved)), "loading a saved image must succeed")
+	require.NoError(t, into.Load(ctx, bytes.NewReader(saved)), "loading it again must succeed")
+	assert.True(t, into.Exists(ctx), "a loaded image exists under the name it was loaded as")
+
+	got := run(t, Backend{Backend: b.Backend, Image: loaded}, sh("cat /marker"))
+	assert.Equal(t, 0, got.exitCode, "the loaded image must run, stderr: %s", got.stderr)
+	assert.Equal(t, "saved-by-tau\n", got.stdout, "the image is the stage built, with its argument")
 }
 
 func tarOfDockerfile(t *testing.T, dockerfile string) io.Reader {

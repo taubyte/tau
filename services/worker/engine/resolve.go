@@ -914,20 +914,22 @@ func runtimeOf(kind string, pkg specs.Package) (string, error) {
 }
 
 // artifactOf is what the package is: an image names itself, a builtin ships with the
-// runtime, and anything built is what p's revision names, as the registry keeps it.
-func (s *Service) artifactOf(ctx context.Context, t Target, p manifests.Pointer, pkg ranPackage) (string, error) {
+// runtime, and anything built is what p's revision names, as the registry keeps it,
+// which kept says.
+func (s *Service) artifactOf(ctx context.Context, t Target, p manifests.Pointer, pkg ranPackage) (artifact string, kept bool, err error) {
 	// `source/kind` is the vocabulary's own discriminator, so which branch was
 	// taken is read rather than guessed from which field happens to be set.
 	switch pkg.Source.Kind {
 	case specs.PackageSourceKindImage:
-		return pkg.Source.Image, nil
+		return pkg.Source.Image, false, nil
 	case specs.PackageSourceKindBuiltin:
-		return "", nil
+		return "", false, nil
 	}
 	if s.artifacts == nil {
-		return "", fmt.Errorf("%w: package %s", ErrNoArtifact, pkg.Name)
+		return "", false, fmt.Errorf("%w: package %s", ErrNoArtifact, pkg.Name)
 	}
-	return s.artifacts.Artifact(ctx, ArtifactOf(manifests.Deployment{Project: t.Project, Environment: t.Environment}, p, pkg.ID))
+	artifact, err = s.artifacts.Artifact(ctx, ArtifactOf(manifests.Deployment{Project: t.Project, Environment: t.Environment}, p, pkg.ID))
+	return artifact, err == nil, err
 }
 
 // envOf is the variables block delivered as environment. A secret is never one: the

@@ -459,6 +459,27 @@ func TestBuildWithoutClient(t *testing.T) {
 	assert.Contains(t, err.Error(), "not initialized")
 }
 
+func TestBuildKitIsToldTheStageAndTheArguments(t *testing.T) {
+	assert.Equal(t, []string{"--opt", "filename=Dockerfile"}, buildOptions(&core.DockerfileBuild{}))
+	assert.Equal(t, []string{
+		"--opt", "filename=build/Dockerfile",
+		"--opt", "target=serve",
+		"--opt", "build-arg:A=1",
+		"--opt", "build-arg:B=two words",
+	}, buildOptions(&core.DockerfileBuild{
+		Dockerfile: "build/Dockerfile",
+		Target:     "serve",
+		Args:       map[string]string{"B": "two words", "A": "1"},
+	}), "arguments go in name order, so one build is one command")
+}
+
+func TestSaveAndLoadWithoutClient(t *testing.T) {
+	image := (&Backend{}).Image("x:latest")
+	_, err := image.Save(t.Context())
+	assert.ErrorContains(t, err, "not initialized")
+	assert.ErrorContains(t, image.Load(t.Context(), strings.NewReader("")), "not initialized")
+}
+
 func TestBuildKitRecipe(t *testing.T) {
 	rootless := buildkitFlags(true)
 	require.Len(t, rootless, 1)

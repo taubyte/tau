@@ -92,6 +92,11 @@ type Spec struct {
 	// Artifact names what to run (an image reference, a component cid), opaque here.
 	Artifact string
 
+	// Kept says Artifact is one the registry keeps, which a tier reads from there;
+	// otherwise it is a reference the tier resolves itself, as a daemon pulls an
+	// image a package names.
+	Kept bool
+
 	// Egress is where this workload may reach, as declared. Empty is the node-wide
 	// floor alone, not "nowhere": absent asks for no narrowing (pkg/invoke/wasm/egress.go).
 	Egress []string

@@ -31,25 +31,26 @@ import (
 //
 // The base image is checked by id and built by id, since a tag can move between the
 // check and the build: the Dockerfile is appended to the context with each FROM
-// naming the checked image, on the original FROM's lines.
-func (b *Backend) restrictContext(ctx context.Context, buildContext io.Reader, name, dir string, floor reserve.Floor) (*buildContext, error) {
+// naming the checked image, on the original FROM's lines. A FROM is expanded with
+// the build's arguments, args, as the daemon would expand it.
+func (b *Backend) restrictContext(ctx context.Context, buildContext io.Reader, name string, args map[string]string, dir string, floor reserve.Floor) (*buildContext, error) {
 	spooled, err := spoolContext(buildContext, dir, floor)
 	if err != nil {
 		return nil, err
 	}
-	if err := b.pinDockerfile(ctx, spooled, name); err != nil {
+	if err := b.pinDockerfile(ctx, spooled, name, args); err != nil {
 		spooled.remove()
 		return nil, err
 	}
 	return spooled, nil
 }
 
-func (b *Backend) pinDockerfile(ctx context.Context, spooled *buildContext, name string) error {
+func (b *Backend) pinDockerfile(ctx context.Context, spooled *buildContext, name string, args map[string]string) error {
 	header, dockerfile, at, err := spooled.dockerfile(name)
 	if err != nil || header == nil {
 		return err
 	}
-	pinned, err := b.pin(ctx, dockerfile)
+	pinned, err := b.pin(ctx, dockerfile, args)
 	if err != nil {
 		return err
 	}
@@ -66,13 +67,14 @@ func (b *Backend) pinDockerfile(ctx context.Context, spooled *buildContext, name
 	}, bytes.NewReader(pinned), nil)
 }
 
-// pin answers the Dockerfile with each FROM naming what was checked.
+// pin answers the Dockerfile with each FROM naming what was checked, expanded with
+// the build's arguments.
 //
 // Every FROM is written out again, an external image as its id, a stage and
 // scratch as their names, with nothing left for the daemon to expand: what the
 // daemon resolves is then what was resolved here, whatever its parser version
 // makes of a variable.
-func (b *Backend) pin(ctx context.Context, dockerfile []byte) ([]byte, error) {
+func (b *Backend) pin(ctx context.Context, dockerfile []byte, args map[string]string) ([]byte, error) {
 	parsed, err := checkDockerfile(dockerfile)
 	if err != nil {
 		return nil, err
@@ -89,7 +91,7 @@ func (b *Backend) pin(ctx context.Context, dockerfile []byte) ([]byte, error) {
 		switch strings.ToLower(n.Value) {
 		case command.Arg:
 			if !seenFrom {
-				if meta, err = metaArgs(lex, n, meta); err != nil {
+				if meta, err = metaArgs(lex, n, meta, args); err != nil {
 					return nil, err
 				}
 			}
@@ -120,12 +122,16 @@ func (b *Backend) pin(ctx context.Context, dockerfile []byte) ([]byte, error) {
 	return pinned, nil
 }
 
-// metaArgs adds an ARG before the first FROM to what a FROM is expanded with:
-// its default, expanded with the ones before it. A build here passes no build
-// arguments, so the default is the value.
-func metaArgs(lex *shell.Lex, n *parser.Node, meta []string) ([]string, error) {
+// metaArgs adds an ARG before the first FROM to what a FROM is expanded with: the
+// build's argument of that name as it was given, as the daemon takes it, or else its
+// default, expanded with the ones before it.
+func metaArgs(lex *shell.Lex, n *parser.Node, meta []string, args map[string]string) ([]string, error) {
 	for word := n.Next; word != nil; word = word.Next {
 		key, value, ok := strings.Cut(word.Value, "=")
+		if given, set := args[key]; set {
+			meta = append(meta, key+"="+given)
+			continue
+		}
 		if !ok {
 			continue
 		}

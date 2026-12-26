@@ -19,7 +19,7 @@ import (
 // check.
 
 func TestACPUCeilingIsACFSQuota(t *testing.T) {
-	e, err := New(ImageFromSpec, on(newFakeBackend()))
+	e, err := New(FromSpec{}, on(newFakeBackend()))
 	require.NoError(t, err)
 
 	cfg := e.config(Image{Ref: "acme/shop:1", CPU: 250}, nil, 0, "", nil)
@@ -34,10 +34,15 @@ func TestACPUCeilingIsACFSQuota(t *testing.T) {
 }
 
 func TestTheSpecsCeilingReachesTheImage(t *testing.T) {
-	img, err := ImageFromSpec(invoke.Spec{Artifact: "acme/shop:1", CPU: 500, Memory: 64 << 20})
+	img, err := FromSpec{}.Of(invoke.Spec{Artifact: "acme/shop:1", CPU: 500, Memory: 64 << 20})
 	require.NoError(t, err)
 	require.Equal(t, int64(500), img.CPU)
 	require.Equal(t, int64(64<<20), img.Memory)
+	require.False(t, img.Kept, "an image a package names is pulled")
+
+	img, err = FromSpec{}.Of(invoke.Spec{Artifact: "bafyimage", Kept: true})
+	require.NoError(t, err)
+	require.Equal(t, Image{Ref: "bafyimage", Kept: true}, img, "an image a build made is loaded from where it is kept")
 }
 
 // answering is a "container" whose path answers `status()` and records how

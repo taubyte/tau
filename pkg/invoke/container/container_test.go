@@ -48,8 +48,14 @@ type fakeBackend struct {
 
 	// image behaviour
 	imagePresent bool
+	asked        int
 	pulls        int
 	pullErr      error
+	// loaded is each load, as the name loaded and the archive it read; a load
+	// waits for loading to close, when it is set.
+	loaded  []string
+	loadErr error
+	loading chan struct{}
 
 	servers []closer
 	next    int
@@ -315,6 +321,7 @@ func (i *fakeImage) Build(context.Context, *core.DockerfileBuild) error { return
 func (i *fakeImage) Exists(context.Context) bool {
 	i.rt.mu.Lock()
 	defer i.rt.mu.Unlock()
+	i.rt.asked++
 	return i.rt.imagePresent
 }
 func (i *fakeImage) Remove(context.Context) error { return nil }
@@ -323,6 +330,26 @@ func (i *fakeImage) Digest(context.Context) (string, error) {
 	return "sha256:" + i.name, nil
 }
 func (i *fakeImage) Tags(context.Context) ([]string, error) { return []string{i.name}, nil }
+func (i *fakeImage) Save(context.Context) (io.ReadCloser, error) {
+	return nil, errors.New("a worker saves no image")
+}
+func (i *fakeImage) Load(_ context.Context, archive io.Reader) error {
+	if i.rt.loading != nil {
+		<-i.rt.loading
+	}
+	body, err := io.ReadAll(archive)
+	if err != nil {
+		return err
+	}
+	i.rt.mu.Lock()
+	defer i.rt.mu.Unlock()
+	if i.rt.loadErr != nil {
+		return i.rt.loadErr
+	}
+	i.rt.loaded = append(i.rt.loaded, i.name+" "+string(body))
+	i.rt.imagePresent = true
+	return nil
+}
 
 var _ core.Image = (*fakeImage)(nil)
 
@@ -371,11 +398,19 @@ func newRuntimeOn(t *testing.T, n node, img Image, adjust func() []Option) *Runt
 	if adjust != nil {
 		opts = append(opts, adjust()...)
 	}
-	e, err := New(func(invoke.Spec) (Image, error) { return img, nil }, n, opts...)
+	e, err := New(fixed{img: img}, n, opts...)
 	require.NoError(t, err)
 	t.Cleanup(n.Backend.(*fakeBackend).closeAll)
 	return e
 }
+
+// fixed is the images of a test: every spec runs img, or none when err is set.
+type fixed struct {
+	img Image
+	err error
+}
+
+func (f fixed) Of(invoke.Spec) (Image, error) { return f.img, f.err }
 
 // node is a node as a test composes it: a daemon, and the volumes and secrets it was
 // given.
@@ -383,10 +418,25 @@ type node struct {
 	Backend
 	Volumes
 	Secrets
+	Assets
 }
 
-// on is a node running rt, with nowhere to keep a directory and no secret set.
-func on(rt Backend) node { return node{Backend: rt, Volumes: unkept{}, Secrets: unset{}} }
+// on is a node running rt, with nowhere to keep a directory, no secret set and no
+// image kept.
+func on(rt Backend) node {
+	return node{Backend: rt, Volumes: unkept{}, Secrets: unset{}, Assets: archives{}}
+}
+
+// archives is a node's assets: the archive each artifact it keeps is.
+type archives map[string]string
+
+func (a archives) Read(_ context.Context, id string) (io.ReadCloser, error) {
+	archive, ok := a[id]
+	if !ok {
+		return nil, fmt.Errorf("%s is not kept", id)
+	}
+	return io.NopCloser(strings.NewReader(archive)), nil
+}
 
 // unkept is a node's volumes when it has nowhere to keep a directory.
 type unkept struct{}
@@ -683,9 +733,7 @@ func TestStartFailuresAreReported(t *testing.T) {
 
 	t.Run("the image cannot be resolved", func(t *testing.T) {
 		rt := newFakeBackend()
-		e, err := New(func(invoke.Spec) (Image, error) {
-			return Image{}, errors.New("no build for this revision")
-		}, on(rt))
+		e, err := New(fixed{err: errors.New("no build for this revision")}, on(rt))
 		require.NoError(t, err)
 		_, err = e.Start(context.Background(), spec())
 		require.Error(t, err)
@@ -707,18 +755,16 @@ func TestStartFailuresAreReported(t *testing.T) {
 }
 
 func TestOptionsAreValidated(t *testing.T) {
-	_, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil }, nil)
+	_, err := New(fixed{}, nil)
 	require.ErrorIs(t, err, ErrNoBackend)
 
 	_, err = New(nil, on(newFakeBackend()))
 	require.Error(t, err, "an engine that cannot say what to run is not an engine")
 
-	_, err = New(func(invoke.Spec) (Image, error) { return Image{}, nil },
-		on(newFakeBackend()), WithReadyTimeout(-time.Second))
+	_, err = New(fixed{}, on(newFakeBackend()), WithReadyTimeout(-time.Second))
 	require.Error(t, err)
 
-	e, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil },
-		on(newFakeBackend()))
+	e, err := New(fixed{}, on(newFakeBackend()))
 	require.NoError(t, err)
 	require.Equal(t, DefaultReadyTimeout, e.opts.readyTimeout)
 	require.Equal(t, Name, e.Name())
@@ -756,7 +802,7 @@ func TestTheFreePortAllocatorReturnsSomethingBindable(t *testing.T) {
 }
 
 func TestEveryOptionRefusesWhatItCannotUse(t *testing.T) {
-	resolve := func(invoke.Spec) (Image, error) { return Image{}, nil }
+	resolve := fixed{}
 
 	type testCase struct {
 		name string
@@ -779,7 +825,7 @@ func TestEveryOptionRefusesWhatItCannotUse(t *testing.T) {
 
 func TestTheOptionsThatAreAcceptedTakeEffect(t *testing.T) {
 	rt := newFakeBackend()
-	e, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil },
+	e, err := New(fixed{},
 		on(rt),
 		WithReadyTimeout(11*time.Second),
 		WithReadyInterval(12*time.Millisecond),
@@ -829,7 +875,7 @@ func TestNoAllowlistIsNotWarnedAbout(t *testing.T) {
 }
 
 func TestWithWarnRefusesNil(t *testing.T) {
-	_, err := New(ImageFromSpec, on(newFakeBackend()), WithWarn(nil))
+	_, err := New(FromSpec{}, on(newFakeBackend()), WithWarn(nil))
 	require.Error(t, err)
 }
 

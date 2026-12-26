@@ -6,8 +6,10 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +38,10 @@ func (i *fakeImage) Remove(context.Context) error           { return nil }
 func (i *fakeImage) Name() string                           { return i.name }
 func (i *fakeImage) Digest(context.Context) (string, error) { return "", nil }
 func (i *fakeImage) Tags(context.Context) ([]string, error) { return nil, nil }
+func (i *fakeImage) Save(context.Context) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), nil
+}
+func (i *fakeImage) Load(context.Context, io.Reader) error { return nil }
 
 // imageBackend is a fakeBackend that hands out one image and reports its own
 // health, build support and cleaning.
@@ -77,6 +83,7 @@ func newClient(t *testing.T, b core.Backend) *Client {
 	c, err := New(WithBackend(b), Verbose())
 	require.NoError(t, err)
 	assert.True(t, c.progressOutput)
+	assert.Same(t, b, c.Backend(), "a client runs on the backend it was given")
 	assert.NoError(t, c.Close())
 	return c
 }

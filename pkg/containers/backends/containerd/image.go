@@ -5,11 +5,67 @@ package containerd
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/containerd/containerd"
+	"github.com/containerd/containerd/images/archive"
 	"github.com/containerd/containerd/namespaces"
+	"github.com/containerd/errdefs"
+	"github.com/containerd/platforms"
 )
+
+// Save exports the image's own manifest, for this machine's platform, under no
+// name: containerd writes an OCI layout with docker's manifest.json beside it.
+func (i *containerdImage) Save(ctx context.Context) (io.ReadCloser, error) {
+	if i.backend.client == nil {
+		return nil, fmt.Errorf("containerd client not initialized")
+	}
+	ctx = namespaces.WithNamespace(ctx, i.backend.config.Namespace)
+	image, err := i.backend.client.GetImage(ctx, i.name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get image %s: %w", i.name, err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	reader, writer := io.Pipe()
+	go func() {
+		writer.CloseWithError(i.backend.client.Export(ctx, writer,
+			archive.WithManifest(image.Target()), archive.WithPlatform(platforms.Default())))
+	}()
+	return saved{PipeReader: reader, cancel: cancel}, nil
+}
+
+// saved is an export as it streams; closing it ends the export.
+type saved struct {
+	*io.PipeReader
+	cancel context.CancelFunc
+}
+
+func (s saved) Close() error {
+	s.cancel()
+	return s.PipeReader.Close()
+}
+
+// Load imports the archive, names its index this image's, and unpacks it: an
+// imported image has content but no snapshot to create a container from. A load
+// of the same image racing this one names it first, which is as good.
+func (i *containerdImage) Load(ctx context.Context, archive io.Reader) error {
+	if i.backend.client == nil {
+		return fmt.Errorf("containerd client not initialized")
+	}
+	ctx = namespaces.WithNamespace(ctx, i.backend.config.Namespace)
+	if _, err := i.backend.client.Import(ctx, archive, containerd.WithIndexName(i.name)); err != nil && !errdefs.IsAlreadyExists(err) {
+		return fmt.Errorf("failed to import image %s: %w", i.name, err)
+	}
+	image, err := i.backend.client.GetImage(ctx, i.name)
+	if err != nil {
+		return fmt.Errorf("failed to read back loaded image %s: %w", i.name, err)
+	}
+	if err := image.Unpack(ctx, ""); err != nil {
+		return fmt.Errorf("failed to unpack loaded image %s: %w", i.name, err)
+	}
+	return nil
+}
 
 // containerdImage implements the core.Image interface for containerd
 type containerdImage struct {

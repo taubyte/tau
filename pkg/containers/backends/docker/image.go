@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -84,6 +85,13 @@ func (i *dockerImage) Build(ctx context.Context, input *core.DockerfileBuild) er
 		Tags:       []string{i.name},
 		Remove:     true,
 		Dockerfile: input.DockerfileName(),
+		Target:     input.Target,
+	}
+	for name, value := range input.Args {
+		if buildOptions.BuildArgs == nil {
+			buildOptions.BuildArgs = map[string]*string{}
+		}
+		buildOptions.BuildArgs[name] = &value
 	}
 
 	// A RUN step is a container of the daemon's own making, so the only handle
@@ -110,7 +118,7 @@ func (i *dockerImage) Build(ctx context.Context, input *core.DockerfileBuild) er
 		}
 	}
 
-	return i.backend.build(ctx, buildContext, buildOptions)
+	return i.backend.build(ctx, buildContext, buildOptions, input.Output)
 }
 
 // restrictBuild readies a restricted build once its firewall is in place: on
@@ -121,12 +129,12 @@ func (b *Backend) restrictBuild(ctx context.Context, input *core.DockerfileBuild
 	// What restrictContext holds a Dockerfile to is what the classic builder
 	// fetches; BuildKit is another builder with other rules.
 	buildOptions.Version = build.BuilderV1
-	return b.restrictContext(ctx, input.Context, input.DockerfileName(), dir, floor)
+	return b.restrictContext(ctx, input.Context, input.DockerfileName(), input.Args, dir, floor)
 }
 
 // build sends the daemon a build and answers once it has finished, with the
-// error the build stream reports.
-func (b *Backend) build(ctx context.Context, buildContext io.Reader, buildOptions client.ImageBuildOptions) error {
+// error the build stream reports. What the build says as it runs goes to out.
+func (b *Backend) build(ctx context.Context, buildContext io.Reader, buildOptions client.ImageBuildOptions, out io.Writer) error {
 	buildOptions.Context = buildContext
 
 	buildResponse, err := b.client.ImageBuild(ctx, buildContext, buildOptions)
@@ -154,6 +162,10 @@ func (b *Backend) build(ctx context.Context, buildContext io.Reader, buildOption
 			continue
 		}
 
+		if out != nil && status.Stream != "" {
+			io.WriteString(out, status.Stream)
+		}
+
 		if status.Error != "" {
 			return fmt.Errorf("docker build failed: %s", status.Error)
 		}
@@ -168,6 +180,91 @@ func (b *Backend) build(ctx context.Context, buildContext io.Reader, buildOption
 	}
 
 	return nil
+}
+
+// Save is the image by its id, so the archive names no reference: docker writes an
+// OCI layout with its manifest.json beside it.
+func (i *dockerImage) Save(ctx context.Context) (io.ReadCloser, error) {
+	if i.backend.client == nil {
+		return nil, fmt.Errorf("Docker client not initialized")
+	}
+	image, err := i.backend.client.ImageInspect(ctx, i.name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect image %s: %w", i.name, err)
+	}
+	archive, err := i.backend.client.ImageSave(ctx, []string{image.ID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to save image %s: %w", i.name, err)
+	}
+	return archive, nil
+}
+
+// Load has the daemon load the archive, then names what it loaded.
+func (i *dockerImage) Load(ctx context.Context, archive io.Reader) error {
+	if i.backend.client == nil {
+		return fmt.Errorf("Docker client not initialized")
+	}
+	res, err := i.backend.client.ImageLoad(ctx, archive, client.ImageLoadWithQuiet(true))
+	if err != nil {
+		return fmt.Errorf("failed to load image %s: %w", i.name, err)
+	}
+	defer res.Close()
+	loaded, err := loadedImage(res)
+	if err != nil {
+		return fmt.Errorf("failed to load image %s: %w", i.name, err)
+	}
+	if _, err := i.backend.client.ImageTag(ctx, client.ImageTagOptions{Source: loaded, Target: i.name}); err != nil {
+		return fmt.Errorf("failed to name the image loaded as %s: %w", i.name, err)
+	}
+	return nil
+}
+
+// loadErrorDetail is the detail of an error a load's answer carries.
+type loadErrorDetail struct {
+	Message string `json:"message"`
+}
+
+// loadStatus is one line of a load's answer. The daemon says what it loaded on
+// its stream, and a daemon on containerd's image store may say it as a status.
+type loadStatus struct {
+	Stream      string          `json:"stream"`
+	Status      string          `json:"status"`
+	Error       string          `json:"error"`
+	ErrorDetail loadErrorDetail `json:"errorDetail"`
+}
+
+// loadedImage is the image a load's answer says it loaded: by its id when the
+// archive named none, else by the first name it gave.
+func loadedImage(answer io.Reader) (string, error) {
+	var loaded string
+	scanner := bufio.NewScanner(answer)
+	for scanner.Scan() {
+		var status loadStatus
+		if err := json.Unmarshal(scanner.Bytes(), &status); err != nil {
+			continue
+		}
+		switch {
+		case status.Error != "":
+			return "", fmt.Errorf("docker load failed: %s", status.Error)
+		case status.ErrorDetail.Message != "":
+			return "", fmt.Errorf("docker load failed: %s", status.ErrorDetail.Message)
+		}
+		for _, said := range []string{status.Stream, status.Status} {
+			line := strings.TrimSpace(said)
+			if id, ok := strings.CutPrefix(line, "Loaded image ID: "); ok && loaded == "" {
+				loaded = id
+			} else if name, ok := strings.CutPrefix(line, "Loaded image: "); ok && loaded == "" {
+				loaded = name
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("failed to read load response: %w", err)
+	}
+	if loaded == "" {
+		return "", errors.New("the daemon says it loaded no image")
+	}
+	return loaded, nil
 }
 
 // Exists checks the local images by reference filter, falling back to an inspect

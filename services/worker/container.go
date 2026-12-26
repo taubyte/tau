@@ -11,9 +11,10 @@ import (
 // The worker's container tier, built over the daemon this machine declared
 // (pkg/containers.Declared).
 
-// containerTier builds the runtime over the daemon c declares. A function, not a
-// method: config is inert data that constructs nothing (config_test.go's census).
-func containerTier(c containers.Declared, disks container.Volumes, secrets container.Secrets) (invoke.Runtime, error) {
+// containerTier builds the runtime over the daemon c declares, loading an image a
+// build made from assets. A function, not a method: config is inert data that
+// constructs nothing (config_test.go's census).
+func containerTier(c containers.Declared, disks container.Volumes, secrets container.Secrets, assets container.Assets) (invoke.Runtime, error) {
 	backend, err := containers.Open(c)
 	if err != nil {
 		return nil, err
@@ -35,18 +36,19 @@ func containerTier(c containers.Declared, disks container.Volumes, secrets conta
 
 	// THE SPEC ALREADY CARRIES THE ARTIFACT. A worker reads the image, the
 	// memory limit and the environment off the compiled resource, so there is
-	// nothing left for an image resolver to look up — container.ImageFromSpec
-	// is that, and the injected ImageFunc stays for a registry mirror or a
-	// local override.
-	return container.New(container.ImageFromSpec, containerNode{Backend: backend, Volumes: disks, Secrets: secrets}, options...)
+	// nothing left for an image resolver to look up — container.FromSpec is
+	// that, and the Images seam stays for a registry mirror or a local override.
+	return container.New(container.FromSpec{}, containerNode{Backend: backend, Volumes: disks, Secrets: secrets, Assets: assets}, options...)
 }
 
 // containerNode is what the container tier reaches on this node: its daemon, the
-// directories its disks keep, and the vault.
+// directories its disks keep, the vault, and the registry an image a build made
+// is read from.
 type containerNode struct {
 	container.Backend
 	container.Volumes
 	container.Secrets
+	container.Assets
 }
 
 // noDisks is the volumes of a node with nowhere to put a directory.

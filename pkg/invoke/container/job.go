@@ -40,18 +40,8 @@ var (
 // stderrTail is how much of a failed run's stderr travels with its error.
 const stderrTail = 2 << 10
 
-// startJob prepares a run-to-completion workload: the image is pulled once,
-// here, so a request pays only for its own run.
-func (e *Runtime) startJob(ctx context.Context, spec invoke.Spec, img Image, mounts []core.VolumeMount) (invoke.Instance, error) {
-	if im := e.node.Image(img.Ref); im != nil && !im.Exists(ctx) {
-		if err := im.Pull(ctx); err != nil {
-			return nil, fmt.Errorf("container: pulling %s: %w", img.Ref, err)
-		}
-	}
-	return &job{e: e, spec: spec, img: img, mounts: mounts}, nil
-}
-
-// job is a run-to-completion workload's instance: a recipe for one run.
+// job is a run-to-completion workload's instance: a recipe for one run. Its image
+// was made present when it started, so a request pays only for its own run.
 type job struct {
 	e      *Runtime
 	spec   invoke.Spec

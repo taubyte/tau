@@ -61,6 +61,15 @@ type Image interface {
 	Name() string
 	Digest(ctx context.Context) (string, error)
 	Tags(ctx context.Context) ([]string, error)
+
+	// Save is the image as an archive either backend loads: an OCI image layout
+	// with docker's manifest.json beside it, naming no reference, so one image
+	// saves as the same files whatever it is called. The caller closes it.
+	Save(ctx context.Context) (io.ReadCloser, error)
+
+	// Load loads the image an archive holds, as Save or a docker save wrote it,
+	// and gives it this image's name.
+	Load(ctx context.Context, archive io.Reader) error
 }
 
 type DockerfileBuild struct {
@@ -72,6 +81,16 @@ type DockerfileBuild struct {
 	Context io.Reader
 	// Dockerfile is the path within the context; empty means "Dockerfile".
 	Dockerfile string
+
+	// Target is the stage of a multi-stage Dockerfile the image is; empty is the
+	// last one.
+	Target string
+
+	// Args are the build's arguments, each read by an ARG of the Dockerfile.
+	Args map[string]string
+
+	// Output is where the build's own output goes as it runs; nil drops it.
+	Output io.Writer
 }
 
 func (d *DockerfileBuild) DockerfileName() string {

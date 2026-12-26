@@ -26,6 +26,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/taubyte/tau/pkg/specs"
 
 	"github.com/taubyte/tau/pkg/containers/core"
@@ -56,12 +58,19 @@ var (
 )
 
 // Node is what this tier reaches on the node running it: the daemon a container runs
-// on, the directory a declared filesystem mounts, and what a workload's vault reads a
-// secret through.
+// on, the directory a declared filesystem mounts, what a workload's vault reads a
+// secret through, and where an image a build made is kept.
 type Node interface {
 	Backend
 	Volumes
 	Secrets
+	Assets
+}
+
+// Assets reads a kept artifact: an image a build made, as the archive its daemon
+// loads. The wasm tier reads its components through the same seam.
+type Assets interface {
+	Read(ctx context.Context, id string) (io.ReadCloser, error)
 }
 
 // Backend is the slice of a container backend this runtime needs, declared by the
@@ -206,15 +215,23 @@ type Runtime struct {
 	opts options
 	node Node
 
-	// image resolves a spec to an image; injected because the naming is the build
-	// service's knowledge.
-	image func(invoke.Spec) (Image, error)
+	// images says what image a spec runs.
+	images Images
+
+	// loads is each kept image being loaded, so instances starting together load
+	// it once.
+	loads singleflight.Group
 }
 
 // Image is what the engine runs, from whatever composed the node.
 type Image struct {
-	// Ref is the image reference, e.g. "registry/app@sha256:…".
+	// Ref is the image reference, e.g. "registry/app@sha256:…", or the artifact
+	// a kept image is.
 	Ref string
+
+	// Kept says Ref is an artifact the node's assets keep, an image a build made,
+	// which this tier loads into the daemon rather than pulls.
+	Kept bool
 
 	// Command overrides the image's entrypoint. Usually empty.
 	Command []string
@@ -230,18 +247,22 @@ type Image struct {
 	CPU int64
 }
 
-// ImageFunc resolves a spec to an image.
-type ImageFunc func(invoke.Spec) (Image, error)
-
-// ImageFromSpec is the ImageFunc for a Spec that already carries the artifact,
-// limits and environment.
-func ImageFromSpec(spec invoke.Spec) (Image, error) {
-	return Image{Ref: spec.Artifact, Env: spec.Env, Memory: spec.Memory, CPU: spec.CPU}, nil
+// Images says what image a spec runs.
+type Images interface {
+	Of(spec invoke.Spec) (Image, error)
 }
 
-// New builds the runtime on node. resolve says what image a spec runs.
-func New(resolve ImageFunc, node Node, opts ...Option) (*Runtime, error) {
-	if resolve == nil {
+// FromSpec is the images of specs that already carry the artifact, limits and
+// environment.
+type FromSpec struct{}
+
+func (FromSpec) Of(spec invoke.Spec) (Image, error) {
+	return Image{Ref: spec.Artifact, Kept: spec.Kept, Env: spec.Env, Memory: spec.Memory, CPU: spec.CPU}, nil
+}
+
+// New builds the runtime on node. images says what image a spec runs.
+func New(images Images, node Node, opts ...Option) (*Runtime, error) {
+	if images == nil {
 		return nil, errors.New("container: no way to tell what image a spec runs")
 	}
 	if node == nil {
@@ -256,7 +277,7 @@ func New(resolve ImageFunc, node Node, opts ...Option) (*Runtime, error) {
 	if err := o.withDefaults(); err != nil {
 		return nil, err
 	}
-	return &Runtime{opts: o, node: node, image: resolve}, nil
+	return &Runtime{opts: o, node: node, images: images}, nil
 }
 
 // Name is the tier's name in the config vocabulary.
@@ -290,29 +311,21 @@ func (e *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance,
 // launch is Start once its mounts are known.
 func (e *Runtime) launch(ctx context.Context, spec invoke.Spec, mounts []core.VolumeMount) (invoke.Instance, error) {
 
-	img, err := e.image(spec)
+	img, err := e.images.Of(spec)
 	if err != nil {
 		return nil, fmt.Errorf("container: resolving image for %s: %w", spec.Name, err)
 	}
 	if img.Ref == "" {
 		return nil, ErrNoImage
 	}
+	if img, err = e.present(ctx, img); err != nil {
+		return nil, err
+	}
 
 	// A WORKLOAD THAT RUNS TO COMPLETION listens on nothing, so nothing below —
 	// ports, the Runtime API, readiness — applies to it.
 	if spec.Completes {
-		return e.startJob(ctx, spec, img, mounts)
-	}
-
-	// Pull before create. A backend whose create auto-pulls does this twice and
-	// the second is free; one whose create does not would otherwise fail on
-	// every genuinely cold node, which is the case this exists for.
-	if im := e.node.Image(img.Ref); im != nil {
-		if !im.Exists(ctx) {
-			if err := im.Pull(ctx); err != nil {
-				return nil, fmt.Errorf("container: pulling %s: %w", img.Ref, err)
-			}
-		}
+		return &job{e: e, spec: spec, img: img, mounts: mounts}, nil
 	}
 
 	for attempt := 1; ; attempt++ {
@@ -324,6 +337,47 @@ func (e *Runtime) launch(ctx context.Context, spec invoke.Spec, mounts []core.Vo
 			return nil, err
 		}
 	}
+}
+
+// keptRegistry is the registry a kept image is named in on the daemon. It is no
+// registry at all, so nothing can pull an image of that name: only a load makes one.
+const keptRegistry = "registry.tau.invalid"
+
+// present makes img present on the daemon before a container is created from it,
+// and answers it as the daemon names it. An image is pulled where it is missing: a
+// backend whose create auto-pulls does this twice and the second is free, and one
+// whose create does not would otherwise fail on every cold node. A kept image is
+// read from the node's assets and loaded, once, under a name made of its artifact.
+func (e *Runtime) present(ctx context.Context, img Image) (Image, error) {
+	if !img.Kept {
+		if im := e.node.Image(img.Ref); im != nil && !im.Exists(ctx) {
+			if err := im.Pull(ctx); err != nil {
+				return img, fmt.Errorf("container: pulling %s: %w", img.Ref, err)
+			}
+		}
+		return img, nil
+	}
+	artifact := img.Ref
+	img.Ref = keptRegistry + "/" + artifact + ":latest"
+	im := e.node.Image(img.Ref)
+	if im == nil || im.Exists(ctx) {
+		return img, nil
+	}
+	_, err, _ := e.loads.Do(img.Ref, func() (any, error) {
+		if im.Exists(ctx) {
+			return nil, nil
+		}
+		archive, err := e.node.Read(ctx, artifact)
+		if err != nil {
+			return nil, fmt.Errorf("container: reading image %s: %w", artifact, err)
+		}
+		defer archive.Close()
+		if err := im.Load(ctx, archive); err != nil {
+			return nil, fmt.Errorf("container: loading image %s: %w", artifact, err)
+		}
+		return nil, nil
+	})
+	return img, err
 }
 
 // startAttempts bounds the starts of one workload whose host port was taken between

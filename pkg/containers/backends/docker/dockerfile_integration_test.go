@@ -64,7 +64,7 @@ func buildClassic(t *testing.T, backend *Backend, tag string, buildContext io.Re
 		Remove:     true,
 		Dockerfile: dockerfile,
 		Version:    build.BuilderV1,
-	})
+	}, nil)
 }
 
 func labelOf(t *testing.T, backend *Backend, tag, label string) string {
@@ -138,7 +138,7 @@ func TestReadDockerfileAgreesWithTheDaemon_Integration(t *testing.T) {
 				return
 			}
 
-			spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(context), "Dockerfile", t.TempDir(), reserve.Default)
+			spooled, err := backend.restrictContext(t.Context(), bytes.NewReader(context), "Dockerfile", nil, t.TempDir(), reserve.Default)
 			require.NoError(t, err)
 			defer spooled.remove()
 			sent, err := spooled.finish()
@@ -171,13 +171,13 @@ func TestABaseImageIsCheckedAndBuiltByID_Integration(t *testing.T) {
 	require.NoError(t, buildClassic(t, backend, trap, dockerfile("FROM scratch\nONBUILD ADD http://"+fetches.host+"/trap /x\n"), "Dockerfile"))
 	require.NoError(t, buildClassic(t, backend, clean, dockerfile("FROM scratch\nLABEL base=clean\n"), "Dockerfile"))
 
-	_, err := backend.restrictContext(t.Context(), dockerfile("FROM "+trap+"\n"), "Dockerfile", t.TempDir(), reserve.Default)
+	_, err := backend.restrictContext(t.Context(), dockerfile("FROM "+trap+"\n"), "Dockerfile", nil, t.TempDir(), reserve.Default)
 	require.ErrorContains(t, err, "base image "+trap)
 	require.NoError(t, buildClassic(t, backend, "tau-base-child:1", dockerfile("FROM "+trap+"\n"), "Dockerfile"))
 	require.Equal(t, 1, fetches.count("/trap"), "a stage built FROM the trap fetches")
 
 	retag(clean)
-	spooled, err := backend.restrictContext(t.Context(), dockerfile("FROM "+moving+"\nLABEL child=yes\n"), "Dockerfile", t.TempDir(), reserve.Default)
+	spooled, err := backend.restrictContext(t.Context(), dockerfile("FROM "+moving+"\nLABEL child=yes\n"), "Dockerfile", nil, t.TempDir(), reserve.Default)
 	require.NoError(t, err)
 	defer spooled.remove()
 	retag(trap)

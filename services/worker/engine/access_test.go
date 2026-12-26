@@ -159,9 +159,7 @@ func TestTheFixturesDatabaseIsRefusedRatherThanStartedWithoutItsDisk(t *testing.
 	h := newHarness(t)
 	spec := resolveIn(t, h, nil, "service", "db")
 
-	tier, err := container.New(func(invoke.Spec) (container.Image, error) {
-		return container.Image{Ref: "postgres:16"}, nil
-	}, diskless{Backend: refusingBackend{}, Volumes: noDisk{}})
+	tier, err := container.New(postgres{}, diskless{Backend: refusingBackend{}, Volumes: noDisk{}})
 	require.NoError(t, err)
 
 	_, err = tier.Start(t.Context(), spec)
@@ -173,9 +171,7 @@ func TestTheFixturesDatabaseStartsWhenSomethingCanGiveItTheDisk(t *testing.T) {
 	h := newHarness(t)
 	spec := resolveIn(t, h, nil, "service", "db")
 
-	tier, err := container.New(func(invoke.Spec) (container.Image, error) {
-		return container.Image{Ref: "postgres:16"}, nil
-	}, diskless{Backend: refusingBackend{}, Volumes: handingBack{}})
+	tier, err := container.New(postgres{}, diskless{Backend: refusingBackend{}, Volumes: handingBack{}})
 	require.NoError(t, err)
 
 	// It gets past the mount check and dies at the backend, which is what this
@@ -185,11 +181,20 @@ func TestTheFixturesDatabaseStartsWhenSomethingCanGiveItTheDisk(t *testing.T) {
 	require.ErrorContains(t, err, "nothing should reach the backend")
 }
 
-// diskless is a node with a backend and the volumes given, reading no secret.
+// postgres is the images of the fixture's database: every spec runs postgres.
+type postgres struct{}
+
+func (postgres) Of(invoke.Spec) (container.Image, error) {
+	return container.Image{Ref: "postgres:16"}, nil
+}
+
+// diskless is a node with a backend and the volumes given, reading no secret and
+// keeping no image.
 type diskless struct {
 	container.Backend
 	container.Volumes
 	container.Secrets
+	container.Assets
 }
 
 // noDisk is a node's volumes when it has nowhere to keep a directory.

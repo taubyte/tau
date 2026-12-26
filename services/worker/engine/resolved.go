@@ -75,10 +75,10 @@ func (s *Service) resolved(ctx context.Context, t Target, p manifests.Pointer, h
 	if servedHere(t.Kind) {
 		return spec, nil
 	}
-	artifact, err := s.artifactOf(ctx, t, p, held.pkg)
+	artifact, kept, err := s.artifactOf(ctx, t, p, held.pkg)
 	if err != nil {
 		return invoke.Spec{}, err
 	}
-	spec.Artifact = artifact
+	spec.Artifact, spec.Kept = artifact, kept
 	return spec, nil
 }

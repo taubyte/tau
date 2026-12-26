@@ -230,7 +230,7 @@ func (n *Service) open() error {
 		if err != nil {
 			return err
 		}
-		tier, err := containerTier(n.container, disks, n.vault)
+		tier, err := containerTier(n.container, disks, n.vault, n.artifacts)
 		if err != nil {
 			return err
 		}
