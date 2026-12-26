@@ -344,10 +344,13 @@ func portTaken(err error) bool {
 func (e *Runtime) startOnce(ctx context.Context, spec invoke.Spec, img Image, mounts []core.VolumeMount) (*instance, error) {
 	// A workload that declared ports binds those numbers, as off-the-shelf images do;
 	// one that declared none is told a number in $PORT.
-	ports, port, err := e.portsFor(spec)
+	ports, err := e.portsFor(spec)
 	if err != nil {
 		return nil, err
 	}
+	// $PORT names the first port by the number the container binds; the engine
+	// reaches it on the host side.
+	told, port := ports[0].ContainerPort, ports[0].HostPort
 
 	// Which host port answers which declared name, so a caller naming a port reaches
 	// the right socket.
@@ -364,7 +367,7 @@ func (e *Runtime) startOnce(ctx context.Context, spec invoke.Spec, img Image, mo
 		return nil, err
 	}
 
-	id, err := e.node.Create(ctx, e.config(img, ports, port, api.address(), mounts))
+	id, err := e.node.Create(ctx, e.config(img, ports, told, api.address(), mounts))
 	if err != nil {
 		api.Close()
 		return nil, fmt.Errorf("container: creating %s: %w", img.Ref, err)
@@ -391,39 +394,39 @@ func (e *Runtime) startOnce(ctx context.Context, spec invoke.Spec, img Image, mo
 	return inst, nil
 }
 
-// portsFor is every port this container is reached on, and the one $PORT names.
+// portsFor is every port this container is reached on, the one $PORT names first.
 // On docker a declared port is translated (allocated host side, declared
 // container side), so two workloads can bind 5432. On containerd the host port is
 // the declared number and two such workloads collide; the backend's conformance
 // refusal says so.
-func (e *Runtime) portsFor(spec invoke.Spec) (mapped []core.PortMapping, told int, err error) {
+//
+// $PORT IS STILL SET when ports are declared, to the first one's own number,
+// because an image that reads it is not made to stop by an author declaring where
+// it listens. The host side would be wrong: docker forwards to the declared
+// number, so an image binding the host side's would never be reached.
+func (e *Runtime) portsFor(spec invoke.Spec) (mapped []core.PortMapping, err error) {
 	if len(spec.Ports) == 0 {
 		port, err := e.opts.port()
 		if err != nil {
-			return nil, 0, fmt.Errorf("container: allocating a port: %w", err)
+			return nil, fmt.Errorf("container: allocating a port: %w", err)
 		}
 		return []core.PortMapping{{
 			HostPort: port, ContainerPort: port, Protocol: "tcp", HostIP: "127.0.0.1",
-		}}, port, nil
+		}}, nil
 	}
 
 	taken := make(map[int]bool, len(spec.Ports))
 	for _, name := range sortedPortNames(spec.Ports) {
 		host, err := e.distinctPort(taken)
 		if err != nil {
-			return nil, 0, fmt.Errorf("container: allocating a port for %q: %w", name, err)
+			return nil, fmt.Errorf("container: allocating a port for %q: %w", name, err)
 		}
 		taken[host] = true
 		mapped = append(mapped, core.PortMapping{
 			HostPort: host, ContainerPort: spec.Ports[name], Protocol: "tcp", HostIP: "127.0.0.1",
 		})
 	}
-
-	// $PORT IS STILL SET, to the first declared port's host side, because an
-	// image that reads it is not made to stop by an author declaring where it
-	// listens — and a workload that declares one port and reads $PORT is a
-	// perfectly ordinary thing to write.
-	return mapped, mapped[0].HostPort, nil
+	return mapped, nil
 }
 
 // distinctPort asks the allocator again when it hands back a port this container

@@ -923,17 +923,19 @@ func TestNoDeclaredPortsKeepsTheEphemeralContract(t *testing.T) {
 	require.Equal(t, mapped[0].HostPort, portFromEnv(created[0].Env))
 }
 
-func TestPortIsSetToADeclaredPortsHostSide(t *testing.T) {
+// Docker forwards the host side to the declared number, so an image that binds
+// $PORT is reached only if $PORT is that number.
+func TestPortIsSetToADeclaredPortsOwnNumber(t *testing.T) {
 	backend := newFakeBackend()
 	e := newRuntime(t, backend, Image{Ref: "ghcr.io/acme/postgres:16"}, nil)
 
 	e.Start(t.Context(), invoke.Spec{
 		Name: "db", Artifact: "ghcr.io/acme/postgres:16",
-		Ports: map[string]int{"pg": 5432},
+		Ports: map[string]int{"pg": 5432, "admin": 9090},
 	})
 
 	created, _, _ := backend.snapshot()
-	require.Equal(t, created[0].Network.PortMappings[0].HostPort, portFromEnv(created[0].Env))
+	require.Equal(t, 9090, portFromEnv(created[0].Env), "the first by name, as the container binds it")
 }
 
 // A proxy needs the socket, not a round trip.
