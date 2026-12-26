@@ -177,6 +177,42 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 	require.Equal(t, pinned, v.Builds)
 }
 
+// EVERY REVISION KEPT crosses the wire, newest first, each with what it runs: what a
+// rollback can go back to. The newest is the current one.
+func TestTheRevisionsKeptCrossTheWire(t *testing.T) {
+	h := newHarness(t, NewMemStore())
+	c := newClient(t, h)
+
+	_, err := c.Revisions(t.Context(), "shop", "prod")
+	require.ErrorIs(t, err, client.ErrNotPublished)
+	_, err = h.Service.reg.Revisions(t.Context(), "", "prod")
+	require.ErrorIs(t, err, client.ErrNoProject)
+	_, err = h.Service.reg.Revisions(t.Context(), "shop", "")
+	require.ErrorIs(t, err, client.ErrNoEnvironment)
+
+	for i, commit := range []string{"c1", "c2"} {
+		_, err = c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: uint64(i + 1), Compiled: []byte(commit),
+			Hosts: []string{"shop.example.com"}, Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1 " + commit), Hosts: []string{"shop.example.com"}}},
+			Builds: map[string]string{"res": commit}})
+		require.NoError(t, err)
+	}
+	got, err := c.Revisions(t.Context(), "shop", "prod")
+	require.NoError(t, err)
+	local, err := h.Service.reg.Revisions(t.Context(), "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, local, got)
+	require.Len(t, got, 2)
+	require.Equal(t, uint64(2), got[0].Manifest.Revision)
+	require.Equal(t, map[string]string{"res": "c2"}, got[0].Manifest.Builds)
+	require.Equal(t, uint64(1), got[1].Manifest.Revision)
+	require.Equal(t, map[string]string{"res": "c1"}, got[1].Manifest.Builds)
+	require.Equal(t, client.IDOf([]byte("c1")), got[1].Manifest.Object)
+
+	m, id, err := c.Manifest(t.Context(), "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, client.Revision{Manifest: m, ID: id}, got[0], "the newest is the current one")
+}
+
 func TestTheRegisterIsDialledAsItsReader(t *testing.T) {
 	h := newHarness(t, NewMemStore())
 	_, err := h.Service.Local().Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("v1"),

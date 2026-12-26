@@ -313,6 +313,35 @@ func (r *State) Manifest(ctx context.Context, project, environment string) (clie
 	return client.Manifest{}, "", fmt.Errorf("%w: %s/%s", client.ErrNotPublished, project, environment)
 }
 
+// Revisions is every revision of a deployment kept here whose manifest has arrived,
+// newest first.
+func (r *State) Revisions(ctx context.Context, project, environment string) ([]client.Revision, error) {
+	if err := checkName(project, client.ErrNoProject); err != nil {
+		return nil, err
+	}
+	if err := checkName(environment, client.ErrNoEnvironment); err != nil {
+		return nil, err
+	}
+	entries, err := r.entriesUnder(ctx, manifestPrefix+project+sep+environment+sep)
+	if err != nil {
+		return nil, fmt.Errorf("manifests: listing %s/%s's revisions: %w", project, environment, err)
+	}
+	var out []client.Revision
+	for _, e := range entries {
+		m, ok, err := r.manifest(ctx, e.id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, client.Revision{Manifest: m, ID: e.id})
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: %s/%s", client.ErrNotPublished, project, environment)
+	}
+	return out, nil
+}
+
 // ResolveView is the read a destination makes: which object it holds of this
 // deployment, now. The newest manifest decides whether the destination belongs at
 // all (else client.ErrNoView, which is how a withdrawn deployment stops being served); if

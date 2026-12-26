@@ -600,6 +600,51 @@ func (x *DeploymentManifest) GetBuilds() map[string]string {
 	return nil
 }
 
+// DeploymentManifests is the revisions of one deployment, newest first.
+type DeploymentManifests struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revisions     []*DeploymentManifest  `protobuf:"bytes,1,rep,name=revisions,proto3" json:"revisions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeploymentManifests) Reset() {
+	*x = DeploymentManifests{}
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeploymentManifests) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeploymentManifests) ProtoMessage() {}
+
+func (x *DeploymentManifests) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeploymentManifests.ProtoReflect.Descriptor instead.
+func (*DeploymentManifests) Descriptor() ([]byte, []int) {
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DeploymentManifests) GetRevisions() []*DeploymentManifest {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
 type HostNames struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"`
@@ -609,7 +654,7 @@ type HostNames struct {
 
 func (x *HostNames) Reset() {
 	*x = HostNames{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[6]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -621,7 +666,7 @@ func (x *HostNames) String() string {
 func (*HostNames) ProtoMessage() {}
 
 func (x *HostNames) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[6]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -634,7 +679,7 @@ func (x *HostNames) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostNames.ProtoReflect.Descriptor instead.
 func (*HostNames) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{6}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *HostNames) GetNames() []string {
@@ -653,7 +698,7 @@ type DestinationRequest struct {
 
 func (x *DestinationRequest) Reset() {
 	*x = DestinationRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[7]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +710,7 @@ func (x *DestinationRequest) String() string {
 func (*DestinationRequest) ProtoMessage() {}
 
 func (x *DestinationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[7]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +723,7 @@ func (x *DestinationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DestinationRequest.ProtoReflect.Descriptor instead.
 func (*DestinationRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{7}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DestinationRequest) GetDestination() string {
@@ -699,7 +744,7 @@ type Assignment struct {
 
 func (x *Assignment) Reset() {
 	*x = Assignment{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[8]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -711,7 +756,7 @@ func (x *Assignment) String() string {
 func (*Assignment) ProtoMessage() {}
 
 func (x *Assignment) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[8]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -724,7 +769,7 @@ func (x *Assignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assignment.ProtoReflect.Descriptor instead.
 func (*Assignment) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{8}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Assignment) GetProject() string {
@@ -759,7 +804,7 @@ type Assignments struct {
 
 func (x *Assignments) Reset() {
 	*x = Assignments{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[9]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +816,7 @@ func (x *Assignments) String() string {
 func (*Assignments) ProtoMessage() {}
 
 func (x *Assignments) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[9]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +829,7 @@ func (x *Assignments) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assignments.ProtoReflect.Descriptor instead.
 func (*Assignments) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{9}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Assignments) GetAssignments() []*Assignment {
@@ -806,7 +851,7 @@ type PublishResponse struct {
 
 func (x *PublishResponse) Reset() {
 	*x = PublishResponse{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[10]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -818,7 +863,7 @@ func (x *PublishResponse) String() string {
 func (*PublishResponse) ProtoMessage() {}
 
 func (x *PublishResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[10]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -831,7 +876,7 @@ func (x *PublishResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishResponse.ProtoReflect.Descriptor instead.
 func (*PublishResponse) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{10}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PublishResponse) GetObject() string {
@@ -851,7 +896,7 @@ type ResolveRequest struct {
 
 func (x *ResolveRequest) Reset() {
 	*x = ResolveRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[11]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +908,7 @@ func (x *ResolveRequest) String() string {
 func (*ResolveRequest) ProtoMessage() {}
 
 func (x *ResolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[11]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +921,7 @@ func (x *ResolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRequest.ProtoReflect.Descriptor instead.
 func (*ResolveRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{11}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ResolveRequest) GetProject() string {
@@ -904,7 +949,7 @@ type ObjectRequest struct {
 
 func (x *ObjectRequest) Reset() {
 	*x = ObjectRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[12]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +961,7 @@ func (x *ObjectRequest) String() string {
 func (*ObjectRequest) ProtoMessage() {}
 
 func (x *ObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[12]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +974,7 @@ func (x *ObjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectRequest.ProtoReflect.Descriptor instead.
 func (*ObjectRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{12}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ObjectRequest) GetObject() string {
@@ -951,7 +996,7 @@ type CompiledProject struct {
 
 func (x *CompiledProject) Reset() {
 	*x = CompiledProject{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[13]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1008,7 @@ func (x *CompiledProject) String() string {
 func (*CompiledProject) ProtoMessage() {}
 
 func (x *CompiledProject) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[13]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +1021,7 @@ func (x *CompiledProject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompiledProject.ProtoReflect.Descriptor instead.
 func (*CompiledProject) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{13}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CompiledProject) GetCompiled() []byte {
@@ -995,7 +1040,7 @@ type ProjectRequest struct {
 
 func (x *ProjectRequest) Reset() {
 	*x = ProjectRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[14]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1007,7 +1052,7 @@ func (x *ProjectRequest) String() string {
 func (*ProjectRequest) ProtoMessage() {}
 
 func (x *ProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[14]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1020,7 +1065,7 @@ func (x *ProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRequest.ProtoReflect.Descriptor instead.
 func (*ProjectRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{14}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ProjectRequest) GetProject() string {
@@ -1045,7 +1090,7 @@ type Deployments struct {
 
 func (x *Deployments) Reset() {
 	*x = Deployments{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[15]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1057,7 +1102,7 @@ func (x *Deployments) String() string {
 func (*Deployments) ProtoMessage() {}
 
 func (x *Deployments) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[15]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1070,7 +1115,7 @@ func (x *Deployments) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Deployments.ProtoReflect.Descriptor instead.
 func (*Deployments) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{15}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Deployments) GetEnvironments() []string {
@@ -1089,7 +1134,7 @@ type HostRequest struct {
 
 func (x *HostRequest) Reset() {
 	*x = HostRequest{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[16]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +1146,7 @@ func (x *HostRequest) String() string {
 func (*HostRequest) ProtoMessage() {}
 
 func (x *HostRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[16]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1159,7 @@ func (x *HostRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostRequest.ProtoReflect.Descriptor instead.
 func (*HostRequest) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{16}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HostRequest) GetFqdn() string {
@@ -1134,7 +1179,7 @@ type HostAnswer struct {
 
 func (x *HostAnswer) Reset() {
 	*x = HostAnswer{}
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1146,7 +1191,7 @@ func (x *HostAnswer) String() string {
 func (*HostAnswer) ProtoMessage() {}
 
 func (x *HostAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[17]
+	mi := &file_tau_manifests_v1_manifests_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1159,7 +1204,7 @@ func (x *HostAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostAnswer.ProtoReflect.Descriptor instead.
 func (*HostAnswer) Descriptor() ([]byte, []int) {
-	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{17}
+	return file_tau_manifests_v1_manifests_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *HostAnswer) GetProject() string {
@@ -1238,7 +1283,9 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.manifests.v1.HostNamesR\x05value:\x028\x01\x1a9\n" +
 	"\vBuildsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"!\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Y\n" +
+	"\x13DeploymentManifests\x12B\n" +
+	"\trevisions\x18\x01 \x03(\v2$.tau.manifests.v1.DeploymentManifestR\trevisions\"!\n" +
 	"\tHostNames\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\"6\n" +
 	"\x12DestinationRequest\x12 \n" +
@@ -1268,7 +1315,7 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\n" +
 	"HostAnswer\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment2\xad\x06\n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment2\x83\a\n" +
 	"\x10ManifestsService\x12N\n" +
 	"\aPublish\x12 .tau.manifests.v1.PublishRequest\x1a!.tau.manifests.v1.PublishResponse\x12F\n" +
 	"\aResolve\x12 .tau.manifests.v1.ResolveRequest\x1a\x19.tau.manifests.v1.Pointer\x12L\n" +
@@ -1277,7 +1324,8 @@ const file_tau_manifests_v1_manifests_proto_rawDesc = "" +
 	"\vResolveHost\x12\x1d.tau.manifests.v1.HostRequest\x1a\x1c.tau.manifests.v1.HostAnswer\x12K\n" +
 	"\vResolveView\x12\x1d.tau.manifests.v1.ViewRequest\x1a\x1d.tau.manifests.v1.ViewPointer\x12O\n" +
 	"\bAssigned\x12$.tau.manifests.v1.DestinationRequest\x1a\x1d.tau.manifests.v1.Assignments\x12R\n" +
-	"\bManifest\x12 .tau.manifests.v1.ResolveRequest\x1a$.tau.manifests.v1.DeploymentManifest\x12O\n" +
+	"\bManifest\x12 .tau.manifests.v1.ResolveRequest\x1a$.tau.manifests.v1.DeploymentManifest\x12T\n" +
+	"\tRevisions\x12 .tau.manifests.v1.ResolveRequest\x1a%.tau.manifests.v1.DeploymentManifests\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
 	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xcb\x01\n" +
 	"\x14com.tau.manifests.v1B\x0eManifestsProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1;manifestsv1\xa2\x02\x03TMX\xaa\x02\x10Tau.Manifests.V1\xca\x02\x10Tau\\Manifests\\V1\xe2\x02\x1cTau\\Manifests\\V1\\GPBMetadata\xea\x02\x12Tau::Manifests::V1b\x06proto3"
@@ -1294,73 +1342,77 @@ func file_tau_manifests_v1_manifests_proto_rawDescGZIP() []byte {
 	return file_tau_manifests_v1_manifests_proto_rawDescData
 }
 
-var file_tau_manifests_v1_manifests_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_tau_manifests_v1_manifests_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_tau_manifests_v1_manifests_proto_goTypes = []any{
-	(*Pointer)(nil),            // 0: tau.manifests.v1.Pointer
-	(*PublishRequest)(nil),     // 1: tau.manifests.v1.PublishRequest
-	(*View)(nil),               // 2: tau.manifests.v1.View
-	(*ViewRequest)(nil),        // 3: tau.manifests.v1.ViewRequest
-	(*ViewPointer)(nil),        // 4: tau.manifests.v1.ViewPointer
-	(*DeploymentManifest)(nil), // 5: tau.manifests.v1.DeploymentManifest
-	(*HostNames)(nil),          // 6: tau.manifests.v1.HostNames
-	(*DestinationRequest)(nil), // 7: tau.manifests.v1.DestinationRequest
-	(*Assignment)(nil),         // 8: tau.manifests.v1.Assignment
-	(*Assignments)(nil),        // 9: tau.manifests.v1.Assignments
-	(*PublishResponse)(nil),    // 10: tau.manifests.v1.PublishResponse
-	(*ResolveRequest)(nil),     // 11: tau.manifests.v1.ResolveRequest
-	(*ObjectRequest)(nil),      // 12: tau.manifests.v1.ObjectRequest
-	(*CompiledProject)(nil),    // 13: tau.manifests.v1.CompiledProject
-	(*ProjectRequest)(nil),     // 14: tau.manifests.v1.ProjectRequest
-	(*Deployments)(nil),        // 15: tau.manifests.v1.Deployments
-	(*HostRequest)(nil),        // 16: tau.manifests.v1.HostRequest
-	(*HostAnswer)(nil),         // 17: tau.manifests.v1.HostAnswer
-	nil,                        // 18: tau.manifests.v1.Pointer.BuildsEntry
-	nil,                        // 19: tau.manifests.v1.PublishRequest.BuildsEntry
-	nil,                        // 20: tau.manifests.v1.ViewPointer.BuildsEntry
-	nil,                        // 21: tau.manifests.v1.DeploymentManifest.ViewsEntry
-	nil,                        // 22: tau.manifests.v1.DeploymentManifest.HostsEntry
-	nil,                        // 23: tau.manifests.v1.DeploymentManifest.BuildsEntry
-	(*v1.WatchRequest)(nil),    // 24: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),   // 25: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),      // 26: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),  // 27: tau.protocolcache.v1.ForgetResponse
+	(*Pointer)(nil),             // 0: tau.manifests.v1.Pointer
+	(*PublishRequest)(nil),      // 1: tau.manifests.v1.PublishRequest
+	(*View)(nil),                // 2: tau.manifests.v1.View
+	(*ViewRequest)(nil),         // 3: tau.manifests.v1.ViewRequest
+	(*ViewPointer)(nil),         // 4: tau.manifests.v1.ViewPointer
+	(*DeploymentManifest)(nil),  // 5: tau.manifests.v1.DeploymentManifest
+	(*DeploymentManifests)(nil), // 6: tau.manifests.v1.DeploymentManifests
+	(*HostNames)(nil),           // 7: tau.manifests.v1.HostNames
+	(*DestinationRequest)(nil),  // 8: tau.manifests.v1.DestinationRequest
+	(*Assignment)(nil),          // 9: tau.manifests.v1.Assignment
+	(*Assignments)(nil),         // 10: tau.manifests.v1.Assignments
+	(*PublishResponse)(nil),     // 11: tau.manifests.v1.PublishResponse
+	(*ResolveRequest)(nil),      // 12: tau.manifests.v1.ResolveRequest
+	(*ObjectRequest)(nil),       // 13: tau.manifests.v1.ObjectRequest
+	(*CompiledProject)(nil),     // 14: tau.manifests.v1.CompiledProject
+	(*ProjectRequest)(nil),      // 15: tau.manifests.v1.ProjectRequest
+	(*Deployments)(nil),         // 16: tau.manifests.v1.Deployments
+	(*HostRequest)(nil),         // 17: tau.manifests.v1.HostRequest
+	(*HostAnswer)(nil),          // 18: tau.manifests.v1.HostAnswer
+	nil,                         // 19: tau.manifests.v1.Pointer.BuildsEntry
+	nil,                         // 20: tau.manifests.v1.PublishRequest.BuildsEntry
+	nil,                         // 21: tau.manifests.v1.ViewPointer.BuildsEntry
+	nil,                         // 22: tau.manifests.v1.DeploymentManifest.ViewsEntry
+	nil,                         // 23: tau.manifests.v1.DeploymentManifest.HostsEntry
+	nil,                         // 24: tau.manifests.v1.DeploymentManifest.BuildsEntry
+	(*v1.WatchRequest)(nil),     // 25: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),    // 26: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),       // 27: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil),   // 28: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_manifests_v1_manifests_proto_depIdxs = []int32{
-	18, // 0: tau.manifests.v1.Pointer.builds:type_name -> tau.manifests.v1.Pointer.BuildsEntry
+	19, // 0: tau.manifests.v1.Pointer.builds:type_name -> tau.manifests.v1.Pointer.BuildsEntry
 	2,  // 1: tau.manifests.v1.PublishRequest.views:type_name -> tau.manifests.v1.View
-	19, // 2: tau.manifests.v1.PublishRequest.builds:type_name -> tau.manifests.v1.PublishRequest.BuildsEntry
-	20, // 3: tau.manifests.v1.ViewPointer.builds:type_name -> tau.manifests.v1.ViewPointer.BuildsEntry
-	21, // 4: tau.manifests.v1.DeploymentManifest.views:type_name -> tau.manifests.v1.DeploymentManifest.ViewsEntry
-	22, // 5: tau.manifests.v1.DeploymentManifest.hosts:type_name -> tau.manifests.v1.DeploymentManifest.HostsEntry
-	23, // 6: tau.manifests.v1.DeploymentManifest.builds:type_name -> tau.manifests.v1.DeploymentManifest.BuildsEntry
-	4,  // 7: tau.manifests.v1.Assignment.view:type_name -> tau.manifests.v1.ViewPointer
-	8,  // 8: tau.manifests.v1.Assignments.assignments:type_name -> tau.manifests.v1.Assignment
-	6,  // 9: tau.manifests.v1.DeploymentManifest.HostsEntry.value:type_name -> tau.manifests.v1.HostNames
-	1,  // 10: tau.manifests.v1.ManifestsService.Publish:input_type -> tau.manifests.v1.PublishRequest
-	11, // 11: tau.manifests.v1.ManifestsService.Resolve:input_type -> tau.manifests.v1.ResolveRequest
-	12, // 12: tau.manifests.v1.ManifestsService.Object:input_type -> tau.manifests.v1.ObjectRequest
-	14, // 13: tau.manifests.v1.ManifestsService.Environments:input_type -> tau.manifests.v1.ProjectRequest
-	16, // 14: tau.manifests.v1.ManifestsService.ResolveHost:input_type -> tau.manifests.v1.HostRequest
-	3,  // 15: tau.manifests.v1.ManifestsService.ResolveView:input_type -> tau.manifests.v1.ViewRequest
-	7,  // 16: tau.manifests.v1.ManifestsService.Assigned:input_type -> tau.manifests.v1.DestinationRequest
-	11, // 17: tau.manifests.v1.ManifestsService.Manifest:input_type -> tau.manifests.v1.ResolveRequest
-	24, // 18: tau.manifests.v1.ManifestsService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	25, // 19: tau.manifests.v1.ManifestsService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	10, // 20: tau.manifests.v1.ManifestsService.Publish:output_type -> tau.manifests.v1.PublishResponse
-	0,  // 21: tau.manifests.v1.ManifestsService.Resolve:output_type -> tau.manifests.v1.Pointer
-	13, // 22: tau.manifests.v1.ManifestsService.Object:output_type -> tau.manifests.v1.CompiledProject
-	15, // 23: tau.manifests.v1.ManifestsService.Environments:output_type -> tau.manifests.v1.Deployments
-	17, // 24: tau.manifests.v1.ManifestsService.ResolveHost:output_type -> tau.manifests.v1.HostAnswer
-	4,  // 25: tau.manifests.v1.ManifestsService.ResolveView:output_type -> tau.manifests.v1.ViewPointer
-	9,  // 26: tau.manifests.v1.ManifestsService.Assigned:output_type -> tau.manifests.v1.Assignments
-	5,  // 27: tau.manifests.v1.ManifestsService.Manifest:output_type -> tau.manifests.v1.DeploymentManifest
-	26, // 28: tau.manifests.v1.ManifestsService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	27, // 29: tau.manifests.v1.ManifestsService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	20, // [20:30] is the sub-list for method output_type
-	10, // [10:20] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	20, // 2: tau.manifests.v1.PublishRequest.builds:type_name -> tau.manifests.v1.PublishRequest.BuildsEntry
+	21, // 3: tau.manifests.v1.ViewPointer.builds:type_name -> tau.manifests.v1.ViewPointer.BuildsEntry
+	22, // 4: tau.manifests.v1.DeploymentManifest.views:type_name -> tau.manifests.v1.DeploymentManifest.ViewsEntry
+	23, // 5: tau.manifests.v1.DeploymentManifest.hosts:type_name -> tau.manifests.v1.DeploymentManifest.HostsEntry
+	24, // 6: tau.manifests.v1.DeploymentManifest.builds:type_name -> tau.manifests.v1.DeploymentManifest.BuildsEntry
+	5,  // 7: tau.manifests.v1.DeploymentManifests.revisions:type_name -> tau.manifests.v1.DeploymentManifest
+	4,  // 8: tau.manifests.v1.Assignment.view:type_name -> tau.manifests.v1.ViewPointer
+	9,  // 9: tau.manifests.v1.Assignments.assignments:type_name -> tau.manifests.v1.Assignment
+	7,  // 10: tau.manifests.v1.DeploymentManifest.HostsEntry.value:type_name -> tau.manifests.v1.HostNames
+	1,  // 11: tau.manifests.v1.ManifestsService.Publish:input_type -> tau.manifests.v1.PublishRequest
+	12, // 12: tau.manifests.v1.ManifestsService.Resolve:input_type -> tau.manifests.v1.ResolveRequest
+	13, // 13: tau.manifests.v1.ManifestsService.Object:input_type -> tau.manifests.v1.ObjectRequest
+	15, // 14: tau.manifests.v1.ManifestsService.Environments:input_type -> tau.manifests.v1.ProjectRequest
+	17, // 15: tau.manifests.v1.ManifestsService.ResolveHost:input_type -> tau.manifests.v1.HostRequest
+	3,  // 16: tau.manifests.v1.ManifestsService.ResolveView:input_type -> tau.manifests.v1.ViewRequest
+	8,  // 17: tau.manifests.v1.ManifestsService.Assigned:input_type -> tau.manifests.v1.DestinationRequest
+	12, // 18: tau.manifests.v1.ManifestsService.Manifest:input_type -> tau.manifests.v1.ResolveRequest
+	12, // 19: tau.manifests.v1.ManifestsService.Revisions:input_type -> tau.manifests.v1.ResolveRequest
+	25, // 20: tau.manifests.v1.ManifestsService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	26, // 21: tau.manifests.v1.ManifestsService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	11, // 22: tau.manifests.v1.ManifestsService.Publish:output_type -> tau.manifests.v1.PublishResponse
+	0,  // 23: tau.manifests.v1.ManifestsService.Resolve:output_type -> tau.manifests.v1.Pointer
+	14, // 24: tau.manifests.v1.ManifestsService.Object:output_type -> tau.manifests.v1.CompiledProject
+	16, // 25: tau.manifests.v1.ManifestsService.Environments:output_type -> tau.manifests.v1.Deployments
+	18, // 26: tau.manifests.v1.ManifestsService.ResolveHost:output_type -> tau.manifests.v1.HostAnswer
+	4,  // 27: tau.manifests.v1.ManifestsService.ResolveView:output_type -> tau.manifests.v1.ViewPointer
+	10, // 28: tau.manifests.v1.ManifestsService.Assigned:output_type -> tau.manifests.v1.Assignments
+	5,  // 29: tau.manifests.v1.ManifestsService.Manifest:output_type -> tau.manifests.v1.DeploymentManifest
+	6,  // 30: tau.manifests.v1.ManifestsService.Revisions:output_type -> tau.manifests.v1.DeploymentManifests
+	27, // 31: tau.manifests.v1.ManifestsService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	28, // 32: tau.manifests.v1.ManifestsService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	22, // [22:33] is the sub-list for method output_type
+	11, // [11:22] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_tau_manifests_v1_manifests_proto_init() }
@@ -1374,7 +1426,7 @@ func file_tau_manifests_v1_manifests_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_manifests_v1_manifests_proto_rawDesc), len(file_tau_manifests_v1_manifests_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

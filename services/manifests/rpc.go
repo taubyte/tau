@@ -183,6 +183,23 @@ func (h *handler) Manifest(ctx context.Context, req *connect.Request[manifestsv1
 	if err != nil {
 		return nil, wire(err)
 	}
+	return connect.NewResponse(wireManifest(m, id)), nil
+}
+
+func (h *handler) Revisions(ctx context.Context, req *connect.Request[manifestsv1.ResolveRequest]) (*connect.Response[manifestsv1.DeploymentManifests], error) {
+	revisions, err := h.s.reg.Revisions(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment())
+	if err != nil {
+		return nil, wire(err)
+	}
+	out := &manifestsv1.DeploymentManifests{Revisions: make([]*manifestsv1.DeploymentManifest, len(revisions))}
+	for i, r := range revisions {
+		out.Revisions[i] = wireManifest(r.Manifest, r.ID)
+	}
+	return connect.NewResponse(out), nil
+}
+
+// wireManifest is m, whose content address is id, as it crosses the wire.
+func wireManifest(m client.Manifest, id client.ObjectID) *manifestsv1.DeploymentManifest {
 	out := &manifestsv1.DeploymentManifest{
 		Project: m.Project, Environment: m.Environment, Revision: m.Revision,
 		Object: string(m.Object), Whole: m.Whole, Views: map[string]string{}, Id: string(id), Builds: m.Builds,
@@ -196,5 +213,5 @@ func (h *handler) Manifest(ctx context.Context, req *connect.Request[manifestsv1
 			out.Hosts[d] = &manifestsv1.HostNames{Names: h}
 		}
 	}
-	return connect.NewResponse(out), nil
+	return out
 }

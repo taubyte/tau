@@ -255,19 +255,40 @@ func (c *Remote) Manifest(ctx context.Context, project, environment string) (Man
 	if err != nil {
 		return Manifest{}, "", unwire(err)
 	}
-	m := Manifest{
-		Project: res.Msg.GetProject(), Environment: res.Msg.GetEnvironment(), Revision: res.Msg.GetRevision(),
-		Object: ObjectID(res.Msg.GetObject()), Whole: res.Msg.GetWhole(),
-		Views: map[string]ObjectID{}, Builds: res.Msg.GetBuilds(),
+	r := revisionOf(res.Msg)
+	return r.Manifest, r.ID, nil
+}
+
+// Revisions is every revision of a deployment manifests keeps, newest first.
+func (c *Remote) Revisions(ctx context.Context, project, environment string) ([]Revision, error) {
+	res, err := c.svc.Revisions(ctx, connect.NewRequest(&manifestsv1.ResolveRequest{
+		Project: project, Environment: environment,
+	}))
+	if err != nil {
+		return nil, unwire(err)
 	}
-	for d, v := range res.Msg.GetViews() {
+	out := make([]Revision, len(res.Msg.GetRevisions()))
+	for i, m := range res.Msg.GetRevisions() {
+		out[i] = revisionOf(m)
+	}
+	return out, nil
+}
+
+// revisionOf is a manifest as the wire carried it.
+func revisionOf(w *manifestsv1.DeploymentManifest) Revision {
+	m := Manifest{
+		Project: w.GetProject(), Environment: w.GetEnvironment(), Revision: w.GetRevision(),
+		Object: ObjectID(w.GetObject()), Whole: w.GetWhole(),
+		Views: map[string]ObjectID{}, Builds: w.GetBuilds(),
+	}
+	for d, v := range w.GetViews() {
 		m.Views[d] = ObjectID(v)
 	}
-	for d, h := range res.Msg.GetHosts() {
+	for d, h := range w.GetHosts() {
 		if m.Hosts == nil {
 			m.Hosts = map[string][]string{}
 		}
 		m.Hosts[d] = h.GetNames()
 	}
-	return m, ObjectID(res.Msg.GetId()), nil
+	return Revision{Manifest: m, ID: ObjectID(w.GetId())}
 }

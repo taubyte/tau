@@ -167,6 +167,11 @@ message DeploymentManifest {
   map<string, string> builds = 9;
 }
 
+// DeploymentManifests is the revisions of one deployment, newest first.
+message DeploymentManifests {
+  repeated DeploymentManifest revisions = 1;
+}
+
 message HostNames {
   repeated string names = 1;
 }
@@ -280,6 +285,10 @@ service ManifestsService {
   // Manifest is a deployment's current revision: its whole object and every
   // destination it lists. A deployment nobody published is NotFound.
   rpc Manifest(ResolveRequest) returns (DeploymentManifest);
+
+  // Revisions is every revision of a deployment manifests keeps, newest first: what
+  // a rollback can go back to. A deployment nobody published is NotFound.
+  rpc Revisions(ResolveRequest) returns (DeploymentManifests);
 
   // Watch is a reader's session over the answers it caches: see protocolcache.
   rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);

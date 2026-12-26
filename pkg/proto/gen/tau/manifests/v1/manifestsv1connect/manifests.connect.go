@@ -112,6 +112,9 @@ const (
 	// ManifestsServiceManifestProcedure is the fully-qualified name of the ManifestsService's Manifest
 	// RPC.
 	ManifestsServiceManifestProcedure = "/tau.manifests.v1.ManifestsService/Manifest"
+	// ManifestsServiceRevisionsProcedure is the fully-qualified name of the ManifestsService's
+	// Revisions RPC.
+	ManifestsServiceRevisionsProcedure = "/tau.manifests.v1.ManifestsService/Revisions"
 	// ManifestsServiceWatchProcedure is the fully-qualified name of the ManifestsService's Watch RPC.
 	ManifestsServiceWatchProcedure = "/tau.manifests.v1.ManifestsService/Watch"
 	// ManifestsServiceForgetProcedure is the fully-qualified name of the ManifestsService's Forget RPC.
@@ -157,6 +160,9 @@ type ManifestsServiceClient interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error)
+	// Revisions is every revision of a deployment manifests keeps, newest first: what
+	// a rollback can go back to. A deployment nobody published is NotFound.
+	Revisions(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifests], error)
 	// Watch is a reader's session over the answers it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error)
 	// Forget releases entries a reader no longer caches.
@@ -222,6 +228,12 @@ func NewManifestsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(manifestsServiceMethods.ByName("Manifest")),
 			connect.WithClientOptions(opts...),
 		),
+		revisions: connect.NewClient[v1.ResolveRequest, v1.DeploymentManifests](
+			httpClient,
+			baseURL+ManifestsServiceRevisionsProcedure,
+			connect.WithSchema(manifestsServiceMethods.ByName("Revisions")),
+			connect.WithClientOptions(opts...),
+		),
 		watch: connect.NewClient[v11.WatchRequest, v11.WatchEvent](
 			httpClient,
 			baseURL+ManifestsServiceWatchProcedure,
@@ -247,6 +259,7 @@ type manifestsServiceClient struct {
 	resolveView  *connect.Client[v1.ViewRequest, v1.ViewPointer]
 	assigned     *connect.Client[v1.DestinationRequest, v1.Assignments]
 	manifest     *connect.Client[v1.ResolveRequest, v1.DeploymentManifest]
+	revisions    *connect.Client[v1.ResolveRequest, v1.DeploymentManifests]
 	watch        *connect.Client[v11.WatchRequest, v11.WatchEvent]
 	forget       *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
 }
@@ -289,6 +302,11 @@ func (c *manifestsServiceClient) Assigned(ctx context.Context, req *connect.Requ
 // Manifest calls tau.manifests.v1.ManifestsService.Manifest.
 func (c *manifestsServiceClient) Manifest(ctx context.Context, req *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error) {
 	return c.manifest.CallUnary(ctx, req)
+}
+
+// Revisions calls tau.manifests.v1.ManifestsService.Revisions.
+func (c *manifestsServiceClient) Revisions(ctx context.Context, req *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifests], error) {
+	return c.revisions.CallUnary(ctx, req)
 }
 
 // Watch calls tau.manifests.v1.ManifestsService.Watch.
@@ -340,6 +358,9 @@ type ManifestsServiceHandler interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error)
+	// Revisions is every revision of a deployment manifests keeps, newest first: what
+	// a rollback can go back to. A deployment nobody published is NotFound.
+	Revisions(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifests], error)
 	// Watch is a reader's session over the answers it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error
 	// Forget releases entries a reader no longer caches.
@@ -401,6 +422,12 @@ func NewManifestsServiceHandler(svc ManifestsServiceHandler, opts ...connect.Han
 		connect.WithSchema(manifestsServiceMethods.ByName("Manifest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	manifestsServiceRevisionsHandler := connect.NewUnaryHandler(
+		ManifestsServiceRevisionsProcedure,
+		svc.Revisions,
+		connect.WithSchema(manifestsServiceMethods.ByName("Revisions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	manifestsServiceWatchHandler := connect.NewServerStreamHandler(
 		ManifestsServiceWatchProcedure,
 		svc.Watch,
@@ -431,6 +458,8 @@ func NewManifestsServiceHandler(svc ManifestsServiceHandler, opts ...connect.Han
 			manifestsServiceAssignedHandler.ServeHTTP(w, r)
 		case ManifestsServiceManifestProcedure:
 			manifestsServiceManifestHandler.ServeHTTP(w, r)
+		case ManifestsServiceRevisionsProcedure:
+			manifestsServiceRevisionsHandler.ServeHTTP(w, r)
 		case ManifestsServiceWatchProcedure:
 			manifestsServiceWatchHandler.ServeHTTP(w, r)
 		case ManifestsServiceForgetProcedure:
@@ -474,6 +503,10 @@ func (UnimplementedManifestsServiceHandler) Assigned(context.Context, *connect.R
 
 func (UnimplementedManifestsServiceHandler) Manifest(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifest], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.manifests.v1.ManifestsService.Manifest is not implemented"))
+}
+
+func (UnimplementedManifestsServiceHandler) Revisions(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.DeploymentManifests], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.manifests.v1.ManifestsService.Revisions is not implemented"))
 }
 
 func (UnimplementedManifestsServiceHandler) Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error {

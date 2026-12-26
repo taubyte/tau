@@ -139,6 +139,13 @@ type Manifest struct {
 	Builds map[string]string
 }
 
+// Revision is one revision of a deployment kept: its manifest, and the manifest's
+// own content address.
+type Revision struct {
+	Manifest Manifest
+	ID       ObjectID
+}
+
 // ViewPointer is what one destination of one deployment runs now.
 type ViewPointer struct {
 	Object   ObjectID
