@@ -24,7 +24,7 @@ import (
 // bytes, under unixfs directories. Two trees holding a file with the same bytes hold
 // one DAG of it, which is how two images built on one base share its layers. A read
 // of a tree's root is a tar of its files again, in name order, the same bytes for
-// the same root.
+// the same root, with an entry for each directory, one its tar only implied too.
 
 // errNotATree is a tree keep whose bytes are not a tar of a tree.
 var errNotATree = errors.New("registry: a tree is kept from a tar of files, directories and links")

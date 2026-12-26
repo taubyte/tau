@@ -138,7 +138,13 @@ func TestATreeIsKeptAsItsFilesAndReadBackAsATar(t *testing.T) {
 		"a file two trees hold is one DAG")
 	require.Less(t, blocksHere(t, s)-before, 5+1,
 		"the second tree added its own files and directories, and none of the layer's five blocks")
-	require.Equal(t, entriesOf(t, second), entriesOf(t, c.read(c.at(0).Read(ctx, other.CID))))
+	require.Equal(t, []entry{
+		dir("blobs/"),
+		dir("blobs/sha256/"),
+		file("blobs/sha256/layer", layer),
+		file("blobs/sha256/other", content(42, 300)),
+		file("index.json", []byte(`{"manifests":[{}]}`)),
+	}, entriesOf(t, c.read(c.at(0).Read(ctx, other.CID))), "the directories its tar only implied read back named")
 
 	// A FILE IS STILL READ AS ITSELF beside them.
 	plain := c.keepOn(0, shop("c3"), layer)
@@ -161,14 +167,15 @@ func TestATreeIsHeldAcrossNodesAndKeepsWhatItShares(t *testing.T) {
 	two, err := c.at(1).KeepTree(ctx, shopIn("staging", "c1"), bytes.NewReader(second))
 	require.NoError(t, err)
 	for i := range c.nodes {
-		require.Equal(t, entriesOf(t, first), entriesOf(t, c.read(c.at(i).Here(ctx, one.CID))), "node %d holds the first tree whole", i)
+		require.Equal(t, []entry{dir("blobs/"), file("blobs/layer", shared), file("index.json", []byte("first"))},
+			entriesOf(t, c.read(c.at(i).Here(ctx, one.CID))), "node %d holds the first tree whole", i)
 	}
 
 	c.keepOn(0, shop("c1"), content(51, 10))
 	waitFor(t, func() bool { return len(c.holders(one.CID)) == 0 }, "the first tree was let go once nothing named it")
 	for i := range c.nodes {
-		require.Equal(t, entriesOf(t, second), entriesOf(t, c.read(c.at(i).Here(ctx, two.CID))),
-			"node %d still holds the layer the second tree shares", i)
+		require.Equal(t, []entry{dir("blobs/"), file("blobs/layer", shared), file("index.json", []byte("second"))},
+			entriesOf(t, c.read(c.at(i).Here(ctx, two.CID))), "node %d still holds the layer the second tree shares", i)
 	}
 }
 
