@@ -52,10 +52,12 @@ type fakeBackend struct {
 	pulls        int
 	pullErr      error
 	// loaded is each load, as the name loaded and the archive it read; a load
-	// waits for loading to close, when it is set.
+	// waits for loading to close, when it is set, or for its context to end, as a
+	// daemon's does. begun counts the loads that started.
 	loaded  []string
 	loadErr error
 	loading chan struct{}
+	begun   int
 
 	servers []closer
 	next    int
@@ -333,9 +335,16 @@ func (i *fakeImage) Tags(context.Context) ([]string, error) { return []string{i.
 func (i *fakeImage) Save(context.Context) (io.ReadCloser, error) {
 	return nil, errors.New("a worker saves no image")
 }
-func (i *fakeImage) Load(_ context.Context, archive io.Reader) error {
+func (i *fakeImage) Load(ctx context.Context, archive io.Reader) error {
+	i.rt.mu.Lock()
+	i.rt.begun++
+	i.rt.mu.Unlock()
 	if i.rt.loading != nil {
-		<-i.rt.loading
+		select {
+		case <-i.rt.loading:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	body, err := io.ReadAll(archive)
 	if err != nil {

@@ -348,6 +348,9 @@ const keptRegistry = "registry.tau.invalid"
 // backend whose create auto-pulls does this twice and the second is free, and one
 // whose create does not would otherwise fail on every cold node. A kept image is
 // read from the node's assets and loaded, once, under a name made of its artifact.
+//
+// The load is shared by every start waiting for it, so it runs under none of their
+// contexts: a start that gives up stops waiting, and the load goes on for the rest.
 func (e *Runtime) present(ctx context.Context, img Image) (Image, error) {
 	if !img.Kept {
 		if im := e.node.Image(img.Ref); im != nil && !im.Exists(ctx) {
@@ -363,21 +366,27 @@ func (e *Runtime) present(ctx context.Context, img Image) (Image, error) {
 	if im == nil || im.Exists(ctx) {
 		return img, nil
 	}
-	_, err, _ := e.loads.Do(img.Ref, func() (any, error) {
-		if im.Exists(ctx) {
+	shared := context.WithoutCancel(ctx)
+	loaded := e.loads.DoChan(img.Ref, func() (any, error) {
+		if im.Exists(shared) {
 			return nil, nil
 		}
-		archive, err := e.node.Read(ctx, artifact)
+		archive, err := e.node.Read(shared, artifact)
 		if err != nil {
 			return nil, fmt.Errorf("container: reading image %s: %w", artifact, err)
 		}
 		defer archive.Close()
-		if err := im.Load(ctx, archive); err != nil {
+		if err := im.Load(shared, archive); err != nil {
 			return nil, fmt.Errorf("container: loading image %s: %w", artifact, err)
 		}
 		return nil, nil
 	})
-	return img, err
+	select {
+	case <-ctx.Done():
+		return img, fmt.Errorf("container: loading image %s: %w", artifact, ctx.Err())
+	case r := <-loaded:
+		return img, r.Err
+	}
 }
 
 // startAttempts bounds the starts of one workload whose host port was taken between

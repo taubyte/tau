@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -82,6 +83,63 @@ func TestInstancesStartingTogetherLoadAKeptImageOnce(t *testing.T) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	require.Equal(t, []string{keptShop + " the archive"}, rt.loaded)
+}
+
+// A START THAT GIVES UP stops waiting for the load it began, and the load goes on
+// for the starts that share it: it runs under none of their contexts.
+func TestALoadSharedByStartsOutlivesTheStartThatBeganIt(t *testing.T) {
+	rt := newFakeBackend()
+	rt.loading = make(chan struct{})
+	e := newRuntimeOn(t, keptOn(rt), Image{Ref: "bafyshop", Kept: true}, nil)
+
+	first, giveUp := context.WithCancel(t.Context())
+	defer giveUp()
+	firstErr := make(chan error, 1)
+	go func() {
+		inst, err := e.Start(first, spec())
+		if err == nil {
+			inst.Close()
+		}
+		firstErr <- err
+	}()
+	require.Eventually(t, func() bool {
+		rt.mu.Lock()
+		defer rt.mu.Unlock()
+		return rt.begun == 1
+	}, 5*time.Second, time.Millisecond, "the first start began the load")
+
+	type started struct {
+		inst invoke.Instance
+		err  error
+	}
+	second := make(chan started, 1)
+	go func() {
+		inst, err := e.Start(t.Context(), spec())
+		second <- started{inst, err}
+	}()
+	require.Eventually(t, func() bool {
+		rt.mu.Lock()
+		defer rt.mu.Unlock()
+		return rt.asked >= 3
+	}, 5*time.Second, time.Millisecond, "the second start found the image missing")
+
+	giveUp()
+	select {
+	case err := <-firstErr:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the start that gave up still waits for the load")
+	}
+
+	close(rt.loading)
+	got := <-second
+	require.NoError(t, got.err)
+	defer got.inst.Close()
+
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	require.Equal(t, []string{keptShop + " the archive"}, rt.loaded)
+	require.Equal(t, 1, rt.begun, "the second start shared the first's load")
 }
 
 // WHAT CANNOT BE READ OR LOADED reaches the caller, and starts nothing.
