@@ -596,6 +596,86 @@ func TestEveryTargetOfASlotFiresInTheSameTurn(t *testing.T) {
 	require.Never(t, func() bool { return len(fired.seen()) > 3 }, time.Second, 50*time.Millisecond)
 }
 
+// claimedFire is the one fire slot owes s, pushed to its queue and claimed, as a
+// delivery pass hands it out.
+func claimedFire(t *testing.T, h *harness, s Schedule, slot time.Time) (*queue.Queue, queue.Delivery) {
+	t.Helper()
+	held, err := h.crons.open(s)
+	require.NoError(t, err)
+	require.NoError(t, held.PushWith(owed(s, slot)))
+	item, err := held.Claim()
+	require.NoError(t, err)
+	return held, item
+}
+
+// givenBack fails t unless held has its one item back, ready for another delivery.
+func givenBack(t *testing.T, held *queue.Queue) {
+	t.Helper()
+	ready, claimed := depthOf(t, held)
+	require.Equal(t, 1, ready, "the fire was not given back")
+	require.Zero(t, claimed)
+}
+
+// A fire nothing can read is settled rather than retried into the dead letter, and
+// fires nothing.
+func TestAFireNothingCanReadIsDiscarded(t *testing.T) {
+	s := nightly("0 3 * * *")
+	h, fired := primed(t, s, at(2, 30))
+	held, err := h.crons.open(s)
+	require.NoError(t, err)
+	require.NoError(t, held.Push("unreadable", []byte{0xff, 0xff, 0xff}))
+	item, err := held.Claim()
+	require.NoError(t, err)
+
+	h.crons.run(t.Context(), held, s, item)
+	ready, claimed := depthOf(t, held)
+	require.Zero(t, ready+claimed, "an unreadable fire was kept to be delivered again")
+	dead, err := held.Dead()
+	require.NoError(t, err)
+	buried, _ := depthOf(t, dead)
+	require.Zero(t, buried, "an unreadable fire was buried")
+	require.Empty(t, fired.seen())
+}
+
+// A fire whose claim ran out before it ran is given back unfired, for whoever claims
+// it next.
+func TestAFireWhoseClaimRanOutIsGivenBack(t *testing.T) {
+	s := nightly("0 3 * * *")
+	h, fired := primed(t, s, at(2, 30))
+	held, item := claimedFire(t, h, s, at(3, 0))
+
+	h.clock.set(item.Deadline.Add(time.Second))
+	h.crons.run(t.Context(), held, s, item)
+	require.Empty(t, fired.seen(), "a fire past its claim ran")
+	givenBack(t, held)
+}
+
+// A fire still waiting out its jitter when the service stops is given back unfired.
+func TestAFireStoppedDuringItsJitterIsGivenBack(t *testing.T) {
+	s := nightly("0 3 * * *")
+	s.Jitter = time.Hour
+	h, fired := primed(t, s, at(2, 30))
+	held, item := claimedFire(t, h, s, at(3, 0))
+
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	h.crons.run(stopped, held, s, item)
+	require.Empty(t, fired.seen())
+	givenBack(t, held)
+}
+
+// A fire with no worker to run it is given back, for a turn that finds one.
+func TestAFireWithNoWorkerIsGivenBack(t *testing.T) {
+	s := nightly("0 3 * * *")
+	h := starting(t)
+	_, clocked := h.workers()
+	require.False(t, clocked)
+	held, item := claimedFire(t, h, s, at(3, 0))
+
+	h.crons.run(t.Context(), held, s, item)
+	givenBack(t, held)
+}
+
 // beginning is a cron that begins a workflow run and fires nothing, which is
 // the shape the fixture's own cron has: a clock that kicks off a pipeline.
 func beginning(id string) Schedule {
