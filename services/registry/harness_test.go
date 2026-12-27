@@ -187,10 +187,18 @@ func (c *cloud) read(r io.ReadCloser, err error) []byte {
 	return b
 }
 
-// keepOn keeps b as id on the node at i, failing the test when it cannot.
+// keepOn keeps b as id on the node at i, built for a revision declaring nothing,
+// failing the test when it cannot.
 func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
 	c.t.Helper()
-	k, err := c.at(i).Keep(c.t.Context(), id, bytes.NewReader(b))
+	return c.keepAs(i, id, client.Limits{}, b)
+}
+
+// keepAs keeps b as id on the node at i, built for a revision declaring said,
+// failing the test when it cannot.
+func (c *cloud) keepAs(i int, id client.Identity, said client.Limits, b []byte) client.Kept {
+	c.t.Helper()
+	k, err := c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
 	require.NoError(c.t, err)
 	return k
 }

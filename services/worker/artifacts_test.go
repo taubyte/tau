@@ -49,7 +49,7 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 		var k registry.Kept
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			var err error
-			k, err = kept.Keep(t.Context(), id, strings.NewReader(content))
+			k, err = kept.Keep(t.Context(), id, registry.Limits{}, strings.NewReader(content))
 			assert.NoError(c, err)
 		}, 10*time.Second, 20*time.Millisecond, "%q was never kept", content)
 		require.EventuallyWithT(t, func(c *assert.CollectT) {

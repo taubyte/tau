@@ -21,6 +21,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	"github.com/taubyte/tau/services/builder/deploy"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 const (
@@ -107,8 +108,8 @@ type out struct {
 	refuse      error
 }
 
-func (o *out) Asset(context.Context, string, io.Reader) error { return nil }
-func (o *out) Tree(context.Context, string, io.Reader) error  { return nil }
+func (o *out) Asset(context.Context, string, registry.Limits, io.Reader) error { return nil }
+func (o *out) Tree(context.Context, string, registry.Limits, io.Reader) error  { return nil }
 
 func (o *out) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
 	return step(ctx)
@@ -561,6 +562,8 @@ func TestACodePushIsDelegated(t *testing.T) {
 	require.Equal(t, work().RepositoryKey, b.saw.RepositoryKey)
 	require.NotNil(t, b.from)
 	require.Equal(t, log.compiledProject(t, "prod").ID(), b.from.ID())
+	require.Equal(t, len(log.deployed["prod"].Views), b.destinations, "for the destinations it cut it for")
+	require.Equal(t, 1, b.destinations)
 	require.Less(t, strings.Index(log.String(), "compiled to"), strings.Index(log.String(), "delegated"), "compiled before it built")
 }
 
@@ -586,10 +589,11 @@ func TestWithBuilderRefusesNil(t *testing.T) {
 }
 
 type builderStub struct {
-	calls int
-	saw   builderclient.Work
-	from  *specs.Project
-	err   error
+	calls        int
+	saw          builderclient.Work
+	from         *specs.Project
+	destinations int
+	err          error
 }
 
 // Plan is the deployments a code push feeds, as the builder reads them from what the
@@ -609,8 +613,8 @@ func (b *builderStub) Build(_ context.Context, w builderclient.Work, out builder
 	return nil
 }
 
-func (b *builderStub) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error {
-	b.from = p
+func (b *builderStub) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, destinations int, out builderclient.Output) error {
+	b.from, b.destinations = p, destinations
 	return b.Build(ctx, w, out)
 }
 

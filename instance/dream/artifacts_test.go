@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,6 +114,59 @@ func TestABuildPastItsEnvironmentsSizeFails(t *testing.T) {
 	require.ErrorIs(t, err, registry.ErrNotFound)
 	_, err = nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, project, "prod")
 	require.Error(t, err, "nothing is published")
+}
+
+// PROD KEEPS RUNNING ITS EARLIER BUILD WHEN A LATER ONE FAILS: a push lowering the
+// environment's size below what its build takes fails that build at once, and what
+// prod runs, and the build it runs, are as they were.
+func TestProdKeepsRunningItsEarlierBuildWhenALaterOneFails(t *testing.T) {
+	const (
+		name    = "with/artifacts/size"
+		pkgID   = "809fb286-c450-47a7-83e7-0371b3a3eff0"
+		changed = "services/answer/src/index.js"
+	)
+	ctx := t.Context()
+	u, kept := keepingCloud(t)
+	tree := assembled(t, name)
+	slug := importName(name)
+	repository := "dream.test/" + slug + "/config"
+	project, err := u.Import(ctx, slug, repository)
+	require.NoError(t, err)
+
+	declared, err := os.ReadFile(filepath.Join(tree, "project.yaml"))
+	require.NoError(t, err)
+	roomy := strings.Replace(string(declared), "size: 1KiB", "size: 1GiB", 1)
+	require.NotEqual(t, string(declared), roomy)
+	require.NoError(t, os.WriteFile(filepath.Join(tree, "project.yaml"), []byte(roomy), 0o644))
+	first, err := u.Commit(repository, "main", tree)
+	require.NoError(t, err)
+	built1(t, u, name, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: first})
+	manifests := nodeOf(t, u, u.Pids()[0]).Manifests().Local()
+	before, _, err := manifests.Manifest(ctx, project, "prod")
+	require.NoError(t, err)
+	require.Equal(t, first, before.Builds[pkgID])
+
+	source, err := os.ReadFile(filepath.Join(tree, changed))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(tree, changed), append(source, []byte("\n// a later push\n")...), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(tree, "project.yaml"), declared, 0o644))
+	later, err := u.Commit(repository, "main", tree)
+	require.NoError(t, err)
+	out := only(t, mustBuild(t, u, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: later}))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+	require.Len(t, out.Environments, 1)
+	job := out.Environments[0]
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, job.GetStatus())
+	require.Contains(t, job.GetReason(), registry.ErrOverSize.Error())
+	require.Contains(t, job.GetReason(), "past its 1KiB", "held to the size its own push declares")
+
+	_, err = kept.Resolve(ctx, registry.Identity{Project: project, Environment: "prod", Resource: pkgID, Commit: later})
+	require.ErrorIs(t, err, registry.ErrNotFound)
+	_, err = kept.Resolve(ctx, registry.Identity{Project: project, Environment: "prod", Resource: pkgID, Commit: first})
+	require.NoError(t, err, "the build prod runs is kept")
+	after, _, err := manifests.Manifest(ctx, project, "prod")
+	require.NoError(t, err)
+	require.Equal(t, before, after, "prod runs what it ran")
 }
 
 // mustBuild is the outcomes of a push, however its jobs ended.

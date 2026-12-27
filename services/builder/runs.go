@@ -614,17 +614,17 @@ func (o *output) Deploy(p manifests.Publication) error {
 	return nil
 }
 
-func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader) error {
-	return o.keep(ctx, resourceID, false, content)
+func (o *output) Asset(ctx context.Context, resourceID string, limits registry.Limits, content io.Reader) error {
+	return o.keep(ctx, resourceID, false, limits, content)
 }
 
-func (o *output) Tree(ctx context.Context, resourceID string, archive io.Reader) error {
-	return o.keep(ctx, resourceID, true, archive)
+func (o *output) Tree(ctx context.Context, resourceID string, limits registry.Limits, archive io.Reader) error {
+	return o.keep(ctx, resourceID, true, limits, archive)
 }
 
-// keep keeps content in the registry as the run's artifact of resourceID, as the
-// tree of its files when tree says it is an image's archive.
-func (o *output) keep(ctx context.Context, resourceID string, tree bool, content io.Reader) error {
+// keep keeps content in the registry as the run's artifact of resourceID, held to
+// limits, as the tree of its files when tree says it is an image's archive.
+func (o *output) keep(ctx context.Context, resourceID string, tree bool, limits registry.Limits, content io.Reader) error {
 	switch {
 	case o.work.Environment == "":
 		return errors.New("builder: a plan builds nothing, so it has no artifact to keep")
@@ -640,7 +640,7 @@ func (o *output) keep(ctx context.Context, resourceID string, tree bool, content
 	if tree {
 		keep = o.runs.assets.KeepTree
 	}
-	k, err := keep(ctx, id, content)
+	k, err := keep(ctx, id, limits, content)
 	if err != nil {
 		return fmt.Errorf("builder: job %s: keeping %s: %w", o.work.JobID, resourceID, err)
 	}

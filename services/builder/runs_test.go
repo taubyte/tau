@@ -70,10 +70,12 @@ func (panics) Run(context.Context, builderclient.Work, builderclient.Output) err
 	panic("nil map write")
 }
 
-// keeps is a build that keeps one artifact, an image's archive when tree says so.
+// keeps is a build that keeps one artifact, held to limits, an image's archive when
+// tree says so.
 type keeps struct {
 	resource string
 	content  io.Reader
+	limits   registry.Limits
 	tree     bool
 }
 
@@ -81,9 +83,9 @@ func (keeps) Plan(context.Context, builderclient.Work, io.Writer) ([]string, err
 
 func (k keeps) Run(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 	if k.tree {
-		return out.Tree(ctx, k.resource, k.content)
+		return out.Tree(ctx, k.resource, k.limits, k.content)
 	}
-	return out.Asset(ctx, k.resource, k.content)
+	return out.Asset(ctx, k.resource, k.limits, k.content)
 }
 
 // waits is a build that says it started, then waits for its context or its release.
@@ -122,6 +124,8 @@ type keeper struct {
 	none bool
 	// trees is each cid kept as a tree.
 	trees []string
+	// limits is what each keep was held to, in order.
+	limits []registry.Limits
 }
 
 func (k *keeper) Put(_ context.Context, _ storage.Address, _ string, o storage.Object, content io.Reader) (storage.Version, error) {
@@ -129,18 +133,19 @@ func (k *keeper) Put(_ context.Context, _ storage.Address, _ string, o storage.O
 	return storage.Version{Record: storage.VersionRecord{RootCID: cid}}, err
 }
 
-func (k *keeper) Keep(_ context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
+func (k *keeper) Keep(_ context.Context, id registry.Identity, limits registry.Limits, content io.Reader) (registry.Kept, error) {
 	cid, err := k.keep(content, nil, id)
 	if err != nil {
 		return registry.Kept{}, err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.limits = append(k.limits, limits)
 	return registry.Kept{Artifact: registry.Artifact{Identity: id, CID: cid, Size: uint64(len(k.kept[cid]))}, Holders: 1}, nil
 }
 
-func (k *keeper) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
-	kept, err := k.Keep(ctx, id, archive)
+func (k *keeper) KeepTree(ctx context.Context, id registry.Identity, limits registry.Limits, archive io.Reader) (registry.Kept, error) {
+	kept, err := k.Keep(ctx, id, limits, archive)
 	if err == nil {
 		k.mu.Lock()
 		k.trees = append(k.trees, kept.CID)
@@ -299,10 +304,13 @@ func TestEachEnvironmentKeepsItsOwnBuildOfACommit(t *testing.T) {
 	}
 }
 
-// AN IMAGE IS KEPT AS A TREE, under the same name an artifact is.
+// AN IMAGE IS KEPT AS A TREE, under the same name an artifact is, held to the same
+// limits.
 func TestABuildKeepsAnImageAsATree(t *testing.T) {
 	store := &keeper{}
-	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the image's archive"), tree: true}, store, Logs{})
+	versions := int64(2)
+	limits := registry.Limits{Versions: &versions, Destinations: 1}
+	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the image's archive"), limits: limits, tree: true}, store, Logs{})
 	w := work("build", "prod")
 	running(t, r, w)
 	built, err := r.Build(t.Context(), w)
@@ -311,13 +319,16 @@ func TestABuildKeepsAnImageAsATree(t *testing.T) {
 	require.Len(t, built.GetStored(), 1)
 	cid := built.GetStored()[0].GetCid()
 	require.Equal(t, []string{cid}, store.trees)
+	require.Equal(t, []registry.Limits{limits}, store.limits)
 	require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: "prod", Resource: "QmResource", Commit: w.CommitSHA}, store.ids[cid])
 	require.Equal(t, "the image's archive", string(store.kept[cid]))
 }
 
 func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	store := &keeper{}
-	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact")}, store, Logs{})
+	size := int64(1 << 20)
+	limits := registry.Limits{Size: &size, Destinations: 2}
+	r := newTestRuns(t, keeps{resource: "QmResource", content: strings.NewReader("the artifact"), limits: limits}, store, Logs{})
 	w := work("build", "prod")
 	w.Prelude = "main feeds prod\n"
 	running(t, r, w)
@@ -329,6 +340,7 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.Equal(t, uint64(len("the artifact")), built.GetStored()[0].GetBytes())
 	require.Equal(t, registry.Identity{Project: w.ProjectID, Environment: "prod", Resource: "QmResource", Commit: w.CommitSHA},
 		store.ids[built.GetStored()[0].GetCid()], "an artifact is kept as its project's, the environment it was built for, its resource's and its commit's")
+	require.Equal(t, []registry.Limits{limits}, store.limits, "an artifact is kept held to the limits its build declares")
 
 	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
@@ -582,11 +594,11 @@ func (shortStore) Put(_ context.Context, _ storage.Address, _ string, _ storage.
 	return storage.Version{Record: storage.VersionRecord{RootCID: "cid-short"}}, nil
 }
 
-func (shortStore) Keep(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+func (shortStore) Keep(context.Context, registry.Identity, registry.Limits, io.Reader) (registry.Kept, error) {
 	return registry.Kept{}, errors.New("a short store keeps no artifact")
 }
 
-func (shortStore) KeepTree(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+func (shortStore) KeepTree(context.Context, registry.Identity, registry.Limits, io.Reader) (registry.Kept, error) {
 	return registry.Kept{}, errors.New("a short store keeps no artifact")
 }
 
@@ -599,11 +611,11 @@ func (swallowingStore) Put(_ context.Context, _ storage.Address, _ string, _ sto
 	return storage.Version{Record: storage.VersionRecord{RootCID: "cid-swallowed"}}, nil
 }
 
-func (swallowingStore) Keep(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+func (swallowingStore) Keep(context.Context, registry.Identity, registry.Limits, io.Reader) (registry.Kept, error) {
 	return registry.Kept{}, errors.New("a swallowing store keeps no artifact")
 }
 
-func (swallowingStore) KeepTree(context.Context, registry.Identity, io.Reader) (registry.Kept, error) {
+func (swallowingStore) KeepTree(context.Context, registry.Identity, registry.Limits, io.Reader) (registry.Kept, error) {
 	return registry.Kept{}, errors.New("a swallowing store keeps no artifact")
 }
 

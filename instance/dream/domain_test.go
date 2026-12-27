@@ -27,6 +27,7 @@ import (
 	"github.com/taubyte/tau/services/cm/cmtest"
 	manifestsService "github.com/taubyte/tau/services/manifests"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 const (
@@ -61,8 +62,8 @@ type buildLog struct {
 	deployed    map[string]manifests.Publication
 }
 
-func (*buildLog) Asset(context.Context, string, io.Reader) error { return nil }
-func (*buildLog) Tree(context.Context, string, io.Reader) error  { return nil }
+func (*buildLog) Asset(context.Context, string, registry.Limits, io.Reader) error { return nil }
+func (*buildLog) Tree(context.Context, string, registry.Limits, io.Reader) error  { return nil }
 
 func (*buildLog) Critical(ctx context.Context, _ string, step func(context.Context) error) error {
 	return step(ctx)

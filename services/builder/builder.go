@@ -28,8 +28,8 @@ import (
 // what it built in the registry.
 type Assets interface {
 	Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error)
-	Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error)
-	KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error)
+	Keep(ctx context.Context, id registry.Identity, limits registry.Limits, content io.Reader) (registry.Kept, error)
+	KeepTree(ctx context.Context, id registry.Identity, limits registry.Limits, archive io.Reader) (registry.Kept, error)
 }
 
 // kept is the two services a builder keeps what a job made in.
@@ -42,12 +42,12 @@ func (k kept) Put(ctx context.Context, at storage.Address, name string, o storag
 	return k.logs.Put(ctx, at, name, o, content)
 }
 
-func (k kept) Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
-	return k.artifacts.Keep(ctx, id, content)
+func (k kept) Keep(ctx context.Context, id registry.Identity, limits registry.Limits, content io.Reader) (registry.Kept, error) {
+	return k.artifacts.Keep(ctx, id, limits, content)
 }
 
-func (k kept) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
-	return k.artifacts.KeepTree(ctx, id, archive)
+func (k kept) KeepTree(ctx context.Context, id registry.Identity, limits registry.Limits, archive io.Reader) (registry.Kept, error) {
+	return k.artifacts.KeepTree(ctx, id, limits, archive)
 }
 
 func (k kept) Close() error { return errors.Join(k.logs.Close(), k.artifacts.Close()) }

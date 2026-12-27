@@ -108,9 +108,9 @@ type Builder interface {
 	Plan(ctx context.Context, w builderclient.Work, out io.Writer) ([]string, error)
 	// Build builds what a code push backs, in the deployment as published.
 	Build(ctx context.Context, w builderclient.Work, out builderclient.Output) error
-	// BuildFrom builds what p, the project a configuration push just compiled,
-	// backs in the pushed repository.
-	BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error
+	// BuildFrom builds what p, the project a configuration push just compiled for
+	// destinations destinations, backs in the pushed repository.
+	BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, destinations int, out builderclient.Output) error
 }
 
 // Deploy is a builderclient.Builder.
@@ -315,7 +315,7 @@ func (d *Deploy) Run(ctx context.Context, w builderclient.Work, out builderclien
 	// A BARE PATH IS IN THIS REPOSITORY, so what it backs is built from this
 	// commit, from the project it just compiled.
 	if d.builder != nil {
-		return d.builder.BuildFrom(ctx, w, p, out)
+		return d.builder.BuildFrom(ctx, w, p, len(views), out)
 	}
 	return nil
 }

@@ -139,7 +139,7 @@ func TestAWorkerRunsTheArtifactItsRevisionNames(t *testing.T) {
 	finds(t, nodes[1], registry.Protocol)
 
 	built, err := registry.New(nodes[1].Node).Keep(t.Context(),
-		registry.Identity{Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee"}, strings.NewReader("built"))
+		registry.Identity{Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee"}, registry.Limits{}, strings.NewReader("built"))
 	require.NoError(t, err)
 	_, err = held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),

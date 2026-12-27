@@ -19,9 +19,11 @@ import (
 
 // What an environment keeps. Its project says, for the environment, how many builds
 // of each resource it keeps and how much they may take, and the region says
-// whatever the project does not. Every keep is recorded under those limits, in the
-// commit that records it, and the leader's periodic pass applies them again once a
-// publish has moved what runs.
+// whatever the project does not. A keep is recorded under the limits its build's own
+// revision declares, which the build sends with it, in the commit that records it:
+// a push that changes them changes them for its own build, its first included. The
+// leader's periodic pass applies the limits of the revision each environment runs
+// once a publish has moved what runs.
 //
 // A build newer than the one the environment's deployment runs is one the
 // deployment has not reached yet, and is never dropped; the count is of the builds
@@ -79,13 +81,39 @@ type limits struct {
 	project *specs.Project
 }
 
-// limitsOf is what the environment id names may keep, read from the region's
-// settings and from what manifests says the environment runs. An environment that
-// runs nothing yet keeps what the region says.
+// limitsOf is what the environment id names keeps by the revision it runs now:
+// what that revision declares, and the region's where it says nothing. An
+// environment that runs nothing yet keeps what the region says.
 func (s *server) limitsOf(ctx context.Context, id client.Identity) (limits, error) {
+	l, current, err := s.running(ctx, id)
+	if err != nil || current == nil {
+		return l, err
+	}
+	said := l.project.Artifacts()
+	destinations := 0
+	if !current.Whole {
+		destinations = len(current.Views)
+	}
+	return l.declared(client.Limits{Versions: said.Versions, Size: said.Size, Destinations: destinations}), nil
+}
+
+// keeping is what a keep of id is held to: what its build's own revision declares,
+// said, and the region's where it says nothing, whatever the environment runs now.
+func (s *server) keeping(ctx context.Context, id client.Identity, said client.Limits) (limits, error) {
+	l, _, err := s.running(ctx, id)
+	if err != nil {
+		return limits{}, err
+	}
+	return l.declared(said), nil
+}
+
+// running is what the region's settings keep of the environment id names, with what
+// manifests says it runs: the builds its kept revisions run, the project it runs now,
+// and current, the revision it runs, nil before anything is published.
+func (s *server) running(ctx context.Context, id client.Identity) (limits, *manifests.Manifest, error) {
 	region, err := s.region.Settings(ctx)
 	if err != nil {
-		return limits{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: the region's settings: %w", err))
+		return limits{}, nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: the region's settings: %w", err))
 	}
 	l := limits{
 		versions: region.ArtifactVersions,
@@ -97,9 +125,9 @@ func (s *server) limitsOf(ctx context.Context, id client.Identity) (limits, erro
 	revisions, err := s.deployments.Revisions(ctx, id.Project, id.Environment)
 	switch {
 	case errors.Is(err, manifests.ErrNotPublished):
-		return l, nil
+		return l, nil, nil
 	case err != nil:
-		return limits{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: %s: %w", runs, err))
+		return limits{}, nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: %s: %w", runs, err))
 	}
 	current := revisions[0].Manifest
 	l.runs, l.deployed = current.Builds, map[build]bool{}
@@ -108,25 +136,28 @@ func (s *server) limitsOf(ctx context.Context, id client.Identity) (limits, erro
 			l.deployed[build{resource, commit}] = true
 		}
 	}
-	if !current.Whole {
-		l.regions = int64(max(1, len(current.Views)))
-	}
 	p, _, err := s.projects.At(ctx, manifests.Deployment{Project: id.Project, Environment: id.Environment})
 	switch {
 	case errors.Is(err, errUnloadable):
-		return limits{}, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("registry: %s: %w", runs, err))
+		return limits{}, nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("registry: %s: %w", runs, err))
 	case err != nil:
-		return limits{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: %s: %w", runs, err))
+		return limits{}, nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: %s: %w", runs, err))
 	}
 	l.project = p
-	said := p.Artifacts()
+	return l, &current, nil
+}
+
+// declared is l held to what a revision declares: its count and its size where it
+// says them, and the destinations it runs in.
+func (l limits) declared(said client.Limits) limits {
 	if said.Versions != nil {
 		l.versions = int(*said.Versions)
 	}
 	if said.Size != nil {
 		l.size = *said.Size
 	}
-	return l, nil
+	l.regions = int64(max(1, said.Destinations))
+	return l
 }
 
 // querier reads the index: a transaction, or this node's reads.

@@ -14,6 +14,7 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 const unknownJobID = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -373,7 +374,7 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 
@@ -393,7 +394,7 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	h.net.manifests.Close()
 	require.True(t, h.mustStep(t))
@@ -511,7 +512,7 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 
 	// ONE JOB PER ENVIRONMENT, each building the commit pushed for itself.
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("built for "+w.Environment+" at "+w.CommitSHA))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("built for "+w.Environment+" at "+w.CommitSHA))
 	}
 	require.True(t, h.mustStep(t), "the plan")
 	require.Len(t, h.mustRecord(t, plan).Children, 2)
@@ -541,7 +542,7 @@ func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
 		return out.Deploy(manifests.Publication{Compiled: compiled, Hosts: []string{"shop.example.com"}, Views: views})
 	}
 	builds := func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("built at "+w.CommitSHA))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("built at "+w.CommitSHA))
 	}
 	pushed := func(commit string, run func(context.Context, builderclient.Work, builderclient.Output) error) (manifests.Pointer, manifests.Manifest, string) {
 		t.Helper()
@@ -590,7 +591,7 @@ func TestACodePushForAnEnvironmentNothingPublishesFails(t *testing.T) {
 	h := newWireHarness(t)
 	id := h.planned(t, testRef, testCommit)
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 	rec := h.mustRecord(t, id)
@@ -604,7 +605,7 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		if err := out.Asset(ctx, homeID, strings.NewReader("half a build")); err != nil {
+		if err := out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("half a build")); err != nil {
 			return err
 		}
 		return errors.New("the toolchain fell over")

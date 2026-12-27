@@ -53,7 +53,7 @@ func livePopulation(t *testing.T, seed uint64) {
 			if rng.IntN(3) == 0 {
 				continue
 			}
-			if err := out.Asset(ctx, resource, strings.NewReader(k.built(w, resource))); err != nil {
+			if err := out.Asset(ctx, resource, registry.Limits{}, strings.NewReader(k.built(w, resource))); err != nil {
 				return err
 			}
 		}
@@ -167,7 +167,7 @@ func TestTheLiveKernelRefusesAnotherProjectsBuildInTheRegistry(t *testing.T) {
 	const resource = homeID
 	k := newLiveKernel([]string{testProject, secondProject}, []string{testEnvironment}, []string{resource})
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return k.returned(w, out.Asset(ctx, resource, strings.NewReader(k.built(w, resource))))
+		return k.returned(w, out.Asset(ctx, resource, registry.Limits{}, strings.NewReader(k.built(w, resource))))
 	}
 	_, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)

@@ -54,7 +54,7 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 	if err != nil {
 		return nil, invalid(err)
 	}
-	a, release, err := s.keep(ctx, id, head.GetTree(), &keepBody{stream: stream}, stream.RequestHeader())
+	a, release, err := s.keep(ctx, id, head.GetTree(), client.LimitsOf(head.GetLimits()), &keepBody{stream: stream}, stream.RequestHeader())
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 // until the release it returns: the record is the leader's once it returns, and this
 // node's index may not have it yet, so its repair would read the root as one no
 // artifact names.
-func (s *server) keep(ctx context.Context, id client.Identity, tree bool, body *keepBody, h http.Header) (client.Artifact, func(), error) {
+func (s *server) keep(ctx context.Context, id client.Identity, tree bool, said client.Limits, body *keepBody, h http.Header) (client.Artifact, func(), error) {
 	s.writing.RLock()
 	defer s.writing.RUnlock()
 	add := s.blocks.add
@@ -99,7 +99,7 @@ func (s *server) keep(ctx context.Context, id client.Identity, tree bool, body *
 		return client.Artifact{}, nil, err
 	}
 	a := client.Artifact{Identity: id, CID: root.String(), Size: body.size, Kept: s.h.Now().Truncate(time.Millisecond)}
-	if err := s.recorded(ctx, a, h); err != nil {
+	if err := s.recorded(ctx, a, said, h); err != nil {
 		release()
 		if had {
 			return client.Artifact{}, nil, err
@@ -335,7 +335,7 @@ func (h handler) Record(ctx context.Context, req *connect.Request[registryv1.Rec
 	if _, err := libp2ppeer.Decode(req.Msg.GetHolder()); err != nil {
 		return nil, invalid(fmt.Errorf("registry: the holder %q is not a peer: %w", req.Msg.GetHolder(), err))
 	}
-	if err := h.s.recordAs(ctx, a, req.Msg.GetHolder(), req.Header()); err != nil {
+	if err := h.s.recordAs(ctx, a, req.Msg.GetHolder(), client.LimitsOf(req.Msg.GetLimits()), req.Header()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&registryv1.RecordResponse{}), nil
@@ -356,18 +356,19 @@ func (h handler) Held(ctx context.Context, req *connect.Request[registryv1.HeldR
 	return connect.NewResponse(&registryv1.HeldResponse{}), nil
 }
 
-// record writes a as kept and held here, wherever the index is written.
-func (s *server) record(ctx context.Context, a client.Artifact, h http.Header) error {
-	return s.recordAs(ctx, a, s.self.String(), h)
+// record writes a as kept and held here, held to said, wherever the index is
+// written.
+func (s *server) record(ctx context.Context, a client.Artifact, said client.Limits, h http.Header) error {
+	return s.recordAs(ctx, a, s.self.String(), said, h)
 }
 
 // recorded records a kept here, waiting out an index with no node to write it for
 // as long as a client waits for a service: its bytes are here, and a keep that sent
 // them cannot be sent again. A record is the same row each time it is written.
-func (s *server) recorded(ctx context.Context, a client.Artifact, h http.Header) error {
+func (s *server) recorded(ctx context.Context, a client.Artifact, said client.Limits, h http.Header) error {
 	var refused error
 	err := rpc.RetryOf(s.h.Peer()).Do(ctx, func() error {
-		err := s.record(ctx, a, h)
+		err := s.record(ctx, a, said, h)
 		if connect.CodeOf(err) == connect.CodeUnavailable {
 			return err
 		}
@@ -377,13 +378,13 @@ func (s *server) recorded(ctx context.Context, a client.Artifact, h http.Header)
 	return errors.Join(err, refused)
 }
 
-func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string, h http.Header) error {
+func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string, said client.Limits, h http.Header) error {
 	conn, err := s.db.Writer(h)
 	if err != nil {
 		return err
 	}
 	if conn == nil {
-		l, err := s.limitsOf(ctx, a.Identity)
+		l, err := s.keeping(ctx, a.Identity, said)
 		if err != nil {
 			return err
 		}
@@ -391,7 +392,7 @@ func (s *server) recordAs(ctx context.Context, a client.Artifact, holder string,
 	}
 	defer conn.Close()
 	_, err = registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
-		Record(ctx, raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder}))
+		Record(ctx, raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder, Limits: client.WireLimits(said)}))
 	return err
 }
 

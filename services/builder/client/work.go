@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 // Protocol is "/tau/builder/v1", what a builder serves.
@@ -83,14 +84,15 @@ type Output interface {
 	io.Writer
 
 	// Asset hands over one built artifact of the run's environment as bytes, read
-	// to EOF. The key composed from deployment and resource is build's
-	// grammar, so a worker arrives at the same one.
-	Asset(ctx context.Context, resourceID string, content io.Reader) error
+	// to EOF, held to the limits the revision it was built for declares. The key
+	// composed from deployment and resource is build's grammar, so a worker arrives
+	// at the same one.
+	Asset(ctx context.Context, resourceID string, limits registry.Limits, content io.Reader) error
 
 	// Tree hands over one built image as Asset does, as the archive it saves as,
 	// which the registry keeps as the tree of its files: an image sharing a layer
 	// with another holds it once.
-	Tree(ctx context.Context, resourceID string, archive io.Reader) error
+	Tree(ctx context.Context, resourceID string, limits registry.Limits, archive io.Reader) error
 
 	// Deploy hands over what a configuration push compiled for the run's
 	// environment, once. Its project, environment and revision are the run's to

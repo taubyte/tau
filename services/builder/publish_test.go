@@ -15,6 +15,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 // push is what the next run makes: a configuration push hands over compiled, a code
@@ -39,7 +40,7 @@ func (p pushed) Run(ctx context.Context, w builderclient.Work, out builderclient
 		}
 	}
 	if p.next.resource != "" {
-		if err := out.Asset(ctx, p.next.resource, strings.NewReader("built at "+w.CommitSHA)); err != nil {
+		if err := out.Asset(ctx, p.next.resource, registry.Limits{}, strings.NewReader("built at "+w.CommitSHA)); err != nil {
 			return err
 		}
 	}

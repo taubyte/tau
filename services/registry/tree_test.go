@@ -99,7 +99,7 @@ func TestATreeIsKeptAsItsFilesAndReadBackAsATar(t *testing.T) {
 		link("latest", "blobs/sha256/config"),
 		dir("empty/"),
 	)
-	kept, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(first))
+	kept, err := c.at(0).KeepTree(ctx, shop("c1"), client.Limits{}, bytes.NewReader(first))
 	require.NoError(t, err)
 	require.Equal(t, uint64(len(first)), kept.Size, "an artifact's size is what its keep carried")
 
@@ -124,7 +124,7 @@ func TestATreeIsKeptAsItsFilesAndReadBackAsATar(t *testing.T) {
 		file("oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`)),
 		dir("empty"),
 	)
-	same, err := c.at(0).KeepTree(ctx, shop("c2"), bytes.NewReader(again))
+	same, err := c.at(0).KeepTree(ctx, shop("c2"), client.Limits{}, bytes.NewReader(again))
 	require.NoError(t, err)
 	require.Equal(t, kept.CID, same.CID, "the same files are the same root, whatever order or time their tar gave them")
 
@@ -134,7 +134,7 @@ func TestATreeIsKeptAsItsFilesAndReadBackAsATar(t *testing.T) {
 		file("blobs/sha256/other", content(42, 300)),
 		file("index.json", []byte(`{"manifests":[{}]}`)),
 	)
-	other, err := c.at(0).KeepTree(ctx, shopIn("staging", "c1"), bytes.NewReader(second))
+	other, err := c.at(0).KeepTree(ctx, shopIn("staging", "c1"), client.Limits{}, bytes.NewReader(second))
 	require.NoError(t, err)
 	require.NotEqual(t, kept.CID, other.CID)
 	require.Equal(t, found(t, s, kept.CID, "blobs", "sha256", "layer"), found(t, s, other.CID, "blobs", "sha256", "layer"),
@@ -164,10 +164,10 @@ func TestATreeIsHeldAcrossNodesAndKeepsWhatItShares(t *testing.T) {
 	first := tarOf(t, time.Unix(0, 0), file("blobs/layer", shared), file("index.json", []byte("first")))
 	second := tarOf(t, time.Unix(0, 0), file("blobs/layer", shared), file("index.json", []byte("second")))
 
-	one, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(first))
+	one, err := c.at(0).KeepTree(ctx, shop("c1"), client.Limits{}, bytes.NewReader(first))
 	require.NoError(t, err)
 	require.Equal(t, 2, one.Holders, "the keep waited for both nodes to hold the tree")
-	two, err := c.at(1).KeepTree(ctx, shopIn("staging", "c1"), bytes.NewReader(second))
+	two, err := c.at(1).KeepTree(ctx, shopIn("staging", "c1"), client.Limits{}, bytes.NewReader(second))
 	require.NoError(t, err)
 	for i := range c.nodes {
 		require.Equal(t, []entry{dir("blobs/"), file("blobs/layer", shared), file("index.json", []byte("first"))},
@@ -195,7 +195,7 @@ func TestATreeKeepRefusesWhatIsNotATree(t *testing.T) {
 		"a link at root": tarOf(t, time.Unix(0, 0), link("./", "x")),
 		"not a tar":      bytes.Repeat([]byte("not a tar "), 100),
 	} {
-		_, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(archive))
+		_, err := c.at(0).KeepTree(ctx, shop("c1"), client.Limits{}, bytes.NewReader(archive))
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%s: %v", name, err)
 		require.ErrorContains(t, err, "a tree is kept from a tar", name)
 	}
@@ -222,7 +222,7 @@ func TestATreeReadClosedAtItsStartLeavesTheTreeWhole(t *testing.T) {
 	c := newCloud(t, 1, holding(1, 1), quick)
 	s := c.regs[0]
 	archive := tarOf(t, time.Unix(0, 0), dir("a/"), file("a/b", content(53, 300)))
-	kept, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(archive))
+	kept, err := c.at(0).KeepTree(ctx, shop("c1"), client.Limits{}, bytes.NewReader(archive))
 	require.NoError(t, err)
 	root, err := cid.Decode(kept.CID)
 	require.NoError(t, err)
@@ -243,7 +243,7 @@ func TestATreeMissingABlockHereIsNotReadBackWhole(t *testing.T) {
 	c := newCloud(t, 1, holding(1, 1), quick)
 	s := c.regs[0]
 	archive := tarOf(t, time.Unix(0, 0), file("blobs/layer", content(52, 300)), file("index.json", []byte("{}")))
-	kept, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(archive))
+	kept, err := c.at(0).KeepTree(ctx, shop("c1"), client.Limits{}, bytes.NewReader(archive))
 	require.NoError(t, err)
 	require.NoError(t, s.blocks.local.Remove(ctx, found(t, s, kept.CID, "blobs", "layer")))
 

@@ -22,6 +22,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 // dispatchHarness is a plm node served on a network, handing every job it claims to
@@ -119,7 +120,7 @@ func (d driven) wait(ctx context.Context, w builderclient.Work, out io.Writer) t
 		}
 		if t.keep != "" {
 			if o, ok := out.(builderclient.Output); ok {
-				o.Asset(ctx, t.keep, stringReader(t.keep))
+				o.Asset(ctx, t.keep, registry.Limits{}, stringReader(t.keep))
 			}
 		}
 		if t.done {

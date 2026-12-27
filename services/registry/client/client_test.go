@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -39,6 +40,7 @@ type aRegistry struct {
 	here   []bool
 	ended  []bool
 	trees  []bool
+	limits []Limits
 	asked  int
 	forgot map[string][]uint64
 
@@ -83,6 +85,9 @@ func (r *aRegistry) Keep(_ context.Context, stream *connect.ClientStream[registr
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	r.mu.Lock()
+	r.limits = append(r.limits, LimitsOf(stream.Msg().GetHead().GetLimits()))
+	r.mu.Unlock()
 	if r.refuse != nil {
 		return nil, r.refuse
 	}
@@ -215,12 +220,30 @@ func (rd reading) all(r io.ReadCloser, err error) ([]byte, error) {
 
 var shop = Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Environment: "prod", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: "c1"}
 
+// WHAT A BUILD'S REVISION DECLARES crosses with its keep: a count and a size where
+// it says them, none where it says nothing, and its destinations.
+func TestAKeepCarriesTheLimitsItsRevisionDeclares(t *testing.T) {
+	ctx := t.Context()
+	reg := newRegistry()
+	r := remoteOf(t, reg)
+	versions, size := int64(3), int64(1<<20)
+	declared := Limits{Versions: &versions, Size: &size, Destinations: 2}
+	for i, l := range []Limits{declared, {Size: &size}, {}} {
+		_, err := r.Keep(ctx, Identity{Project: shop.Project, Environment: shop.Environment, Resource: shop.Resource, Commit: fmt.Sprintf("c%d", i)}, l, bytes.NewReader([]byte("abc")))
+		require.NoError(t, err)
+	}
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	require.Equal(t, []Limits{declared, {Size: &size}, {}}, reg.limits)
+	require.Equal(t, Limits{}, LimitsOf(nil), "no limits is a revision declaring nothing")
+}
+
 func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	ctx := t.Context()
 	reg := newRegistry()
 	r := remoteOf(t, reg)
 	b := bytes.Repeat([]byte("artifact"), ChunkSize/3)
-	k, err := r.Keep(ctx, shop, bytes.NewReader(b))
+	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(b))
 	require.NoError(t, err)
 	require.Equal(t, 2, k.Holders)
 	require.Equal(t, Artifact{Identity: shop, CID: "bafy-c1", Size: uint64(len(b)), Kept: time.UnixMilli(1700000000000)}, k.Artifact)
@@ -241,7 +264,7 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	require.Equal(t, []bool{false, true}, reg.here, "a read through the node may ask another; one here may not")
 	reg.mu.Unlock()
 
-	_, err = r.Keep(ctx, Identity{Project: "p", Commit: "c"}, bytes.NewReader(b))
+	_, err = r.Keep(ctx, Identity{Project: "p", Commit: "c"}, Limits{}, bytes.NewReader(b))
 	require.ErrorIs(t, err, ErrIncomplete)
 	_, err = r.Resolve(ctx, Identity{Resource: "r"})
 	require.ErrorIs(t, err, ErrIncomplete)
@@ -250,7 +273,7 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	// the registry is never asked about it.
 	noEnvironment := shop
 	noEnvironment.Environment = ""
-	_, err = r.Keep(ctx, noEnvironment, bytes.NewReader(b))
+	_, err = r.Keep(ctx, noEnvironment, Limits{}, bytes.NewReader(b))
 	require.ErrorIs(t, err, ErrIncomplete)
 	require.ErrorContains(t, err, "its environment")
 	_, err = r.Resolve(ctx, noEnvironment)
@@ -263,34 +286,38 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 }
 
 // A TREE IS SAID SO IN THE HEAD, from one node and through discovery alike, and
-// its bytes cross the wire as any keep's do.
+// its bytes and its limits cross the wire as any keep's do.
 func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
 	ctx := t.Context()
 	reg := newRegistry()
 	r := remoteOf(t, reg)
+	versions := int64(2)
+	declared := Limits{Versions: &versions, Destinations: 1}
 	archive := bytes.Repeat([]byte("tar"), ChunkSize/2)
-	k, err := r.KeepTree(ctx, shop, bytes.NewReader(archive))
+	k, err := r.KeepTree(ctx, shop, declared, bytes.NewReader(archive))
 	require.NoError(t, err)
 	require.Equal(t, uint64(len(archive)), k.Size)
-	_, err = r.Keep(ctx, shop, bytes.NewReader([]byte("bytes")))
+	_, err = r.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("bytes")))
 	require.NoError(t, err)
 
 	reg.mu.Lock()
 	require.Equal(t, []bool{true, false}, reg.trees)
+	require.Equal(t, []Limits{declared, {}}, reg.limits)
 	reg.mu.Unlock()
 
 	found := newRegistry()
 	caller, _ := served(t, found)
 	c := New(caller)
 	t.Cleanup(func() { c.Close() })
-	_, err = c.KeepTree(ctx, shop, bytes.NewReader(archive))
+	_, err = c.KeepTree(ctx, shop, declared, bytes.NewReader(archive))
 	require.NoError(t, err)
-	_, err = c.KeepTree(ctx, Identity{Project: "p"}, bytes.NewReader(archive))
+	_, err = c.KeepTree(ctx, Identity{Project: "p"}, declared, bytes.NewReader(archive))
 	require.ErrorIs(t, err, ErrIncomplete)
 
 	found.mu.Lock()
 	defer found.mu.Unlock()
 	require.Equal(t, []bool{true}, found.trees)
+	require.Equal(t, []Limits{declared}, found.limits)
 	require.Equal(t, archive, found.bytes["bafy-c1"])
 }
 
@@ -299,7 +326,7 @@ func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
 	caller, _ := served(t, newRegistry())
 	c := New(caller)
 	t.Cleanup(func() { c.Close() })
-	k, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
+	k, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
 	require.NoError(t, err)
 	a, err := c.Resolve(ctx, shop)
 	require.NoError(t, err)
@@ -334,7 +361,7 @@ func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 
 	require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond,
 		"an answer is kept only once a session on its registry is live")
-	first, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
+	first, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
 	require.NoError(t, err)
 	a, err := x.Resolve(ctx, shop)
 	require.NoError(t, err)
@@ -346,7 +373,7 @@ func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 	require.Equal(t, first.Artifact, a)
 	require.Equal(t, asked, r.resolves(), "a kept answer is not asked again")
 
-	again, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abcdef")))
+	again, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abcdef")))
 	require.NoError(t, err)
 	require.NotEqual(t, first.Artifact, again.Artifact)
 	require.EventuallyWithT(t, func(ct *assert.CollectT) {
@@ -372,7 +399,7 @@ func TestAnIndexAsksAgainWhatItReadBeforeItsSessionWasLive(t *testing.T) {
 	x := c.Index()
 	t.Cleanup(func() { x.Close() })
 
-	first, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
+	first, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
 	require.NoError(t, err)
 	a, err := x.Resolve(ctx, shop)
 	require.NoError(t, err)
@@ -428,7 +455,7 @@ func TestAKeepPastItsEnvironmentsSizeIsOverSize(t *testing.T) {
 func TestAnEmptyArtifactReadsAsNothing(t *testing.T) {
 	ctx := t.Context()
 	r := remoteOf(t, newRegistry())
-	k, err := r.Keep(ctx, shop, bytes.NewReader(nil))
+	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(nil))
 	require.NoError(t, err)
 	require.Zero(t, k.Size)
 	got, err := reading{t}.all(r.Read(ctx, k.CID))
@@ -441,7 +468,7 @@ func TestAReadCutShortSaysWhy(t *testing.T) {
 	reg := newRegistry()
 	reg.cut = connect.NewError(connect.CodeUnavailable, errors.New("the holder went"))
 	r := remoteOf(t, reg)
-	k, err := r.Keep(ctx, shop, bytes.NewReader(bytes.Repeat([]byte("x"), 2*ChunkSize)))
+	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(bytes.Repeat([]byte("x"), 2*ChunkSize)))
 	require.NoError(t, err)
 	_, err = reading{t}.all(r.Read(ctx, k.CID))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a read that broke off is not a short artifact")
@@ -469,7 +496,7 @@ func TestASourceThatFailsSendsNoEnd(t *testing.T) {
 	c := New(caller)
 	t.Cleanup(func() { c.Close() })
 	broken := errors.New("the build's output went away")
-	_, err := c.Keep(ctx, shop, &failing{after: []byte("half"), err: broken})
+	_, err := c.Keep(ctx, shop, Limits{}, &failing{after: []byte("half"), err: broken})
 	require.ErrorIs(t, err, broken)
 	require.Eventually(t, func() bool {
 		reg.mu.Lock()
@@ -484,7 +511,7 @@ func TestARefusedKeepIsTheRegistrysAnswer(t *testing.T) {
 	reg := newRegistry()
 	reg.refuse = connect.NewError(connect.CodeUnavailable, errors.New("held by too few"))
 	r := remoteOf(t, reg)
-	_, err := r.Keep(t.Context(), shop, bytes.NewReader(bytes.Repeat([]byte("x"), 8*ChunkSize)))
+	_, err := r.Keep(t.Context(), shop, Limits{}, bytes.NewReader(bytes.Repeat([]byte("x"), 8*ChunkSize)))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 

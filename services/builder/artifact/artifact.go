@@ -31,6 +31,7 @@ import (
 	"github.com/taubyte/tau/pkg/vault"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 var (
@@ -69,7 +70,7 @@ var (
 // Manifests is the read a build makes of what is deployed.
 type Manifests interface {
 	Environments(ctx context.Context, project string) ([]string, error)
-	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
+	Manifest(ctx context.Context, project, environment string) (manifests.Manifest, manifests.ObjectID, error)
 	Object(ctx context.Context, id manifests.ObjectID) ([]byte, error)
 }
 
@@ -289,17 +290,18 @@ func (b *Builder) Build(ctx context.Context, w builderclient.Work, out buildercl
 	if err != nil {
 		return fmt.Errorf("artifact: %w", err)
 	}
-	p, err := b.projectAt(ctx, w.ProjectID, w.Environment)
+	p, destinations, err := b.projectAt(ctx, w.ProjectID, w.Environment)
 	if err != nil {
 		return err
 	}
-	return b.build(ctx, w, push.Branch, main, p, out)
+	return b.build(ctx, w, push.Branch, main, p, destinations, out)
 }
 
 // BuildFrom runs every build this push touches in p, the job's environment as the
-// push compiled it: a configuration push builds its bare paths from the project it
-// has not yet published.
-func (b *Builder) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, out builderclient.Output) error {
+// push compiled it for destinations destinations, none for one every destination
+// reads whole: a configuration push builds its bare paths from the project it has
+// not yet published.
+func (b *Builder) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.Project, destinations int, out builderclient.Output) error {
 	push, err := PushOf(w)
 	if err != nil {
 		return err
@@ -308,13 +310,16 @@ func (b *Builder) BuildFrom(ctx context.Context, w builderclient.Work, p *specs.
 	if err != nil {
 		return fmt.Errorf("artifact: %w", err)
 	}
-	return b.build(ctx, w, push.Branch, main, p, out)
+	return b.build(ctx, w, push.Branch, main, p, destinations, out)
 }
 
 // build runs the builds p's environment backs in w's repository; main is the project's
 // configuration repository, which a bare path is in. branch is "" for a tag, whose
-// commit is checked out with no branch.
-func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main string, p *specs.Project, out builderclient.Output) error {
+// commit is checked out with no branch. What it builds is held to the limits p
+// declares for the environment, in its destinations.
+func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main string, p *specs.Project, destinations int, out builderclient.Output) error {
+	said := p.Artifacts()
+	limits := registry.Limits{Versions: said.Versions, Size: said.Size, Destinations: destinations}
 	deployments := []string{w.Environment}
 	compiled := []Deployment{{Environment: w.Environment, Project: p}}
 
@@ -369,7 +374,7 @@ func (b *Builder) build(ctx context.Context, w builderclient.Work, branch, main 
 		if recipes[i].Dockerfile != "" {
 			keep = out.Tree
 		}
-		err = keep(ctx, item.ID, product)
+		err = keep(ctx, item.ID, limits, product)
 		if closed := product.Close(); closed != nil {
 			// What was kept is kept; a product this machine could not let go of
 			// costs it room, not the build.
@@ -394,7 +399,7 @@ func (b *Builder) deployments(ctx context.Context, w builderclient.Work, push sc
 		return nil, fmt.Errorf("%w: %s", ErrNeverDeployed, w.ProjectID)
 	}
 
-	p, err := b.projectAt(ctx, w.ProjectID, published[0])
+	p, _, err := b.projectAt(ctx, w.ProjectID, published[0])
 	if err != nil {
 		return nil, err
 	}
@@ -615,23 +620,27 @@ func Recipe(i Item, checkout string) (Spec, error) {
 	return spec, nil
 }
 
-// projectAt reads one deployment's compiled project.
-func (b *Builder) projectAt(ctx context.Context, projectID, environment string) (*specs.Project, error) {
-	pointer, err := b.manifests.Resolve(ctx, projectID, environment)
+// projectAt reads one deployment's compiled project, and how many destinations it
+// runs in, none for one every destination reads whole.
+func (b *Builder) projectAt(ctx context.Context, projectID, environment string) (*specs.Project, int, error) {
+	m, _, err := b.manifests.Manifest(ctx, projectID, environment)
 	if err != nil {
-		return nil, fmt.Errorf("artifact: reading what %s/%s runs: %w", projectID, environment, err)
+		return nil, 0, fmt.Errorf("artifact: reading what %s/%s runs: %w", projectID, environment, err)
 	}
 
-	compiled, err := b.manifests.Object(ctx, pointer.Object)
+	compiled, err := b.manifests.Object(ctx, m.Object)
 	if err != nil {
-		return nil, fmt.Errorf("artifact: reading %s: %w", pointer.Object, err)
+		return nil, 0, fmt.Errorf("artifact: reading %s: %w", m.Object, err)
 	}
 
 	p, err := specs.Load(compiled)
 	if err != nil {
-		return nil, fmt.Errorf("artifact: reading %s/%s's configuration: %w", projectID, environment, err)
+		return nil, 0, fmt.Errorf("artifact: reading %s/%s's configuration: %w", projectID, environment, err)
 	}
-	return p, nil
+	if m.Whole {
+		return p, 0, nil
+	}
+	return p, len(m.Views), nil
 }
 
 func say(out io.Writer, format string, args ...any) {

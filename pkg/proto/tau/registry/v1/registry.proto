@@ -32,14 +32,24 @@ message Artifact {
   int64 kept_unix_ms = 4;
 }
 
-// KeepHead says which artifact the bytes after it are. It is the first message of
-// a Keep.
+// KeepHead says which artifact the bytes after it are, and what the revision its
+// build belongs to declares of its environment. It is the first message of a Keep.
 message KeepHead {
   Identity identity = 1;
   // tree says the bytes are a tar, kept as the tree of its files: each file a DAG
   // of its own under one directory, so a file two artifacts hold is held once,
   // as two images share their layers. A Read of its root streams a tar of them.
   bool tree = 2;
+  Limits limits = 3;
+}
+
+// Limits is what a revision declares of its environment: how many builds of each
+// resource it keeps and how many bytes they may take in all, each unset where it
+// says nothing and the region's holds, and how many destinations it runs in.
+message Limits {
+  optional int64 versions = 1;
+  optional int64 size = 2;
+  uint32 destinations = 3;
 }
 
 // KeepEnd says the bytes before it are the whole artifact. It is the last message
@@ -77,10 +87,12 @@ message ReadResponse {
   bytes chunk = 1;
 }
 
-// RecordRequest is a kept artifact, and the node that holds it, for the index.
+// RecordRequest is a kept artifact, the node that holds it, and the limits its
+// build's revision declares, for the index.
 message RecordRequest {
   Artifact artifact = 1;
   string holder = 2;
+  Limits limits = 3;
 }
 
 message RecordResponse {}

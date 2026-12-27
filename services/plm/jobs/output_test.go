@@ -17,6 +17,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 // What a run writes is its builder's to keep (services/builder); these are what
@@ -121,7 +122,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 	var assetErr error
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "building\n")
-		assetErr = out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		assetErr = out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 		return nil
 	}
 	require.True(t, h.mustStep(t))
@@ -142,7 +143,7 @@ func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-		require.NoError(t, out.Asset(ctx, homeID, strings.NewReader("the artifact")))
+		require.NoError(t, out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact")))
 		fmt.Fprint(out, "built\n")
 		h.assets.fail(errors.New("storage is down"))
 		return nil
@@ -206,7 +207,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 
 	h.assets.fail(errors.New("storage is down"))
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 

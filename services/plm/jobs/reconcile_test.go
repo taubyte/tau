@@ -12,6 +12,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 func TestReconcileReQueuesARecordWhosePushWasLost(t *testing.T) {
@@ -234,7 +235,7 @@ func TestABuildOutlivesItsJob(t *testing.T) {
 		t.Helper()
 		id := h.planned(t, ref, commit)
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-			return out.Asset(ctx, homeID, strings.NewReader(content))
+			return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader(content))
 		}
 		require.True(t, h.mustStep(t))
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))

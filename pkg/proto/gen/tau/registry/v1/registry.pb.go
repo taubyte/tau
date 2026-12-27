@@ -173,15 +173,16 @@ func (x *Artifact) GetKeptUnixMs() int64 {
 	return 0
 }
 
-// KeepHead says which artifact the bytes after it are. It is the first message of
-// a Keep.
+// KeepHead says which artifact the bytes after it are, and what the revision its
+// build belongs to declares of its environment. It is the first message of a Keep.
 type KeepHead struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Identity *Identity              `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
 	// tree says the bytes are a tar, kept as the tree of its files: each file a DAG
 	// of its own under one directory, so a file two artifacts hold is held once,
 	// as two images share their layers. A Read of its root streams a tar of them.
-	Tree          bool `protobuf:"varint,2,opt,name=tree,proto3" json:"tree,omitempty"`
+	Tree          bool    `protobuf:"varint,2,opt,name=tree,proto3" json:"tree,omitempty"`
+	Limits        *Limits `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,6 +231,76 @@ func (x *KeepHead) GetTree() bool {
 	return false
 }
 
+func (x *KeepHead) GetLimits() *Limits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+// Limits is what a revision declares of its environment: how many builds of each
+// resource it keeps and how many bytes they may take in all, each unset where it
+// says nothing and the region's holds, and how many destinations it runs in.
+type Limits struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Versions      *int64                 `protobuf:"varint,1,opt,name=versions,proto3,oneof" json:"versions,omitempty"`
+	Size          *int64                 `protobuf:"varint,2,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Destinations  uint32                 `protobuf:"varint,3,opt,name=destinations,proto3" json:"destinations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Limits) Reset() {
+	*x = Limits{}
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Limits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Limits) ProtoMessage() {}
+
+func (x *Limits) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Limits.ProtoReflect.Descriptor instead.
+func (*Limits) Descriptor() ([]byte, []int) {
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Limits) GetVersions() int64 {
+	if x != nil && x.Versions != nil {
+		return *x.Versions
+	}
+	return 0
+}
+
+func (x *Limits) GetSize() int64 {
+	if x != nil && x.Size != nil {
+		return *x.Size
+	}
+	return 0
+}
+
+func (x *Limits) GetDestinations() uint32 {
+	if x != nil {
+		return x.Destinations
+	}
+	return 0
+}
+
 // KeepEnd says the bytes before it are the whole artifact. It is the last message
 // of a Keep: a stream that closes without it kept nothing.
 type KeepEnd struct {
@@ -242,7 +313,7 @@ type KeepEnd struct {
 
 func (x *KeepEnd) Reset() {
 	*x = KeepEnd{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[3]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +325,7 @@ func (x *KeepEnd) String() string {
 func (*KeepEnd) ProtoMessage() {}
 
 func (x *KeepEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[3]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +338,7 @@ func (x *KeepEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepEnd.ProtoReflect.Descriptor instead.
 func (*KeepEnd) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{3}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *KeepEnd) GetSize() uint64 {
@@ -291,7 +362,7 @@ type KeepRequest struct {
 
 func (x *KeepRequest) Reset() {
 	*x = KeepRequest{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[4]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -303,7 +374,7 @@ func (x *KeepRequest) String() string {
 func (*KeepRequest) ProtoMessage() {}
 
 func (x *KeepRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[4]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -316,7 +387,7 @@ func (x *KeepRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepRequest.ProtoReflect.Descriptor instead.
 func (*KeepRequest) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{4}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *KeepRequest) GetPart() isKeepRequest_Part {
@@ -386,7 +457,7 @@ type KeepResponse struct {
 
 func (x *KeepResponse) Reset() {
 	*x = KeepResponse{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[5]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +469,7 @@ func (x *KeepResponse) String() string {
 func (*KeepResponse) ProtoMessage() {}
 
 func (x *KeepResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[5]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +482,7 @@ func (x *KeepResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepResponse.ProtoReflect.Descriptor instead.
 func (*KeepResponse) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{5}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *KeepResponse) GetArtifact() *Artifact {
@@ -437,7 +508,7 @@ type ResolveRequest struct {
 
 func (x *ResolveRequest) Reset() {
 	*x = ResolveRequest{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[6]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +520,7 @@ func (x *ResolveRequest) String() string {
 func (*ResolveRequest) ProtoMessage() {}
 
 func (x *ResolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[6]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +533,7 @@ func (x *ResolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRequest.ProtoReflect.Descriptor instead.
 func (*ResolveRequest) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{6}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ResolveRequest) GetIdentity() *Identity {
@@ -483,7 +554,7 @@ type ReadRequest struct {
 
 func (x *ReadRequest) Reset() {
 	*x = ReadRequest{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[7]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -495,7 +566,7 @@ func (x *ReadRequest) String() string {
 func (*ReadRequest) ProtoMessage() {}
 
 func (x *ReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[7]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -508,7 +579,7 @@ func (x *ReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadRequest.ProtoReflect.Descriptor instead.
 func (*ReadRequest) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{7}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ReadRequest) GetCid() string {
@@ -534,7 +605,7 @@ type ReadResponse struct {
 
 func (x *ReadResponse) Reset() {
 	*x = ReadResponse{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[8]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -546,7 +617,7 @@ func (x *ReadResponse) String() string {
 func (*ReadResponse) ProtoMessage() {}
 
 func (x *ReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[8]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -559,7 +630,7 @@ func (x *ReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadResponse.ProtoReflect.Descriptor instead.
 func (*ReadResponse) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{8}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReadResponse) GetChunk() []byte {
@@ -569,18 +640,20 @@ func (x *ReadResponse) GetChunk() []byte {
 	return nil
 }
 
-// RecordRequest is a kept artifact, and the node that holds it, for the index.
+// RecordRequest is a kept artifact, the node that holds it, and the limits its
+// build's revision declares, for the index.
 type RecordRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Artifact      *Artifact              `protobuf:"bytes,1,opt,name=artifact,proto3" json:"artifact,omitempty"`
 	Holder        string                 `protobuf:"bytes,2,opt,name=holder,proto3" json:"holder,omitempty"`
+	Limits        *Limits                `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RecordRequest) Reset() {
 	*x = RecordRequest{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[9]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -592,7 +665,7 @@ func (x *RecordRequest) String() string {
 func (*RecordRequest) ProtoMessage() {}
 
 func (x *RecordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[9]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -605,7 +678,7 @@ func (x *RecordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordRequest.ProtoReflect.Descriptor instead.
 func (*RecordRequest) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{9}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RecordRequest) GetArtifact() *Artifact {
@@ -622,6 +695,13 @@ func (x *RecordRequest) GetHolder() string {
 	return ""
 }
 
+func (x *RecordRequest) GetLimits() *Limits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
 type RecordResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -630,7 +710,7 @@ type RecordResponse struct {
 
 func (x *RecordResponse) Reset() {
 	*x = RecordResponse{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[10]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +722,7 @@ func (x *RecordResponse) String() string {
 func (*RecordResponse) ProtoMessage() {}
 
 func (x *RecordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[10]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +735,7 @@ func (x *RecordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordResponse.ProtoReflect.Descriptor instead.
 func (*RecordResponse) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{10}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{11}
 }
 
 // HeldRequest says whether holder holds the DAG under cid.
@@ -670,7 +750,7 @@ type HeldRequest struct {
 
 func (x *HeldRequest) Reset() {
 	*x = HeldRequest{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[11]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -682,7 +762,7 @@ func (x *HeldRequest) String() string {
 func (*HeldRequest) ProtoMessage() {}
 
 func (x *HeldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[11]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -695,7 +775,7 @@ func (x *HeldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldRequest.ProtoReflect.Descriptor instead.
 func (*HeldRequest) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{11}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HeldRequest) GetCid() string {
@@ -727,7 +807,7 @@ type HeldResponse struct {
 
 func (x *HeldResponse) Reset() {
 	*x = HeldResponse{}
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[12]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +819,7 @@ func (x *HeldResponse) String() string {
 func (*HeldResponse) ProtoMessage() {}
 
 func (x *HeldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_registry_v1_registry_proto_msgTypes[12]
+	mi := &file_tau_registry_v1_registry_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +832,7 @@ func (x *HeldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldResponse.ProtoReflect.Descriptor instead.
 func (*HeldResponse) Descriptor() ([]byte, []int) {
-	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{12}
+	return file_tau_registry_v1_registry_proto_rawDescGZIP(), []int{13}
 }
 
 var File_tau_registry_v1_registry_proto protoreflect.FileDescriptor
@@ -770,10 +850,17 @@ const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\x03cid\x18\x02 \x01(\tR\x03cid\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x04R\x04size\x12 \n" +
 	"\fkept_unix_ms\x18\x04 \x01(\x03R\n" +
-	"keptUnixMs\"U\n" +
+	"keptUnixMs\"\x86\x01\n" +
 	"\bKeepHead\x125\n" +
 	"\bidentity\x18\x01 \x01(\v2\x19.tau.registry.v1.IdentityR\bidentity\x12\x12\n" +
-	"\x04tree\x18\x02 \x01(\bR\x04tree\"\x1d\n" +
+	"\x04tree\x18\x02 \x01(\bR\x04tree\x12/\n" +
+	"\x06limits\x18\x03 \x01(\v2\x17.tau.registry.v1.LimitsR\x06limits\"|\n" +
+	"\x06Limits\x12\x1f\n" +
+	"\bversions\x18\x01 \x01(\x03H\x00R\bversions\x88\x01\x01\x12\x17\n" +
+	"\x04size\x18\x02 \x01(\x03H\x01R\x04size\x88\x01\x01\x12\"\n" +
+	"\fdestinations\x18\x03 \x01(\rR\fdestinationsB\v\n" +
+	"\t_versionsB\a\n" +
+	"\x05_size\"\x1d\n" +
 	"\aKeepEnd\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x04R\x04size\"\x8c\x01\n" +
 	"\vKeepRequest\x12/\n" +
@@ -790,10 +877,11 @@ const file_tau_registry_v1_registry_proto_rawDesc = "" +
 	"\x03cid\x18\x01 \x01(\tR\x03cid\x12\x12\n" +
 	"\x04here\x18\x02 \x01(\bR\x04here\"$\n" +
 	"\fReadResponse\x12\x14\n" +
-	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"^\n" +
+	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"\x8f\x01\n" +
 	"\rRecordRequest\x125\n" +
 	"\bartifact\x18\x01 \x01(\v2\x19.tau.registry.v1.ArtifactR\bartifact\x12\x16\n" +
-	"\x06holder\x18\x02 \x01(\tR\x06holder\"\x10\n" +
+	"\x06holder\x18\x02 \x01(\tR\x06holder\x12/\n" +
+	"\x06limits\x18\x03 \x01(\v2\x17.tau.registry.v1.LimitsR\x06limits\"\x10\n" +
 	"\x0eRecordResponse\"K\n" +
 	"\vHeldRequest\x12\x10\n" +
 	"\x03cid\x18\x01 \x01(\tR\x03cid\x12\x16\n" +
@@ -822,53 +910,56 @@ func file_tau_registry_v1_registry_proto_rawDescGZIP() []byte {
 	return file_tau_registry_v1_registry_proto_rawDescData
 }
 
-var file_tau_registry_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_tau_registry_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_tau_registry_v1_registry_proto_goTypes = []any{
 	(*Identity)(nil),          // 0: tau.registry.v1.Identity
 	(*Artifact)(nil),          // 1: tau.registry.v1.Artifact
 	(*KeepHead)(nil),          // 2: tau.registry.v1.KeepHead
-	(*KeepEnd)(nil),           // 3: tau.registry.v1.KeepEnd
-	(*KeepRequest)(nil),       // 4: tau.registry.v1.KeepRequest
-	(*KeepResponse)(nil),      // 5: tau.registry.v1.KeepResponse
-	(*ResolveRequest)(nil),    // 6: tau.registry.v1.ResolveRequest
-	(*ReadRequest)(nil),       // 7: tau.registry.v1.ReadRequest
-	(*ReadResponse)(nil),      // 8: tau.registry.v1.ReadResponse
-	(*RecordRequest)(nil),     // 9: tau.registry.v1.RecordRequest
-	(*RecordResponse)(nil),    // 10: tau.registry.v1.RecordResponse
-	(*HeldRequest)(nil),       // 11: tau.registry.v1.HeldRequest
-	(*HeldResponse)(nil),      // 12: tau.registry.v1.HeldResponse
-	(*v1.WatchRequest)(nil),   // 13: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),  // 14: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),     // 15: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil), // 16: tau.protocolcache.v1.ForgetResponse
+	(*Limits)(nil),            // 3: tau.registry.v1.Limits
+	(*KeepEnd)(nil),           // 4: tau.registry.v1.KeepEnd
+	(*KeepRequest)(nil),       // 5: tau.registry.v1.KeepRequest
+	(*KeepResponse)(nil),      // 6: tau.registry.v1.KeepResponse
+	(*ResolveRequest)(nil),    // 7: tau.registry.v1.ResolveRequest
+	(*ReadRequest)(nil),       // 8: tau.registry.v1.ReadRequest
+	(*ReadResponse)(nil),      // 9: tau.registry.v1.ReadResponse
+	(*RecordRequest)(nil),     // 10: tau.registry.v1.RecordRequest
+	(*RecordResponse)(nil),    // 11: tau.registry.v1.RecordResponse
+	(*HeldRequest)(nil),       // 12: tau.registry.v1.HeldRequest
+	(*HeldResponse)(nil),      // 13: tau.registry.v1.HeldResponse
+	(*v1.WatchRequest)(nil),   // 14: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),  // 15: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),     // 16: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil), // 17: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_registry_v1_registry_proto_depIdxs = []int32{
 	0,  // 0: tau.registry.v1.Artifact.identity:type_name -> tau.registry.v1.Identity
 	0,  // 1: tau.registry.v1.KeepHead.identity:type_name -> tau.registry.v1.Identity
-	2,  // 2: tau.registry.v1.KeepRequest.head:type_name -> tau.registry.v1.KeepHead
-	3,  // 3: tau.registry.v1.KeepRequest.end:type_name -> tau.registry.v1.KeepEnd
-	1,  // 4: tau.registry.v1.KeepResponse.artifact:type_name -> tau.registry.v1.Artifact
-	0,  // 5: tau.registry.v1.ResolveRequest.identity:type_name -> tau.registry.v1.Identity
-	1,  // 6: tau.registry.v1.RecordRequest.artifact:type_name -> tau.registry.v1.Artifact
-	4,  // 7: tau.registry.v1.RegistryService.Keep:input_type -> tau.registry.v1.KeepRequest
-	6,  // 8: tau.registry.v1.RegistryService.Resolve:input_type -> tau.registry.v1.ResolveRequest
-	7,  // 9: tau.registry.v1.RegistryService.Read:input_type -> tau.registry.v1.ReadRequest
-	9,  // 10: tau.registry.v1.RegistryService.Record:input_type -> tau.registry.v1.RecordRequest
-	11, // 11: tau.registry.v1.RegistryService.Held:input_type -> tau.registry.v1.HeldRequest
-	13, // 12: tau.registry.v1.RegistryService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	14, // 13: tau.registry.v1.RegistryService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	5,  // 14: tau.registry.v1.RegistryService.Keep:output_type -> tau.registry.v1.KeepResponse
-	1,  // 15: tau.registry.v1.RegistryService.Resolve:output_type -> tau.registry.v1.Artifact
-	8,  // 16: tau.registry.v1.RegistryService.Read:output_type -> tau.registry.v1.ReadResponse
-	10, // 17: tau.registry.v1.RegistryService.Record:output_type -> tau.registry.v1.RecordResponse
-	12, // 18: tau.registry.v1.RegistryService.Held:output_type -> tau.registry.v1.HeldResponse
-	15, // 19: tau.registry.v1.RegistryService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	16, // 20: tau.registry.v1.RegistryService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	14, // [14:21] is the sub-list for method output_type
-	7,  // [7:14] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	3,  // 2: tau.registry.v1.KeepHead.limits:type_name -> tau.registry.v1.Limits
+	2,  // 3: tau.registry.v1.KeepRequest.head:type_name -> tau.registry.v1.KeepHead
+	4,  // 4: tau.registry.v1.KeepRequest.end:type_name -> tau.registry.v1.KeepEnd
+	1,  // 5: tau.registry.v1.KeepResponse.artifact:type_name -> tau.registry.v1.Artifact
+	0,  // 6: tau.registry.v1.ResolveRequest.identity:type_name -> tau.registry.v1.Identity
+	1,  // 7: tau.registry.v1.RecordRequest.artifact:type_name -> tau.registry.v1.Artifact
+	3,  // 8: tau.registry.v1.RecordRequest.limits:type_name -> tau.registry.v1.Limits
+	5,  // 9: tau.registry.v1.RegistryService.Keep:input_type -> tau.registry.v1.KeepRequest
+	7,  // 10: tau.registry.v1.RegistryService.Resolve:input_type -> tau.registry.v1.ResolveRequest
+	8,  // 11: tau.registry.v1.RegistryService.Read:input_type -> tau.registry.v1.ReadRequest
+	10, // 12: tau.registry.v1.RegistryService.Record:input_type -> tau.registry.v1.RecordRequest
+	12, // 13: tau.registry.v1.RegistryService.Held:input_type -> tau.registry.v1.HeldRequest
+	14, // 14: tau.registry.v1.RegistryService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	15, // 15: tau.registry.v1.RegistryService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	6,  // 16: tau.registry.v1.RegistryService.Keep:output_type -> tau.registry.v1.KeepResponse
+	1,  // 17: tau.registry.v1.RegistryService.Resolve:output_type -> tau.registry.v1.Artifact
+	9,  // 18: tau.registry.v1.RegistryService.Read:output_type -> tau.registry.v1.ReadResponse
+	11, // 19: tau.registry.v1.RegistryService.Record:output_type -> tau.registry.v1.RecordResponse
+	13, // 20: tau.registry.v1.RegistryService.Held:output_type -> tau.registry.v1.HeldResponse
+	16, // 21: tau.registry.v1.RegistryService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	17, // 22: tau.registry.v1.RegistryService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	16, // [16:23] is the sub-list for method output_type
+	9,  // [9:16] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_tau_registry_v1_registry_proto_init() }
@@ -876,7 +967,8 @@ func file_tau_registry_v1_registry_proto_init() {
 	if File_tau_registry_v1_registry_proto != nil {
 		return
 	}
-	file_tau_registry_v1_registry_proto_msgTypes[4].OneofWrappers = []any{
+	file_tau_registry_v1_registry_proto_msgTypes[3].OneofWrappers = []any{}
+	file_tau_registry_v1_registry_proto_msgTypes[5].OneofWrappers = []any{
 		(*KeepRequest_Head)(nil),
 		(*KeepRequest_Chunk)(nil),
 		(*KeepRequest_End)(nil),
@@ -887,7 +979,7 @@ func file_tau_registry_v1_registry_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_registry_v1_registry_proto_rawDesc), len(file_tau_registry_v1_registry_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

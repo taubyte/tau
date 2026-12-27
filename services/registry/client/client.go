@@ -73,14 +73,15 @@ type Kept struct {
 
 // Artifacts is the registry as a caller asks it.
 type Artifacts interface {
-	// Keep keeps content as the artifact id names, and returns once enough
-	// registry nodes hold it that losing one loses nothing.
-	Keep(ctx context.Context, id Identity, content io.Reader) (Kept, error)
+	// Keep keeps content as the artifact id names, held to the limits its build's
+	// revision declares, and returns once enough registry nodes hold it that losing
+	// one loses nothing.
+	Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error)
 
 	// KeepTree is Keep of a tar held as its files: each a DAG of its own under
 	// one directory, so a file two artifacts hold is held once, as the layers two
 	// images share are. A Read of it is a tar of those files.
-	KeepTree(ctx context.Context, id Identity, archive io.Reader) (Kept, error)
+	KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error)
 
 	// Resolve is the artifact id names; ErrNotFound for one never kept.
 	Resolve(ctx context.Context, id Identity) (Artifact, error)
@@ -120,23 +121,23 @@ func (r *Remote) Close() error {
 	return nil
 }
 
-// Keep sends content in chunks after a head naming it, and an end saying how many
-// bytes it was.
-func (r *Remote) Keep(ctx context.Context, id Identity, content io.Reader) (Kept, error) {
-	return r.keep(ctx, id, false, content)
+// Keep sends content in chunks after a head naming it and its limits, and an end
+// saying how many bytes it was.
+func (r *Remote) Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error) {
+	return r.keep(ctx, id, false, limits, content)
 }
 
 // KeepTree is Keep with a head saying the bytes are a tar, to be held as its files.
-func (r *Remote) KeepTree(ctx context.Context, id Identity, archive io.Reader) (Kept, error) {
-	return r.keep(ctx, id, true, archive)
+func (r *Remote) KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error) {
+	return r.keep(ctx, id, true, limits, archive)
 }
 
-func (r *Remote) keep(ctx context.Context, id Identity, tree bool, content io.Reader) (Kept, error) {
+func (r *Remote) keep(ctx context.Context, id Identity, tree bool, limits Limits, content io.Reader) (Kept, error) {
 	if err := id.Valid(); err != nil {
 		return Kept{}, err
 	}
 	stream := r.svc.Keep(ctx)
-	head := &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Head{Head: &registryv1.KeepHead{Identity: WireIdentity(id), Tree: tree}}}
+	head := &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Head{Head: &registryv1.KeepHead{Identity: WireIdentity(id), Tree: tree, Limits: WireLimits(limits)}}}
 	if err := stream.Send(head); err != nil {
 		return Kept{}, closed(stream, err)
 	}
@@ -282,6 +283,38 @@ func IdentityOf(w *registryv1.Identity) (Identity, error) {
 	return id, id.Valid()
 }
 
+// Limits is what the revision a build belongs to declares of its environment: how
+// many builds of each resource it keeps and how many bytes they may take in all, nil
+// where it says nothing and the region's holds, and how many destinations it runs in.
+// A keep is held to the limits of its build's own revision, so a push that changes
+// them changes them for its own build.
+type Limits struct {
+	Versions, Size *int64
+	Destinations   int
+}
+
+// WireLimits is l as it crosses the wire.
+func WireLimits(l Limits) *registryv1.Limits {
+	return &registryv1.Limits{Versions: l.Versions, Size: l.Size, Destinations: uint32(max(0, l.Destinations))}
+}
+
+// LimitsOf is wire limits; none is a revision declaring nothing.
+func LimitsOf(w *registryv1.Limits) Limits {
+	if w == nil {
+		return Limits{}
+	}
+	l := Limits{Destinations: int(w.GetDestinations())}
+	if w.Versions != nil {
+		v := w.GetVersions()
+		l.Versions = &v
+	}
+	if w.Size != nil {
+		v := w.GetSize()
+		l.Size = &v
+	}
+	return l
+}
+
 // WireArtifact is a as it crosses the wire.
 func WireArtifact(a Artifact) *registryv1.Artifact {
 	return &registryv1.Artifact{Identity: WireIdentity(a.Identity), Cid: a.CID, Size: a.Size, KeptUnixMs: a.Kept.UnixMilli()}
@@ -318,22 +351,22 @@ func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host
 // Keep keeps content through a registry node discovery finds. A node that turns out
 // not to be reached is replaced by another only while none of content was read:
 // another attempt would keep what was left of it.
-func (c *Client) Keep(ctx context.Context, id Identity, content io.Reader) (Kept, error) {
-	return c.keep(ctx, id, false, content)
+func (c *Client) Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error) {
+	return c.keep(ctx, id, false, limits, content)
 }
 
 // KeepTree keeps a tar as the tree of its files, through a node as Keep does.
-func (c *Client) KeepTree(ctx context.Context, id Identity, archive io.Reader) (Kept, error) {
-	return c.keep(ctx, id, true, archive)
+func (c *Client) KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error) {
+	return c.keep(ctx, id, true, limits, archive)
 }
 
-func (c *Client) keep(ctx context.Context, id Identity, tree bool, content io.Reader) (out Kept, err error) {
+func (c *Client) keep(ctx context.Context, id Identity, tree bool, limits Limits, content io.Reader) (out Kept, err error) {
 	src := &source{r: content}
 	err = c.reach.Do(ctx, func(r Artifacts) error {
 		if tree {
-			out, err = r.KeepTree(ctx, id, src)
+			out, err = r.KeepTree(ctx, id, limits, src)
 		} else {
-			out, err = r.Keep(ctx, id, src)
+			out, err = r.Keep(ctx, id, limits, src)
 		}
 		if err != nil && src.read && rpc.Unreached(err) {
 			return unsent{err}

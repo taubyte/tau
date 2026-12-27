@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/queue"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
@@ -29,7 +30,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
 		during = h.status(t, w.JobID)
 		fmt.Fprintf(out, "building %s\n", w.CommitSHA)
-		return out.Asset(context.Background(), homeID, strings.NewReader("the artifact"))
+		return out.Asset(context.Background(), homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 
 	require.True(t, h.mustStep(t))
@@ -617,7 +618,7 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		fmt.Fprintln(out, "building")
 		h.clock.advance(90 * time.Second)
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 
@@ -672,7 +673,7 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, strings.NewReader("the artifact"))
+		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))

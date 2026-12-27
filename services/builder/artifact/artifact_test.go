@@ -26,6 +26,7 @@ import (
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 const (
@@ -101,6 +102,8 @@ type out struct {
 	err    error
 	// environment is the one the job being run builds, as the builder's output knows.
 	environment string
+	// limits is what each asset was handed over held to, in order.
+	limits []registry.Limits
 }
 
 func newOut() *out { return &out{assets: map[string]string{}, trees: map[string]string{}} }
@@ -111,7 +114,7 @@ func (o *out) Write(p []byte) (int, error) {
 	return o.log.Write(p)
 }
 
-func (o *out) Asset(_ context.Context, resourceID string, content io.Reader) error {
+func (o *out) Asset(_ context.Context, resourceID string, limits registry.Limits, content io.Reader) error {
 	if o.err != nil {
 		return o.err
 	}
@@ -121,19 +124,21 @@ func (o *out) Asset(_ context.Context, resourceID string, content io.Reader) err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.limits = append(o.limits, limits)
 	// The same shape a builder composes, so what these tests read back is
 	// what a real record holds.
 	o.assets[o.environment+"/"+resourceID] = string(body)
 	return nil
 }
 
-func (o *out) Tree(_ context.Context, resourceID string, archive io.Reader) error {
+func (o *out) Tree(_ context.Context, resourceID string, limits registry.Limits, archive io.Reader) error {
 	body, err := io.ReadAll(archive)
 	if err != nil {
 		return err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.limits = append(o.limits, limits)
 	o.trees[o.environment+"/"+resourceID] = string(body)
 	return nil
 }
@@ -363,7 +368,7 @@ func TestAConfigurationPushBuildsFromWhatItCompiled(t *testing.T) {
 	require.NoError(t, err)
 	w := work(mainRepo)
 	w.Environment = "prod"
-	require.NoError(t, b.BuildFrom(t.Context(), w, p, o))
+	require.NoError(t, b.BuildFrom(t.Context(), w, p, 1, o))
 
 	images := map[string]bool{}
 	for _, spec := range e.seen() {
@@ -373,8 +378,53 @@ func TestAConfigurationPushBuildsFromWhatItCompiled(t *testing.T) {
 	require.NotEmpty(t, o.stored())
 
 	w.Ref = "refs/pull/1/head"
-	require.ErrorIs(t, b.BuildFrom(t.Context(), w, p, newOut()), artifact.ErrNotARef)
+	require.ErrorIs(t, b.BuildFrom(t.Context(), w, p, 1, newOut()), artifact.ErrNotARef)
 	require.ErrorIs(t, b.Build(t.Context(), w, newOut()), artifact.ErrNotARef)
+}
+
+// WHAT IS BUILT IS HELD TO THE LIMITS ITS REVISION DECLARES for the environment, in
+// the destinations it runs in: a configuration push's, the project it compiled for the
+// destinations it cut, and a code push's, the revision published, none for one read
+// whole. A revision declaring none holds it to none.
+func TestWhatIsBuiltIsHeldToTheLimitsItsRevisionDeclares(t *testing.T) {
+	dir := oneEnvironment(t)
+	project, err := os.ReadFile(filepath.Join(dir, "project.yaml"))
+	require.NoError(t, err)
+	declaring := string(project) + "artifacts:\n    versions: 10\n    versions_prod: 3\n    size_prod: 1MiB\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"), []byte(declaring), 0o644))
+	versions, size := int64(3), int64(1<<20)
+	compiled := compiledFor(t, dir, "prod")
+	w := work(mainRepo)
+	w.Environment = "prod"
+	held := func(o *out, want registry.Limits) {
+		t.Helper()
+		require.NotEmpty(t, o.limits)
+		for _, l := range o.limits {
+			require.Equal(t, want, l)
+		}
+	}
+
+	p, err := specs.Load(compiled)
+	require.NoError(t, err)
+	o := newOut()
+	require.NoError(t, builder(t, unreachable{}, &checkout{dir: source(t)}, &engine{}, mainRepo).BuildFrom(t.Context(), w, p, 2, o))
+	held(o, registry.Limits{Versions: &versions, Size: &size, Destinations: 2})
+
+	r := manifeststest.Memory(t)
+	_, err = r.Publish(t.Context(), manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled,
+		Views: []manifests.View{{Destination: "region-1", Compiled: []byte("region-1's view")}, {Destination: "region-2", Compiled: []byte("region-2's view")}}})
+	require.NoError(t, err)
+	o = newOut()
+	require.NoError(t, builder(t, r, &checkout{dir: source(t)}, &engine{}, mainRepo).Build(t.Context(), w, o))
+	held(o, registry.Limits{Versions: &versions, Size: &size, Destinations: 2})
+
+	o = newOut()
+	require.NoError(t, builder(t, deployed(t, dir), &checkout{dir: source(t)}, &engine{}, mainRepo).Build(t.Context(), w, o))
+	held(o, registry.Limits{Versions: &versions, Size: &size})
+
+	o = newOut()
+	require.NoError(t, builder(t, deployed(t, oneEnvironment(t)), &checkout{dir: source(t)}, &engine{}, mainRepo).Build(t.Context(), w, o))
+	held(o, registry.Limits{})
 }
 
 func TestTheBuildIsToldWhatThePackageIs(t *testing.T) {
@@ -590,6 +640,8 @@ func TestADockerfileBuildIsHandedOverAsAnImage(t *testing.T) {
 	require.Empty(t, image.Steps)
 	require.Equal(t, map[string]string{"prod/d9a3beab-acba-814a-86b2-c2d0d4b6c355": "built "}, o.trees)
 	require.Equal(t, map[string]string{"prod/9e8d979a-aea2-8466-a7fb-4f98ebd0071b": "built out.wasm"}, o.assets)
+	require.Len(t, o.limits, 2)
+	require.Equal(t, o.limits[0], o.limits[1], "an image is held to the limits a step's product is")
 }
 
 // WHAT AN IMAGE BUILD CANNOT DO IS REFUSED BY NAME: an image built by steps, a
@@ -672,8 +724,8 @@ type unreachable struct{}
 func (unreachable) Environments(context.Context, string) ([]string, error) {
 	return nil, errors.New("manifests is unreachable")
 }
-func (unreachable) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{}, errors.New("manifests is unreachable")
+func (unreachable) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
+	return manifests.Manifest{}, "", errors.New("manifests is unreachable")
 }
 func (unreachable) Object(context.Context, manifests.ObjectID) ([]byte, error) {
 	return nil, errors.New("manifests is unreachable")

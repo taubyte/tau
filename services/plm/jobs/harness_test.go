@@ -620,7 +620,7 @@ func (f *fakeAssets) Put(ctx context.Context, at storage.Address, name string, o
 }
 
 // Keep is the registry's half: an artifact is kept as its content, as a log is.
-func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, content io.Reader) (registry.Kept, error) {
+func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, _ registry.Limits, content io.Reader) (registry.Kept, error) {
 	cid, err := f.put(ctx, content, storage.Object{})
 	if err != nil {
 		return registry.Kept{}, err
@@ -633,8 +633,8 @@ func (f *fakeAssets) Keep(ctx context.Context, id registry.Identity, content io.
 
 // KeepTree keeps an image's archive as Keep keeps any artifact: what a tree is made
 // of is the registry's.
-func (f *fakeAssets) KeepTree(ctx context.Context, id registry.Identity, archive io.Reader) (registry.Kept, error) {
-	return f.Keep(ctx, id, archive)
+func (f *fakeAssets) KeepTree(ctx context.Context, id registry.Identity, limits registry.Limits, archive io.Reader) (registry.Kept, error) {
+	return f.Keep(ctx, id, limits, archive)
 }
 
 func (f *fakeAssets) put(ctx context.Context, content io.Reader, o storage.Object) (string, error) {
