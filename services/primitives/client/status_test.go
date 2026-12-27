@@ -56,6 +56,14 @@ func (r *refusingService) QueueSend(context.Context, *connect.Request[primitives
 func refusing(t *testing.T) (*Remote, *refusingService) {
 	t.Helper()
 
+	svc := &refusingService{}
+	return serving(t, svc), svc
+}
+
+// serving is a real client onto a node that serves svc.
+func serving(t *testing.T, svc primitivesv1connect.PrimitivesServiceHandler) *Remote {
+	t.Helper()
+
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
 
@@ -66,7 +74,6 @@ func refusing(t *testing.T) (*Remote, *refusingService) {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, mn.ConnectAllButSelf())
 
-	svc := &refusingService{}
 	mux := http.NewServeMux()
 	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(svc))
 
@@ -78,7 +85,7 @@ func refusing(t *testing.T) (*Remote, *refusingService) {
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 
-	return client, svc
+	return client
 }
 
 func TestEveryRefusalReachesARemoteCallerAsItReachesALocalOne(t *testing.T) {
