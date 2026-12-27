@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"context"
 	"testing"
 	"time"
 
@@ -187,8 +188,33 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 	_, err = c.discovered().Keep(ctx, shop("c2"), bytes.NewReader(content(62, 600)))
 	require.ErrorIs(t, err, client.ErrOverSize, "the same refusal, through the client")
 
+	undeclared := shop("c1")
+	undeclared.Resource = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+	_, err = c.at(0).Keep(ctx, undeclared, bytes.NewReader(content(64, 600)))
+	require.ErrorIs(t, err, client.ErrOverSize)
+	require.ErrorContains(t, err, "keeping "+undeclared.Resource+" at c1", "a resource what runs does not declare is named by its id")
+
 	c.keepOn(0, shop("c2"), content(63, 400))
 	c.kept(shop("c1"), true)
+}
+
+// THE PERIODIC PASS DROPS ONLY WHAT IT READ: a pass that cannot read says so and
+// drops nothing, and the next one drops what the count no longer keeps.
+func TestAPassThatCannotReadDropsNothing(t *testing.T) {
+	c := newCloud(t, 1, keeping(1, 0), untidy)
+	require.Equal(t, client.Descriptor, c.regs[0].Descriptor())
+	c.keepOn(0, shop("c1"), content(121, 10))
+	c.keepOn(0, shop("c2"), content(122, 10))
+	c.runs(deployed{environment: "prod", revision: 1, builds: map[string]string{shop("").Resource: "c2"}})
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.Error(t, c.regs[0].tidy(gone))
+	c.kept(shop("c1"), true)
+
+	require.NoError(t, c.regs[0].tidy(t.Context()))
+	c.kept(shop("c1"), false)
+	c.kept(shop("c2"), true)
 }
 
 // WHAT THE COUNT DROPS MAKES ROOM: a keep is held to the size once the builds past
@@ -240,15 +266,21 @@ func TestARegionSettingNoLimitKeepsEverything(t *testing.T) {
 }
 
 // WHAT A DEPLOYMENT RUNS UNREAD, a keep is not recorded: an object that is not a
-// compiled project is refused, and manifests out of reach is one to try again.
+// compiled project is refused, and manifests out of reach is one to try again. The
+// periodic pass drops nothing of an environment it cannot read.
 func TestAKeepWhoseDeploymentCannotBeReadIsNotRecorded(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, keeping(1, 0), quick)
+	c := newCloud(t, 1, keeping(1, 0), untidy)
+	c.keepOn(0, shop("c0"), content(100, 10))
+	c.keepOn(0, shop("c00"), content(99, 10))
 	c.published.Publish(t, manifests.Publication{Project: shop("").Project, Environment: "prod", Revision: 1, Compiled: []byte("not a project")})
 	_, err := c.at(0).Keep(ctx, shop("c1"), bytes.NewReader(content(101, 10)))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 	require.ErrorContains(t, err, "what "+shop("").Project+"/prod runs")
 	c.kept(shop("c1"), false)
+	require.ErrorContains(t, c.regs[0].tidy(ctx), "what "+shop("").Project+"/prod runs")
+	c.kept(shop("c0"), true)
+	c.kept(shop("c00"), true)
 
 	rpc.SetRetry(c.regs[0].h.Peer(), rpc.Retry{For: 300 * time.Millisecond})
 	c.deploys.Close()
