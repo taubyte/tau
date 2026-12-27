@@ -13,6 +13,7 @@ import (
 	"github.com/containerd/containerd/namespaces"
 	"github.com/containerd/errdefs"
 	"github.com/containerd/platforms"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 // Save exports the image's own manifest, for this machine's platform, under no
@@ -29,10 +30,17 @@ func (i *containerdImage) Save(ctx context.Context) (io.ReadCloser, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	reader, writer := io.Pipe()
 	go func() {
-		writer.CloseWithError(i.backend.client.Export(ctx, writer,
-			archive.WithManifest(image.Target()), archive.WithPlatform(platforms.Default())))
+		writer.CloseWithError(i.backend.client.Export(ctx, writer, exported(image.Target())...))
 	}()
 	return saved{PipeReader: reader, cancel: cancel}, nil
+}
+
+// exported is what Save writes of an image. The platform is matched strictly:
+// the default matcher also takes the platforms this one runs, 386 beside amd64,
+// and a pull fetches only the best match, so a pulled image's index names
+// manifests nothing here holds.
+func exported(target ocispec.Descriptor) []archive.ExportOpt {
+	return []archive.ExportOpt{archive.WithManifest(target), archive.WithPlatform(platforms.DefaultStrict())}
 }
 
 // saved is an export as it streams; closing it ends the export.
