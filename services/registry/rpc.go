@@ -30,6 +30,8 @@ var (
 	errNoHead   = errors.New("registry: a keep opens with the identity of what it keeps")
 	errNoEnd    = errors.New("registry: the keep closed before its end, so what came is not the whole artifact")
 	errAfterEnd = errors.New("registry: a keep sends nothing after its end")
+	// errUnsettled is a resolve the node leading the index cannot answer yet.
+	errUnsettled = errors.New("registry: the index's new leader has not applied what came before it")
 )
 
 // handler is the registry's protocol.
@@ -202,15 +204,17 @@ func (b *keepBody) Read(p []byte) (int, error) {
 
 // Resolve answers from this node's index, bound for a reader that caches it to the
 // artifact's own key, and asks the node writing the index when this one has not heard
-// of the artifact yet: that answer is not this node's to bind. With no node writing
-// the index to ask, it is Unavailable, as a write is: not found is an artifact never
-// kept, which this node cannot say alone.
+// of the artifact yet: that answer is not this node's to bind. Not found is an
+// artifact never kept, which only the node writing the index says, and only once it
+// had applied what was written before it led. Short of that, as with no node writing
+// the index to ask, it is Unavailable, as a write is.
 func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.ResolveRequest]) (*connect.Response[registryv1.Artifact], error) {
 	s := h.s
 	id, err := client.IdentityOf(req.Msg.GetIdentity())
 	if err != nil {
 		return nil, invalid(err)
 	}
+	settled := s.db.Group().Settled()
 	a, bound, err := protocolcache.Bound(s.watches, req.Header(), func() (client.Artifact, protocolcache.Depends, error) {
 		var d protocolcache.Depends
 		d.Read(artifactKey(id))
@@ -221,6 +225,9 @@ func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.Re
 		conn, werr := s.db.Writer(req.Header())
 		if werr != nil {
 			return nil, werr
+		}
+		if conn == nil && !settled {
+			return nil, connect.NewError(connect.CodeUnavailable, errUnsettled)
 		}
 		if conn == nil {
 			return nil, connect.NewError(connect.CodeNotFound, err)

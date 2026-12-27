@@ -113,7 +113,10 @@ func (c *cloud) settle() {
 			servicetest.Finds(c.t, in, manifests.Protocol, c.deploys.ID())
 		}
 	}
-	require.Eventually(c.t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "the index never elected a leader")
+	require.Eventually(c.t, func() bool {
+		l := c.leader()
+		return l != nil && l.db.Group().Settled()
+	}, 60*time.Second, 20*time.Millisecond, "the index never elected a leader that applied what came before it")
 }
 
 func (c *cloud) leader() *server {
