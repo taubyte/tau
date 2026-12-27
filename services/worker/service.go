@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	logging "github.com/ipfs/go-log/v2"
 
@@ -69,6 +70,9 @@ type Service struct {
 	// cannot build and for where a revision's artifacts are kept (artifacts.go).
 	given  []invoke.Runtime
 	lookup engine.Artifacts
+	// claims is how often the node's own dispatcher looks for work, claimEvery when
+	// zero: a test driving the dispatcher's cycles itself sets it past its own end.
+	claims time.Duration
 
 	store     *storage.Client
 	artifacts *registry.Client

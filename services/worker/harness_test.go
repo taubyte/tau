@@ -84,7 +84,13 @@ type options struct {
 	factory  opensDatabases
 	now      func() time.Time
 	daemon   gc.Backend
+	claims   time.Duration
 }
+
+// byHand is a node whose own dispatcher does not come round while a test runs, for
+// a test that drives the dispatcher's cycles itself and counts what one did: the
+// node's would claim from the same queue and deliver to the same workload.
+func byHand() Option { return func(o *options) { o.claims = time.Hour } }
 
 // withDaemon is the daemon the node's container tier runs on, as far as a sweep of
 // its images reaches it.
@@ -203,6 +209,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	}
 	n.given = o.runtimes
 	n.daemon = o.daemon
+	n.claims = o.claims
 	if o.built {
 		n.lookup = everythingBuilt{}
 	}

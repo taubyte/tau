@@ -59,7 +59,7 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 	t.Helper()
 
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
-		WithRuntimes(answers), prebuilt())
+		WithRuntimes(answers), prebuilt(), byHand())
 
 	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withStepFunction(t),

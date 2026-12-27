@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -251,7 +252,7 @@ func spaced(declared string) bool {
 func (d *dispatcher) loop(ctx context.Context, done chan<- struct{}) {
 	defer close(done)
 
-	tick := time.NewTicker(claimEvery)
+	tick := time.NewTicker(cmp.Or(d.node.claims, claimEvery))
 	defer tick.Stop()
 
 	for {
