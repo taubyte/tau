@@ -191,6 +191,16 @@ func (x *index) resolve(ctx context.Context, id client.Identity) (client.Artifac
 	return a, nil
 }
 
+// names is whether an artifact the index keeps names root.
+func (x *index) names(ctx context.Context, root string) (bool, error) {
+	if ok, err := x.ready(ctx); err != nil || !ok {
+		return false, err
+	}
+	var named bool
+	err := x.db.Reads().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM artifacts WHERE cid = ?)`, root).Scan(&named)
+	return named, err
+}
+
 // holders is every node the index says holds root.
 func (x *index) holders(ctx context.Context, root string) ([]string, error) {
 	if ok, err := x.ready(ctx); err != nil || !ok {

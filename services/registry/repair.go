@@ -122,7 +122,7 @@ func (s *server) repair(ctx context.Context, verify bool) (again bool, err error
 				return true, errors.Join(errs...)
 			default:
 			}
-		case have && !want && !s.pinnedNow(root) && (!r.named || s.heldByAll(ctx, root, desired)):
+		case have && !want && !s.pinnedNow(root) && (r.named && s.heldByAll(ctx, root, desired) || !r.named && s.unnamed(ctx, r.cid)):
 			if err := s.release(ctx, root, marked); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -184,6 +184,15 @@ func (s *server) take(ctx context.Context, root cid.Cid, holders []string) error
 		return err
 	}
 	return s.hold(ctx, root, true)
+}
+
+// unnamed reports whether no artifact names root, asked once more after its pin was
+// found gone. The pass read the index before it looked at the pin, and a keep lets
+// its pin go only once this node's index names what it kept, so what the pass read
+// can predate a record the index now has.
+func (s *server) unnamed(ctx context.Context, root string) bool {
+	named, err := s.index.names(ctx, root)
+	return err == nil && !named
 }
 
 // heldByAll reports whether every node desired, this one aside, answers that it

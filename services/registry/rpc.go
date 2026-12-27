@@ -122,8 +122,10 @@ func (s *server) letGo(ctx context.Context, root cid.Cid) error {
 
 // await waits until as many nodes hold root as the region's barrier says, capped by
 // the registry nodes there are, this one among them as its own index says, and is
-// how many do. A keep that waited Keep and still has too few is Unavailable: what it
-// kept stays, and the repair goes on placing it.
+// how many do. It waits too until this node's own index names root: the keep's pin
+// is let go once it returns, and a repair here reading a root it holds that no
+// artifact names lets it go, wherever else it is. A keep that waited Keep and still
+// has too few is Unavailable: what it kept stays, and the repair goes on placing it.
 func (s *server) await(ctx context.Context, root string) (int, error) {
 	region, err := s.region.Settings(ctx)
 	if err != nil {
@@ -138,7 +140,11 @@ func (s *server) await(ctx context.Context, root string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if len(holders) >= need && slices.Contains(holders, s.self.String()) {
+		named, err := s.index.names(ctx, root)
+		if err != nil {
+			return 0, err
+		}
+		if named && len(holders) >= need && slices.Contains(holders, s.self.String()) {
 			return len(holders), nil
 		}
 		select {

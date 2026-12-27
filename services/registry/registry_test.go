@@ -512,9 +512,15 @@ func TestANodeNamedAsHoldingWhatItDoesNotIsUnnamed(t *testing.T) {
 			other = s.self.String()
 		}
 	}
-	_, err := c.wire(0).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: other, Held: true}))
+	var err error
+	waitFor(t, func() bool {
+		_, err = c.wire(0).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: other, Held: true}))
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, "every mark was Unavailable")
 	require.NoError(t, err)
-	waitFor(t, func() bool { return slices.Equal(indexed(t, c.leader(), k.CID), want) }, "the node named wrongly never said so")
+	for _, s := range c.regs {
+		waitFor(t, func() bool { return slices.Equal(indexed(t, s, k.CID), want) }, "the node named wrongly never said so")
+	}
 }
 
 func TestABlockThatRottedIsFetchedAgain(t *testing.T) {
