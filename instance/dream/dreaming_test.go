@@ -48,6 +48,15 @@ func TestAFleetServesARequestEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "shop", project)
 	require.Equal(t, "prod", environment)
+
+	// And the node hands a test nothing of the services it does not run.
+	require.Nil(t, registry.Database())
+	require.Nil(t, registry.Primitives())
+	require.Nil(t, registry.Worker())
+	require.Nil(t, registry.Artifacts())
+	require.Empty(t, registry.Instances())
+	_, _, declared := registry.QueueDepth("orders")
+	require.False(t, declared)
 }
 
 func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
