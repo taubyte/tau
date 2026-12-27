@@ -37,7 +37,7 @@ DREAM_P ?= $(shell n=$$(nproc 2>/dev/null || echo 4); p=$$((n / 4)); [ $$p -lt 1
 # it fails the package outright rather than skipping it.
 DREAM_PKGS = $(shell grep -rl --include='*_test.go' '//go:build dreaming' . | xargs grep -L '//go:build dreaming && ee' | sed 's|^\./||' | grep -vE '^(ee/|tools/tau/|\.)' | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
-.PHONY: test test-cli test-acme test-acme-live test-dreaming test-raft test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
+.PHONY: test test-cli test-acme test-acme-live test-dreaming test-raft test-starved test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
 
 # THE TIMEOUT IS EXPLICIT BECAUSE THE DEFAULT IS A GUESS ABOUT THE MACHINE.
 # go test allows a package 10 minutes unless told otherwise, and pkg/kvdb spends
@@ -108,6 +108,19 @@ test-dreaming:
 
 test-raft:
 	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags raft_integration -p 1 -timeout 20m $(FLAGS) ./pkg/raft/...
+
+# test-starved runs the packages whose tests lean on real time with the CPU taken
+# away: each test binary runs under scripts/cap in a slice of its own whose quota is
+# STARVED_CPU, with STARVED_PROCS threads, more than the quota feeds. A quota stalls
+# every thread at once for longer than a lease or a heartbeat, which fewer cores or a
+# pinned core does not, and that is how the failures a loaded gate found and an idle
+# box never did were reproduced by hand. One package at a time, so the quota is its
+# own.
+STARVED_PKGS ?= ./pkg/raft/ ./pkg/protocolcache/ ./p2p/peer/ ./p2p/discovery/ ./services/registry/ ./services/registry/client/ ./services/placement/ ./services/placement/client/ ./services/worker/ ./services/worker/client/ ./services/manifests/client/ ./services/vault/ ./services/plm/jobs/
+STARVED_CPU ?= 50%
+STARVED_PROCS ?= 8
+test-starved:
+	go test -exec 'env GOMAXPROCS=$(STARVED_PROCS) TAU_CAP_SLICE=tau-starved.slice TAU_CAP_CPU=$(STARVED_CPU) TAU_CAP_CLASS=small $(CURDIR)/scripts/cap -- $(LEAKCHECK)' -p 1 -timeout 60m $(FLAGS) $(STARVED_PKGS)
 
 # Container backend integration suites. Both drive the same conformance suite
 # (pkg/containers/backends/conformance), which is what keeps docker and
