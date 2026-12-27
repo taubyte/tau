@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/containerd/containerd"
+	"github.com/containerd/containerd/content"
+	"github.com/containerd/containerd/images"
 	"github.com/containerd/containerd/images/archive"
 	"github.com/containerd/containerd/namespaces"
 	"github.com/containerd/errdefs"
@@ -27,20 +29,40 @@ func (i *containerdImage) Save(ctx context.Context) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get image %s: %w", i.name, err)
 	}
+	store := i.backend.client.ContentStore()
+	manifest, err := ownManifest(ctx, store, image.Target())
+	if err != nil {
+		return nil, fmt.Errorf("failed to find image %s's manifest for this platform: %w", i.name, err)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	reader, writer := io.Pipe()
 	go func() {
-		writer.CloseWithError(i.backend.client.Export(ctx, writer, exported(image.Target())...))
+		writer.CloseWithError(archive.Export(ctx, store, writer, archive.WithManifest(manifest)))
 	}()
 	return saved{PipeReader: reader, cancel: cancel}, nil
 }
 
-// exported is what Save writes of an image. The platform is matched strictly:
-// the default matcher also takes the platforms this one runs, 386 beside amd64,
-// and a pull fetches only the best match, so a pulled image's index names
-// manifests nothing here holds.
-func exported(target ocispec.Descriptor) []archive.ExportOpt {
-	return []archive.ExportOpt{archive.WithManifest(target), archive.WithPlatform(platforms.DefaultStrict())}
+// ownManifest is the manifest of target a pull for this machine fetches: the best
+// match of an index's platforms, the one a pull keeps. The others an index names,
+// 386 beside amd64, were never fetched, so an archive naming them could not be
+// loaded.
+func ownManifest(ctx context.Context, store content.Provider, target ocispec.Descriptor) (ocispec.Descriptor, error) {
+	var found []ocispec.Descriptor
+	var record images.HandlerFunc = func(ctx context.Context, desc ocispec.Descriptor) ([]ocispec.Descriptor, error) {
+		if images.IsManifestType(desc.MediaType) {
+			found = append(found, desc)
+			return nil, nil
+		}
+		return images.Children(ctx, store, desc)
+	}
+	matcher := platforms.Default()
+	if err := images.Walk(ctx, images.LimitManifests(images.FilterPlatforms(record, matcher), matcher, 1), target); err != nil {
+		return ocispec.Descriptor{}, err
+	}
+	if len(found) == 0 {
+		return ocispec.Descriptor{}, fmt.Errorf("no manifest for %s: %w", platforms.Format(platforms.DefaultSpec()), errdefs.ErrNotFound)
+	}
+	return found[0], nil
 }
 
 // saved is an export as it streams; closing it ends the export.
