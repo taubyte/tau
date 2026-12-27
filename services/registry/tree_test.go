@@ -215,6 +215,27 @@ func TestAKeepWhoseStreamBreaksAfterItsTarIsNoTree(t *testing.T) {
 	require.ErrorIs(t, err, broken)
 }
 
+// A READ OF A TREE CLOSED BEFORE ITS FIRST ENTRY stops the stream there, and the tree
+// reads back whole after it.
+func TestATreeReadClosedAtItsStartLeavesTheTreeWhole(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(1, 1), quick)
+	s := c.regs[0]
+	archive := tarOf(t, time.Unix(0, 0), dir("a/"), file("a/b", content(53, 300)))
+	kept, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(archive))
+	require.NoError(t, err)
+	root, err := cid.Decode(kept.CID)
+	require.NoError(t, err)
+
+	r, err := s.blocks.read(ctx, root)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	_, err = r.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+
+	require.Equal(t, []entry{dir("a/"), file("a/b", content(53, 300))}, entriesOf(t, c.read(s.blocks.read(ctx, root))))
+}
+
 // A TREE MISSING A BLOCK HERE is not read back as if whole: the tar it streams ends
 // in the missing block's error, not short of it.
 func TestATreeMissingABlockHereIsNotReadBackWhole(t *testing.T) {
