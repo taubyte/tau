@@ -32,6 +32,8 @@ type Mocknet struct {
 	// nodes are the ones LinkAll links until they close; the mocknet itself keeps
 	// every peer it ever made.
 	nodes map[peer.ID]*node
+	// faults is what the network does to what it carries, nil on a reliable one.
+	faults *faulting
 }
 
 // NewMocknet is an empty network.
@@ -39,8 +41,21 @@ func NewMocknet() *Mocknet {
 	return &Mocknet{net: netmock.New(), nodes: map[peer.ID]*node{}}
 }
 
+// NewFaultyMocknet is an empty network that injects profile's faults, drawn from
+// seed: the same seed plans the same faults for the same streams.
+func NewFaultyMocknet(profile Profile, seed uint64) *Mocknet {
+	m := NewMocknet()
+	m.faults = newFaulting(profile, seed)
+	return m
+}
+
 // Close takes the network down, with every host on it.
-func (m *Mocknet) Close() error { return m.net.Close() }
+func (m *Mocknet) Close() error {
+	if m.faults != nil {
+		m.faults.stop()
+	}
+	return m.net.Close()
+}
 
 // host is a mocknet peer keyed like a real node. mocknet's GenPeer signs with
 // ECDSA where a node signs with Ed25519, and every pubsub message is signed and then
@@ -74,8 +89,15 @@ func (m *Mocknet) host() (host.Host, error) {
 	if !ok {
 		return nil, fmt.Errorf("mock host %T runs no identify", h)
 	}
-	h.Network().SetStreamHandler(negotiating{h, identified.IDService()}.stream)
-	return h, nil
+	h.Network().SetStreamHandler(negotiating{h, identified.IDService(), m}.stream)
+	if m.faults == nil {
+		return h, nil
+	}
+	m.faults.made(h.ID())
+	if len(m.faults.profile.Faults) == 0 {
+		return h, nil
+	}
+	return faulty{Host: h, net: m}, nil
 }
 
 // negotiating takes a mock host's inbound streams as a host does, but ends one for
@@ -93,9 +115,12 @@ func (m *Mocknet) host() (host.Host, error) {
 // streams are already served. Identify then answers the dialer on a connection it
 // does not track, and pushes what changes next only to the connections it tracks:
 // a protocol the dialed side served right after the dial never reached the dialer.
+//
+// On a network with faults, a stream is handed on as the faults have it.
 type negotiating struct {
 	host host.Host
 	ids  identify.IDService
+	net  *Mocknet
 }
 
 func (n negotiating) stream(s network.Stream) {
@@ -111,7 +136,7 @@ func (n negotiating) stream(s network.Stream) {
 		s.Reset()
 		return
 	}
-	handle(proto, s)
+	handle(proto, n.net.inboundOf(s, proto))
 }
 
 // Mock is a node on m that lives until ctx ends or it is closed.
@@ -201,10 +226,10 @@ func (m *Mocknet) LinkAll() error {
 
 	for i, a := range open {
 		for _, b := range open[i+1:] {
-			if len(m.net.LinksBetweenPeers(a, b)) > 0 {
+			if m.faults != nil && m.faults.isCut(a, b) {
 				continue
 			}
-			if _, err := m.net.LinkPeers(a, b); err != nil {
+			if err := m.linkLocked(a, b); err != nil {
 				return err
 			}
 		}
