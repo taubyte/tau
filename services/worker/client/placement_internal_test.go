@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -21,6 +22,7 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 	for _, c := range []testCase{
 		{"no route", errors.New("no route to peer"), true},
 		{"stream reset", errors.New("stream reset"), true},
+		{"an answer lost after the call went", connect.NewError(connect.CodeUnavailable, errors.New("stream reset")), false},
 
 		{"the deployment is missing a tier", ErrNoRuntime, false},
 		{"missing an artifact", ErrNoArtifact, false},

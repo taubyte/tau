@@ -389,6 +389,42 @@ func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 	}
 }
 
+// dropping is a worker that runs a call and loses its answer: its node drops the
+// connection to the caller before it answers.
+type dropping struct {
+	answering
+	node   taupeer.Node
+	caller libp2ppeer.ID
+}
+
+func (d *dropping) Invoke(context.Context, worker.Target, *invoke.Request) (*invoke.Response, error) {
+	d.asked()
+	d.answering.mu.Lock()
+	node, caller := d.node, d.caller
+	d.answering.mu.Unlock()
+	node.Host().Network().ClosePeer(caller)
+	return &invoke.Response{Status: 200, Body: []byte("lost")}, nil
+}
+
+// A CALL THAT REACHED A WORKER AND LOST ITS ANSWER MAY HAVE RUN, so no other worker
+// is asked: the caller hears that it failed, and the workload ran once.
+func TestACallThatLostItsAnswerIsNotRunAgainElsewhere(t *testing.T) {
+	c := newCloud(t)
+	lost, next := &dropping{}, &answering{}
+	first := c.worker(t, lost)
+	other := c.worker(t, next)
+	w, in := c.reaching(t, nil)
+	lost.answering.mu.Lock()
+	lost.node, lost.caller = first.Node, in.ID()
+	lost.answering.mu.Unlock()
+	c.advise(first.ID(), other.ID())
+
+	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.Error(t, err)
+	require.Equal(t, 1, lost.count())
+	require.Zero(t, next.count(), "a call that may have run was run again")
+}
+
 // EVERY CANDIDATE IS ASKED before the caller hears that none had room.
 func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
 	c := newCloud(t)

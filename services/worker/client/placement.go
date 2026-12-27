@@ -17,11 +17,13 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -389,7 +391,13 @@ func (w *Client) Close() error {
 // every status it recognises back to a sentinel, so "the deployment is missing
 // a piece" and "no route to this peer" are distinguishable — and only the
 // second is worth another node.
+//
+// A CALL THAT REACHED THE NODE AND LOST ITS ANSWER IS NEITHER: a failure connect
+// made on this side, of a call whose stream was open, and not one the node sent.
+// The request went, so the node may have run it, and running it again would run it
+// twice.
 func unreachable(err error) bool {
+	var lost *connect.Error
 	switch {
 	case errors.Is(err, invoke.ErrAtCapacity):
 		// The node had no room and ran nothing, so another may take it.
@@ -403,6 +411,10 @@ func unreachable(err error) bool {
 		return false
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		// The caller gave up, or the budget is spent. Another node cannot help.
+		return false
+	case rpc.Unreached(err):
+		return true
+	case errors.As(err, &lost) && !connect.IsWireError(err):
 		return false
 	}
 	return true
