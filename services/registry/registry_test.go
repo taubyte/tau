@@ -459,6 +459,16 @@ func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
 	broken := cid.NewCidV1(cid.DagProtobuf, sum)
 	blk, err := blockformat.NewBlockWithCid(garbage, broken)
 	require.NoError(t, err)
+
+	// The test sweeps by hand, so it holds what a sweep holds: the registry's own
+	// sweep would take the block it plants, which nothing claims, before it looks.
+	s.writing.Lock()
+	swept := false
+	defer func() {
+		if !swept {
+			s.writing.Unlock()
+		}
+	}()
 	require.NoError(t, s.blocks.dag.BlockStore().Put(ctx, blk))
 
 	before := blocksHere(t, s)
@@ -477,6 +487,8 @@ func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
 	has, err := s.blocks.dag.BlockStore().Has(ctx, broken)
 	require.NoError(t, err)
 	require.False(t, has, "a block no root reaches goes")
+	swept = true
+	s.writing.Unlock()
 	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)))
 }
 
