@@ -291,8 +291,41 @@ func (d *CompileDriver) applyRootOps(ct transform.Context[object.Refrence], o ob
 		if b, _ := a.Meta["wireDrop"].(bool); b {
 			o.Delete(a.Name)
 		}
+		if sc, ok := engine.ScalarOf(a); ok {
+			holder, field, err := rootHolderOf(o, a)
+			if err != nil {
+				return err
+			}
+			if holder != nil {
+				if err := sc.Parse(holder, field); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
+}
+
+// rootHolderOf is the selector a root attribute's value sits under, and the key it
+// sits at, as holderOf is a resource's: nil when the document writes no block for
+// it. The root is no selector, so a scalar on it sits in a block, as
+// Key("artifacts", "size") does; one written on the root itself is refused rather
+// than carried unconverted.
+func rootHolderOf(o object.Object[object.Refrence], a *engine.Attribute) (object.Selector[object.Refrence], string, error) {
+	segments := engine.CompiledSegments(a)
+	last := len(segments) - 1
+	if last == 0 {
+		return nil, "", fmt.Errorf("%s is a scalar at the top of the root, which has no holder to convert it in: put it in a block", a.Name)
+	}
+	holder := o.Child(segments[0])
+	for _, seg := range segments[1:last] {
+		next, err := holder.Object()
+		if err != nil {
+			return nil, "", nil
+		}
+		holder = next.Child(seg)
+	}
+	return holder, segments[last], nil
 }
 
 func hasAttr(n *engine.Node, name string) bool {

@@ -48,6 +48,17 @@ func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o objec
 		if engine.GivenAs(a) != "" {
 			o.Delete(a.Name)
 		}
+		if sc, ok := engine.ScalarOf(a); ok {
+			holder, field, err := rootHolderOf(o, a)
+			if err != nil {
+				return nil, err
+			}
+			if holder != nil {
+				if err := sc.Format(holder, field); err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
 	// Refs are inverted first, over the whole object, before any id->name key swap
 	// renames their target groups; then the per-resource inverse, containers first.
