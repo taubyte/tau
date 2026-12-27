@@ -21,6 +21,7 @@ import (
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/registry/client"
 )
@@ -418,12 +419,18 @@ func (s *server) holdAs(ctx context.Context, root, holder string, held bool, h h
 
 // written is a write to the index as the wire says it: one that found this node no
 // longer leading, or leading before it applied all before it, is Unavailable, to be
-// retried, and a keep past its environment's size is ResourceExhausted.
+// retried, and a keep past its environment's size is ResourceExhausted. Leadership
+// can go, or the group stop taking writes, between musql's check and raft's apply,
+// and raft then says so itself.
 func written(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, replication.ErrNotWriter):
+	case errors.Is(err, replication.ErrNotWriter),
+		errors.Is(err, raft.ErrNotLeader),
+		errors.Is(err, raft.ErrLeadershipLost),
+		errors.Is(err, raft.ErrFrozen),
+		errors.Is(err, raft.ErrShutdown):
 		return connect.NewError(connect.CodeUnavailable, err)
 	case errors.Is(err, client.ErrOverSize):
 		return connect.NewError(connect.CodeResourceExhausted, err)

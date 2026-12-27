@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
@@ -195,10 +196,16 @@ func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
 }
 
 // keepAs keeps b as id on the node at i, built for a revision declaring said,
-// failing the test when it cannot.
+// failing the test when it cannot. A keep answered Unavailable, as one is while the
+// index's leadership moves, is sent again, as a caller is told to.
 func (c *cloud) keepAs(i int, id client.Identity, said client.Limits, b []byte) client.Kept {
 	c.t.Helper()
-	k, err := c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
+	var k client.Kept
+	var err error
+	waitFor(c.t, func() bool {
+		k, err = c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, "every keep was Unavailable")
 	require.NoError(c.t, err)
 	return k
 }

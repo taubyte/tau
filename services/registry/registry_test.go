@@ -27,6 +27,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/registry/client"
@@ -670,12 +671,14 @@ func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
 	require.ErrorIs(t, err, client.ErrNotFound, "every holder named, the one long gone last, is tried")
 }
 
-// AN INDEX WRITE SAYS WHETHER TO TRY AGAIN: one that found this node not writing is
-// Unavailable, one past its environment's size ResourceExhausted, anything else
-// Internal.
+// AN INDEX WRITE SAYS WHETHER TO TRY AGAIN: one that found this node not writing, as
+// musql or as raft says it, is Unavailable, one past its environment's size
+// ResourceExhausted, anything else Internal.
 func TestAnIndexWriteSaysWhetherToTryAgain(t *testing.T) {
 	require.NoError(t, written(nil))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(written(fmt.Errorf("index: %w", replication.ErrNotWriter))))
+	for _, moved := range []error{replication.ErrNotWriter, raft.ErrNotLeader, raft.ErrLeadershipLost, raft.ErrFrozen, raft.ErrShutdown} {
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(written(fmt.Errorf("index: %w", moved))), "%v", moved)
+	}
 	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(written(fmt.Errorf("%w: past its 1KiB", client.ErrOverSize))))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(written(errors.New("disk full"))))
 }
