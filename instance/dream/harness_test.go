@@ -38,7 +38,8 @@ func TestAForgottenNodeIsNoLongerServed(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	srv := &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Second}
-	go srv.Serve(l)
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(l) }()
 	d := &doors{servers: []*http.Server{srv}, addrs: map[string]net.Addr{service.Auth: l.Addr()}}
 
 	u := &Cloud{}
@@ -51,8 +52,12 @@ func TestAForgottenNodeIsNoLongerServed(t *testing.T) {
 	_, running := u.Node("peer")
 	require.False(t, running)
 	require.Nil(t, u.DoorAddr("peer", service.Auth))
-	_, err = net.Dial("tcp", l.Addr().String())
-	require.Error(t, err, "the door closed with its node")
+	select {
+	case err := <-served:
+		require.ErrorIs(t, err, http.ErrServerClosed, "the door closed with its node")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the door still serves after its node was forgotten")
+	}
 
 	require.NoError(t, forget.Close(), "forgetting a node twice forgets it once")
 }
