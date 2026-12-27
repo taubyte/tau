@@ -2181,8 +2181,8 @@ type ProveLinkRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Project    string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
 	Repository string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
-	// credentials names the relink's credentials proven. Once they serve, the hook
-	// secret they replaced is kept as the previous one and its deploy key goes.
+	// credentials names the relink's credentials proven. Once they serve, the ones
+	// they replaced are kept as the previous ones until others replace them in turn.
 	// Credentials that serve already prove again as nothing; any other is NotFound.
 	Credentials   string `protobuf:"bytes,3,opt,name=credentials,proto3" json:"credentials,omitempty"`
 	unknownFields protoimpl.UnknownFields

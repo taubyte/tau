@@ -58,18 +58,10 @@ func (m *memCreds) Keep(_ context.Context, project, repository, id string, hookS
 	return nil
 }
 
-func (m *memCreds) Drop(ctx context.Context, project, repository, id string) error {
+func (m *memCreds) Drop(_ context.Context, project, repository, id string) error {
 	if m.dropped != nil {
 		m.dropped()
 	}
-	if err := m.DropDeployKey(ctx, project, repository, id); err != nil {
-		return err
-	}
-	delete(m.records, credsAt{project, repository, id, hookPart})
-	return nil
-}
-
-func (m *memCreds) DropDeployKey(_ context.Context, project, repository, id string) error {
 	if m.fail != nil {
 		return m.fail
 	}
@@ -77,6 +69,7 @@ func (m *memCreds) DropDeployKey(_ context.Context, project, repository, id stri
 		return m.failDrops
 	}
 	delete(m.records, credsAt{project, repository, id, deployPart})
+	delete(m.records, credsAt{project, repository, id, hookPart})
 	return nil
 }
 
@@ -223,8 +216,7 @@ func TestARepositoryLinkedToTwoProjectsKeepsTwoSetsOfCredentials(t *testing.T) {
 }
 
 // A RELINK OF A PENDING LINK SERVES AT ONCE: the pair it replaces proved nothing.
-// Its hook secret is kept as the one replaced and its deploy key goes, and the pair
-// that one had replaced goes whole.
+// That pair is kept whole as the one replaced, and the pair it had replaced goes.
 func TestARelinkOfAPendingLinkServesAtOnce(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
@@ -242,12 +234,16 @@ func TestARelinkOfAPendingLinkServesAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []byte("hook"), rec.GetPrevious())
 	require.NotZero(t, rec.GetReplacedAt())
-	require.Equal(t, []string{p.ID + " " + shopRepo + " " + deployPart, p.ID + " " + shopRepo + " " + hookPart, p.ID + " " + shopRepo + " " + hookPart}, v.keys(),
-		"the pair replaced kept its deploy key")
+	k, err := v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.NoError(t, err, "the deploy key replaced went")
+	require.Equal(t, "deploy", k)
 
 	third, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{second.Credentials, third.Credentials}, v.ids(p.ID, shopRepo), "the pair replaced before was kept")
+	require.Equal(t, slices.Sorted(slices.Values(slices.Concat(credentials(p.ID, shopRepo), credentials(p.ID, shopRepo)))), v.keys(), "the pair replaced is not kept whole")
+	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.ErrorIs(t, err, ErrNoCredentials, "the deploy key replaced before was kept")
 	rec, err = o.HookSecret(ctx, p.ID, shopRepo, "")
 	require.NoError(t, err)
 	require.Equal(t, [2]string{"hook-3", "hook-2"}, [2]string{string(rec.GetSecret()), string(rec.GetPrevious())})
@@ -259,7 +255,9 @@ func TestARelinkOfAPendingLinkServesAtOnce(t *testing.T) {
 // A RELINK OF A PROVEN LINK SERVES ONCE FORGE PROVES IT: until then the link serves
 // with the pair it has, builds going on, and the relink's pair is read by its id
 // alone. Proven, the relink's pair serves, the hook secret it replaced comes with
-// it, the deploy key it replaced goes, and the new key is not refused.
+// it, and the new key is not refused. The pair replaced is kept whole, its deploy
+// key for an auth still naming it as serving, until the next relink proven replaces
+// it in turn.
 func TestARelinkOfAProvenLinkServesOnceForgeProvesIt(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
@@ -296,8 +294,9 @@ func TestARelinkOfAProvenLinkServesOnceForgeProvesIt(t *testing.T) {
 	require.NotZero(t, rec.GetReplacedAt())
 	_, err = o.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
 	require.ErrorIs(t, err, ErrNoCredentials, "the pair replaced is read as no pair of the link's")
-	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
-	require.ErrorIs(t, err, ErrNoCredentials, "the deploy key replaced was kept")
+	replaced, err := v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.NoError(t, err, "the deploy key replaced went")
+	require.Equal(t, "deploy", replaced)
 	ls, err = o.LinksOf(ctx, p.ID, shopRepo)
 	require.NoError(t, err)
 	require.Equal(t, [2]string{relink.Relink, ""}, [2]string{ls[0].Credentials, ls[0].Relink})
@@ -309,6 +308,17 @@ func TestARelinkOfAProvenLinkServesOnceForgeProvesIt(t *testing.T) {
 	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, ""), ErrNotFound)
 	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, codeRepo, relink.Relink), ErrNotFound)
 	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, "nope", relink.Relink), ErrInvalid)
+
+	again, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{first.Credentials, relink.Relink, again.Relink}, v.ids(p.ID, shopRepo), "a relink waiting replaced a pair")
+	require.NoError(t, o.ProveRelink(ctx, p.ID, shopRepo, again.Relink))
+	require.ElementsMatch(t, []string{relink.Relink, again.Relink}, v.ids(p.ID, shopRepo), "the pair replaced before was kept")
+	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.ErrorIs(t, err, ErrNoCredentials, "the deploy key replaced before was kept")
+	replaced, err = v.DeployKey(ctx, p.ID, shopRepo, relink.Relink)
+	require.NoError(t, err, "the deploy key replaced went")
+	require.Equal(t, "deploy-2", replaced)
 }
 
 // A second relink replaces one still waiting, whose pair goes, so only the newest
@@ -331,12 +341,12 @@ func TestASecondRelinkReplacesTheOneWaiting(t *testing.T) {
 	require.Equal(t, [2]string{"hook-b", "deploy-b"}, [2]string{hook, key})
 }
 
-// Unlinking drops every pair the link names: the one it serves with, the hook secret
-// that one replaced, and a relink's.
+// Unlinking drops every pair the link names: the one it serves with, the one that
+// replaced, and a relink's.
 func TestUnlinkingDropsEveryPairALinkNames(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
-	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	first, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
 	r, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
@@ -345,8 +355,12 @@ func TestUnlinkingDropsEveryPairALinkNames(t *testing.T) {
 	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-3"), "deploy-3")
 	require.NoError(t, err)
 	require.Len(t, v.ids(p.ID, shopRepo), 3)
+	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.NoError(t, err, "the deploy key replaced went")
 
 	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	_, err = v.DeployKey(ctx, p.ID, shopRepo, first.Credentials)
+	require.ErrorIs(t, err, ErrNoCredentials, "unlinking kept the deploy key replaced")
 	require.Empty(t, v.keys())
 }
 
@@ -430,10 +444,13 @@ func TestWhatAWriteLeavesNoLinkNamingIsDropped(t *testing.T) {
 	ls, err := o.LinksOf(ctx, p.ID, shopRepo)
 	require.NoError(t, err)
 	require.NotEqual(t, a.Relink, ls[0].Relink, "the relink landed")
-	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, ls[0].Relink), down)
+	require.NoError(t, o.ProveRelink(ctx, p.ID, shopRepo, ls[0].Relink), "a swap with no pair replaced before dropped one")
+	c, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-c"), "deploy-c")
+	require.NoError(t, err)
+	require.ErrorIs(t, o.ProveRelink(ctx, p.ID, shopRepo, c.Relink), down)
 	ls, err = o.LinksOf(ctx, p.ID, shopRepo)
 	require.NoError(t, err)
-	require.Empty(t, ls[0].Relink, "the relink was proven")
+	require.Equal(t, [2]string{c.Relink, ""}, [2]string{ls[0].Credentials, ls[0].Relink}, "the relink was not proven")
 }
 
 // Linking and unlinking take admin in the project's space; a member below sees the

@@ -75,13 +75,8 @@ func (l links) seal(ctx context.Context, name string, m codec.Record) error {
 func (l links) Drop(ctx context.Context, project, repository, id string) error {
 	return errors.Join(
 		l.s.Delete(ctx, credentialName(project, repository, id, hookSecretPart)),
-		l.DropDeployKey(ctx, project, repository, id),
+		l.s.Delete(ctx, credentialName(project, repository, id, deployKeyPart)),
 	)
-}
-
-// DropDeployKey removes the deploy key id names, keeping its hook secret.
-func (l links) DropDeployKey(ctx context.Context, project, repository, id string) error {
-	return l.s.Delete(ctx, credentialName(project, repository, id, deployKeyPart))
 }
 
 func (l links) HookSecret(ctx context.Context, project, repository, id string) ([]byte, error) {

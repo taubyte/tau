@@ -23,7 +23,7 @@ const shopRepo = "github.com/acme/shop"
 // A link's credentials are kept sealed among auth's secrets, each pair under an id
 // of its own, its hook secret and its deploy key each a secret of its own named for
 // the link however its repository is spelled; a pair kept beside another touches
-// neither, and dropping a pair, or its deploy key alone, removes what it names.
+// neither, and dropping a pair removes both its credentials and no other's.
 func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
@@ -64,14 +64,15 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-2"), hook)
 
-	require.NoError(t, l.DropDeployKey(ctx, "QmShop", shopRepo, "one"))
+	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo, "one"))
 	_, err = l.DeployKey(ctx, "QmShop", shopRepo, "one")
 	require.ErrorIs(t, err, ErrNoCredentials)
-	hook, err = l.HookSecret(ctx, "QmShop", shopRepo, "one")
+	_, err = l.HookSecret(ctx, "QmShop", shopRepo, "one")
+	require.ErrorIs(t, err, ErrNoCredentials)
+	key, err = l.DeployKey(ctx, "QmShop", shopRepo, "two")
 	require.NoError(t, err)
-	assert.Equal(t, []byte("hook-1"), hook, "dropping a deploy key took its hook secret")
+	assert.Equal(t, "deploy-2", key, "dropping a pair took another's")
 
-	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo, "one"))
 	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo, "two"))
 	names, err = f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
@@ -81,7 +82,8 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 // The cloud's services read a link's credentials through the client, from the auth
 // beside them or over p2p: the pair it serves with, and a relink's by its id while
 // forge has yet to prove it. Proven, the relink's pair serves, the hook secret it
-// replaced coming with it; unlinked, nothing of either is left.
+// replaced coming with it and the pair it replaced kept whole; unlinked, nothing of
+// any is left.
 func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
@@ -142,7 +144,8 @@ func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
 	assert.Equal(t, "deploy-2", got)
 	names, err := f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
-	assert.Len(t, names, 3, "the replaced deploy key was kept: %v", names)
+	assert.Len(t, names, 4, "the pair replaced is not kept whole: %v", names)
+	assert.Contains(t, names, credentialName(p.ID, shopRepo, relinked.Credentials, deployKeyPart), "the deploy key replaced went")
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(far.ProveRelink(ctx, p.ID, shopRepo, "not-a-relink")))
 
 	require.NoError(t, f.s.orgs.UnlinkRepository(ctx, "u1", p.ID, shopRepo))

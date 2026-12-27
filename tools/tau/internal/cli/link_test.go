@@ -172,7 +172,7 @@ func TestARelinkOfAPendingLinkReplacesItsWebhookAndDeployKey(t *testing.T) {
 	require.NotEqual(t, key, x.f.deployKey(id, cfg))
 	require.Empty(t, x.f.relinkOf(id, cfg))
 	hooks, keys := x.f.kept(id, cfg)
-	require.Equal(t, [2]int{2, 1}, [2]int{hooks, keys}, "the hook secret replaced is kept for its grace, its deploy key is not")
+	require.Equal(t, [2]int{2, 2}, [2]int{hooks, keys}, "the pair replaced is not kept whole")
 	l, err := config.ReadLink(x.dir)
 	require.NoError(t, err)
 	require.Equal(t, []string{cfg.String()}, l.Repositories)
@@ -255,7 +255,7 @@ func TestARelinkOfAProvenLinkDeletesTheEarlierOnesOnceTheCloudProvesIt(t *testin
 	require.NotEqual(t, key, x.f.deployKey(id, cfg))
 	require.Empty(t, x.f.relinkOf(id, cfg))
 	hooks, keys := x.f.kept(id, cfg)
-	require.Equal(t, [2]int{2, 1}, [2]int{hooks, keys}, "the hook secret replaced is kept for its grace, its deploy key is not")
+	require.Equal(t, [2]int{2, 2}, [2]int{hooks, keys}, "the pair replaced is not kept whole")
 }
 
 // A relink the cloud has not proven when the wait runs out leaves the earlier

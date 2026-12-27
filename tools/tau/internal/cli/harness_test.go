@@ -698,16 +698,10 @@ func (c linkCreds) Keep(_ context.Context, project, repository, id string, hookS
 	return nil
 }
 
-func (c linkCreds) Drop(ctx context.Context, project, repository, id string) error {
-	c.f.mu.Lock()
-	delete(c.f.hookSecrets, linkKey(project, repository, id))
-	c.f.mu.Unlock()
-	return c.DropDeployKey(ctx, project, repository, id)
-}
-
-func (c linkCreds) DropDeployKey(_ context.Context, project, repository, id string) error {
+func (c linkCreds) Drop(_ context.Context, project, repository, id string) error {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
+	delete(c.f.hookSecrets, linkKey(project, repository, id))
 	delete(c.f.deployKeys, linkKey(project, repository, id))
 	return nil
 }
