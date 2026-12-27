@@ -551,6 +551,11 @@ type lostLeader struct{ raft.Cluster }
 func (lostLeader) IsLeader() bool           { return false }
 func (lostLeader) Leader() (peer.ID, error) { return "", errDown }
 
+// undeletable is cm's sealed secrets refusing every delete.
+type undeletable struct{ keyringclient.Store }
+
+func (undeletable) Delete(context.Context, string) error { return errDown }
+
 // A due certificate a follower holds is renewed by the leader, which the follower
 // asks to.
 func TestAFollowerHoldingADueCertificateHasTheLeaderRenewIt(t *testing.T) {
@@ -712,11 +717,28 @@ func TestWhatIsRefused(t *testing.T) {
 	require.ErrorContains(t, keeper{keyless}.Keep(t.Context(), "a."+zone, pemOf(t)), "keeping the key")
 	_, err = keyless.newest(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, ErrNotKept, "a chain was kept without its key")
-	require.ErrorContains(t, keeper{http01}.Keep(t.Context(), "b."+zone, pemOf(t)), "does not name it")
+	err = keeper{http01}.Keep(t.Context(), "b."+zone, pemOf(t))
+	require.ErrorContains(t, err, "does not name it")
+	require.ErrorContains(t, err, "recording the certificate of b."+zone+" failed after its key was stored; the key was deleted, and the next order starts clean")
 	leaves, err := http01.secrets.List(t.Context(), leafPrefix)
 	require.NoError(t, err)
 	require.Empty(t, leaves, "a chain that was not kept left its key")
 	require.NoError(t, keeper{http01}.Keep(t.Context(), "a."+zone, pemOf(t)))
+
+	// A KEY THAT CANNOT BE DELETED either is named where it is left.
+	stuck, err := Open(h, database(t, h.Peer(), nil), on, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { stuck.Close() })
+	require.NoError(t, stuck.secrets.Close())
+	stuck.secrets, err = keyringclient.New(h.Peer()).Secrets(undeletable{sealed{stuck}}, Name, keyringclient.WithGenesisFallback())
+	require.NoError(t, err)
+	refused := keeper{stuck}.Keep(t.Context(), "b."+zone, pemOf(t))
+	require.ErrorContains(t, refused, "does not name it")
+	require.ErrorIs(t, refused, errDown)
+	leaves, err = stuck.secrets.List(t.Context(), leafPrefix)
+	require.NoError(t, err)
+	require.Len(t, leaves, 1)
+	require.ErrorContains(t, refused, "recording the certificate of b."+zone+" failed after its key was stored, and deleting the key failed too, so it is left under "+leaves[0])
 
 	// CLIENTS.
 	_, err = cmclient.New(nil).Certificates(on)

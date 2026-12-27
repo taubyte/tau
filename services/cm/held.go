@@ -293,7 +293,11 @@ func (s *Store) keepFor(ctx context.Context, d declared, chain, key []byte, prov
 			d.project, d.id, ref.Name, uploaded, k.leaf.NotAfter.Unix(), string(chain), keptAt)
 		return []string{heldKey(d.project, d.id, ref.Name)}, err
 	}); err != nil {
-		return nil, errors.Join(err, s.secrets.Delete(ctx, ref.Name))
+		next := "order"
+		if provided {
+			next = "upload"
+		}
+		return nil, s.unkept(ctx, d.String(), ref.Name, next, err)
 	}
 	s.pruneHeld(ctx, d.project, d.id)
 	k.record = &cmv1.Issued{

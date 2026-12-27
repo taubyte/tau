@@ -286,9 +286,19 @@ func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
 	}
 	rec := &cmv1.Issued{Name: name, Chain: chain, Key: ref}
 	if err := s.keep(ctx, rec); err != nil {
-		return errors.Join(err, s.secrets.Delete(ctx, ref.Name))
+		return s.unkept(ctx, name, ref.Name, "order", err)
 	}
 	return nil
+}
+
+// unkept is an issuance whose record failed after its key was stored under secret:
+// the key is deleted, so the next order or upload starts clean, and the error says
+// which happened, and where the key is left when deleting it fails too.
+func (s *Store) unkept(ctx context.Context, what, secret, next string, err error) error {
+	if derr := s.secrets.Delete(ctx, secret); derr != nil {
+		return fmt.Errorf("cm: recording the certificate of %s failed after its key was stored, and deleting the key failed too, so it is left under %s: %w; deleting it: %w", what, secret, err, derr)
+	}
+	return fmt.Errorf("cm: recording the certificate of %s failed after its key was stored; the key was deleted, and the next %s starts clean: %w", what, next, err)
 }
 
 func issuanceID() string {
