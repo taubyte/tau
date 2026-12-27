@@ -59,6 +59,9 @@ type simFrame struct {
 	from, to peer.ID
 	round    int
 	frame    *raftv1.Frame
+	// repeat is a copy the network made of a frame it delivered: its sender sent
+	// the frame once, and hears of it once.
+	repeat bool
 }
 
 type simNet struct {
@@ -66,6 +69,10 @@ type simNet struct {
 	inflight []simFrame
 	round    int
 	drop     float64
+	// dup is the share of delivered frames the network keeps a copy of, to deliver
+	// again in a later round.
+	dup      float64
+	repeated int
 	// side is which side of a partition each node is on; equal sides talk.
 	side map[peer.ID]int
 }
@@ -302,6 +309,12 @@ func (s *sim) deliver() {
 	}
 	s.rng.Shuffle(len(now), func(i, j int) { now[i], now[j] = now[j], now[i] })
 	for _, f := range now {
+		if s.net.dup > 0 && s.rng.Float64() < s.net.dup {
+			s.net.inflight = append(s.net.inflight, simFrame{from: f.from, to: f.to, round: f.round, frame: proto.Clone(f.frame).(*raftv1.Frame), repeat: true})
+		}
+		if f.repeat {
+			s.net.repeated++
+		}
 		if to := s.node(f.to); to != nil && to.up {
 			to.e.received(f.from, f.frame)
 			s.reported(f, true)
@@ -314,7 +327,7 @@ func (s *sim) deliver() {
 // reported tells the sender what became of a frame carrying a snapshot, as the
 // wire does: raft holds a follower it sent one to until it hears.
 func (s *sim) reported(f simFrame, delivered bool) {
-	if !slices.ContainsFunc(f.frame.GetEnvelopes(), (*raftv1.Envelope).GetSnapshot) {
+	if f.repeat || !slices.ContainsFunc(f.frame.GetEnvelopes(), (*raftv1.Envelope).GetSnapshot) {
 		return
 	}
 	if from := s.node(f.from); from != nil && from.up {
@@ -698,6 +711,30 @@ func TestAGroupKeepsItsPromisesUnderFaults(t *testing.T) {
 				total += len(keys)
 			}
 			require.NotZero(t, total, "nothing was acknowledged, so nothing was proven")
+		})
+	}
+}
+
+// AND WHEN THE NETWORK REPEATS FRAMES, as Verdi's DUPLICATE rule lets it — a frame
+// delivered once is delivered again in a later round, after others, under the same
+// drops and partitions — the same promises hold.
+func TestAGroupKeepsItsPromisesUnderRepeatedFrames(t *testing.T) {
+	seeds := 12
+	if testing.Short() {
+		seeds = 3
+	}
+	for seed := range uint64(seeds) {
+		t.Run(fmt.Sprintf("seed %d", seed+1), func(t *testing.T) {
+			s := newSim(t, seed+1, 5, simLayout)
+			s.net.dup = 0.1
+			s.chaos(4000)
+			s.heal(4000)
+			total := 0
+			for _, keys := range s.acked {
+				total += len(keys)
+			}
+			require.NotZero(t, total, "nothing was acknowledged, so nothing was proven")
+			require.NotZero(t, s.net.repeated, "no frame was repeated, so nothing was proven")
 		})
 	}
 }
