@@ -91,7 +91,7 @@ func holdingABuiltImage(t *testing.T, daemon *daemonImages) *node {
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: runsABuiltImage(t),
 		Builds: map[string]string{sitePackageID: "c0ffee"},
 	})
-	_, _, err := n.worker.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
+	_, _, err := n.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
 	require.NoError(t, err)
 	require.NotNil(t, n.sweeper, "a worker over a daemon sweeps it")
 	return n

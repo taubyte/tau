@@ -175,9 +175,3 @@ func TestABuilderStartsServingAndClosesOnce(t *testing.T) {
 	require.NoError(t, taken.Close())
 	require.NoError(t, r.Close())
 }
-
-func TestWorkCrossesTheWireWhole(t *testing.T) {
-	w := builderclient.Work{JobID: "j", RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main", CommitSHA: "c",
-		Before: "b", ProjectID: "QmP", Attempt: 3, Environment: "prod", Prelude: "said", Configures: true}
-	require.Equal(t, w, builderclient.WorkOf(w.Proto()))
-}

@@ -3,13 +3,16 @@ package registry
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"connectrpc.com/connect"
 	ufsio "github.com/ipfs/boxo/ipld/unixfs/io"
 	"github.com/ipfs/go-cid"
+	ipld "github.com/ipfs/go-ipld-format"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/services/registry/client"
@@ -198,4 +201,36 @@ func TestATreeKeepRefusesWhatIsNotATree(t *testing.T) {
 	}
 	_, err := c.at(0).Resolve(ctx, shop("c1"))
 	require.ErrorIs(t, err, client.ErrNotFound, "nothing refused was kept")
+}
+
+// A KEEP WHOSE STREAM BREAKS AFTER ITS TAR keeps nothing: what follows the tar's end
+// is read through so that the keep's own end is checked, and a break there is the
+// keep's failure.
+func TestAKeepWhoseStreamBreaksAfterItsTarIsNoTree(t *testing.T) {
+	c := newCloud(t, 1, holding(1, 1), quick)
+	broken := errors.New("the stream broke")
+	archive := tarOf(t, time.Unix(0, 0), file("index.json", []byte("{}")))
+
+	_, err := c.regs[0].blocks.addTree(t.Context(), io.MultiReader(bytes.NewReader(archive), iotest.ErrReader(broken)))
+	require.ErrorIs(t, err, broken)
+}
+
+// A TREE MISSING A BLOCK HERE is not read back as if whole: the tar it streams ends
+// in the missing block's error, not short of it.
+func TestATreeMissingABlockHereIsNotReadBackWhole(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(1, 1), quick)
+	s := c.regs[0]
+	archive := tarOf(t, time.Unix(0, 0), file("blobs/layer", content(52, 300)), file("index.json", []byte("{}")))
+	kept, err := c.at(0).KeepTree(ctx, shop("c1"), bytes.NewReader(archive))
+	require.NoError(t, err)
+	require.NoError(t, s.blocks.local.Remove(ctx, found(t, s, kept.CID, "blobs", "layer")))
+
+	root, err := cid.Decode(kept.CID)
+	require.NoError(t, err)
+	r, err := s.blocks.read(ctx, root)
+	require.NoError(t, err, "the tree's root is here")
+	defer r.Close()
+	_, err = io.ReadAll(r)
+	require.True(t, ipld.IsNotFound(err), "%v", err)
 }
