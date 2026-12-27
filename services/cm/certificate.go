@@ -24,14 +24,16 @@
 // # The account
 //
 // One account for the whole cloud, its key minted by the first cm node that orders
-// and kept as AccountSecret. HTTP-01 therefore stores nothing: any gateway answers
-// any token from the account's thumbprint, which cm gives it.
+// and kept as AccountSecret. It never leaves cm.
 //
-// # DNS-01
+// # Challenges
 //
-// A DNS-01 value is a pkg/cache entry with a lifetime of ChallengeTTL, one per
-// presentation, in the replicated cache every cm and dns node holds a copy of in
-// memory (Challenges).
+// A DNS-01 value, and an HTTP-01 answer for a host and a token, is a pkg/cache
+// entry with a lifetime of ChallengeTTL, in the replicated cache every cm and dns
+// node holds a copy of in memory (Challenges): presented before the CA is told to
+// look, withdrawn once it decided. A gateway answers a CA's HTTP-01 request only
+// with what a cm node says is open for its host and token (Challenge), and 404s any
+// other: a cm node missing it asks the node leading cm's database, which opened it.
 package cm
 
 import (
@@ -145,8 +147,8 @@ type Store struct {
 }
 
 // Open is cm's store on its instance h, over its database db: its keys sealed there
-// too, under keys the keyring h's discovery finds holds, and its DNS-01 values
-// presented in challenges (nil where nothing is proved by DNS-01). The nodes caching
+// too, under keys the keyring h's discovery finds holds, and its challenges
+// presented in challenges (nil where nothing is ordered). The nodes caching
 // a certificate are told of a newer one through the database's changes, which the
 // opener hands the store (Changed, Reset).
 func Open(h service.Host, db *raftsql.Database, whole cmclient.Config, challenges *cmclient.Challenges, opts ...Option) (*Store, error) {

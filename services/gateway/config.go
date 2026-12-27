@@ -161,13 +161,15 @@ type parts struct {
 	issuer  Issuer
 }
 
-// Issuer is the certificate cm serves a generated name with, and answers the CA's
-// HTTP-01 challenges for it while the cloud orders from one. services/cm's Certificates is the one a node hands over: it
-// orders what nothing keeps yet and answers HTTP-01 from the cloud's account key.
+// Issuer is the certificate cm serves a generated name with, and the answer to a
+// CA's HTTP-01 request while the cloud orders from one. services/cm's Certificates
+// is the one a node hands over: it orders what nothing keeps yet, and answers only
+// a challenge cm holds open for the request's host and token (cm.ErrNoAnswer for
+// any other).
 type Issuer interface {
 	Certificate(ctx context.Context, name string) (tls.Certificate, error)
 	Ordering() bool
-	Challenge(token string) (string, bool)
+	Challenge(ctx context.Context, host, token string) (string, error)
 }
 
 // ProjectIssuer is an Issuer that also serves a project's certificates: one cm

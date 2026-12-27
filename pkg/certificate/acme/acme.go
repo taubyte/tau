@@ -1,15 +1,15 @@
 // Package acme issues the certificates a cloud's own zone needs from an ACME
 // CA, with golang.org/x/crypto/acme speaking the protocol.
 //
-// # HTTP-01, answered statelessly, and DNS-01 for the cloud's own zone
+// # HTTP-01 held open while the CA looks, and DNS-01 for the cloud's own zone
 //
-// A generated name resolves to every gateway node serving it, and a CA
-// validating a challenge reaches whichever one its resolver picks — not
-// necessarily the node that asked. An HTTP-01 answer is the token and the
-// account key's thumbprint and nothing else, so a node holding the cloud's
-// account key — or only its thumbprint, which is public — answers ANY node's
-// challenge from the token in the URL. TLS-ALPN-01 carries no token in the
-// handshake, so its answer is per-order state on one node, and is not used.
+// A name resolves to every gateway node serving it, and a CA validating a
+// challenge reaches whichever one its resolver picks — not necessarily the node
+// that ordered. The Keeper holds each HTTP-01 answer open, for the name and the
+// token, from before the challenge is accepted until it is decided, where every
+// node answering the CA reads it: an answer to a token no order holds open is
+// never made. TLS-ALPN-01 carries no token in the handshake, so its answer is
+// per-order state on one node, and is not used.
 //
 // What HTTP-01 cannot do is a wildcard. WithZone names one zone the Keeper
 // presents for, and every name in that zone — the zone, a name under it, and
@@ -80,11 +80,19 @@ type Presenter interface {
 	CleanUp(ctx context.Context, fqdn, value string) error
 }
 
-// Keeper is what an issuer needs beside the CA: where its certificates are kept, and
-// how a name in its zone is proved by DNS-01.
+// HTTPPresenter holds HTTP-01 answers open: PresentHTTP makes answer what the
+// CA is served for token on name, and CleanUpHTTP withdraws it.
+type HTTPPresenter interface {
+	PresentHTTP(ctx context.Context, name, token, answer string) error
+	CleanUpHTTP(ctx context.Context, name, token string) error
+}
+
+// Keeper is what an issuer needs beside the CA: where its certificates are kept, how
+// a name in its zone is proved by DNS-01, and how any other is by HTTP-01.
 type Keeper interface {
 	Store
 	Presenter
+	HTTPPresenter
 }
 
 // Issuer issues and keeps certificates for names.
@@ -181,25 +189,8 @@ func MintKey() (crypto.Signer, []byte, error) {
 // ParseKey reads an account key, PEM (PKCS#1, PKCS#8 or SEC 1).
 func ParseKey(data []byte) (crypto.Signer, error) { return parseKey(data) }
 
-// Thumbprint is the account key's JWK thumbprint: what an HTTP-01 answer is
-// the token and a dot in front of.
-func (i *Issuer) Thumbprint() (string, error) { return Thumbprint(i.client.Key) }
-
 // Thumbprint is key's JWK thumbprint.
 func Thumbprint(key crypto.Signer) (string, error) { return xacme.JWKThumbprint(key.Public()) }
-
-// Answer is the HTTP-01 answer for token under a thumbprint, for a node that
-// holds only the thumbprint. False for a token no CA would send.
-func Answer(thumbprint, token string) (string, bool) {
-	if thumbprint == "" || !validToken(token) {
-		return "", false
-	}
-	return token + "." + thumbprint, true
-}
-
-func validToken(token string) bool {
-	return token != "" && strings.Trim(token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == ""
-}
 
 // Check refuses a config New would refuse, without building anything: for a
 // service that builds its issuer later, so a bad config fails at start.
@@ -277,16 +268,6 @@ func parseKey(data []byte) (crypto.Signer, error) {
 		return nil, fmt.Errorf("acme: an account key of type %T cannot sign ACME requests", key)
 	}
 	return nil, fmt.Errorf("acme: unsupported account key type %q", block.Type)
-}
-
-// Challenge is the HTTP-01 answer for token, derived from the account key
-// alone. False for a token no CA would send.
-func (i *Issuer) Challenge(token string) (string, bool) {
-	if !validToken(token) {
-		return "", false
-	}
-	answer, err := i.client.HTTP01ChallengeResponse(token)
-	return answer, err == nil
 }
 
 // Certificate is a certificate for name: the one kept, or one issued now.
@@ -522,12 +503,26 @@ func (i *Issuer) prove(ctx context.Context, url string) error {
 	return fmt.Errorf("the CA offers no %s challenge", want)
 }
 
-// proveHTTP has the CA look: every gateway answers from the account key.
+// proveHTTP holds the answer open for the name and the token, has the CA look,
+// and withdraws it whatever the CA decided.
 func (i *Issuer) proveHTTP(ctx context.Context, z *xacme.Authorization, c *xacme.Challenge) error {
+	answer, err := i.client.HTTP01ChallengeResponse(c.Token)
+	if err != nil {
+		return err
+	}
+	name := z.Identifier.Value
+	if err := i.keeper.PresentHTTP(ctx, name, c.Token, answer); err != nil {
+		return fmt.Errorf("presenting the http-01 answer: %w", err)
+	}
+	defer func() {
+		if err := i.keeper.CleanUpHTTP(context.WithoutCancel(ctx), name, c.Token); err != nil {
+			i.logf("acme: withdrawing the http-01 answer of %s: %v", name, err)
+		}
+	}()
 	if _, err := i.client.Accept(ctx, c); err != nil {
 		return err
 	}
-	_, err := i.client.WaitAuthorization(ctx, z.URI)
+	_, err = i.client.WaitAuthorization(ctx, z.URI)
 	return err
 }
 

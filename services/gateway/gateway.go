@@ -141,19 +141,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handling.Add(1)
 	defer s.handling.Add(-1)
 
-	// A CA PROVING A NAME is answered before any name is looked up: the
-	// answer is the account's, and the name may not be published yet on the
-	// node the CA reached.
+	// A CA PROVING A NAME is answered before any name is looked up, since the
+	// name may not be published yet on the node the CA reached, and only with
+	// what cm says is open for the host and the token.
 	if token, ok := strings.CutPrefix(r.URL.Path, acmeChallengePrefix); ok && s.issuer != nil && s.issuer.Ordering() {
-		answer, ok := s.issuer.Challenge(token)
-		if !ok {
-			// NOT A 404: the answer may not have reached this node yet, and a
-			// CA reading "not found" fails the order.
-			http.Error(w, "no answer for that token here yet", http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		io.WriteString(w, answer)
+		s.answerChallenge(w, r, token)
 		return
 	}
 

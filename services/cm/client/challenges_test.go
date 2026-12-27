@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -95,6 +96,46 @@ func TestAChallengeIsOnePerPresentationOnEveryCopy(t *testing.T) {
 	values, err := a.Challenges(ctx, "late.tau.example.io")
 	require.NoError(t, err)
 	require.Equal(t, []string{"w"}, values)
+}
+
+// An HTTP-01 answer is held open on every copy for its host and token only, until
+// it is withdrawn or expires.
+func TestAnHTTP01AnswerIsOpenOnEveryCopyForItsHostAndTokenOnly(t *testing.T) {
+	at := &clock{at: time.Now()}
+	a, b := copies(t, at)
+	ctx := t.Context()
+	answers := func(c *client.Challenges, host, token, want string) func() bool {
+		return func() bool {
+			got, err := c.Answer(ctx, host, token)
+			return err == nil && got == want
+		}
+	}
+
+	_, err := a.Answer(ctx, "www.example.com", "tok")
+	require.ErrorIs(t, err, client.ErrNoAnswer)
+	require.NoError(t, a.PresentHTTP(ctx, "WWW.Example.com.", "tok", "tok.thumb"))
+	require.Eventually(t, answers(a, "www.example.com", "tok", "tok.thumb"), 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, answers(b, "www.example.com", "tok", "tok.thumb"), 5*time.Second, 10*time.Millisecond, "the other node's copy holds it")
+
+	for _, other := range [][2]string{{"api.example.com", "tok"}, {"www.example.com", "TOK"}, {"www.example.com", "a/b"}, {"../www.example.com", "tok"}, {"", "tok"}} {
+		_, err := b.Answer(ctx, other[0], other[1])
+		require.ErrorIs(t, err, client.ErrNoAnswer, "%q on %q", other[1], other[0])
+	}
+	require.Error(t, a.PresentHTTP(ctx, "www.example.com", "a/b", "x"), "no token a CA makes is held")
+	require.NoError(t, a.CleanUpHTTP(ctx, "www.example.com", "a/b"))
+
+	require.NoError(t, a.CleanUpHTTP(ctx, "www.example.com", "tok"))
+	require.Eventually(t, func() bool {
+		_, err := b.Answer(ctx, "www.example.com", "tok")
+		return errors.Is(err, client.ErrNoAnswer)
+	}, 5*time.Second, 10*time.Millisecond, "withdrawn on every copy")
+
+	// ONE NEVER WITHDRAWN, its order dead with its node, expires.
+	require.NoError(t, b.PresentHTTP(ctx, "www.example.com", "left", "left.thumb"))
+	require.Eventually(t, answers(a, "www.example.com", "left", "left.thumb"), 5*time.Second, 10*time.Millisecond)
+	at.advance(client.ChallengeTTL + time.Second)
+	_, err = a.Answer(ctx, "www.example.com", "left")
+	require.ErrorIs(t, err, client.ErrNoAnswer)
 }
 
 func TestACloudThatIssuesNothingHoldsNoChallenges(t *testing.T) {

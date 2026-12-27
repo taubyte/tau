@@ -16,12 +16,13 @@ const (
 	ChallengeHTTP = "http-01"
 )
 
-// ChallengeTTL is how long a DNS-01 value lives unless withdrawn first.
+// ChallengeTTL is how long a DNS-01 value or an HTTP-01 answer lives unless
+// withdrawn first.
 const ChallengeTTL = 10 * time.Minute
 
 var (
 	ErrNoHost       = errors.New("cm: a service needs a host")
-	ErrNoChallenges = errors.New("cm: DNS-01 needs a store to hold its values in")
+	ErrNoChallenges = errors.New("cm: ordering needs a store to hold its challenges in")
 	ErrNoZone       = errors.New("cm: issuance needs the cloud's zone")
 	ErrNotZone      = errors.New("cm: only names in the cloud's zone are issued")
 	ErrUnproven     = errors.New("cm: the domain is not proven to be the project's")

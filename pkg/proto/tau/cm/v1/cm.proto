@@ -32,9 +32,10 @@ service CertificateService {
   // secrets as an ordered one's is. The newest upload is the one served.
   rpc Upload(UploadRequest) returns (Issued);
 
-  // Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
-  // challenge with, for an order a cm node placed.
-  rpc Thumbprint(Empty) returns (AccountThumbprint);
+  // Challenge is what a gateway answers a CA's HTTP-01 request with: the key
+  // authorization of a challenge cm holds open for that host and token, NotFound
+  // for any other. The account key never leaves cm.
+  rpc Challenge(ChallengeRequest) returns (ChallengeAnswer);
 
   // Watch is a reader's session over the certificates it caches: see
   // protocolcache.
@@ -181,8 +182,17 @@ message Obtained {
   string issuance = 4;
 }
 
-message AccountThumbprint {
-  string value = 1;
+// ChallengeRequest is a CA's HTTP-01 request as a gateway received it.
+message ChallengeRequest {
+  // host is the name the request is for.
+  string host = 1;
+  // token is the last segment of its path.
+  string token = 2;
+}
+
+message ChallengeAnswer {
+  // key_authorization is the token, a dot and the account key's thumbprint.
+  string key_authorization = 1;
 }
 
 // DomainService proves a custom domain is the project's, the way v1 did: the

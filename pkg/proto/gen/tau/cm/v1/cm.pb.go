@@ -764,27 +764,31 @@ func (x *Obtained) GetIssuance() string {
 	return ""
 }
 
-type AccountThumbprint struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+// ChallengeRequest is a CA's HTTP-01 request as a gateway received it.
+type ChallengeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// host is the name the request is for.
+	Host string `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	// token is the last segment of its path.
+	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AccountThumbprint) Reset() {
-	*x = AccountThumbprint{}
+func (x *ChallengeRequest) Reset() {
+	*x = ChallengeRequest{}
 	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AccountThumbprint) String() string {
+func (x *ChallengeRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AccountThumbprint) ProtoMessage() {}
+func (*ChallengeRequest) ProtoMessage() {}
 
-func (x *AccountThumbprint) ProtoReflect() protoreflect.Message {
+func (x *ChallengeRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -796,14 +800,66 @@ func (x *AccountThumbprint) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AccountThumbprint.ProtoReflect.Descriptor instead.
-func (*AccountThumbprint) Descriptor() ([]byte, []int) {
+// Deprecated: Use ChallengeRequest.ProtoReflect.Descriptor instead.
+func (*ChallengeRequest) Descriptor() ([]byte, []int) {
 	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *AccountThumbprint) GetValue() string {
+func (x *ChallengeRequest) GetHost() string {
 	if x != nil {
-		return x.Value
+		return x.Host
+	}
+	return ""
+}
+
+func (x *ChallengeRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type ChallengeAnswer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// key_authorization is the token, a dot and the account key's thumbprint.
+	KeyAuthorization string `protobuf:"bytes,1,opt,name=key_authorization,json=keyAuthorization,proto3" json:"key_authorization,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ChallengeAnswer) Reset() {
+	*x = ChallengeAnswer{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChallengeAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChallengeAnswer) ProtoMessage() {}
+
+func (x *ChallengeAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChallengeAnswer.ProtoReflect.Descriptor instead.
+func (*ChallengeAnswer) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ChallengeAnswer) GetKeyAuthorization() string {
+	if x != nil {
+		return x.KeyAuthorization
 	}
 	return ""
 }
@@ -818,7 +874,7 @@ type ClaimRequest struct {
 
 func (x *ClaimRequest) Reset() {
 	*x = ClaimRequest{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -830,7 +886,7 @@ func (x *ClaimRequest) String() string {
 func (*ClaimRequest) ProtoMessage() {}
 
 func (x *ClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -843,7 +899,7 @@ func (x *ClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRequest) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{11}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ClaimRequest) GetFqdn() string {
@@ -874,7 +930,7 @@ type DomainClaim struct {
 
 func (x *DomainClaim) Reset() {
 	*x = DomainClaim{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +942,7 @@ func (x *DomainClaim) String() string {
 func (*DomainClaim) ProtoMessage() {}
 
 func (x *DomainClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[12]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +955,7 @@ func (x *DomainClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DomainClaim.ProtoReflect.Descriptor instead.
 func (*DomainClaim) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{12}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DomainClaim) GetEntry() string {
@@ -937,7 +993,7 @@ type DeploymentRef struct {
 
 func (x *DeploymentRef) Reset() {
 	*x = DeploymentRef{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -949,7 +1005,7 @@ func (x *DeploymentRef) String() string {
 func (*DeploymentRef) ProtoMessage() {}
 
 func (x *DeploymentRef) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[13]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -962,7 +1018,7 @@ func (x *DeploymentRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentRef.ProtoReflect.Descriptor instead.
 func (*DeploymentRef) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{13}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DeploymentRef) GetProject() string {
@@ -998,7 +1054,7 @@ type GeneratedDomain struct {
 
 func (x *GeneratedDomain) Reset() {
 	*x = GeneratedDomain{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1010,7 +1066,7 @@ func (x *GeneratedDomain) String() string {
 func (*GeneratedDomain) ProtoMessage() {}
 
 func (x *GeneratedDomain) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[14]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1023,7 +1079,7 @@ func (x *GeneratedDomain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GeneratedDomain.ProtoReflect.Descriptor instead.
 func (*GeneratedDomain) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{14}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GeneratedDomain) GetLabel() string {
@@ -1051,7 +1107,7 @@ type ResourceRef struct {
 
 func (x *ResourceRef) Reset() {
 	*x = ResourceRef{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1063,7 +1119,7 @@ func (x *ResourceRef) String() string {
 func (*ResourceRef) ProtoMessage() {}
 
 func (x *ResourceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[15]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1076,7 +1132,7 @@ func (x *ResourceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceRef.ProtoReflect.Descriptor instead.
 func (*ResourceRef) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{15}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResourceRef) GetDeployment() *DeploymentRef {
@@ -1105,7 +1161,7 @@ type SrvName struct {
 
 func (x *SrvName) Reset() {
 	*x = SrvName{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1117,7 +1173,7 @@ func (x *SrvName) String() string {
 func (*SrvName) ProtoMessage() {}
 
 func (x *SrvName) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[16]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1130,7 +1186,7 @@ func (x *SrvName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SrvName.ProtoReflect.Descriptor instead.
 func (*SrvName) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{16}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SrvName) GetId() string {
@@ -1157,7 +1213,7 @@ type SealedPut struct {
 
 func (x *SealedPut) Reset() {
 	*x = SealedPut{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[17]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1169,7 +1225,7 @@ func (x *SealedPut) String() string {
 func (*SealedPut) ProtoMessage() {}
 
 func (x *SealedPut) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[17]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1182,7 +1238,7 @@ func (x *SealedPut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedPut.ProtoReflect.Descriptor instead.
 func (*SealedPut) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{17}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SealedPut) GetName() string {
@@ -1210,7 +1266,7 @@ type SealedReplace struct {
 
 func (x *SealedReplace) Reset() {
 	*x = SealedReplace{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[18]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1222,7 +1278,7 @@ func (x *SealedReplace) String() string {
 func (*SealedReplace) ProtoMessage() {}
 
 func (x *SealedReplace) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[18]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1235,7 +1291,7 @@ func (x *SealedReplace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedReplace.ProtoReflect.Descriptor instead.
 func (*SealedReplace) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{18}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SealedReplace) GetName() string {
@@ -1268,7 +1324,7 @@ type SealedName struct {
 
 func (x *SealedName) Reset() {
 	*x = SealedName{}
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[19]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1280,7 +1336,7 @@ func (x *SealedName) String() string {
 func (*SealedName) ProtoMessage() {}
 
 func (x *SealedName) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v1_cm_proto_msgTypes[19]
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1293,7 +1349,7 @@ func (x *SealedName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedName.ProtoReflect.Descriptor instead.
 func (*SealedName) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{19}
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SealedName) GetName() string {
@@ -1362,9 +1418,12 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\x05chain\x18\x01 \x01(\fR\x05chain\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\fR\x03key\x12\x1b\n" +
 	"\tnot_after\x18\x03 \x01(\x03R\bnotAfter\x12\x1a\n" +
-	"\bissuance\x18\x04 \x01(\tR\bissuance\")\n" +
-	"\x11AccountThumbprint\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\"<\n" +
+	"\bissuance\x18\x04 \x01(\tR\bissuance\"<\n" +
+	"\x10ChallengeRequest\x12\x12\n" +
+	"\x04host\x18\x01 \x01(\tR\x04host\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\">\n" +
+	"\x0fChallengeAnswer\x12+\n" +
+	"\x11key_authorization\x18\x01 \x01(\tR\x10keyAuthorization\"<\n" +
 	"\fClaimRequest\x12\x12\n" +
 	"\x04fqdn\x18\x01 \x01(\tR\x04fqdn\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\"M\n" +
@@ -1396,13 +1455,12 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\x06sealed\x18\x03 \x01(\v2\x16.tau.keyring.v1.SealedR\x06sealed\" \n" +
 	"\n" +
 	"SealedName\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name2\xa9\x03\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name2\xb1\x03\n" +
 	"\x12CertificateService\x12?\n" +
 	"\vCertificate\x12\x1d.tau.cm.v1.CertificateRequest\x1a\x11.tau.cm.v1.Issued\x127\n" +
 	"\x06Obtain\x12\x18.tau.cm.v1.ObtainRequest\x1a\x13.tau.cm.v1.Obtained\x125\n" +
-	"\x06Upload\x12\x18.tau.cm.v1.UploadRequest\x1a\x11.tau.cm.v1.Issued\x12<\n" +
-	"\n" +
-	"Thumbprint\x12\x10.tau.cm.v1.Empty\x1a\x1c.tau.cm.v1.AccountThumbprint\x12O\n" +
+	"\x06Upload\x12\x18.tau.cm.v1.UploadRequest\x1a\x11.tau.cm.v1.Issued\x12D\n" +
+	"\tChallenge\x12\x1b.tau.cm.v1.ChallengeRequest\x1a\x1a.tau.cm.v1.ChallengeAnswer\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
 	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponse2C\n" +
 	"\x0fSettingsService\x120\n" +
@@ -1435,7 +1493,7 @@ func file_tau_cm_v1_cm_proto_rawDescGZIP() []byte {
 	return file_tau_cm_v1_cm_proto_rawDescData
 }
 
-var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*Empty)(nil),              // 0: tau.cm.v1.Empty
 	(*Settings)(nil),           // 1: tau.cm.v1.Settings
@@ -1447,64 +1505,65 @@ var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*DeclaredName)(nil),       // 7: tau.cm.v1.DeclaredName
 	(*UploadRequest)(nil),      // 8: tau.cm.v1.UploadRequest
 	(*Obtained)(nil),           // 9: tau.cm.v1.Obtained
-	(*AccountThumbprint)(nil),  // 10: tau.cm.v1.AccountThumbprint
-	(*ClaimRequest)(nil),       // 11: tau.cm.v1.ClaimRequest
-	(*DomainClaim)(nil),        // 12: tau.cm.v1.DomainClaim
-	(*DeploymentRef)(nil),      // 13: tau.cm.v1.DeploymentRef
-	(*GeneratedDomain)(nil),    // 14: tau.cm.v1.GeneratedDomain
-	(*ResourceRef)(nil),        // 15: tau.cm.v1.ResourceRef
-	(*SrvName)(nil),            // 16: tau.cm.v1.SrvName
-	(*SealedPut)(nil),          // 17: tau.cm.v1.SealedPut
-	(*SealedReplace)(nil),      // 18: tau.cm.v1.SealedReplace
-	(*SealedName)(nil),         // 19: tau.cm.v1.SealedName
-	nil,                        // 20: tau.cm.v1.Settings.ServiceRetentionMsEntry
-	(*v1.Sealed)(nil),          // 21: tau.keyring.v1.Sealed
-	(*v11.WatchRequest)(nil),   // 22: tau.protocolcache.v1.WatchRequest
-	(*v11.ForgetRequest)(nil),  // 23: tau.protocolcache.v1.ForgetRequest
-	(*v11.WatchEvent)(nil),     // 24: tau.protocolcache.v1.WatchEvent
-	(*v11.ForgetResponse)(nil), // 25: tau.protocolcache.v1.ForgetResponse
+	(*ChallengeRequest)(nil),   // 10: tau.cm.v1.ChallengeRequest
+	(*ChallengeAnswer)(nil),    // 11: tau.cm.v1.ChallengeAnswer
+	(*ClaimRequest)(nil),       // 12: tau.cm.v1.ClaimRequest
+	(*DomainClaim)(nil),        // 13: tau.cm.v1.DomainClaim
+	(*DeploymentRef)(nil),      // 14: tau.cm.v1.DeploymentRef
+	(*GeneratedDomain)(nil),    // 15: tau.cm.v1.GeneratedDomain
+	(*ResourceRef)(nil),        // 16: tau.cm.v1.ResourceRef
+	(*SrvName)(nil),            // 17: tau.cm.v1.SrvName
+	(*SealedPut)(nil),          // 18: tau.cm.v1.SealedPut
+	(*SealedReplace)(nil),      // 19: tau.cm.v1.SealedReplace
+	(*SealedName)(nil),         // 20: tau.cm.v1.SealedName
+	nil,                        // 21: tau.cm.v1.Settings.ServiceRetentionMsEntry
+	(*v1.Sealed)(nil),          // 22: tau.keyring.v1.Sealed
+	(*v11.WatchRequest)(nil),   // 23: tau.protocolcache.v1.WatchRequest
+	(*v11.ForgetRequest)(nil),  // 24: tau.protocolcache.v1.ForgetRequest
+	(*v11.WatchEvent)(nil),     // 25: tau.protocolcache.v1.WatchEvent
+	(*v11.ForgetResponse)(nil), // 26: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_cm_v1_cm_proto_depIdxs = []int32{
-	20, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
+	21, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
 	3,  // 1: tau.cm.v1.CertificateRequest.certificate:type_name -> tau.cm.v1.CertificateRef
 	5,  // 2: tau.cm.v1.Issued.key:type_name -> tau.cm.v1.SecretRef
 	3,  // 3: tau.cm.v1.Issued.certificate:type_name -> tau.cm.v1.CertificateRef
 	3,  // 4: tau.cm.v1.ObtainRequest.certificate:type_name -> tau.cm.v1.CertificateRef
 	7,  // 5: tau.cm.v1.ObtainRequest.names:type_name -> tau.cm.v1.DeclaredName
 	3,  // 6: tau.cm.v1.UploadRequest.certificate:type_name -> tau.cm.v1.CertificateRef
-	13, // 7: tau.cm.v1.ResourceRef.deployment:type_name -> tau.cm.v1.DeploymentRef
-	21, // 8: tau.cm.v1.SealedPut.sealed:type_name -> tau.keyring.v1.Sealed
-	21, // 9: tau.cm.v1.SealedReplace.old:type_name -> tau.keyring.v1.Sealed
-	21, // 10: tau.cm.v1.SealedReplace.sealed:type_name -> tau.keyring.v1.Sealed
+	14, // 7: tau.cm.v1.ResourceRef.deployment:type_name -> tau.cm.v1.DeploymentRef
+	22, // 8: tau.cm.v1.SealedPut.sealed:type_name -> tau.keyring.v1.Sealed
+	22, // 9: tau.cm.v1.SealedReplace.old:type_name -> tau.keyring.v1.Sealed
+	22, // 10: tau.cm.v1.SealedReplace.sealed:type_name -> tau.keyring.v1.Sealed
 	2,  // 11: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
 	6,  // 12: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
 	8,  // 13: tau.cm.v1.CertificateService.Upload:input_type -> tau.cm.v1.UploadRequest
-	0,  // 14: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
-	22, // 15: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	23, // 16: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	10, // 14: tau.cm.v1.CertificateService.Challenge:input_type -> tau.cm.v1.ChallengeRequest
+	23, // 15: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	24, // 16: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
 	0,  // 17: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
-	11, // 18: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
-	11, // 19: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
-	13, // 20: tau.cm.v1.GeneratedDomainService.Assign:input_type -> tau.cm.v1.DeploymentRef
-	13, // 21: tau.cm.v1.GeneratedDomainService.Get:input_type -> tau.cm.v1.DeploymentRef
-	15, // 22: tau.cm.v1.SrvService.Assign:input_type -> tau.cm.v1.ResourceRef
-	15, // 23: tau.cm.v1.SrvService.Get:input_type -> tau.cm.v1.ResourceRef
-	17, // 24: tau.cm.v1.SealedService.Put:input_type -> tau.cm.v1.SealedPut
-	18, // 25: tau.cm.v1.SealedService.Replace:input_type -> tau.cm.v1.SealedReplace
-	19, // 26: tau.cm.v1.SealedService.Delete:input_type -> tau.cm.v1.SealedName
+	12, // 18: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
+	12, // 19: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
+	14, // 20: tau.cm.v1.GeneratedDomainService.Assign:input_type -> tau.cm.v1.DeploymentRef
+	14, // 21: tau.cm.v1.GeneratedDomainService.Get:input_type -> tau.cm.v1.DeploymentRef
+	16, // 22: tau.cm.v1.SrvService.Assign:input_type -> tau.cm.v1.ResourceRef
+	16, // 23: tau.cm.v1.SrvService.Get:input_type -> tau.cm.v1.ResourceRef
+	18, // 24: tau.cm.v1.SealedService.Put:input_type -> tau.cm.v1.SealedPut
+	19, // 25: tau.cm.v1.SealedService.Replace:input_type -> tau.cm.v1.SealedReplace
+	20, // 26: tau.cm.v1.SealedService.Delete:input_type -> tau.cm.v1.SealedName
 	4,  // 27: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
 	9,  // 28: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
 	4,  // 29: tau.cm.v1.CertificateService.Upload:output_type -> tau.cm.v1.Issued
-	10, // 30: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
-	24, // 31: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	25, // 32: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	11, // 30: tau.cm.v1.CertificateService.Challenge:output_type -> tau.cm.v1.ChallengeAnswer
+	25, // 31: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	26, // 32: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
 	1,  // 33: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
-	12, // 34: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
+	13, // 34: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
 	0,  // 35: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
-	14, // 36: tau.cm.v1.GeneratedDomainService.Assign:output_type -> tau.cm.v1.GeneratedDomain
-	14, // 37: tau.cm.v1.GeneratedDomainService.Get:output_type -> tau.cm.v1.GeneratedDomain
-	16, // 38: tau.cm.v1.SrvService.Assign:output_type -> tau.cm.v1.SrvName
-	16, // 39: tau.cm.v1.SrvService.Get:output_type -> tau.cm.v1.SrvName
+	15, // 36: tau.cm.v1.GeneratedDomainService.Assign:output_type -> tau.cm.v1.GeneratedDomain
+	15, // 37: tau.cm.v1.GeneratedDomainService.Get:output_type -> tau.cm.v1.GeneratedDomain
+	17, // 38: tau.cm.v1.SrvService.Assign:output_type -> tau.cm.v1.SrvName
+	17, // 39: tau.cm.v1.SrvService.Get:output_type -> tau.cm.v1.SrvName
 	0,  // 40: tau.cm.v1.SealedService.Put:output_type -> tau.cm.v1.Empty
 	0,  // 41: tau.cm.v1.SealedService.Replace:output_type -> tau.cm.v1.Empty
 	0,  // 42: tau.cm.v1.SealedService.Delete:output_type -> tau.cm.v1.Empty
@@ -1526,7 +1585,7 @@ func file_tau_cm_v1_cm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_cm_v1_cm_proto_rawDesc), len(file_tau_cm_v1_cm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   6,
 		},

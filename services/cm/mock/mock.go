@@ -46,6 +46,7 @@ func New(region cmclient.Region) *CM {
 	return &CM{region: region, labels: map[string]string{}, certs: certs{
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 		issued:  map[string]Issued{}, held: map[string]Issued{}, refused: map[string]string{},
+		open: map[string]string{},
 	}}
 }
 

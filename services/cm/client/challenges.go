@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -13,14 +14,18 @@ import (
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 )
 
-// challenges.go holds DNS-01 values as cache entries, not records: each lives
-// ChallengeTTL unless its order withdraws it first, and expires on its own
-// when the order dies with the node that placed it.
+// challenges.go holds DNS-01 values and HTTP-01 answers as cache entries, not
+// records: each lives ChallengeTTL unless its order withdraws it first, and
+// expires on its own when the order dies with the node that placed it.
 //
-// One entry per presentation, keyed dns-01/<fqdn>/<presentation id>, so two
-// orders proving one name at once — a wildcard and its zone share
-// `_acme-challenge.<zone>`, and two nodes may order one name — write
-// different keys, and each withdraws only its own.
+// One DNS-01 entry per presentation, keyed dns-01/<fqdn>/<presentation id>, so
+// two orders proving one name at once — a wildcard and its zone share
+// `_acme-challenge.<zone>`, and two nodes may order one name — write different
+// keys, and each withdraws only its own.
+//
+// One HTTP-01 entry per open challenge, keyed http-01/<host>/<token>: the CA
+// makes the token for that one challenge, so no two orders write one key, and a
+// gateway's request names both.
 
 const challengePrefix = "/challenge"
 
@@ -33,8 +38,14 @@ const ChallengeWait = 5 * time.Second
 
 const challengePoll = 100 * time.Millisecond
 
-// ErrNoValue is a name with no value presented within the wait.
-var ErrNoValue = errors.New("cm: no DNS-01 value is presented for that name")
+var (
+	// ErrNoValue is a name with no value presented within the wait.
+	ErrNoValue = errors.New("cm: no DNS-01 value is presented for that name")
+
+	// ErrNoAnswer is an HTTP-01 request for a challenge cm holds no answer open
+	// for: another token, another host, or one already decided.
+	ErrNoAnswer = errors.New("cm: no HTTP-01 challenge is open for that token on that host")
+)
 
 // Challenges reads and writes DNS-01 values over this node's copy of the
 // replicated challenge store.
@@ -105,6 +116,63 @@ func (c *Challenges) CleanUp(ctx context.Context, fqdn, value string) error {
 		return nil
 	}
 	return c.cache.Delete(ctx, key)
+}
+
+// answerKey is where the answer for token on host is held, false for a host or a
+// token no CA would send.
+func answerKey(host, token string) (string, bool) {
+	host = Normal(host)
+	if !hostname(host) || !acmeToken(token) {
+		return "", false
+	}
+	return ChallengeHTTP + "/" + host + "/" + token, true
+}
+
+func hostname(name string) bool {
+	return name != "" && len(name) <= 253 && !strings.HasPrefix(name, ".") && !strings.Contains(name, "..") &&
+		strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-.") == ""
+}
+
+// acmeToken is base64url, as RFC 8555 makes every token.
+func acmeToken(token string) bool {
+	return token != "" && len(token) <= 256 &&
+		strings.Trim(token, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == ""
+}
+
+// PresentHTTP is acme.HTTPPresenter's: answer is what every gateway serves the CA
+// for token on host while the challenge is open.
+func (c *Challenges) PresentHTTP(ctx context.Context, host, token, answer string) error {
+	key, ok := answerKey(host, token)
+	if !ok {
+		return fmt.Errorf("cm: %q on %q is no HTTP-01 challenge", token, host)
+	}
+	return c.cache.Put(ctx, key, []byte(answer))
+}
+
+// CleanUpHTTP is acme.HTTPPresenter's: the challenge is decided.
+func (c *Challenges) CleanUpHTTP(ctx context.Context, host, token string) error {
+	key, ok := answerKey(host, token)
+	if !ok {
+		return nil
+	}
+	return c.cache.Delete(ctx, key)
+}
+
+// Answer is the HTTP-01 answer this copy holds open for token on host, or
+// ErrNoAnswer.
+func (c *Challenges) Answer(ctx context.Context, host, token string) (string, error) {
+	key, ok := answerKey(host, token)
+	if !ok {
+		return "", ErrNoAnswer
+	}
+	answer, err := c.cache.Get(ctx, key)
+	switch {
+	case errors.Is(err, pkgcache.ErrNotFound):
+		return "", ErrNoAnswer
+	case err != nil:
+		return "", err
+	}
+	return string(answer), nil
 }
 
 // values are the live values for fqdn in this copy — listed from the store

@@ -17,7 +17,6 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -29,8 +28,9 @@ import (
 // cm. It asks a cm node for a name's certificate and key, or a project
 // certificate's, and caches them until that node says it has a newer one
 // (pkg/protocolcache); cm renews one that
-// is due behind it. The cm beside it, when it runs one, is asked directly. HTTP-01
-// is answered from the cloud's account thumbprint, which cm gives it. It is the one
+// is due behind it. The cm beside it, when it runs one, is asked directly. A CA's
+// HTTP-01 request is answered with what cm holds open for its host and token, asked
+// of cm every time. It is the one
 // helper every public listener takes its certificates from: GetCertificate is a
 // tls.Config's.
 
@@ -47,12 +47,8 @@ type Certificates struct {
 	w     *protocolcache.Watcher[*cmNode]
 	certs *protocolcache.Cache[*cmNode, certRead, *tls.Certificate]
 
-	mu         sync.Mutex
-	conns      map[peer.ID]*rpc.Client
-	thumbprint string
-
-	ctx    context.Context
-	cancel context.CancelFunc
+	mu    sync.Mutex
+	conns map[peer.ID]*rpc.Client
 
 	// also is what Issued opened for them, closed with them.
 	also []io.Closer
@@ -83,13 +79,11 @@ func (c *Client) Certificates(whole Config, opts ...CertificatesOption) (*Certif
 	} else if cfg.Zone = Normal(cfg.Zone); cfg.Zone == "" {
 		return nil, ErrNoZone
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	out := &Certificates{
 		node: c.node, cfg: cfg,
 		timeout: 30 * time.Second,
 		logf:    func(string, ...any) {},
 		conns:   map[peer.ID]*rpc.Client{},
-		ctx:     ctx, cancel: cancel,
 	}
 	for _, opt := range opts {
 		opt(out)
@@ -127,7 +121,6 @@ func (c *Certificates) Sessions() int { return c.w.Live() }
 func (c *Certificates) Cached() int { return c.certs.Len() }
 
 func (c *Certificates) Close() error {
-	c.cancel()
 	c.w.Close()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -236,7 +229,7 @@ func keyPair(o *cmv1.Obtained) (*tls.Certificate, error) {
 // unary is the part of cm's certificates a client calls without a stream.
 type unary interface {
 	Obtain(context.Context, *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error)
-	Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error)
+	Challenge(context.Context, *connect.Request[cmv1.ChallengeRequest]) (*connect.Response[cmv1.ChallengeAnswer], error)
 }
 
 func (c *Certificates) at(p peer.ID) (unary, error) {
@@ -329,32 +322,34 @@ func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certifi
 // uploaded to it.
 func (c *Certificates) Ordering() bool { return c.cfg.ACME.Enabled }
 
-// Challenge is the HTTP-01 answer for token, from the account thumbprint cm gives.
-func (c *Certificates) Challenge(token string) (string, bool) {
+// Challenge is the HTTP-01 answer for token on host: the key authorization of a
+// challenge cm holds open, asked of cm every time, so a token is answered from the
+// moment its order opens it and not after it is decided. ErrNoAnswer when cm holds
+// none open for them; ErrDisabled in a cloud ordering nothing.
+func (c *Certificates) Challenge(ctx context.Context, host, token string) (string, error) {
 	if !c.cfg.ACME.Enabled {
-		return "", false
+		return "", ErrDisabled
 	}
-	c.mu.Lock()
-	thumbprint := c.thumbprint
-	c.mu.Unlock()
-	if thumbprint == "" {
-		ctx, cancel := context.WithTimeout(c.ctx, c.timeout)
-		defer cancel()
-		err := c.first(func(api unary) error {
-			res, err := api.Thumbprint(ctx, connect.NewRequest(&cmv1.Empty{}))
-			if err == nil {
-				thumbprint = res.Msg.GetValue()
-			}
-			return err
-		})
-		if err != nil || thumbprint == "" {
-			return "", false
+	if _, ok := answerKey(host, token); !ok {
+		return "", ErrNoAnswer
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	var answer string
+	err := c.first(func(api unary) error {
+		res, err := api.Challenge(ctx, connect.NewRequest(&cmv1.ChallengeRequest{Host: Normal(host), Token: token}))
+		if err == nil {
+			answer = res.Msg.GetKeyAuthorization()
 		}
-		c.mu.Lock()
-		c.thumbprint = thumbprint
-		c.mu.Unlock()
+		return err
+	})
+	switch {
+	case connect.CodeOf(err) == connect.CodeNotFound:
+		return "", ErrNoAnswer
+	case err != nil:
+		return "", err
 	}
-	return acme.Answer(thumbprint, token)
+	return answer, nil
 }
 
 // GetCertificate is a tls.Config's: the certificate for the handshake's name.

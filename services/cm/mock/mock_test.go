@@ -196,10 +196,17 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	_, err = c.Certificate(t.Context(), "never.tau.example.io")
 	require.Error(t, err)
 
-	m.Thumbprint("thumb")
-	answer, ok := c.Challenge("tok")
-	require.True(t, ok)
+	_, err = c.Challenge(t.Context(), "a.tau.example.io", "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoAnswer)
+	m.OpenChallenge("A.Tau.Example.IO.", "tok", "tok.thumb")
+	answer, err := c.Challenge(t.Context(), "a.tau.example.io", "tok")
+	require.NoError(t, err)
 	require.Equal(t, "tok.thumb", answer)
+	_, err = c.Challenge(t.Context(), "b.tau.example.io", "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoAnswer, "another host")
+	m.CloseChallenge("a.tau.example.io", "tok")
+	_, err = c.Challenge(t.Context(), "a.tau.example.io", "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoAnswer, "a challenge decided")
 
 	conn, err := rpc.NewClient(reader.Host(), node.ID(), cm.Protocol)
 	require.NoError(t, err)
@@ -241,8 +248,11 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	m.Fail(errors.New("gone"))
 	_, err = c.Certificate(t.Context(), "c.tau.example.io")
 	require.ErrorContains(t, err, "gone")
-	_, err = api.Thumbprint(t.Context(), connect.NewRequest(&cmv1.Empty{}))
+	_, err = api.Challenge(t.Context(), connect.NewRequest(&cmv1.ChallengeRequest{Host: "a.tau.example.io", Token: "tok"}))
 	require.ErrorContains(t, err, "gone")
+	_, err = c.Challenge(t.Context(), "a.tau.example.io", "tok")
+	require.ErrorContains(t, err, "gone")
+	require.NotErrorIs(t, err, cmclient.ErrNoAnswer, "a cm that cannot say is not a no")
 }
 
 // The mock signs a claim for a project's name at the entry cm names it under,

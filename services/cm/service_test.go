@@ -67,7 +67,7 @@ type fleet struct {
 	nodes   []*Store
 	ca      *acmetest.CA
 	txt     *records
-	http01  atomic.Pointer[func(string) (string, bool)]
+	http01  atomic.Pointer[cmclient.Certificates]
 	now     time.Time
 	nowMu   sync.Mutex
 	nodesMu sync.Mutex
@@ -190,13 +190,17 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Cleanup(func() { udp.Shutdown() })
 
 	challenge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		answer := f.http01.Load()
+		gateway := f.http01.Load()
 		token, ok := strings.CutPrefix(r.URL.Path, "/.well-known/acme-challenge/")
-		if answer == nil || !ok {
+		if gateway == nil || !ok {
 			http.NotFound(w, r)
 			return
 		}
-		if a, ok := (*answer)(token); ok {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if a, err := gateway.Challenge(r.Context(), host, token); err == nil {
 			io.WriteString(w, a)
 			return
 		}
@@ -382,16 +386,10 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	rows.Close()
 	require.NoError(t, rows.Err())
 
-	// ONE ACCOUNT, minted by cm, and HTTP-01 answered by any node from its
-	// thumbprint.
-	a, ok := c.Challenge("tok")
-	require.True(t, ok)
-	b, ok := f.client(t).Challenge("tok")
-	require.True(t, ok)
-	require.Equal(t, a, b)
-	require.True(t, strings.HasPrefix(a, "tok."))
-	_, ok = c.Challenge("not/a/token")
-	require.False(t, ok)
+	// ONE ACCOUNT, minted by cm, whose key answers no token by itself: nothing here
+	// was proved by HTTP-01, so no challenge is open to answer.
+	_, err = c.Challenge(t.Context(), "build.tau.example.io", "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoAnswer)
 	accounts, err := f.nodes[1].secrets.List(t.Context(), AccountSecret+"/")
 	require.NoError(t, err)
 	require.Len(t, accounts, 1)
@@ -691,13 +689,14 @@ func TestWhatIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	_, _, _, err = quiet.obtain(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, cmclient.ErrDisabled)
-	_, err = quiet.thumbprint(t.Context())
+	_, err = quiet.challenge(t.Context(), "a."+zone, "tok")
 	require.ErrorIs(t, err, cmclient.ErrDisabled)
 	require.ErrorIs(t, cmclient.Unwire(wire(cmclient.ErrDisabled)), cmclient.ErrDisabled)
 	require.ErrorIs(t, cmclient.Unwire(wire(cmclient.ErrUnproven)), cmclient.ErrUnproven)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(errors.New("x"))))
 
-	// DNS-01 WITHOUT A STORE to present in is refused; HTTP-01 needs none.
+	// ORDERING WITHOUT A STORE to present its challenges in is refused, by DNS-01 or
+	// by HTTP-01, and so is answering one.
 	dns, err := open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: cmclient.ChallengeDNS}))
 	require.NoError(t, err)
 	_, err = dns.acmeIssuer(t.Context())
@@ -705,7 +704,9 @@ func TestWhatIsRefused(t *testing.T) {
 	http01, err := open(cfg(cmclient.CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: cmclient.ChallengeHTTP}))
 	require.NoError(t, err)
 	_, err = http01.acmeIssuer(t.Context())
-	require.NoError(t, err)
+	require.ErrorIs(t, err, cmclient.ErrNoChallenges)
+	_, err = http01.challenge(t.Context(), "a."+zone, "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoChallenges)
 
 	// WHAT AN ISSUER HANDS OVER is kept only whole, its key first: a key that cannot
 	// be kept keeps no chain, and a chain that cannot be kept takes its key back out.
@@ -749,8 +750,9 @@ func TestWhatIsRefused(t *testing.T) {
 	c, err := none.Certificates(on)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	_, ok := c.Challenge("tok")
-	require.False(t, ok, "a client reaching no cm node answers no challenge")
+	_, err = c.Challenge(t.Context(), "a."+zone, "tok")
+	require.ErrorIs(t, err, cmclient.ErrNoPeers, "a client reaching no cm node answers no challenge")
+	require.NotErrorIs(t, err, cmclient.ErrNoAnswer, "and it is not cm saying no")
 	_, err = c.Certificate(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, cmclient.ErrNoPeers)
 }

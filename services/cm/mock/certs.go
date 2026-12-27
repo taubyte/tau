@@ -29,13 +29,16 @@ type Issued struct {
 // certs is what the mock issues, by name and by project certificate, and what it
 // refuses.
 type certs struct {
-	watches    *protocolcache.Server
-	issued     map[string]Issued
-	held       map[string]Issued
-	refused    map[string]string
-	thumbprint string
-	asked      []string
+	watches *protocolcache.Server
+	issued  map[string]Issued
+	held    map[string]Issued
+	refused map[string]string
+	// open is each HTTP-01 answer held open, by host and token.
+	open  map[string]string
+	asked []string
 }
+
+func openKey(host, token string) string { return normal(host) + "/" + token }
 
 func heldKey(project, id string) string { return "held/" + project + "/" + id }
 
@@ -85,11 +88,19 @@ func (c *CM) Refuse(name, why string) {
 	c.certs.watches.Changed(certKey(name))
 }
 
-// Thumbprint is the account thumbprint HTTP-01 answers are made from.
-func (c *CM) Thumbprint(value string) {
+// OpenChallenge holds answer open for token on host, as cm does while the CA looks.
+func (c *CM) OpenChallenge(host, token, answer string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.certs.thumbprint = value
+	c.certs.open[openKey(host, token)] = answer
+}
+
+// CloseChallenge withdraws the answer for token on host, as cm does once the CA
+// decided.
+func (c *CM) CloseChallenge(host, token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.certs.open, openKey(host, token))
 }
 
 // Asked is every name a certificate was obtained for, in order.
@@ -214,13 +225,19 @@ func (h certificates) Upload(_ context.Context, req *connect.Request[cmv1.Upload
 	return connect.NewResponse(&cmv1.Issued{Chain: chain, NotAfter: leaf.NotAfter.Unix(), KeptAt: time.Now().Unix(), Certificate: ref, Names: namesOf(chain), Provided: true}), nil
 }
 
-func (h certificates) Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error) {
+// Challenge answers what is held open for the host and token asked, NotFound for
+// anything else.
+func (h certificates) Challenge(_ context.Context, req *connect.Request[cmv1.ChallengeRequest]) (*connect.Response[cmv1.ChallengeAnswer], error) {
 	h.c.mu.Lock()
 	defer h.c.mu.Unlock()
 	if h.c.failing != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, h.c.failing)
 	}
-	return connect.NewResponse(&cmv1.AccountThumbprint{Value: h.c.certs.thumbprint}), nil
+	answer, ok := h.c.certs.open[openKey(req.Msg.GetHost(), req.Msg.GetToken())]
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, cmclient.ErrNoAnswer)
+	}
+	return connect.NewResponse(&cmv1.ChallengeAnswer{KeyAuthorization: answer}), nil
 }
 
 func (h certificates) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {

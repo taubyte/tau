@@ -143,9 +143,9 @@ var Table = map[string]map[string]Class{
 	},
 	"tau.keyring.v1.DealerService": {"Contribute": W, "Replay": S},
 	// cm hands a certificate's private key out through Obtain, which may also order
-	// one; Upload keeps a provided chain and key; a chain, the account thumbprint and
-	// a session's entries are public.
-	"tau.cm.v1.CertificateService": {"Certificate": R, "Obtain": S, "Upload": W, "Thumbprint": R, "Watch": R, "Forget": R},
+	// one; Upload keeps a provided chain and key; a chain, an open HTTP-01 answer
+	// (what any CA is served) and a session's entries are public.
+	"tau.cm.v1.CertificateService": {"Certificate": R, "Obtain": S, "Upload": W, "Challenge": R, "Watch": R, "Forget": R},
 	"tau.cm.v1.SettingsService":    {"Current": R},
 	// A claim may mint the cloud's domain key; a proof records its outcome.
 	"tau.cm.v1.DomainService": {"Claim": W, "Prove": W},

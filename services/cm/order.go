@@ -45,16 +45,16 @@ func (accountKind) Parse(raw []byte) (crypto.Signer, string, error) {
 	return key, thumbprint, nil
 }
 
-// thumbprint is the cloud's ACME account key's, minted when there is none.
-func (s *Store) thumbprint(ctx context.Context) (string, error) {
-	if !s.cfg.ACME.Enabled {
+// challenge is the HTTP-01 answer this node's copy of the challenges holds open for
+// token on host, cmclient.ErrNoAnswer when it holds none.
+func (s *Store) challenge(ctx context.Context, host, token string) (string, error) {
+	switch {
+	case !s.cfg.ACME.Enabled:
 		return "", cmclient.ErrDisabled
+	case s.challenges == nil:
+		return "", cmclient.ErrNoChallenges
 	}
-	if err := s.settled(ctx); err != nil {
-		return "", err
-	}
-	id, _, err := s.account.Current(ctx)
-	return id, err
+	return s.challenges.Answer(ctx, host, token)
 }
 
 // served is the name a request's certificate is ordered and kept under: a name in
@@ -205,6 +205,9 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 	if s.issuer != nil {
 		return s.issuer, nil
 	}
+	if s.challenges == nil {
+		return nil, cmclient.ErrNoChallenges
+	}
 	if err := s.settled(ctx); err != nil {
 		return nil, err
 	}
@@ -217,9 +220,6 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 		acme.WithLogger(s.logf),
 	}
 	if s.cfg.Challenge == cmclient.ChallengeDNS {
-		if s.challenges == nil {
-			return nil, cmclient.ErrNoChallenges
-		}
 		opts = append(opts, acme.WithZone(s.cfg.Zone))
 	}
 	issuer, err := acme.New(s.cfg.ACME, account, keeper{s}, opts...)
@@ -233,19 +233,27 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 // keeper is the issuer's Store: the key is kept first, among cm's secrets, and
 // only then the chain, so an issuance is never read without its key and the nodes
 // caching the name are told once both are. A chain that cannot be kept takes its
-// key back out. A DNS-01 answer is presented through dns's challenges.
+// key back out. A DNS-01 value and an HTTP-01 answer are presented in the
+// challenges every cm and dns node holds a copy of, which the issuer is built only
+// with.
 type keeper struct{ s *Store }
 
 var _ acme.Keeper = keeper{}
 
-// Present and CleanUp are asked only for a name in the zone, which the issuer has
-// only when dns's challenges are there to present it.
 func (k keeper) Present(ctx context.Context, fqdn, value string) error {
 	return k.s.challenges.Present(ctx, fqdn, value)
 }
 
 func (k keeper) CleanUp(ctx context.Context, fqdn, value string) error {
 	return k.s.challenges.CleanUp(ctx, fqdn, value)
+}
+
+func (k keeper) PresentHTTP(ctx context.Context, name, token, answer string) error {
+	return k.s.challenges.PresentHTTP(ctx, name, token, answer)
+}
+
+func (k keeper) CleanUpHTTP(ctx context.Context, name, token string) error {
+	return k.s.challenges.CleanUpHTTP(ctx, name, token)
 }
 
 // Load is never asked: the store decides what to order itself.

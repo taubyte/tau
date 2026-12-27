@@ -167,8 +167,8 @@ func TestANodeThatFindsNoCMIsToldSo(t *testing.T) {
 	certs, err := c.Certificates(client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}, Zone: cloudZone}})
 	require.NoError(t, err)
 	t.Cleanup(func() { certs.Close() })
-	_, answered := certs.Challenge("token")
-	require.False(t, answered)
+	_, err = certs.Challenge(t.Context(), "www."+customZone, "token")
+	require.ErrorIs(t, err, client.ErrNoPeers)
 	_, err = certs.ForCertificate(t.Context(), client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: "www." + customZone}}})
 	require.ErrorIs(t, err, client.ErrNoPeers)
 }
@@ -200,8 +200,8 @@ func TestAnUploadedCertificateIsServedUntilANewerOneIs(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { certs.Close() })
 	require.False(t, certs.Ordering())
-	_, answered := certs.Challenge("token")
-	require.False(t, answered, "a cloud ordering nothing answers no CA")
+	_, err = certs.Challenge(t.Context(), www, "token")
+	require.ErrorIs(t, err, client.ErrDisabled, "a cloud ordering nothing answers no CA")
 
 	declared := client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: www, Zone: customZone}}}
 	served, err := certs.ForCertificate(t.Context(), declared)
@@ -241,8 +241,12 @@ func TestAClientAskingACMThatOrdersNoneIsToldItIsDisabled(t *testing.T) {
 	t.Cleanup(func() { certs.Close() })
 	require.True(t, certs.Ordering())
 
-	_, answered := certs.Challenge("token")
-	require.False(t, answered, "cm gives no account thumbprint")
+	_, err = certs.Challenge(t.Context(), "api."+cloudZone, "token")
+	require.ErrorIs(t, err, client.ErrDisabled, "a cm ordering none holds no challenge open")
+	_, err = certs.Challenge(t.Context(), "api."+cloudZone, "a/b")
+	require.ErrorIs(t, err, client.ErrNoAnswer, "no token a CA sends is asked of cm")
+	_, err = certs.Challenge(t.Context(), "api/"+cloudZone, "token")
+	require.ErrorIs(t, err, client.ErrNoAnswer, "nor a host that is no name")
 	_, err = certs.Certificate(t.Context(), "api."+cloudZone)
 	require.ErrorIs(t, err, client.ErrDisabled)
 	_, err = certs.Certificate(t.Context(), "api.elsewhere.test")

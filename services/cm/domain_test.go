@@ -242,8 +242,7 @@ func TestAProjectCertificateIsOrderedForExactlyItsNamesOnceProven(t *testing.T) 
 	www, api := "www."+customZone, "api."+customZone
 
 	c := f.client(t)
-	answer := c.Challenge
-	f.http01.Store(&answer)
+	f.http01.Store(c)
 
 	outside := ordered(projectID, www)
 	outside.Names = append(outside.Names, cmclient.DeclaredName{Name: "www.elsewhere.test", Zone: customZone})

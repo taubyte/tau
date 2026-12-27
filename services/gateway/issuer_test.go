@@ -53,23 +53,38 @@ func TestAGeneratedNameIsServedWithTheCertificateCmServesItWith(t *testing.T) {
 	require.ErrorContains(t, err, "ca down")
 }
 
-func TestTheCAsChallengeIsAnsweredBeforeAnyName(t *testing.T) {
+// A CA's HTTP-01 request is answered before any name is looked up, and only with
+// what cm holds open for its host and token.
+func TestTheCAsChallengeIsAnsweredOnlyWhenCmHoldsItOpen(t *testing.T) {
+	const challenge = "http://nobody.example.com/.well-known/acme-challenge/tok"
 	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
-	h.CM.Fail(errors.New("cm is out"))
-	w := h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
-	require.Equal(t, http.StatusServiceUnavailable, w.Code, "a cm that cannot be asked has no answer yet")
+	w := h.do(t, http.MethodGet, challenge, "")
+	require.Equal(t, http.StatusNotFound, w.Code, "a token cm holds no challenge open for")
 
-	h.CM.Fail(nil)
-	h.CM.Thumbprint("thumb")
-	w = h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
+	h.CM.OpenChallenge("nobody.example.com", "tok", "tok.thumb")
+	w = h.do(t, http.MethodGet, challenge, "")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "tok.thumb", w.Body.String())
+
+	w = h.do(t, http.MethodGet, "http://other.example.com/.well-known/acme-challenge/tok", "")
+	require.Equal(t, http.StatusNotFound, w.Code, "the token of another host")
+	w = h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/a%2Fb", "")
+	require.Equal(t, http.StatusNotFound, w.Code, "no token a CA sends")
+
+	h.CM.Fail(errors.New("cm is out"))
+	w = h.do(t, http.MethodGet, challenge, "")
+	require.Equal(t, http.StatusServiceUnavailable, w.Code, "a cm that cannot be asked has not said no")
+
+	h.CM.Fail(nil)
+	h.CM.CloseChallenge("nobody.example.com", "tok")
+	w = h.do(t, http.MethodGet, challenge, "")
+	require.Equal(t, http.StatusNotFound, w.Code, "a challenge the CA decided")
 
 	// On a cloud that orders nothing the path is an ordinary one: a project may
 	// answer its own CA there.
 	plain := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	plain.CM.Thumbprint("thumb")
-	w = plain.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
+	plain.CM.OpenChallenge("nobody.example.com", "tok", "tok.thumb")
+	w = plain.do(t, http.MethodGet, challenge, "")
 	require.NotEqual(t, "tok.thumb", w.Body.String())
 	require.NotEqual(t, http.StatusServiceUnavailable, w.Code, "it is routed as any path is, not held for an answer")
 }

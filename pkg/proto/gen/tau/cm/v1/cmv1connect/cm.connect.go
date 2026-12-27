@@ -61,9 +61,9 @@ const (
 	// CertificateServiceUploadProcedure is the fully-qualified name of the CertificateService's Upload
 	// RPC.
 	CertificateServiceUploadProcedure = "/tau.cm.v1.CertificateService/Upload"
-	// CertificateServiceThumbprintProcedure is the fully-qualified name of the CertificateService's
-	// Thumbprint RPC.
-	CertificateServiceThumbprintProcedure = "/tau.cm.v1.CertificateService/Thumbprint"
+	// CertificateServiceChallengeProcedure is the fully-qualified name of the CertificateService's
+	// Challenge RPC.
+	CertificateServiceChallengeProcedure = "/tau.cm.v1.CertificateService/Challenge"
 	// CertificateServiceWatchProcedure is the fully-qualified name of the CertificateService's Watch
 	// RPC.
 	CertificateServiceWatchProcedure = "/tau.cm.v1.CertificateService/Watch"
@@ -111,9 +111,10 @@ type CertificateServiceClient interface {
 	// Upload keeps a project's provided certificate, its key sealed among cm's own
 	// secrets as an ordered one's is. The newest upload is the one served.
 	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error)
-	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
-	// challenge with, for an order a cm node placed.
-	Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error)
+	// Challenge is what a gateway answers a CA's HTTP-01 request with: the key
+	// authorization of a challenge cm holds open for that host and token, NotFound
+	// for any other. The account key never leaves cm.
+	Challenge(context.Context, *connect.Request[v1.ChallengeRequest]) (*connect.Response[v1.ChallengeAnswer], error)
 	// Watch is a reader's session over the certificates it caches: see
 	// protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error)
@@ -150,10 +151,10 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(certificateServiceMethods.ByName("Upload")),
 			connect.WithClientOptions(opts...),
 		),
-		thumbprint: connect.NewClient[v1.Empty, v1.AccountThumbprint](
+		challenge: connect.NewClient[v1.ChallengeRequest, v1.ChallengeAnswer](
 			httpClient,
-			baseURL+CertificateServiceThumbprintProcedure,
-			connect.WithSchema(certificateServiceMethods.ByName("Thumbprint")),
+			baseURL+CertificateServiceChallengeProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Challenge")),
 			connect.WithClientOptions(opts...),
 		),
 		watch: connect.NewClient[v11.WatchRequest, v11.WatchEvent](
@@ -176,7 +177,7 @@ type certificateServiceClient struct {
 	certificate *connect.Client[v1.CertificateRequest, v1.Issued]
 	obtain      *connect.Client[v1.ObtainRequest, v1.Obtained]
 	upload      *connect.Client[v1.UploadRequest, v1.Issued]
-	thumbprint  *connect.Client[v1.Empty, v1.AccountThumbprint]
+	challenge   *connect.Client[v1.ChallengeRequest, v1.ChallengeAnswer]
 	watch       *connect.Client[v11.WatchRequest, v11.WatchEvent]
 	forget      *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
 }
@@ -196,9 +197,9 @@ func (c *certificateServiceClient) Upload(ctx context.Context, req *connect.Requ
 	return c.upload.CallUnary(ctx, req)
 }
 
-// Thumbprint calls tau.cm.v1.CertificateService.Thumbprint.
-func (c *certificateServiceClient) Thumbprint(ctx context.Context, req *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error) {
-	return c.thumbprint.CallUnary(ctx, req)
+// Challenge calls tau.cm.v1.CertificateService.Challenge.
+func (c *certificateServiceClient) Challenge(ctx context.Context, req *connect.Request[v1.ChallengeRequest]) (*connect.Response[v1.ChallengeAnswer], error) {
+	return c.challenge.CallUnary(ctx, req)
 }
 
 // Watch calls tau.cm.v1.CertificateService.Watch.
@@ -228,9 +229,10 @@ type CertificateServiceHandler interface {
 	// Upload keeps a project's provided certificate, its key sealed among cm's own
 	// secrets as an ordered one's is. The newest upload is the one served.
 	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Issued], error)
-	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
-	// challenge with, for an order a cm node placed.
-	Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error)
+	// Challenge is what a gateway answers a CA's HTTP-01 request with: the key
+	// authorization of a challenge cm holds open for that host and token, NotFound
+	// for any other. The account key never leaves cm.
+	Challenge(context.Context, *connect.Request[v1.ChallengeRequest]) (*connect.Response[v1.ChallengeAnswer], error)
 	// Watch is a reader's session over the certificates it caches: see
 	// protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error
@@ -263,10 +265,10 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 		connect.WithSchema(certificateServiceMethods.ByName("Upload")),
 		connect.WithHandlerOptions(opts...),
 	)
-	certificateServiceThumbprintHandler := connect.NewUnaryHandler(
-		CertificateServiceThumbprintProcedure,
-		svc.Thumbprint,
-		connect.WithSchema(certificateServiceMethods.ByName("Thumbprint")),
+	certificateServiceChallengeHandler := connect.NewUnaryHandler(
+		CertificateServiceChallengeProcedure,
+		svc.Challenge,
+		connect.WithSchema(certificateServiceMethods.ByName("Challenge")),
 		connect.WithHandlerOptions(opts...),
 	)
 	certificateServiceWatchHandler := connect.NewServerStreamHandler(
@@ -289,8 +291,8 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 			certificateServiceObtainHandler.ServeHTTP(w, r)
 		case CertificateServiceUploadProcedure:
 			certificateServiceUploadHandler.ServeHTTP(w, r)
-		case CertificateServiceThumbprintProcedure:
-			certificateServiceThumbprintHandler.ServeHTTP(w, r)
+		case CertificateServiceChallengeProcedure:
+			certificateServiceChallengeHandler.ServeHTTP(w, r)
 		case CertificateServiceWatchProcedure:
 			certificateServiceWatchHandler.ServeHTTP(w, r)
 		case CertificateServiceForgetProcedure:
@@ -316,8 +318,8 @@ func (UnimplementedCertificateServiceHandler) Upload(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.CertificateService.Upload is not implemented"))
 }
 
-func (UnimplementedCertificateServiceHandler) Thumbprint(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.AccountThumbprint], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.CertificateService.Thumbprint is not implemented"))
+func (UnimplementedCertificateServiceHandler) Challenge(context.Context, *connect.Request[v1.ChallengeRequest]) (*connect.Response[v1.ChallengeAnswer], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.CertificateService.Challenge is not implemented"))
 }
 
 func (UnimplementedCertificateServiceHandler) Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error {

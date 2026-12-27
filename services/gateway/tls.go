@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -36,6 +37,27 @@ import (
 
 // acmeChallengePrefix is where a CA fetches an HTTP-01 answer.
 const acmeChallengePrefix = "/.well-known/acme-challenge/"
+
+// answerChallenge answers a CA's HTTP-01 request with what cm holds open for its
+// host and token: 404 when cm says none is, and 503 when no cm node could say,
+// which is not a no.
+func (s *Service) answerChallenge(w http.ResponseWriter, r *http.Request, token string) {
+	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.Timeout)
+	defer cancel()
+	host := hostOf(r)
+	answer, err := s.issuer.Challenge(ctx, host, token)
+	switch {
+	case errors.Is(err, cm.ErrNoAnswer):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		s.logger.Warnf("no cm node answered the HTTP-01 challenge of %s: %v", host, err)
+		http.Error(w, "cm cannot be asked for that answer now", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain")
+	io.WriteString(w, answer)
+}
 
 var (
 	// ErrNoServerName is a handshake that named nothing: without SNI there is

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,22 +33,72 @@ import (
 
 // The CA here is pebble, in process; nothing about ACME is faked. Its
 // validation authority resolves every name to loopback and fetches the answer
-// from a listener serving Issuer.Challenge, the way a gateway does.
+// from a listener serving what the issuer holds open for the request's host and
+// token, the way a gateway asks cm for it.
 
 type cloud struct {
 	directory string
 	rootCA    string
 	ca        *acmetest.CA
-	answer    func(token string) (string, bool)
-	txt       *presenter
+	// silent has the listener answer no HTTP-01 request.
+	silent    atomic.Bool
+	presented *presenter
 }
 
 // presenter is a zone's TXT records in memory, what the resolver answers
-// DNS-01 lookups from.
+// DNS-01 lookups from, and the HTTP-01 answers held open, what the listener
+// answers the CA from.
 type presenter struct {
 	mu      sync.Mutex
 	records map[string][]string
+	answers map[string]string
+	held    []held
 	fail    error
+}
+
+// held is one HTTP-01 answer as it was presented.
+type held struct{ name, token, answer string }
+
+func newPresenter() *presenter {
+	return &presenter{records: map[string][]string{}, answers: map[string]string{}}
+}
+
+func (p *presenter) PresentHTTP(_ context.Context, name, token, answer string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fail != nil {
+		return p.fail
+	}
+	p.answers[name+"/"+token] = answer
+	p.held = append(p.held, held{name, token, answer})
+	return nil
+}
+
+func (p *presenter) CleanUpHTTP(_ context.Context, name, token string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.answers, name+"/"+token)
+	return nil
+}
+
+func (p *presenter) answer(name, token string) (string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a, ok := p.answers[name+"/"+token]
+	return a, ok
+}
+
+// open is how many HTTP-01 answers are held open now.
+func (p *presenter) open() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.answers)
+}
+
+func (p *presenter) opened() []held {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.held)
 }
 
 func (p *presenter) Present(_ context.Context, fqdn, value string) error {
@@ -100,11 +151,15 @@ func loopbackResolver(t *testing.T, txt *presenter) string {
 // newCloud starts pebble; eab, when set, is required of every account.
 func newCloud(t *testing.T, eab map[string]string) *cloud {
 	t.Helper()
-	c := &cloud{txt: &presenter{records: map[string][]string{}}, ca: acmetest.Start(t, acmetest.Config{EAB: eab})}
+	c := &cloud{presented: newPresenter(), ca: acmetest.Start(t, acmetest.Config{EAB: eab})}
 	challenges := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := strings.CutPrefix(r.URL.Path, ChallengePrefix)
-		answer, ok := c.answer(token)
-		if !ok {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		answer, ok := c.presented.answer(host, token)
+		if !ok || c.silent.Load() {
 			http.NotFound(w, r)
 			return
 		}
@@ -116,7 +171,7 @@ func newCloud(t *testing.T, eab map[string]string) *cloud {
 	httpPort, err := strconv.Atoi(port)
 	require.NoError(t, err)
 
-	c.ca.Validate(httpPort, loopbackResolver(t, c.txt))
+	c.ca.Validate(httpPort, loopbackResolver(t, c.presented))
 	cfg := c.ca.ACME()
 	c.directory, c.rootCA = cfg.Directory, cfg.RootCA
 	return c
@@ -136,24 +191,23 @@ func (c *cloud) issuerAs(t *testing.T, cfg certificate.ACME, key crypto.Signer, 
 	}
 	i, err := New(cfg, key, k, opts...)
 	require.NoError(t, err)
-	c.answer = i.Challenge
 	return i
 }
 
 // keeping is where an issuer under test keeps what it issues, and presents through
-// the cloud's TXT records.
+// the cloud's TXT records and HTTP-01 answers.
 type keeping struct {
 	*memStore
 	*presenter
 }
 
 func (c *cloud) keeping() keeping {
-	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: c.txt}
+	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: c.presented}
 }
 
 // nowhere is a keeper with no CA behind it, for what never orders.
 func nowhere() keeping {
-	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: &presenter{records: map[string][]string{}}}
+	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: newPresenter()}
 }
 
 func mint(t *testing.T) crypto.Signer {
@@ -288,13 +342,6 @@ func TestWhatIsRefused(t *testing.T) {
 		_, err := i.Certificate(t.Context(), name)
 		require.ErrorContains(t, err, "not a name", name)
 	}
-	_, ok := i.Challenge("a/b")
-	require.False(t, ok)
-	_, ok = i.Challenge("")
-	require.False(t, ok)
-	answer, ok := i.Challenge("tok-en_1")
-	require.True(t, ok)
-	require.True(t, strings.HasPrefix(answer, "tok-en_1."))
 }
 
 func TestEveryAccountKeyFormParses(t *testing.T) {
@@ -339,9 +386,10 @@ func pkcs8(t *testing.T, key any) string {
 func TestAChallengeTheCADoesNotSeeAnsweredFails(t *testing.T) {
 	c := newCloud(t, nil)
 	i := c.issuer(t, certificate.ACME{}, c.keeping())
-	c.answer = func(string) (string, bool) { return "", false }
+	c.silent.Store(true)
 	_, err := i.Certificate(t.Context(), "p.example.io")
 	require.ErrorContains(t, err, "proving p.example.io")
+	require.Zero(t, c.presented.open(), "an answer the CA failed is withdrawn too")
 }
 
 func TestAnIssuanceIsBounded(t *testing.T) {
@@ -414,7 +462,7 @@ func TestTheZoneItsNamesAndItsWildcardAreProvedByDNS01(t *testing.T) {
 	store := c.keeping()
 	i := c.issuer(t, certificate.ACME{}, store, WithZone("Tau.Example.IO."))
 	// HTTP-01 answers nothing, so only DNS-01 can have proved these.
-	c.answer = func(string) (string, bool) { return "", false }
+	c.silent.Store(true)
 
 	for _, name := range []string{"*.tau.example.io", "build.tau.example.io", "tau.example.io"} {
 		cert, err := i.Certificate(t.Context(), name)
@@ -422,10 +470,11 @@ func TestTheZoneItsNamesAndItsWildcardAreProvedByDNS01(t *testing.T) {
 		c.verify(t, cert.Certificate[0], strings.Replace(name, "*", "anything", 1))
 		require.Contains(t, store.blobs, name, "kept in the store given")
 	}
-	require.Empty(t, c.txt.lookup("tau.example.io"), "every record is withdrawn once its challenge is decided")
+	require.Empty(t, c.presented.lookup("tau.example.io"), "every record is withdrawn once its challenge is decided")
+	require.Empty(t, c.presented.opened(), "nothing in the zone is proved by HTTP-01")
 
 	// A NAME OUTSIDE THE ZONE is still proved over HTTP-01.
-	c.answer = i.Challenge
+	c.silent.Store(false)
 	cert, err := i.Certificate(t.Context(), "shop.example.com")
 	require.NoError(t, err)
 	c.verify(t, cert.Certificate[0], "shop.example.com")
@@ -455,10 +504,15 @@ func TestOneOrderNamesEveryNameItIsFor(t *testing.T) {
 
 func TestAPresenterThatFailsFailsTheIssuance(t *testing.T) {
 	c := newCloud(t, nil)
-	failing := &presenter{records: map[string][]string{}, fail: errors.New("no dns node")}
+	failing := newPresenter()
+	failing.fail = errors.New("no cm node")
 	i := c.issuer(t, certificate.ACME{}, keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: failing}, WithZone("tau.example.io"))
 	_, err := i.Certificate(t.Context(), "*.tau.example.io")
-	require.ErrorContains(t, err, "no dns node")
+	require.ErrorContains(t, err, "presenting the dns-01 record")
+	require.ErrorContains(t, err, "no cm node")
+	_, err = i.Certificate(t.Context(), "shop.example.com")
+	require.ErrorContains(t, err, "presenting the http-01 answer")
+	require.ErrorContains(t, err, "no cm node")
 
 	// AND A WILDCARD WITHOUT DNS-01 is refused by the CA's offer, by name.
 	plain := c.issuer(t, certificate.ACME{}, c.keeping())
@@ -466,23 +520,22 @@ func TestAPresenterThatFailsFailsTheIssuance(t *testing.T) {
 	require.ErrorContains(t, err, "no http-01 challenge")
 }
 
-func TestAThumbprintAloneAnswersHTTP01(t *testing.T) {
-	i, err := New(certificate.ACME{Enabled: true}, mint(t), nowhere())
+// An HTTP-01 answer is held open for its name and token only while the CA looks:
+// the key authorization of the account's key, withdrawn once the CA decided.
+func TestAnHTTP01AnswerIsHeldOpenOnlyWhileItsChallengeIs(t *testing.T) {
+	c := newCloud(t, nil)
+	key := mint(t)
+	i := c.issuerAs(t, certificate.ACME{}, key, c.keeping())
+	_, err := i.Certificate(t.Context(), "Held.Example.IO.")
 	require.NoError(t, err)
-	thumb, err := i.Thumbprint()
+	thumb, err := Thumbprint(key)
 	require.NoError(t, err)
-	want, ok := i.Challenge("tok")
-	require.True(t, ok)
-	got, ok := Answer(thumb, "tok")
-	require.True(t, ok)
-	require.Equal(t, want, got)
-	_, ok = Answer(thumb, "a/b")
-	require.False(t, ok)
-	_, ok = Answer("", "tok")
-	require.False(t, ok)
-
-	_, err = ParseKey([]byte("nope"))
-	require.Error(t, err)
+	opened := c.presented.opened()
+	require.Len(t, opened, 1)
+	require.Equal(t, "held.example.io", opened[0].name)
+	require.NotEmpty(t, opened[0].token)
+	require.Equal(t, opened[0].token+"."+thumb, opened[0].answer)
+	require.Zero(t, c.presented.open(), "withdrawn once the CA decided")
 }
 
 func TestIssueOrdersAgainWhateverIsKept(t *testing.T) {

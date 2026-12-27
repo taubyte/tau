@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/pkg/raftsql"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 )
 
@@ -140,12 +141,21 @@ func (h handler) Upload(ctx context.Context, req *connect.Request[cmv1.UploadReq
 	return connect.NewResponse(k.record), nil
 }
 
-func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error) {
-	t, err := h.s.thumbprint(ctx)
+// Challenge answers a CA's HTTP-01 request a gateway hands on, from this node's copy
+// of the open challenges. One missing there is asked of the node leading cm's
+// database, once: that node orders, and holds what it opened before the CA looks,
+// so a copy the opening has not reached yet does not fail the order.
+func (h handler) Challenge(ctx context.Context, req *connect.Request[cmv1.ChallengeRequest]) (*connect.Response[cmv1.ChallengeAnswer], error) {
+	answer, err := h.s.challenge(ctx, req.Msg.GetHost(), req.Msg.GetToken())
+	if errors.Is(err, cmclient.ErrNoAnswer) && req.Header().Get(raftsql.SentHeader) == "" {
+		if res, sent, err := onLeader(ctx, h.s, req.Header(), req.Msg, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Challenge); sent {
+			return res, err
+		}
+	}
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&cmv1.AccountThumbprint{Value: t}), nil
+	return connect.NewResponse(&cmv1.ChallengeAnswer{KeyAuthorization: answer}), nil
 }
 
 // Watch is a reader's session over the certificates it caches.
@@ -187,7 +197,7 @@ func auditUpload(ctx context.Context, name string, err error) {
 
 func wire(err error) error {
 	switch {
-	case errors.Is(err, ErrNotKept), errors.Is(err, cmclient.ErrNotAssigned):
+	case errors.Is(err, ErrNotKept), errors.Is(err, cmclient.ErrNotAssigned), errors.Is(err, cmclient.ErrNoAnswer):
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, cmclient.ErrNotZone), errors.Is(err, ErrBadClaim), errors.Is(err, cmclient.ErrBadDeployment),
 		errors.Is(err, cmclient.ErrBadCertificate), errors.Is(err, cmclient.ErrUnfit):

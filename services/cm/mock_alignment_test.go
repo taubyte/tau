@@ -31,24 +31,27 @@ func issuedOf(t *testing.T, c tls.Certificate) mock.Issued {
 	return mock.Issued{Chain: chain, Key: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})}
 }
 
-// told is what a client is told: the certificate for name, and the HTTP-01 answer
-// for a token.
+// told is what a client is told: the certificate for name, the HTTP-01 answer for
+// a challenge held open, and what it is told of one that is not.
 type told struct {
 	leaf      []byte
 	challenge string
+	closed    error
 }
 
 func tell(t *testing.T, c *cmclient.Certificates, name string) told {
 	t.Helper()
 	got, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	answer, ok := c.Challenge("tok")
-	require.True(t, ok)
-	return told{leaf: got.Leaf.Raw, challenge: answer}
+	answer, err := c.Challenge(t.Context(), name, "tok")
+	require.NoError(t, err)
+	_, closed := c.Challenge(t.Context(), name, "other")
+	return told{leaf: got.Leaf.Raw, challenge: answer, closed: closed}
 }
 
-// The mock tells a client what cm does: the certificate a name was issued, and the
-// answer to the CA's challenge.
+// The mock tells a client what cm does: the certificate a name was issued, the
+// answer to a challenge held open for the CA, and that none is open for another
+// token.
 func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
@@ -58,13 +61,13 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	const name = "m." + zone
 	cert, err := real.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	thumbprint, err := s.thumbprint(t.Context())
-	require.NoError(t, err)
+	require.NoError(t, s.challenges.PresentHTTP(t.Context(), name, "tok", "tok.thumb"))
 	want := tell(t, real, name)
+	require.ErrorIs(t, want.closed, cmclient.ErrNoAnswer)
 
 	m := mock.New(cmclient.Defaults())
 	m.Issue(name, issuedOf(t, cert))
-	m.Thumbprint(thumbprint)
+	m.OpenChallenge(name, "tok", "tok.thumb")
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
