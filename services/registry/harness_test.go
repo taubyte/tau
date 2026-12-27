@@ -33,8 +33,10 @@ import (
 )
 
 // quick is the registry's timing in a test: a repair every 50ms, and a node checks
-// what it holds only when a test asks.
-var quick = Timing{Repair: 50 * time.Millisecond, Keep: 30 * time.Second, Fetch: 30 * time.Second, Verify: time.Hour}
+// what it holds only when a test asks. A keep waits as long as it does in a cloud:
+// a holder's want lost to a reset stream is sent again only on bitswap's 30s
+// rebroadcast, and a keep giving up then would fail on what the repair heals.
+var quick = Timing{Repair: 50 * time.Millisecond, Keep: DefaultTiming.Keep, Fetch: 30 * time.Second, Verify: time.Hour}
 
 // holding is a region whose artifacts are on replicas nodes, a keep waiting for
 // barrier of them.
