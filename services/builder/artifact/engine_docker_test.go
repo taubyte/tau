@@ -55,7 +55,7 @@ func TestARealBuild(t *testing.T) {
 
 // A REAL DOCKERFILE BUILDS INTO AN IMAGE ARCHIVE a daemon loads: the stage asked
 // for, its argument given, saved naming no reference.
-func TestARealImageBuild(t *testing.T) {
+func TestARealBuildOfADockerfile(t *testing.T) {
 	e, err := artifact.NewEngine(nil)
 	require.NoError(t, err)
 
