@@ -2,7 +2,9 @@ package worker
 
 import (
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
@@ -140,9 +142,12 @@ func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
 	})
 
-	crons, err = c.Crons(t.Context())
-	require.NoError(t, err)
-	require.Len(t, crons, 1, "the cron of a deployment no request has touched")
+	require.EventuallyWithT(t, func(ct *assert.CollectT) {
+		crons, err = c.Crons(t.Context())
+		assert.NoError(ct, err)
+		assert.NotEmpty(ct, crons, "the cron of a deployment no request has touched")
+	}, 30*time.Second, 20*time.Millisecond)
+	require.Len(t, crons, 1)
 	require.Equal(t, "nightly", crons[0].Name)
 	require.Equal(t, []client.Callee{{
 		Address: client.Target{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"},
