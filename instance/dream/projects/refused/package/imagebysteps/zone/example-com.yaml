@@ -1,0 +1,7 @@
+id: 8bf856d2-0540-4bf3-979d-1f4e72dd9f4d
+description: the zone this project answers for
+fqdn: example.com
+inject:
+    - name: api
+      to:
+          gateway: front

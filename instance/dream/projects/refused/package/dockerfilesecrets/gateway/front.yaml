@@ -1,0 +1,9 @@
+id: b69f91a8-be03-45ab-a146-13d726ad74a7
+description: the one way in, so the service is reached and the package is the only thing refused
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          service:
+              name: site
