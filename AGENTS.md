@@ -250,3 +250,72 @@ repository through, not a function it was handed.
 - [ ] Does a test implement the interface with a small named type rather than a
       literal it adapts?
 - [ ] Was a func-typed seam found nearby converted rather than copied?
+
+## Tests wait on facts that stay true
+
+A test that waits for a condition and then asserts must wait on a fact that, once
+true, stays true: a counter that only grows, an entry in an append-only journal,
+raft's term. Then it asserts only what that fact implies. How many answers a cache
+holds, how many sessions are live and which node leads are instants. The component's
+own contract lets each of them change between the wait and the assertion, and under
+load they do.
+
+- What the contract promises at once, check on the sample that ended the wait. What
+  it promises only eventually, put in the wait.
+- A request the contract says to send again (`Unavailable`) is sent again, as a
+  caller would send it. No other answer is a reason to send it again.
+- A role is an instant. A step that needs a node not leading reads the node's term,
+  checks the node does not lead, runs, and reads the term again. A node comes to lead
+  only in a term it began, so an unchanged term means it never led during the step.
+- A loop the node runs by itself is a second actor. A test counting what one cycle
+  did stops the node's own loop for as long as the test runs.
+
+### Why this is a rule and not a preference
+
+Each of these failed only under load, and each asserted something its component
+never promised:
+
+- A registry index test waited for `Held()==1` and took it to mean the answer was
+  bound to a session. `pkg/protocolcache` caches an answer read before a session is
+  live "briefly, and only until a session goes live". The test now waits for a live
+  session before it reads, and `TestAnIndexAsksAgainWhatItReadBeforeItsSessionWasLive`
+  pins the behaviour.
+- The registry tests sent each keep once. A keep made while the index elects a leader
+  is `Unavailable`, to be sent again. Retrying it showed a bug in the code, too:
+  raft's own refusals, such as "not leader" or a group handing its state over, came
+  out `Internal`, which no caller retries.
+- `TestTheIndexIsWrittenFromAnyNode` picked a follower once, then asserted what a
+  follower does over several calls while leadership could move.
+- The worker's crons test read the list once, right after a publish. The change
+  reaches the worker's cache on a session, after the publish has returned.
+- `TestConcurrencyIsTheWorkloadsOwnNumber` ran one dispatcher cycle by hand and
+  expected it to deliver all 20 items. The node's own claim loop ran beside it,
+  claimed 8, and the cycle counted 12.
+
+Not every failure under load is the test's. `TestANodeNamedAsHoldingWhatItDoesNotIsUnnamed`
+looked like a flake and was data loss. The repair read the index, then checked a
+keep's pin. In between, the keep finished and let the pin go, so the repair dropped
+the only copy as a root no artifact named. A probe logging each release found it.
+Reproduce first, then decide which side broke the contract.
+
+### Converge rather than react
+
+Where code reacts to an event, prefer a step that converges from whatever state it
+finds and runs again on a tick over one that acts once per event. A missed or
+reordered event then costs a tick, not a wrong state. The registry's repair is the
+model: each pass reads the whole index and this node's own holdings and moves toward
+where placement says the bytes belong. It runs at once, at each change of the index,
+and every `Repair` otherwise.
+
+### Checklist
+
+- [ ] Does every wait end on a fact that stays true once it is true?
+- [ ] Does the assertion follow from that fact, or from an instant beside it?
+- [ ] Is each "eventually" property (eventually writable, eventually listed) inside
+      the wait rather than after it?
+- [ ] Does the test send again what the contract says to send again, and only that?
+- [ ] Does a step that needs a role prove the role held for the whole step?
+- [ ] Does a test counting one cycle's work stop every other actor that could do
+      that work?
+- [ ] Before the fix, did a run under `scripts/cap` with a CPU quota reproduce the
+      failure and show its cause?
