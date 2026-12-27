@@ -565,6 +565,28 @@ func (r Resource) Reaches(kind string) []Reach {
 	return out
 }
 
+// Stateful reports whether something that keeps state is attached to this
+// resource: whether one of its access entries asks a verb that attaches state, as
+// a mount does. Without one a workload is stateless: any of its instances may
+// stop, and another start on any node.
+func (r Resource) Stateful() bool {
+	for kind, verbs := range statefulVerbs {
+		for _, reach := range reachesOf(r.msg, kind) {
+			if slices.ContainsFunc(reach.Ops, func(op string) bool { return slices.Contains(verbs, op) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// statefulVerbs is, by kind, every verb that attaches state to the workload
+// asking it, read off the vocabulary (schema.StatefulVerbs) when this was
+// generated.
+var statefulVerbs = map[string][]string{
+	"volume": {"mount-ro", "mount-rw"},
+}
+
 // Reached resolves one entry to the resource it names.
 //
 // asker is the scope of the resource that declared it, which the entry's path is

@@ -34,6 +34,10 @@ type core struct {
 
 	// CertificateKind is the kind whose names say which certificate serves a name.
 	CertificateKind string
+
+	// StatefulVerbs is, by kind, every verb that makes the workload asking it
+	// stateful.
+	StatefulVerbs map[string][]string
 }
 
 // RenderCore emits the reader core for a package.
@@ -61,5 +65,6 @@ func RenderCore(pkg string) ([]byte, error) {
 		ZoneKind:     "zone",
 
 		CertificateKind: "certificate",
+		StatefulVerbs:   v2.StatefulVerbs(),
 	}, "specs core")
 }

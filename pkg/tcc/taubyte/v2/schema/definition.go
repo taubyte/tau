@@ -129,21 +129,16 @@ func serviceAttributes() []*Attribute {
 		cpuLimit(),
 		egressAttribute(),
 
-		// A service is stateful unless its author says it keeps nothing: each new
-		// instance of a stateful one is placement's to grant, within its scale. A
-		// stateless one starts wherever a request lands, and placement's collector
-		// stops the instances past its most. Not per environment: what the code keeps
-		// is the code's.
-		Bool("stateless", InSection("scale"),
-			Doc("Stateless", "This service keeps nothing an instance must not lose: any instance may be stopped, and another started on any node without asking, with the instances past the most stopped again. Omitted means stateful, each new instance granted within the scale. A stateless service mounts no volume.")),
-
 		// A floor and a ceiling, both the author's: whether a service may stop and how
 		// far it may spread are never the platform's guess. The platform scales
-		// between them.
+		// between them. A service is stateless until an access entry attaches state to
+		// it (StatefulVerbs): each new instance of a stateful one is placement's to
+		// grant, and a stateless one starts wherever a request lands, the instances
+		// past its most stopped again.
 		Int(Key("scale", "min"), MinInt(0), Required(), PerEnv(), InSection("scale"),
 			Doc("Min Instances", "The fewest instances kept running. 0 scales it to zero: nothing runs until a request arrives.")),
 		Int(Key("scale", "max"), MinInt(1), NotBelow(Key("scale", "min")), Required(), PerEnv(), InSection("scale"),
-			Doc("Max Instances", "The most instances run across the cloud, for cost or because the service does not spread. 1 runs it on one node at a time.")),
+			Doc("Max Instances", "The most instances run across the cloud, for cost or because the service does not spread. 1 runs it on one node at a time. A service with nothing attached that keeps state, as a mounted volume does, may briefly run more, and the instances past the most are stopped again.")),
 		Int(Key("limits", "concurrency"), MinInt(1), PerEnv(), InSection("limits"),
 			Doc("Concurrency", "The most simultaneous requests one instance may be given. Cloud Run and Knative call this concurrency; Fly calls it a hard limit. Above it the platform queues or starts another instance, within the scale maximum.")),
 	)
@@ -806,7 +801,7 @@ var V2Resources = []*Node{
 			GroupDoc("A long-running workload that listens on its ports. Mount a volume for anything it must keep."), Icon("box"), Category("compute"), Footprint(), Engines(serviceEngines...),
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secScale, secLimits,
 			Resource("service", "Service", "Service", "service"),
-			checks(portsFed{}, portNames{}, statelessMounts{}),
+			checks(portsFed{}, portNames{}),
 		)),
 
 	// Code plus limits. An authorizer is a function built against the authorizer

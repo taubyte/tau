@@ -1,0 +1,18 @@
+id: 3834b7d8-6411-44b5-9eea-ed2631d33cf8
+description: echoes the request it was handed, with a directory that outlives its container
+package: whoami-code
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB
+# mounting a volume attaches state to it: each new instance waits for placement's
+# grant, and none is stopped for running past the most
+volume:
+    data:
+        ops: [mount-rw]
+        path: /data
+# none until a request arrives, and one at a time
+scale:
+    min: 0
+    max: 1

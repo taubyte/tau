@@ -1,0 +1,5 @@
+name: volume
+description: a service that mounts a volume behind one route - what it mounts makes it stateful, so its first instance on a node waits for placement's grant
+environments:
+    prod:
+        branches: ["*"]

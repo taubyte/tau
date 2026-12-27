@@ -115,25 +115,28 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 const (
 	statelessID = "6eb53e54-da09-4a1c-af39-f5ab9c0d3274"
 	statefulID  = "e20dd9ed-9388-4495-9cfe-cbf8a85a3880"
+	mountedID   = "fd0cc22f-b952-4be9-91db-1ab358ca4528"
 )
 
-// statelessBeside is a project of two services on one image, the first stateless and
-// the second not.
+// statelessBeside is a project of two services on one image, the first mounting
+// nothing and so stateless, the second mounting a volume and so stateful.
 func statelessBeside(t testing.TB) []byte {
 	t.Helper()
 	const runs = "package: image\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n"
 	return compiledFrom(t, map[string]string{
 		"/project.yaml":       projectYAML,
 		"/package/image.yaml": "id: " + imagePackageID + "\noci: {}\nsource:\n    image: traefik/whoami\n",
-		"/service/api.yaml":   "id: " + statelessID + "\nstateless: true\n" + runs,
-		"/service/db.yaml":    "id: " + statefulID + "\n" + runs,
+		"/volume/data.yaml":   "id: " + mountedID + "\nquota: 64MB\n",
+		"/service/api.yaml":   "id: " + statelessID + "\n" + runs,
+		"/service/db.yaml":    "id: " + statefulID + "\n" + runs + "volume:\n    data:\n        ops: [mount-ro]\n        path: /data\n",
 	})
 }
 
-// A stateless service's first instance on a node starts without asking placement,
-// where a stateful one's is refused. Placement's collector, asking the node over its
-// held protocol, has the stateless one let go and the next report leave it out; the
-// stateful one is kept.
+// A service mounting nothing is stateless: its first instance on a node starts
+// without asking placement, where that of one mounting a volume, even only to read
+// it, is refused. Placement's collector, asking the node over its held protocol, has
+// the stateless one let go and the next report leave it out; the stateful one is
+// kept.
 func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing.T) {
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -147,7 +150,7 @@ func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing
 
 	spec, err := n.Worker().Resolve(ctx, api)
 	require.NoError(t, err)
-	require.True(t, spec.Stateless, "the service's stateless did not reach its spec")
+	require.True(t, spec.Stateless, "a service mounting nothing was read as stateful")
 	stands := map[string]bool{}
 	for _, s := range n.Worker().Services(ctx) {
 		stands[s.Target.Name] = s.Stateless
@@ -163,7 +166,7 @@ func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing
 	require.Equal(t, []string{"worker " + dbHandle}, p.asks())
 	stateful, err := n.Worker().Resolve(ctx, db)
 	require.NoError(t, err)
-	require.False(t, stateful.Stateless)
+	require.False(t, stateful.Stateless, "a service mounting a volume was read as stateless")
 	require.NoError(t, n.pool.Stand(ctx, stateful))
 	require.Contains(t, n.running.held(), apiHandle)
 	require.Contains(t, n.running.held(), dbHandle)

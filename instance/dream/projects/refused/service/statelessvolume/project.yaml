@@ -1,5 +1,0 @@
-name: statelessvolume
-description: MUST BE REFUSED - a stateless service mounting a volume, state handed to whichever instance the platform started last
-environments:
-    prod:
-        branches: ["*"]

@@ -72,6 +72,26 @@ func TestALoweredResourceIsNotMistakenForAGrant(t *testing.T) {
 	}
 }
 
+// A resource is stateful only when one of its access entries attaches state to it,
+// as mounting a volume does: reaching a cache, a secret or a database does not, and
+// nothing the author writes says otherwise.
+func TestAResourceIsStatefulOnlyWhenSomethingKeepsStateForIt(t *testing.T) {
+	p := basic(t)
+	for name, mounts := range map[string]bool{"db": true, "api": false} {
+		r, _, err := p.Resource(nil, "service", name)
+		require.NoError(t, err)
+		require.Equal(t, mounts, r.Stateful(), name)
+	}
+	r, _ := invoice(t)
+	require.False(t, r.Stateful(), "a function reaching a cache and databases is stateful")
+
+	for project, mounts := range map[string]bool{"with/volume": true, "with/stateless": false} {
+		r, _, err := loadFixture(t, "../../instance/dream/projects/"+project, "prod", "main").Resource(nil, "service", "whoami")
+		require.NoError(t, err)
+		require.Equal(t, mounts, r.Stateful(), project)
+	}
+}
+
 func TestOneLabelResolvesToADifferentCachePerNamespace(t *testing.T) {
 	p := basic(t)
 	r, asker := invoice(t)

@@ -1,7 +1,7 @@
-id: 6575d099-551d-48f6-aba4-b2d68f6c12a2
+id: 613d3be8-19e4-4f50-bf27-3b78d5d84181
 description: the zone this project answers for
 fqdn: example.com
 inject:
-    - name: api
+    - name: volume
       to:
           gateway: front

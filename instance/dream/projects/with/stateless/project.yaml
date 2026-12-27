@@ -1,5 +1,5 @@
 name: stateless
-description: a service that keeps nothing behind one route - its first instance on a node starts without asking placement, as a function's does
+description: a service that mounts nothing behind one route - its first instance on a node starts without asking placement, as a function's does
 environments:
     prod:
         branches: ["*"]

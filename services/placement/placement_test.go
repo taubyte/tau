@@ -278,10 +278,10 @@ func (r *releasing) released() []string {
 	return slices.Clone(r.asked)
 }
 
-// The collector has the nodes holding a stateless service past its most let it go:
-// the ones advise ranks last, whichever order they reported in, the one ranked first
-// keeping it. A stateful service held past its most is never released, and neither
-// is a stateless one within it.
+// The collector has the nodes holding a stateless service, one mounting nothing, past
+// its most let it go: the ones advise ranks last, whichever order they reported in,
+// the one ranked first keeping it. A service mounting a volume is stateful, and held
+// past its most is never released, and neither is a stateless one within it.
 func TestTheCollectorReleasesAStatelessServicePastItsMost(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
@@ -293,14 +293,7 @@ func TestTheCollectorReleasesAStatelessServicePastItsMost(t *testing.T) {
 		"170eb843-e7cd-4a2f-94ad-2155f31316b5": {least: 1},
 		whoamiStateless:                        {most: 1},
 	})
-	const stateful, whoamiStateful = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
-	c.publish(stateful, corpus(t, stateful, "with/service"), scales{
-		"089306f1-2ae6-807d-9324-e9f01fd2a8a1": {least: 1},
-		"6c30eb10-4634-8310-8e9c-8870a6c02bc2": {least: 1},
-		"9ed83b3f-ee41-4d6d-94c7-1e63394a294c": {least: 1},
-		"2860b5e9-9323-8e6b-b892-a2aa5fcf1704": {least: 1},
-		whoamiStateful:                         {least: 1, most: 1},
-	})
+	stateful, whoamiStateful := publishMounting(c)
 	surplus, kept := specs.Handle(stateless, "prod", whoamiStateless), specs.Handle(stateful, "prod", whoamiStateful)
 
 	s := c.leader().store
@@ -425,6 +418,23 @@ func deployStateless(c *cloud) statelessDeployment {
 		whoami:                                 {most: 1},
 	})
 	return d
+}
+
+// publishMounting publishes the with/volume corpus project in a cloud's region: its
+// service mounts a volume, which makes it stateful, and runs on at most one node. It
+// answers the project's id and the service's.
+func publishMounting(c *cloud) (project, service string) {
+	c.t.Helper()
+	const volume, whoami = "a4a0170e-180b-4b15-ba44-baec1ccbb5dd", "3834b7d8-6411-44b5-9eea-ed2631d33cf8"
+	c.publish(volume, corpus(c.t, volume, "with/volume"), scales{
+		"566a1ee8-0385-4384-ae52-ac641b79dfee": {least: 1},
+		"92a0a2fb-edf7-4689-ace1-9a8f060d7a5c": {least: 1},
+		"98e91dca-bedd-4203-abf9-d63bb89a58ee": {least: 1},
+		"613d3be8-19e4-4f50-bf27-3b78d5d84181": {least: 1},
+		"66b6c846-5004-4b2e-98b4-ddf2850f744d": {least: 1},
+		whoami:                                 {least: 1, most: 1},
+	})
+	return volume, whoami
 }
 
 // holding is a node running service as r says, which reported it once and answers
@@ -819,20 +829,13 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 		"both busy, clients were not sent to both")
 }
 
-// A service is held between its scale's bounds: its floor is carried before any
-// request, and its ceiling is counted on the leader, where a grant is written in the
-// commit that counted the others, so two nodes asking at once cannot both pass it.
+// A stateful service is held between its scale's bounds: its floor is carried before
+// any request, and its ceiling is counted on the leader, where a grant is written in
+// the commit that counted the others, so two nodes asking at once cannot both pass it.
 func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, cm.Defaults())
-	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
-	c.publish(project, corpus(t, project, "with/service"), scales{
-		"089306f1-2ae6-807d-9324-e9f01fd2a8a1": {least: 1},
-		"6c30eb10-4634-8310-8e9c-8870a6c02bc2": {least: 1},
-		"9ed83b3f-ee41-4d6d-94c7-1e63394a294c": {least: 1},
-		"2860b5e9-9323-8e6b-b892-a2aa5fcf1704": {least: 1},
-		whoami:                                 {least: 1, most: 1},
-	})
+	project, whoami := publishMounting(c)
 	handle := specs.Handle(project, "prod", whoami)
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was

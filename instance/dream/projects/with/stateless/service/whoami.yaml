@@ -1,9 +1,9 @@
 id: 3749a3c8-5d14-4aad-821c-89cebd29a53f
 description: echoes the request it was handed, and keeps nothing between two of them
 package: whoami-code
-# any instance may be stopped and another started on any node, so none waits for
-# placement's grant, and placement's collector stops those past the most
-stateless: true
+# it mounts nothing, so nothing keeps state for it: any instance may be stopped and
+# another started on any node, none waits for placement's grant, and placement's
+# collector stops those past the most
 ports:
     http:
         number: 80

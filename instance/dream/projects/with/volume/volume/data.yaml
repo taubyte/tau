@@ -1,0 +1,3 @@
+id: 92a0a2fb-edf7-4689-ace1-9a8f060d7a5c
+description: the service's directory, checkpointed so a node that never held it restores it
+quota: 64MB

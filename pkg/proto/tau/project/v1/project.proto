@@ -158,7 +158,6 @@ message Service {
   map<string, .tau.project.v1.SandboxEntry> sandbox = 438301827;
   .tau.project.v1.ServiceScale scale = 43462654;
   map<string, .tau.project.v1.SecretEntry> secret = 108820661;
-  optional bool stateless = 176498072;
   map<string, .tau.project.v1.StorageEntry> storage = 30056015;
   map<string, .tau.project.v1.StreamEntry> stream = 527399200;
   map<string, .tau.project.v1.SyncEntry> sync = 159044483;

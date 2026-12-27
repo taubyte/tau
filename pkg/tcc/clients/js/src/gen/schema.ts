@@ -550,16 +550,6 @@ export class ServiceConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["egress"]);
   }
 
-  async stateless(): Promise<boolean | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["stateless"])) as boolean | undefined;
-  }
-  setStateless(v: boolean): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["stateless"], v);
-  }
-  unsetStateless(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["stateless"]);
-  }
-
   async min(): Promise<number | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["scale", "min"])) as number | undefined;
   }
@@ -4042,7 +4032,6 @@ export interface Service {
   memory?: number;
   cpu?: number;
   egress?: string[];
-  stateless?: boolean;
   min?: number;
   max?: number;
   concurrency?: number;

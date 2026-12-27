@@ -400,10 +400,15 @@ var corpus = []corpusCase{
 	{name: "with/service", probes: []probe{
 		{host: "whoami.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 	}},
-	// A STATELESS SERVICE starts on the node a request lands on, asking placement
-	// nothing first.
+	// A STATELESS SERVICE, one that mounts nothing, starts on the node a request lands
+	// on, asking placement nothing first.
 	{name: "with/stateless", probes: []probe{
 		{host: "stateless.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+	}},
+	// A SERVICE MOUNTING A VOLUME is stateful: its first instance waits for
+	// placement's grant, and starts with the volume's directory mounted.
+	{name: "with/volume", probes: []probe{
+		{host: "volume.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 	}},
 	// A PROXY'S SERVICE is reached as a client reaches it: its SRV record names the
 	// host and port, and a raw connection there reaches the container.
@@ -490,7 +495,6 @@ var corpus = []corpusCase{
 	// and says which.
 	{name: "with/placement", refused: "which this build does not serve"},
 	{name: "refused/service/noartifact", refused: "is of type oci and names no image and no build"},
-	{name: "refused/service/statelessvolume", refused: "is stateless and mounts volume/data"},
 	{name: "refused/environments/missing", refused: "declares no environments"},
 	{name: "refused/environments/unfed", refused: "environment staging is fed by no branch and no tag"},
 	{name: "refused/environments/tagformat", refused: `environment production: tag format "v[0-9"`},

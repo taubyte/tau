@@ -68,7 +68,6 @@ type Service struct {
 	Ports       map[string]ServicePortsEntry
 	Readiness   ServiceReadiness
 	Scale       ServiceScale
-	Stateless   *bool
 	Tags        []string
 	Variables   map[string]VariablesEntry
 }
@@ -86,7 +85,6 @@ const (
 	ServiceKeyPorts       = "ports"
 	ServiceKeyReadiness   = "readiness"
 	ServiceKeyScale       = "scale"
-	ServiceKeyStateless   = "stateless"
 	ServiceKeyTags        = "tags"
 	ServiceKeyVariables   = "variables"
 )
@@ -112,10 +110,6 @@ func fromService(m *pb.Service) Service {
 	}
 	out.Readiness = fromServiceReadiness(m.GetReadiness())
 	out.Scale = fromServiceScale(m.GetScale())
-	if m.Stateless != nil {
-		v := *m.Stateless
-		out.Stateless = &v
-	}
 	out.Tags = slices.Clone(m.GetTags())
 	if es := m.GetVariables(); len(es) > 0 {
 		out.Variables = make(map[string]VariablesEntry, len(es))

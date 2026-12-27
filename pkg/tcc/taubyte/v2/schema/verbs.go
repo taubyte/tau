@@ -27,12 +27,30 @@ type Verb struct {
 	// travels to the workload but nothing is posted to a port.
 	Inbound bool
 
-	// Mounted marks a verb that attaches a filesystem, which needs a path.
+	// Mounted marks a verb that attaches a filesystem, which needs a path. It is
+	// state attached to the workload asking it, which is then stateful: see
+	// StatefulVerbs.
 	Mounted bool
 }
 
 // Mounts marks a verb as attaching a filesystem, which gives its access entry a path.
 func Mounts(v Verb) Verb { v.Mounted = true; return v }
+
+// StatefulVerbs is, by kind, every verb that attaches state to the workload asking
+// it: those marked Mounts. A workload is stateless until one of its access entries
+// asks one, and then each new instance of it is placement's to grant. No workload
+// says which it is.
+func StatefulVerbs() map[string][]string {
+	out := map[string][]string{}
+	for _, kind := range kinds() {
+		for _, v := range OpsOf(kind) {
+			if v.Mounted {
+				out[kind] = append(out[kind], v.Name)
+			}
+		}
+	}
+	return out
+}
 
 // Arrives marks a verb whose edge points AT the declarer: the value travels from the
 // target to the workload that asked for it. See Verb.Inbound — and Ref's Inbound(),
