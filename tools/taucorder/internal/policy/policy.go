@@ -73,7 +73,7 @@ func Protocols() []protocol.ID {
 var Table = map[string]map[string]Class{
 	"tau.manifests.v1.ManifestsService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
-		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R,
+		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R, "Revisions": R,
 		// A reader's session over what it caches, and its releases: a session names
 		// entry numbers, never what they hold.
 		"Watch": R, "Forget": R,
