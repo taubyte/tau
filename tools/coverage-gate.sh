@@ -24,6 +24,7 @@ BASE="${1:-$(git merge-base HEAD main)}"
 # path. Keep this list short and justified — every entry weakens the gate.
 EXEMPT=(
 	"/pkg/tcc/taubyte/v2/wasm" # GOOS=js only, cannot run under host go test
+	"/pkg/containers/backends/conformance" # a test library only the backends' integration runs call, measured by make cover-containers
 )
 
 is_exempt() {

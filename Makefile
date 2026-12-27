@@ -126,9 +126,9 @@ test-docker:
 test-containerd:
 	go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags containerd_integration -run '_Integration$$' -p 1 -timeout 20m $(FLAGS) ./pkg/containers/...
 
-# cover-containers measures pkg/containers and its two backends the only way
-# that means anything for daemon-backed code: every pass that reaches them, each
-# with -coverpkg across all three, merged. A pass that cannot run here leaves no
+# cover-containers measures pkg/containers, its two backends and the conformance
+# suite they share the only way that means anything for daemon-backed code: every
+# pass that reaches them, each with -coverpkg across all four, merged. A pass that cannot run here leaves no
 # profile and is left out of the merge, so the passes can also be run one at a
 # time on different machines into one COVER_DIR and merged with
 # cover-containers-report:
@@ -142,7 +142,7 @@ test-containerd:
 #                       rootless daemon; needs containerd, rootlesskit and
 #                       slirp4netns or pasta, and a system socket the user
 #                       cannot reach
-CONTAINERS_COVERPKG := ./pkg/containers,./pkg/containers/backends/containerd,./pkg/containers/backends/docker
+CONTAINERS_COVERPKG := ./pkg/containers,./pkg/containers/backends/containerd,./pkg/containers/backends/docker,./pkg/containers/backends/conformance
 # Not under TMPDIR: scripts/cap gives each run a TMPDIR of its own and removes
 # it once the run is over, and the passes of one report may be separate runs.
 COVER_DIR ?= /tmp/tau-containers-cover
