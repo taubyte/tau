@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -19,7 +20,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -132,6 +136,62 @@ func (c *cloud) follower() *server {
 
 func (c *cloud) indexOf(s *server) int { return slices.Index(c.regs, s) }
 
+// term is the raft term of the index's group on the node at i, as the group answers
+// on raft's own protocol, and whether it answered.
+func (c *cloud) term(i int) (uint64, bool) {
+	c.t.Helper()
+	conn, err := rpc.NewClient(c.calling().Host(), c.nodes[i].ID(), protocol.ID(raft.Protocol(client.Descriptor.Name)))
+	if err != nil {
+		return 0, false
+	}
+	defer conn.Close()
+	res, err := raftv1connect.NewRaftServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+		ClusterInfo(c.t.Context(), connect.NewRequest(&raftv1.ClusterInfoRequest{}))
+	if err != nil {
+		return 0, false
+	}
+	return res.Msg.GetTerm(), true
+}
+
+// onFollower is what step answered on a node that did not lead the index while it
+// ran, run again until a run is one. A node that did not lead once its term was read
+// did not lead while that term lasted: a term only grows, and a node comes to lead
+// only in a term it began. So a term the same after the run as before it is a run
+// on a node that never led.
+func (c *cloud) onFollower(step func(i int) error) error {
+	c.t.Helper()
+	return c.followed(step, false)
+}
+
+// throughFollower is onFollower, run again too while the step is Unavailable, which
+// the index answers while its leadership moves.
+func (c *cloud) throughFollower(step func(i int) error) error {
+	c.t.Helper()
+	return c.followed(step, true)
+}
+
+func (c *cloud) followed(step func(i int) error, retried bool) error {
+	c.t.Helper()
+	var err error
+	waitFor(c.t, func() bool {
+		for i, s := range c.regs {
+			before, ok := c.term(i)
+			if !ok || s.db.Group().IsLeader() {
+				continue
+			}
+			err = step(i)
+			if after, ok := c.term(i); !ok || after != before {
+				continue
+			}
+			if !retried || connect.CodeOf(err) != connect.CodeUnavailable {
+				return true
+			}
+		}
+		return false
+	}, "no step ran on a node that did not lead")
+	return err
+}
+
 // calling is the node the test calls from, made once, beside every registry node
 // there is by then.
 func (c *cloud) calling() *servicetest.Instance {
@@ -193,6 +253,19 @@ func (c *cloud) read(r io.ReadCloser, err error) []byte {
 func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
 	c.t.Helper()
 	return c.keepAs(i, id, client.Limits{}, b)
+}
+
+// resolved is what the node at i answers of id, asked again while it is Unavailable,
+// as it is while the index has no leader to ask of an artifact it has not heard of.
+func (c *cloud) resolved(i int, id client.Identity) (client.Artifact, error) {
+	c.t.Helper()
+	var a client.Artifact
+	var err error
+	waitFor(c.t, func() bool {
+		a, err = c.at(i).Resolve(c.t.Context(), id)
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, "every resolve was Unavailable")
+	return a, err
 }
 
 // keepAs keeps b as id on the node at i, built for a revision declaring said,

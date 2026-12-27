@@ -26,6 +26,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
@@ -118,7 +119,7 @@ func TestEachEnvironmentResolvesWhatItBuilt(t *testing.T) {
 	resolves(staging.Identity, staging.Artifact)
 	require.Equal(t, prodBytes, c.read(c.at(1).Read(ctx, prod.CID)))
 	require.Equal(t, stagingBytes, c.read(c.at(0).Read(ctx, staging.CID)))
-	_, err := c.at(0).Resolve(ctx, shopIn("preview", "c1"))
+	_, err := c.resolved(0, shopIn("preview", "c1"))
 	require.ErrorIs(t, err, client.ErrNotFound, "an environment that built nothing has nothing, whatever another built of the commit")
 
 	rebuilt := c.keepOn(0, shopIn("staging", "c1"), content(32, 300<<10))
@@ -197,7 +198,11 @@ func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
 	x := c.discovered().Index()
 	t.Cleanup(func() { x.Close() })
 
-	_, err := x.Resolve(ctx, shop("c1"))
+	var err error
+	waitFor(t, func() bool {
+		_, err = x.Resolve(ctx, shop("c1"))
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, "every resolve was Unavailable")
 	require.ErrorIs(t, err, client.ErrNotFound)
 	require.Zero(t, x.Held(), "an absence is not kept")
 	_, err = x.Resolve(ctx, client.Identity{Project: "p"})
@@ -301,6 +306,21 @@ func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
 	_, err = c.wire(0).Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{Identity: wired}))
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the node refuses one naming no environment")
 	require.ErrorContains(t, err, "its environment")
+}
+
+// A node that has not heard of an artifact, and finds no node writing the index to
+// ask, says to try again: whether it was ever kept is not its to say alone.
+func TestANodeWithNoWriterToAskSaysToTryAgain(t *testing.T) {
+	c := newCloud(t, 2, holding(1, 1), quick)
+	alone := c.regs[1]
+	at := c.wire(1)
+	c.nodes[0].Close()
+	waitFor(t, func() bool {
+		_, err := alone.db.Group().Leader()
+		return err != nil
+	}, "the node left alone still knew a leader")
+	_, err := at.Resolve(t.Context(), connect.NewRequest(&registryv1.ResolveRequest{Identity: client.WireIdentity(shop("never"))}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
 // A keep is a head naming it, its bytes, and an end saying how many: anything else
@@ -760,53 +780,80 @@ func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {
 }
 
 // Record and Held are the index's writes, sent on to the node writing it from any
-// other, and refused when what they name is not a cid or a peer.
+// other, and refused when what they name is not a cid or a peer. Who leads may move at
+// any step, so each step that needs a node not leading is run on one proven not to
+// have led while it ran.
 func TestTheIndexIsWrittenFromAnyNode(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 2, holding(2, 2), quick)
 	k := c.keepOn(0, shop("c1"), content(15, 10))
-	f := c.follower()
-	svc := c.wire(c.indexOf(f))
-	holder := c.leader().self.String()
+	wires := []registryv1connect.RegistryServiceClient{c.wire(0), c.wire(1)}
+	holder := c.regs[0].self.String()
 	stranger := c.calling().ID().String()
 
-	record := func(req *connect.Request[registryv1.RecordRequest]) error {
-		_, err := svc.Record(ctx, req)
+	record := func(i int, req *connect.Request[registryv1.RecordRequest]) error {
+		_, err := wires[i].Record(ctx, req)
 		return err
 	}
-	held := func(req *registryv1.HeldRequest) error {
-		_, err := svc.Held(ctx, connect.NewRequest(req))
+	held := func(i int, req *registryv1.HeldRequest) error {
+		_, err := wires[i].Held(ctx, connect.NewRequest(req))
 		return err
 	}
 	a := client.Artifact{Identity: shop("c9"), CID: k.CID, Size: k.Size, Kept: time.UnixMilli(1700000000000)}
-	for name, err := range map[string]error{
-		"a holder that is no peer": record(connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: "nobody"})),
-		"an artifact naming no bytes": record(connect.NewRequest(&registryv1.RecordRequest{
-			Artifact: &registryv1.Artifact{Identity: client.WireIdentity(shop("c9"))}, Holder: holder,
-		})),
-		"a root that is no cid":              held(&registryv1.HeldRequest{Cid: "nothing", Holder: holder, Held: true}),
-		"a holder of a root that is no peer": held(&registryv1.HeldRequest{Cid: k.CID, Holder: "nobody", Held: true}),
-	} {
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), name)
+	for i := range wires {
+		for name, err := range map[string]error{
+			"a holder that is no peer": record(i, connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: "nobody"})),
+			"an artifact naming no bytes": record(i, connect.NewRequest(&registryv1.RecordRequest{
+				Artifact: &registryv1.Artifact{Identity: client.WireIdentity(shop("c9"))}, Holder: holder,
+			})),
+			"a root that is no cid":              held(i, &registryv1.HeldRequest{Cid: "nothing", Holder: holder, Held: true}),
+			"a holder of a root that is no peer": held(i, &registryv1.HeldRequest{Cid: k.CID, Holder: "nobody", Held: true}),
+		} {
+			require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "node %d: %s", i, name)
+		}
 	}
 
-	err := record(raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder}))
+	sent := a
+	sent.Identity = shop("c8")
+	err := c.onFollower(func(i int) error {
+		return record(i, raftsql.Sent(&registryv1.RecordRequest{Artifact: client.WireArtifact(sent), Holder: holder}))
+	})
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a write sent on to a node that does not lead is tried again")
-	_, err = svc.Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{Identity: client.WireIdentity(shop("never"))}))
+	err = c.throughFollower(func(i int) error {
+		_, err := wires[i].Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{Identity: client.WireIdentity(shop("never"))}))
+		return err
+	})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "the node writing the index has not heard of it either")
 
-	require.NoError(t, record(connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder})))
-	got, err := c.leader().index.resolve(ctx, shop("c9"))
-	require.NoError(t, err)
+	require.NoError(t, c.throughFollower(func(i int) error {
+		return record(i, connect.NewRequest(&registryv1.RecordRequest{Artifact: client.WireArtifact(a), Holder: holder}))
+	}))
+	var got client.Artifact
+	require.NoError(t, c.throughFollower(func(i int) (err error) {
+		got, err = c.at(i).Resolve(ctx, shop("c9"))
+		return err
+	}), "a follower resolves what was written, from the node writing the index if not yet its own")
 	require.Equal(t, a, got)
-	got, err = c.at(c.indexOf(f)).Resolve(ctx, shop("c9"))
-	require.NoError(t, err, "a follower resolves what was written through it, from the node writing the index if not yet its own")
-	require.Equal(t, a, got)
+	for i, s := range c.regs {
+		waitFor(t, func() bool {
+			got, err = s.index.resolve(ctx, shop("c9"))
+			return err == nil
+		}, "a node's index never had what was written")
+		require.Equal(t, a, got, "node %d", i)
+	}
 
-	require.NoError(t, held(&registryv1.HeldRequest{Cid: k.CID, Holder: stranger, Held: true}))
-	require.Contains(t, indexed(t, c.leader(), k.CID), stranger)
-	require.NoError(t, held(&registryv1.HeldRequest{Cid: k.CID, Holder: stranger}))
-	require.NotContains(t, indexed(t, c.leader(), k.CID), stranger)
+	require.NoError(t, c.throughFollower(func(i int) error {
+		return held(i, &registryv1.HeldRequest{Cid: k.CID, Holder: stranger, Held: true})
+	}))
+	for _, s := range c.regs {
+		waitFor(t, func() bool { return slices.Contains(indexed(t, s, k.CID), stranger) }, "a holder marked was never named")
+	}
+	require.NoError(t, c.throughFollower(func(i int) error {
+		return held(i, &registryv1.HeldRequest{Cid: k.CID, Holder: stranger})
+	}))
+	for _, s := range c.regs {
+		waitFor(t, func() bool { return !slices.Contains(indexed(t, s, k.CID), stranger) }, "a holder unmarked was still named")
+	}
 }
 
 // heard is what one told of the index's changes heard.

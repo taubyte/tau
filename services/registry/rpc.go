@@ -196,7 +196,9 @@ func (b *keepBody) Read(p []byte) (int, error) {
 
 // Resolve answers from this node's index, bound for a reader that caches it to the
 // artifact's own key, and asks the node writing the index when this one has not heard
-// of the artifact yet: that answer is not this node's to bind.
+// of the artifact yet: that answer is not this node's to bind. With no node writing
+// the index to ask, it is Unavailable, as a write is: not found is an artifact never
+// kept, which this node cannot say alone.
 func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.ResolveRequest]) (*connect.Response[registryv1.Artifact], error) {
 	s := h.s
 	id, err := client.IdentityOf(req.Msg.GetIdentity())
@@ -211,7 +213,10 @@ func (h handler) Resolve(ctx context.Context, req *connect.Request[registryv1.Re
 	})
 	if errors.Is(err, client.ErrNotFound) {
 		conn, werr := s.db.Writer(req.Header())
-		if werr != nil || conn == nil {
+		if werr != nil {
+			return nil, werr
+		}
+		if conn == nil {
 			return nil, connect.NewError(connect.CodeNotFound, err)
 		}
 		defer conn.Close()
