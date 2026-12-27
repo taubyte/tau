@@ -108,6 +108,8 @@ func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
 			assert.Equal(ct, want, a)
 		}, 10*time.Second, 20*time.Millisecond)
 	}
+	require.Eventually(t, func() bool { return x.Live() > 0 }, 10*time.Second, 10*time.Millisecond,
+		"an answer is kept only once a session is live")
 	first := c.keepOn(0, shop("c1"), content(1, 10))
 	resolves(shop("c1"), first.Artifact)
 	require.Eventually(t, func() bool { return x.Held() == 1 }, 10*time.Second, 20*time.Millisecond, "kept once a node that heard of it answered")

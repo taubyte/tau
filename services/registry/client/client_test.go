@@ -45,6 +45,8 @@ type aRegistry struct {
 	refuse error
 	// cut ends every read after its first chunk.
 	cut error
+	// opens, when set, holds every session's opening until it is closed.
+	opens chan struct{}
 }
 
 func newRegistry() *aRegistry {
@@ -130,6 +132,13 @@ func (r *aRegistry) Resolve(_ context.Context, req *connect.Request[registryv1.R
 }
 
 func (r *aRegistry) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
+	if r.opens != nil {
+		select {
+		case <-r.opens:
+		case <-ctx.Done():
+			return nil
+		}
+	}
 	return r.watches.Watch(ctx, stream)
 }
 
@@ -247,9 +256,10 @@ func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
 	require.Equal(t, []byte("abc"), got)
 }
 
-// AN INDEX KEEPS WHAT A REGISTRY ANSWERED until that registry says it changed: asked
-// again, it asks nothing; kept again, it reads the new artifact. What no registry kept
-// is asked each time, and an identity missing a part is never asked at all.
+// AN INDEX KEEPS WHAT A REGISTRY ANSWERED on a live session until that registry says
+// it changed: asked again, it asks nothing; kept again, it reads the new artifact.
+// What no registry kept is asked each time, and an identity missing a part is never
+// asked at all.
 func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 	ctx := t.Context()
 	r := newRegistry()
@@ -269,17 +279,16 @@ func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 	require.Equal(t, 2, r.resolves(), "an absence is asked again")
 	require.Zero(t, x.Held())
 
+	require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond,
+		"an answer is kept only once a session on its registry is live")
 	first, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
 	require.NoError(t, err)
-	require.EventuallyWithT(t, func(ct *assert.CollectT) {
-		a, err := x.Resolve(ctx, shop)
-		assert.NoError(ct, err)
-		assert.Equal(ct, first.Artifact, a)
-		assert.Equal(ct, 1, x.Held(), "kept once bound on a live session")
-	}, 10*time.Second, 20*time.Millisecond)
-	require.Equal(t, 1, x.Live())
-	asked := r.resolves()
 	a, err := x.Resolve(ctx, shop)
+	require.NoError(t, err)
+	require.Equal(t, first.Artifact, a)
+	require.Equal(t, 1, x.Held())
+	asked := r.resolves()
+	a, err = x.Resolve(ctx, shop)
 	require.NoError(t, err)
 	require.Equal(t, first.Artifact, a)
 	require.Equal(t, asked, r.resolves(), "a kept answer is not asked again")
@@ -295,6 +304,38 @@ func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 
 	require.NoError(t, x.Close())
 	require.Zero(t, x.Live())
+}
+
+// AN ANSWER READ BEFORE THE INDEX'S SESSION IS LIVE IS KEPT ONLY UNTIL IT IS: the index
+// opens its session in the background, so what it reads first is read unwatched, and
+// asked again, bound, once the session goes live.
+func TestAnIndexAsksAgainWhatItReadBeforeItsSessionWasLive(t *testing.T) {
+	ctx := t.Context()
+	r := newRegistry()
+	r.opens = make(chan struct{})
+	caller, _ := served(t, r)
+	c := New(caller)
+	t.Cleanup(func() { c.Close() })
+	x := c.Index()
+	t.Cleanup(func() { x.Close() })
+
+	first, err := c.Keep(ctx, shop, bytes.NewReader([]byte("abc")))
+	require.NoError(t, err)
+	a, err := x.Resolve(ctx, shop)
+	require.NoError(t, err)
+	require.Equal(t, first.Artifact, a)
+	require.Equal(t, 1, x.Held(), "held unwatched")
+	require.Zero(t, x.Live())
+
+	close(r.opens)
+	require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
+	asked := r.resolves()
+	for range 2 {
+		a, err = x.Resolve(ctx, shop)
+		require.NoError(t, err)
+		require.Equal(t, first.Artifact, a)
+	}
+	require.Equal(t, asked+1, r.resolves(), "asked once more, bound, then kept")
 }
 
 // A RELEASE REACHES THE REGISTRY on the session the reader opened there, naming the
