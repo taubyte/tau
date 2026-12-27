@@ -267,11 +267,19 @@ type fakeRecords struct {
 	// entries is every delta applied, each spelled as its rows: "set <key>",
 	// "del <key>".
 	entries [][]string
-	// gate is a race test's hook on reads and writes (lostupdate_test.go).
-	gate *readGate
+	// gate is a race test's hook on reads and writes (lostupdate_test.go,
+	// schedule_test.go).
+	gate watcher
 }
 
-func (r *fakeRecords) gated(g *readGate) {
+// watcher is told of each read of the records once it has answered, and of each
+// delta once it has applied.
+type watcher interface {
+	read(key string)
+	wrote(rows []string)
+}
+
+func (r *fakeRecords) gated(g watcher) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.gate = g

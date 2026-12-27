@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
@@ -327,35 +328,39 @@ func TestEveryTransitionWritesInTheSectionItReadIn(t *testing.T) {
 	require.Equal(t, []string{third}, h.open(t, testRepo))
 }
 
+// On a fake clock: the fallback fires only once nothing else in the bubble can
+// move, so reaching it is the cancel having failed to end the build, never a slow
+// host.
 func TestACancelStopsTheRunTheClaimRegistered(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	// Reaching the fallback is the failure: the cancel should have ended the build.
-	building, stopped := make(chan struct{}), make(chan error, 1)
-	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
-		close(building)
-		select {
-		case <-ctx.Done():
-			stopped <- ctx.Err()
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-			stopped <- nil
-			return nil
+		building, stopped := make(chan struct{}), make(chan error, 1)
+		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
+			close(building)
+			select {
+			case <-ctx.Done():
+				stopped <- ctx.Err()
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+				stopped <- nil
+				return nil
+			}
 		}
-	}
 
-	ran := make(chan error, 1)
-	go func() {
-		_, err := h.step(context.Background())
-		ran <- err
-	}()
-	<-building
+		ran := make(chan error, 1)
+		go func() {
+			_, err := h.step(context.Background())
+			ran <- err
+		}()
+		<-building
 
-	require.NoError(t, h.cancel(id))
-	require.ErrorIs(t, <-stopped, context.Canceled)
-	require.NoError(t, <-ran)
-	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+		require.NoError(t, h.cancel(id))
+		require.ErrorIs(t, <-stopped, context.Canceled)
+		require.NoError(t, <-ran)
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+	})
 }
 
 // rowsOf is every row of one job, so "the neighbour did not move" is measured.

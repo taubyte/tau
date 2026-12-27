@@ -2,8 +2,7 @@ package jobs
 
 import (
 	"context"
-	"slices"
-	"strings"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -12,14 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	builderclient "github.com/taubyte/tau/services/builder/client"
+	"github.com/taubyte/tau/pkg/queue"
 )
 
 // One test per pair of transitions that can be in flight at once: each reads the
 // job, decides, and appends, and nothing in the store sees that the second decided
-// on a stale read. The gate is on the read, which is where the
-// window opens, and holds the gated transition for a bounded window since a
-// correctly parked racer sends no signal.
+// on a stale read.
+//
+// Each race runs in every order of its schedule's points (schedule_test.go), but
+// reconcile's, whose first racer is another node: it takes no lock here, so it
+// lands inside mend's section, at a gate.
 
 // window is how long a gate holds a transition after its read: long enough for
 // an unsynchronised sibling to read AND write, so that a lost update is
@@ -31,10 +32,8 @@ const window = 100 * time.Millisecond
 // section that triages on one read and decides on a second is only raced at the
 // second; it holds several arms for passes over several rows.
 type readGate struct {
-	mu      sync.Mutex
-	key     string
-	arms    []*gateArm
-	written func()
+	mu   sync.Mutex
+	arms []*gateArm
 }
 
 // gateArm is one armed hook: which reads it watches, which of them it fires on,
@@ -46,19 +45,10 @@ type gateArm struct {
 	hook  func()
 }
 
-// readGatedStore is the queue's raft store behind the gate.
-type readGatedStore struct {
+// watchedStore is the queue's raft store, each read told to a watcher.
+type watchedStore struct {
 	*fakeStore
-	*readGate
-}
-
-// gated arms a gate on the job records of a running harness. key is a job's
-// event prefix: a read of the job is a listing of it.
-func gated(t *testing.T, h *harness, key string) *readGate {
-	t.Helper()
-	g := &readGate{key: key}
-	h.records.gated(g)
-	return g
+	watcher
 }
 
 // gatedHarness puts the gate under the queue too, since New opens the queue over
@@ -67,16 +57,9 @@ func gatedHarness(t *testing.T, opts ...option) (*harness, *readGate) {
 	t.Helper()
 	store := newStore()
 	g := &readGate{}
-	h := newHarnessOver(t, readGatedStore{fakeStore: store, readGate: g}, store, opts...)
+	h := newHarnessOver(t, watchedStore{fakeStore: store, watcher: g}, store, opts...)
 	h.records.gated(g)
 	return h, g
-}
-
-// on arms the gate: the next read of its key runs racer on a goroutine of its
-// own and holds the reader for a window, which is the interleaving.
-func (g *readGate) on(t *testing.T, racer func()) <-chan struct{} {
-	t.Helper()
-	return g.arm(func(key string) bool { return key == g.key }, 1, racer)
 }
 
 // onRead arms the gate on the nth read of one key. It is what a section with a
@@ -85,16 +68,6 @@ func (g *readGate) on(t *testing.T, racer func()) <-chan struct{} {
 func (g *readGate) onRead(t *testing.T, key string, nth int, racer func()) <-chan struct{} {
 	t.Helper()
 	return g.arm(func(k string) bool { return k == key }, nth, racer)
-}
-
-// onFirstUnder arms the gate on the first read of ANY key under prefix, which
-// is how a test gets between two writes that live in two different keyspaces —
-// a section's read of a job and the queue write that read decided. The queue's
-// own keys are the only handle a test outside pkg/queue has on the instant its
-// ack begins.
-func (g *readGate) onFirstUnder(t *testing.T, prefix string, racer func()) <-chan struct{} {
-	t.Helper()
-	return g.arm(func(key string) bool { return strings.HasPrefix(key, prefix) }, 1, racer)
 }
 
 func (g *readGate) arm(match func(string) bool, after int, racer func()) <-chan struct{} {
@@ -111,40 +84,8 @@ func (g *readGate) arm(match func(string) bool, after int, racer func()) <-chan 
 	return done
 }
 
-// onWritten arms the gate on the DELTA THAT WRITES under its key rather than on
-// a read of it, for a section whose stale decision comes after the job already
-// exists — create's push is the one such site, because there is nothing for a
-// racer to name until the created event has landed.
-func (g *readGate) onWritten(t *testing.T, racer func()) <-chan struct{} {
-	t.Helper()
-	done := make(chan struct{})
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.written = func() {
-		go func() {
-			defer close(done)
-			racer()
-		}()
-		time.Sleep(window)
-	}
-	return done
-}
-
-// wrote is a delta applied, spelled as its rows.
-func (g *readGate) wrote(rows []string) {
-	g.mu.Lock()
-	hook := g.written
-	if hook != nil && slices.ContainsFunc(rows, func(row string) bool { return strings.HasPrefix(row, "set "+g.key) }) {
-		g.written = nil
-	} else {
-		hook = nil
-	}
-	g.mu.Unlock()
-
-	if hook != nil {
-		hook()
-	}
-}
+// wrote is a delta applied, which no gate watches.
+func (g *readGate) wrote([]string) {}
 
 // read is a read answered.
 func (g *readGate) read(key string) {
@@ -167,7 +108,7 @@ func (g *readGate) read(key string) {
 	}
 }
 
-func (s readGatedStore) Get(key string) ([]byte, bool) {
+func (s watchedStore) Get(key string) ([]byte, bool) {
 	value, found := s.fakeStore.Get(key)
 	s.read(key)
 	return value, found
@@ -194,80 +135,136 @@ func requireCancelKept(t *testing.T, h *harness, id string, err error) {
 		"and a cancelled plm must not advance the ref anchor")
 }
 
+// requireNoWork asserts the job holds no item: a cancelled job's must be gone, and
+// a finished one's was acked.
+func requireNoWork(t *testing.T, h *harness) {
+	t.Helper()
+	ready, claimed := depthOf(t, h.work)
+	require.Zero(t, ready+claimed, "a job that has ended must not be left with work in the queue")
+}
+
+// The claim is the queue's, then the run's: the section that claims the job and
+// registers the run's cancel, the build at its builder, the settle. Two pairs of
+// sections run as one. A cancel's read of the claim and its decision, when the
+// job is unclaimed: one that finds it claimed by the time it decides writes
+// nothing and reads again, which is the cancel beginning after the claim, an
+// order run here. And the settle's ack and its record: a cancel between them reads
+// the job still claimed, as the ack leaves it, and its builder refuses it, the
+// run having ended.
 func TestACancelIsNotLostToTheClaimThatOverlapsIt(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	ended := outcomes{}
+	orders := everyOrder(t, func(t *testing.T, s *schedule) {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		s.over(h)
 
-	d, err := h.work.Claim()
-	require.NoError(t, err)
+		var ranErr, cancelErr error
+		s.start("claim", func(ctx context.Context) {
+			d, err := h.work.Claim()
+			if errors.Is(err, queue.ErrNoItem) {
+				return
+			}
+			if err != nil {
+				ranErr = err
+				return
+			}
+			s.wait("claim runs")
+			ranErr = h.run(ctx, d, h.builderID, s.builder(h.onBuilder))
+		})
+		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
+		s.drive(t)
 
-	// The build ends when it is stopped. The fallback bounds a failing run
-	// rather than softening the check: reaching it IS the failure, because the
-	// cancel was supposed to end this build and instead left it to its own
-	// deadline an hour away.
-	stopped := make(chan error, 1)
-	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
-		select {
-		case <-ctx.Done():
-			stopped <- ctx.Err()
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-			stopped <- nil
-			return nil
+		requireCancelOutcome(t, h, s, id, cancelErr)
+		switch {
+		case ranErr != nil:
+			// A RUN ITS BUILDER TURNED AWAY, because the cancel reached the builder
+			// first, is abandoned: its delivery waits out the claim, and the queue's
+			// next delivery of it is dropped.
+			require.ErrorIs(t, ranErr, errBuilderLost)
+			require.NoError(t, cancelErr)
+			require.Empty(t, s.built(), "only a run that never began is turned away")
+			h.clock.advance(2 * h.cfg.Queue.VisibilityTimeout)
+			require.NoError(t, h.work.Sweep())
+			require.NoError(t, h.runNext(t))
+			require.Empty(t, h.builder.seen(), "a cancelled job's next delivery must not build it")
+			require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+			ended["turned away"]++
+		case cancelErr != nil:
+			ended["refused"]++
+		case s.built() == buildStopped:
+			ended["stopped"]++
+		default:
+			ended["dropped"]++
 		}
-	}
-
-	var cancelErr error
-	cancelled := gated(t, h, eventPrefix(id)).on(t, func() { cancelErr = h.cancel(id) })
-
-	ran := make(chan error, 1)
-	go func() { ran <- h.run(context.Background(), d, h.builderID, h.onBuilder) }()
-
-	<-cancelled
-	require.NoError(t, <-ran)
-
-	requireCancelKept(t, h, id, cancelErr)
-	require.ErrorIs(t, <-stopped, context.Canceled,
-		"the cancel must stop the run it raced, not leave it to its own deadline")
+		requireNoWork(t, h)
+	})
+	t.Logf("%d orders: %v", orders, ended)
+	ended.require(t, "turned away", "refused", "stopped", "dropped")
 }
 
 func TestACancelIsNotLostToTheSettleThatOverlapsIt(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	ended := outcomes{}
+	orders := everyOrder(t, func(t *testing.T, s *schedule) {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	// The state settle runs in: the job Claimed by this node, the delivery still
-	// held, the build finished cleanly.
-	d, err := h.work.Claim()
-	require.NoError(t, err)
-	claim := h.mustRecord(t, id)
-	claim.Status = int32(plmv1.JobStatus_JobStatusClaimed)
-	claim.Attempt = 1
-	h.plantRecord(t, claim)
+		// The state settle runs in: the job Claimed by this node, the delivery still
+		// held, the build finished cleanly.
+		d, err := h.work.Claim()
+		require.NoError(t, err)
+		claim := h.mustRecord(t, id)
+		claim.Status = int32(plmv1.JobStatus_JobStatusClaimed)
+		claim.Attempt = 1
+		h.plantRecord(t, claim)
+		ran := ranOnTheBuilder(t, h, id, 1, "built\n")
+		s.over(h)
 
-	var cancelErr error
-	cancelled := gated(t, h, eventPrefix(id)).on(t, func() { cancelErr = h.cancel(id) })
+		var settleErr, cancelErr error
+		s.start("settle", func(ctx context.Context) {
+			settleErr = h.settle(ctx, d, s.builder(h.onBuilder), ran, produced{attempt: 1}, nil)
+		})
+		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
+		s.drive(t)
 
-	ran := ranOnTheBuilder(t, h, id, 1, "built\n")
-	require.NoError(t, h.settle(t.Context(), d, h.onBuilder, ran, produced{attempt: 1}, nil))
-	<-cancelled
+		require.NoError(t, settleErr)
+		requireCancelKept(t, h, id, cancelErr)
+		requireNoWork(t, h)
+		ended[keptOrRefused(cancelErr)]++
+	})
+	t.Logf("%d orders: %v", orders, ended)
+	ended.require(t, "kept", "refused")
+}
 
-	requireCancelKept(t, h, id, cancelErr)
+func keptOrRefused(cancelErr error) string {
+	if cancelErr != nil {
+		return "refused"
+	}
+	return "kept"
 }
 
 func TestACancelIsNotLostToTheDeadLetterDrainThatOverlapsIt(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	exhaust(t, h)
+	ended := outcomes{}
+	orders := everyOrder(t, func(t *testing.T, s *schedule) {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		exhaust(t, h)
+		s.over(h)
 
-	var cancelErr error
-	cancelled := gated(t, h, eventPrefix(id)).on(t, func() { cancelErr = h.cancel(id) })
+		var drained bool
+		var drainErr, cancelErr error
+		s.start("drain", func(context.Context) { drained, drainErr = h.drainDeadLetter() })
+		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
+		s.drive(t)
 
-	drained, err := h.drainDeadLetter()
-	require.NoError(t, err)
-	require.True(t, drained)
-	<-cancelled
-
-	requireCancelKept(t, h, id, cancelErr)
+		require.NoError(t, drainErr)
+		require.True(t, drained)
+		requireCancelKept(t, h, id, cancelErr)
+		dead, _ := depthOf(t, h.deadLetter(t))
+		require.Zero(t, dead, "the drain acks what it drained")
+		ended[keptOrRefused(cancelErr)]++
+	})
+	t.Logf("%d orders: %v", orders, ended)
+	ended.require(t, "kept", "refused")
 }
 
 // exhaust spends every delivery attempt the queue allows, so the item ends up
@@ -340,48 +337,63 @@ func finishedAndStillListed(t *testing.T, h *harness, commit string) string {
 }
 
 func TestAWithdrawnItemIsNotPutBackByTheDeliveryThatOverlapsIt(t *testing.T) {
-	// THE PUSH'S OWN JOB, the plan, since a second delivery of the push is what
-	// overlaps the cancel.
-	h := newHarness(t)
-	id := h.push(t, testRef, testCommit)
+	first := outcomes{}
+	orders := everyOrder(t, func(t *testing.T, s *schedule) {
+		// THE PUSH'S OWN JOB, the plan, since a second delivery of the push is what
+		// overlaps the cancel.
+		h := newHarness(t)
+		id := h.push(t, testRef, testCommit)
+		s.over(h)
 
-	var cancelErr error
-	cancelled := gated(t, h, eventPrefix(id)).on(t, func() { cancelErr = h.cancel(id) })
+		var deliveryErr, cancelErr error
+		s.start("delivery", func(ctx context.Context) {
+			_, deliveryErr = h.enqueue(ctx, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+		})
+		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
+		s.drive(t)
 
-	_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+		require.NoError(t, deliveryErr)
+		require.NoError(t, cancelErr)
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+		requireNoWork(t, h)
+		first[s.order[0]]++
 	})
-	require.NoError(t, err)
-	<-cancelled
-	require.NoError(t, cancelErr)
-
-	ready, claimed := depthOf(t, h.work)
-	t.Logf("status=%s ready=%d claimed=%d", h.status(t, id), ready, claimed)
-
-	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
-	require.Zero(t, ready+claimed, "a cancelled job must not be left with work in the queue")
+	t.Logf("%d orders: %v", orders, first)
+	first.require(t, "cancel begins", "delivery begins")
 }
 
 func TestANewJobIsNotLeftWithAnItemByTheCancelThatOverlapsItsCreation(t *testing.T) {
-	h := newHarness(t)
-	key, ok := parseRepositoryKey(testRepo)
-	require.True(t, ok)
-	id := jobID(testProject, key, testRef, testCommit)
+	ended := outcomes{}
+	orders := everyOrder(t, func(t *testing.T, s *schedule) {
+		h := newHarness(t)
+		key, ok := parseRepositoryKey(testRepo)
+		require.True(t, ok)
+		id := jobID(testProject, key, testRef, testCommit)
+		s.over(h)
 
-	var cancelErr error
-	cancelled := gated(t, h, eventPrefix(id)).onWritten(t, func() { cancelErr = h.cancel(id) })
+		var pushed string
+		var pushErr, cancelErr error
+		s.start("push", func(ctx context.Context) {
+			pushed, pushErr = h.enqueueOne(ctx, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+		})
+		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
+		s.drive(t)
 
-	pushed, err := h.enqueueOne(context.Background(), &plmv1.PushEvent{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+		require.NoError(t, pushErr)
+		require.Equal(t, id, pushed)
+		if connect.CodeOf(cancelErr) == connect.CodeNotFound {
+			// A cancel that came before the job did changed nothing, and said so.
+			require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
+			ready, _ := depthOf(t, h.work)
+			require.Equal(t, 1, ready, "and the job it did not find is queued")
+			ended["not found"]++
+			return
+		}
+		require.NoError(t, cancelErr)
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+		requireNoWork(t, h)
+		ended["kept"]++
 	})
-	require.NoError(t, err)
-	require.Equal(t, id, pushed)
-	<-cancelled
-	require.NoError(t, cancelErr)
-
-	ready, claimed := depthOf(t, h.work)
-	t.Logf("status=%s ready=%d claimed=%d", h.status(t, id), ready, claimed)
-
-	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
-	require.Zero(t, ready+claimed, "a cancelled job must not be left with work in the queue")
+	t.Logf("%d orders: %v", orders, ended)
+	ended.require(t, "not found", "kept")
 }
