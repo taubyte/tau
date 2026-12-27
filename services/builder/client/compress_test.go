@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"testing"
 
@@ -48,6 +49,17 @@ func TestAStoreThatStopsEarlyStoredAPrefix(t *testing.T) {
 	require.False(t, compressing.Ended())
 	require.Equal(t, int64(n), compressing.Taken())
 	require.NoError(t, compressing.Close(), "closing ends the compression the store left writing")
+}
+
+type failingLog struct{ err error }
+
+func (f failingLog) Read([]byte) (int, error) { return 0, f.err }
+
+// A LOG THAT CANNOT BE READ IS NO STORED LOG: the store reading it is told why.
+func TestALogThatCannotBeReadIsNoStoredLog(t *testing.T) {
+	broken := errors.New("the log is gone")
+	_, err := io.ReadAll(Compressed(failingLog{broken}))
+	require.ErrorIs(t, err, broken)
 }
 
 // content is n bytes that do not compress away.
