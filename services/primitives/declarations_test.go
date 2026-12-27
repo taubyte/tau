@@ -46,7 +46,7 @@ func TestAResourceThisDeploymentDoesNotDeclareIsNotSilentlyAnEmptyOne(t *testing
 	_, err := tier.Read(ctx, nobody, "", 0)
 	require.ErrorIs(t, err, ErrNotDeclared)
 
-	_, err = tier.Append(ctx, nobody, []byte("into the void"))
+	_, err = tier.Append(ctx, nobody, "void", []byte("into the void"))
 	require.ErrorIs(t, err, ErrNotDeclared)
 
 	require.ErrorIs(t, tier.Send(ctx, nobody, "job-1", []byte("work")), ErrNotDeclared)
@@ -69,7 +69,7 @@ func TestAQueueReachedAsALogIsTheCallersMistake(t *testing.T) {
 	tier := starting(t).Local()
 	ctx := t.Context()
 
-	_, err := tier.Append(ctx, grantFor(jobsID), []byte("not a record"))
+	_, err := tier.Append(ctx, grantFor(jobsID), "jobs", []byte("not a record"))
 	require.ErrorIs(t, err, ErrWrongType)
 
 	err = tier.Send(ctx, grantFor(auditID), "job-1", []byte("not an item"))
@@ -80,7 +80,7 @@ func TestAConsensusThisServiceDoesNotKeepIsRefusedByName(t *testing.T) {
 	tier := starting(t).Local()
 	ctx := t.Context()
 
-	_, err := tier.Append(ctx, grantFor(gossipID), []byte("record"))
+	_, err := tier.Append(ctx, grantFor(gossipID), "gossip", []byte("record"))
 	require.ErrorIs(t, err, ErrConsensusUnserved)
 
 	err = tier.Send(ctx, grantFor(chatterID), "job-1", []byte("item"))

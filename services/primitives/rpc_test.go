@@ -46,11 +46,11 @@ func TestTheWireAnswersLikeTheSeamItReplaces(t *testing.T) {
 	ctx := t.Context()
 
 	audit := grantFor(auditID)
-	cursor, err := client.Append(ctx, audit, []byte("created"))
+	cursor, err := client.Append(ctx, audit, "created", []byte("created"))
 	require.NoError(t, err)
 	require.NotEmpty(t, cursor)
 
-	_, err = client.Append(ctx, audit, []byte("paid"))
+	_, err = client.Append(ctx, audit, "paid", []byte("paid"))
 	require.NoError(t, err)
 
 	read, err := client.Read(ctx, audit, "", 0)
@@ -90,7 +90,7 @@ func TestAWriteOffTheLeaderReachesTheCallerAsTheArmItRetries(t *testing.T) {
 	require.Contains(t, err.Error(), "does",
 		"the refusal must still name whoever may write")
 
-	_, err = client.Append(ctx, grantFor(auditID), []byte("created"))
+	_, err = client.Append(ctx, grantFor(auditID), "created", []byte("created"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 }
 
@@ -110,14 +110,14 @@ func TestAResourceThisDeploymentDoesNotDeclareIsNotFoundOverTheWireEither(t *tes
 func TestARefusalThisCloudCannotRetryIsUnimplementedAndNotUnavailable(t *testing.T) {
 	client, _ := wired(t)
 
-	_, err := client.Append(t.Context(), grantFor(gossipID), []byte("record"))
+	_, err := client.Append(t.Context(), grantFor(gossipID), "record", []byte("record"))
 	require.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
 }
 
 func TestAnOversizedRecordIsRefusedOverTheWireWithTheTiersOwnArm(t *testing.T) {
 	client, _ := wired(t)
 
-	_, err := client.Append(t.Context(), grantFor(auditID), make([]byte, MaxRecord+1))
+	_, err := client.Append(t.Context(), grantFor(auditID), "large", make([]byte, MaxRecord+1))
 	require.ErrorIs(t, err, wasmtier.ErrRecordTooLarge)
 }
 

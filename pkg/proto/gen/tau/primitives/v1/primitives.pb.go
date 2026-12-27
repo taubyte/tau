@@ -526,9 +526,13 @@ func (x *QueueDepthValue) GetDead() uint64 {
 }
 
 type LogAppendRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ref   *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Data  []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// id is the append's identity, and it is the caller's. An id the log already
+	// holds answers the cursor it landed at instead of appending again, so a
+	// caller told its append may have landed repeats it with the same id.
+	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -575,6 +579,13 @@ func (x *LogAppendRequest) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *LogAppendRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // LogCursor is where a record landed. It is opaque on purpose: a position is a
@@ -1472,10 +1483,11 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\x0fQueueDepthValue\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\x04R\x05ready\x12\x18\n" +
 	"\aclaimed\x18\x02 \x01(\x04R\aclaimed\x12\x12\n" +
-	"\x04dead\x18\x03 \x01(\x04R\x04dead\"P\n" +
+	"\x04dead\x18\x03 \x01(\x04R\x04dead\"`\n" +
 	"\x10LogAppendRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"#\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"#\n" +
 	"\tLogCursor\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\"f\n" +
 	"\x0eLogReadRequest\x12(\n" +

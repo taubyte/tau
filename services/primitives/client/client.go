@@ -236,13 +236,13 @@ func (c *Remote) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
 	}, nil
 }
 
-func (c *Remote) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
+func (c *Remote) Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
 	ref, err := RefOf(grant)
 	if err != nil {
 		return "", err
 	}
 	out, err := c.svc.LogAppend(ctx, hopped(ctx, &primitivesv1.LogAppendRequest{
-		Ref: ref, Data: data,
+		Ref: ref, Id: id, Data: data,
 	}))
 	if err != nil {
 		return "", remoteError(err)

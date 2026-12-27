@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
@@ -39,6 +40,7 @@ var refusals = []refusal{
 	{err: ErrNoEnvironment, code: connect.CodeInvalidArgument},
 	{err: ErrNoID, code: connect.CodeInvalidArgument},
 	{err: ErrNoItemID, code: connect.CodeInvalidArgument},
+	{err: ErrNoRecordID, code: connect.CodeInvalidArgument},
 	{err: ErrNoKey, code: connect.CodeInvalidArgument},
 	{err: ErrNoInstance, code: connect.CodeInvalidArgument},
 	{err: ErrInstanceUndeclared, code: connect.CodeInvalidArgument},
@@ -139,13 +141,32 @@ func Wire(err error) error {
 // codeOf is the status a refusal travels as. One a leader answered a forwarded call
 // with keeps the status it came with, which a row it shares cannot name.
 func codeOf(err error) connect.Code {
-	if r, named := rowOf(err); named {
-		return r.code
-	}
-	if ce := new(connect.Error); errors.As(err, &ce) {
-		return ce.Code()
+	if code, known := statusOf(err); known {
+		return code
 	}
 	return connect.CodeUnavailable
+}
+
+// statusOf is the status a refusal names: its row's, or the one it came with.
+func statusOf(err error) (connect.Code, bool) {
+	if r, named := rowOf(err); named {
+		return r.code, true
+	}
+	if ce := new(connect.Error); errors.As(err, &ce) {
+		return ce.Code(), true
+	}
+	return 0, false
+}
+
+// Again reports whether a refusal is one to ask again: a call that never reached
+// the service, or one whose status is a retry. Only a write carrying an id may be
+// asked again after an answer that it may have landed.
+func Again(err error) bool {
+	if rpc.Unreached(err) {
+		return true
+	}
+	code, known := statusOf(err)
+	return known && (code == connect.CodeUnavailable || code == connect.CodeAborted)
 }
 
 // rowOf is the table row a refusal matches, walked in declaration order.

@@ -35,7 +35,7 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	require.Equal(t, uint64(1), depth.Ready)
 
 	// ITS RECORDS ARE IN A DATABASE OF ITS OWN on the peer.
-	_, err = p.Local().Append(ctx, grantFor(auditID), []byte("line"))
+	_, err = p.Local().Append(ctx, grantFor(auditID), "line", []byte("line"))
 	require.NoError(t, err)
 	read, err := p.Local().Read(ctx, grantFor(auditID), "", 10)
 	require.NoError(t, err)

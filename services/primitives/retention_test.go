@@ -18,7 +18,7 @@ func TestRetentionEndsRecordsOnALogNobodyIsAppendingTo(t *testing.T) {
 	traces := grantFor(tracesID)
 
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := tier.Append(ctx, traces, []byte(line))
+		_, err := tier.Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
 
@@ -39,7 +39,7 @@ func TestTheNewestRecordSurvivesEveryBudget(t *testing.T) {
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
-	_, err := tier.Append(ctx, traces, []byte("the only one"))
+	_, err := tier.Append(ctx, traces, "only", []byte("the only one"))
 	require.NoError(t, err)
 
 	h.clock.advance(100 * time.Hour)
@@ -57,7 +57,7 @@ func TestALogThatDeclaredNoRetentionKeepsEverything(t *testing.T) {
 	audit := grantFor(auditID)
 
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := tier.Append(ctx, audit, []byte(line))
+		_, err := tier.Append(ctx, audit, line, []byte(line))
 		require.NoError(t, err)
 	}
 
@@ -76,7 +76,7 @@ func TestRetentionRunsOnlyOnTheNodeThatMayWrite(t *testing.T) {
 	traces := grantFor(tracesID)
 
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := tier.Append(ctx, traces, []byte(line))
+		_, err := tier.Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
 
@@ -163,11 +163,11 @@ func TestARefusedDropLeavesTheLogReadable(t *testing.T) {
 	traces := grantFor(tracesID)
 
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := tier.Append(ctx, traces, []byte(line))
+		_, err := tier.Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
 	h.clock.advance(2 * time.Hour)
-	_, err := tier.Append(ctx, traces, []byte("four"))
+	_, err := tier.Append(ctx, traces, "four", []byte("four"))
 	require.NoError(t, err)
 
 	// The pass decides to end the first three and loses the entry that would
@@ -195,7 +195,7 @@ func TestEveryPlaceTheLifecyclePassWalksResolvesBackToItsDeclaration(t *testing.
 	tier := h.Local()
 	ctx := t.Context()
 
-	_, err := tier.Append(ctx, grantFor(tracesID), []byte("a record"))
+	_, err := tier.Append(ctx, grantFor(tracesID), "record", []byte("a record"))
 	require.NoError(t, err)
 	require.NoError(t, tier.Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
 
@@ -221,7 +221,7 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := h.Local().Append(ctx, traces, []byte(line))
+		_, err := h.Local().Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
 	require.NoError(t, h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
@@ -250,7 +250,7 @@ func TestRetentionRunsOnlyWhereItMayAndWhatItCanRead(t *testing.T) {
 	appended := func(t *testing.T) *harness {
 		h := starting(t)
 		for _, line := range []string{"one", "two", "three"} {
-			_, err := h.Local().Append(ctx, traces, []byte(line))
+			_, err := h.Local().Append(ctx, traces, line, []byte(line))
 			require.NoError(t, err)
 		}
 		require.NoError(t, h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))

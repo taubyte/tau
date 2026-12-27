@@ -16,7 +16,7 @@ func TestALogAppendsAndReadsForward(t *testing.T) {
 	audit := grantFor(auditID)
 
 	for _, line := range []string{"created", "paid", "shipped"} {
-		cursor, err := tier.Append(ctx, audit, []byte(line))
+		cursor, err := tier.Append(ctx, audit, line, []byte(line))
 		require.NoError(t, err)
 		require.NotEmpty(t, cursor, "an append must name where the record landed")
 	}
@@ -42,9 +42,10 @@ func TestTwoLogsDoNotSeeEachOther(t *testing.T) {
 	tier := starting(t).Local()
 	ctx := t.Context()
 
-	_, err := tier.Append(ctx, grantFor(auditID), []byte("audit record"))
+	// One id in two logs is two appends: an id is the log's own.
+	_, err := tier.Append(ctx, grantFor(auditID), "one", []byte("audit record"))
 	require.NoError(t, err)
-	_, err = tier.Append(ctx, grantFor(tracesID), []byte("trace record"))
+	_, err = tier.Append(ctx, grantFor(tracesID), "one", []byte("trace record"))
 	require.NoError(t, err)
 
 	audit, err := tier.Read(ctx, grantFor(auditID), "", 0)
@@ -60,12 +61,12 @@ func TestAnAppendOffTheLeaderIsRefusedAndNamesWhoMayWrite(t *testing.T) {
 	h := starting(t)
 	ctx := t.Context()
 
-	_, err := h.Local().Append(ctx, grantFor(auditID), []byte("before"))
+	_, err := h.Local().Append(ctx, grantFor(auditID), "before", []byte("before"))
 	require.NoError(t, err)
 
 	h.cluster.stepDown()
 
-	_, err = h.Local().Append(ctx, grantFor(auditID), []byte("after"))
+	_, err = h.Local().Append(ctx, grantFor(auditID), "after", []byte("after"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable,
 		"a guest must be told to retry, not that the log is gone")
 
@@ -85,7 +86,7 @@ func TestARecordLargerThanTheCeilingIsRefusedBeforeItIsWritten(t *testing.T) {
 	tier := starting(t).Local()
 	ctx := t.Context()
 
-	_, err := tier.Append(ctx, grantFor(auditID), make([]byte, MaxRecord+1))
+	_, err := tier.Append(ctx, grantFor(auditID), "large", make([]byte, MaxRecord+1))
 	require.ErrorIs(t, err, wasmtier.ErrRecordTooLarge)
 
 	read, err := tier.Read(ctx, grantFor(auditID), "", 0)
@@ -107,7 +108,7 @@ func TestAReaderBehindTheFloorIsToldSoRatherThanHandedNothing(t *testing.T) {
 	traces := grantFor(tracesID)
 
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := tier.Append(ctx, traces, []byte(line))
+		_, err := tier.Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
 	first, err := tier.Read(ctx, traces, "", 0)
@@ -127,11 +128,11 @@ func TestAnAppendThatWasNeverPublishedTakesItsRecordBackWithIt(t *testing.T) {
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, []byte("published"))
+	_, err := h.Local().Append(ctx, audit, "published", []byte("published"))
 	require.NoError(t, err)
 
 	cluster.refuseWrites(true)
-	_, err = h.Local().Append(ctx, audit, []byte("never published"))
+	_, err = h.Local().Append(ctx, audit, "never", []byte("never published"))
 	require.Error(t, err, "a record whose head never moved is not an appended record")
 	cluster.refuseWrites(false)
 
@@ -151,7 +152,7 @@ func TestAStoreThatCannotAnswerIsNotAReaderThatIsCaughtUp(t *testing.T) {
 	audit := grantFor(auditID)
 
 	for _, line := range []string{"created", "paid"} {
-		_, err := h.Local().Append(ctx, audit, []byte(line))
+		_, err := h.Local().Append(ctx, audit, line, []byte(line))
 		require.NoError(t, err)
 	}
 

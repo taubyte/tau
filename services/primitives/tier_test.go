@@ -22,7 +22,7 @@ func TestAGrantThatNamesNothingIsRefusedByTheTier(t *testing.T) {
 	require.ErrorIs(t, tier.Settle(ctx, bad, Delivery{}, true), ErrNoID)
 	_, err = tier.Depth(ctx, bad)
 	require.ErrorIs(t, err, ErrNoID)
-	_, err = tier.Append(ctx, bad, nil)
+	_, err = tier.Append(ctx, bad, "bad", nil)
 	require.ErrorIs(t, err, ErrNoID)
 	_, err = tier.Read(ctx, bad, "", 1)
 	require.ErrorIs(t, err, ErrNoID)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/taubyte/tau/pkg/specs"
 
 	"github.com/samyfodil/wazy/component"
@@ -63,8 +64,9 @@ type Record struct {
 // Logs is what a guest appends to and reads; ordering and retention are the
 // primitives service's, which serialises appends through the raft leader.
 type Logs interface {
-	// Append adds one record and answers the cursor it landed at.
-	Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error)
+	// Append adds one record and answers the cursor it landed at. An append with
+	// an id the log already holds answers where that one landed instead.
+	Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error)
 
 	// Read answers the records after a cursor, oldest first. An empty cursor
 	// starts at the oldest record still held. Fewer than limit means caught up.
@@ -138,7 +140,9 @@ func (r *Runtime) logImports(spec invoke.Spec) []component.Option {
 			return errorResult(refused), nil
 		}
 
-		cursor, err := r.backing.Append(ctx, grant, data)
+		// The guest names no id, so each call is its own append: the id spans the
+		// backing's retries of this call, not a guest's retry of it.
+		cursor, err := r.backing.Append(ctx, grant, uuid.NewString(), data)
 		if err != nil {
 			return errorResult(logArm(err)), nil
 		}

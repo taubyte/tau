@@ -30,6 +30,7 @@ var (
 	ErrNoInstance         = client.ErrNoInstance
 	ErrInstanceUndeclared = client.ErrInstanceUndeclared
 	ErrNoItemID           = client.ErrNoItemID
+	ErrNoRecordID         = client.ErrNoRecordID
 	ErrTooLarge           = client.ErrTooLarge
 	ErrBadCursor          = client.ErrBadCursor
 	ErrQueueFull          = client.ErrQueueFull

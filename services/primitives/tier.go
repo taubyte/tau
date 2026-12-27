@@ -79,14 +79,14 @@ func (t *Tier) Depth(ctx context.Context, grant invoke.Grant) (Depth, error) {
 	return depth, client.TierError(err)
 }
 
-func (t *Tier) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
+func (t *Tier) Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
 	at, err := addressFrom(grant.Handle)
 	if err != nil {
 		return "", client.TierError(err)
 	}
-	cursor, err := t.service.appendRecord(ctx, at, data)
+	cursor, err := t.service.appendRecord(ctx, at, id, data)
 	var leaders string
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, grant, data); return e }); sent {
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, grant, id, data); return e }); sent {
 		return leaders, there
 	}
 	return cursor, client.TierError(err)

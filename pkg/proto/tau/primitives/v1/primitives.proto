@@ -144,6 +144,11 @@ message QueueDepthValue {
 message LogAppendRequest {
   Ref ref = 1;
   bytes data = 2;
+
+  // id is the append's identity, and it is the caller's. An id the log already
+  // holds answers the cursor it landed at instead of appending again, so a
+  // caller told its append may have landed repeats it with the same id.
+  string id = 3;
 }
 
 // LogCursor is where a record landed. It is opaque on purpose: a position is a

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
@@ -24,6 +25,9 @@ import (
 // for both.
 type answering struct {
 	err error
+
+	// retries is what the next appends answer, one each, before err does.
+	retries []error
 
 	sends    []sent
 	claims   []claim
@@ -81,8 +85,13 @@ func (a *answering) Depth(_ context.Context, grant invoke.Grant) (primitives.Dep
 	return a.depth, a.err
 }
 
-func (a *answering) Append(_ context.Context, grant invoke.Grant, data []byte) (string, error) {
-	a.appends = append(a.appends, sent{grant: grant, data: data})
+func (a *answering) Append(_ context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
+	a.appends = append(a.appends, sent{grant, id, data})
+	if len(a.retries) > 0 {
+		err := a.retries[0]
+		a.retries = a.retries[1:]
+		return "", err
+	}
 	return a.cursor, a.err
 }
 
@@ -168,7 +177,7 @@ func everyCall() []namedCall {
 			return err
 		}},
 		{"append", func(ctx context.Context, b *primitive.Backing) error {
-			_, err := b.Append(ctx, jobs(), []byte("first"))
+			_, err := b.Append(ctx, jobs(), "record-1", []byte("first"))
 			return err
 		}},
 		{"read", func(ctx context.Context, b *primitive.Backing) error {
@@ -294,12 +303,39 @@ func TestAnAppendAnswersWithItsCursor(t *testing.T) {
 	b, _, service := backing(t)
 	service.cursor = "00000000000000000001"
 
-	got, err := b.Append(t.Context(), jobs(), []byte("first"))
+	got, err := b.Append(t.Context(), jobs(), "record-1", []byte("first"))
 	require.NoError(t, err)
 	require.Equal(t, "00000000000000000001", got)
+	require.Equal(t, []sent{{jobs(), "record-1", []byte("first")}}, service.appends)
+}
+
+func TestAnAppendThatMayHaveLandedIsAskedAgainWithTheSameID(t *testing.T) {
+	b, _, service := backing(t)
+	service.cursor = "00000000000000000001"
+	service.retries = []error{
+		connect.NewError(connect.CodeUnavailable, primitives.ErrUncertain),
+		connect.NewError(connect.CodeAborted, primitives.ErrNotLeading),
+	}
+
+	got, err := b.Append(t.Context(), jobs(), "record-1", []byte("first"))
+	require.NoError(t, err)
+	require.Equal(t, "00000000000000000001", got)
+
+	once := sent{jobs(), "record-1", []byte("first")}
+	require.Equal(t, []sent{once, once, once}, service.appends,
+		"every attempt carries the one id, which is what lets the log store it once")
+}
+
+func TestAnAppendStopsAskingWhenItsCallerGoes(t *testing.T) {
+	b, _, service := backing(t)
+	uncertain := connect.NewError(connect.CodeUnavailable, primitives.ErrUncertain)
+	service.retries = []error{uncertain, uncertain, uncertain}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := b.Append(ctx, jobs(), "record-1", []byte("first"))
+	require.ErrorIs(t, err, primitives.ErrUncertain, "the caller is told the last answer")
 	require.Len(t, service.appends, 1)
-	require.Equal(t, []byte("first"), service.appends[0].data)
-	require.Equal(t, jobs(), service.appends[0].grant)
 }
 
 func TestAReadCarriesTheCursorAndTheLimit(t *testing.T) {

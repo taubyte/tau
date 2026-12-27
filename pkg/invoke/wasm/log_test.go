@@ -20,18 +20,20 @@ import (
 type memLog struct {
 	mu      sync.Mutex
 	records map[string][]wasm.Record
+	ids     []string
 	err     error
 }
 
 func newLog() *memLog { return &memLog{records: map[string][]wasm.Record{}} }
 
-func (m *memLog) Append(_ context.Context, grant invoke.Grant, data []byte) (string, error) {
+func (m *memLog) Append(_ context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if m.err != nil {
 		return "", m.err
 	}
+	m.ids = append(m.ids, id)
 	at := len(m.records[grant.Handle])
 	cursor := fmt.Sprintf("c%d", at)
 	m.records[grant.Handle] = append(m.records[grant.Handle], wasm.Record{
@@ -89,7 +91,7 @@ func logging(t *testing.T, ops ...string) (invoke.Instance, *memLog) {
 }
 
 func TestALogAppendsAndReadsForward(t *testing.T) {
-	instance, _ := logging(t)
+	instance, backing := logging(t)
 
 	var first string
 	for _, line := range []string{"one", "two", "three"} {
@@ -114,6 +116,16 @@ func TestALogAppendsAndReadsForward(t *testing.T) {
 	require.Equal(t, 200, after.Status, string(after.Body))
 	require.NotContains(t, string(after.Body), ":one")
 	require.Contains(t, string(after.Body), ":two")
+
+	// EACH GUEST CALL IS ITS OWN APPEND, so each carries an id of its own.
+	backing.mu.Lock()
+	defer backing.mu.Unlock()
+	require.Len(t, backing.ids, 3)
+	for _, id := range backing.ids {
+		require.NotEmpty(t, id)
+	}
+	require.NotEqual(t, backing.ids[0], backing.ids[1])
+	require.NotEqual(t, backing.ids[1], backing.ids[2])
 }
 
 func TestReadingALogConsumesNothing(t *testing.T) {

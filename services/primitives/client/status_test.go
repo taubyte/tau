@@ -174,7 +174,7 @@ func TestAGrantThatNamesNothingIsRefusedBeforeItIsSent(t *testing.T) {
 	require.ErrorIs(t, client.Settle(ctx, bad, Delivery{}, true), ErrNoID)
 	_, err = client.Depth(ctx, bad)
 	require.ErrorIs(t, err, ErrNoID)
-	_, err = client.Append(ctx, bad, nil)
+	_, err = client.Append(ctx, bad, "bad", nil)
 	require.ErrorIs(t, err, ErrNoID)
 	_, err = client.Read(ctx, bad, "", 1)
 	require.ErrorIs(t, err, ErrNoID)
@@ -197,4 +197,44 @@ func TestNoDeadlineTravelsAsNone(t *testing.T) {
 	require.NoError(t, Wire(nil))
 	require.Contains(t, NotLeading{}.Error(), "no node leads it yet")
 	require.Contains(t, NotLeading{Leader: "QmLeader"}.Error(), "QmLeader does")
+}
+
+func TestAgainIsARetryAndNothingElse(t *testing.T) {
+	for _, err := range []error{
+		ErrUncertain,
+		ErrForming,
+		NotLeading{Leader: "QmLeader"},
+		connect.NewError(connect.CodeUnavailable, errors.New("gone")),
+		connect.NewError(connect.CodeAborted, errors.New("moved")),
+	} {
+		assert.True(t, Again(err), "%v is a retry", err)
+	}
+	for _, err := range []error{
+		nil,
+		ErrNoRecordID,
+		ErrBadCursor,
+		errors.New("a failure nothing named"),
+		connect.NewError(connect.CodeInvalidArgument, errors.New("no")),
+	} {
+		assert.False(t, Again(err), "%v is not a retry", err)
+	}
+}
+
+func TestACallThatNeverReachedTheServiceIsAskedAgain(t *testing.T) {
+	mn := mocknet.New()
+	t.Cleanup(func() { mn.Close() })
+	server, err := mn.GenPeer()
+	require.NoError(t, err)
+	caller, err := mn.GenPeer()
+	require.NoError(t, err)
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, mn.ConnectAllButSelf())
+
+	client, err := remotes{}.Dial(caller, server.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { client.Close() })
+
+	_, err = client.Append(t.Context(), grantFor("QmLog"), "1", []byte("x"))
+	require.True(t, rpc.Unreached(err), "%v", err)
+	require.True(t, Again(err))
 }

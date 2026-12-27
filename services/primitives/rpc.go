@@ -97,9 +97,10 @@ func (h *handler) QueueDepth(ctx context.Context, req *connect.Request[primitive
 func (h *handler) LogAppend(ctx context.Context, req *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
-	cursor, err := h.s.appendRecord(ctx, at, req.Msg.GetData())
+	id, data := req.Msg.GetId(), req.Msg.GetData()
+	cursor, err := h.s.appendRecord(ctx, at, id, data)
 	var leaders string
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, at.grant(), req.Msg.GetData()); return e }); sent {
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) (e error) { leaders, e = c.Append(ctx, at.grant(), id, data); return e }); sent {
 		cursor, err = leaders, there
 	}
 	if err != nil {

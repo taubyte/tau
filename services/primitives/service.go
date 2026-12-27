@@ -500,12 +500,12 @@ func (s *server) depth(ctx context.Context, at address) (Depth, error) {
 	return s.work.depth(d)
 }
 
-func (s *server) appendRecord(ctx context.Context, at address, data []byte) (string, error) {
+func (s *server) appendRecord(ctx context.Context, at address, id string, data []byte) (string, error) {
 	d, err := s.declared(ctx, at, logType)
 	if err != nil {
 		return "", err
 	}
-	return s.records.append(ctx, d.spec, data)
+	return s.records.append(ctx, d.spec, id, data)
 }
 
 func (s *server) readRecords(ctx context.Context, at address, after string, limit uint32) ([]wasmtier.Record, error) {

@@ -207,7 +207,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 0, depth.Ready+depth.Claimed, "the claim and its settle were the writer's")
 
-	cursor, err := follower.Local().Append(ctx, audit, []byte("crosses"))
+	cursor, err := follower.Local().Append(ctx, audit, "crosses", []byte("crosses"))
 	require.NoError(t, err)
 	require.NotEmpty(t, cursor)
 	read, err := writer.Local().Read(ctx, audit, "", 10)

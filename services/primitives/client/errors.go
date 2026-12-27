@@ -63,6 +63,10 @@ var (
 	// invent one.
 	ErrNoItemID = errors.New("primitives: no item id")
 
+	// ErrNoRecordID is an append with no identity. The id is what lets a repeated
+	// append answer where the first one landed instead of landing twice.
+	ErrNoRecordID = errors.New("primitives: no record id")
+
 	// ErrTooLarge is one record or one item bigger than this service takes. It
 	// is the ABI's ceiling rather than a policy: the bytes cross as one
 	// list<u8> and are materialised whole on both sides, and a queue item lives
@@ -106,10 +110,11 @@ var ErrClosed = errors.New("primitives: this node has closed its consensus")
 // fact the caller can act on rather than a failure of the resource.
 var ErrNotLeading = errors.New("primitives: this node is not the one that may write")
 
-// ErrUncertain is a write whose leader lost its leadership while the entry was
-// committing: raft may still commit it, so it may have landed. It is a retry, and
-// never sent on to another node, which would make it twice.
-var ErrUncertain = errors.New("primitives: leadership was lost while the write was committing, so it may have landed")
+// ErrUncertain is a write raft took but did not confirm in time, because its leader
+// lost leadership or the commit outlasted its bound: raft may still commit it, so it
+// may have landed. It is a retry only for a write that carries an id, whose repeat is
+// recognised wherever it lands.
+var ErrUncertain = errors.New("primitives: the write was taken but not confirmed, so it may have landed")
 
 // NotLeading is that refusal with the leader's name on it. The service names the
 // leader and does not dial it: forwarding would be a second write path.

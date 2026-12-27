@@ -97,11 +97,11 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	audit := handleOf(primAuditID)
 
-	cursor, err := n.syncs.Append(t.Context(), audit, []byte("first"))
+	cursor, err := n.syncs.Append(t.Context(), audit, "first", []byte("first"))
 	require.NoError(t, err)
 	require.NotEmpty(t, cursor)
 
-	_, err = n.syncs.Append(t.Context(), audit, []byte("second"))
+	_, err = n.syncs.Append(t.Context(), audit, "second", []byte("second"))
 	require.NoError(t, err)
 
 	read, err := n.Primitives(t).Read(t.Context(), audit, "", 10)

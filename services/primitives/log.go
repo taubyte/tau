@@ -23,15 +23,21 @@ import (
 
 // The `sync` log: append and read forward, nothing rewritten. Raft decides the order;
 // the replicated store carries the records. pkg/raft's state machine is an in-memory
-// map snapshotted whole, so raft holds only each log's head and one key per live
-// position, and a log with no retention is an unbounded raft keyspace (retention.go
-// bounds what it can). A lifecycle pass is O(kept): logsIn scans all positions, and
-// sweep re-reads every kept record, until a per-log summary beside the head is worth
-// a third key.
+// map snapshotted whole, so raft holds only each log's head and two keys per live
+// position (its occupant and its id), and a log with no retention is an unbounded
+// raft keyspace (retention.go bounds what it can). A lifecycle pass is O(kept):
+// logsIn scans all positions, and sweep re-reads every kept record, until a per-log
+// summary beside the head is worth one more key.
 //
 // Record keys are written once with an immutable value at a raft-assigned position,
 // so they are safe in a CRDT. The head advances after the record lands, so a hole
 // below the head is a record still replicating; a reader stops there.
+//
+// Every append carries the caller's id, and raft keeps one key per id naming the
+// position it landed at, written in the entry that publishes the position. A caller
+// told its append may have landed repeats it with the same id: once the repeat has
+// settled the log, the first either committed, and its position is the answer, or it
+// never will, and the repeat appends.
 
 // records is the log half of this service: the raft cluster that orders
 // appends, and the store that holds what was appended.
@@ -45,7 +51,18 @@ type records struct {
 	// leader; this gives one appender on it, which is what makes read-then-write
 	// on the head safe — pkg/raft has no conditional write, so the lock is the
 	// whole of the argument.
-	writing map[string]*sync.Mutex
+	writing map[string]*appender
+}
+
+// appender is one log's writer on this node.
+type appender struct {
+	sync.Mutex
+
+	// unsettled says an append this node handed raft while leading was never
+	// confirmed. A barrier answers what is committed, and that entry may still commit
+	// after it on this leader, so the next append first commits a write of its own,
+	// which raft applies only after it.
+	unsettled bool
 }
 
 // logRecord is what one position holds, on disk.
@@ -54,8 +71,12 @@ type logRecord struct {
 	Data []byte `json:"data"`
 }
 
-// append adds one record and answers the cursor it landed at.
-func (r *records) append(ctx context.Context, spec Spec, data []byte) (string, error) {
+// append adds one record under the caller's id and answers the cursor it landed at.
+// An id this log already holds answers where that append landed.
+func (r *records) append(ctx context.Context, spec Spec, id string, data []byte) (string, error) {
+	if strings.TrimSpace(id) == "" {
+		return "", ErrNoRecordID
+	}
 	if len(data) > MaxRecord {
 		return "", tooLarge("that record", len(data), MaxRecord)
 	}
@@ -69,18 +90,23 @@ func (r *records) append(ctx context.Context, spec Spec, data []byte) (string, e
 
 	// ONE APPENDER, ON THE ONE LEADER. Raft refuses a write off the leader, so
 	// this only has to stop two goroutines here from reading one head.
-	lock := r.lockFor(prefix)
-	lock.Lock()
-	defer lock.Unlock()
+	w := r.appenderFor(prefix)
+	w.Lock()
+	defer w.Unlock()
 
 	if err := r.service.writable(cluster); err != nil {
 		return "", err
 	}
-	// THE HEAD IS READ AFTER A BARRIER, so what this node believes is what the
-	// cluster has committed. Without it a leader that just won an election could
-	// assign a position another leader already used.
-	if err := cluster.Barrier(applyTimeout); err != nil {
-		return "", fmt.Errorf("primitives: reading the log's head: %w", err)
+	// THE HEAD AND THE IDS ARE READ ONCE SETTLED, so what this node believes is what
+	// the cluster has committed and nothing it took earlier can still land behind
+	// them. Without it a leader that just won an election could assign a position
+	// another leader already used.
+	if err := r.settle(w, cluster, prefix); err != nil {
+		return "", err
+	}
+
+	if at, held := placed(cluster, prefix, id); held {
+		return encodeCursor(at), nil
 	}
 
 	head, err := headOf(cluster, prefix)
@@ -111,22 +137,71 @@ func (r *records) append(ctx context.Context, spec Spec, data []byte) (string, e
 	}
 
 	// WHICH RECORD OCCUPIES THE POSITION IS RAFT'S TO SAY, and it says it in the
-	// same entry that moves the head — so a position is never published without
-	// its record, and never left holding one the head has passed.
-	if err := cluster.Batch([]raft.BatchOp{
-		{Set: &raft.SetCommand{Key: atKey(prefix, head), Value: []byte(digest)}},
+	// same entry that moves the head and names the id — so a position is never
+	// published without its record, never left holding one the head has passed, and
+	// an id is held exactly when its record is.
+	err = cluster.Batch([]raft.BatchOp{
+		{Set: &raft.SetCommand{Key: atKey(prefix, head), Value: occupant(digest, id)}},
+		{Set: &raft.SetCommand{Key: idKey(prefix, idSegment(id)), Value: []byte(strconv.FormatUint(head, 10))}},
 		{Set: &raft.SetCommand{Key: headKey(prefix), Value: []byte(strconv.FormatUint(head+1, 10))}},
-	}, applyTimeout); err != nil {
+	}, applyTimeout)
+	switch {
+	case err == nil:
+		// No sweep on append: retention runs on a tick, so a log that went quiet still
+		// expires (retention.go).
+		return encodeCursor(head), nil
+	case errors.Is(err, raft.ErrNotLeader):
+		// Refused before raft took it, so nothing will ever point at the record.
 		r.orphaned(ctx, db, prefix, head, digest)
-		if errors.Is(err, raft.ErrNotLeader) {
-			return "", fmt.Errorf("%w: advancing the log's head", ErrUncertain)
-		}
-		return "", fmt.Errorf("primitives: advancing the log's head: %w", err)
+		return "", fmt.Errorf("%w: advancing the log's head", r.service.notLeading(cluster))
 	}
 
-	// No sweep on append: retention runs on a tick, so a log that went quiet still expires
-	// (retention.go).
-	return encodeCursor(head), nil
+	// TAKEN AND NOT CONFIRMED, so the record stays: the entry may still commit, and
+	// taking the record back would publish a position with nothing at it.
+	w.unsettled = true
+	return "", fmt.Errorf("%w: advancing the log's head: %w", ErrUncertain, err)
+}
+
+// settle brings this node's view of the log to what the cluster committed. A barrier
+// does unless an append this node took is unconfirmed: a write of this node's own
+// commits after it, so once that write applies, the append has applied or never will.
+func (r *records) settle(w *appender, cluster raft.Cluster, prefix string) error {
+	if !w.unsettled {
+		if err := cluster.Barrier(applyTimeout); err != nil {
+			return fmt.Errorf("primitives: reading the log's head: %w", err)
+		}
+		return nil
+	}
+
+	err := cluster.Batch([]raft.BatchOp{{Set: &raft.SetCommand{Key: fenceKey(prefix), Value: []byte{}}}}, applyTimeout)
+	switch {
+	case err == nil:
+		w.unsettled = false
+		return nil
+	case errors.Is(err, raft.ErrNotLeader):
+		return fmt.Errorf("%w: settling the log", r.service.notLeading(cluster))
+	}
+	return fmt.Errorf("primitives: settling the log: %w", err)
+}
+
+// placed is where the append with id landed, if this log holds it. The position is
+// read back through its occupant, so an id answers only while its record holds it.
+func placed(cluster raft.Cluster, prefix, id string) (uint64, bool) {
+	segment := idSegment(id)
+	raw, held := cluster.Get(idKey(prefix, segment))
+	if !held {
+		return 0, false
+	}
+	at, err := strconv.ParseUint(string(raw), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	value, held := cluster.Get(atKey(prefix, at))
+	if !held {
+		return 0, false
+	}
+	_, by := occupantOf(value)
+	return at, by == segment
 }
 
 // read answers the records after a cursor, oldest first.
@@ -166,11 +241,12 @@ func (r *records) read(ctx context.Context, spec Spec, after string, limit uint3
 	for at := from; len(out) < page; at++ {
 		// THE POSITION IS RESOLVED THROUGH RAFT, which is what makes a record
 		// the one that was committed rather than the one that arrived last.
-		digest, held := cluster.Get(atKey(prefix, at))
+		value, held := cluster.Get(atKey(prefix, at))
 		if !held {
 			break
 		}
-		raw, err := db.Get(ctx, recordKey(prefix, at, string(digest)))
+		digest, _ := occupantOf(value)
+		raw, err := db.Get(ctx, recordKey(prefix, at, digest))
 		if err != nil {
 			// A store that cannot answer is not a log with nothing more: a short page means caught
 			// up, so the error is returned rather than ending the page.
@@ -225,11 +301,12 @@ func (r *records) sweep(ctx context.Context, spec Spec, keep retention) (int, er
 	var held int64
 	cutoff := r.service.clock().Add(-keep.age)
 	for at := head - 1; ; at-- {
-		digest, ok := cluster.Get(atKey(prefix, at))
+		value, ok := cluster.Get(atKey(prefix, at))
 		if !ok {
 			break
 		}
-		raw, err := db.Get(ctx, recordKey(prefix, at, string(digest)))
+		digest, _ := occupantOf(value)
+		raw, err := db.Get(ctx, recordKey(prefix, at, digest))
 		if err != nil {
 			// A failing store is reported, not read as a log inside its budget.
 			if !missing(err) {
@@ -269,16 +346,21 @@ func (r *records) sweep(ctx context.Context, spec Spec, keep retention) (int, er
 }
 
 // drop removes every position from `from` down to the floor and publishes the new
-// floor, retiring positions and moving the floor in one raft entry before deleting
-// bytes. Deleting bytes first and then losing that entry would leave surviving
-// records behind positions whose bytes are gone, and reads would stop there forever.
+// floor, retiring positions, their ids and moving the floor in one raft entry before
+// deleting bytes. Deleting bytes first and then losing that entry would leave
+// surviving records behind positions whose bytes are gone, and reads would stop there
+// forever. An id is remembered for as long as its record is held, no longer.
 func (r *records) drop(ctx context.Context, cluster raft.Cluster, db kvdb.Instance, prefix string, from, floor uint64) (int, error) {
 	gone := make(map[uint64]string, from-floor+1)
-	ops := make([]raft.BatchOp, 0, from-floor+2)
+	ops := make([]raft.BatchOp, 0, 2*(from-floor+1)+1)
 	for at := from; ; at-- {
-		if digest, ok := cluster.Get(atKey(prefix, at)); ok {
-			gone[at] = string(digest)
+		if value, ok := cluster.Get(atKey(prefix, at)); ok {
+			digest, segment := occupantOf(value)
+			gone[at] = digest
 			ops = append(ops, raft.BatchOp{Delete: &raft.DeleteCommand{Key: atKey(prefix, at)}})
+			if held, ok := cluster.Get(idKey(prefix, segment)); ok && string(held) == strconv.FormatUint(at, 10) {
+				ops = append(ops, raft.BatchOp{Delete: &raft.DeleteCommand{Key: idKey(prefix, segment)}})
+			}
 		}
 		if at == floor || at == 0 {
 			break
@@ -362,15 +444,15 @@ func (r *records) ready() (raft.Cluster, kvdb.Instance, error) {
 	return cluster, r.db, nil
 }
 
-func (r *records) lockFor(prefix string) *sync.Mutex {
+func (r *records) appenderFor(prefix string) *appender {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if r.writing == nil {
-		r.writing = map[string]*sync.Mutex{}
+		r.writing = map[string]*appender{}
 	}
 	if _, held := r.writing[prefix]; !held {
-		r.writing[prefix] = &sync.Mutex{}
+		r.writing[prefix] = &appender{}
 	}
 	return r.writing[prefix]
 }
@@ -416,10 +498,31 @@ func floorOf(cluster raft.Cluster, prefix string) (uint64, error) {
 
 func headKey(prefix string) string  { return prefix + "/head" }
 func floorKey(prefix string) string { return prefix + "/floor" }
+func fenceKey(prefix string) string { return prefix + "/fence" }
 
 // atKey is which record occupies a position — raft's answer, not the store's.
 func atKey(prefix string, at uint64) string {
 	return prefix + "/at/" + fmt.Sprintf("%020d", at)
+}
+
+// idKey is the position the append whose id has this segment landed at.
+func idKey(prefix, segment string) string { return prefix + "/ids/" + segment }
+
+// idSegment is an id as one key segment: whatever a caller picked, lower-case hex of
+// one width, never holding a `/`. The first 128 bits of its sha256 are kept, since an
+// id only has to be told apart from the others in one log.
+func idSegment(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:16])
+}
+
+// occupant is an atKey's value: the record's digest, then the segment of the id it
+// was appended under.
+func occupant(digest, id string) []byte { return []byte(digest + "/" + idSegment(id)) }
+
+func occupantOf(value []byte) (digest, segment string) {
+	digest, segment, _ = strings.Cut(string(value), "/")
+	return digest, segment
 }
 
 // recordKey is where one position's record sits: the zero-padded position so store

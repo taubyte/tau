@@ -7,7 +7,9 @@ package primitive
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitives "github.com/taubyte/tau/services/primitives/client"
@@ -94,12 +96,32 @@ func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (primitives.Dep
 	return seam.Depth(ctx, grant)
 }
 
-func (b *Backing) Append(ctx context.Context, grant invoke.Grant, data []byte) (string, error) {
-	seam, err := b.reach.Now(ctx)
-	if err != nil {
-		return "", err
+// Append asks again, with the same id, while the answer is a retry: the log stores an
+// id once, so a repeat of an append that did land answers where it landed. It stops
+// when an attempt answers otherwise, the caller goes, or rpc.Retry's default bound
+// runs out.
+func (b *Backing) Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
+	r := rpc.Retry{}.Defaults()
+	pause, until := r.First, time.Now().Add(r.For)
+	for {
+		seam, err := b.reach.Now(ctx)
+		if err != nil {
+			return "", err
+		}
+		cursor, err := seam.Append(ctx, grant, id, data)
+		if !primitives.Again(err) || time.Now().Add(pause).After(until) {
+			return cursor, err
+		}
+
+		wait := time.NewTimer(pause)
+		select {
+		case <-ctx.Done():
+			wait.Stop()
+			return "", err
+		case <-wait.C:
+		}
+		pause = min(2*pause, r.Max)
 	}
-	return seam.Append(ctx, grant, data)
 }
 
 func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
