@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -55,35 +56,45 @@ type refusals struct{ invalid, missing error }
 
 var assignments = refusals{invalid: ErrBadDeployment, missing: ErrNotAssigned}
 
-// ask is msg asked of each cm node found until one answers it.
+// ask is msg asked of each cm node found until one answers it, waiting for a cm node
+// to reach as untilReached does.
 func ask[C, Req, Res any](
 	ctx context.Context, c *conns, msg *Req,
 	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
 	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
 	refused refusals,
 ) (*Res, error) {
-	targets := found(c.node)
-	if len(targets) == 0 {
-		return nil, ErrNoPeers
-	}
-	var errs []error
-	for _, p := range targets {
-		conn, err := c.to(p)
-		if err == nil {
-			var res *connect.Response[Res]
-			if res, err = call(client(conn.HTTP(), conn.URL(), codec.Option()), ctx, connect.NewRequest(msg)); err == nil {
-				return res.Msg, nil
-			}
-			switch connect.CodeOf(err) {
-			case connect.CodeInvalidArgument:
-				return nil, fmt.Errorf("%w: %s", refused.invalid, messageOf(err))
-			case connect.CodeNotFound:
-				return nil, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
-			}
+	var answer *Res
+	err := untilReached(ctx, c.node, func() (bool, error) {
+		targets := found(c.node)
+		if len(targets) == 0 {
+			return false, ErrNoPeers
 		}
-		errs = append(errs, fmt.Errorf("%s: %w", p, err))
-	}
-	return nil, errors.Join(errs...)
+		var (
+			errs    []error
+			reached bool
+		)
+		for _, p := range targets {
+			conn, err := c.to(p)
+			if err == nil {
+				var res *connect.Response[Res]
+				if res, err = call(client(conn.HTTP(), conn.URL(), codec.Option()), ctx, connect.NewRequest(msg)); err == nil {
+					answer = res.Msg
+					return true, nil
+				}
+				switch connect.CodeOf(err) {
+				case connect.CodeInvalidArgument:
+					return true, fmt.Errorf("%w: %s", refused.invalid, messageOf(err))
+				case connect.CodeNotFound:
+					return true, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
+				}
+			}
+			reached = reached || !rpc.Unreached(err)
+			errs = append(errs, fmt.Errorf("%s: %w", p, err))
+		}
+		return reached, errors.Join(errs...)
+	})
+	return answer, err
 }
 
 // messageOf is what a cm node said, without the code connect prefixes it with.

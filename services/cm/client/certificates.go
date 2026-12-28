@@ -255,28 +255,34 @@ func (c *Certificates) conn(p peer.ID) (*rpc.Client, error) {
 }
 
 // first calls fn on cm's nodes in turn until one answers; an answer about the request
-// is the answer.
-func (c *Certificates) first(fn func(api unary) error) error {
-	targets := found(c.node)
-	if len(targets) == 0 {
-		return ErrNoPeers
-	}
-	var failures []error
-	for _, p := range targets {
-		api, err := c.at(p)
-		if err == nil {
-			err = fn(api)
+// is the answer. It waits for a cm node to reach as untilReached does.
+func (c *Certificates) first(ctx context.Context, fn func(api unary) error) error {
+	return untilReached(ctx, c.node, func() (bool, error) {
+		targets := found(c.node)
+		if len(targets) == 0 {
+			return false, ErrNoPeers
 		}
-		switch connect.CodeOf(err) {
-		case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
-			return Unwire(err)
+		var (
+			failures []error
+			reached  bool
+		)
+		for _, p := range targets {
+			api, err := c.at(p)
+			if err == nil {
+				err = fn(api)
+			}
+			switch connect.CodeOf(err) {
+			case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
+				return true, Unwire(err)
+			}
+			if err == nil {
+				return true, nil
+			}
+			reached = reached || !rpc.Unreached(err)
+			failures = append(failures, fmt.Errorf("%s: %w", p, err))
 		}
-		if err == nil {
-			return nil
-		}
-		failures = append(failures, fmt.Errorf("%s: %w", p, err))
-	}
-	return errors.Join(failures...)
+		return reached, errors.Join(failures...)
+	})
 }
 
 // Unwire is a cm node's refusal as this package's sentinel, so a caller tells a name
@@ -309,8 +315,21 @@ func (c *Certificates) Certificate(ctx context.Context, name string) (tls.Certif
 	return c.certificate(ctx, certRead{name: c.cfg.Served(name)})
 }
 
+// certificate is what r reads, read again as the node's rpc.Retry says while the read
+// reaches no cm node.
 func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
-	cert, err := c.certs.Get(ctx, r)
+	var (
+		cert *tls.Certificate
+		err  error
+	)
+	// Do's own error is the last attempt's, which err holds.
+	rpc.RetryOf(c.node).Do(ctx, func() error {
+		cert, err = c.certs.Get(ctx, r)
+		if unreached(err) {
+			return err
+		}
+		return nil
+	})
 	if err != nil {
 		return tls.Certificate{}, err
 	}
@@ -336,7 +355,7 @@ func (c *Certificates) Challenge(ctx context.Context, host, token string) (strin
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	var answer string
-	err := c.first(func(api unary) error {
+	err := c.first(ctx, func(api unary) error {
 		res, err := api.Challenge(ctx, connect.NewRequest(&cmv1.ChallengeRequest{Host: Normal(host), Token: token}))
 		if err == nil {
 			answer = res.Msg.GetKeyAuthorization()
