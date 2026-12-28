@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -14,6 +15,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	msmux "github.com/multiformats/go-multistream"
+	"golang.org/x/net/http2"
 )
 
 // Client is the pair a generated connect client is built from: an
@@ -129,14 +131,49 @@ func Refused(err error) bool {
 // refusals takes a call carried on a stream its peer refused for one that never
 // reached the service. HTTP/2 holds the stream by then, so the call fails on the
 // refusal, or on a conn that closed before the call was sent.
+//
+// It also takes a call whose conn failed once its request was written for one whose
+// answer was lost: before the answer's headers came, or while its body was read.
 type refusals struct{ *http.Transport }
 
 func (t refusals) RoundTrip(r *http.Request) (*http.Response, error) {
 	var on *stream
-	trace := &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) { on, _ = c.Conn.(*stream) }}
-	res, err := t.Transport.RoundTrip(r.WithContext(httptrace.WithClientTrace(r.Context(), trace)))
-	if err != nil && on != nil && on.refused.Load() {
-		return nil, unreached{err}
+	var wrote atomic.Bool
+	trace := &httptrace.ClientTrace{
+		GotConn:      func(c httptrace.GotConnInfo) { on, _ = c.Conn.(*stream); wrote.Store(false) },
+		WroteRequest: func(w httptrace.WroteRequestInfo) { wrote.Store(w.Err == nil) },
 	}
-	return res, err
+	ctx := r.Context()
+	res, err := t.Transport.RoundTrip(r.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	switch {
+	case err == nil:
+		res.Body = &answer{ReadCloser: res.Body, ctx: ctx}
+		return res, nil
+	case on != nil && on.refused.Load():
+		return nil, unreached{err}
+	case wrote.Load() && losing(ctx, err):
+		return nil, lost{err}
+	}
+	return nil, err
+}
+
+// answer is a response's body, whose read failing before its end is the answer lost.
+type answer struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (a *answer) Read(b []byte) (int, error) {
+	n, err := a.ReadCloser.Read(b)
+	if err != nil && !errors.Is(err, io.EOF) && losing(a.ctx, err) {
+		err = lost{err}
+	}
+	return n, err
+}
+
+// losing reports whether err, met on a call ctx still waits for, is the conn under it
+// failing. A stream error is HTTP/2's word on the one call, which connect names, and
+// one met once the caller has gone is the caller's.
+func losing(ctx context.Context, err error) bool {
+	return ctx.Err() == nil && !Unreached(err) && !errors.As(err, new(http2.StreamError))
 }

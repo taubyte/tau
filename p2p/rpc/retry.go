@@ -166,3 +166,21 @@ func Unreached(err error) bool {
 	var u unreached
 	return errors.As(err, &u)
 }
+
+// lost is a call whose request was written to its service and whose answer did not
+// come back whole: the conn under it failed after the request went, before the
+// answer's headers came or while its body was read. The service may have run it, so
+// it is asked again only where running it twice is safe: a read, or a write whose id
+// the service remembers.
+type lost struct{ err error }
+
+func (l lost) Error() string { return "rpc: the answer was lost: " + l.err.Error() }
+func (l lost) Unwrap() error { return l.err }
+
+// Lost reports whether err is a call whose answer was lost after its request reached,
+// or may have reached, its service. It is never Unreached: one means nothing ran, the
+// other that something may have.
+func Lost(err error) bool {
+	var l lost
+	return errors.As(err, &l)
+}
