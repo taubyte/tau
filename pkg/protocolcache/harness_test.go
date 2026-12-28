@@ -49,7 +49,7 @@ type service struct {
 	down bool
 }
 
-func newService(t *testing.T, limits Limits) *service {
+func newService(t testing.TB, limits Limits) *service {
 	t.Helper()
 	s := &service{srv: NewServer(limits, absences{}), id: test.RandPeerIDFatal(t), keys: map[string]string{}}
 	t.Cleanup(s.srv.Close)
@@ -117,6 +117,10 @@ type node struct {
 	url    string
 	closed chan struct{}
 	once   sync.Once
+	// tr, when set, records what the reader does through this node; session is the
+	// one opened on it, guarded by tr.mu.
+	tr      *trace
+	session string
 }
 
 func dialNode(s *service) *node {
@@ -128,7 +132,11 @@ func dialNode(s *service) *node {
 }
 
 func (n *node) Watch(ctx context.Context) (Stream, error) {
-	return n.watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
+	s, err := n.watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
+	if err != nil || n.tr == nil {
+		return s, err
+	}
+	return &recordedStream{Stream: s, n: n}, nil
 }
 
 func (n *node) Forget(ctx context.Context, session string, entries []uint64) error {
@@ -137,12 +145,34 @@ func (n *node) Forget(ctx context.Context, session string, entries []uint64) err
 }
 
 func (n *node) Close() error {
-	n.once.Do(func() { close(n.closed) })
+	n.once.Do(func() {
+		if n.tr != nil {
+			n.tr.mu.Lock()
+			session := n.session
+			n.tr.mu.Unlock()
+			if session != "" {
+				n.tr.add(event{kind: closed, session: session})
+			}
+		}
+		close(n.closed)
+	})
 	return nil
 }
 
 // get reads key, bound as b says.
 func (n *node) get(ctx context.Context, key string, b Bind) (string, bool, error) {
+	if n.tr == nil {
+		return n.read(ctx, key, b)
+	}
+	c := callFrom(ctx)
+	n.tr.add(event{kind: asking, cache: c.cache, call: c.call, read: key, session: b.session, entry: b.entry})
+	v, bound, err := n.read(ctx, key, b)
+	n.tr.add(event{kind: answered, cache: c.cache, call: c.call, read: key, session: b.session, entry: b.entry,
+		bound: bound, value: v, err: errText(err)})
+	return v, bound, err
+}
+
+func (n *node) read(ctx context.Context, key string, b Bind) (string, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, n.url+"/read?key="+url.QueryEscape(key), nil)
 	if err != nil {
 		return "", false, err
@@ -178,6 +208,7 @@ func (r keyRead) From(ctx context.Context, n *node, b Bind) (string, bool, error
 type fleet struct {
 	mu    sync.Mutex
 	nodes []*service
+	tr    *trace
 }
 
 func (f *fleet) Found() ([]libp2ppeer.ID, error) {
@@ -198,7 +229,9 @@ func (f *fleet) Dial(id libp2ppeer.ID) (*node, error) {
 	defer f.mu.Unlock()
 	for _, s := range f.nodes {
 		if s.id == id {
-			return dialNode(s), nil
+			n := dialNode(s)
+			n.tr = f.tr
+			return n, nil
 		}
 	}
 	return nil, fmt.Errorf("%s is not a node of the service", id)
@@ -220,16 +253,19 @@ var fastLimits = Limits{Entries: 1 << 10, Beat: 50 * time.Millisecond, Flush: ti
 
 var fastWatcher = WatcherLimits{Sessions: 2, Retry: 100 * time.Millisecond, Misses: 3, Forget: 10 * time.Millisecond, Open: 5 * time.Second}
 
-// cached is n service nodes, a reader's watcher on them and a cache of their keys.
-func cached(t *testing.T, n int, cl CacheLimits) (*fleet, *Watcher[*node], *Cache[*node, keyRead, string]) {
+// cached is n service nodes, a reader's watcher on them and a cache of their keys,
+// whose trace is checked against the contract once the test is done.
+func cached(t *testing.T, n int, cl CacheLimits) (*fleet, *Watcher[*node], *tracedCache[keyRead]) {
 	t.Helper()
-	f := &fleet{}
+	f := &fleet{tr: newTrace(wallClock{})}
 	for range n {
 		f.nodes = append(f.nodes, newService(t, fastLimits))
 	}
 	w := NewWatcher[*node](f, fastWatcher)
 	t.Cleanup(w.Close)
-	return f, w, NewCache[*node, keyRead, string](w, cl, absences{})
+	c := traced[keyRead](f.tr, w, cl)
+	t.Cleanup(func() { holdsToContract(t, f.tr) })
+	return f, w, c
 }
 
 // live waits for w to hold n sessions.

@@ -13,7 +13,7 @@ import (
 )
 
 // held is r's answer as the cache holds it, if it does.
-func held(c *Cache[*node, keyRead, string], key string) (*answer[*node, keyRead, string], bool) {
+func held(c *tracedCache[keyRead], key string) (*answer[*node, keyRead, string], bool) {
 	a, ok := c.cached.Load(keyRead{key: key})
 	if !ok {
 		return nil, false
@@ -97,7 +97,7 @@ func (r slowRead) From(ctx context.Context, n *node, b Bind) (string, bool, erro
 func TestAReaderIsToldASessionWentLiveWhileItRead(t *testing.T) {
 	f, w, _ := cached(t, 1, watchedOnly)
 	f.nodes[0].set("k", "v")
-	c := NewCache[*node, slowRead, string](w, watchedOnly, absences{})
+	c := traced[slowRead](f.tr, w, watchedOnly)
 	changes := make(told, 1)
 	c.Tell(changes)
 
@@ -185,14 +185,14 @@ func TestAnEvictedAnswerIsReleasedWhereItWasBound(t *testing.T) {
 }
 
 func TestWithNoSessionAnAnswerLastsItsBudget(t *testing.T) {
-	f := &fleet{nodes: []*service{newService(t, fastLimits)}}
+	at := &handClock{at: time.Unix(1_700_000_000, 0)}
+	f := &fleet{nodes: []*service{newService(t, fastLimits)}, tr: newTrace(at)}
 	limits := fastWatcher
 	limits.Sessions = 0
 	w := NewWatcher[*node](f, limits)
 	t.Cleanup(w.Close)
-	at := time.Unix(1_700_000_000, 0)
-	c := NewCache[*node, keyRead, string](w, CacheLimits{Max: 8, Watched: time.Hour, Unwatched: time.Minute}, absences{})
-	c.now = func() time.Time { return at }
+	c := traced[keyRead](f.tr, w, CacheLimits{Max: 8, Watched: time.Hour, Unwatched: time.Minute})
+	t.Cleanup(func() { holdsToContract(t, f.tr) })
 
 	_, err := c.Get(t.Context(), keyRead{key: "shop"})
 	require.ErrorIs(t, err, errAbsent)
@@ -204,7 +204,7 @@ func TestWithNoSessionAnAnswerLastsItsBudget(t *testing.T) {
 	_, err = c.Get(t.Context(), keyRead{key: "shop"})
 	require.ErrorIs(t, err, errAbsent, "inside the budget it is what was cached")
 
-	at = at.Add(2 * time.Minute)
+	at.advance(2 * time.Minute)
 	v, err := c.Get(t.Context(), keyRead{key: "shop"})
 	require.NoError(t, err, "past it the node is asked again")
 	require.Equal(t, "v", v)
@@ -221,9 +221,11 @@ func TestAReadThatCouldNotLookCachesNothing(t *testing.T) {
 	require.Zero(t, c.Len())
 
 	// Nor through the node any node is when no session is live.
-	none := NewWatcher[*node](f, WatcherLimits{Retry: time.Hour, Misses: 3, Forget: time.Hour, Open: time.Second})
+	alone := &fleet{nodes: f.nodes, tr: newTrace(wallClock{})}
+	none := NewWatcher[*node](alone, WatcherLimits{Retry: time.Hour, Misses: 3, Forget: time.Hour, Open: time.Second})
 	t.Cleanup(none.Close)
-	unwatched := NewCache[*node, keyRead, string](none, watchedOnly, absences{})
+	unwatched := traced[keyRead](alone.tr, none, watchedOnly)
+	t.Cleanup(func() { holdsToContract(t, alone.tr) })
 	_, err = unwatched.Get(t.Context(), keyRead{key: "shop"})
 	require.ErrorIs(t, err, errDown)
 	require.Zero(t, unwatched.Len())
