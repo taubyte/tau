@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -93,12 +94,19 @@ func (s *served) Current(ctx context.Context, at storage.Address, name string) (
 	return s.Store.Current(ctx, at, name)
 }
 
+// reachFor is how long the caller's clients wait for the storage service, as a
+// node's own budget does: past the longest cut a fault profile makes and the
+// interval discovery doubts a node whose connection was lost, so a partition that
+// heals is waited out rather than answered as no node known.
+const reachFor = 3 * time.Second
+
 func serving(t *testing.T, mn *peer.Mocknet) *served {
 	t.Helper()
 	at := servicetest.New(t, mn)
 	at.Start(t, service.CM, cmmock.New(cmclient.Defaults()).On(at.For(t, service.CM)))
 	storagetest.Serve(t, at)
 	caller := servicetest.New(t, mn, at)
+	rpc.SetRetry(caller.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
 	servicetest.Finds(t, caller, storage.Protocol, at.ID())
 	c := storage.New(caller)
 	t.Cleanup(func() { c.Close() })
