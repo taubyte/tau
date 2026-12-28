@@ -32,6 +32,7 @@ import (
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
+	"github.com/libp2p/go-libp2p/core/network"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -636,12 +637,14 @@ func statusFor(err error) int {
 }
 
 // unanswered is a call to another node that came back with nothing the node said:
-// it never reached the node, or its answer was lost on the way. It says nothing
-// about what was asked, and asking again may be answered.
+// it never reached the node, its answer was lost on the way, or the stream a port is
+// spoken over was reset under it. It says nothing about what was asked, and asking
+// again may be answered.
 func unanswered(err error) bool {
 	var lost *connect.Error
-	return rpc.Unreached(err) || (errors.As(err, &lost) && !connect.IsWireError(lost) &&
-		(lost.Code() == connect.CodeUnavailable || lost.Code() == connect.CodeUnknown))
+	return rpc.Unreached(err) || errors.Is(err, network.ErrReset) ||
+		(errors.As(err, &lost) && !connect.IsWireError(lost) &&
+			(lost.Code() == connect.CodeUnavailable || lost.Code() == connect.CodeUnknown))
 }
 
 // refuse is the one place a failure body is written. It says nothing about the

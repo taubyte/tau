@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -480,6 +481,7 @@ func TestStatusFor(t *testing.T) {
 		{connect.NewError(connect.CodeUnavailable, errors.New("stream reset")), http.StatusServiceUnavailable},
 		{connect.NewError(connect.CodeUnknown, errors.New("read message: stream reset")), http.StatusServiceUnavailable},
 		{connect.NewWireError(connect.CodeUnknown, errors.New("the node broke")), http.StatusBadGateway},
+		{fmt.Errorf("gateway: service/api on port %q: %w", "http", network.ErrReset), http.StatusServiceUnavailable},
 	} {
 		require.Equal(t, c.want, statusFor(c.err), "%v", c.err)
 	}
