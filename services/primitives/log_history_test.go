@@ -18,7 +18,9 @@ import (
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -771,6 +773,83 @@ func described(op linearizable.Op[logIn, logOut]) string {
 		held = append(held, fmt.Sprintf("%d:%s", r.at, r.data))
 	}
 	return fmt.Sprintf("%s %s after %s, limit %d: [%s]", at, what, after, op.In.limit, strings.Join(held, " "))
+}
+
+// stalling is a record store whose next Put can be held once it has written.
+type stalling struct {
+	*stores
+
+	mu   sync.Mutex
+	next *paused
+}
+
+func (s *stalling) holdNextPut() *paused {
+	p := &paused{read: make(chan struct{}), resume: make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next = p
+	return p
+}
+
+func (s *stalling) open(path string) (kvdb.Instance, error) {
+	db, err := s.stores.open(path)
+	if err != nil {
+		return nil, err
+	}
+	return &stalledDB{Instance: db, by: s}, nil
+}
+
+type stalledDB struct {
+	kvdb.Instance
+	by *stalling
+}
+
+func (d *stalledDB) Put(ctx context.Context, key string, v []byte) error {
+	err := d.Instance.Put(ctx, key, v)
+	d.by.mu.Lock()
+	p := d.by.next
+	d.by.next = nil
+	d.by.mu.Unlock()
+	if p != nil {
+		close(p.read)
+		<-p.resume
+	}
+	return err
+}
+
+// Two attempts at one append, on the leader that loses the lead while it writes and on
+// the next one, write the same bytes at the same position. The first stands down and
+// takes back what it wrote, which must not be what the second published.
+func TestAnAppendThatStandsDownLeavesTheRecordTheNextLeaderPublished(t *testing.T) {
+	group := &electorate{lagging: newLagging(&script{}), ids: make([]libp2ppeer.ID, 2), draw: rand.New(rand.NewPCG(1, 1))}
+	n := newNetwork(t)
+	records, tick := &stalling{stores: newStores()}, newClock()
+	a := startingIn(t, n, &member{electorate: group, at: 0}, withRecords(records.open), withClock(tick.now))
+	group.named(0, a.host.ID())
+	b := startingIn(t, n, &member{electorate: group, at: 1}, withRecords(records.open), withClock(tick.now))
+	group.named(1, b.host.ID())
+	ctx := t.Context()
+	audit := grantFor(auditID)
+
+	held := records.holdNextPut()
+	first := make(chan error, 1)
+	go func() {
+		_, err := a.records.append(ctx, auditSpec(), "x", []byte("x"))
+		first <- err
+	}()
+	<-held.read
+
+	group.moveAway()
+	cursor, err := b.Local().Append(ctx, audit, "x", []byte("x"))
+	require.NoError(t, err)
+	require.Equal(t, encodeCursor(0), cursor)
+
+	close(held.resume)
+	require.ErrorIs(t, <-first, ErrNotLeading)
+
+	read, err := b.Local().Read(ctx, audit, "", 0)
+	require.NoError(t, err)
+	require.Equal(t, []string{"x"}, payloads(read), "the record the next leader published is still there")
 }
 
 // rare is faults at random, rarer than dice's, since here every caller retries
