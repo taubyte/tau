@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/storage/client"
@@ -316,6 +317,7 @@ func apart(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	for i := range nodes {
 		nodes[i] = mn.Mock(t.Context())
 		t.Cleanup(nodes[i].Close)
+		rpc.SetRetry(nodes[i], rpc.Retry{For: cutWait})
 		c.ids = append(c.ids, nodes[i].ID())
 	}
 	c.peers = nodes
@@ -412,6 +414,10 @@ func (c *cluster) node(id string) *server {
 	}
 	return nil
 }
+
+// cutWait is how long a storage node in these tests sends an ask of another again:
+// past the longest a test network cuts a pair apart.
+const cutWait = 2 * time.Second
 
 // client is node from asking node to; a node never dials itself, so asking itself is
 // the caller asking it.

@@ -64,7 +64,11 @@ func (s *server) covers(ctx context.Context, holder string, shard uint16, spans 
 	}
 	ctx, cancel := context.WithTimeout(ctx, coversWait)
 	defer cancel()
-	res, err := svc.Covers(ctx, connect.NewRequest(&storagev1.CoversRequest{Shard: uint32(shard), Spans: wireSpans(spans)}))
+	var res *connect.Response[storagev1.CoversResponse]
+	err = s.again(ctx, func() error {
+		res, err = svc.Covers(ctx, connect.NewRequest(&storagev1.CoversRequest{Shard: uint32(shard), Spans: wireSpans(spans)}))
+		return err
+	})
 	return err == nil && res.Msg.GetCovered()
 }
 

@@ -10,12 +10,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
@@ -76,6 +78,9 @@ func New(h service.Host) (Service, error) {
 type server struct {
 	h       service.Host
 	section Config
+	// node is the node this runs on: its clients' wait is how long an ask of
+	// another storage node is sent again.
+	node    rpc.Keeper
 	host    host.Host
 	self    string
 	cfg     Config
@@ -242,12 +247,13 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 	}
 }
 
-// assemble validates and allocates on h, finding the other storage nodes by storers;
+// assemble validates and allocates on n, finding the other storage nodes by storers;
 // serve serves.
-func (s *server) assemble(h host.Host, storers discovery.Resolver, cfg Config, opts ...option) error {
-	if h == nil {
+func (s *server) assemble(n taupeer.Node, storers discovery.Resolver, cfg Config, opts ...option) error {
+	if n == nil {
 		return errors.New("storage: no host")
 	}
+	h := n.Host()
 	if storers == nil {
 		return errors.New("storage: no discovery to find the other storage nodes by")
 	}
@@ -286,7 +292,7 @@ func (s *server) assemble(h host.Host, storers discovery.Resolver, cfg Config, o
 	}
 	s.sweeper = sweeper
 	s.owed.Store(true)
-	s.storers, s.host, s.self, s.cfg = storers, h, h.ID().String(), cfg
+	s.storers, s.node, s.host, s.self, s.cfg = storers, n, h, h.ID().String(), cfg
 	s.bytes, s.local, s.shards, s.catalog = o.bytes, local, shards, o.catalog
 	s.clock, s.now, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.sweep, o.logf
 	s.serverOptions = o.serverOptions
@@ -517,6 +523,21 @@ func (s *server) indexOf(ctx context.Context, a Address) (i index, release func(
 	i, release, ok, err = s.shards.hold(ctx, a.Bucket(), true)
 	i.at = s.now()
 	return i, release, ok, err
+}
+
+// again sends ask, a call to another storage node, again while its answer is one the
+// contract says to send again: it never reached the node, or it was Unavailable. It
+// pauses as the node's clients do, for as long as they wait. Every call one storage
+// node makes of another is one the other may take twice.
+func (s *server) again(ctx context.Context, ask func() error) error {
+	var err error
+	rpc.RetryOf(s.node).Do(ctx, func() error {
+		if err = ask(); rpc.Unreached(err) || connect.CodeOf(err) == connect.CodeUnavailable {
+			return err
+		}
+		return nil
+	})
+	return err
 }
 
 // peer is a client of another storage node.
