@@ -193,6 +193,8 @@ type cloud struct {
 	mn        *taupeer.Mocknet
 	nodes     []*servicetest.Instance
 	placement *placementtest.Placement
+	// workers is how many of nodes run a worker.
+	workers int
 }
 
 func newCloud(t *testing.T) *cloud {
@@ -232,9 +234,15 @@ type run struct {
 	asked  int
 }
 
-// start is a run from in.
+// start is a run from in, begun once in's discovery finds placement and every worker
+// again. A fault before the run may leave a node doubted for a while after it, and a
+// run that began without it would read as intact with no fault of its own.
 func (c *cloud) start(t *testing.T, in *servicetest.Instance) run {
 	t.Helper()
+	require.Eventually(t, func() bool {
+		return len(discovery.Find(in, worker.Protocol).Known()) == c.workers &&
+			len(discovery.Find(in, placements.Protocol).Known()) == 1
+	}, 10*time.Second, 10*time.Millisecond, "placement or a worker was never found again")
 	w, err := worker.New(in.Node)
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
@@ -254,6 +262,7 @@ func (c *cloud) worker(t *testing.T, a worker.Answers) *servicetest.Instance {
 	t.Helper()
 	in := c.node(t)
 	workertest.Serve(t, in, a)
+	c.workers++
 	return in
 }
 
@@ -264,6 +273,7 @@ func (c *cloud) reaching(t *testing.T, local worker.Answers) (*worker.Client, *s
 	in := c.node(t)
 	if local != nil {
 		workertest.Serve(t, in, local)
+		c.workers++
 	}
 	finds(t, in, placements.Protocol)
 	w, err := worker.New(in.Node)
@@ -509,8 +519,7 @@ func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 	for {
 		r, locals, fulls := c.start(t, in), local.count(), counts(full)
 		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
-		require.NoError(t, err, "this node's own worker had room")
-		require.Equal(t, locals+1, local.count(), "the one with room took it")
+		require.LessOrEqual(t, local.count(), locals+1, "this node's own worker was asked twice")
 		for i, f := range full {
 			require.LessOrEqual(t, f.count(), fulls[i]+1, "full worker %d was asked twice", i)
 		}
@@ -518,6 +527,8 @@ func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 			r.w.Close()
 			continue
 		}
+		require.NoError(t, err, "this node's own worker had room")
+		require.Equal(t, locals+1, local.count(), "the one with room took it")
 		for i, f := range full {
 			require.Equal(t, fulls[i]+1, f.count(), "full worker %d was asked once", i)
 		}
