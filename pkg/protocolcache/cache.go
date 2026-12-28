@@ -26,7 +26,7 @@ type Read[N Node, V any] interface {
 
 // CacheLimits bound one kind of cached answer.
 type CacheLimits struct {
-	// Max is how many answers are cached.
+	// Max is how many answers are cached: past it the oldest still cached is let go.
 	Max int
 	// Watched is how long a watched answer is cached at most: a node that never says
 	// otherwise is still asked again this often.
@@ -55,12 +55,18 @@ type Cache[N Node, R Read[N, V], V any] struct {
 
 	cached sync.Map // R -> *answer[N, R, V]
 
-	mu    sync.Mutex
-	order []*answer[N, R, V]
+	// mu guards order, held, telling and each answer's counted. order is the answers
+	// counted against Max, oldest first, with some already let go among them until
+	// they are passed over or swept out. telling is how many sessions going live let
+	// answers go and have yet to tell the reader.
+	mu      sync.Mutex
+	order   []*answer[N, R, V]
+	held    int
+	telling int
 }
 
-// answer is one cached answer. Everything but stale and forgotten is written before
-// done closes and read after.
+// answer is one cached answer. Everything but stale, forgotten and counted is written
+// before done closes and read after.
 type answer[N Node, R Read[N, V], V any] struct {
 	r    R
 	in   *Cache[N, R, V]
@@ -74,6 +80,8 @@ type answer[N Node, R Read[N, V], V any] struct {
 	at    time.Time
 	// ok is an answer, found or absent, rather than a failure to look.
 	ok bool
+	// kept: it was cached as it landed. A Get that waited on it hands on only one kept.
+	kept bool
 	// s is the session watching it, nil for an answer cached unwatched; sessions is
 	// how many had gone live when it was read.
 	s        *watchSession[N]
@@ -82,6 +90,8 @@ type answer[N Node, R Read[N, V], V any] struct {
 	stale    atomic.Bool
 	// forgotten: Forget let it go while it was read, and its load releases it.
 	forgotten atomic.Bool
+	// counted: it is cached and counts against Max.
+	counted bool
 }
 
 // NewCache is the answers cached through w, bounded by limits, caching what answers
@@ -112,13 +122,13 @@ func (k *Cache[N, R, V]) Get(ctx context.Context, r R) (V, error) {
 
 	a := &answer[N, R, V]{r: r, in: k, done: make(chan struct{})}
 	if held, loaded := k.cached.LoadOrStore(r, a); loaded {
-		// Somebody else is reading it: their answer is ours.
+		// Somebody else is reading it: their answer is ours if the cache kept it.
 		other := held.(*answer[N, R, V])
 		if err := other.wait(ctx); err != nil {
 			var zero V
 			return zero, err
 		}
-		if other.ok && !other.stale.Load() {
+		if other.kept && !other.stale.Load() {
 			return other.value, other.err
 		}
 		return k.uncached(ctx, r)
@@ -156,13 +166,20 @@ func (a *answer[N, R, V]) wait(ctx context.Context) error {
 }
 
 func (k *Cache[N, R, V]) fresh(a *answer[N, R, V], now time.Time) bool {
-	if !a.ok || a.stale.Load() {
+	if !a.ok || a.stale.Load() || !k.holds(a) {
 		return false
 	}
 	if a.s == nil {
 		return now.Sub(a.at) < k.limits.Unwatched && a.sessions == k.w.sessions.Load()
 	}
 	return !a.s.dead.Load() && now.Sub(a.at) < k.limits.Watched
+}
+
+// holds is whether a is what the cache holds for its read. One it let go as it landed,
+// or never kept, is handed on by no Get but the one that read it.
+func (k *Cache[N, R, V]) holds(a *answer[N, R, V]) bool {
+	held, ok := k.cached.Load(a.r)
+	return ok && held == a
 }
 
 // load reads a's answer and caches it as far as it may be cached.
@@ -204,8 +221,11 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 	}
 	a.ok = true
 	if s != nil && !bound {
+		// Read on a live session whose node would not bind it: nobody watches it, and
+		// only an answer read with no session is cached unwatched.
 		s.release(a.entry)
-		a.s = nil
+		k.cached.CompareAndDelete(a.r, a)
+		return
 	}
 	if a.stale.Load() {
 		// Told before it was read back: it is the answer of a moment already past.
@@ -214,17 +234,17 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 	}
 	k.admit(a)
 	// A SESSION THAT WENT LIVE WHILE THIS WAS READ unwatched passed it by: the reader
-	// is told here instead, to read it again, watched. It is ready before this looks,
-	// so a session counted after the look finds it ready and tells the reader itself.
+	// is told here instead, to read it again, watched, even one that forgot it as it
+	// landed, since the Get hands it on all the same. It is counted before this
+	// looks, so a session counted after the look finds it counted, lets it go and
+	// tells the reader itself.
 	a.ready.Store(true)
-	if a.forgotten.Load() {
+	passed := a.s == nil && a.sessions != k.w.sessions.Load()
+	if passed || a.forgotten.Load() {
 		k.drop(a)
-		return
 	}
-	if a.s == nil && a.sessions != k.w.sessions.Load() {
-		if to := k.told.Load(); to != nil {
-			(*to).Changed()
-		}
+	if to := k.told.Load(); passed && to != nil {
+		(*to).Changed()
 	}
 }
 
@@ -240,15 +260,41 @@ func (k *Cache[N, R, V]) uncached(ctx context.Context, r R) (V, error) {
 	return v, err
 }
 
-// admit counts a cached answer against the bound, dropping the oldest past it.
+// admit counts a cached answer against Max, letting go of the oldest still cached
+// past it. One told changed, forgotten, or passed unwatched by a session going live
+// before it is counted is not cached at all.
 func (k *Cache[N, R, V]) admit(a *answer[N, R, V]) {
+	// One admit lets go of one answer at most.
+	var one [1]*answer[N, R, V]
+	evicted := one[:0]
 	k.mu.Lock()
+	if a.stale.Load() || a.forgotten.Load() || (a.s == nil && a.sessions != k.w.sessions.Load()) {
+		k.mu.Unlock()
+		return
+	}
+	a.counted, a.kept = true, true
+	k.held++
 	k.order = append(k.order, a)
-	var evicted []*answer[N, R, V]
-	for len(k.order) > k.limits.Max {
-		evicted = append(evicted, k.order[0])
+	for k.held > k.limits.Max && len(k.order) > 0 {
+		old := k.order[0]
 		k.order[0] = nil
 		k.order = k.order[1:]
+		if old.counted {
+			old.counted = false
+			k.held--
+			evicted = append(evicted, old)
+		}
+	}
+	// Those let go some other way are swept out once they outnumber the held.
+	if len(k.order) > 2*k.held+64 {
+		kept := k.order[:0]
+		for _, held := range k.order {
+			if held.counted {
+				kept = append(kept, held)
+			}
+		}
+		clear(k.order[len(kept):])
+		k.order = kept
 	}
 	k.mu.Unlock()
 	for _, old := range evicted {
@@ -256,10 +302,22 @@ func (k *Cache[N, R, V]) admit(a *answer[N, R, V]) {
 	}
 }
 
+// uncount stops a counting against Max.
+func (k *Cache[N, R, V]) uncount(a *answer[N, R, V]) {
+	k.mu.Lock()
+	if a.counted {
+		a.counted = false
+		k.held--
+	}
+	k.mu.Unlock()
+}
+
 // drop lets a go: uncached, and released on its session if it is still bound there.
+// A dying session keeps it, to tell the reader of it as it dies.
 func (k *Cache[N, R, V]) drop(a *answer[N, R, V]) {
+	k.uncount(a)
 	k.cached.CompareAndDelete(a.r, a)
-	if a.s != nil && a.s.release(a.entry) {
+	if a.s != nil && !a.s.dead.Load() && a.s.release(a.entry) {
 		a.s.forgetLater(a.entry)
 	}
 }
@@ -267,6 +325,7 @@ func (k *Cache[N, R, V]) drop(a *answer[N, R, V]) {
 // changed is the node's word that a's answer changed: it is already released there.
 func (a *answer[N, R, V]) changed() {
 	a.stale.Store(true)
+	a.in.uncount(a)
 	a.in.cached.CompareAndDelete(a.r, a)
 	if to := a.in.told.Load(); to != nil {
 		(*to).Changed()
@@ -277,19 +336,33 @@ func (a *answer[N, R, V]) changed() {
 // live while an answer is cached that none watched, which may have changed unseen.
 func (k *Cache[N, R, V]) Tell(to Changed) { k.told.Store(&to) }
 
+// wentLive lets go of every answer cached unwatched, which a session live now would
+// have watched, and tells the reader to read them again. A session going live while
+// another's telling is under way tells the reader too, so neither returns before the
+// reader is told of what either let go.
 func (k *Cache[N, R, V]) wentLive() {
-	to := k.told.Load()
-	if to == nil {
-		return
+	passed := false
+	k.mu.Lock()
+	for _, a := range k.order {
+		if a.counted && a.s == nil {
+			a.counted = false
+			k.held--
+			k.cached.CompareAndDelete(a.r, a)
+			passed = true
+		}
 	}
-	unwatched := false
-	k.cached.Range(func(_, held any) bool {
-		a := held.(*answer[N, R, V])
-		unwatched = a.ready.Load() && a.ok && a.s == nil
-		return !unwatched
-	})
-	if unwatched {
+	tell := passed || k.telling > 0
+	if passed {
+		k.telling++
+	}
+	k.mu.Unlock()
+	if to := k.told.Load(); tell && to != nil {
 		(*to).Changed()
+	}
+	if passed {
+		k.mu.Lock()
+		k.telling--
+		k.mu.Unlock()
 	}
 }
 

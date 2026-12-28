@@ -166,6 +166,7 @@ func TestViewsReadWhatTheirRegionHoldsAndKeepIt(t *testing.T) {
 	c := served(t)
 	v := client.New(c.node).Views(region)
 	t.Cleanup(func() { v.Close() })
+	require.Eventually(t, func() bool { return v.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
 
 	p, err := v.Resolve(t.Context(), shop, "prod")
 	require.NoError(t, err)
@@ -192,7 +193,6 @@ func TestViewsReadWhatTheirRegionHoldsAndKeepIt(t *testing.T) {
 	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	require.Equal(t, client.Held{Hosts: 2, Views: 2, Assigned: 1}, v.Held(), "an absence is kept as an answer is")
-	require.Eventually(t, func() bool { return v.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
 }
 
 // told counts what it is told.
@@ -227,6 +227,7 @@ func TestViewsKeepNoMoreAnswersOfAKindThanTheirLimit(t *testing.T) {
 	c := served(t)
 	v := client.New(c.node).ViewsWithin(region, protocolcache.CacheLimits{Max: 1, Watched: time.Minute, Unwatched: time.Minute})
 	t.Cleanup(func() { v.Close() })
+	require.Eventually(t, func() bool { return v.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
 
 	for _, fqdn := range []string{name, "nobody.example.com", "other.example.com"} {
 		v.ResolveHost(t.Context(), fqdn)

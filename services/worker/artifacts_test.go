@@ -43,6 +43,8 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 
 	kept := registry.New(n.host.Peer())
 	t.Cleanup(func() { kept.Close() })
+	// An answer is kept only once the index's session is live.
+	require.Eventually(t, func() bool { return n.index.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
 	runs := func(id registry.Identity, content string) string {
 		t.Helper()
 		// A registry keeps nothing until its index has a leader.

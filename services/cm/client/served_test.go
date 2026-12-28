@@ -203,13 +203,13 @@ func TestAnUploadedCertificateIsServedUntilANewerOneIs(t *testing.T) {
 	_, err = certs.Challenge(t.Context(), www, "token")
 	require.ErrorIs(t, err, client.ErrDisabled, "a cloud ordering nothing answers no CA")
 
+	require.Eventually(t, func() bool { return certs.Sessions() == 1 }, 10*time.Second, 20*time.Millisecond)
 	declared := client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: www, Zone: customZone}}}
 	served, err := certs.ForCertificate(t.Context(), declared)
 	require.NoError(t, err)
 	require.Equal(t, chain, chainOf(served))
 	require.Equal(t, 1, certs.Cached())
 	require.Equal(t, []string{www}, certs.Held())
-	require.Eventually(t, func() bool { return certs.Sessions() == 1 }, 10*time.Second, 20*time.Millisecond)
 
 	newer, newerKey := leafOf(t, now.Add(-time.Hour), now.Add(2*time.Hour), www)
 	_, err = kept.Upload(t.Context(), ref, newer, newerKey, []string{www})
