@@ -1,7 +1,11 @@
 package keyring
 
 import (
+	"context"
 	"crypto/rand"
+	"net/http"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
 
@@ -63,6 +71,63 @@ func TestARoundAPeerCannotFinishIsGivenUpAndRetired(t *testing.T) {
 	assert.NotContains(t, all[0].GetPeers(), broken.String())
 	_, err = leader.local.Get(t.Context(), given)
 	assert.Error(t, err, "the leader kept its share of a round it gave up")
+}
+
+// taking is a peer's dealer that takes every contribution sent to it.
+type taking struct {
+	keyringv1connect.UnimplementedDealerServiceHandler
+	mu   sync.Mutex
+	took []*keyringv1.Contribution
+}
+
+func (d *taking) Contribute(_ context.Context, req *connect.Request[keyringv1.Contribution]) (*connect.Response[keyringv1.Empty], error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.took = append(d.took, req.Msg)
+	return connect.NewResponse(&keyringv1.Empty{}), nil
+}
+
+func (d *taking) from() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for _, c := range d.took {
+		out = append(out, c.GetRound()+" "+c.GetFrom())
+	}
+	return out
+}
+
+// A peer joins a round only once a first contribution reaches it, so one the
+// network lost is sent again rather than leaving the round to time out.
+func TestAContributionTheNetworkLostIsSentAgain(t *testing.T) {
+	mn := peertest.Net(t)
+	srv := idleOn(t, mn, broken{})
+	p := mn.Mock(t.Context())
+	t.Cleanup(p.Close)
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, p.Host().Connect(t.Context(), srv.host.Peerstore().PeerInfo(srv.host.ID())))
+
+	dealer := &taking{}
+	mux := http.NewServeMux()
+	mux.Handle(keyringv1connect.NewDealerServiceHandler(dealer, codec.Option()))
+	var listening sync.Once
+	p.Host().SetStreamHandler(Protocol, func(s network.Stream) {
+		s.Reset()
+		listening.Do(func() {
+			server, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(func() { server.Close() })
+		})
+	})
+
+	peers := slices.Sorted(slices.Values([]string{srv.self(), p.ID().String()}))
+	r, err := srv.joinRound(t.Context(), roundID(1, peers), 1, peers)
+	require.NoError(t, err)
+	require.NoError(t, srv.contribute(r, p.ID().String()), "a contribution whose stream was reset was given up")
+	assert.Contains(t, dealer.from(), r.id+" "+srv.self())
 }
 
 func TestARepairThatCannotReachAPeerIsReported(t *testing.T) {

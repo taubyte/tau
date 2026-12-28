@@ -198,7 +198,13 @@ func (c *cluster) awaitRing() *keyringv1.StoredRing {
 // drives it by hand and may give it storage that fails.
 func idle(t *testing.T, storage Storage) *server {
 	t.Helper()
-	p := peertest.Net(t).Mock(t.Context())
+	return idleOn(t, peertest.Net(t), storage)
+}
+
+// idleOn is idle, on a node of mn.
+func idleOn(t *testing.T, mn *taupeer.Mocknet, storage Storage) *server {
+	t.Helper()
+	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	m := &machine{Node: p, root: t.TempDir(), Served: &service.Served{}}
 	atRest, err := newAtRest(p.Host(), "")

@@ -18,6 +18,7 @@ import (
 	libp2pCrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
@@ -193,7 +194,8 @@ func (srv *server) dealerSeed(id string) ([]byte, error) {
 	return seed.Sum(nil), nil
 }
 
-// dealOnce sends this node's contribution to every other peer, once per round.
+// dealOnce sends this node's contribution to every other peer, once per round, to
+// each peer apart, so one that does not answer holds up none of the others.
 func (srv *server) dealOnce(r *round) {
 	r.deal.Do(func() {
 		self := srv.self()
@@ -201,16 +203,18 @@ func (srv *server) dealOnce(r *round) {
 			if peerID == self {
 				continue
 			}
-			if srv.ctx.Err() != nil {
-				return
-			}
-			if err := srv.contribute(r, peerID); err != nil {
-				logger.Errorf("contributing to %s in round %s: %s", peerID, r.id, err)
-			}
+			srv.background(func() {
+				if err := srv.contribute(r, peerID); err != nil {
+					logger.Errorf("contributing to %s in round %s: %s", peerID, r.id, err)
+				}
+			})
 		}
 	})
 }
 
+// contribute sends peerID its contribution, and again while the network refused or
+// lost it, until the round's time is up: a peer joins a round only once a first
+// contribution reaches it, so one lost would stall the round for all of its time.
 func (srv *server) contribute(r *round, peerID string) error {
 	to, err := peer.Decode(peerID)
 	if err != nil {
@@ -229,10 +233,24 @@ func (srv *server) contribute(r *round, peerID string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(srv.ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(srv.ctx, srv.roundTimeout)
 	defer cancel()
-	_, err = api.Contribute(ctx, connect.NewRequest(payload))
+	rpc.Retry{For: srv.roundTimeout}.Do(ctx, func() error {
+		call, cancel := context.WithTimeout(ctx, callTimeout)
+		defer cancel()
+		_, err = api.Contribute(call, connect.NewRequest(payload))
+		if sendAgain(err) {
+			return err
+		}
+		return nil
+	})
 	return err
+}
+
+// sendAgain is whether a call failed as the network fails one: it never reached
+// the peer, or its stream was reset or refused, so sending it again may land it.
+func sendAgain(err error) bool {
+	return connect.CodeOf(err) == connect.CodeUnavailable || rpc.Unreached(err)
 }
 
 // contribution serializes one dealer's commitment and the share it owes one peer.
