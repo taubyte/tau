@@ -28,6 +28,13 @@ type Delivery struct {
 	Deadline time.Time
 	// Token identifies this delivery. It is opaque.
 	Token string
+	// Horizon is the latest this item can still be out with a consumer if every
+	// attempt it has left fails: Deadline, then for each attempt left the longest
+	// retry delay it can wait and a visibility timeout. A consumer that hands the
+	// item's id on to another queue passes it as that push's [Item.Remember]. It
+	// holds while the queue keeps up: expiry is lazy, and an item due behind a
+	// backlog is claimed later than this, as it is under a budget redeployed larger.
+	Horizon time.Time
 }
 
 // Option adjusts a group at construction.
@@ -105,12 +112,21 @@ func (q *Queue) Config() Config { return q.cfg }
 type Item struct {
 	ID   string
 	Data []byte
+
+	// Remember is when the queue may forget the id once the item is acked. Until
+	// then the queue still holds the id, so a push of it is a no-op. A consumer
+	// handing on the id of an item it was delivered sets it to that delivery's
+	// [Delivery.Horizon], and a little later for a push still on its way: the
+	// item coming back after this one was acked then cannot start the work here
+	// again. Zero forgets the id at the ack.
+	Remember time.Time
 }
 
-// Push adds an item. An id already in the queue — waiting, claimed, or backing
-// off — is a no-op, so a producer that cannot tell whether its last push landed
-// may repeat it. An id that was acked is gone, and pushing it again is a new
-// item.
+// Push adds an item. An id the queue holds — waiting, claimed, backing off, or
+// acked and still remembered (see [Item.Remember]) — is a no-op, so a producer
+// that cannot tell whether its last push landed may repeat it. An id that was
+// acked and is no longer remembered is gone, and pushing it again is a new item;
+// Push itself remembers nothing past the ack.
 func (q *Queue) Push(id string, data []byte) error {
 	return q.PushWith([]Item{{ID: id, Data: data}})
 }
@@ -147,7 +163,8 @@ func (q *Queue) PushWith(items []Item, also ...raft.BatchOp) error {
 	}
 
 	ops := append([]raft.BatchOp(nil), also...)
-	at := addClamped(q.group.now(), q.cfg.Delay)
+	now := q.group.now()
+	at := addClamped(now, q.cfg.Delay)
 	seen := make(map[string]bool, len(items))
 	var added int64
 	for _, item := range items {
@@ -158,11 +175,15 @@ func (q *Queue) PushWith(items []Item, also ...raft.BatchOp) error {
 			continue
 		}
 		seen[item.ID] = true
-		if _, exists := q.group.store.Get(q.keys.index(item.ID)); exists {
+		held, lapsed := q.holds(q.keys, item.ID, now)
+		if held {
 			continue
 		}
+		if lapsed != "" {
+			ops = append(ops, del(lapsed))
+		}
 
-		value, err := record{ID: item.ID, Data: item.Data, DeliverAt: at.UnixNano()}.encode()
+		value, err := record{ID: item.ID, Data: item.Data, DeliverAt: at.UnixNano(), Remember: unixNanos(item.Remember)}.encode()
 		if err != nil {
 			return err
 		}
@@ -209,6 +230,26 @@ func (q *Queue) Held() int64 {
 	return q.heldBy(q.keys)
 }
 
+// holds says whether the queue under k holds id at now: as an item, or as an acked
+// id it still remembers. A mark whose time has come holds nothing, and its key is
+// returned for the write that takes the id again to drop. An index naming a key the
+// queue cannot read holds the id, as it always has.
+func (q *Queue) holds(k keyspace, id string, now time.Time) (held bool, lapsed string) {
+	raw, exists := q.group.store.Get(k.index(id))
+	if !exists {
+		return false, ""
+	}
+	key := string(raw)
+	if !strings.HasPrefix(key, k.donePrefix()) {
+		return true, ""
+	}
+	mark, err := k.parse(key)
+	if err != nil || mark.at.After(now) {
+		return true, ""
+	}
+	return false, key
+}
+
 // owns is whether a key is part of this queue's state machine or its dead
 // letter's.
 func (q *Queue) owns(key string) bool {
@@ -251,8 +292,11 @@ func (q *Queue) Remove(id string) error {
 	if err != nil {
 		return err
 	}
-	if state.state == claimedSegment {
+	switch state.state {
+	case claimedSegment:
 		return fmt.Errorf("%w: %q", ErrClaimed, id)
+	case doneSegment:
+		return fmt.Errorf("%w: %q", ErrNotFound, id)
 	}
 	rec, err := q.load(key)
 	if err != nil {
@@ -331,12 +375,17 @@ func (q *Queue) Claim() (Delivery, error) {
 		Attempt:  rec.Attempts,
 		Deadline: deadline,
 		Token:    rec.Token,
+		Horizon:  horizon(q.cfg, rec.Attempts, deadline),
 	}, nil
 }
 
 // Ack removes a claimed item for good. It succeeds after the deadline as long as the
 // item has not been redelivered, since the late consumer still did the work; once
 // somebody else claims it, the ack is [ErrStaleDelivery].
+//
+// An item pushed with a [Item.Remember] still in the future leaves its id behind, in
+// the same entry, until then: the queue holds it as a done mark, a push of it is a
+// no-op, and [Queue.Sweep] drops it once its time has come.
 func (q *Queue) Ack(d Delivery) error {
 	q.group.mu.Lock()
 	defer q.group.mu.Unlock()
@@ -348,11 +397,16 @@ func (q *Queue) Ack(d Delivery) error {
 	if err != nil {
 		return err
 	}
-	return q.group.store.Batch([]raft.BatchOp{
-		del(key),
-		del(q.keys.index(rec.ID)),
-		q.holding(q.keys, q.heldBy(q.keys)-int64(len(rec.Data))),
-	}, q.cfg.ApplyTimeout)
+
+	ops := []raft.BatchOp{del(key)}
+	if forget := time.Unix(0, rec.Remember); rec.Remember > 0 && forget.After(q.group.now()) {
+		mark := q.keys.done(forget, rec.ID)
+		ops = append(ops, set(mark, []byte(rec.ID)), set(q.keys.index(rec.ID), []byte(mark)))
+	} else {
+		ops = append(ops, del(q.keys.index(rec.ID)))
+	}
+	ops = append(ops, q.holding(q.keys, q.heldBy(q.keys)-int64(len(rec.Data))))
+	return q.group.store.Batch(ops, q.cfg.ApplyTimeout)
 }
 
 // Nack gives an item back now rather than waiting out the visibility timeout. It
@@ -376,7 +430,9 @@ func (q *Queue) Nack(d Delivery) error {
 
 // Sweep advances every expired claim without claiming anything: it is the pass
 // Claim runs first, exposed on its own. A queue nobody is claiming from still
-// needs it, because that is when an exhausted item reaches the dead letter.
+// needs it, because that is when an exhausted item reaches the dead letter. It
+// also forgets every acked id whose time to be remembered has come, which Claim
+// leaves alone: a push already treats such an id as gone.
 func (q *Queue) Sweep() error {
 	q.group.mu.Lock()
 	defer q.group.mu.Unlock()
@@ -384,7 +440,52 @@ func (q *Queue) Sweep() error {
 	if err := q.prepare(); err != nil {
 		return err
 	}
-	return q.repair(q.group.now())
+	now := q.group.now()
+	if err := q.repair(now); err != nil {
+		return err
+	}
+	return q.forget(now)
+}
+
+// forgetPerEntry bounds how many done marks one entry drops, so a sweep after a
+// long gap writes several modest entries rather than one that holds them all.
+const forgetPerEntry = 256
+
+// forget drops every done mark whose time has come, with its index while the index
+// still names it. Done keys sort by that time, so the scan stops at the first one
+// still in the future. Each entry drops a share; one that fails leaves the rest for
+// the next sweep.
+func (q *Queue) forget(now time.Time) error {
+	marks, err := q.sorted(q.keys.donePrefix())
+	if err != nil {
+		return err
+	}
+	var ops []raft.BatchOp
+	for i, key := range marks {
+		mark, err := q.keys.parse(key)
+		if err != nil {
+			return err
+		}
+		if mark.at.After(now) {
+			break
+		}
+		ops = append(ops, del(key))
+		if id, ok := q.group.store.Get(key); ok {
+			if named, ok := q.group.store.Get(q.keys.index(string(id))); ok && string(named) == key {
+				ops = append(ops, del(q.keys.index(string(id))))
+			}
+		}
+		if (i+1)%forgetPerEntry == 0 {
+			if err := q.group.store.Batch(ops, q.cfg.ApplyTimeout); err != nil {
+				return err
+			}
+			ops = nil
+		}
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	return q.group.store.Batch(ops, q.cfg.ApplyTimeout)
 }
 
 // Depth reports how many items are waiting — including ones whose delay or
@@ -490,8 +591,12 @@ func (q *Queue) burying(items []buried, now time.Time) ([]raft.BatchOp, error) {
 	for _, item := range items {
 		ops = append(ops, del(item.key), del(q.keys.index(item.rec.ID)))
 		left += int64(len(item.rec.Data))
-		if _, exists := q.group.store.Get(q.dead.index(item.rec.ID)); exists {
+		held, lapsed := q.holds(q.dead, item.rec.ID, now)
+		if held {
 			continue
+		}
+		if lapsed != "" {
+			ops = append(ops, del(lapsed))
 		}
 		value, err := record{ID: item.rec.ID, Data: item.rec.Data, DeliverAt: now.UnixNano()}.encode()
 		if err != nil {
@@ -520,6 +625,9 @@ func (q *Queue) held(d Delivery) (string, record, error) {
 	state, err := q.keys.parse(key)
 	if err != nil {
 		return "", record{}, err
+	}
+	if state.state == doneSegment {
+		return "", record{}, fmt.Errorf("%w: %q", ErrNotFound, d.ID)
 	}
 	rec, err := q.load(key)
 	if err != nil {

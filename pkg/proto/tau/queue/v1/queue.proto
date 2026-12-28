@@ -12,4 +12,8 @@ message Record {
   int64 deliver_at = 4;
   int64 deadline = 5;
   string token = 6;
+
+  // remember is when the queue may forget the id once the item is acknowledged.
+  // Zero forgets it at the ack.
+  int64 remember = 7;
 }

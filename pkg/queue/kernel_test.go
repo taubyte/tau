@@ -41,6 +41,7 @@ type kernel struct {
 	claiming map[string][]*running
 	settling map[settle]int
 	removing map[slot]int
+	sweeping map[string]int
 	expiring map[string][]budget
 	retiring map[string][]time.Duration
 
@@ -66,6 +67,9 @@ const (
 	moveRemoved  move = "removed"
 	moveExpired  move = "expired"
 	moveRetired  move = "retired"
+
+	moveRemembered move = "remembered past its ack"
+	moveForgotten  move = "forgotten"
 )
 
 type slot struct{ queue, id string }
@@ -78,23 +82,32 @@ type stored struct {
 	attempts uint32
 	deadline int64
 	token    string
+	remember int64
 }
 
 func (s stored) same(o stored) bool {
 	return s.key == o.key && s.token == o.token && s.attempts == o.attempts &&
-		s.deadline == o.deadline && bytes.Equal(s.data, o.data)
+		s.deadline == o.deadline && s.remember == o.remember && bytes.Equal(s.data, o.data)
+}
+
+// mark is an acked id a queue still holds, until a time.
+type mark struct {
+	key   string
+	until int64
 }
 
 // view is what the store held after one write.
 type view struct {
 	items map[slot]stored
+	marks map[slot]mark
 	held  map[string]int64
 }
 
-// pushed is one payload a push in flight may add.
+// pushed is one payload a push in flight may add, to be remembered until a time.
 type pushed struct {
-	slot slot
-	data string
+	slot     slot
+	data     string
+	remember int64
 }
 
 // claimOf names one delivery. A token is unique only among one item's deliveries.
@@ -155,12 +168,13 @@ func newKernel(t testing.TB, clock *testClock) *kernel {
 		clock:    clock,
 		configs:  map[string][]Config{},
 		planted:  map[string]bool{},
-		state:    view{items: map[slot]stored{}, held: map[string]int64{}},
+		state:    newView(),
 		flight:   map[*running]bool{},
 		pushing:  map[pushed]int{},
 		claiming: map[string][]*running{},
 		settling: map[settle]int{},
 		removing: map[slot]int{},
+		sweeping: map[string]int{},
 		expiring: map[string][]budget{},
 		retiring: map[string][]time.Duration{},
 		created:  map[slot]uint64{},
@@ -171,6 +185,10 @@ func newKernel(t testing.TB, clock *testClock) *kernel {
 		retired:  map[string]int{},
 		moves:    map[move]int{},
 	}
+}
+
+func newView() view {
+	return view{items: map[slot]stored{}, marks: map[slot]mark{}, held: map[string]int64{}}
 }
 
 func (k *kernel) refuse(format string, args ...any) {
@@ -223,7 +241,57 @@ func (k *kernel) wrote(r stateReader) {
 			k.refuse("a push took queue %q from %d to %d bytes, past its bound of %d", name, k.state.held[name], n, bound)
 		}
 	}
+	k.remembered(after, when)
 	k.state = after
+}
+
+// remembered checks the done marks one write left: a mark comes only from the ack of
+// an item pushed with a time still ahead, at that time, and goes only once its time
+// has come, by a Sweep or by the id arriving again.
+func (k *kernel) remembered(after view, when span) {
+	for s, m := range after.marks {
+		if was, ok := k.state.marks[s]; ok {
+			if was != m {
+				k.refuse("%v was remembered until %d and is now until %d", s, was.until, m.until)
+			}
+			continue
+		}
+		b, was := k.state.items[s]
+		_, still := after.items[s]
+		switch {
+		case !was || still || !b.claimed || k.settling[settle{claimOf{s, b.token}, acked}] == 0:
+			k.refuse("%v was remembered at %q with no ack of it in flight", s, m.key)
+		case m.until != b.remember:
+			k.refuse("%v was remembered until %d, and was pushed to be remembered until %d", s, m.until, b.remember)
+		case m.until <= when.from:
+			k.refuse("%v was remembered until %d, which had passed at its ack from %d", s, m.until, when.from)
+		default:
+			k.moves[moveRemembered]++
+		}
+	}
+	for s, b := range k.state.items {
+		_, still := after.items[s]
+		_, marked := after.marks[s]
+		c := claimOf{s, b.token}
+		if !still && !marked && b.claimed && b.remember > when.to &&
+			k.settling[settle{c, acked}] > 0 && !landed(s, k.configsOf(s.queue), after) {
+			k.refuse("%v was acked and forgotten at once, though it was to be remembered until %d", s, b.remember)
+		}
+	}
+	for s, m := range k.state.marks {
+		if _, still := after.marks[s]; still {
+			continue
+		}
+		_, back := after.items[s]
+		switch {
+		case m.until > when.to:
+			k.refuse("%v was forgotten by %d, before its time %d", s, when.to, m.until)
+		case !back && k.sweeping[s.queue] == 0:
+			k.refuse("%v was forgotten with no Sweep of %q in flight and no push of it", s, s.queue)
+		default:
+			k.moves[moveForgotten]++
+		}
+	}
 }
 
 func (k *kernel) span() span {
@@ -264,7 +332,7 @@ func (k *kernel) bound(name string) int64 {
 
 // read is the store's state under the queues' root, the keys a test planted left out.
 func (k *kernel) read(r stateReader) (view, bool) {
-	v := view{items: map[slot]stored{}, held: map[string]int64{}}
+	v := newView()
 	keys, err := r.Keys("queue/")
 	if err != nil {
 		k.refuse("the store cannot be listed: %v", err)
@@ -285,8 +353,15 @@ func (k *kernel) read(r stateReader) (view, bool) {
 			k.refuse("%v is held under %q and indexed at %q", s, it.key, index[s])
 		}
 	}
+	for s, m := range v.marks {
+		if index[s] != m.key {
+			k.refuse("%v is remembered under %q and indexed at %q", s, m.key, index[s])
+		}
+	}
 	for s, key := range index {
-		if _, ok := v.items[s]; !ok {
+		_, item := v.items[s]
+		_, marked := v.marks[s]
+		if !item && !marked {
 			k.refuse("%v is indexed at %q, which holds nothing", s, key)
 		}
 	}
@@ -308,8 +383,8 @@ func (k *kernel) read(r stateReader) (view, bool) {
 	return v, true
 }
 
-// file reads one key of the layout the package documents:
-// queue/<name>/{held, index/<id>, ready/<at>/<id>, claimed/<deadline>/<id>}.
+// file reads one key of the layout the package documents: queue/<name>/{held,
+// index/<id>, ready/<at>/<id>, claimed/<deadline>/<id>, done/<forget-at>/<id>}.
 func (k *kernel) file(v view, index map[slot]string, key string, raw []byte) {
 	parts := strings.Split(key, "/")
 	if len(parts) < 3 {
@@ -338,9 +413,33 @@ func (k *kernel) file(v view, index map[slot]string, key string, raw []byte) {
 		index[slot{name, id}] = string(raw)
 	case (parts[2] == "ready" || parts[2] == "claimed") && len(parts) == 5:
 		k.item(v, name, parts, key, raw)
+	case parts[2] == "done" && len(parts) == 5:
+		k.mark(v, name, parts, key, raw)
 	default:
 		k.refuse("%q is not a key of the layout", key)
 	}
+}
+
+// mark reads a done key: the id it names, held until its time.
+func (k *kernel) mark(v view, name string, parts []string, key string, raw []byte) {
+	until, err := strconv.ParseInt(parts[3], 10, 64)
+	if len(parts[3]) != 20 || err != nil {
+		k.refuse("%q has no time in it", key)
+		return
+	}
+	id, ok := unescaped(parts[4])
+	if !ok {
+		k.refuse("%q names no id", key)
+		return
+	}
+	if string(raw) != id {
+		k.refuse("%q remembers %q", key, raw)
+	}
+	s := slot{name, id}
+	if was, ok := v.marks[s]; ok {
+		k.refuse("%v is remembered twice, under %q and %q", s, was.key, key)
+	}
+	v.marks[s] = mark{key: key, until: until}
 }
 
 func (k *kernel) item(v view, name string, parts []string, key string, raw []byte) {
@@ -362,7 +461,7 @@ func (k *kernel) item(v view, name string, parts []string, key string, raw []byt
 	if m.Id != id {
 		k.refuse("%q holds the record of %q", key, m.Id)
 	}
-	it := stored{key: key, claimed: parts[2] == "claimed", at: at, data: m.Data, attempts: m.Attempts, deadline: m.Deadline, token: m.Token}
+	it := stored{key: key, claimed: parts[2] == "claimed", at: at, data: m.Data, attempts: m.Attempts, deadline: m.Deadline, token: m.Token, remember: m.Remember}
 	switch {
 	case it.claimed && (m.Token == "" || m.Deadline != at):
 		k.refuse("%q is claimed until %d with token %q", key, m.Deadline, m.Token)
@@ -414,12 +513,15 @@ func (k *kernel) arrive(s slot, a stored, after view, when span) bool {
 		return false
 	}
 	buried := k.fell(s, a, after)
+	if buried && a.remember != 0 {
+		k.refuse("%v fell into the dead letter to be remembered until %d", s, a.remember)
+	}
 	switch {
 	case buried && a.at >= when.from && a.at <= when.to:
 		k.created[s] = k.writes
 		k.moves[moveFell]++
 		return false
-	case k.pushing[pushed{s, string(a.data)}] > 0:
+	case k.pushing[pushed{s, string(a.data), a.remember}] > 0:
 		if cfgs := k.configsOf(s.queue); !delayed(cfgs, a.at, when) {
 			k.refuse("%v was pushed ready at %d, not after its delay of %v from %d to %d", s, a.at, cfgs[0].Delay, when.from, when.to)
 			return true
@@ -463,10 +565,14 @@ func delayed(cfgs []Config, at int64, when span) bool {
 	return false
 }
 
-// landed says whether s's id is in the dead letter of one of cfgs after the write.
+// landed says whether the dead letter of one of cfgs holds s's id after the write,
+// as an item or as an id it still remembers.
 func landed(s slot, cfgs []Config, after view) bool {
 	for _, cfg := range cfgs {
-		if _, ok := after.items[slot{cfg.DeadLetter, s.id}]; ok {
+		dead := slot{cfg.DeadLetter, s.id}
+		_, item := after.items[dead]
+		_, marked := after.marks[dead]
+		if item || marked {
 			return true
 		}
 	}
@@ -594,8 +700,8 @@ func (k *kernel) claim(s slot, b, a stored, when span) {
 		k.refuse("%v was claimed at %d until %d, which is past", s, when.from, a.deadline)
 	case !visible(cfgs, a.deadline, when):
 		k.refuse("%v was claimed until %d, not the visibility timeout %v after its claim from %d to %d", s, a.deadline, cfgs[0].VisibilityTimeout, when.from, when.to)
-	case !bytes.Equal(a.data, b.data):
-		k.refuse("%v was claimed with a payload it was not pushed with", s)
+	case !bytes.Equal(a.data, b.data) || a.remember != b.remember:
+		k.refuse("%v was claimed with a payload or a time to be remembered it was not pushed with", s)
 	case k.handed[claimOf{s, a.token}] != nil:
 		k.refuse("%v was claimed under token %q, which was handed out before", s, a.token)
 	default:
@@ -649,7 +755,7 @@ func (k *kernel) giveBack(s slot, b, a stored, when span) {
 		k.refuse("%v was taken from its claim %q before its deadline %d, with no Nack of it", s, b.token, b.deadline)
 	case !live:
 		k.refuse("%v spent its %d attempts and came back ready instead of going to the dead letter", s, cfgs[0].MaxAttempts)
-	case a.attempts != b.attempts || !bytes.Equal(a.data, b.data):
+	case a.attempts != b.attempts || !bytes.Equal(a.data, b.data) || a.remember != b.remember:
 		k.refuse("%v came back changed", s)
 	case !timed:
 		k.refuse("%v came back ready at %d, not %v after its claim until %d failed", s, a.at, time.Duration(retryWait(cfgs[0], b.attempts)), b.deadline)
@@ -771,10 +877,17 @@ func (k *kernel) beforePush(cfg Config, items []Item) pushCall {
 	defer k.mu.Unlock()
 	c := pushCall{call: k.begin(cfg), held: map[slot]bool{}}
 	for _, item := range items {
-		p := pushed{slot{cfg.Name, item.ID}, string(item.Data)}
+		var remember int64
+		if !item.Remember.IsZero() {
+			remember = item.Remember.UnixNano()
+		}
+		p := pushed{slot{cfg.Name, item.ID}, string(item.Data), remember}
 		c.items = append(c.items, p)
 		k.pushing[p]++
 		_, c.held[p.slot] = k.state.items[p.slot]
+		if m, ok := k.state.marks[p.slot]; ok && m.until > c.run.at {
+			c.held[p.slot] = true
+		}
 	}
 	return c
 }
@@ -825,6 +938,9 @@ func (k *kernel) afterClaim(c call, d Delivery, err error) {
 		case !bytes.Equal(h.data, d.Data) || h.attempt != d.Attempt || h.deadline != d.Deadline.UnixNano():
 			k.refuse("Claim on %q answered %q attempt %d until %d, and the store claimed %v attempt %d until %d",
 				c.queue, d.ID, d.Attempt, d.Deadline.UnixNano(), s, h.attempt, h.deadline)
+		case !k.covers(c.queue, d):
+			k.refuse("Claim on %q answered %q attempt %d with the horizon %d, which a redelivery can outlast",
+				c.queue, d.ID, d.Attempt, d.Horizon.UnixNano())
 		default:
 			h.answered = true
 		}
@@ -835,6 +951,22 @@ func (k *kernel) afterClaim(c call, d Delivery, err error) {
 			}
 		}
 	}
+}
+
+// covers says whether d's horizon is at or past the end of every redelivery one of
+// its queue's configs allows: after each attempt left fails at its deadline, the
+// retry wait Config documents and a visibility timeout.
+func (k *kernel) covers(name string, d Delivery) bool {
+	for _, cfg := range k.configsOf(name) {
+		end := float64(d.Deadline.UnixNano())
+		for n := d.Attempt; n < cfg.MaxAttempts && end < math.MaxInt64; n++ {
+			end += retryWait(cfg, n) + float64(cfg.VisibilityTimeout)
+		}
+		if float64(d.Horizon.UnixNano()) >= math.Min(end, math.MaxInt64)-4e3 {
+			return true
+		}
+	}
+	return false
 }
 
 func (k *kernel) beforeSettle(cfg Config, d Delivery, how ending) call {
@@ -881,18 +1013,27 @@ func (k *kernel) afterRemove(c call, id string, err error) {
 func (k *kernel) beforeSweep(cfg Config) call {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.sweeping[cfg.Name]++
 	return k.begin(cfg)
 }
 
 func (k *kernel) afterSweep(c call, err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.sweeping[c.queue]--; k.sweeping[c.queue] == 0 {
+		delete(k.sweeping, c.queue)
+	}
 	if !k.end(c) || err != nil {
 		return
 	}
 	for s, it := range k.state.items {
 		if s.queue == c.queue && it.claimed && it.deadline <= c.run.at {
 			k.refuse("Sweep of %q succeeded, and %v is still claimed past its deadline %d", c.queue, s, it.deadline)
+		}
+	}
+	for s, m := range k.state.marks {
+		if s.queue == c.queue && m.until <= c.run.at {
+			k.refuse("Sweep of %q succeeded, and %v is still remembered past its time %d", c.queue, s, m.until)
 		}
 	}
 }

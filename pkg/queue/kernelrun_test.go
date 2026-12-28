@@ -31,7 +31,7 @@ func TestTheKernelHoldsOverARandomRun(t *testing.T) {
 			}
 		})
 	}
-	for _, m := range []move{movePushed, moveFell, moveClaimed, moveReturned, moveAcked, moveBuried, moveRemoved, moveExpired, moveRetired} {
+	for _, m := range []move{movePushed, moveFell, moveClaimed, moveReturned, moveAcked, moveBuried, moveRemoved, moveExpired, moveRetired, moveRemembered, moveForgotten} {
 		if moves[m] == 0 {
 			t.Errorf("no item was ever %s", m)
 		}
@@ -79,6 +79,16 @@ func (r *randomRun) payload() []byte {
 	return []byte("payload"[:r.rng.IntN(6)])
 }
 
+// item is a push of id, to be remembered past its ack half the time, for up to
+// a few seconds.
+func (r *randomRun) item() Item {
+	it := Item{ID: r.id(), Data: r.payload()}
+	if r.rng.IntN(2) == 0 {
+		it.Remember = r.clock.now().Add(time.Duration(r.rng.IntN(6000)) * time.Millisecond)
+	}
+	return it
+}
+
 func (r *randomRun) either() *watched {
 	if r.rng.IntN(5) == 0 {
 		return r.dead
@@ -90,9 +100,9 @@ func (r *randomRun) step() {
 	switch n := r.rng.IntN(100); {
 	case n < 20:
 		if r.rng.IntN(10) == 0 {
-			r.PushWith([]Item{{ID: r.id(), Data: r.payload()}, {ID: r.id(), Data: r.payload()}})
+			r.PushWith([]Item{r.item(), r.item()})
 		} else {
-			r.Push(r.id(), r.payload())
+			r.PushWith([]Item{r.item()})
 		}
 	case n < 38:
 		q := r.either()
@@ -169,7 +179,11 @@ func (r *randomRun) burst() {
 			for range 25 {
 				switch n := rng.IntN(10); {
 				case n < 4:
-					r.Push(string(rune('a'+rng.IntN(8))), []byte("burst"[:rng.IntN(5)]))
+					it := Item{ID: string(rune('a' + rng.IntN(8))), Data: []byte("burst"[:rng.IntN(5)])}
+					if rng.IntN(2) == 0 {
+						it.Remember = r.clock.now().Add(time.Duration(rng.IntN(6000)) * time.Millisecond)
+					}
+					r.PushWith([]Item{it})
 				case n < 7:
 					if d, err := r.Claim(); err == nil {
 						mine = append(mine, delivered{r.watched, d})

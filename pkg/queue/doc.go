@@ -20,13 +20,27 @@
 //
 //	Push   -> ready(now+Delay)
 //	Claim  -> ready -> claimed(now+VisibilityTimeout), Attempts+1
-//	Ack    -> claimed -> gone
+//	Ack    -> claimed -> gone, or -> done(Remember) while Remember is ahead
 //	Nack   -> claimed -> ready(now+backoff) or -> dead
 //	Remove -> ready -> gone
 //	expiry -> claimed -> ready(deadline+backoff) or -> dead
+//	Sweep  -> done whose time has come -> gone
 //
 // A Queue holds no state beyond its configuration; a process that dies mid-claim
 // leaves the item claimed, and the claim expires.
+//
+// # An id is held until it is forgotten
+//
+// A push of an id the queue holds is a no-op. It holds an item's id while the item
+// waits or is claimed, and past its ack until the [Item.Remember] it was pushed
+// with: a done mark carrying no payload. That is for a consumer handing its own
+// item's id on. If it pushes and then stops before acking, its item comes back,
+// and by then the queue it pushed to may have acked the id; without the mark the
+// second push would be a second item, and the work after it would run twice. The
+// window is the sender's to give because only the sender knows how long its own
+// item can come back ([Delivery.Horizon]), and the receiving queue does not know
+// the sender's budget. Its time travels in the entry: the mark's key carries it,
+// and only the leader compares it with a clock, when it decides a push or a sweep.
 //
 // # Enforcement is lazy
 //
