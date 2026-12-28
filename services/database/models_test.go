@@ -19,7 +19,6 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
@@ -226,7 +225,6 @@ func reachedModels(t *testing.T, secrets Secrets) (models, *postgresDouble) {
 
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
-	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
 	reached := dbclient.New(p)
 	t.Cleanup(func() { reached.Close() })

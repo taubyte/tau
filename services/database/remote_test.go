@@ -189,7 +189,14 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
 
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
-	kv, err = resent(t, wired{}, kvs).OpenKV(ctx, sessionsGrant())
+
+	// FROM HERE THE CALLER WAITS AS A NODE DOES: a dropped connection makes its
+	// discovery doubt the node for as long as it takes to connect again, which is
+	// longer than the moment a call that should find nobody is given.
+	rpc.SetRetry(p, rpc.Retry{})
+	found := dbclient.New(p)
+	t.Cleanup(func() { found.Close() })
+	kv, err = resent(t, wired{}, found).OpenKV(ctx, sessionsGrant())
 	require.NoError(t, err)
 	_, err = kv.Get(ctx, "session:1")
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
