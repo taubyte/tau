@@ -321,8 +321,8 @@ func TestAnIDAnswersOnlyWhileItsRecordHoldsThePosition(t *testing.T) {
 
 	// The position names another id, and an id key that is not a position names
 	// nothing: either way the id is not held, and its append lands again.
-	digest, _ := occupantOf(mustGet(t, h.cluster, atKey(prefix, 0)))
-	require.NoError(t, h.cluster.Set(atKey(prefix, 0), occupant(digest, "z"), time.Second))
+	name, _ := occupantOf(mustGet(t, h.cluster, atKey(prefix, 0)))
+	require.NoError(t, h.cluster.Set(atKey(prefix, 0), occupant(name, "z"), time.Second))
 	again, err := h.Local().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(1), again)
