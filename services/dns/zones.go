@@ -77,18 +77,19 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 	// author can read in their own repository is not overridden by code, and asking
 	// first would put a component start on every query the zone already answers.
 	answer, err := s.resolved(ctx, in, q)
-	if err == nil && answer != nil && answer.Exists {
+	switch {
+	case err != nil:
+		// A RESOLVER THAT FAILED HAS SAID NOTHING, about the name or about the type:
+		// NXDOMAIN and NOERROR with nothing are both cached as an absence.
+		reply.Rcode = dns.RcodeServerFailure
+		return reply
+	case answer != nil && answer.Exists:
 		reply.Answer = s.resolvedRecords(in.Zone.Fqdn, q.Name, answer.Records)
 		return reply
 	}
 
 	// WHAT THE ZONE NAMES AT ANOTHER TYPE, OR BELOW, EXISTS: NOERROR with nothing.
 	if len(at) > 0 || len(injected) > 0 || below || in.Below(name) {
-		return reply
-	}
-	// A RESOLVER THAT FAILED HAS SAID NOTHING, and NXDOMAIN is cached as an absence.
-	if err != nil {
-		reply.Rcode = dns.RcodeServerFailure
 		return reply
 	}
 	reply.Rcode = dns.RcodeNameError

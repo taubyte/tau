@@ -152,6 +152,16 @@ func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 }
 
+// Nor about a type at a name the zone holds at another: NOERROR with nothing is
+// cached as that type's absence.
+func TestAFailingResolverIsNotAnAbsenceAtANameTheZoneHolds(t *testing.T) {
+	s := resolving(t, "example.com", &asked{err: errors.New("the component would not start")},
+		"www 300 IN A 1.2.3.4")
+
+	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("www.example.com", dns.TypeMX)).Rcode)
+	require.Len(t, s.Answer(query("www.example.com", dns.TypeA)).Answer, 1, "what the zone says itself is still answered")
+}
+
 func TestAResolverGivingNoAnswerLeavesTheZonesWord(t *testing.T) {
 	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{}},
 		"www 300 IN A 1.2.3.4")
