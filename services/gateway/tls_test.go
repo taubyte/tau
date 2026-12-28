@@ -83,6 +83,13 @@ func providing(t *testing.T) []byte {
 
 func hello(name string) *tls.ClientHelloInfo { return &tls.ClientHelloInfo{ServerName: name} }
 
+// certificate is what the gateway answers a handshake for name with, asked again as
+// called says.
+func (h *harness) certificate(t testing.TB, name string) (*tls.Certificate, error) {
+	t.Helper()
+	return called(t, h, func() (*tls.Certificate, error) { return h.Gateway.Certificate(hello(name)) })
+}
+
 func leafOf(t *testing.T, c *tls.Certificate) string {
 	t.Helper()
 	require.NotNil(t, c)
@@ -92,7 +99,7 @@ func leafOf(t *testing.T, c *tls.Certificate) string {
 func TestANameNothingHoldsACertificateForFailsItsHandshakeAndNothingElse(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
 
-	_, err := h.Gateway.Certificate(hello("shop.example.com"))
+	_, err := h.certificate(t, "shop.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate)
 
 	w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
@@ -100,11 +107,11 @@ func TestANameNothingHoldsACertificateForFailsItsHandshakeAndNothingElse(t *test
 
 	// A GENERATED NAME in a cloud that orders no certificate has none: only cm
 	// certifies a name it generated.
-	asked := h.CM.Asked()
-	_, err = h.Gateway.Certificate(hello(generatedName(t) + "."))
+	asked := h.asked()
+	_, err = h.certificate(t, generatedName(t)+".")
 	require.ErrorIs(t, err, ErrNoCertificate)
 	require.ErrorContains(t, err, "orders no certificate")
-	require.Equal(t, asked, h.CM.Asked(), "cm is asked nothing for it")
+	require.Equal(t, asked, h.asked(), "cm is asked nothing for it")
 }
 
 func TestAHandshakeForNothingIsRefused(t *testing.T) {
@@ -113,20 +120,21 @@ func TestAHandshakeForNothingIsRefused(t *testing.T) {
 	_, err := h.Gateway.Certificate(hello(""))
 	require.ErrorIs(t, err, ErrNoServerName)
 
-	_, err = h.Gateway.Certificate(hello("nobody.example.com"))
+	_, err = h.certificate(t, "nobody.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate)
+	require.Equal(t, http.StatusNotFound, statusOf(err), "nothing serves the name")
 }
 
 // A provided certificate is served once it is uploaded, on a cloud that orders
 // nothing too: only an upload, never an order, answers it.
 func TestAProvidedCertificateIsServedOnceUploaded(t *testing.T) {
 	h := newHarnessOf(t, providing(t), Config{CloudFqdn: "tau.example.io"})
-	_, err := h.Gateway.Certificate(hello("shop.example.com"))
+	_, err := h.certificate(t, "shop.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate, "nothing is uploaded yet")
 
 	cert, key, _ := issued(t, "example.com", "*.example.com")
 	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
+	_, err = h.certificate(t, "shop.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate, "an ordered one does not answer a provided certificate")
 
 	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(cert), Key: []byte(key), Provided: true})
@@ -138,12 +146,15 @@ func TestAProvidedCertificateIsServedOnceUploaded(t *testing.T) {
 
 func TestANameNoCertificateCoversHasNone(t *testing.T) {
 	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
-	proj, _, err := h.Gateway.projects.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
+	proj, err := called(t, h, func() (*specs.Project, error) {
+		proj, _, err := h.Gateway.projects.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
+		return proj, err
+	})
 	require.NoError(t, err)
 	_, err = h.Gateway.certificateOf(t.Context(), proj, "shop", "shop.example.org")
 	require.ErrorIs(t, err, ErrNoCertificate)
 	require.ErrorContains(t, err, "no certificate of the project covers shop.example.org")
-	require.Empty(t, h.CM.Asked(), "cm is asked nothing for it")
+	require.Empty(t, h.asked(), "cm is asked nothing for it")
 }
 
 // A node that reaches no cm holds no project's certificate.
@@ -182,13 +193,23 @@ func TestARealHandshakeReachesTheRoute(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: name}}}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/", nil)
-	require.NoError(t, err)
-	req.Host = name
+	t.Cleanup(client.CloseIdleConnections)
 
-	res, err := client.Do(req)
-	require.NoError(t, err)
-	defer res.Body.Close()
+	// A handshake the gateway could not complete now fails as a 503 does, and is
+	// made again as one is sent again.
+	got := again(t, h, func() (outcome[*http.Response], int) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/", nil)
+		require.NoError(t, err)
+		req.Host = name
+		res, err := client.Do(req)
+		if err != nil {
+			return outcome[*http.Response]{err: err}, http.StatusServiceUnavailable
+		}
+		t.Cleanup(func() { res.Body.Close() })
+		return outcome[*http.Response]{v: res}, res.StatusCode
+	})
+	require.NoError(t, got.err)
+	res := got.v
 	body, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
 

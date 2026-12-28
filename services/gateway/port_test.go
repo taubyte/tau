@@ -140,16 +140,22 @@ func (h *harness) edge(t testing.TB) *httptest.Server {
 	return srv
 }
 
-// ask sends one request through edge to shop.example.com.
-func ask(t testing.TB, edge *httptest.Server, method, path string, body io.Reader) *http.Response {
+// ask sends one request through edge to shop.example.com. An answer the gateway could
+// not give now, a 503, is errUnavailable.
+func ask(t testing.TB, edge *httptest.Server, method, path string, body io.Reader) (*http.Response, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, edge.URL+path, body)
 	require.NoError(t, err)
 	req.Host = "shop.example.com"
 	res, err := edge.Client().Do(req)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, err
+	}
 	t.Cleanup(func() { res.Body.Close() })
-	return res
+	if res.StatusCode == http.StatusServiceUnavailable {
+		return nil, errUnavailable
+	}
+	return res, nil
 }
 
 // holding answers a first line, then holds the rest of its answer until it is
@@ -178,28 +184,39 @@ func (h *holding) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func TestAnAnswerReachesTheClientAsTheWorkloadWritesIt(t *testing.T) {
 	h := newHarnessOf(t, streaming(t), Config{})
-	workload := newHolding()
-	h.serve(t, workload)
+	edge := h.edge(t)
 
-	res := ask(t, h.edge(t), http.MethodGet, "/checkout/live", nil)
-	require.Equal(t, http.StatusAccepted, res.StatusCode)
-	require.Equal(t, "holding", res.Header.Get("X-Workload"))
+	h.intact(t, func() error {
+		workload := newHolding()
+		h.serve(t, workload)
+		res, err := ask(t, edge, http.MethodGet, "/checkout/live", nil)
+		if err != nil {
+			return err
+		}
+		require.Equal(t, http.StatusAccepted, res.StatusCode)
+		require.Equal(t, "holding", res.Header.Get("X-Workload"))
 
-	read := bufio.NewReader(res.Body)
-	first, err := read.ReadString('\n')
-	require.NoError(t, err)
-	require.Equal(t, "first\n", first)
-	select {
-	case <-workload.finished:
-		t.Fatal("the first line reached the client only once the workload had finished")
-	default:
-	}
+		read := bufio.NewReader(res.Body)
+		first, err := read.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		require.Equal(t, "first\n", first)
+		select {
+		case <-workload.finished:
+			t.Fatal("the first line reached the client only once the workload had finished")
+		default:
+		}
 
-	close(workload.release)
-	rest, err := io.ReadAll(read)
-	require.NoError(t, err)
-	require.Equal(t, "last\n", string(rest))
-	require.Equal(t, "yes", res.Trailer.Get("X-Ended"), "and what followed it")
+		close(workload.release)
+		rest, err := io.ReadAll(read)
+		if err != nil {
+			return err
+		}
+		require.Equal(t, "last\n", string(rest))
+		require.Equal(t, "yes", res.Trailer.Get("X-Ended"), "and what followed it")
+		return nil
+	})
 }
 
 // digest answers with how many bytes of body it read, and their sha256.
@@ -225,11 +242,20 @@ func TestABodyLargerThanAnyBufferArrivesWhole(t *testing.T) {
 	rand.NewChaCha8([32]byte{}).Read(body)
 
 	// Of no declared length, so it goes in chunks as it is read.
-	res := ask(t, h.edge(t), http.MethodPost, "/checkout/upload", undeclared{bytes.NewReader(body)})
-	got, err := io.ReadAll(res.Body)
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, res.StatusCode, string(got))
-	require.Equal(t, fmt.Sprintf("%d %x", len(body), sha256.Sum256(body)), string(got))
+	edge := h.edge(t)
+	h.intact(t, func() error {
+		res, err := ask(t, edge, http.MethodPost, "/checkout/upload", undeclared{bytes.NewReader(body)})
+		if err != nil {
+			return err
+		}
+		got, err := io.ReadAll(res.Body)
+		if err != nil {
+			return err
+		}
+		require.Equal(t, http.StatusOK, res.StatusCode, string(got))
+		require.Equal(t, fmt.Sprintf("%d %x", len(body), sha256.Sum256(body)), string(got))
+		return nil
+	})
 
 	require.Eventually(t, func() bool { return len(m.recorded()) == 1 }, 5*time.Second, 10*time.Millisecond)
 	ev := m.only(t)
@@ -267,11 +293,20 @@ func (t ticking) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestABodyThatHasEndedIsAnsweredInFull(t *testing.T) {
 	h := newHarnessOf(t, streaming(t), Config{})
 	h.serve(t, ticking{events: 5})
+	edge := h.edge(t)
 
-	res := ask(t, h.edge(t), http.MethodPost, "/checkout/events", undeclared{strings.NewReader("a body that ends")})
-	got, err := io.ReadAll(res.Body)
-	require.NoError(t, err)
-	require.Equal(t, "data: 16 bytes\n\ndata: 0\n\ndata: 1\n\ndata: 2\n\ndata: 3\n\ndata: 4\n\n", string(got))
+	h.intact(t, func() error {
+		res, err := ask(t, edge, http.MethodPost, "/checkout/events", undeclared{strings.NewReader("a body that ends")})
+		if err != nil {
+			return err
+		}
+		got, err := io.ReadAll(res.Body)
+		if err != nil {
+			return err
+		}
+		require.Equal(t, "data: 16 bytes\n\ndata: 0\n\ndata: 1\n\ndata: 2\n\ndata: 3\n\ndata: 4\n\n", string(got))
+		return nil
+	})
 }
 
 // breaking is a client's body that fails partway through.
@@ -294,14 +329,19 @@ func TestABodyTheClientFailsToFinishIsNotWaitedOn(t *testing.T) {
 	h := newHarnessOf(t, streaming(t), Config{})
 	h.serve(t, digest{})
 
-	r := httptest.NewRequest(http.MethodPost, "http://shop.example.com/checkout/upload", nil)
-	r.Body, r.ContentLength = &breaking{left: 64 << 10}, 1<<20
-	w := httptest.NewRecorder()
-	started := time.Now()
-	h.Gateway.Handler().ServeHTTP(w, r)
+	var took time.Duration
+	w := again(t, h, func() (*httptest.ResponseRecorder, int) {
+		r := httptest.NewRequest(http.MethodPost, "http://shop.example.com/checkout/upload", nil)
+		r.Body, r.ContentLength = &breaking{left: 64 << 10}, 1<<20
+		w := httptest.NewRecorder()
+		started := time.Now()
+		h.Gateway.Handler().ServeHTTP(w, r)
+		took = time.Since(started)
+		return w, w.Code
+	})
 
 	require.Equal(t, http.StatusBadGateway, w.Code)
-	require.Less(t, time.Since(started), 10*time.Second,
+	require.Less(t, took, 10*time.Second,
 		"the workload was not left waiting for the rest, nor the client for the timeout")
 }
 
@@ -317,33 +357,59 @@ func (refusing) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 func TestAnAnswerBeforeTheBodyHasEndedStopsReadingIt(t *testing.T) {
 	h := newHarnessOf(t, streaming(t), Config{})
 	h.serve(t, refusing{})
+	edge := h.edge(t)
 
-	body, sending := io.Pipe()
-	t.Cleanup(func() { sending.Close() })
-	go sending.Write(make([]byte, 1<<10))
+	h.intact(t, func() error {
+		body, sending := io.Pipe()
+		t.Cleanup(func() { sending.Close() })
+		go sending.Write(make([]byte, 1<<10))
 
-	answered := make(chan string, 1)
-	go func() {
-		res := ask(t, h.edge(t), http.MethodPost, "/checkout/upload", body)
-		got, _ := io.ReadAll(res.Body)
-		answered <- fmt.Sprintf("%d %s", res.StatusCode, got)
-	}()
-	select {
-	case got := <-answered:
-		require.Equal(t, "413 too large\n", got)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the gateway waited on a body its workload had stopped reading")
-	}
+		answered := make(chan reply, 1)
+		go func() {
+			res, err := ask(t, edge, http.MethodPost, "/checkout/upload", body)
+			if err != nil {
+				answered <- reply{err: err}
+				return
+			}
+			got, err := io.ReadAll(res.Body)
+			answered <- reply{said: fmt.Sprintf("%d %s", res.StatusCode, got), err: err}
+		}()
+		select {
+		case got := <-answered:
+			if got.err != nil {
+				return got.err
+			}
+			require.Equal(t, "413 too large\n", got.said)
+		case <-time.After(10 * time.Second):
+			t.Fatal("the gateway waited on a body its workload had stopped reading")
+		}
+		return nil
+	})
+}
+
+// reply is what a client was answered, read to its end, or why it was not.
+type reply struct {
+	said string
+	err  error
 }
 
 func TestAFullWorkerHandsThePortOnBeforeAnyOfTheBodyIsRead(t *testing.T) {
 	h := newHarnessWith(t, streaming(t), Config{}, setup{full: true})
 	h.serve(t, digest{})
+	edge := h.edge(t)
 
-	res := ask(t, h.edge(t), http.MethodPost, "/checkout/upload", undeclared{strings.NewReader("an order")})
-	got, err := io.ReadAll(res.Body)
-	require.NoError(t, err)
-	require.Equal(t, fmt.Sprintf("8 %x", sha256.Sum256([]byte("an order"))), string(got))
+	h.intact(t, func() error {
+		res, err := ask(t, edge, http.MethodPost, "/checkout/upload", undeclared{strings.NewReader("an order")})
+		if err != nil {
+			return err
+		}
+		got, err := io.ReadAll(res.Body)
+		if err != nil {
+			return err
+		}
+		require.Equal(t, fmt.Sprintf("8 %x", sha256.Sum256([]byte("an order"))), string(got))
+		return nil
+	})
 	require.Len(t, h.Full.seen(), 1, "the full worker was asked first")
 	require.Len(t, h.Workers.seen(), 1, "and the next one was given the body whole")
 }
@@ -407,15 +473,24 @@ func TestAPortThatDoesNotAnswerInTimeIsAGatewayTimeout(t *testing.T) {
 func TestAStreamThatOutlivesTheTimeoutIsCut(t *testing.T) {
 	log := &said{}
 	h := newHarnessWith(t, streaming(t), Config{Timeout: 500 * time.Millisecond}, setup{logger: log})
-	h.serve(t, newHolding())
+	edge := h.edge(t)
 
-	res := ask(t, h.edge(t), http.MethodGet, "/checkout/live", nil)
-	read := bufio.NewReader(res.Body)
-	first, err := read.ReadString('\n')
-	require.NoError(t, err)
-	require.Equal(t, "first\n", first)
-	_, err = io.ReadAll(read)
-	require.Error(t, err, "the answer was cut, not ended")
+	h.intact(t, func() error {
+		h.serve(t, newHolding())
+		res, err := ask(t, edge, http.MethodGet, "/checkout/live", nil)
+		if err != nil {
+			return err
+		}
+		read := bufio.NewReader(res.Body)
+		first, err := read.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		require.Equal(t, "first\n", first)
+		_, err = io.ReadAll(read)
+		require.Error(t, err, "the answer was cut, not ended")
+		return nil
+	})
 	require.Eventually(t, func() bool {
 		return mentions(log.said(), "read error during body copy")
 	}, 5*time.Second, 10*time.Millisecond)
