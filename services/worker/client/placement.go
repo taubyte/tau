@@ -86,11 +86,37 @@ func New(n taupeer.Node) (*Client, error) {
 // found is every worker discovery finds, this node first when it runs one.
 func (w *Client) found() []libp2ppeer.ID { return discovery.Find(w.n, Protocol).Known() }
 
+// A CALL MADE WHILE NO WORKER IS FOUND WAITS FOR ONE, by the node's retry, as every
+// client on the node waits for a service it cannot reach yet: before discovery has
+// found a worker, or while a fault hides them all.
+func (w *Client) awaited(ctx context.Context) []libp2ppeer.ID {
+	var found []libp2ppeer.ID
+	rpc.RetryOf(w.n).Do(ctx, func() error {
+		if found = w.found(); len(found) == 0 {
+			return ErrNoneReady
+		}
+		return nil
+	})
+	return found
+}
+
+// ready is candidates, waited for as awaited waits.
+func (w *Client) ready(ctx context.Context, at Callee, dst []libp2ppeer.ID) []libp2ppeer.ID {
+	start := len(dst)
+	rpc.RetryOf(w.n).Do(ctx, func() error {
+		if dst = w.candidates(ctx, at, dst[:start]); len(dst) == start {
+			return ErrNoneReady
+		}
+		return nil
+	})
+	return dst
+}
+
 // Crons is every cron in the deployments placed in this region, as the first worker
 // that answers lists them. When none does, the error carries why each did not, so a
 // caller sees that a worker it could not reach is worth asking again.
 func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
-	found := w.found()
+	found := w.awaited(ctx)
 	if len(found) == 0 {
 		return nil, ErrNoneReady
 	}
@@ -236,7 +262,7 @@ func (w *Client) Lookup(ctx context.Context, at Callee, q invoke.Question) (*inv
 // help nobody.
 func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, error) {
 	var held [16]libp2ppeer.ID
-	candidates := w.candidates(ctx, at, held[:0])
+	candidates := w.ready(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return nil, ErrNoneReady
 	}
@@ -265,7 +291,7 @@ func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, er
 // not: none ran it, and one that could not be reached is worth asking again.
 func (w *Client) somewhere(ctx context.Context, at Callee, call func(*node) error) error {
 	var held [16]libp2ppeer.ID
-	candidates := w.candidates(ctx, at, held[:0])
+	candidates := w.ready(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return ErrNoneReady
 	}

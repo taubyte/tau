@@ -464,6 +464,34 @@ func TestNothingReadyIsSaidPlainly(t *testing.T) {
 	require.ErrorIs(t, err, worker.ErrNoneReady)
 }
 
+// A CALL MADE BEFORE ANY WORKER IS FOUND WAITS FOR ONE, for as long as the node's
+// clients wait for a service, rather than answering at once that none is ready.
+func TestACallMadeBeforeAnyWorkerIsFoundWaitsForOne(t *testing.T) {
+	for {
+		c := newCloud(t)
+		w, in := c.reaching(t, nil)
+		rpc.SetRetry(in.Node, rpc.Retry{For: 10 * time.Second})
+		before := c.faults(in)
+
+		answered := make(chan error, 1)
+		go func() {
+			_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+			answered <- err
+		}()
+		time.Sleep(300 * time.Millisecond)
+		far := &answering{}
+		c.worker(t, far)
+		err := <-answered
+		require.LessOrEqual(t, far.count(), 1)
+		if c.faults(in) != before {
+			continue
+		}
+		require.NoError(t, err, "the call did not wait for a worker")
+		require.Equal(t, 1, far.count())
+		return
+	}
+}
+
 // A FULL WORKER RAN NOTHING, so the call goes on to the next candidate, however far
 // down the advice the one with room is.
 func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
