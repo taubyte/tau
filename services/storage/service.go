@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/once"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
 	"github.com/taubyte/tau/pkg/rendezvous"
@@ -112,6 +113,9 @@ type server struct {
 	// floor is the clock floor this node keeps durably; see stamp.
 	floorMu sync.Mutex
 	floor   uint64
+
+	// puts is how far each put this node took under a caller's id got.
+	puts once.Writes[putting]
 
 	// life is the service's lifetime, from serve to Close: what it starts on its
 	// own runs on it.

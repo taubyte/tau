@@ -46,7 +46,7 @@ func (h *handler) Put(ctx context.Context, stream *connect.ClientStream[storagev
 	}
 	o := Object{
 		ContentType: head.GetContentType(), Metadata: head.GetMetadata(), Versioned: head.GetVersioned(),
-		Expire: time.Duration(head.GetExpireMs()) * time.Millisecond,
+		Expire: time.Duration(head.GetExpireMs()) * time.Millisecond, ID: head.GetId(),
 	}
 	w, err := h.s.put(ctx, a, string(head.GetName()), o, &chunks{stream: stream})
 	if err != nil {

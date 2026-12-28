@@ -17,6 +17,10 @@ type Object struct {
 	// Expire is how long the version lives, its bucket's lifecycle.expire, kept
 	// or not; zero is until it is superseded or deleted.
 	Expire time.Duration
+	// ID is the put's identity, the caller's: a put repeated under it, while the
+	// node that took it remembers it, is that one put rather than another version.
+	// Empty is a put no repeat is recognised as.
+	ID string
 }
 
 // VersionRecord is what one version is: everything a head answers, so resolution

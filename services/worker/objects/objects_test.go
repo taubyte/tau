@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -36,6 +37,25 @@ type served struct {
 	putErr, readErr, listErr, current error
 	// put is every object a put described.
 	put []storage.Object
+	// lost is how many more answers to a put that landed the caller never hears.
+	lost int
+}
+
+func (s *served) lose(answers int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lost = answers
+}
+
+// answered is what the caller hears of a put that answered v and err.
+func (s *served) answered(v storage.Version, err error) (storage.Version, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil || s.lost == 0 {
+		return v, err
+	}
+	s.lost--
+	return storage.Version{}, connect.NewError(connect.CodeUnavailable, errors.New("served: the answer was lost on its way back"))
 }
 
 func (s *served) fail(put, read, list, current error) {
@@ -57,7 +77,7 @@ func (s *served) Put(ctx context.Context, at storage.Address, name string, o sto
 	s.mu.Lock()
 	s.put = append(s.put, o)
 	s.mu.Unlock()
-	return s.Store.Put(ctx, at, name, o, content)
+	return s.answered(s.Store.Put(ctx, at, name, o, content))
 }
 
 func (s *served) Read(ctx context.Context, root string) (io.ReadCloser, error) {
@@ -285,6 +305,41 @@ func TestAVersionedBucketCountsWhatItKeeps(t *testing.T) {
 	require.ErrorIs(t, err, wasmtier.ErrFull, "a replaced version a bucket keeps was not counted")
 	_, err = bucket.Put(ctx, "a", []byte("1234"), "", nil)
 	require.NoError(t, err, "six kept and four more is ten")
+}
+
+// A PUT WHOSE ANSWER WAS LOST IS ONE VERSION, even asked again as a guest is told to
+// ask again after `unavailable`: the bucket asks the service again under the put's
+// id, and the service answers the version that put became instead of keeping a second
+// and counting it against the bucket's size.
+func TestAPutWhoseAnswerWasLostIsOneVersion(t *testing.T) {
+	mn := peertest.Net(t)
+	ctx := t.Context()
+	store := serving(t, mn)
+	b, err := objects.New(store)
+	require.NoError(t, err)
+	grant := bucketGrant("shop/prod/QmLost", 10)
+	grant.Settings[specs.StorageObjectKeyVersioning] = "true"
+	bucket, err := b.OpenBucket(ctx, grant)
+	require.NoError(t, err)
+
+	store.lose(1)
+	for range 3 {
+		_, err = bucket.Put(ctx, "a", []byte("123456"), "", nil)
+		if err == nil || errors.Is(err, wasmtier.ErrFull) || errors.Is(err, wasmtier.ErrBadRequest) {
+			break
+		}
+		t.Logf("asked again after %v", err)
+	}
+	require.NoError(t, err)
+
+	at, err := storage.NewAddress("shop", "prod", "QmLost", objects.Instance)
+	require.NoError(t, err)
+	versions, err := store.Versions(ctx, at, "a", 0)
+	require.NoError(t, err)
+	require.Len(t, versions, 1, "a put that may have landed was kept twice")
+	held, err := store.Size(ctx, at)
+	require.NoError(t, err)
+	require.EqualValues(t, 6, held)
 }
 
 func TestAListingIsS3s(t *testing.T) {
