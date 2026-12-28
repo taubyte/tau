@@ -265,8 +265,11 @@ load they do.
 - A request the contract says to send again (`Unavailable`) is sent again, as a
   caller would send it. No other answer is a reason to send it again.
 - A role is an instant. A step that needs a node not leading reads the node's term,
-  checks the node does not lead, runs, and reads the term again. A node comes to lead
-  only in a term it began, so an unchanged term means it never led during the step.
+  checks that another node leads in that same term, runs, and reads the node's term
+  again. A term has at most one leader, so a node whose term is still one another
+  node leads never led during the step. Checking only that the node does not lead is
+  not enough: a node campaigning in a term it began does not lead yet, and can win
+  that same term while the step runs.
 - A loop the node runs by itself is a second actor. A test counting what one cycle
   did stops the node's own loop for as long as the test runs.
 
