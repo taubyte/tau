@@ -2,6 +2,7 @@ package cm
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
+	pkgcache "github.com/taubyte/tau/pkg/cache"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/raftsql"
 	cmclient "github.com/taubyte/tau/services/cm/client"
@@ -38,11 +40,31 @@ func answerAgain(t *testing.T, s *Store, host, token string) (string, error) {
 	return rpctest.Again(t, func() (string, error) { return answerOf(t, s, challengeFor(host, token)) })
 }
 
+// hearing is a follower whose copy of the open challenges hears the leader's, the
+// first cm node's: pubsub links their nodes. pubsub does not open again a stream to
+// a peer the network refused while the two stay connected, so a follower the network
+// faulted before they linked is left, and another started.
+func (f *fleet) hearing(t *testing.T) *Store {
+	t.Helper()
+	topic := pkgcache.Topic(cmclient.Protocol)
+	for i := 1; ; i = len(f.nodes) - 1 {
+		leader, follower := f.cms[0], f.cms[i]
+		if within(10*time.Second, func() bool {
+			return slices.Contains(leader.Messaging().ListPeers(topic), follower.ID()) &&
+				slices.Contains(follower.Messaging().ListPeers(topic), leader.ID())
+		}) {
+			return f.nodes[i]
+		}
+		require.NotZero(t, f.mn.Faulted(leader.ID(), follower.ID()), "the leader's copy and the follower's never linked")
+		f.add(t)
+	}
+}
+
 // A CA's HTTP-01 request is answered by whichever cm node a gateway asks, only for a
 // challenge cm holds open, and only for the host it was opened for.
 func TestAnHTTP01ChallengeIsAnsweredByAnyCMNodeOnlyWhileItIsOpen(t *testing.T) {
 	f := newFleet(t, 2, false)
-	leader, follower := f.nodes[0], f.nodes[1]
+	leader, follower := f.nodes[0], f.hearing(t)
 	ctx := t.Context()
 	const host = "www.example.com"
 	gateway := f.client(t)
