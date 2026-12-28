@@ -612,16 +612,16 @@ func hostOf(r *http.Request) string {
 
 // statusFor turns a failure from below into what the client is told. A deployment
 // missing a piece (tier, artifact, secret) is a 502: the caller can do nothing. A
-// node at capacity, one that says it cannot answer now, and a call that got no
-// answer at all are a 503, worth retrying. A 404 would send somebody looking for a
-// typo.
+// node at capacity, a port no worker could give a connection to, one that says it
+// cannot answer now, and a call that got no answer at all are a 503, worth
+// retrying. A 404 would send somebody looking for a typo.
 func statusFor(err error) int {
 	switch {
 	case errors.Is(err, manifests.ErrNotPublished), errors.Is(err, specs.ErrNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
-	case errors.Is(err, invoke.ErrAtCapacity), unanswered(err):
+	case errors.Is(err, invoke.ErrAtCapacity), errors.Is(err, worker.ErrUnreachableNode), unanswered(err):
 		return http.StatusServiceUnavailable
 	}
 

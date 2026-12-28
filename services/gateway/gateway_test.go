@@ -502,6 +502,10 @@ func TestStatusFor(t *testing.T) {
 		{connect.NewError(connect.CodeUnknown, errors.New("read message: stream reset")), http.StatusServiceUnavailable},
 		{connect.NewWireError(connect.CodeUnknown, errors.New("the node broke")), http.StatusBadGateway},
 		{fmt.Errorf("gateway: service/api on port %q: %w", "http", network.ErrReset), http.StatusServiceUnavailable},
+		// Every worker asked for a port's connection said another might give it, the
+		// last of them at capacity.
+		{fmt.Errorf("placement: no worker took a connection for service/api: %w",
+			fmt.Errorf("%w: %w: engine: at capacity", worker.ErrUnreachableNode, worker.ErrNoConnection)), http.StatusServiceUnavailable},
 	} {
 		require.Equal(t, c.want, statusFor(c.err), "%v", c.err)
 	}
