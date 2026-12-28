@@ -13,6 +13,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
 // enqueue is a delivery of a push of one project, sent again while the answer says
@@ -32,6 +33,20 @@ func answered(t *testing.T, h *harness, push *plmv1.PushEvent) ([]*plmv1.QueuedJ
 		if faults == h.net.faulted() || !rpctest.SendAgain(err) {
 			return jobs, err
 		}
+	}
+}
+
+// heldAtAuth is whether an answered delivery reached auth's gate. One answered first
+// is one the network lost on its way, on a network that faulted at all: a fault made
+// before the delivery outlasts it, in the doubt discovery keeps of a node after a cut.
+func heldAtAuth(t *testing.T, h *harness, gate *authmock.Gate, done <-chan error) bool {
+	t.Helper()
+	select {
+	case <-gate.Entered():
+		return true
+	case err := <-done:
+		require.True(t, rpctest.SendAgain(err) && h.net.faulted() > 0, "the delivery was answered without reaching auth: %v", err)
+		return false
 	}
 }
 
@@ -564,54 +579,56 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 	// anyway; refusing before it is what keeps the answer "ask somebody else"
 	// rather than a store error.
 	t.Run("leadership is gone", func(t *testing.T) {
-		h := newHarness(t)
-		gate := h.repos.Hold()
+		intact(t, func(t *testing.T) bool {
+			h := newHarness(t)
+			gate := h.repos.Hold()
 
-		done := make(chan error, 1)
-		go func() {
-			_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
-			done <- err
-		}()
+			done := make(chan error, 1)
+			go func() {
+				_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+				done <- err
+			}()
 
-		select {
-		case <-gate.Entered():
-		case err := <-done:
-			require.Fail(t, "the delivery was answered without reaching auth", "%v", err)
-		}
-		h.store.stepDown()
-		gate.Release()
+			if !heldAtAuth(t, h, gate, done) {
+				return false
+			}
+			h.store.stepDown()
+			gate.Release()
 
-		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(<-done))
-		require.Empty(t, h.rows(t), "a follower writes nothing")
+			require.Equal(t, connect.CodeUnavailable, connect.CodeOf(<-done))
+			require.Empty(t, h.rows(t), "a follower writes nothing")
+			return true
+		})
 	})
 
 	// An event that will not decode is Internal on the way back for the same
 	// reason it is on the way in: minting a second job over it would lose
 	// whatever the first one was.
 	t.Run("the job is there and will not decode", func(t *testing.T) {
-		h := newHarness(t)
-		gate := h.repos.Hold()
+		intact(t, func(t *testing.T) bool {
+			h := newHarness(t)
+			gate := h.repos.Hold()
 
-		key, ok := parseRepositoryKey(testRepo)
-		require.True(t, ok)
+			key, ok := parseRepositoryKey(testRepo)
+			require.True(t, ok)
 
-		done := make(chan error, 1)
-		go func() {
-			_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
-			done <- err
-		}()
+			done := make(chan error, 1)
+			go func() {
+				_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+				done <- err
+			}()
 
-		select {
-		case <-gate.Entered():
-		case err := <-done:
-			require.Fail(t, "the delivery was answered without reaching auth", "%v", err)
-		}
-		h.records.garble(t, jobID(testProject, key, testRef, testCommit))
-		gate.Release()
+			if !heldAtAuth(t, h, gate, done) {
+				return false
+			}
+			h.records.garble(t, jobID(testProject, key, testRef, testCommit))
+			gate.Release()
 
-		require.Equal(t, connect.CodeInternal, connect.CodeOf(<-done))
-		ready, _ := depthOf(t, h.work)
-		require.Zero(t, ready)
+			require.Equal(t, connect.CodeInternal, connect.CodeOf(<-done))
+			ready, _ := depthOf(t, h.work)
+			require.Zero(t, ready)
+			return true
+		})
 	})
 }
 
