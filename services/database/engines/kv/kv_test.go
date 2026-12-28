@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/storekey"
 	"github.com/taubyte/tau/services/database/engines/kv"
 	"github.com/taubyte/tau/services/database/model"
 )
@@ -60,9 +61,11 @@ func (m *memStore) List(_ context.Context, prefix string) ([]string, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
+	// A PREFIX IS A PATH, as a kvdb's query reads it: whole segments only.
+	under := strings.TrimSuffix(prefix, "/") + "/"
 	var keys []string
 	for k := range m.values {
-		if strings.HasPrefix(k, prefix) {
+		if under == "/" || strings.HasPrefix(k, under) {
 			keys = append(keys, k)
 		}
 	}
@@ -212,7 +215,34 @@ func TestASeparatorInANameIsRefused(t *testing.T) {
 		_, err = typed.Get(context.Background(), "k")
 		require.ErrorIs(t, err, model.ErrSeparator, "%v", s)
 		require.ErrorIs(t, typed.Put(context.Background(), "k", nil), model.ErrSeparator)
+		require.ErrorIs(t, typed.Delete(context.Background(), "k"), model.ErrSeparator)
+		_, err = typed.List(context.Background(), "")
+		require.ErrorIs(t, err, model.ErrSeparator)
 	}
+}
+
+// A KEY THAT LEAVES ITS DATABASE IS REFUSED by every operation, and so is a prefix.
+func TestAKeyThatLeavesItsDatabaseIsRefused(t *testing.T) {
+	c := open(t, newStore(), spec("shop", "prod", "ledger"))
+	ctx := t.Context()
+	theirs := "../../../victim/prod/kv/theirs/k"
+
+	_, err := c.Get(ctx, theirs)
+	require.ErrorIs(t, err, storekey.ErrEscapes)
+	require.ErrorIs(t, c.Put(ctx, theirs, nil), storekey.ErrEscapes)
+	require.ErrorIs(t, c.Delete(ctx, theirs), storekey.ErrEscapes)
+	_, err = c.List(ctx, theirs)
+	require.ErrorIs(t, err, storekey.ErrEscapes)
+}
+
+func TestAStoreItsProviderRefusesIsTheOpensError(t *testing.T) {
+	provider := &noStores{}
+	engine, err := kv.New(provider)
+	require.NoError(t, err)
+
+	_, err = engine.Open(t.Context(), spec("shop", "prod", "ledger"))
+	require.ErrorContains(t, err, "asked for a store")
+	require.Equal(t, 1, provider.asked)
 }
 
 func TestAnEmptySegmentAddressesNothing(t *testing.T) {
