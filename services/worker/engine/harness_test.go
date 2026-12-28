@@ -151,6 +151,14 @@ func newWorkerClient(t testing.TB, h *harness) *worker.Client {
 // at, so that worker is the one its discovery finds.
 func newWorkerClientTo(t testing.TB, h *harness, at host.Host) *worker.Client {
 	t.Helper()
+	c, _ := newWorkerClientFrom(t, h, at)
+	return c
+}
+
+// newWorkerClientFrom is newWorkerClientTo with the node the client calls from, for a
+// case that reads what the network did between the two.
+func newWorkerClientFrom(t testing.TB, h *harness, at host.Host) (*worker.Client, peer.Node) {
+	t.Helper()
 	n := newNode(t, h.mn)
 	require.NoError(t, n.Host().Connect(t.Context(), at.Peerstore().PeerInfo(at.ID())))
 	require.Eventually(t, func() bool {
@@ -159,7 +167,7 @@ func newWorkerClientTo(t testing.TB, h *harness, at host.Host) *worker.Client {
 	c, err := worker.New(n)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	return c
+	return c, n
 }
 
 func newNode(t testing.TB, mn *peer.Mocknet) peer.Node {

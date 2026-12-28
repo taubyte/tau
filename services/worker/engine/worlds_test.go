@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -275,15 +278,32 @@ func TestADnsResolverAnswersOverTheWire(t *testing.T) {
 // unless its path is /private.
 type guarded struct {
 	*Service
+	mu        sync.Mutex
 	instances []string
 }
 
 func (g *guarded) AdmitInstance(_ context.Context, handle string, settings map[string]string, instance string) error {
+	g.mu.Lock()
 	g.instances = append(g.instances, handle+"/"+instance+"/"+settings["validator"])
+	g.mu.Unlock()
 	if instance == "intruder" {
 		return errors.New("not admitted")
 	}
 	return nil
+}
+
+// admitted is every instance asked about since the first `since` asks.
+func (g *guarded) admitted(since int) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.instances[since:])
+}
+
+// asked is how many instances have been asked about.
+func (g *guarded) asked() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.instances)
 }
 
 func (g *guarded) AdmitRequest(_ context.Context, at Target, req *invoke.Request) (*invoke.Admission, error) {
@@ -303,19 +323,35 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 	serving, err := Serve(t.Context(), server, g)
 	require.NoError(t, err)
 	t.Cleanup(func() { serving.Close() })
-	c := newWorkerClientTo(t, h, server)
+	c, from := newWorkerClientFrom(t, h, server)
 
-	require.NoError(t, c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42"))
-	require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"))
-	require.Equal(t, []string{"shop/prod/chat/room-42/door", "shop/prod/chat/intruder/"}, g.instances, "the handle, settings and instance crossed the wire")
+	// What crossed the wire is read off a pair of asks the network carried intact. A
+	// faulted ask may not have arrived, or arrived twice, sent again.
+	for {
+		before, since := h.mn.Faulted(from.ID(), server.ID()), g.asked()
+		admitted := c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42")
+		require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"), "an intruder was admitted")
+		if h.mn.Faulted(from.ID(), server.ID()) != before {
+			continue
+		}
+		require.NoError(t, admitted)
+		require.Equal(t, []string{"shop/prod/chat/room-42/door", "shop/prod/chat/intruder/"}, g.admitted(since), "the handle, settings and instance crossed the wire")
+		break
+	}
 
-	out, err := c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/orders", Headers: map[string][]string{"X-Who": {"ada"}}})
+	out, err := rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/orders", Headers: map[string][]string{"X-Who": {"ada"}}})
+	})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Admission{Granted: []string{"read:ada"}}, out)
-	out, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/private"})
+	out, err = rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/private"})
+	})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Admission{Denied: "not for door"}, out, "a denial is an answer, not an error")
-	_, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/neither"})
+	_, err = rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/neither"})
+	})
 	require.ErrorIs(t, err, ErrNoOutcome)
 
 	// An engine on its own answers no admission.
@@ -358,15 +394,25 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 		serving, err := Serve(t.Context(), server, l)
 		require.NoError(t, err)
 		t.Cleanup(func() { serving.Close() })
-		c := newWorkerClientTo(t, h, server)
+		c, from := newWorkerClientFrom(t, h, server)
 
-		got, err := c.Crons(t.Context())
-		if l.err != nil {
-			require.ErrorContains(t, err, "manifests is out")
+		if l.err == nil {
+			got, err := rpctest.Again(t, func() ([]Schedule, error) { return c.Crons(t.Context()) })
+			require.NoError(t, err)
+			require.Equal(t, []Schedule{every}, got)
 			continue
 		}
-		require.NoError(t, err)
-		require.Equal(t, []Schedule{every}, got)
+		// The worker's failure is one to ask again, as a fault is, so it is read off a
+		// listing the network carried intact.
+		for {
+			before := h.mn.Faulted(from.ID(), server.ID())
+			_, err := c.Crons(t.Context())
+			require.Error(t, err, "a worker that cannot list crons listed them")
+			if h.mn.Faulted(from.ID(), server.ID()) == before {
+				require.ErrorContains(t, err, "manifests is out")
+				break
+			}
+		}
 	}
 
 	_, err := plain.Crons(t.Context())
