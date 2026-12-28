@@ -216,7 +216,7 @@ func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
 	_, err = x.Resolve(ctx, client.Identity{Project: "p"})
 	require.ErrorIs(t, err, client.ErrIncomplete)
 
-	resolves := func(id client.Identity, want client.Artifact) {
+	resolves := func(x *client.Index, id client.Identity, want client.Artifact) {
 		t.Helper()
 		require.EventuallyWithT(t, func(ct *assert.CollectT) {
 			a, err := x.Resolve(ctx, id)
@@ -224,19 +224,50 @@ func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
 			assert.Equal(ct, want, a)
 		}, 10*time.Second, 20*time.Millisecond)
 	}
-	require.Eventually(t, func() bool { return x.Live() > 0 }, 10*time.Second, 10*time.Millisecond,
-		"an answer is kept only once a session is live")
-	first := c.keepOn(0, shop("c1"), content(1, 10))
-	resolves(shop("c1"), first.Artifact)
-	require.Eventually(t, func() bool { return x.Held() == 1 }, 10*time.Second, 20*time.Millisecond, "kept once a node that heard of it answered")
-	require.NotZero(t, x.Live(), "bound to a session on the node that answered")
+	caller := c.calling().ID()
+	faults := func() uint64 {
+		var n uint64
+		for _, node := range c.nodes {
+			n += c.mn.Faulted(caller, node.ID())
+		}
+		return n
+	}
+	// A session the network breaks lets go what it bound, so whether an answer is bound
+	// is read of a run the network carried whole between the reader and the registry,
+	// made again with a new reader and artifact until one was.
+	var (
+		first client.Kept
+		c1    client.Identity
+	)
+	for run := 0; ; run++ {
+		faulted := faults()
+		if run > 0 {
+			x.Close()
+			x = c.discovered().Index()
+		}
+		require.Eventually(t, func() bool { return x.Live() > 0 }, 10*time.Second, 10*time.Millisecond,
+			"an answer is kept only once a session is live")
+		c1 = shop(fmt.Sprintf("c1-%d", run))
+		first = c.keepOn(0, c1, content(1, 10))
+		resolves(x, c1, first.Artifact)
+		var held, live int
+		require.Eventually(t, func() bool {
+			held, live = x.Held(), x.Live()
+			return held == 1 || faults() != faulted
+		}, 10*time.Second, 20*time.Millisecond, "kept once a node that heard of it answered")
+		if faults() == faulted {
+			require.Equal(t, 1, held, "kept once a node that heard of it answered")
+			require.NotZero(t, live, "bound to a session on the node that answered")
+			break
+		}
+	}
 
 	other := c.keepOn(1, shop("c2"), content(2, 10))
-	resolves(shop("c2"), other.Artifact)
+	resolves(x, shop("c2"), other.Artifact)
 
-	again := c.keepOn(2, shop("c1"), content(3, 10))
+	again := c.keepOn(2, c1, content(3, 10))
 	require.NotEqual(t, first.CID, again.CID)
-	resolves(shop("c1"), again.Artifact)
+	resolves(x, c1, again.Artifact)
 	a, err := rpctest.Again(t, func() (client.Artifact, error) { return x.Resolve(ctx, shop("c2")) })
 	require.NoError(t, err)
 	require.Equal(t, other.Artifact, a)
