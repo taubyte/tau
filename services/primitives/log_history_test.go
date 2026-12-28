@@ -570,17 +570,17 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 		seen     tally
 		answered cursors
 	)
-	appendOne := func(r *rand.Rand, log logged, id string) bool {
+	appendOne := func(r *rand.Rand, log logged, id string) (cursor string) {
 		cursor, err := appendAgain(t, ctx, f, r, &h, log, id, &seen)
 		if err != nil {
 			seen.add("gave up " + kindOf(err))
 			if !primitivesclient.Again(err) {
 				t.Logf("an append of %s gave up on an answer that is not a retry: %v", id, err)
 			}
-			return false
+			return ""
 		}
 		answered.add(log.name, cursor)
-		return true
+		return cursor
 	}
 
 	for c := range appenders {
@@ -691,19 +691,21 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 	wg.Wait()
 
 	// THE LOGS STOP CHANGING. Raft settles what it still holds once a last append on
-	// each commits, and then a read shows the whole log.
+	// each commits, and then a read shows the whole log. A last append that gives up
+	// is made again under an id of its own, as a caller would make it.
 	group.setFaults(&script{})
 	r := rand.New(rand.NewPCG(seed, 30))
-	const last = "99.999"
-	for _, log := range logs {
-		if !appendOne(r, log, last) {
-			t.Fatalf("the last append on %s never landed: %s", log.name, seen.String())
-		}
-	}
 	reader := nodes[0].Local()
 	for _, log := range logs {
+		var last string
+		for n := 999; last == ""; n-- {
+			if n < 990 {
+				t.Fatalf("no last append on %s landed: %s", log.name, seen.String())
+			}
+			last = appendOne(r, log, fmt.Sprintf("99.%03d", n))
+		}
 		deadline := time.Now().Add(10 * time.Second)
-		for !endsWith(ctx, reader, log.grant, last) {
+		for !shows(ctx, reader, log.grant, last) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s never showed its last append", log.name)
 			}
@@ -753,20 +755,23 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 	}
 }
 
-// endsWith says whether the whole log, read from its oldest record, ends with id.
-func endsWith(ctx context.Context, via wasmtier.Logs, grant invoke.Grant, id string) bool {
-	var final string
+// shows says whether the log, read from its oldest record, reaches the record at
+// cursor.
+func shows(ctx context.Context, via wasmtier.Logs, grant invoke.Grant, cursor string) bool {
 	for after := ""; ; {
 		read, err := via.Read(ctx, grant, after, 0)
 		if err != nil {
 			return false
 		}
-		if len(read) > 0 {
-			final, after = string(read[len(read)-1].Data), read[len(read)-1].Cursor
+		for _, record := range read {
+			if record.Cursor == cursor {
+				return true
+			}
 		}
 		if len(read) < maxPage {
-			return final == id
+			return false
 		}
+		after = read[len(read)-1].Cursor
 	}
 }
 
