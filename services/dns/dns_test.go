@@ -3,6 +3,7 @@ package dns
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -24,6 +25,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	placements "github.com/taubyte/tau/services/placement/client"
@@ -110,9 +112,65 @@ type lan struct {
 	mn    *taupeer.Mocknet
 	nodes []*servicetest.Instance
 	cm    cm.Config
+
+	// resolvers are the workers on it answering a zone's resolver.
+	resolvers []*asked
 }
 
 func newLAN(t testing.TB) *lan { return &lan{mn: peertest.Net(t)} }
+
+// faults is how many faults the network has made between any two of l's nodes so
+// far. It only grows.
+func (l *lan) faults() uint64 {
+	var n uint64
+	for i, a := range l.nodes {
+		for _, b := range l.nodes[i+1:] {
+			n += l.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
+}
+
+// errAskAgain is a SERVFAIL the network made, which a resolver asks again.
+var errAskAgain = errors.New("the network failed the query, and it is asked again")
+
+// answered is what ask answers, as a resolver has it: asked again while it answers
+// SERVFAIL, dns's "not now", and the network made a fault between two of l's nodes
+// as it answered. Before it asks again, what the resolvers on l were asked by the
+// query the network failed is let go, once none of it was asked twice. A SERVFAIL
+// with no fault beside it is dns's answer, and so is any other.
+func (l *lan) answered(t testing.TB, ask func() *dns.Msg) *dns.Msg {
+	t.Helper()
+	marks := make([]int, len(l.resolvers))
+	for i, r := range l.resolvers {
+		marks[i] = r.mark()
+	}
+	var reply *dns.Msg
+	rpc.Retry{}.Do(t.Context(), func() error {
+		for i, r := range l.resolvers {
+			r.rewind(t, marks[i])
+		}
+		before := l.faults()
+		reply = ask()
+		if reply.Rcode == dns.RcodeServerFailure && l.faults() != before {
+			return errAskAgain
+		}
+		return nil
+	})
+	return reply
+}
+
+// server is dns as a test reaches it: the service, and the network it answers from.
+type server struct {
+	*Service
+	l *lan
+}
+
+// ask is the server's answer to q, as a resolver has it (lan.answered).
+func (s server) ask(t testing.TB, q *dns.Msg) *dns.Msg {
+	t.Helper()
+	return s.l.answered(t, func() *dns.Msg { return s.Answer(q) })
+}
 
 // instance is a new instance on l.
 func (l *lan) instance(t testing.TB) *servicetest.Instance {
@@ -126,7 +184,7 @@ func (l *lan) instance(t testing.TB) *servicetest.Instance {
 // section cfg, the instance knowing each node's addresses as identify records what a
 // node announces, with what runs beside it: a worker holding projects, or a part
 // every service on a node shares.
-func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (*Service, *servicetest.Instance) {
+func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (server, *servicetest.Instance) {
 	t.Helper()
 	c.placement = placementtest.Serve(t, l.instance(t))
 	in := l.instance(t)
@@ -155,7 +213,7 @@ func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (*Servi
 }
 
 // started is dns started on in, once in finds everything on l.
-func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, beside ...any) *Service {
+func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, beside ...any) server {
 	t.Helper()
 	if cfg.Listen == "" {
 		cfg.Listen = "127.0.0.1:0"
@@ -172,7 +230,7 @@ func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, be
 	s, err := New(in.For(t, Name))
 	require.NoError(t, err)
 	in.Start(t, Name, s)
-	return s
+	return server{Service: s, l: l}
 }
 
 // section is dns's section as a node decodes it: the cloud-wide cm block first, as
@@ -213,7 +271,7 @@ func serving(name string, nodes ...node) *cloud {
 
 // newService is dns over c answering for example.com, a zone pointing
 // shop.example.com at its project's proxy, its section adjusted.
-func newService(t testing.TB, c *cloud, adjust func(*Config)) *Service {
+func newService(t testing.TB, c *cloud, adjust func(*Config)) server {
 	t.Helper()
 	var cfg hostConfig
 	if adjust != nil {
@@ -238,7 +296,7 @@ func TestAnAnswerIsPlacementsAdviceTurnedIntoRecords(t *testing.T) {
 	)
 	s := newService(t, r, nil)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.True(t, reply.Authoritative)
 	require.Len(t, reply.Answer, 2)
@@ -258,7 +316,7 @@ func TestAnAnswerIsPlacementsAdviceTurnedIntoRecords(t *testing.T) {
 func TestNothingServingIsServfailAndNeverNxdomain(t *testing.T) {
 	s := newService(t, &cloud{}, nil)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 	require.NotEqual(t, dns.RcodeNameError, reply.Rcode)
 	require.Empty(t, reply.Answer)
@@ -272,7 +330,7 @@ func TestATypeWeDoNotServeIsNoerrorAndNeverNxdomain(t *testing.T) {
 		node{Addresses: []string{"203.0.113.1"}}), nil)
 
 	for _, qtype := range []uint16{dns.TypeMX, dns.TypeTXT, dns.TypeSRV, dns.TypeCNAME} {
-		reply := s.Answer(query("shop.example.com", qtype))
+		reply := s.ask(t, query("shop.example.com", qtype))
 		require.Equal(t, dns.RcodeSuccess, reply.Rcode, dns.TypeToString[qtype])
 		require.Empty(t, reply.Answer, dns.TypeToString[qtype])
 	}
@@ -285,11 +343,11 @@ func TestAAndAaaaAreAnsweredFromTheSameReport(t *testing.T) {
 		Addresses: []string{"203.0.113.1", "2001:db8::1"},
 	}), nil)
 
-	v4 := s.Answer(query("shop.example.com", dns.TypeA))
+	v4 := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Len(t, v4.Answer, 1)
 	require.Equal(t, "203.0.113.1", v4.Answer[0].(*dns.A).A.String())
 
-	v6 := s.Answer(query("shop.example.com", dns.TypeAAAA))
+	v6 := s.ask(t, query("shop.example.com", dns.TypeAAAA))
 	require.Len(t, v6.Answer, 1)
 	require.Equal(t, "2001:db8::1", v6.Answer[0].(*dns.AAAA).AAAA.String())
 }
@@ -303,7 +361,7 @@ func TestAnAddressThatIsNotAnIpIsSkipped(t *testing.T) {
 		node{Peer: "b", Addresses: []string{"203.0.113.9"}},
 	), nil)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1, "the node with no usable address is simply not in the answer")
 	require.Equal(t, "203.0.113.9", reply.Answer[0].(*dns.A).A.String())
@@ -322,7 +380,7 @@ func TestAnAnswerIsCappedSoItFitsADatagram(t *testing.T) {
 	}
 	s := newService(t, serving("shop.example.com", nodes...), func(c *Config) { c.MaxRecords = 4 })
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 4)
 	require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String(),
 		"and the cap keeps the FRONT of the list, which is the least loaded end")
@@ -338,7 +396,7 @@ func TestOneNodeWithManyAddressesStillRespectsTheCap(t *testing.T) {
 	s := newService(t, serving("shop.example.com", node{Addresses: addrs}),
 		func(c *Config) { c.MaxRecords = 3 })
 
-	require.Len(t, s.Answer(query("shop.example.com", dns.TypeA)).Answer, 3)
+	require.Len(t, s.ask(t, query("shop.example.com", dns.TypeA)).Answer, 3)
 }
 
 // TestTheNameIsNormalisedBeforeItIsLookedUp. DNS is case-insensitive on the
@@ -347,7 +405,7 @@ func TestTheNameIsNormalisedBeforeItIsLookedUp(t *testing.T) {
 	r := serving("shop.example.com", node{Addresses: []string{"203.0.113.1"}})
 	s := newService(t, r, nil)
 
-	reply := s.Answer(query("SHOP.Example.COM", dns.TypeA))
+	reply := s.ask(t, query("SHOP.Example.COM", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 	name := r.asked()
@@ -394,7 +452,8 @@ func TestTheConfiguredTtlReachesTheRecord(t *testing.T) {
 		node{Addresses: []string{"203.0.113.1"}}),
 		func(c *Config) { c.TTL = 5 * time.Second })
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
+	require.Len(t, reply.Answer, 1)
 	require.Equal(t, uint32(5), reply.Answer[0].Header().Ttl)
 }
 
@@ -411,8 +470,11 @@ func TestItAnswersOverTheWireOnBothTransports(t *testing.T) {
 	for _, addr := range addrs {
 		proto := addr.Network()
 		c := &dns.Client{Net: proto, Timeout: 5 * time.Second}
-		reply, _, err := c.Exchange(query("shop.example.com", dns.TypeA), addr.String())
-		require.NoError(t, err, proto)
+		reply := s.l.answered(t, func() *dns.Msg {
+			reply, _, err := c.Exchange(query("shop.example.com", dns.TypeA), addr.String())
+			require.NoError(t, err, proto)
+			return reply
+		})
 		require.Equal(t, dns.RcodeSuccess, reply.Rcode, proto)
 		require.Len(t, reply.Answer, 1, proto)
 		require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String(), proto)
@@ -458,7 +520,7 @@ func on(id string, port uint16) []socket {
 
 // srvService is dns beside the cloud's services, the proxies placement says hold the
 // SRV id srvID being nodes.
-func srvService(t *testing.T, cfg hostConfig, nodes ...node) (*Service, *cloud) {
+func srvService(t *testing.T, cfg hostConfig, nodes ...node) (server, *cloud) {
 	t.Helper()
 	c := &cloud{srv: map[string][]node{srvID: nodes}}
 	s, _ := newLAN(t).dns(t, c, cfg, catalog)
@@ -471,7 +533,7 @@ func TestSrvCarriesEachHoldersPortAndPointsAtTheSrvName(t *testing.T) {
 		node{Peer: peerNamed(t, "busy"), Load: 0.9, Sockets: on(srvID, 41337), Addresses: []string{"203.0.113.2"}},
 	)
 
-	reply := s.Answer(query(srvName, dns.TypeSRV))
+	reply := s.ask(t, query(srvName, dns.TypeSRV))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 2)
 
@@ -493,15 +555,15 @@ func TestTheSrvNameAnswersItsHoldersAddresses(t *testing.T) {
 	)
 
 	var v4 []string
-	for _, rr := range s.Answer(query(srvName, dns.TypeA)).Answer {
+	for _, rr := range s.ask(t, query(srvName, dns.TypeA)).Answer {
 		v4 = append(v4, rr.(*dns.A).A.String())
 	}
 	require.ElementsMatch(t, []string{"203.0.113.7", "203.0.113.8"}, v4)
-	aaaa := s.Answer(query(srvName, dns.TypeAAAA)).Answer
+	aaaa := s.ask(t, query(srvName, dns.TypeAAAA)).Answer
 	require.Len(t, aaaa, 1)
 	require.Equal(t, "2001:db8::1", aaaa[0].(*dns.AAAA).AAAA.String())
 
-	mx := s.Answer(query(srvName, dns.TypeMX))
+	mx := s.ask(t, query(srvName, dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, mx.Rcode, "the name exists and holds no MX")
 	require.Empty(t, mx.Answer)
 }
@@ -513,11 +575,11 @@ func TestTheSrvLabelExistsAndNothingIsNamedBelowAnSrvName(t *testing.T) {
 		node{Peer: peerNamed(t, "p"), Sockets: on(srvID, 9000), Addresses: []string{"203.0.113.1"}})
 
 	for _, qtype := range []uint16{dns.TypeA, dns.TypeNS, dns.TypeSRV} {
-		reply := s.Answer(query("srv.tau.servicetest", qtype))
+		reply := s.ask(t, query("srv.tau.servicetest", qtype))
 		require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 		require.Empty(t, reply.Answer)
 	}
-	require.Equal(t, dns.RcodeNameError, s.Answer(query("_https._tcp."+srvName, dns.TypeSRV)).Rcode)
+	require.Equal(t, dns.RcodeNameError, s.ask(t, query("_https._tcp."+srvName, dns.TypeSRV)).Rcode)
 }
 
 // TestTheSrvTargetsAddressesRideAlong, so a client does not pay a second round
@@ -526,7 +588,7 @@ func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 	s, _ := srvService(t, hostConfig{},
 		node{Peer: peerNamed(t, "one"), Sockets: on(srvID, 9000), Addresses: []string{"203.0.113.7", "2001:db8::1"}})
 
-	reply := s.Answer(query(srvName, dns.TypeSRV))
+	reply := s.ask(t, query(srvName, dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
 	require.Len(t, reply.Extra, 2, "one A and one AAAA for the target")
 
@@ -545,7 +607,7 @@ func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
 		node{Peer: peerNamed(t, "warming"), Addresses: []string{"203.0.113.2"}},
 	)
 
-	reply := s.Answer(query(srvName, dns.TypeSRV))
+	reply := s.ask(t, query(srvName, dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
 	require.Len(t, reply.Extra, 1)
 	require.Equal(t, "203.0.113.1", reply.Extra[0].(*dns.A).A.String(), "only the node with a listener for it")
@@ -553,20 +615,20 @@ func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
 
 func TestSrvWithNothingServingIsServfail(t *testing.T) {
 	s, _ := srvService(t, hostConfig{})
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeSRV)).Rcode)
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeA)).Rcode, "unserved is not absent")
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query(srvName, dns.TypeSRV)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query(srvName, dns.TypeA)).Rcode, "unserved is not absent")
 
 	// And when every holder lacks a port, which is the same outcome for a different
 	// reason.
 	s2, _ := srvService(t, hostConfig{}, node{Peer: peerNamed(t, "p"), Addresses: []string{"203.0.113.1"}})
-	require.Equal(t, dns.RcodeServerFailure, s2.Answer(query(srvName, dns.TypeSRV)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s2.ask(t, query(srvName, dns.TypeSRV)).Rcode)
 }
 
 func TestTheSrvIDIsWhatPlacementIsAskedAbout(t *testing.T) {
 	s, c := srvService(t, hostConfig{},
 		node{Peer: peerNamed(t, "p"), Sockets: on(srvID, 8443), Addresses: []string{"203.0.113.1"}})
 
-	s.Answer(query(strings.ToUpper(srvName), dns.TypeSRV))
+	s.ask(t, query(strings.ToUpper(srvName), dns.TypeSRV))
 	require.Equal(t, srvID, c.asked())
 }
 
@@ -580,7 +642,7 @@ func TestAnSrvAnswerIsCapped(t *testing.T) {
 	}
 	s, _ := srvService(t, hostConfig{Config: Config{MaxRecords: 3}}, nodes...)
 
-	require.Len(t, s.Answer(query(srvName, dns.TypeSRV)).Answer, 3)
+	require.Len(t, s.ask(t, query(srvName, dns.TypeSRV)).Answer, 3)
 }
 
 // An SRV question anywhere else is a zone's: no proxy is ever looked up by the name
@@ -589,10 +651,10 @@ func TestAnSrvQuestionElsewhereIsNeverAProxysPort(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
 		node{Peer: peerNamed(t, "p"), Sockets: []socket{{Host: "shop.example.com", Port: 8443}}, Addresses: []string{"203.0.113.1"}}), nil)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeSRV))
+	reply := s.ask(t, query("shop.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer, "the name is served and holds no SRV record")
-	require.Equal(t, dns.RcodeNameError, s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode,
+	require.Equal(t, dns.RcodeNameError, s.ask(t, query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode,
 		"a name its zone does not declare")
 }
 
@@ -611,7 +673,7 @@ func TestASocketForAnotherIDIsNotAnAnswer(t *testing.T) {
 	s, _ := srvService(t, hostConfig{},
 		node{Peer: peerNamed(t, "mixed"), Addresses: []string{"203.0.113.9"}, Sockets: on("q4m7x2ka", 41337)})
 
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query(srvName, dns.TypeSRV)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query(srvName, dns.TypeSRV)).Rcode)
 }
 
 // peerNamed mints a REAL peer id, deterministically, from a readable name, as
@@ -639,11 +701,11 @@ func TestAMappedAddressIsAnARecordAndAZonedOneIsNone(t *testing.T) {
 		node{Peer: "a", Addresses: []string{"::ffff:203.0.113.7", "fe80::1%eth0", "2001:db8::5"}},
 	), nil)
 
-	a := s.Answer(query("shop.example.com", dns.TypeA)).Answer
+	a := s.ask(t, query("shop.example.com", dns.TypeA)).Answer
 	require.Len(t, a, 1)
 	require.Equal(t, "203.0.113.7", a[0].(*dns.A).A.String())
 
-	aaaa := s.Answer(query("shop.example.com", dns.TypeAAAA)).Answer
+	aaaa := s.ask(t, query("shop.example.com", dns.TypeAAAA)).Answer
 	require.Len(t, aaaa, 1, "the zoned address is not an answer")
 	require.Equal(t, "2001:db8::5", aaaa[0].(*dns.AAAA).AAAA.String())
 }
@@ -658,9 +720,9 @@ func TestManyAddressesUnderALargeCapAreEachTheirOwn(t *testing.T) {
 	s := newService(t, serving("shop.example.com", node{Addresses: addrs}),
 		func(c *Config) { c.MaxRecords = 64 })
 
-	a := s.Answer(query("shop.example.com", dns.TypeA)).Answer
+	a := s.ask(t, query("shop.example.com", dns.TypeA)).Answer
 	require.Len(t, a, 50)
-	aaaa := s.Answer(query("shop.example.com", dns.TypeAAAA)).Answer
+	aaaa := s.ask(t, query("shop.example.com", dns.TypeAAAA)).Answer
 	require.Len(t, aaaa, 50)
 	for i := range 50 {
 		require.Equal(t, net.IPv4(203, 0, 113, byte(i+1)).String(), a[i].(*dns.A).A.String())

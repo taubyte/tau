@@ -60,9 +60,11 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 		}
 	}
 	ask := func(name string, qtype uint16) *dns.Msg {
-		reply, _, err := (&dns.Client{Timeout: 3 * time.Second}).ExchangeContext(t.Context(), query(name, qtype), udp)
-		require.NoError(t, err)
-		return reply
+		return s.l.answered(t, func() *dns.Msg {
+			reply, _, err := (&dns.Client{Timeout: 3 * time.Second}).ExchangeContext(t.Context(), query(name, qtype), udp)
+			require.NoError(t, err)
+			return reply
+		})
 	}
 
 	// A SERVICE THE CATALOG NAMES, under tau.<cloud>, answered with the nodes placement

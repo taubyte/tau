@@ -31,7 +31,7 @@ func published(t *testing.T, l *lan, hosts ...string) {
 
 // generatedService is dns over r in the cloud's zone tau.example.io, with manifests
 // naming hosts.
-func generatedService(t *testing.T, r *cloud, hosts ...string) *Service {
+func generatedService(t *testing.T, r *cloud, hosts ...string) server {
 	t.Helper()
 	l := newLAN(t)
 	published(t, l, hosts...)
@@ -47,18 +47,18 @@ var gateways = serving("gateway",
 func TestAPublishedGeneratedNameIsAnsweredWithEveryGateway(t *testing.T) {
 	s := generatedService(t, gateways, "api.k3x9q2mf.tau.example.io")
 
-	reply := s.Answer(query("API.k3x9q2mf.tau.example.io", dns.TypeA))
+	reply := s.ask(t, query("API.k3x9q2mf.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 2)
 	require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String())
 	require.Equal(t, uint32(DefaultTTL.Seconds()), reply.Answer[0].Header().Ttl)
 
-	reply = s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeAAAA))
+	reply = s.ask(t, query("api.k3x9q2mf.tau.example.io", dns.TypeAAAA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "2001:db8::1", reply.Answer[0].(*dns.AAAA).AAAA.String())
 
 	// Another type at a published name exists and holds nothing.
-	reply = s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeMX))
+	reply = s.ask(t, query("api.k3x9q2mf.tau.example.io", dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
@@ -68,12 +68,12 @@ func TestAPublishedGeneratedNameANodeServesByNameIsAnsweredByThatNode(t *testing
 	r.nodes["db.k3x9q2mf.tau.example.io"] = []node{{Peer: "x1", Addresses: []string{"203.0.113.9"}}}
 	s := generatedService(t, r, "db.k3x9q2mf.tau.example.io", "api.k3x9q2mf.tau.example.io")
 
-	reply := s.Answer(query("db.k3x9q2mf.tau.example.io", dns.TypeA))
+	reply := s.ask(t, query("db.k3x9q2mf.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1, "the proxy serving it, and not every gateway")
 	require.Equal(t, "203.0.113.9", reply.Answer[0].(*dns.A).A.String())
 
-	reply = s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeA))
+	reply = s.ask(t, query("api.k3x9q2mf.tau.example.io", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String(), "a name nobody reports by name is the gateways'")
 }
@@ -81,7 +81,7 @@ func TestAPublishedGeneratedNameANodeServesByNameIsAnsweredByThatNode(t *testing
 func TestAGeneratedNameNobodyPublishedIsNXDOMAIN(t *testing.T) {
 	s := generatedService(t, gateways, "api.k3x9q2mf.tau.example.io")
 	for _, unpublished := range []string{"typo.k3x9q2mf.tau.example.io", "api.other123.tau.example.io", "deeper.api.k3x9q2mf.tau.example.io"} {
-		reply := s.Answer(query(unpublished, dns.TypeA))
+		reply := s.ask(t, query(unpublished, dns.TypeA))
 		require.Equal(t, dns.RcodeNameError, reply.Rcode, unpublished)
 		require.Empty(t, reply.Answer, unpublished)
 	}
@@ -92,13 +92,13 @@ func TestAGeneratedNameNobodyPublishedIsNXDOMAIN(t *testing.T) {
 func TestANameAboveAGeneratedOneIsNeverNXDOMAIN(t *testing.T) {
 	s := generatedService(t, gateways, "api.k3x9q2mf.tau.example.io")
 	for _, above := range []string{"k3x9q2mf.tau.example.io", "other123.tau.example.io"} {
-		reply := s.Answer(query(above, dns.TypeA))
+		reply := s.ask(t, query(above, dns.TypeA))
 		require.Equal(t, dns.RcodeSuccess, reply.Rcode, above)
 		require.Empty(t, reply.Answer, above)
 	}
 
 	s = generatedService(t, gateways, "k3x9q2mf.tau.example.io")
-	require.Len(t, s.Answer(query("k3x9q2mf.tau.example.io", dns.TypeA)).Answer, 2)
+	require.Len(t, s.ask(t, query("k3x9q2mf.tau.example.io", dns.TypeA)).Answer, 2)
 }
 
 // A named region is one label more, so a name of two labels under the cloud is
@@ -111,7 +111,7 @@ func TestARegionIsOneLabelMoreAboveAGeneratedName(t *testing.T) {
 
 func TestAPublishedNameWithNoGatewayIsSERVFAIL(t *testing.T) {
 	s := generatedService(t, &cloud{}, "api.k3x9q2mf.tau.example.io")
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("api.k3x9q2mf.tau.example.io", dns.TypeA)).Rcode)
 }
 
 // proxiesUnsaid is placement that answers which gateways serve a name and cannot say
@@ -147,7 +147,7 @@ func TestAGeneratedNameWhoseProxiesPlacementCannotSayIsSERVFAIL(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	s := l.started(t, l.instance(t), hostConfig{CloudFqdn: "tau.example.io"})
 
-	reply := s.Answer(query("db.k3x9q2mf.tau.example.io", dns.TypeA))
+	reply := s.ask(t, query("db.k3x9q2mf.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode, "placement has not said no proxy holds it")
 	require.Empty(t, reply.Answer)
 }
@@ -156,7 +156,7 @@ func TestAGeneratedNameWhoseProxiesPlacementCannotSayIsSERVFAIL(t *testing.T) {
 // about the name.
 func TestARegisterThatCannotBeAskedIsSERVFAIL(t *testing.T) {
 	s, _ := newLAN(t).dns(t, gateways, hostConfig{CloudFqdn: "tau.example.io"})
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("api.k3x9q2mf.tau.example.io", dns.TypeA)).Rcode)
 }
 
 // The zone's apex exists and is no generated name; a name beside the zone is not
@@ -168,11 +168,11 @@ func TestTheCloudZonesApexExistsAndANameBesideItIsRefused(t *testing.T) {
 	published(t, l)
 	s, _ := l.dns(t, r, hostConfig{CloudFqdn: "tau.example.io"})
 
-	apex := s.Answer(query("tau.example.io", dns.TypeA))
+	apex := s.ask(t, query("tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, apex.Rcode)
 	require.Empty(t, apex.Answer)
 	for _, beside := range []string{"shop.example.com", "xtau.example.io"} {
-		require.Equal(t, dns.RcodeRefused, s.Answer(query(beside, dns.TypeA)).Rcode, beside)
+		require.Equal(t, dns.RcodeRefused, s.ask(t, query(beside, dns.TypeA)).Rcode, beside)
 	}
 }
 
@@ -180,7 +180,7 @@ func TestCAAStillAnswersUnderTheCloudZone(t *testing.T) {
 	l := newLAN(t)
 	published(t, l)
 	s, _ := l.dns(t, gateways, hostConfig{CloudFqdn: "tau.example.io", Config: Config{CAA: []CAA{{Zone: "tau.example.io", Issuer: "letsencrypt.org"}}}})
-	reply := s.Answer(query("typo.k3x9q2mf.tau.example.io", dns.TypeCAA))
+	reply := s.ask(t, query("typo.k3x9q2mf.tau.example.io", dns.TypeCAA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 }
