@@ -370,9 +370,12 @@ func (h *harness) quiet(t *testing.T, faulted func() bool, msgAndArgs ...any) {
 	}
 }
 
-// lostCall is whether a logged line is a call the network lost.
+// lostCall is whether a logged line is a call the network lost, or one to a service
+// whose node a cut kept discovery from knowing for a while: both are answered 503,
+// to send again.
 func lostCall(line string) bool {
-	return strings.Contains(line, connect.CodeUnavailable.String()) || strings.Contains(line, errOutOfReach.msg)
+	return strings.Contains(line, connect.CodeUnavailable.String()) || strings.Contains(line, errOutOfReach.msg) ||
+		strings.Contains(line, service.ErrNoneRuns.Error())
 }
 
 // faults is how many faults the network has made between the harness's nodes. It
