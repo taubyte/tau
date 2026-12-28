@@ -404,6 +404,29 @@ func TestAWindowNothingCouldCommitIsNotSpent(t *testing.T) {
 	require.Never(t, func() bool { return len(fired.seen()) > 1 }, time.Second, 50*time.Millisecond)
 }
 
+// A WINDOW WHOSE SCHEDULES NO WORKER LISTED IS NOT SPENT: nothing read says which
+// crons owe the minute, so the next turn hands it out again rather than passing it
+// over as though no cron did.
+func TestAWindowWhoseSchedulesWereNotListedIsNotSpent(t *testing.T) {
+	held := &listing{schedules: []Schedule{nightly("0 3 * * *")}}
+	fired := &fires{status: 200}
+	n := newNetwork(t)
+	n.working(t, held, fired)
+	h := startingIn(t, n, newCluster())
+	h.turn(t, at(2, 30))
+
+	held.fail(errors.New("manifests is out"))
+	h.turn(t, at(3, 0))
+	require.Empty(t, fired.seen())
+	require.Equal(t, at(2, 30), h.tasked(), "a window whose schedules were never read was handed out")
+
+	held.fail(nil)
+	h.turn(t, at(3, 0).Add(30*time.Second))
+	require.Eventually(t, func() bool { return len(fired.seen()) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, []string{"2026-09-05T03:00:00Z"}, fired.seen()[0].Headers[headerFiredAt])
+	require.Equal(t, at(3, 0), h.tasked())
+}
+
 func TestTheWindowLeavesTheLeaderThroughTheTaskingItWasGiven(t *testing.T) {
 	sent, h, fired := tasking(t, nightly("0 3 * * *"))
 
@@ -766,12 +789,20 @@ func idle(t *testing.T, h *harness, s Schedule) bool {
 type listing struct {
 	mu        sync.Mutex
 	schedules []Schedule
+	err       error
 }
 
-func (l *listing) of(context.Context) []Schedule {
+func (l *listing) of(context.Context) ([]Schedule, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return append([]Schedule(nil), l.schedules...)
+	return append([]Schedule(nil), l.schedules...), l.err
+}
+
+// fail makes the listing answer err, or answer again once err is nil.
+func (l *listing) fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
 }
 
 // taskings is another primitives node the leader hands a window to: every window it
@@ -897,8 +928,12 @@ type firing struct {
 var errNotHere = errors.New("this worker runs only what a cron fires")
 
 func (f *firing) Crons(ctx context.Context) ([]worker.Schedule, error) {
+	held, err := f.held.of(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []worker.Schedule
-	for _, s := range f.held.of(ctx) {
+	for _, s := range held {
 		var fires []worker.Callee
 		for _, at := range s.Fires {
 			fires = append(fires, worker.Callee{

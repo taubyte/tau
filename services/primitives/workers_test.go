@@ -158,12 +158,14 @@ func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {
 }
 
 // A worker that cannot list crons is passed over for one that can, and no worker is
-// no crons at all.
+// no listing at all rather than an empty one.
 func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	n := newNetwork(t)
 	alone := workersAt(t, n.instance(t))
 	require.False(t, alone.found())
-	require.Nil(t, alone.Schedules(t.Context()))
+	none, err := alone.Schedules(t.Context())
+	require.ErrorIs(t, err, worker.ErrNoneReady)
+	require.Nil(t, none)
 
 	workertest.Serve(t, n.instance(t), &deaf{firing{held: &listing{}, fired: &fires{}}})
 	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
@@ -171,7 +173,8 @@ func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	w := workersAt(t, in)
 	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	require.True(t, w.found())
-	got := w.Schedules(t.Context())
+	got, err := w.Schedules(t.Context())
+	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, nightly("0 3 * * *").Handle, got[0].Handle)
 }

@@ -115,9 +115,10 @@ func (s Schedule) owes() bool { return len(s.Fires)+len(s.Starts) > 0 }
 
 // Workloads is what the clock fires through: which schedules exist, and running what
 // a fire names through placement, so fires spread across the workers instead of
-// running on the leader.
+// running on the leader. A listing no worker answered is an error, never an empty
+// one: a window whose schedules were not read is not spent.
 type Workloads interface {
-	Schedules(ctx context.Context) []Schedule
+	Schedules(ctx context.Context) ([]Schedule, error)
 	Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error)
 }
 
@@ -351,7 +352,11 @@ func (c *crons) generate(ctx context.Context, cluster raft.Cluster, since, upto 
 	if !ok {
 		return ErrNoClock
 	}
-	for _, schedule := range workers.Schedules(ctx) {
+	schedules, err := workers.Schedules(ctx)
+	if err != nil {
+		return fmt.Errorf("cron: listing the schedules: %w", err)
+	}
+	for _, schedule := range schedules {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

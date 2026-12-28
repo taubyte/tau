@@ -3,8 +3,11 @@ package primitives
 import (
 	"context"
 
+	"connectrpc.com/connect"
+
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	worker "github.com/taubyte/tau/services/worker/client"
@@ -23,13 +26,25 @@ var _ Workloads = (*workersOn)(nil)
 func (w *workersOn) found() bool { return len(discovery.Find(w.node, worker.Protocol).Known()) > 0 }
 
 // Schedules is every cron in the deployments placed in this region, as the first
-// worker that answers lists them; none when no worker can.
-func (w *workersOn) Schedules(ctx context.Context) []Schedule {
-	crons, err := w.placed.Crons(ctx)
-	if err != nil {
+// worker that answers lists them. A listing is a read, so one the network failed,
+// reaching no worker or losing its answer, is asked again until a worker answers or
+// ctx ends; what a worker answered is the answer.
+func (w *workersOn) Schedules(ctx context.Context) ([]Schedule, error) {
+	var (
+		crons []worker.Schedule
+		err   error
+	)
+	rpc.Retry{}.Do(ctx, func() error {
+		crons, err = w.placed.Crons(ctx)
+		if faulted(err) {
+			return err
+		}
 		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return schedulesOf(crons)
+	return schedulesOf(crons), nil
 }
 
 // Fire runs a fire where placement advises, naming its target by the handle the
@@ -38,6 +53,12 @@ func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*
 	return w.placed.Invoke(ctx, worker.Callee{Address: specs.Address{
 		Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name,
 	}, Handle: at.Handle}, req)
+}
+
+// faulted is a call the network failed: one that reached nothing, or whose answer was
+// lost on the way. Nothing a service answered is.
+func faulted(err error) bool {
+	return rpc.Unreached(err) || connect.CodeOf(err) == connect.CodeUnavailable && !connect.IsWireError(err)
 }
 
 // schedulesOf is crons as a worker lists them, in this service's shape: every field
