@@ -42,6 +42,27 @@ func TestAClientWithNoPlacementSaysItIsUnreachable(t *testing.T) {
 	require.Error(t, err)
 }
 
+// Advice is a hint every caller has an answer of its own to: a client finding no
+// placement says so at once, however long its node's clients wait for a service.
+func TestAdviceWithNoPlacementIsRefusedAtOnce(t *testing.T) {
+	in := servicetest.New(t, peertest.Net(t))
+	rpc.SetRetry(in.Node, rpc.Retry{For: time.Hour})
+	c := placements.New(in.Node)
+	t.Cleanup(func() { c.Close() })
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Advise(t.Context(), "worker", "r")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, placements.ErrUnreachable)
+	case <-time.After(10 * time.Second):
+		t.Fatal("advice waited for a placement node")
+	}
+}
+
 // A placement node discovery still names after it went is passed over, and said
 // with the reason, when it is the only one.
 func TestAPlacementNodeThatWentIsSaid(t *testing.T) {

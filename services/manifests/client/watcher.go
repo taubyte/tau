@@ -5,6 +5,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // watcher.go is where a reader finds the manifests nodes it caches answers through.
@@ -20,3 +21,5 @@ func (d discovered) Found() ([]libp2ppeer.ID, error) {
 func (d discovered) Dial(id libp2ppeer.ID) (*Remote, error) {
 	return dial(d.node.Host(), id)
 }
+
+func (d discovered) Retry() rpc.Retry { return rpc.RetryOf(d.node) }

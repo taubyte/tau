@@ -8,6 +8,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
@@ -54,6 +55,8 @@ type indexed struct{ node taupeer.Node }
 func (i indexed) Found() ([]libp2ppeer.ID, error) { return service.Found(i.node, Protocol) }
 
 func (i indexed) Dial(id libp2ppeer.ID) (*Remote, error) { return dial(i.node.Host(), id) }
+
+func (i indexed) Retry() rpc.Retry { return rpc.RetryOf(i.node) }
 
 // resolveRead is one identity's artifact, as a reader caches it.
 type resolveRead struct{ id Identity }

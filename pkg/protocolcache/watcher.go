@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
@@ -43,6 +44,14 @@ type Node interface {
 type Nodes[N Node] interface {
 	Found() ([]libp2ppeer.ID, error)
 	Dial(id libp2ppeer.ID) (N, error)
+}
+
+// Retrying is nodes a read waits for when it finds none, by Retry: the reader's
+// node's rpc.RetryOf, as every client on it waits for a service nobody serves yet.
+// A read through nodes that are not Retrying fails at once, as a hint does whose
+// every caller has an answer of its own when the service cannot be asked.
+type Retrying interface {
+	Retry() rpc.Retry
 }
 
 // Bind is the session and entry a read binds its answer to; the zero Bind binds
@@ -154,10 +163,33 @@ func (w *Watcher[N]) Live() int {
 
 // nodeFor is the node a read goes through: the session's own, or, with none, any
 // node of the service.
-func (w *Watcher[N]) nodeFor(s *watchSession[N]) (N, error) {
+//
+// A SERVICE NO NODE IS FOUND RUNNING YET IS WAITED FOR, through Retrying nodes, by
+// the node's retry, as a client waits for one (rpc.Reacher): until one is found and
+// dialled, the retry runs out, or the read or the watcher ends, and then it says why.
+func (w *Watcher[N]) nodeFor(ctx context.Context, s *watchSession[N]) (N, error) {
 	if s != nil {
 		return s.node, nil
 	}
+	retrying, waits := w.from.(Retrying)
+	if !waits {
+		return w.anyNode()
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(w.ctx, cancel)()
+	var n N
+	err := retrying.Retry().Do(ctx, func() error {
+		var err error
+		n, err = w.anyNode()
+		return err
+	})
+	return n, err
+}
+
+// anyNode is the node a read with no session goes through, kept until a read through
+// it could not look.
+func (w *Watcher[N]) anyNode() (N, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.hasFallback {
