@@ -85,7 +85,10 @@ func TestADeliveryNamesItsWorkloadByItsHandle(t *testing.T) {
 	ghost := specs.Address{Project: "ghost", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"}
 	require.Equal(t, ghost, n.calleeOf(t.Context(), ghost).Address)
 	require.Empty(t, n.calleeOf(t.Context(), ghost).Handle, "a deployment nothing published has no resource to name")
-	placed{node: n.Service}.Invoke(t.Context(), ghost, &invoke.Request{Method: "POST", Path: "/"})
+	_, err = rpctest.Again(t, func() (*invoke.Response, error) {
+		return placed{node: n.Service}.Invoke(t.Context(), ghost, &invoke.Request{Method: "POST", Path: "/"})
+	})
+	require.Error(t, err, "a deployment nothing published was run")
 	asked := p.Asked()[before:]
 	require.NotEmpty(t, asked)
 	for _, resource := range asked {
