@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1/heldv1connect"
@@ -72,7 +73,7 @@ func TestAClientReadsReportsAndAsksPlacement(t *testing.T) {
 	c.Tell(changes)
 
 	carrying := func(self *servicetest.Instance) bool {
-		ok, err := c.Carrying(ctx, "proxy", "db.example.com", self.ID())
+		ok, err := rpctest.Again(t, func() (bool, error) { return c.Carrying(ctx, "proxy", "db.example.com", self.ID()) })
 		require.NoError(t, err)
 		return ok
 	}
@@ -88,21 +89,31 @@ func TestAClientReadsReportsAndAsksPlacement(t *testing.T) {
 		{Peer: other.ID(), Holds: true, Room: 0.9, Port: 5433, Protocol: "postgres", Transport: "tcp"},
 		{Peer: in.ID(), Room: 0.5},
 	}})
-	require.Eventually(t, func() bool {
-		cs, err := c.Advise(ctx, "proxy", "db.example.com")
-		return err == nil && len(cs) == 3
-	}, 10*time.Second, 10*time.Millisecond, "a change never reached the reader")
 	require.Eventually(t, func() bool { return changes.n.Load() > 0 }, 10*time.Second, 10*time.Millisecond, "the reader was never told")
-	carried, err := c.Carried(ctx, "proxy", "db.example.com")
-	require.NoError(t, err)
-	require.Len(t, carried, 2)
-	require.Equal(t, []int{5432, 5433}, []int{carried[0].Port, carried[1].Port})
-	require.True(t, carrying(other))
-	require.False(t, carrying(in))
-	require.Equal(t, 1, c.Kept())
-	require.Equal(t, 1, c.Live())
-	c.Drop("proxy", "db.example.com")
-	require.Zero(t, c.Kept())
+	// The answer is cached on the reader's session, which ends when the network breaks
+	// it, so what the reader holds is read of a run the network carried whole between
+	// it and placement, made again until one was.
+	for {
+		faulted := mn.Faulted(in.ID(), m.ID())
+		require.Eventually(t, func() bool {
+			cs, err := c.Advise(ctx, "proxy", "db.example.com")
+			return err == nil && len(cs) == 3
+		}, 10*time.Second, 10*time.Millisecond, "a change never reached the reader")
+		carried, err := rpctest.Again(t, func() ([]placements.Candidate, error) { return c.Carried(ctx, "proxy", "db.example.com") })
+		require.NoError(t, err)
+		require.Len(t, carried, 2)
+		require.Equal(t, []int{5432, 5433}, []int{carried[0].Port, carried[1].Port})
+		require.True(t, carrying(other))
+		require.False(t, carrying(in))
+		kept, live := c.Kept(), c.Live()
+		c.Drop("proxy", "db.example.com")
+		require.Zero(t, c.Kept())
+		if mn.Faulted(in.ID(), m.ID()) == faulted {
+			require.Equal(t, 1, kept)
+			require.Equal(t, 1, live)
+			break
+		}
+	}
 
 	mock.SetListeners(in.ID(), placements.Listener{Project: "shop", Environment: "prod", Scope: []string{"eu"}, Name: "db"})
 	require.Eventually(t, func() bool {
@@ -112,11 +123,14 @@ func TestAClientReadsReportsAndAsksPlacement(t *testing.T) {
 
 	report := placements.Report{Room: 0.5, Handling: 2, Addresses: []string{"203.0.113.7"},
 		Placements: []placements.Placement{{Resource: "db.example.com", Port: 5432, Protocol: "postgres", Transport: "tcp"}}}
-	require.NoError(t, c.Update(ctx, "proxy", report))
+	require.NoError(t, rpctest.Sent(t, func() error { return c.Update(ctx, "proxy", report) }))
 	got := mock.Updates("proxy")[0]
 	require.Equal(t, uint64(2), got.GetHandling())
 	require.Equal(t, uint32(5432), got.GetPlacements()[0].GetPort())
-	allowed, _, err := c.Provision(ctx, "proxy", "db.example.com")
+	allowed, err := rpctest.Again(t, func() (bool, error) {
+		ok, _, err := c.Provision(ctx, "proxy", "db.example.com")
+		return ok, err
+	})
 	require.NoError(t, err)
 	require.True(t, allowed)
 }
@@ -153,7 +167,9 @@ func TestAServiceReportsUntilItStops(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	h := heldv1connect.NewHeldServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	res, err := h.Placements(t.Context(), connect.NewRequest(&heldv1.PlacementsRequest{Service: "worker"}))
+	res, err := rpctest.Again(t, func() (*connect.Response[heldv1.PlacementsResponse], error) {
+		return h.Placements(t.Context(), connect.NewRequest(&heldv1.PlacementsRequest{Service: "worker"}))
+	})
 	require.NoError(t, err)
 	require.Equal(t, "r", res.Msg.GetPlacements()[0].GetResource())
 

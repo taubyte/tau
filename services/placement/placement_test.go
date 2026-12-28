@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
@@ -33,21 +34,32 @@ func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
 	worker, at := c.outside()
-	reader, _ := c.outside()
+	reader, readerAt := c.outside()
 
-	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
-	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8, Placements: []client.Placement{{Resource: "api.example.com"}, {Resource: "api.example.com"}}}))
-	cs, err := reader.Advise(ctx, "worker", "api.example.com")
-	require.NoError(t, err)
-	require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.8}}, cs)
-	require.Equal(t, 1, reader.Kept(), "the advice was not cached")
+	// The advice is cached on the reader's session, which ends when the network breaks
+	// it, so whether it was cached is read of a run the network carried whole between
+	// the reader and placement, and the run is made again until one was.
+	for {
+		require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+		faulted := c.mn.Faulted(readerAt.ID(), c.nodes[0].ID())
+		require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8, Placements: []client.Placement{{Resource: "api.example.com"}, {Resource: "api.example.com"}}}))
+		cs, err := reader.Advise(ctx, "worker", "api.example.com")
+		require.NoError(t, err)
+		require.Equal(t, []client.Candidate{{Peer: at.ID(), Holds: true, Room: 0.8}}, cs)
+		kept := reader.Kept()
 
-	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8}))
-	require.Eventually(t, func() bool { return reader.Kept() == 0 }, 10*time.Second, 20*time.Millisecond,
-		"a report that changed the advice kept it cached")
-	cs, err = reader.Advise(ctx, "worker", "api.example.com")
-	require.NoError(t, err)
-	require.Equal(t, []client.Candidate{{Peer: at.ID(), Room: 0.8}}, cs, "a node that stopped holding it is any node of the service")
+		require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.8}))
+		require.Eventually(t, func() bool { return reader.Kept() == 0 }, 10*time.Second, 20*time.Millisecond,
+			"a report that changed the advice kept it cached")
+		cs, err = reader.Advise(ctx, "worker", "api.example.com")
+		require.NoError(t, err)
+		require.Equal(t, []client.Candidate{{Peer: at.ID(), Room: 0.8}}, cs, "a node that stopped holding it is any node of the service")
+		if c.mn.Faulted(readerAt.ID(), c.nodes[0].ID()) == faulted {
+			require.Equal(t, 1, kept, "the advice was not cached")
+			return
+		}
+		reader.Drop("worker", "api.example.com")
+	}
 }
 
 // A project's resource is advised only where the manifests place it.
@@ -147,22 +159,46 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, cm.Defaults())
 	_, at := c.outside()
-	follower := c.follower()
-	require.NotNil(t, follower)
+	update := func(p *server, req *connect.Request[placementv1.UpdateRequest]) error {
+		conn, err := rpc.NewClient(at.Host(), p.host.ID(), client.Protocol)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		_, err = placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, req)
+		return err
+	}
 
-	conn, err := rpc.NewClient(at.Host(), follower.host.ID(), client.Protocol)
-	require.NoError(t, err)
-	t.Cleanup(conn.Close)
-	api := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = api.Update(ctx, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4, Placements: []*placementv1.Placement{{Resource: "r"}}}))
-	require.NoError(t, err)
+	require.NoError(t, rpctest.Sent(t, func() error {
+		return c.onFollower(func(p *server) error {
+			return update(p, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4, Placements: []*placementv1.Placement{{Resource: "r"}}}))
+		})
+	}))
 	require.Eventually(t, func() bool {
-		seen, ok, err := c.leader().store.sightOf(ctx, at.ID().String(), "worker")
+		l := c.leader()
+		if l == nil {
+			return false
+		}
+		seen, ok, err := l.store.sightOf(ctx, at.ID().String(), "worker")
 		return err == nil && ok && seen.room == 0.4
 	}, 10*time.Second, 20*time.Millisecond, "the leader never kept the report for the node that sent it")
 
-	_, err = api.Update(ctx, sentFor(&placementv1.UpdateRequest{Service: "worker", Room: 0.4}, at.ID()))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group")
+	// Unavailable is also what a call the network broke answers, so the refusal is read
+	// of a call the network carried whole.
+	for {
+		var faulted bool
+		err := c.onFollower(func(p *server) error {
+			before := c.mn.Faulted(at.ID(), p.host.ID())
+			err := update(p, sentFor(&placementv1.UpdateRequest{Service: "worker", Room: 0.4}, at.ID()))
+			faulted = c.mn.Faulted(at.ID(), p.host.ID()) != before
+			return err
+		})
+		if !faulted {
+			require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group")
+			return
+		}
+		require.True(t, rpctest.SendAgain(err), "a report passed on twice the network broke answered %v", err)
+	}
 }
 
 // What a request must say, it says, or it is refused as such.
@@ -222,20 +258,30 @@ func TestNoPlacementIsAnError(t *testing.T) {
 func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
-	worker, at := c.outside()
-	held, err := client.Hold(ctx, at, "worker", constant{Placements: []client.Placement{{Resource: "kept"}}})
-	require.NoError(t, err)
-	t.Cleanup(func() { held.Close() })
-	require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "reported"}}}))
-
 	s := c.leader().store
-	require.Eventually(t, func() bool {
-		cs, err := s.advise(ctx, "worker", "kept", 3, quiet, &protocolcache.Depends{})
-		return err == nil && len(cs) == 1 && cs[0].holds
-	}, 10*time.Second, 20*time.Millisecond, "the garbage collector never kept what the worker holds")
-	cs, err := s.advise(ctx, "worker", "reported", 3, quiet, &protocolcache.Depends{})
-	require.NoError(t, err)
-	require.False(t, cs[0].holds, "what the worker no longer holds is still held")
+	// A node the network keeps from the collector longer than the policy allows is
+	// forgotten rather than asked, so the check is made again with a new node holding
+	// resources of its own until one ran with the network between them whole.
+	for run := 0; ; run++ {
+		kept, reported := fmt.Sprintf("kept%d", run), fmt.Sprintf("reported%d", run)
+		worker, at := c.outside()
+		held, err := client.Hold(ctx, at, "worker", constant{Placements: []client.Placement{{Resource: kept}}})
+		require.NoError(t, err)
+		t.Cleanup(func() { held.Close() })
+		faulted := c.mn.Faulted(at.ID(), c.nodes[0].ID())
+		require.NoError(t, worker.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: reported}}}))
+
+		var holds bool
+		require.Eventually(t, func() bool {
+			cs, err := s.advise(ctx, "worker", kept, 3, quiet, &protocolcache.Depends{})
+			holds = err == nil && len(cs) == 1 && cs[0].holds
+			return holds || c.mn.Faulted(at.ID(), c.nodes[0].ID()) != faulted
+		}, 10*time.Second, 20*time.Millisecond, "the garbage collector never kept what the worker holds")
+		if holds {
+			require.Empty(t, holdersIn(ctx, t, s, "worker", reported), "what the worker no longer holds is still held")
+			return
+		}
+	}
 }
 
 // A node that answers but runs the service no more has it forgotten at once.
@@ -381,7 +427,7 @@ func TestAReleaseThatCannotBeMadeIsSaid(t *testing.T) {
 	}
 	require.Eventually(t, func() bool { return holding() == 2 }, 10*time.Second, 20*time.Millisecond)
 
-	err = srv.release(ctx, at.ID().String(), "worker", surplus, pol)
+	err = rpctest.Sent(t, func() error { return srv.release(ctx, at.ID().String(), "worker", surplus, pol) })
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "the collector was not told the node keeps it: %v", err)
 	srv.trim(ctx, pol)
 	require.Equal(t, 2, holding(), "a release refused forgot what the node holds")
@@ -498,10 +544,21 @@ func (f *faltering) fails(resource string) bool {
 // resource, and the rest of the sweep is still asked; the next sweep asks that node
 // again, and once every node past the most let it go, no sweep asks again.
 func TestAReleaseThatFailsIsAskedAgainOnTheNextSweep(t *testing.T) {
-	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults(), withSweep(time.Hour))
 	d := deployStateless(c)
 	srv := c.leader()
+	// What each sweep asked is counted of sweeps whose asks the network carried whole: a
+	// run with a sweep it faulted is checked for what a sweep promises then, its nodes
+	// are forgotten, and the run is made again on new ones.
+	for !releasesFailedAreAskedAgain(t, c, srv, d) {
+	}
+}
+
+// releasesFailedAreAskedAgain sweeps three nodes holding d's service, the busy one
+// failing its first release, and says whether every sweep was carried whole.
+func releasesFailedAreAskedAgain(t *testing.T, c *cloud, srv *server, d statelessDeployment) bool {
+	t.Helper()
+	ctx := t.Context()
 	kept, idle := releasingAt(0.9, d.service), releasingAt(0.5, d.service)
 	busy := &faltering{releasing: releasing{starting: starting{r: holdingOne(0.7, d.service)}}, failing: 1}
 	first, second, third := c.holding("worker", kept), c.holding("worker", busy), c.holding("worker", idle)
@@ -512,22 +569,55 @@ func TestAReleaseThatFailsIsAskedAgainOnTheNextSweep(t *testing.T) {
 	}
 	require.EventuallyWithT(t, holdsOn(first, second, third), 10*time.Second, 20*time.Millisecond)
 
+	faults := func() uint64 {
+		var n uint64
+		for _, p := range []string{first, second, third} {
+			id, err := libp2ppeer.Decode(p)
+			require.NoError(t, err)
+			n += c.mn.Faulted(srv.host.ID(), id)
+		}
+		return n
+	}
+	// sweep is one sweep, and whether the network carried every ask it made whole.
+	// One it faulted asked the first node nothing, and each other at most once.
+	sweep := func() bool {
+		before, faulted := [2]int{len(busy.released()), len(idle.released())}, faults()
+		srv.sweep(ctx)
+		if faults() == faulted {
+			return true
+		}
+		require.Empty(t, kept.released(), "the node ranked first was asked to release")
+		require.LessOrEqual(t, len(busy.released()), before[0]+1, "a sweep asked a node twice")
+		require.LessOrEqual(t, len(idle.released()), before[1]+1, "a sweep asked a node twice")
+		for _, p := range []string{first, second, third} {
+			require.NoError(t, srv.store.forget(ctx, p, "worker"))
+		}
+		return false
+	}
+
 	// RANKED BEFORE THE IDLE NODE, the busy one is asked first: its failure does not
 	// end the sweep.
-	srv.sweep(ctx)
+	if !sweep() {
+		return false
+	}
 	require.Equal(t, []string{d.service}, busy.released(), "the busy node was not asked")
 	require.Equal(t, []string{d.service}, idle.released(), "a release that failed ended the sweep")
 	require.EventuallyWithT(t, holdsOn(first, second), 10*time.Second, 20*time.Millisecond,
 		"a release that failed forgot what its node holds, or one made was not kept")
 
-	srv.sweep(ctx)
+	if !sweep() {
+		return false
+	}
 	require.Equal(t, []string{d.service, d.service}, busy.released(), "the node whose release failed was not asked again")
 	require.EventuallyWithT(t, holdsOn(first), 10*time.Second, 20*time.Millisecond, "the release asked again was not kept")
 
-	srv.sweep(ctx)
+	if !sweep() {
+		return false
+	}
 	require.Len(t, busy.released(), 2, "a node that let it go was asked again")
 	require.Len(t, idle.released(), 1, "a node that let it go was asked again")
 	require.Empty(t, kept.released(), "the node ranked first was asked to release")
+	return true
 }
 
 // A stateless service whose deployment left the region is not the collector's to
@@ -585,11 +675,20 @@ func TestPlacementThatCannotReadReleasesNothing(t *testing.T) {
 	srv.trim(ctx, pol)
 	require.Empty(t, first.released())
 	require.Empty(t, second.released(), "a trim that could not read asked a node to release")
-	require.Error(t, srv.release(ctx, past, "worker", d.service, pol), "a release whose answer could not be kept was not said")
-	require.Equal(t, []string{d.service}, second.released(), "the node was not asked")
+	pastID, err := libp2ppeer.Decode(past)
+	require.NoError(t, err)
+	faulted := c.mn.Faulted(srv.host.ID(), pastID)
+	require.Error(t, rpctest.Sent(t, func() error { return srv.release(ctx, past, "worker", d.service, pol) }),
+		"a release whose answer could not be kept was not said")
+	if c.mn.Faulted(srv.host.ID(), pastID) == faulted {
+		require.Equal(t, []string{d.service}, second.released(), "the node was not asked")
+	} else {
+		// A release whose answer the network lost was made, and is asked again.
+		require.Equal(t, []string{d.service}, slices.Compact(second.released()), "the node was not asked")
+	}
 
 	h := handler{srv}
-	_, err := h.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{"api.example.com"}}))
+	_, err = h.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{"api.example.com"}}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "advice read of nothing: %v", err)
 	_, err = h.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "api.example.com"}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a grant read of nothing: %v", err)
@@ -625,32 +724,43 @@ func unreadable(any) error { return errUnreadable }
 func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
-	gone, goneAt := c.outside()
-	alive, aliveAt := c.outside()
-	require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
-	stop := make(chan struct{})
-	t.Cleanup(func() { close(stop) })
-	go func() {
-		for {
-			if err := alive.Update(ctx, "gateway", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "api.example.com"}}}); err != nil && ctx.Err() == nil {
-				t.Logf("reporting: %v", err)
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-			}
-		}
-	}()
-
 	s := c.leader().store
-	require.Eventually(t, func() bool {
-		_, ok, err := s.sightOf(ctx, goneAt.ID().String(), "worker")
-		return err == nil && !ok
-	}, 10*time.Second, 20*time.Millisecond, "a worker gone longer than the policy was kept")
-	_, ok, err := s.sightOf(ctx, aliveAt.ID().String(), "gateway")
-	require.NoError(t, err)
-	require.True(t, ok, "a gateway still reporting was forgotten")
+	// A gateway is still reporting only while the network carries its reports, so what
+	// placement keeps of it is read of a run the network carried whole between it and
+	// placement, made again on new nodes until one was.
+	var gone resent
+	for {
+		var goneAt *servicetest.Instance
+		gone, goneAt = c.outside()
+		alive, aliveAt := c.outside()
+		faulted := c.mn.Faulted(aliveAt.ID(), c.nodes[0].ID())
+		require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "r"}}}))
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+		go func() {
+			for {
+				if err := alive.Update(ctx, "gateway", client.Report{Room: 0.5, Placements: []client.Placement{{Resource: "api.example.com"}}}); err != nil && ctx.Err() == nil {
+					t.Logf("reporting: %v", err)
+				}
+				select {
+				case <-stop:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+		}()
+
+		require.Eventually(t, func() bool {
+			_, ok, err := s.sightOf(ctx, goneAt.ID().String(), "worker")
+			return err == nil && !ok
+		}, 10*time.Second, 20*time.Millisecond, "a worker gone longer than the policy was kept")
+		_, ok, err := s.sightOf(ctx, aliveAt.ID().String(), "gateway")
+		require.NoError(t, err)
+		if c.mn.Faulted(aliveAt.ID(), c.nodes[0].ID()) == faulted {
+			require.True(t, ok, "a gateway still reporting was forgotten")
+			break
+		}
+	}
 
 	require.NoError(t, gone.Update(ctx, "worker", client.Report{Room: 0.5}))
 	time.Sleep(quick().PlacementGone)
@@ -671,15 +781,27 @@ func TestASweepIsEveryPositiveTime(t *testing.T) {
 func TestADroppedAnswerIsReleased(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, cm.Defaults())
-	reader, _ := c.outside()
-	require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
-	_, err := reader.Advise(ctx, "worker", "api.example.com")
-	require.NoError(t, err)
-	require.Equal(t, 1, reader.Kept())
-	reader.Drop("worker", "api.example.com")
-	require.Equal(t, 0, reader.Kept())
-	require.Eventually(t, func() bool { return !c.places[0].watches.Watching(placementKey("worker", "api.example.com")) },
-		10*time.Second, 20*time.Millisecond, "the answer a reader dropped is still bound")
+	// The answer is bound on the reader's session and let go by a call of its own, so
+	// both are read of a run the network carried whole between the reader and placement,
+	// made again with a new reader and resource until one was.
+	for run := 0; ; run++ {
+		reader, readerAt := c.outside()
+		resource := fmt.Sprintf("api%d.example.com", run)
+		require.Eventually(t, func() bool { return reader.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+		faulted := c.mn.Faulted(readerAt.ID(), c.nodes[0].ID())
+		_, err := reader.Advise(ctx, "worker", resource)
+		require.NoError(t, err)
+		kept := reader.Kept()
+		reader.Drop("worker", resource)
+		require.Equal(t, 0, reader.Kept())
+		intact := func() bool { return c.mn.Faulted(readerAt.ID(), c.nodes[0].ID()) == faulted }
+		require.Eventually(t, func() bool { return !intact() || !c.places[0].watches.Watching(placementKey("worker", resource)) },
+			10*time.Second, 20*time.Millisecond, "the answer a reader dropped is still bound")
+		if intact() {
+			require.Equal(t, 1, kept, "the advice was not cached")
+			break
+		}
+	}
 	res, err := handler{c.places[0]}.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
 	require.NoError(t, err)
 	require.NotNil(t, res.Msg)
@@ -843,10 +965,10 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	first, firstAt := c.outside()
 	second, secondAt := c.outside()
 	firstHolds := &starting{r: client.Report{Room: 0.9}}
-	reporting(t, first, "worker", firstHolds)
-	reporting(t, second, "worker", constant{Room: 0.5})
+	reporting(t, first.Client, "worker", firstHolds)
+	reporting(t, second.Client, "worker", constant{Room: 0.5})
 
-	carrying := func(cl *client.Client, self libp2ppeer.ID) bool {
+	carrying := func(cl resent, self libp2ppeer.ID) bool {
 		ok, err := cl.Carrying(ctx, "worker", handle, self)
 		require.NoError(t, err)
 		return ok
@@ -865,11 +987,23 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	firstHolds.hold(handle)
 
 	// Asked through a follower, before any report says the first holds it.
-	conn, err := rpc.NewClient(secondAt.Host(), c.follower().host.ID(), client.Protocol)
-	require.NoError(t, err)
-	t.Cleanup(conn.Close)
-	res, err := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
-		Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: handle}))
+	provision := func(p *server) (*connect.Response[placementv1.ProvisionResponse], error) {
+		conn, err := rpc.NewClient(secondAt.Host(), p.host.ID(), client.Protocol)
+		if err != nil {
+			return nil, err
+		}
+		defer conn.Close()
+		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+			Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: handle}))
+	}
+	res, err := rpctest.Again(t, func() (*connect.Response[placementv1.ProvisionResponse], error) {
+		var res *connect.Response[placementv1.ProvisionResponse]
+		err := c.onFollower(func(p *server) (err error) {
+			res, err = provision(p)
+			return err
+		})
+		return res, err
+	})
 	require.NoError(t, err)
 	require.False(t, res.Msg.GetAllowed(), "a second instance was granted past the ceiling")
 	require.Equal(t, "already at its most instances, 1", res.Msg.GetReason())

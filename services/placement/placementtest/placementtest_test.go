@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -69,7 +70,7 @@ func TestTheMockAnswersAsPlacementDoes(t *testing.T) {
 
 	require.Eventually(t, func() bool { return reports.Update(t.Context(), proxy, socket(40001)) == nil }, 30*time.Second, 20*time.Millisecond)
 	first := read(t, real, 40001)
-	require.NoError(t, reports.Update(t.Context(), proxy, socket(40002)))
+	require.NoError(t, rpctest.Sent(t, func() error { return reports.Update(t.Context(), proxy, socket(40002)) }))
 	second := read(t, real, 40002)
 
 	apart := peertest.Net(t)
@@ -102,15 +103,25 @@ func TestTheMockAnswersEveryResourceFailsAndRecords(t *testing.T) {
 		got, err := c.Advise(t.Context(), "gateway", "shop.example.com")
 		return err == nil && len(got) == 1 && got[0].Peer == m.ID()
 	}, 10*time.Second, 10*time.Millisecond)
-	got, err := c.Advise(t.Context(), "gateway", "other.example.com")
+	got, err := rpctest.Again(t, func() ([]placements.Candidate, error) { return c.Advise(t.Context(), "gateway", "other.example.com") })
 	require.NoError(t, err)
 	require.Equal(t, every.Candidates, got, "every resource of the service")
 
+	faulted := mn.Faulted(in.ID(), m.ID())
 	require.Eventually(t, func() bool { return c.Update(t.Context(), "gateway", placements.Report{Room: 0.5}) == nil }, 10*time.Second, 10*time.Millisecond)
-	require.Len(t, mock.Updates("gateway"), 1)
-	require.Equal(t, 0.5, mock.Updates("gateway")[0].GetRoom())
+	if mn.Faulted(in.ID(), m.ID()) == faulted {
+		require.Len(t, mock.Updates("gateway"), 1)
+	}
+	// A report whose answer the network lost was made, and is sent again.
+	require.NotEmpty(t, mock.Updates("gateway"))
+	for _, u := range mock.Updates("gateway") {
+		require.Equal(t, 0.5, u.GetRoom())
+	}
 
-	allowed, _, err := c.Provision(t.Context(), "gateway", "shop.example.com")
+	allowed, err := rpctest.Again(t, func() (bool, error) {
+		ok, _, err := c.Provision(t.Context(), "gateway", "shop.example.com")
+		return ok, err
+	})
 	require.NoError(t, err)
 	require.True(t, allowed)
 
@@ -120,7 +131,7 @@ func TestTheMockAnswersEveryResourceFailsAndRecords(t *testing.T) {
 		return err != nil
 	}, 10*time.Second, 10*time.Millisecond, "a placement that cannot answer is an error")
 	mock.Fail(nil)
-	_, err = c.Advise(t.Context(), "gateway", "fourth.example.com")
+	_, err = rpctest.Again(t, func() ([]placements.Candidate, error) { return c.Advise(t.Context(), "gateway", "fourth.example.com") })
 	require.NoError(t, err)
 }
 

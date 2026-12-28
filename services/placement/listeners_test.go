@@ -28,7 +28,7 @@ func TestAProxyCarriesWhatPlacementHasItCarry(t *testing.T) {
 	second, _ := c.outside()
 	require.NoError(t, first.Update(ctx, "proxy", client.Report{Room: 0.9}))
 	require.NoError(t, second.Update(ctx, "proxy", client.Report{Room: 0.5}))
-	carries := func(cl *client.Client) []client.Listener {
+	carries := func(cl resent) []client.Listener {
 		ls, err := cl.Listeners(ctx)
 		require.NoError(t, err)
 		return ls

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -18,6 +19,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/fsys"
 	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
@@ -241,21 +243,75 @@ func (c *cloud) leader() *server {
 	return nil
 }
 
-// follower is a placement node not leading the group.
-func (c *cloud) follower() *server {
-	for _, p := range c.places {
-		if !p.db.Group().IsLeader() {
-			return p
+// onFollower is what step answered on a placement node that did not lead the group
+// while it ran, run again until a run is one. A node comes to lead only in a term it
+// began, so one not leading whose term is the same after the step as before it never
+// led during it.
+func (c *cloud) onFollower(step func(p *server) error) error {
+	c.t.Helper()
+	var err error
+	require.Eventually(c.t, func() bool {
+		for _, p := range c.places {
+			before, leads := p.db.Group().Leadership()
+			if leads {
+				continue
+			}
+			err = step(p)
+			if after, _ := p.db.Group().Leadership(); after == before {
+				return true
+			}
 		}
-	}
-	return nil
+		return false
+	}, settle, 20*time.Millisecond, "no step ran on a placement node that did not lead")
+	return err
 }
 
 // outside is a node running nothing, reaching placement by discovery.
-func (c *cloud) outside() (*client.Client, *servicetest.Instance) {
+func (c *cloud) outside() (resent, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
 	cl := client.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
-	return cl, in
+	return resent{Client: cl, t: c.t}, in
+}
+
+// resent is placement's client as a caller calls it: each call is sent again while
+// what it answered is one to send again.
+type resent struct {
+	*client.Client
+	t testing.TB
+}
+
+func (r resent) Update(ctx context.Context, service string, rep client.Report) error {
+	return rpctest.Sent(r.t, func() error { return r.Client.Update(ctx, service, rep) })
+}
+
+func (r resent) Advise(ctx context.Context, service, resource string) ([]client.Candidate, error) {
+	return rpctest.Again(r.t, func() ([]client.Candidate, error) { return r.Client.Advise(ctx, service, resource) })
+}
+
+func (r resent) Carried(ctx context.Context, service, resource string) ([]client.Candidate, error) {
+	return rpctest.Again(r.t, func() ([]client.Candidate, error) { return r.Client.Carried(ctx, service, resource) })
+}
+
+func (r resent) Carrying(ctx context.Context, service, resource string, self libp2ppeer.ID) (bool, error) {
+	return rpctest.Again(r.t, func() (bool, error) { return r.Client.Carrying(ctx, service, resource, self) })
+}
+
+func (r resent) Listeners(ctx context.Context) ([]client.Listener, error) {
+	return rpctest.Again(r.t, func() ([]client.Listener, error) { return r.Client.Listeners(ctx) })
+}
+
+// provisioned is what Provision answers.
+type provisioned struct {
+	allowed bool
+	reason  string
+}
+
+func (r resent) Provision(ctx context.Context, service, resource string) (bool, string, error) {
+	p, err := rpctest.Again(r.t, func() (provisioned, error) {
+		ok, reason, err := r.Client.Provision(ctx, service, resource)
+		return provisioned{ok, reason}, err
+	})
+	return p.allowed, p.reason, err
 }
