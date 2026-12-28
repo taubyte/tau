@@ -89,8 +89,9 @@ type runLog struct {
 	size  int64
 	cut   bool
 	ended bool
-	// sealed is the log ended by plm's seal, still followed whole until expiry.
-	sealed bool
+	// sealed is plm's seal of the log, which ended it; the log is still followed
+	// whole until expiry.
+	sealed *sealed
 	expiry *time.Timer
 	// written orders what is written to the log, which a build may do from more than
 	// one goroutine.
@@ -292,28 +293,50 @@ func (r *Runs) Cancel(_ context.Context, run *builderv1.Run) error {
 	return nil
 }
 
+// sealed is a log's seal: its answer, once the seal has given it.
+type sealed struct {
+	done   chan struct{}
+	answer *builderv1.Sealed
+	err    error
+}
+
 // Seal ends a run's log with the status its job was settled with, and keeps a
 // build's in the storage service. Followers that forked the log read it to its end;
-// it is no longer here to fork.
+// it is no longer here to fork. A log is sealed once: a seal sent again, its answer
+// lost on the way to plm, is told what the first one was.
 func (r *Runs) Seal(ctx context.Context, s *builderv1.Sealing) (*builderv1.Sealed, error) {
 	key := runKey(s.GetRun().GetJobId(), s.GetRun().GetAttempt())
 	r.mu.Lock()
 	l, ok := r.logs[key]
 	busy := ok && r.running != nil && runKey(r.running.job, r.running.attempt) == key
+	var first *sealed
+	if ok && !busy {
+		first = l.sealed
+		if first == nil {
+			l.sealed = &sealed{done: make(chan struct{})}
+		}
+	}
 	r.mu.Unlock()
 	switch {
 	case !ok:
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("builder: no log of attempt %d of job %s is here", s.GetRun().GetAttempt(), s.GetRun().GetJobId()))
 	case busy:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("builder: attempt %d of job %s is still running", s.GetRun().GetAttempt(), s.GetRun().GetJobId()))
+	case first != nil:
+		select {
+		case <-first.done:
+			return first.answer, first.err
+		case <-ctx.Done():
+			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("builder: attempt %d of job %s is being sealed: %w", s.GetRun().GetAttempt(), s.GetRun().GetJobId(), ctx.Err()))
+		}
 	}
-	r.mu.Lock()
-	sealed := l.sealed
-	l.sealed = true
-	r.mu.Unlock()
-	if sealed {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("builder: attempt %d of job %s is sealed already", s.GetRun().GetAttempt(), s.GetRun().GetJobId()))
-	}
+	answer, err := r.seal(ctx, key, l, s)
+	l.sealed.answer, l.sealed.err = answer, err
+	close(l.sealed.done)
+	return answer, err
+}
+
+func (r *Runs) seal(ctx context.Context, key string, l *runLog, s *builderv1.Sealing) (*builderv1.Sealed, error) {
 	// A SEALED LOG IS STILL FOLLOWED WHOLE for KeepSealed, so a follower that comes
 	// as the run ends reads all of it; a discarded one goes at once.
 	defer func() {

@@ -64,6 +64,8 @@ type server struct {
 	builders   Builders
 	busy       busy
 	dispatched sync.WaitGroup
+	// again is how long this node sends a builder again what the network lost.
+	again rpc.Retry
 
 	// meter is where this service says what it accounted for. Nil is the
 	// ordinary case; see meter.go.
@@ -177,6 +179,7 @@ func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 		repos:         linked.Projects{Links: links},
 		cfg:           effective,
 		builders:      builders,
+		again:         rpc.RetryOf(h.Peer()),
 		authz:         AllowAnyPeer(),
 		owned:         []io.Closer{links, builders},
 		tenancy:       served,
