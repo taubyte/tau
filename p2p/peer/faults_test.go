@@ -94,6 +94,8 @@ func TestARefusedStreamReachesNothing(t *testing.T) {
 	_, err := faulty{Host: counted, net: m}.NewStream(t.Context(), b.ID(), echoed)
 	require.ErrorIs(t, err, ErrRefused)
 	require.Zero(t, counted.opened.Load(), "a refused stream was opened")
+	require.Equal(t, uint64(1), m.Faulted(a.ID(), b.ID()))
+	require.Zero(t, NewMocknet().Faulted(a.ID(), b.ID()), "a reliable network faults nothing")
 }
 
 // counting is a host that counts the streams it opens.
@@ -135,9 +137,11 @@ func TestAResetWriteIsLostAndItsPeerSeesTheReset(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Write([]byte("asked"))
 	require.NoError(t, err)
-	reset := plan{reset: 1}.on(s)
+	reset := m.faults.on(plan{reset: 1}, s)
+	require.Zero(t, m.Faulted(a.ID(), b.ID()))
 	_, err = reset.Write([]byte("lost"))
 	require.ErrorIs(t, err, network.ErrReset)
+	require.Equal(t, uint64(1), m.Faulted(b.ID(), a.ID()), "a reset is a fault between the pair, whichever end it is on")
 	_, err = reset.Write([]byte("after"))
 	require.ErrorIs(t, err, network.ErrReset)
 	_, err = reset.Read(make([]byte, 1))
@@ -198,8 +202,8 @@ func TestAResetReadLosesWhatArrived(t *testing.T) {
 	b.Host().SetStreamHandler(echoed, func(s network.Stream) { s.Write([]byte("hi")) })
 	s, err := a.Host().NewStream(t.Context(), b.ID(), echoed)
 	require.NoError(t, err)
-	require.Same(t, s, plan{}.on(s))
-	_, err = plan{reset: 1}.on(s).Read(make([]byte, 2))
+	require.Same(t, s, m.faults.on(plan{}, s))
+	_, err = m.faults.on(plan{reset: 1}, s).Read(make([]byte, 2))
 	require.ErrorIs(t, err, network.ErrReset)
 }
 
@@ -209,6 +213,7 @@ func TestACutPairCannotReachEachOther(t *testing.T) {
 	a, b := pair(t, m)
 	_, err := a.Host().NewStream(t.Context(), b.ID(), echoed)
 	require.ErrorIs(t, err, ErrCut)
+	require.Equal(t, uint64(1), m.Faulted(b.ID(), a.ID()))
 	require.Eventually(t, func() bool {
 		return unfaulted(a).Connectedness(b.ID()) != network.Connected
 	}, 5*time.Second, 10*time.Millisecond)

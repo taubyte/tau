@@ -199,6 +199,8 @@ type faulting struct {
 	cuts   map[[2]peer.ID]bool
 	joins  []*time.Timer
 	closed bool
+	// struck counts the faults made on each pair's streams.
+	struck map[[2]peer.ID]uint64
 }
 
 type streamKind struct {
@@ -214,7 +216,28 @@ func newFaulting(profile Profile, seed uint64) *faulting {
 		order:   map[peer.ID]uint64{},
 		opened:  map[streamKind]uint64{},
 		cuts:    map[[2]peer.ID]bool{},
+		struck:  map[[2]peer.ID]uint64{},
 	}
+}
+
+// strike counts a fault made on a stream between a and b.
+func (f *faulting) strike(a, b peer.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.struck[pairOf(a, b)]++
+}
+
+// Faulted is how many faults the network has made so far on the streams between a
+// and b, whichever of them opened them: a stream refused, reset, answered and lost,
+// or refused while the two are cut apart. It only grows, so a test whose step needs
+// the streams between two nodes carried intact reads it before the step and after.
+func (m *Mocknet) Faulted(a, b peer.ID) uint64 {
+	if m.faults == nil {
+		return 0
+	}
+	m.faults.mu.Lock()
+	defer m.faults.mu.Unlock()
+	return m.faults.struck[pairOf(a, b)]
 }
 
 func (f *faulting) made(id peer.ID) {
@@ -301,6 +324,7 @@ func (h faulty) NewStream(ctx context.Context, p peer.ID, pids ...protocol.ID) (
 		}
 	}
 	if h.net.faults.isCut(h.ID(), p) {
+		h.net.faults.strike(h.ID(), p)
 		return nil, fmt.Errorf("%s to %s on %s: %w", h.ID(), p, proto, ErrCut)
 	}
 	if plan.delay > 0 {
@@ -313,21 +337,22 @@ func (h faulty) NewStream(ctx context.Context, p peer.ID, pids ...protocol.ID) (
 		}
 	}
 	if plan.refuse {
+		h.net.faults.strike(h.ID(), p)
 		return nil, fmt.Errorf("%s to %s on %s: %w", h.ID(), p, proto, ErrRefused)
 	}
 	s, err := h.Host.NewStream(ctx, p, pids...)
 	if err != nil {
 		return nil, err
 	}
-	return plan.on(s), nil
+	return h.net.faults.on(plan, s), nil
 }
 
-// on is s as the plan has it: s itself when nothing becomes of it.
-func (p plan) on(s network.Stream) network.Stream {
+// on is s as p has it: s itself when nothing becomes of it.
+func (f *faulting) on(p plan, s network.Stream) network.Stream {
 	if p.reset == 0 && p.lose == 0 {
 		return s
 	}
-	return &faultedStream{Stream: s, plan: p}
+	return &faultedStream{Stream: s, plan: p, faults: f}
 }
 
 // faultedStream is a stream planned to reset. The op it resets on fails as an op on
@@ -335,10 +360,11 @@ func (p plan) on(s network.Stream) network.Stream {
 // own end fails its reads as a closed pipe.
 type faultedStream struct {
 	network.Stream
-	plan  plan
-	ops   atomic.Int32
-	reads atomic.Int32
-	reset atomic.Bool
+	plan   plan
+	faults *faulting
+	ops    atomic.Int32
+	reads  atomic.Int32
+	reset  atomic.Bool
 }
 
 func (s *faultedStream) Write(b []byte) (int, error) {
@@ -369,6 +395,7 @@ func (s *faultedStream) Read(b []byte) (int, error) {
 
 func (s *faultedStream) fail() error {
 	s.reset.Store(true)
+	s.faults.strike(s.Conn().LocalPeer(), s.Conn().RemotePeer())
 	s.Stream.Reset()
 	return network.ErrReset
 }
@@ -463,5 +490,5 @@ func (m *Mocknet) inboundOf(s network.Stream, proto protocol.ID) network.Stream 
 		return s
 	}
 	local := s.Conn().LocalPeer()
-	return m.faults.plan(local, s.Conn().RemotePeer(), proto, network.DirInbound).on(s)
+	return m.faults.on(m.faults.plan(local, s.Conn().RemotePeer(), proto, network.DirInbound), s)
 }
