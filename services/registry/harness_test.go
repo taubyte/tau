@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
+	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/rendezvous"
@@ -130,16 +131,53 @@ func (c *cloud) leader() *server {
 	return nil
 }
 
-func (c *cloud) follower() *server {
-	for _, s := range c.regs {
-		if !s.db.Group().IsLeader() {
-			return s
+// closeLeader closes the node leading the index, shown to lead by its term the same
+// before and after it said it leads, and answers which node that was and the term it
+// led in.
+func (c *cloud) closeLeader() (int, uint64) {
+	c.t.Helper()
+	closed, term := -1, uint64(0)
+	waitFor(c.t, func() bool {
+		for i, s := range c.regs {
+			before, ok := c.term(i)
+			if !ok || !s.db.Group().IsLeader() {
+				continue
+			}
+			if after, ok := c.term(i); !ok || after != before {
+				continue
+			}
+			c.nodes[i].Close()
+			closed, term = i, before
+			return true
 		}
-	}
-	return nil
+		return false
+	}, "no node was shown to lead the index")
+	return closed, term
 }
 
-func (c *cloud) indexOf(s *server) int { return slices.Index(c.regs, s) }
+// indexedEverywhere is whether every node's index says exactly want hold root.
+func (c *cloud) indexedEverywhere(root string, want []string) bool {
+	c.t.Helper()
+	for _, s := range c.regs {
+		if !slices.Equal(indexed(c.t, s, root), want) {
+			return false
+		}
+	}
+	return true
+}
+
+// held marks a holder on the index through the node at i, sent again while it is
+// Unavailable, as it is while the index's leadership moves.
+func (c *cloud) held(i int, req *registryv1.HeldRequest) {
+	c.t.Helper()
+	wire := c.wire(i)
+	var err error
+	waitFor(c.t, func() bool {
+		_, err = wire.Held(c.t.Context(), connect.NewRequest(req))
+		return connect.CodeOf(err) != connect.CodeUnavailable
+	}, "every Held was Unavailable")
+	require.NoError(c.t, err)
+}
 
 // term is the raft term of the index's group on the node at i, as the group answers
 // on raft's own protocol, and whether it answered.
