@@ -328,13 +328,16 @@ and every `Repair` otherwise.
 The gauntlet checks a component's behaviour over time. A component that keeps state
 across calls (a queue, a log, a cache, an index) has a gauntlet when it has all five:
 
-1. **A model.** A small sequential Go type saying what the component promises, taken
-   from its own docs and nothing else. It implements `linearizable.Model`, or
-   `linearizable.Keyed` when keys never touch each other.
+1. **A model.** A small Go type saying what the component promises, taken from its
+   own docs and nothing else. For a component that behaves as one sequential object
+   it implements `linearizable.Model`, or `linearizable.Keyed` when keys never touch
+   each other.
 2. **A checked history.** Concurrent callers drive the real component, each call's
-   start, end and answer is recorded, and `pkg/linearizable` checks the history
-   against the model. Leadership moves during the run wherever the component has a
-   leader.
+   start, end and answer is recorded, and the history is checked against the model:
+   by `pkg/linearizable` for a sequential object, as the raft cache is. A component
+   whose contract is not linearizability checks its trace against its own model
+   directly, as the protocol cache's `model_test.go` does. Leadership moves during
+   the run wherever the component has a leader.
 3. **Faults.** The same run under every fault profile of `p2p/peer/faults.go`: set
    `TAU_FAULTS` to `reliable`, `lossy`, `slow`, `reordering`, `duplicating` or
    `partitioned`. The test logs `TAU_FAULTS_SEED`, and setting it again replays the
