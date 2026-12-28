@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests/client"
 )
@@ -98,10 +99,10 @@ func TestViewsReachARegisterElsewhere(t *testing.T) {
 	servicetest.Meet(t, mn, from, at, client.Protocol)
 	v := client.New(from).Views("region-1")
 
-	p, err := v.Resolve(ctx, "shop", "prod")
+	p, err := rpctest.Again(t, func() (client.Pointer, error) { return v.Resolve(ctx, "shop", "prod") })
 	require.NoError(t, err)
 	require.Equal(t, client.IDOf([]byte("region-1")), p.Object)
-	project, _, err := v.ResolveHost(ctx, "shop.example.com")
+	project, err := hostOf(t, v, "shop.example.com")
 	require.NoError(t, err)
 	require.Equal(t, "shop", project)
 	require.NoError(t, v.Close())

@@ -44,7 +44,7 @@ func BenchmarkABoundRead(b *testing.B) {
 	s := h.Service
 	_, err := s.reg.Publish(context.Background(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x"), Hosts: []string{"shop.example.com"}})
 	require.NoError(b, err)
-	session := watch(b, h)
+	session := watch(b, h, func() bool { return h.faults() > 0 })
 	ctx := context.Background()
 	read := func(r *State) (string, error) {
 		p, _, err := r.ResolveHost(ctx, "shop.example.com")
