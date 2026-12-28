@@ -112,12 +112,13 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 	}
 	in := n.instance(t)
 	w := workersAt(t, in)
-	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	faults := func() uint64 { return n.mn.Faulted(in.ID(), workers[0].ID()) + n.mn.Faulted(in.ID(), workers[1].ID()) }
 
 	// A fire the network carried intact is the case; one it faulted ran at most once,
-	// and is fired again.
+	// and is fired again. Each begins once both workers are found: a fault before it
+	// may leave one doubted for a while, and a fire begun without it reads as intact.
 	for intact := 0; intact < 4; {
+		require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 		taken.Store(false)
 		before, runs := faults(), len(ran.seen())
 		res, err := w.Fire(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "nightly"}, &invoke.Request{})
