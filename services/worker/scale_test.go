@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
@@ -157,6 +158,52 @@ func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 	}
 	require.Equal(t, calls, len(placement.of), "a function was asked about")
 	require.Equal(t, "worker shop/prod/db", placement.of[0], "placement was not asked about the service's handle")
+}
+
+// electing is placement answering its first asks Unavailable, as one whose store has
+// no leader yet does, and the rest as asked.
+type electing struct {
+	asked
+	unsure int
+}
+
+func (e *electing) Provision(ctx context.Context, service, resource string) (bool, string, error) {
+	allowed, reason, err := e.asked.Provision(ctx, service, resource)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.of) <= e.unsure {
+		return false, "", connect.NewError(connect.CodeUnavailable, errors.New("placement: no leader yet"))
+	}
+	return allowed, reason, err
+}
+
+func (e *electing) asks() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.of)
+}
+
+// A PLACEMENT THAT ANSWERS UNAVAILABLE IS ASKED AGAIN while a service's first instance
+// waits for its permission: it was reached, and its answer is one to ask again, so it
+// is not a placement that cannot be asked. One that stays unavailable holds the
+// request up no longer than the wait.
+func TestAServicesFirstInstanceAsksAgainAPlacementThatIsUnavailable(t *testing.T) {
+	ctx := t.Context()
+	pool, err := invoke.NewPool(invoke.WithRuntime(unstartable{}))
+	require.NoError(t, err)
+	t.Cleanup(func() { pool.Close() })
+
+	placement := &electing{unsure: 2}
+	p := provisioned{Pool: pool, placement: placement, running: newRunning(pool, time.Now)}
+	_, err = p.Conn(ctx, serviceSpec("db", "r1"), "pg")
+	require.ErrorIs(t, err, ErrRefused, "an unavailable placement was taken as one that cannot be asked")
+	require.Equal(t, 3, placement.asks())
+
+	placement = &electing{unsure: 1 << 20}
+	p = provisioned{Pool: pool, placement: placement, running: newRunning(pool, time.Now)}
+	_, err = p.Do(ctx, serviceSpec("api", "r1"), &invoke.Request{})
+	require.ErrorIs(t, err, errUnstartable, "a placement that stayed unavailable held the request up")
+	require.Greater(t, placement.asks(), 1)
 }
 
 // held is the services a worker holds.

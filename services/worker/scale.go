@@ -9,8 +9,10 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement/client"
@@ -153,7 +155,7 @@ func (p provisioned) admit(ctx context.Context, spec invoke.Spec) error {
 		return nil
 	}
 	asking, cancel := context.WithTimeout(ctx, askFor)
-	allowed, reason, err := p.placement.Provision(asking, engine.Descriptor.Name, engine.HandleOf(spec))
+	allowed, reason, err := ask(asking, p.placement, engine.HandleOf(spec))
 	cancel()
 	switch {
 	case err != nil:
@@ -164,6 +166,19 @@ func (p provisioned) admit(ctx context.Context, spec invoke.Spec) error {
 		p.running.grant(spec)
 	}
 	return nil
+}
+
+// ask is placement's answer about a first instance of handle here, asked again while
+// it answers Unavailable or the ask never reached it, until ctx ends the wait.
+func ask(ctx context.Context, placement Provisioner, handle string) (allowed bool, reason string, err error) {
+	rpc.Retry{}.Do(ctx, func() error {
+		allowed, reason, err = placement.Provision(ctx, engine.Descriptor.Name, handle)
+		if rpc.Unreached(err) || connect.CodeOf(err) == connect.CodeUnavailable {
+			return err
+		}
+		return nil
+	})
+	return allowed, reason, err
 }
 
 func (p provisioned) Do(ctx context.Context, spec invoke.Spec, req *invoke.Request) (*invoke.Response, error) {
