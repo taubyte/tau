@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"math/rand/v2"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
@@ -253,6 +255,47 @@ func (c *cloud) read(r io.ReadCloser, err error) []byte {
 	return b
 }
 
+// reads is what reads an artifact's bytes: a registry node, or the registry as
+// discovery reaches it.
+type reads interface {
+	Read(ctx context.Context, cid string) (io.ReadCloser, error)
+}
+
+// heldBy reads only what its node holds itself.
+type heldBy struct{ r *client.Remote }
+
+func (h heldBy) Read(ctx context.Context, root string) (io.ReadCloser, error) {
+	return h.r.Here(ctx, root)
+}
+
+// opened is what r answers of a read of root, read whole: a read is sent again, from
+// its start, while what it answered is one to send again.
+func (c *cloud) opened(r reads, root string) ([]byte, error) {
+	c.t.Helper()
+	return rpctest.Again(c.t, func() ([]byte, error) {
+		rc, err := r.Read(c.t.Context(), root)
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		return io.ReadAll(rc)
+	})
+}
+
+// bytesOf is every byte r reads under root, failing the test when it cannot.
+func (c *cloud) bytesOf(r reads, root string) []byte {
+	c.t.Helper()
+	b, err := c.opened(r, root)
+	require.NoError(c.t, err)
+	return b
+}
+
+// here is every byte the node at i holds itself under root.
+func (c *cloud) here(i int, root string) []byte {
+	c.t.Helper()
+	return c.bytesOf(heldBy{c.at(i)}, root)
+}
+
 // keepOn keeps b as id on the node at i, built for a revision declaring nothing,
 // failing the test when it cannot.
 func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
@@ -264,26 +307,32 @@ func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
 // as it is while the index has no leader to ask of an artifact it has not heard of.
 func (c *cloud) resolved(i int, id client.Identity) (client.Artifact, error) {
 	c.t.Helper()
-	var a client.Artifact
-	var err error
-	waitFor(c.t, func() bool {
-		a, err = c.at(i).Resolve(c.t.Context(), id)
-		return connect.CodeOf(err) != connect.CodeUnavailable
-	}, "every resolve was Unavailable")
-	return a, err
+	return rpctest.Again(c.t, func() (client.Artifact, error) { return c.at(i).Resolve(c.t.Context(), id) })
+}
+
+// keepAt is what the node at i answers of a keep of b as id, built for a revision
+// declaring said. A keep answered Unavailable, as one is while the index's leadership
+// moves, is sent again, as a caller is told to.
+func (c *cloud) keepAt(i int, id client.Identity, said client.Limits, b []byte) (client.Kept, error) {
+	c.t.Helper()
+	return rpctest.Again(c.t, func() (client.Kept, error) {
+		return c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
+	})
+}
+
+// treeAt is keepAt for a tar kept as its tree.
+func (c *cloud) treeAt(i int, id client.Identity, said client.Limits, archive []byte) (client.Kept, error) {
+	c.t.Helper()
+	return rpctest.Again(c.t, func() (client.Kept, error) {
+		return c.at(i).KeepTree(c.t.Context(), id, said, bytes.NewReader(archive))
+	})
 }
 
 // keepAs keeps b as id on the node at i, built for a revision declaring said,
-// failing the test when it cannot. A keep answered Unavailable, as one is while the
-// index's leadership moves, is sent again, as a caller is told to.
+// failing the test when it cannot.
 func (c *cloud) keepAs(i int, id client.Identity, said client.Limits, b []byte) client.Kept {
 	c.t.Helper()
-	var k client.Kept
-	var err error
-	waitFor(c.t, func() bool {
-		k, err = c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
-		return connect.CodeOf(err) != connect.CodeUnavailable
-	}, "every keep was Unavailable")
+	k, err := c.keepAt(i, id, said, b)
 	require.NoError(c.t, err)
 	return k
 }

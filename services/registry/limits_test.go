@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -121,7 +122,7 @@ func TestBeyondItsVersionsTheOldestBuildOfAResourceIsDropped(t *testing.T) {
 	t.Cleanup(func() { x.Close() })
 
 	first := c.keepOn(0, shop("c1"), content(41, 10))
-	a, err := x.Resolve(ctx, shop("c1"))
+	a, err := rpctest.Again(t, func() (client.Artifact, error) { return x.Resolve(ctx, shop("c1")) })
 	require.NoError(t, err)
 	require.Equal(t, first.Artifact, a)
 	c.keepOn(1, shop("c2"), content(42, 10))
@@ -186,21 +187,24 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 
 	b := content(61, 600)
 	k := c.keepAs(0, shop("c1"), prod.limits(), b)
-	_, err := c.at(0).Keep(ctx, shop("c2"), prod.limits(), bytes.NewReader(content(62, 600)))
+	_, err := c.keepAt(0, shop("c2"), prod.limits(), content(62, 600))
 	require.ErrorIs(t, err, client.ErrOverSize)
 	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
 	require.ErrorContains(t, err, "keeping package/answer at c2 would take "+shop("").Project+"/prod to 4KiB704B, past its 3KiB928B: "+
 		"1KiB176B held, 2 copies, 2 regions; held by package/answer at c1 (600B, deployed)")
 	c.kept(shop("c2"), false)
 	c.kept(shop("c1"), true)
-	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)))
+	require.Equal(t, b, c.here(0, k.CID))
 
-	_, err = c.discovered().Keep(ctx, shop("c2"), prod.limits(), bytes.NewReader(content(62, 600)))
+	cl := c.discovered()
+	_, err = rpctest.Again(t, func() (client.Kept, error) {
+		return cl.Keep(ctx, shop("c2"), prod.limits(), bytes.NewReader(content(62, 600)))
+	})
 	require.ErrorIs(t, err, client.ErrOverSize, "the same refusal, through the client")
 
 	undeclared := shop("c1")
 	undeclared.Resource = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
-	_, err = c.at(0).Keep(ctx, undeclared, prod.limits(), bytes.NewReader(content(64, 600)))
+	_, err = c.keepAt(0, undeclared, prod.limits(), content(64, 600))
 	require.ErrorIs(t, err, client.ErrOverSize)
 	require.ErrorContains(t, err, "keeping "+undeclared.Resource+" at c1", "a resource what runs does not declare is named by its id")
 
@@ -214,11 +218,10 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 // though what runs says none. A revision raising it raises it for its own build, at
 // once.
 func TestAKeepIsHeldToTheLimitsItsOwnRevisionDeclares(t *testing.T) {
-	ctx := t.Context()
 	c := newCloud(t, 2, keeping(10, 0), quick)
 	first := deployed{environment: "prod", revision: 1, keeps: said(0, 500), builds: map[string]string{shop("").Resource: "c1"}}
 	for i := range 2 {
-		_, err := c.at(i).Keep(ctx, shop("c1"), first.limits(), bytes.NewReader(content(111, 600)))
+		_, err := c.keepAt(i, shop("c1"), first.limits(), content(111, 600))
 		require.ErrorIs(t, err, client.ErrOverSize, "an environment's first build, kept on node %d", i)
 		require.ErrorContains(t, err, "past its 500B: 600B held, 1 copies, 1 regions")
 	}
@@ -230,7 +233,7 @@ func TestAKeepIsHeldToTheLimitsItsOwnRevisionDeclares(t *testing.T) {
 
 	lowered := deployed{environment: "prod", revision: 2, keeps: said(0, 1000), regions: []string{"region-1", "region-2"},
 		builds: map[string]string{shop("").Resource: "c2"}}
-	_, err := c.at(0).Keep(ctx, shop("c2"), lowered.limits(), bytes.NewReader(content(112, 300)))
+	_, err := c.keepAt(0, shop("c2"), lowered.limits(), content(112, 300))
 	require.ErrorIs(t, err, client.ErrOverSize, "a build of a revision lowering the size")
 	require.ErrorContains(t, err, "past its 1000B: 900B held, 1 copies, 2 regions; held by package/answer at c1 (600B, deployed)")
 	c.kept(shop("c2"), false)
@@ -273,7 +276,7 @@ func TestWhatTheCountDropsMakesRoomForAKeep(t *testing.T) {
 	c.keepOn(0, shop("c4"), content(74, 1000))
 	c.kept(shop("c1"), false)
 
-	_, err := c.at(0).Keep(t.Context(), other("c1"), client.Limits{}, bytes.NewReader(content(75, 1000)))
+	_, err := c.keepAt(0, other("c1"), client.Limits{}, content(75, 1000))
 	require.ErrorIs(t, err, client.ErrOverSize, "another resource's build counts in its environment")
 	require.ErrorContains(t, err, "held by package/answer at c2 (1000B), package/answer at c3 (1000B, deployed), package/answer at c4 (1000B)")
 	c.kept(shop("c2"), true)
@@ -292,11 +295,11 @@ func TestBytesAnEnvironmentKeepsTwiceCountOnce(t *testing.T) {
 
 	staging := deployed{environment: "staging", revision: 1, keeps: said(0, 100)}
 	c.runs(staging)
-	_, err := c.at(0).Keep(ctx, shopIn("staging", "c1"), staging.limits(), bytes.NewReader(b))
+	_, err := c.keepAt(0, shopIn("staging", "c1"), staging.limits(), b)
 	require.ErrorIs(t, err, client.ErrOverSize)
 	require.ErrorContains(t, err, "held by nothing else")
 	require.NoError(t, c.regs[0].sweep(ctx))
-	require.Equal(t, b, c.read(c.at(0).Here(ctx, k.CID)), "what prod names is still held here")
+	require.Equal(t, b, c.here(0, k.CID), "what prod names is still held here")
 }
 
 // A REGION THAT SETS NO LIMIT drops nothing and refuses nothing for it.
@@ -319,7 +322,7 @@ func TestAKeepWhoseDeploymentCannotBeReadIsNotRecorded(t *testing.T) {
 	c.keepOn(0, shop("c0"), content(100, 10))
 	c.keepOn(0, shop("c00"), content(99, 10))
 	c.published.Publish(t, manifests.Publication{Project: shop("").Project, Environment: "prod", Revision: 1, Compiled: []byte("not a project")})
-	_, err := c.at(0).Keep(ctx, shop("c1"), client.Limits{}, bytes.NewReader(content(101, 10)))
+	_, err := c.keepAt(0, shop("c1"), client.Limits{}, content(101, 10))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 	require.ErrorContains(t, err, "what "+shop("").Project+"/prod runs")
 	c.kept(shop("c1"), false)
