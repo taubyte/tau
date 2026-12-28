@@ -118,27 +118,27 @@ func TestAStoreIsDialledAsTheStore(t *testing.T) {
 	s, err := client.New(c.caller).At(c.ids[0])
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	v, err := s.Put(ctx, at, "o", Object{}, strings.NewReader("over the wire"))
+	v, err := answered(t, func() (Version, error) { return s.Put(ctx, at, "o", Object{}, strings.NewReader("over the wire")) })
 	require.NoError(t, err)
-	vs, err := s.Versions(ctx, at, "o", 0)
+	vs, err := answered(t, func() ([]Version, error) { return s.Versions(ctx, at, "o", 0) })
 	require.NoError(t, err)
 	require.Len(t, vs, 1)
 
 	// A SOURCE THAT FAILS is the put's failure, and nothing is written.
 	_, err = s.Put(ctx, at, "broken", Object{}, io.MultiReader(strings.NewReader("some"), erroring{}))
 	require.Error(t, err)
-	_, err = s.Current(ctx, at, "broken")
+	_, err = answered(t, func() (Version, error) { return s.Current(ctx, at, "broken") })
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// AND IN PROCESS, the same store.
 	here := c.nodes[1]
-	vs, err = here.Versions(ctx, at, "o", 0)
+	vs, err = answered(t, func() ([]Version, error) { return here.Versions(ctx, at, "o", 0) })
 	require.NoError(t, err)
 	require.Equal(t, v.Stamp, vs[0].Stamp)
-	listed, err := here.List(ctx, at, "", "", 0)
+	listed, err := answered(t, func() ([]Version, error) { return here.List(ctx, at, "", "", 0) })
 	require.NoError(t, err)
 	require.Equal(t, []string{"o"}, names(listed))
-	_, err = here.Delete(ctx, at, "o")
+	_, err = answered(t, func() (Version, error) { return here.Delete(ctx, at, "o") })
 	require.NoError(t, err)
 }
 
@@ -162,15 +162,21 @@ func TestAPutIsKeptOnlyWhenItsEndSaysItIsWhole(t *testing.T) {
 		return &storagev1.PutRequest{Part: &storagev1.PutRequest_End{End: &storagev1.PutEnd{Size: size}}}
 	}
 	put := func(name string, parts ...*storagev1.PutRequest) error {
-		stream := svc.Put(ctx)
-		for _, p := range append([]*storagev1.PutRequest{head(name)}, parts...) {
-			// A send the server stopped taking is its answer, which the close returns.
-			if stream.Send(p) != nil {
-				break
+		_, err := answered(t, func() (bool, error) {
+			stream := svc.Put(ctx)
+			for _, p := range append([]*storagev1.PutRequest{head(name)}, parts...) {
+				// A send the server stopped taking is its answer, which the close returns.
+				if stream.Send(p) != nil {
+					break
+				}
 			}
-		}
-		_, err := stream.CloseAndReceive()
+			_, err := stream.CloseAndReceive()
+			return true, err
+		})
 		return err
+	}
+	current := func(name string) (Version, error) {
+		return answered(t, func() (Version, error) { return cl.Current(ctx, at, name) })
 	}
 
 	// A STREAM THAT DOES NOT END WITH ITS END is refused, and nothing of it is kept.
@@ -185,17 +191,17 @@ func TestAPutIsKeptOnlyWhenItsEndSaysItIsWhole(t *testing.T) {
 		err := put(name, parts...)
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%s: %v", name, err)
 		require.ErrorContains(t, err, errIncompletePut.Error(), name)
-		_, err = cl.Current(ctx, at, name)
+		_, err = current(name)
 		require.ErrorIs(t, err, ErrNotFound, name)
 	}
 
 	// AN END THAT COUNTS WHAT CAME is the object, an empty one too.
 	require.NoError(t, put("whole", chunk, end(4)))
 	require.NoError(t, put("empty", end(0)))
-	whole, err := cl.Current(ctx, at, "whole")
+	whole, err := current("whole")
 	require.NoError(t, err)
 	require.EqualValues(t, 4, whole.Record.Size)
-	empty, err := cl.Current(ctx, at, "empty")
+	empty, err := current("empty")
 	require.NoError(t, err)
 	require.Zero(t, empty.Record.Size)
 }

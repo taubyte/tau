@@ -154,6 +154,7 @@ func TestTwoStorageNodesHoldOneWrite(t *testing.T) {
 	ctx := t.Context()
 	a, b := newStorageNode(t, mn), newStorageNode(t, mn)
 	for _, i := range []*storageNode{a, b} {
+		rpc.SetRetry(i.Node, rpc.Retry{For: cutWait})
 		i.start(t)
 	}
 	servicetest.Meet(t, mn, a, b, Protocol)
@@ -356,7 +357,7 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	r := client.New(from)
 	t.Cleanup(func() { r.Close() })
 	where := assetsOf(t, "objects")
-	v, err := r.Put(ctx, where, "o", Object{}, strings.NewReader("far"))
+	v, err := answered(t, func() (Version, error) { return r.Put(ctx, where, "o", Object{}, strings.NewReader("far")) })
 	require.NoError(t, err)
 	got, err := at.service().Current(ctx, where, "o")
 	require.NoError(t, err)

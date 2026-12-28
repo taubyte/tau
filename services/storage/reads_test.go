@@ -84,8 +84,7 @@ func TestACopyThatCannotBeReadHereIsReadFromAHolder(t *testing.T) {
 func TestACopyHoldingNothingOfAnInstanceAnswersNothing(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
-	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
-	require.NoError(t, err)
+	c.put(t, 0, at, "page", "the page", Object{})
 	behind := shardOn(t, c, 2, at)
 	prefix, err := objectsPrefix(at)
 	require.NoError(t, err)
