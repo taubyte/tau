@@ -29,15 +29,16 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	require.NoError(t, p.WaitForLeader(ctx))
 
 	// ITS GROUP IS ITS INSTANCE'S, and its queue is the one manifests declares.
-	require.NoError(t, p.Local().Send(ctx, grantFor(jobsID), "a", []byte("job")))
-	depth, err := p.Local().Depth(ctx, grantFor(jobsID))
+	tier := guestOf(t, p.Local())
+	require.NoError(t, tier.Send(ctx, grantFor(jobsID), "a", []byte("job")))
+	depth, err := tier.Depth(ctx, grantFor(jobsID))
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready)
 
 	// ITS RECORDS ARE IN A DATABASE OF ITS OWN on the peer.
-	_, err = p.Local().Append(ctx, grantFor(auditID), "line", []byte("line"))
+	_, err = tier.Append(ctx, grantFor(auditID), "line", []byte("line"))
 	require.NoError(t, err)
-	read, err := p.Local().Read(ctx, grantFor(auditID), "", 10)
+	read, err := tier.Read(ctx, grantFor(auditID), "", 10)
 	require.NoError(t, err)
 	require.Len(t, read, 1)
 

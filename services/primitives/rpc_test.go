@@ -15,22 +15,31 @@ import (
 	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
-// wired is the service on one instance and a client on another, over the network.
-func wired(t *testing.T) (*primitivesclient.Remote, *harness) {
+// wired is the service on one instance and a client on another, over the network,
+// answering for itself: what the network failed is sent again.
+func wired(t *testing.T) (caller, *harness) {
 	t.Helper()
 	return wiredOn(t, newNetwork(t))
 }
 
 // wiredOn is the same on a network the case composed: one with a worker on it, for
 // the tasking, which the queue and log cases have no use for.
-func wiredOn(t *testing.T, n *network) (*primitivesclient.Remote, *harness) {
+func wiredOn(t *testing.T, n *network) (caller, *harness) {
+	t.Helper()
+	client, _, h := wiredFrom(t, n)
+	return answersOf(t, client), h
+}
+
+// wiredFrom is the service and a client of it as they are, with the instance the
+// client calls from, for a case that reads what the network did to its calls.
+func wiredFrom(t *testing.T, n *network) (*primitivesclient.Remote, *servicetest.Instance, *harness) {
 	t.Helper()
 	h := startingIn(t, n, newCluster(), withRecords(mockRecords()))
-	caller := n.instance(t)
-	client, err := primitivesclient.New(caller).At(h.in.ID())
+	from := n.instance(t)
+	client, err := primitivesclient.New(from).At(h.in.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
-	return client, h
+	return client, from, h
 }
 
 // clocked is a network whose worker lists held's crons and lands their fires in fired.
@@ -42,7 +51,9 @@ func clocked(t *testing.T, held *listing, fired *fires) *network {
 }
 
 func TestTheWireAnswersLikeTheSeamItReplaces(t *testing.T) {
-	client, _ := wired(t)
+	n := newNetwork(t)
+	remote, from, h := wiredFrom(t, n)
+	client := guestOf(t, remote)
 	ctx := t.Context()
 
 	audit := grantFor(auditID)
@@ -64,15 +75,14 @@ func TestTheWireAnswersLikeTheSeamItReplaces(t *testing.T) {
 	jobs := grantFor(jobsID)
 	require.NoError(t, client.Send(ctx, jobs, "job-1", []byte("resize")))
 
-	claimed, err := client.Claim(ctx, jobs, 10)
-	require.NoError(t, err)
-	require.Len(t, claimed, 1)
-	require.Equal(t, []byte("resize"), claimed[0].Data)
-	require.False(t, claimed[0].Deadline.IsZero(), "a claim with no deadline never expires")
+	wire := hop{n: n, via: client, from: from.ID(), to: h.in.ID()}
+	claimed := wire.claim(t, h, jobs, 10, time.Minute)
+	require.Equal(t, []byte("resize"), claimed.Data)
+	require.False(t, claimed.Deadline.IsZero(), "a claim with no deadline never expires")
 
 	// THE TOKEN ROUND-TRIPS VERBATIM, which is the only thing stopping an
 	// expired consumer from acknowledging work somebody else now holds.
-	require.NoError(t, client.Settle(ctx, jobs, claimed[0], true))
+	wire.settle(t, jobs, claimed)
 
 	depth, err := client.Depth(ctx, jobs)
 	require.NoError(t, err)

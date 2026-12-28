@@ -130,9 +130,10 @@ func encoded(t testing.TB, c *pb.Compiled) []byte {
 // with manifests holding the fixture, so the service reads real declarations rather
 // than being told what they are.
 type network struct {
-	mn    *taupeer.Mocknet
-	nodes []*servicetest.Instance
-	reg   *manifeststest.Register
+	mn        *taupeer.Mocknet
+	nodes     []*servicetest.Instance
+	reg       *manifeststest.Register
+	manifests *servicetest.Instance
 }
 
 func newNetwork(t *testing.T) *network {
@@ -146,7 +147,8 @@ func newNetworkOf(t *testing.T, object []byte) *network {
 	t.Helper()
 	n := &network{mn: peertest.Net(t)}
 	if object != nil {
-		n.reg = manifeststest.Serve(t, n.instance(t))
+		n.manifests = n.instance(t)
+		n.reg = manifeststest.Serve(t, n.manifests)
 		n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: object})
 	}
 	return n
@@ -422,6 +424,8 @@ type harness struct {
 	stores  *stores
 	clock   *clock
 	in      *servicetest.Instance
+	net     *network
+	t       testing.TB
 }
 
 // starting starts a service over a leader that always commits.
@@ -465,7 +469,7 @@ func startingIn(t *testing.T, n *network, cluster leader, opts ...option) *harne
 	s.formMu.Unlock()
 	<-forming
 
-	return &harness{server: s, cluster: cluster, stores: records, clock: tick, in: in}
+	return &harness{server: s, cluster: cluster, stores: records, clock: tick, in: in, net: n, t: t}
 }
 
 // found waits until in finds what serves on n: manifests, a worker, placement,

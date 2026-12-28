@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
@@ -465,7 +466,7 @@ func TestATaskingThatLandsWhereItCannotCommitIsSentToTheNodeThatCan(t *testing.T
 	h.clock.set(at(3, 0))
 	h.cluster.stepDown()
 
-	err := h.Local().CronTask(t.Context(), at(2, 59), at(3, 0))
+	err := h.Answers().CronTask(t.Context(), at(2, 59), at(3, 0))
 	require.Error(t, err, "a node that may not write took the window anyway")
 	require.ErrorContains(t, err, elsewhere.String(),
 		"the refusal does not say which node the window went to")
@@ -498,7 +499,7 @@ func TestAnUnreadableHopCountIsReadAsTheCeiling(t *testing.T) {
 
 func TestAWindowHandedToANodeThatRunsNoClockIsRefusedByName(t *testing.T) {
 	h := starting(t)
-	require.ErrorIs(t, h.Local().CronTask(t.Context(), at(2, 59), at(3, 0)), ErrNoClock)
+	require.ErrorIs(t, h.Answers().CronTask(t.Context(), at(2, 59), at(3, 0)), ErrNoClock)
 }
 
 func TestAFireThatFailsIsDeliveredAgain(t *testing.T) {
@@ -718,7 +719,9 @@ func TestACronThatStartsAWorkflowSendsFromTheDelivery(t *testing.T) {
 	// THE RUN LANDS IN THE WORKFLOW'S OWN FIRST STEP'S QUEUE, under an id that
 	// is the cron and the SLOT — so a fire this queue delivered twice is still
 	// one run.
-	declared, err := h.server.declared(t.Context(), address{project: projectID, environment: "prod", id: jobsID}, queueType)
+	declared, err := rpctest.Again(t, func() (declared, error) {
+		return h.server.declared(t.Context(), address{project: projectID, environment: "prod", id: jobsID}, queueType)
+	})
 	require.NoError(t, err)
 	opened, err := h.server.work.open(declared)
 	require.NoError(t, err)
