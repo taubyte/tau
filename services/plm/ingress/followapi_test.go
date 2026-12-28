@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	auth "github.com/taubyte/tau/services/auth/client"
 	builderclient "github.com/taubyte/tau/services/builder/client"
@@ -148,7 +149,7 @@ func TestFollowStreamsTheLog(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.jobs.follow = serves("cloning\ncompiling\n")
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "cloning\ncompiling\n", said(t, w.Body))
@@ -171,7 +172,7 @@ func TestFollowResumesAtAnOffset(t *testing.T) {
 	var follows recorded
 	h.jobs.follow = follows.of(serves("first\nsecond\n"))
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+strconv.FormatInt(after("first\nsecond\n", 1), 10), testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+strconv.FormatInt(after("first\nsecond\n", 1), 10), testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "second\n", said(t, w.Body))
 	require.Equal(t, []asked{{1, after("first\nsecond\n", 1)}}, follows.all())
@@ -182,7 +183,7 @@ func TestFollowRefusesAnOffsetThatIsNotOne(t *testing.T) {
 	h.jobs.follow = serves("output\n")
 
 	for _, offset := range []string{"-1", "abc", "1.5", "9223372036854775808"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?offset="+offset, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?offset="+offset, testToken))
 		require.Equal(t, http.StatusBadRequest, w.Code, offset)
 	}
 }
@@ -192,14 +193,14 @@ func TestFollowRefusesAnAttemptThatIsNotOne(t *testing.T) {
 	h.jobs.follow = serves("output\n")
 
 	for _, attempt := range []string{"0", "-1", "abc", "1.5", "2147483648"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt="+attempt, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt="+attempt, testToken))
 		require.Equal(t, http.StatusBadRequest, w.Code, attempt)
 	}
 
 	h.jobs.snapshot = func(_ string, run int32, from int64, _ func(*plmv1.Job_Event) error) (int64, error) {
 		return from, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("attempt %d is not the job's next", run))
 	}
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=9", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=9", testToken))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Equal(t, "9", w.Header().Get("X-Job-Attempt"))
 }
@@ -217,7 +218,7 @@ func TestFollowIsAuthorizedLikeTheRest(t *testing.T) {
 	// A caller without a role on the project gets a 404, not a 403: a job id carries a
 	// repository.
 	h.links.Grant(testProject, testUser, auth.None)
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+	w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.NotContains(t, w.Body.String(), "secret build output")
 }
@@ -243,7 +244,7 @@ func TestTheResponseIsOneRunAndSaysWhich(t *testing.T) {
 			var reads recorded
 			h.jobs.snapshot, h.jobs.follow = reads.of(serves("so far\n")), reads.of(serves("so far\nand more\n"))
 
-			w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs"+tc.query, testToken))
+			w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs"+tc.query, testToken))
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Equal(t, "so far\nand more\n", said(t, w.Body))
 			require.Equal(t, strconv.Itoa(int(tc.run)), w.Header().Get("X-Job-Attempt"))
@@ -267,7 +268,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 
 	read := strconv.FormatInt(after(first, 1), 10)
 	for _, path := range []string{"/logs?attempt=1&offset=", "/logs?snapshot=true&attempt=1&offset="} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+path+read, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+path+read, testToken))
 		require.Equal(t, http.StatusOK, w.Code, path)
 		require.Equal(t, "first run, line two\n", said(t, w.Body), path)
 		require.Equal(t, "1", w.Header().Get("X-Job-Attempt"), path)
@@ -276,7 +277,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 	// The first run's node went away before its log was stored: gone, and
 	// still not the second run's bytes.
 	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, nil)
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+read, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+read, testToken))
 	require.Equal(t, http.StatusGone, w.Code)
 	require.Equal(t, "1", w.Header().Get("X-Job-Attempt"))
 	require.NotContains(t, w.Body.String(), "second run")
@@ -289,17 +290,17 @@ func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
 		require.Equal(t, http.StatusGone, w.Code, path)
 		require.Equal(t, "2", w.Header().Get("X-Job-Attempt"), path)
 		require.NotContains(t, w.Body.String(), "the first run", path)
 	}
 
 	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): cids[0], key(2): cids[1]})
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "the second run\n", said(t, w.Body))
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1", testToken))
+	w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1", testToken))
 	require.Equal(t, "the first run\n", said(t, w.Body))
 }
 
@@ -309,12 +310,12 @@ func TestARunTheJobNeverReachedIsEmpty(t *testing.T) {
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
 		require.Equal(t, http.StatusOK, w.Code, path)
 		require.Empty(t, said(t, w.Body), path)
 		require.Equal(t, "1", w.Header().Get("X-Job-Attempt"), path)
 	}
-	require.Empty(t, h.logs.joined())
+	h.quiet(t, h.faulted)
 }
 
 func TestAFollowThatBreaksResumesItsRun(t *testing.T) {
@@ -332,11 +333,11 @@ func TestAFollowThatBreaksResumesItsRun(t *testing.T) {
 		return serves("cloning\ncompiling\n")(id, run, from, emit)
 	})
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "cloning\ncompiling\n", said(t, w.Body))
 	require.Equal(t, []asked{{1, 0}, {1, after("cloning\n", 1)}}, follows.all())
-	require.Empty(t, h.logs.joined())
+	h.quiet(t, h.faulted)
 }
 
 func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
@@ -365,7 +366,7 @@ func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF, "a cut response is not the end of the log")
 	require.Contains(t, h.logs.joined(), "following job "+testJobID)
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+strconv.FormatInt(after("cloning\n", 1), 10), testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+strconv.FormatInt(after("cloning\n", 1), 10), testToken))
 	require.Equal(t, http.StatusGone, w.Code)
 	require.Equal(t, "1", w.Header().Get("X-Job-Attempt"))
 	type refusalJSON struct{ Error string }
@@ -405,11 +406,11 @@ func TestAFollowWaitsForAJobToStart(t *testing.T) {
 		return serves("cloning\ncompiling\n")(id, run, from, emit)
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "cloning\ncompiling\n", said(t, w.Body))
 	require.Equal(t, []int64{0, 0, 0}, asked)
-	require.Empty(t, h.logs.joined(), "waiting for a queued job is not a failure")
+	h.quiet(t, h.faulted, "waiting for a queued job is not a failure")
 }
 
 // queuedJob is a job no node writes a log for until it starts.
@@ -453,7 +454,7 @@ func TestAQueuedJobIsFollowedFromBeforeItStarts(t *testing.T) {
 	require.Equal(t, "compiling\n", nextSaid(t, followed))
 	b.end()
 	require.Empty(t, said(t, followed), "the follow ends with the build")
-	require.Empty(t, h.logs.joined())
+	h.quiet(t, h.faulted)
 }
 
 func TestAWaitingFollowEndsWithItsViewer(t *testing.T) {
@@ -466,14 +467,12 @@ func TestAWaitingFollowEndsWithItsViewer(t *testing.T) {
 
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		w := httptest.NewRecorder()
-		h.Handler().ServeHTTP(w, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken).WithContext(ctx))
-		done <- w
+		done <- h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken).WithContext(ctx))
 	}()
 	w := <-done
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Empty(t, said(t, w.Body))
-	require.Empty(t, h.logs.joined(), "a viewer hanging up is not a failure")
+	h.quiet(t, h.faulted, "a viewer hanging up is not a failure")
 }
 
 // endedAt is a job whose run ended before the read reached its log.
@@ -498,42 +497,53 @@ func retriedAs(ninth, tenth string) func(string) (*plmv1.Job, error) {
 var retried = retriedAs("bafy9", "bafy10")
 
 func TestAnEndedJobsLogIsTheStoredOne(t *testing.T) {
-	h := newHarness(t, quick)
-	cids := h.storing(t, lzwOf(t, "the attempt before\n"), lzwOf(t, "cloning\nerror: failed\n"))
-	stored := retriedAs(cids[0], cids[1])
-	h.jobs.get = stored
-	asks := 0
-	h.jobs.snapshot = notWritten
-	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
-		if asks++; asks == 1 {
-			return notWritten(id, run, from, emit)
+	var cids []string
+	untilIntact(t, func(t *testing.T) *harness {
+		h := newHarness(t, quick)
+		cids = h.storing(t, lzwOf(t, "the attempt before\n"), lzwOf(t, "cloning\nerror: failed\n"))
+		return h
+	}, func(t *testing.T, h *harness, faulted func() bool) {
+		stored := retriedAs(cids[0], cids[1])
+		h.jobs.get = stored
+		asks := 0
+		h.jobs.snapshot = notWritten
+		h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
+			if asks++; asks == 1 {
+				return notWritten(id, run, from, emit)
+			}
+			return endedAt(id, run, from, emit)
 		}
-		return endedAt(id, run, from, emit)
-	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
-	require.Equal(t, "cloning\nerror: failed\n", said(t, w.Body), "it ran between two asks")
-	require.Equal(t, 2, asks)
+		// A follow whose stored log the network lost is cut, and its caller asks
+		// again, which asks the queue again.
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+		require.Equal(t, "cloning\nerror: failed\n", said(t, w.Body), "it ran between two asks")
+		if faulted() {
+			require.GreaterOrEqual(t, asks, 2)
+		} else {
+			require.Equal(t, 2, asks)
+		}
 
-	h.jobs.snapshot = endedAt
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?offset="+strconv.FormatInt(after("cloning\nerror: failed\n", 1), 10), testToken))
-	require.Equal(t, "error: failed\n", said(t, w.Body))
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
-	require.Equal(t, "cloning\nerror: failed\n", said(t, w.Body))
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=9", testToken))
-	require.Equal(t, "the attempt before\n", said(t, w.Body))
-	require.Equal(t, "9", w.Header().Get("X-Job-Attempt"))
-	require.Empty(t, h.logs.joined())
+		h.jobs.snapshot = endedAt
+		w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?offset="+strconv.FormatInt(after("cloning\nerror: failed\n", 1), 10), testToken))
+		require.Equal(t, "error: failed\n", said(t, w.Body))
+		w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
+		require.Equal(t, "cloning\nerror: failed\n", said(t, w.Body))
+		w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=9", testToken))
+		require.Equal(t, "the attempt before\n", said(t, w.Body))
+		require.Equal(t, "9", w.Header().Get("X-Job-Attempt"))
+		h.quiet(t, faulted)
 
-	// A run that stored no log has none to send, and it is not an empty one.
-	h.jobs.get = func(id string) (*plmv1.Job, error) {
-		job, err := stored(id)
-		job.Logs = nil
-		return job, err
-	}
-	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
-	require.Equal(t, http.StatusGone, w.Code)
-	require.Equal(t, "10", w.Header().Get("X-Job-Attempt"))
+		// A run that stored no log has none to send, and it is not an empty one.
+		h.jobs.get = func(id string) (*plmv1.Job, error) {
+			job, err := stored(id)
+			job.Logs = nil
+			return job, err
+		}
+		w = h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
+		require.Equal(t, http.StatusGone, w.Code)
+		require.Equal(t, "10", w.Header().Get("X-Job-Attempt"))
+	})
 }
 
 // storingNothing is the routes with a storage on the network that holds nothing.
@@ -555,7 +565,11 @@ func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
 	} {
 		tc.h.jobs.get = retried
 		tc.h.jobs.follow, tc.h.jobs.snapshot = endedAt, endedAt
-		w := tc.h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
+		send := tc.h.answer
+		if tc.status == http.StatusServiceUnavailable {
+			send = tc.h.do
+		}
+		w := send(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 		require.Equal(t, tc.status, w.Code, name)
 	}
 
@@ -582,11 +596,11 @@ func TestASnapshotOfAQueuedJobIsEmpty(t *testing.T) {
 		return notWritten(id, run, from, emit)
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Empty(t, said(t, w.Body))
 	require.Equal(t, 1, asks)
-	require.Empty(t, h.logs.joined())
+	h.quiet(t, h.faulted)
 }
 
 // building is a log plm is still writing, read the two ways the real
@@ -652,13 +666,22 @@ func (b *building) snapshot(id string, run int32, from int64, emit func(*plmv1.J
 }
 
 // get is an authorized GET through a real listener, so the response can be
-// read while it streams. The client's timeout bounds a read that never ends.
+// read while it streams, sent again while it is a 503. The client's timeout bounds a
+// read that never ends.
 func get(t *testing.T, srv *httptest.Server, path string) *http.Response {
 	t.Helper()
 	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
 	require.NoError(t, err)
 	r.Header.Set("Authorization", bearerPrefix+testToken)
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(r)
+	var resp *http.Response
+	rpc.Retry{}.Do(t.Context(), func() error {
+		resp, err = (&http.Client{Timeout: 10 * time.Second}).Do(r)
+		if err == nil && resp.StatusCode == http.StatusServiceUnavailable {
+			resp.Body.Close()
+			return errComeBack
+		}
+		return nil
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { resp.Body.Close() })
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -694,7 +717,7 @@ func TestAnEndedBuildsLogIsWholeToBothReads(t *testing.T) {
 	h.jobs.follow, h.jobs.snapshot = b.follow, b.snapshot
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+path, testToken))
 		require.Equal(t, http.StatusOK, w.Code, path)
 		require.Equal(t, "cloning\ncompiling\n", said(t, w.Body), path)
 	}
@@ -714,13 +737,13 @@ func TestASnapshotIsAskedForWithABoolean(t *testing.T) {
 
 	for value, want := range map[string][]string{"false": {"snapshot", "follow"}, "0": {"snapshot", "follow"}, "true": {"snapshot"}, "1": {"snapshot"}} {
 		reads = nil
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot="+value, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot="+value, testToken))
 		require.Equal(t, http.StatusOK, w.Code, value)
 		require.Equal(t, "log\n", said(t, w.Body), value)
 		require.Equal(t, want, reads, value)
 	}
 	for _, value := range []string{"maybe", "yes", "2"} {
-		w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot="+value, testToken))
+		w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot="+value, testToken))
 		require.Equal(t, http.StatusBadRequest, w.Code, value)
 	}
 }
@@ -731,7 +754,7 @@ func TestAConsoleSeesWhichRunALogIs(t *testing.T) {
 
 	r := authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken)
 	r.Header.Set("Origin", "https://console.example")
-	w := h.do(t, r)
+	w := h.answer(t, r)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Header().Get("Access-Control-Expose-Headers"), "X-Job-Attempt")
 }

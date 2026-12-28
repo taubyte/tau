@@ -86,7 +86,7 @@ func TestTheRoutesAreAHandlerTheNodeServes(t *testing.T) {
 func TestTheRoutesNeedOnlyTheCloud(t *testing.T) {
 	h := newHarness(t, Config{})
 	for _, r := range guardedRoutes() {
-		require.Less(t, h.do(t, authed(r.method, r.path, testToken)).Code, 300, r.name)
+		require.Less(t, h.answer(t, authed(r.method, r.path, testToken)).Code, 300, r.name)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
 	h := newHarness(t, Config{CallTimeout: timeout})
 
 	start := time.Now()
-	h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 	end := time.Now()
 
 	ctx := h.jobs.lastContext()

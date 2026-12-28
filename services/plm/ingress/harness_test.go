@@ -22,6 +22,8 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
@@ -167,6 +169,8 @@ type harness struct {
 	mn    *peer.Mocknet
 	in    *servicetest.Instance
 	nodes []*servicetest.Instance
+	// since is the network's faults when the harness was made.
+	since uint64
 }
 
 type clock struct {
@@ -201,6 +205,12 @@ func (l *logs) joined() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return strings.Join(l.lines, "\n")
+}
+
+func (l *logs) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
 }
 
 // newHarness is plm's routes, auth linking testRepoKey to testProject, proven and
@@ -242,6 +252,7 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links, opts ...Opt
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })
 	h.Service = svc
+	h.since = h.faults()
 	return h
 }
 
@@ -286,11 +297,12 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 	require.NoError(t, err)
 	cids := make([]string, len(contents))
 	for i, content := range contents {
-		require.Eventually(t, func() bool {
-			v, err := assets.Put(t.Context(), at, fmt.Sprintf("content-%d", i), storageclient.Object{}, strings.NewReader(content))
-			cids[i] = v.Record.RootCID
-			return err == nil && cids[i] != ""
-		}, 30*time.Second, 50*time.Millisecond, "storage never took the content")
+		v, err := rpctest.Again(t, func() (storageclient.Version, error) {
+			return assets.Put(t.Context(), at, fmt.Sprintf("content-%d", i), storageclient.Object{}, strings.NewReader(content))
+		})
+		require.NoError(t, err, "storage never took the content")
+		require.NotEmpty(t, v.Record.RootCID)
+		cids[i] = v.Record.RootCID
 	}
 	return cids
 }
@@ -299,8 +311,117 @@ func (h *harness) storing(t *testing.T, contents ...string) []string {
 func (h *harness) do(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	w := httptest.NewRecorder()
-	h.Handler().ServeHTTP(w, r)
+	require.False(t, h.serve(w, r), "the response was cut")
 	return w
+}
+
+// serve runs one request through the real mux, and says whether its handler cut the
+// response, as net/http's server cuts it for a handler that aborts.
+func (h *harness) serve(w http.ResponseWriter, r *http.Request) (cut bool) {
+	defer func() {
+		if p := recover(); p != nil {
+			if p != http.ErrAbortHandler {
+				panic(p)
+			}
+			cut = true
+		}
+	}()
+	h.Handler().ServeHTTP(w, r)
+	return false
+}
+
+// errComeBack is a 503 or a cut response: what an HTTP caller sends again.
+var errComeBack = errors.New("503 or cut: come back")
+
+// answer is r's answer, r sent again while it is a 503 or cut, as an HTTP caller
+// does.
+func (h *harness) answer(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := io.ReadAll(r.Body)
+	require.NoError(t, err)
+	var w *httptest.ResponseRecorder
+	rpc.Retry{}.Do(t.Context(), func() error {
+		sent := r.Clone(r.Context())
+		if len(body) > 0 {
+			sent.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		w = httptest.NewRecorder()
+		if h.serve(w, sent) || w.Code == http.StatusServiceUnavailable {
+			return errComeBack
+		}
+		return nil
+	})
+	return w
+}
+
+// faulted is whether the network has faulted the harness since it was made.
+func (h *harness) faulted() bool { return h.faults() != h.since }
+
+// quiet asserts the routes logged no failure but the calls the network lost: on a
+// harness the network carried intact, nothing at all.
+func (h *harness) quiet(t *testing.T, faulted func() bool, msgAndArgs ...any) {
+	t.Helper()
+	if !faulted() {
+		require.Empty(t, h.logs.joined(), msgAndArgs...)
+		return
+	}
+	for _, line := range h.logs.all() {
+		require.True(t, lostCall(line), "logged %q: %s", line, fmt.Sprint(msgAndArgs...))
+	}
+}
+
+// lostCall is whether a logged line is a call the network lost.
+func lostCall(line string) bool {
+	return strings.Contains(line, connect.CodeUnavailable.String()) || strings.Contains(line, errOutOfReach.msg)
+}
+
+// faults is how many faults the network has made between the harness's nodes. It
+// only grows.
+func (h *harness) faults() uint64 {
+	var n uint64
+	for i, a := range h.nodes {
+		for _, b := range h.nodes[i+1:] {
+			n += h.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
+}
+
+// maxRuns bounds untilIntact: a network that faults every run of a step this small is
+// broken, not unlucky.
+const maxRuns = 20
+
+// untilIntact runs step on a harness fresh makes, each run a subtest of its own so the
+// network faults it anew, until a run its network carried intact: no fault between
+// the harness's nodes from the step's start to its end. faulted says whether the
+// network has faulted the run so far; a step asserts exactly what an intact run
+// answers, and what the contract promises a faulted one.
+func untilIntact(t *testing.T, fresh func(t *testing.T) *harness, step func(t *testing.T, h *harness, faulted func() bool)) {
+	t.Helper()
+	for run := 1; run <= maxRuns; run++ {
+		intact := false
+		t.Run(fmt.Sprintf("run %d", run), func(t *testing.T) {
+			h := fresh(t)
+			before := h.faults()
+			faulted := func() bool { return h.faults() != before }
+			step(t, h, faulted)
+			intact = !faulted()
+		})
+		if intact || t.Failed() {
+			return
+		}
+	}
+	t.Fatalf("the network faulted each of %d runs", maxRuns)
+}
+
+// answered asserts w is want, or a 503 for a call the network lost, which only a run
+// the network faulted may answer.
+func answered(t *testing.T, want int, w *httptest.ResponseRecorder, faulted func() bool) {
+	t.Helper()
+	if w.Code == http.StatusServiceUnavailable && faulted() {
+		return
+	}
+	require.Equal(t, want, w.Code, w.Body.String())
 }
 
 func withBody(r *http.Request, body []byte) *http.Request {

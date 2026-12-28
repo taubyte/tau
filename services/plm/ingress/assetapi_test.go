@@ -40,7 +40,7 @@ func TestAJobsLogIsReadBackAndItsArtifactIsNot(t *testing.T) {
 	cids := h.storing(t, lzwOf(t, "built ok\n"))
 	h.jobs.get = keeping(cids[0])
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "built ok\n", said(t, w.Body), "a stored log is its events, as /logs serves them")
 	require.Equal(t, "application/x-ndjson", w.Header().Get("Content-Type"))
@@ -51,15 +51,15 @@ func TestAJobsLogIsReadBackAndItsArtifactIsNot(t *testing.T) {
 		"/job/nope/logs/2026-01-01T00:00:00Z":      http.StatusNotFound,
 		"/job/" + testJobID + "/assets/resource-1": http.StatusNotFound,
 	} {
-		require.Equal(t, want, h.do(t, authed(http.MethodGet, path, testToken)).Code, path)
+		require.Equal(t, want, h.answer(t, authed(http.MethodGet, path, testToken)).Code, path)
 	}
-	require.Equal(t, http.StatusUnauthorized, h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", "stranger")).Code)
+	require.Equal(t, http.StatusUnauthorized, h.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", "stranger")).Code)
 
 	// A LOG STORAGE DOES NOT HOLD is the store's failure, and none to read from is
 	// out of reach.
 	bad := newHarness(t, Config{})
 	bad.storing(t)
-	require.Equal(t, http.StatusBadGateway, bad.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken)).Code)
+	require.Equal(t, http.StatusBadGateway, bad.answer(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken)).Code)
 
 	none := newHarness(t, Config{})
 	require.Equal(t, http.StatusServiceUnavailable, none.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken)).Code)
@@ -67,7 +67,7 @@ func TestAJobsLogIsReadBackAndItsArtifactIsNot(t *testing.T) {
 
 func TestCloud(t *testing.T) {
 	h := newHarness(t, Config{}, WithCloudFqdn("tau.example.com"))
-	w := h.do(t, authed(http.MethodGet, "/cloud", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/cloud", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `{"fqdn":"tau.example.com"}`, bodyOf(t, w))
 	require.Equal(t, http.StatusUnauthorized, h.do(t, authed(http.MethodGet, "/cloud", "")).Code)

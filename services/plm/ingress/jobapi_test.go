@@ -20,7 +20,7 @@ import (
 func TestGetJobAnswersTheSchemasOwnShape(t *testing.T) {
 	h := newHarness(t, Config{})
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
@@ -47,7 +47,7 @@ func TestListJobsStreamsAJSONArray(t *testing.T) {
 		return nil
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `["a","b","c"]`, bodyOf(t, w))
@@ -57,7 +57,7 @@ func TestAProjectWithNoJobsIsAnEmptyArrayAndNotNull(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.jobs.list = func(string, func(string) error) error { return nil }
 
-	w := h.do(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `[]`, bodyOf(t, w))
@@ -72,7 +72,7 @@ func TestAListThatBreaksAfterItStartedIsLeftVisiblyTruncated(t *testing.T) {
 		return connect.NewError(connect.CodeUnavailable, errors.New("leader lost"))
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/jobs/"+testProject, testToken))
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, `["a"`, bodyOf(t, w))
@@ -94,12 +94,12 @@ func TestAListThatBreaksBeforeItStartedStillChoosesAStatus(t *testing.T) {
 func TestCancelSaysNothingAndRetrySaysQueued(t *testing.T) {
 	h := newHarness(t, Config{})
 
-	cancel := h.do(t, authed(http.MethodPost, "/cancel/"+testJobID, testToken))
+	cancel := h.answer(t, authed(http.MethodPost, "/cancel/"+testJobID, testToken))
 	require.Equal(t, http.StatusNoContent, cancel.Code)
 	require.Empty(t, bodyOf(t, cancel))
 
 	// 202, not 204: the job is queued, not finished.
-	retry := h.do(t, authed(http.MethodPost, "/retry/"+testJobID, testToken))
+	retry := h.answer(t, authed(http.MethodPost, "/retry/"+testJobID, testToken))
 	require.Equal(t, http.StatusAccepted, retry.Code)
 	require.Empty(t, bodyOf(t, retry))
 }
@@ -110,7 +110,7 @@ func TestRetryingARunningJobIsAConflict(t *testing.T) {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("job is Claimed, not finished"))
 	}
 
-	w := h.do(t, authed(http.MethodPost, "/retry/"+testJobID, testToken))
+	w := h.answer(t, authed(http.MethodPost, "/retry/"+testJobID, testToken))
 
 	require.Equal(t, http.StatusConflict, w.Code)
 }
@@ -125,7 +125,7 @@ func TestAMutationIsAuthorizedBeforeItHappens(t *testing.T) {
 			h.jobs.cancel = func(string) error { acted = true; return nil }
 			h.jobs.retry = func(string) error { acted = true; return nil }
 
-			w := h.do(t, authed(http.MethodPost, route+testJobID, testToken))
+			w := h.answer(t, authed(http.MethodPost, route+testJobID, testToken))
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			require.False(t, acted)
@@ -142,8 +142,8 @@ func TestAnUnknownJobAndADeniedOneAreTheSameAnswer(t *testing.T) {
 		return &plmv1.Job{Id: id, RepositoryKey: "github.com/someone/else", ProjectId: otherProject}, nil
 	}
 
-	unknown := h.do(t, authed(http.MethodGet, "/job/unknown", testToken))
-	denied := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	unknown := h.answer(t, authed(http.MethodGet, "/job/unknown", testToken))
+	denied := h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 
 	require.Equal(t, http.StatusNotFound, unknown.Code)
 	require.Equal(t, http.StatusNotFound, denied.Code)
@@ -156,7 +156,7 @@ func TestAnIdTheBackendCouldNotHaveMintedIsABadRequest(t *testing.T) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is not a job id", id))
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/not-an-id", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/not-an-id", testToken))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 }
 
@@ -248,43 +248,53 @@ var _ = []jobHandler{
 	(&Service{}).handleRetryJob,
 }
 
+// A request a limit counts spends its token whatever the network does after, so these
+// tests send nothing again: a run whose network faulted is run again on fresh buckets.
+
 func TestAFloodOfInventedCredentialsMeetsTheGlobalJobLimit(t *testing.T) {
-	h := newHarness(t, Config{
-		JobRate:    Rate{Burst: 2, Per: time.Minute},
-		CallerRate: Rate{Burst: 100, Per: time.Minute},
+	untilIntact(t, func(t *testing.T) *harness {
+		return newHarness(t, Config{
+			JobRate:    Rate{Burst: 2, Per: time.Minute},
+			CallerRate: Rate{Burst: 100, Per: time.Minute},
+		})
+	}, func(t *testing.T, h *harness, faulted func() bool) {
+		answers := []*httptest.ResponseRecorder{}
+		for i := range 4 {
+			answers = append(answers, h.do(t, authed(http.MethodGet, "/job/"+testJobID, fmt.Sprintf("invented-%d", i))))
+		}
+
+		answered(t, http.StatusUnauthorized, answers[0], faulted)
+		answered(t, http.StatusUnauthorized, answers[1], faulted)
+		require.Equal(t, http.StatusTooManyRequests, answers[2].Code)
+		require.Equal(t, http.StatusTooManyRequests, answers[3].Code)
+		require.LessOrEqual(t, h.ids.Asked(), 2, "two verifications, not four")
+		if !faulted() {
+			require.Equal(t, 2, h.ids.Asked(), "two verifications, not four")
+		}
 	})
-
-	codes := []int{}
-	for i := range 4 {
-		codes = append(codes, h.do(t, authed(http.MethodGet, "/job/"+testJobID, fmt.Sprintf("invented-%d", i))).Code)
-	}
-
-	require.Equal(t, []int{
-		http.StatusUnauthorized, http.StatusUnauthorized,
-		http.StatusTooManyRequests, http.StatusTooManyRequests,
-	}, codes)
-	require.Equal(t, 2, h.ids.Asked(), "two verifications, not four")
 }
 
 func TestOneCredentialsBurstDoesNotSpendTheWholeJobAPI(t *testing.T) {
-	h := newHarness(t, Config{
-		CallerRate: Rate{Burst: 2, Per: time.Minute},
-		JobRate:    Rate{Burst: 100, Per: time.Minute},
+	untilIntact(t, func(t *testing.T) *harness {
+		return newHarness(t, Config{
+			CallerRate: Rate{Burst: 2, Per: time.Minute},
+			JobRate:    Rate{Burst: 100, Per: time.Minute},
+		})
+	}, func(t *testing.T, h *harness, faulted func() bool) {
+		for range 2 {
+			answered(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)), faulted)
+		}
+		limited := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+		require.Equal(t, http.StatusTooManyRequests, limited.Code)
+		require.Equal(t, "60", limited.Header().Get("Retry-After"), "the caller is told how long to wait")
+
+		// Another credential is unaffected: the limit is per caller, not per node.
+		answered(t, http.StatusUnauthorized, h.do(t, authed(http.MethodGet, "/job/"+testJobID, "someone-else")), faulted)
+
+		// And the bucket refills on the clock, not on a sleep.
+		h.clock.advance(time.Minute)
+		answered(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)), faulted)
 	})
-
-	for range 2 {
-		require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-	}
-	limited := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
-	require.Equal(t, http.StatusTooManyRequests, limited.Code)
-	require.Equal(t, "60", limited.Header().Get("Retry-After"), "the caller is told how long to wait")
-
-	// Another credential is unaffected: the limit is per caller, not per node.
-	require.Equal(t, http.StatusUnauthorized, h.do(t, authed(http.MethodGet, "/job/"+testJobID, "someone-else")).Code)
-
-	// And the bucket refills on the clock, not on a sleep.
-	h.clock.advance(time.Minute)
-	require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 }
 
 func TestARequestThatCostsNothingSpendsNoLimit(t *testing.T) {
@@ -306,18 +316,20 @@ func TestARequestThatCostsNothingSpendsNoLimit(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, Config{
-				JobRate:    Rate{Burst: 1, Per: time.Minute},
-				CallerRate: Rate{Burst: 1, Per: time.Minute},
+			untilIntact(t, func(t *testing.T) *harness {
+				return newHarness(t, Config{
+					JobRate:    Rate{Burst: 1, Per: time.Minute},
+					CallerRate: Rate{Burst: 1, Per: time.Minute},
+				})
+			}, func(t *testing.T, h *harness, faulted func() bool) {
+				for range 100 {
+					require.NotEqual(t, http.StatusTooManyRequests, h.do(t, tc.request()).Code)
+				}
+
+				// The one token in each bucket is still there for a caller who
+				// actually asks for something.
+				answered(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)), faulted)
 			})
-
-			for range 100 {
-				require.NotEqual(t, http.StatusTooManyRequests, h.do(t, tc.request()).Code)
-			}
-
-			// The one token in each bucket is still there for a caller who
-			// actually asks for something.
-			require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 		})
 	}
 }
