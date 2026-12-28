@@ -303,6 +303,11 @@ type following struct {
 func (following) IsLeader() bool             { return false }
 func (f following) Leader() (peer.ID, error) { return f.leader, nil }
 
+func (f following) Leadership() (raft.Leadership, bool) {
+	lead, _ := f.Cluster.Leadership()
+	return lead, false
+}
+
 // database is a cm database on a group of one, which leads it.
 func database(t *testing.T, n taupeer.Node, changes raftsql.Changes) *raftsql.Database {
 	t.Helper()
@@ -548,6 +553,11 @@ type lostLeader struct{ raft.Cluster }
 
 func (lostLeader) IsLeader() bool           { return false }
 func (lostLeader) Leader() (peer.ID, error) { return "", errDown }
+
+func (l lostLeader) Leadership() (raft.Leadership, bool) {
+	lead, _ := l.Cluster.Leadership()
+	return lead, false
+}
 
 // undeletable is cm's sealed secrets refusing every delete.
 type undeletable struct{ keyringclient.Store }

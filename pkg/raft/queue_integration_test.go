@@ -63,6 +63,14 @@ func (g *throughLeader) IsLeader() bool {
 	return err == nil
 }
 
+func (g *throughLeader) Leadership() (Leadership, bool) {
+	leader, err := g.leader()
+	if err != nil {
+		return Leadership{}, false
+	}
+	return leader.Leadership()
+}
+
 func (g *throughLeader) Barrier(timeout time.Duration) error {
 	deadline := time.Now().Add(leaderWait)
 	for {

@@ -211,16 +211,17 @@ func TestAPassKeepsWhatTheLeadershipItReadBroughtUp(t *testing.T) {
 		h.cycle(ctx)
 	}()
 	<-waiting.read
+	// The pass reads the lead while it holds the caches, so no call can bring a cache
+	// up between what it read and what it lets go of.
+	if h.caches.mu.TryLock() {
+		h.caches.mu.Unlock()
+		close(waiting.resume)
+		<-swept
+		t.Fatal("the pass read the lead without holding the caches")
+	}
 	fc.lead()
 	put := make(chan error, 1)
 	go func() { put <- h.Local().CachePut(ctx, hot, "k", []byte("v2")) }()
-	// A pass that decided on what it read before it held the caches would let this
-	// put land first and then let go of it; the wait gives that a chance to show.
-	select {
-	case err := <-put:
-		put <- err
-	case <-time.After(20 * time.Millisecond):
-	}
 	close(waiting.resume)
 	<-swept
 

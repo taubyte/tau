@@ -35,6 +35,11 @@ func (s *fakeStore) IsLeader() bool {
 	return !s.follower
 }
 
+func (s *fakeStore) Leadership() (raft.Leadership, bool) {
+	lead, _ := s.MockCluster.Leadership()
+	return lead, s.IsLeader()
+}
+
 func (s *fakeStore) stepDown() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

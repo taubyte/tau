@@ -128,6 +128,11 @@ func (s *fakeStore) IsLeader() bool {
 	return !s.follower
 }
 
+func (s *fakeStore) Leadership() (raft.Leadership, bool) {
+	lead, _ := s.MockCluster.Leadership()
+	return lead, s.IsLeader()
+}
+
 // stepDown is a leadership flap: the node is still up, still reachable, and may
 // no longer write.
 func (s *fakeStore) stepDown() {

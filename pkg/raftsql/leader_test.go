@@ -23,6 +23,11 @@ type following struct {
 
 func (following) IsLeader() bool { return false }
 
+func (f following) Leadership() (raft.Leadership, bool) {
+	lead, _ := f.MockCluster.Leadership()
+	return lead, false
+}
+
 func (f following) Leader() (libp2ppeer.ID, error) { return f.leader, f.none }
 
 // followingGroups opens following members.

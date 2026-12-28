@@ -162,6 +162,11 @@ type follower struct {
 func (f follower) IsLeader() bool           { return false }
 func (f follower) Leader() (peer.ID, error) { return f.leader, f.err }
 
+func (f follower) Leadership() (raft.Leadership, bool) {
+	lead, _ := f.MockCluster.Leadership()
+	return lead, false
+}
+
 // leadingFrom is the orgs database as f's member reaches its leader, from h.
 func leadingFrom(f follower, h host.Host) raftsql.Leading {
 	return raftsql.Leading{Group: f, Host: h, Protocol: testProtocol, Name: "orgs"}

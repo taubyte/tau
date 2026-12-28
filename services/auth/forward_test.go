@@ -23,6 +23,11 @@ type following struct {
 func (following) IsLeader() bool                   { return false }
 func (f following) Leader() (libp2ppeer.ID, error) { return f.leader, f.err }
 
+func (f following) Leadership() (raft.Leadership, bool) {
+	lead, _ := f.MockCluster.Leadership()
+	return lead, false
+}
+
 // A node that does not lead auth's database hands every write to the one that
 // does, with the caller's token, and what it wrote is there.
 func TestAWriteOnAFollowerIsMadeByTheLeader(t *testing.T) {
