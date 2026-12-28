@@ -51,13 +51,13 @@ func TestAuthServesItsOrgsAndTheirSyncOnItsProtocol(t *testing.T) {
 	t.Cleanup(conn.Close)
 
 	orgsClient := authv1connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = orgsClient.ListOrgs(t.Context(), connect.NewRequest(&authv1.ListOrgsRequest{}))
+	_, err = again(t, orgsClient.ListOrgs, connect.NewRequest(&authv1.ListOrgsRequest{}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "%v", err)
 
 	sync := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: Database}))
+	_, err = again(t, sync.ExchangeVV, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: Database}))
 	require.NoError(t, err)
-	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: "elsewhere"}))
+	_, err = again(t, sync.ExchangeVV, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 

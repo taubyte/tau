@@ -41,7 +41,7 @@ func identityClient(t *testing.T, running ...any) authv1connect.IdentityServiceC
 }
 
 func TestANodesIdentityAdmitsWhoeverItSays(t *testing.T) {
-	got, err := identityClient(t, AdmitAll{}).Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "42"}))
+	got, err := again(t, identityClient(t, AdmitAll{}).Admit, connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "42"}))
 	require.NoError(t, err)
 	require.True(t, got.Msg.GetAdmitted())
 }
@@ -49,17 +49,17 @@ func TestANodesIdentityAdmitsWhoeverItSays(t *testing.T) {
 func TestAComposedIdentityDecidesAdmission(t *testing.T) {
 	c := identityClient(t, accounts{})
 
-	got, err := c.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "1", Login: "ada"}))
+	got, err := again(t, c.Admit, connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "1", Login: "ada"}))
 	require.NoError(t, err)
 	require.True(t, got.Msg.GetAdmitted())
 	require.Equal(t, []string{"acct-github.com"}, got.Msg.GetAccounts())
 
-	got, err = c.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "2", Login: "bob"}))
+	got, err = again(t, c.Admit, connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "2", Login: "bob"}))
 	require.NoError(t, err)
 	require.False(t, got.Msg.GetAdmitted())
 	require.Equal(t, "no account is linked to bob", got.Msg.GetReason())
 
-	_, err = c.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
+	_, err = again(t, c.Admit, connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
