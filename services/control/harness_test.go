@@ -1,6 +1,7 @@
 package control
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/control/v1/controlv1connect"
 	"github.com/taubyte/tau/pkg/specs"
@@ -132,6 +134,19 @@ func configured(cfg Config) func(into any) error {
 	}
 }
 
+// faults is how many faults the network has made between control's node and the
+// others. A step whose exact outcome needs every call of it carried intact reads it
+// before and after.
+func (h *harness) faults() uint64 {
+	var n uint64
+	for _, other := range h.nodes {
+		if other != h.in {
+			n += h.mn.Faulted(h.in.ID(), other.ID())
+		}
+	}
+	return n
+}
+
 // instance is another instance on the harness's network.
 func (h *harness) instance(t *testing.T) *servicetest.Instance {
 	t.Helper()
@@ -183,6 +198,13 @@ func as[T any](token string, msg *T) *connect.Request[T] {
 		r.Header().Set("Authorization", bearerPrefix+token)
 	}
 	return r
+}
+
+// sent is msg sent to call with token as its bearer, and sent again while control
+// answers Unavailable: a service the call needs was out of reach for now, and
+// control's callers send it again.
+func sent[Req, Res any](t *testing.T, call func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error), token string, msg *Req) (*connect.Response[Res], error) {
+	return rpctest.Again(t, func() (*connect.Response[Res], error) { return call(t.Context(), as(token, msg)) })
 }
 
 // codeOf is the code a call answered with, OK for none.
