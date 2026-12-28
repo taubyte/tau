@@ -3,7 +3,10 @@ package client
 import (
 	"context"
 
+	"connectrpc.com/connect"
+
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 )
 
 // What the tests running a real keyring, outside the package since the keyring
@@ -24,7 +27,19 @@ const (
 
 func (c *Client) Offered(ctx context.Context) ([]*keyringv1.Ring, error) { return c.offered(ctx) }
 
-func (c *Client) Healthy(ctx context.Context) bool { return c.healthy(ctx) }
+// Health is whether the keyring's raft group has a leader, as the first node that
+// answers says, or why none answered.
+func (c *Client) Health(ctx context.Context) (bool, error) {
+	healthy := false
+	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
+		res, err := api.Health(ctx, connect.NewRequest(&keyringv1.Empty{}))
+		if err == nil {
+			healthy = res.Msg.GetHealthy()
+		}
+		return err
+	})
+	return healthy, err
+}
 
 // Key is one version of ref, as the keyring holds it.
 func (s *Secrets) Key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {

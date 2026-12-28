@@ -17,6 +17,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
@@ -137,18 +138,34 @@ func TestAKeyGoesToAnotherRingWhenTheOneOfferedWasRetired(t *testing.T) {
 
 // A node that has not applied the newer ring offers only the retired one, so the
 // next is looked for at every node.
+//
+// Which rings the leader was asked is one store's only when the network carried
+// it intact: a store sent again asks again, so the step runs on fresh nodes until
+// one is.
 func TestARingRetiredOnTheLeaderIsLookedPastAtEveryNode(t *testing.T) {
 	older, newer := twoRings(t)
-	l := &leader{retired: map[string]bool{"older": true}}
-	c := reaching(t,
-		offering{rings: []*keyringv1.Ring{older}, leader: l},
-		offering{rings: []*keyringv1.Ring{newer, older}, leader: l},
-	)
+	for {
+		l := &leader{retired: map[string]bool{"older": true}}
+		c := reaching(t,
+			offering{rings: []*keyringv1.Ring{older}, leader: l},
+			offering{rings: []*keyringv1.Ring{newer, older}, leader: l},
+		)
 
-	sk, _, err := c.store(t.Context(), someRef, dek)
-	require.NoError(t, err)
-	require.Equal(t, "newer", sk.GetRing())
-	require.Equal(t, []string{"older", "newer"}, l.rings(), "the first node's offer was not the one asked first")
+		before := c.faults()
+		sk, err := rpctest.Again(t, func() (*keyringv1.StoredKey, error) {
+			sk, _, err := c.store(t.Context(), someRef, dek)
+			return sk, err
+		})
+		require.NoError(t, err)
+		require.Equal(t, "newer", sk.GetRing())
+		asked := l.rings()
+		if c.faults() == before {
+			require.Equal(t, []string{"older", "newer"}, asked, "the first node's offer was not the one asked first")
+			return
+		}
+		require.Equal(t, "older", asked[0], "the first node's offer was not the one asked first")
+		require.Equal(t, []string{"newer"}, slices.DeleteFunc(asked, func(r string) bool { return r == "older" }), "the newer ring was asked for more than the one store it took")
+	}
 }
 
 func TestAKeyEveryRingRefusesIsNotStored(t *testing.T) {

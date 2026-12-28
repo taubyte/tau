@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/genesis"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
@@ -81,6 +83,7 @@ func (m *memory) List(_ context.Context, prefix string) ([]string, error) {
 // cloud is keyring nodes, and a node running none that reaches them by discovery.
 type cloud struct {
 	t     *testing.T
+	mn    *taupeer.Mocknet
 	keyed []*servicetest.Instance
 	rings []interface{ Close() error }
 	// node runs no keyring; nodes is the keyring as it reaches it.
@@ -98,7 +101,7 @@ func newCloud(t *testing.T, n int, opts ...keyring.Option) *cloud {
 func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *cloud {
 	t.Helper()
 	mn := peertest.Net(t)
-	c := &cloud{t: t}
+	c := &cloud{t: t, mn: mn}
 	for range n {
 		in := servicetest.New(t, mn, c.keyed...)
 		if key != "" {
@@ -187,8 +190,24 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 		}
 		return true
 	}, 90*time.Second, 50*time.Millisecond, "the keyring nodes never came to keep one state")
-	_, err = through.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref}))
-	require.NoError(c.t, err)
+	require.NoError(c.t, rpctest.Sent(c.t, func() error {
+		_, err := through.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref}))
+		return err
+	}))
+}
+
+// faults is how many faults the network has made between the cloud's nodes. A step
+// whose exact outcome needs every stream of it carried intact reads it before and
+// after.
+func (c *cloud) faults() uint64 {
+	all := append([]*servicetest.Instance{c.node}, c.keyed...)
+	var n uint64
+	for i, a := range all {
+		for _, b := range all[i+1:] {
+			n += c.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
 }
 
 // as is owner's secrets in store, through a client of the node running no keyring.
@@ -203,6 +222,16 @@ func (c *cloud) as(owner string, store client.Store, opts ...client.SecretsOptio
 func (c *cloud) secrets(store client.Store, opts ...client.SecretsOption) *client.Secrets {
 	c.t.Helper()
 	return c.as("vault", store, opts...)
+}
+
+// set is s.Set, sent again as its callers send it.
+func set(t *testing.T, s *client.Secrets, key, name, value string) error {
+	return rpctest.Sent(t, func() error { return s.Set(t.Context(), key, name, []byte(value)) })
+}
+
+// get is s.Get, sent again as its callers send it.
+func get(t *testing.T, s *client.Secrets, name string) ([]byte, error) {
+	return rpctest.Again(t, func() ([]byte, error) { return s.Get(t.Context(), name) })
 }
 
 // alone is a client on a node that finds no keyring.
