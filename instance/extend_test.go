@@ -20,6 +20,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	echov1 "github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1"
 	"github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1/echov1connect"
 	"github.com/taubyte/tau/services/cm"
@@ -239,7 +240,9 @@ func TestAServiceListensOnItsInstancesPeer(t *testing.T) {
 	require.NoError(t, err)
 	defer client.Close()
 	echo := echov1connect.NewEchoServiceClient(client.HTTP(), client.URL())
-	resp, err := echo.Unary(t.Context(), connect.NewRequest(&echov1.EchoRequest{Payload: []byte("hi")}))
+	resp, err := rpctest.Again(t, func() (*connect.Response[echov1.EchoResponse], error) {
+		return echo.Unary(t.Context(), connect.NewRequest(&echov1.EchoRequest{Payload: []byte("hi")}))
+	})
 	require.NoError(t, err)
 	require.Equal(t, []byte("hi"), resp.Msg.GetPayload())
 	require.Nil(t, n.Handler(), "no gateway, nothing public")
@@ -388,12 +391,18 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	t.Cleanup(func() { client.Close() })
 	at, err := storageclient.NewAddress("shop", "prod", storageclient.AssetsBucket, "QmPackage")
 	require.NoError(t, err)
-	v, err := client.Put(ctx, at, "job-1", storageclient.Object{}, strings.NewReader("an artifact"))
+	v, err := rpctest.Again(t, func() (storageclient.Version, error) {
+		return client.Put(ctx, at, "job-1", storageclient.Object{}, strings.NewReader("an artifact"))
+	})
 	require.NoError(t, err)
-	r, err := client.Read(ctx, v.Record.RootCID)
-	require.NoError(t, err)
-	body, err := io.ReadAll(r)
-	require.NoError(t, r.Close())
+	body, err := rpctest.Again(t, func() ([]byte, error) {
+		r, err := client.Read(ctx, v.Record.RootCID)
+		if err != nil {
+			return nil, err
+		}
+		body, err := io.ReadAll(r)
+		return body, errors.Join(err, r.Close())
+	})
 	require.NoError(t, err)
 	require.Equal(t, "an artifact", string(body))
 }

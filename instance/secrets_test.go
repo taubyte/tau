@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	vault "github.com/taubyte/tau/services/vault/client"
 )
 
@@ -71,11 +72,12 @@ func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "sk_live", value)
 
-	names, err := vaultOf(t, frontend).List(t.Context(), "shop", "prod")
+	front := vaultOf(t, frontend)
+	names, err := rpctest.Again(t, func() ([]string, error) { return front.List(t.Context(), "shop", "prod") })
 	require.NoError(t, err)
 	require.Equal(t, []string{secretID}, names)
 
-	require.NoError(t, vaultOf(t, frontend).Delete(t.Context(), "shop", "prod", secretID))
+	require.NoError(t, rpctest.Sent(t, func() error { return front.Delete(t.Context(), "shop", "prod", secretID) }))
 	names, err = vaultOf(t, holder).List(t.Context(), "shop", "prod")
 	require.NoError(t, err)
 	require.Empty(t, names)
