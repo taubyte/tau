@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -9,10 +10,12 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 )
@@ -43,6 +46,38 @@ type schedule struct {
 	order []string
 	// build is where the build got to, empty if it never began.
 	build buildState
+
+	// net is the network the race's nodes are on, and faults what it had made when
+	// the race began. A race the network made a fault in is not the order it was
+	// meant to be: diverged is its points having left that order's, and intact is
+	// the race having run with neither.
+	net      *network
+	faults   uint64
+	diverged bool
+	intact   bool
+}
+
+// settles is how long the network takes to carry what is in flight between two
+// points: a stream's opening held back and a link's latency on each message. Before
+// each pick the bubble's clock runs this long, so which points are parked is the
+// race's doing and not the network's. It is short beside the service's own bounds
+// on a call, ApplyTimeout the least of them, so a race's picks do not outlast them.
+const settles = 250 * time.Millisecond
+
+// blocked is how long a transition may wait at no point before it is taken to be
+// blocked there.
+const blocked = time.Minute
+
+// carried is whether the race ran on a network that made no fault in it.
+func (s *schedule) carried() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.net == nil || s.intact
+}
+
+// struck is whether the network has made a fault since the race began.
+func (s *schedule) struck() bool {
+	return s.net != nil && s.net.faulted() != s.faults
 }
 
 type buildState string
@@ -117,19 +152,27 @@ func (s *schedule) unpark(t *stall) {
 }
 
 // drive releases one parked point at a time, the one the explorer picks, until
-// every transition has ended and nothing is parked.
+// every transition has ended and nothing is parked. A race whose points leave its
+// order's because the network made a fault runs on to its end, each pick the first.
 func (s *schedule) drive(t *testing.T) {
 	t.Helper()
+	var waited time.Duration
 	for {
+		time.Sleep(settles)
 		synctest.Wait()
 
 		s.mu.Lock()
 		parked, inFlight := slices.Clone(s.parked), s.running
 		s.mu.Unlock()
 		if len(parked) == 0 {
-			require.Zero(t, inFlight, "a transition is blocked at no point, after %s", s)
-			break
+			if inFlight == 0 {
+				break
+			}
+			waited += settles
+			require.Less(t, waited, blocked, "a transition is blocked at no point, after %s", s)
+			continue
 		}
+		waited = 0
 
 		slices.SortFunc(parked, func(a, b *stall) int { return strings.Compare(a.at, b.at) })
 		points := make([]string, len(parked))
@@ -139,8 +182,14 @@ func (s *schedule) drive(t *testing.T) {
 		require.Len(t, slices.Compact(slices.Clone(points)), len(points),
 			"two goroutines are parked at one point, so an order cannot tell them apart: %v", points)
 
-		i, err := s.choose.pick(points)
-		require.NoError(t, err)
+		i := 0
+		if !s.diverged {
+			var err error
+			if i, err = s.choose.pick(points); err != nil {
+				require.True(t, s.struck(), "%v", err)
+				s.diverged, i = true, 0
+			}
+		}
 		next := parked[i]
 		s.unpark(next)
 		s.mu.Lock()
@@ -149,10 +198,15 @@ func (s *schedule) drive(t *testing.T) {
 		close(next.release)
 	}
 
+	struck := s.struck()
 	s.mu.Lock()
 	s.driving = false
+	s.intact = !s.diverged && !struck
 	s.mu.Unlock()
 	t.Logf("order: %s", s)
+	if !s.carried() {
+		t.Logf("the network made a fault in this order: it is run again")
+	}
 }
 
 // before is whether the point a was released ahead of the point b, both having
@@ -178,6 +232,7 @@ func (s *schedule) over(h *harness) {
 	h.builders = scheduledBuilders{Builders: h.builders, s: s}
 	h.records.gated(s)
 	h.builder.run = s.run
+	s.net, s.faults = h.net, h.net.faulted()
 }
 
 // read is a point when it is made outside a section.
@@ -338,14 +393,26 @@ func (e *explorer) next() bool {
 }
 
 // everyOrder runs race once for each order of its schedule's points, each run in
-// a bubble of its own, and is how many orders there were.
+// a bubble of its own, and is how many orders there were. An order the network
+// made a fault in is run again, on a network of its own, until one runs intact.
 func everyOrder(t *testing.T, race func(*testing.T, *schedule)) int {
 	t.Helper()
 	e := &explorer{}
 	for n := 1; ; n++ {
-		t.Run(strconv.Itoa(n), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) { race(t, &schedule{choose: e}) })
-		})
+		for again := 0; ; again++ {
+			name := strconv.Itoa(n)
+			if again > 0 {
+				name = fmt.Sprintf("%d again %d", n, again)
+			}
+			s := &schedule{choose: e}
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) { race(t, s) })
+			})
+			if s.carried() {
+				break
+			}
+			e.made = nil
+		}
 		if !e.next() {
 			return n
 		}
@@ -372,4 +439,30 @@ func requireCancelOutcome(t *testing.T, h *harness, s *schedule, id string, canc
 		require.NotEqual(t, buildFinished, s.built(),
 			"a cancel that answered nil must stop the build it raced or keep it from starting, not leave it to finish")
 	}
+}
+
+// requireAnswered is err nil, one of the answers the race's contract gives, or one
+// its caller sends again: all a race the network made a fault in promises of it.
+func requireAnswered(t *testing.T, err error, contract ...error) {
+	t.Helper()
+	if err == nil || rpctest.SendAgain(err) {
+		return
+	}
+	for _, c := range contract {
+		if errors.Is(err, c) {
+			return
+		}
+	}
+	require.Fail(t, "an answer the race's contract does not give", "%v", err)
+}
+
+// requireCancelUnderFaults is what a cancel promises in a race the network made a
+// fault in: one its caller sends again promises nothing, and any other answer what
+// it promises on an intact network.
+func requireCancelUnderFaults(t *testing.T, h *harness, s *schedule, id string, cancelErr error) {
+	t.Helper()
+	if rpctest.SendAgain(cancelErr) {
+		return
+	}
+	requireCancelOutcome(t, h, s, id, cancelErr)
 }
