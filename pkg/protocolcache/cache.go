@@ -65,8 +65,9 @@ type answer[N Node, R Read[N, V], V any] struct {
 	r    R
 	in   *Cache[N, R, V]
 	done chan struct{}
-	// ready says done is closed without receiving from it: a receive takes the
-	// channel's lock even once closed, and every request reads a cached answer.
+	// ready says everything done guards is written, without receiving from done: a
+	// receive takes the channel's lock even once closed, and every request reads a
+	// cached answer.
 	ready atomic.Bool
 	value V
 	err   error
@@ -202,7 +203,9 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 	}
 	k.admit(a)
 	// A SESSION THAT WENT LIVE WHILE THIS WAS READ unwatched passed it by: the reader
-	// is told here instead, to read it again, watched.
+	// is told here instead, to read it again, watched. It is ready before this looks,
+	// so a session counted after the look finds it ready and tells the reader itself.
+	a.ready.Store(true)
 	if a.s == nil && a.sessions != k.w.sessions.Load() {
 		if to := k.told.Load(); to != nil {
 			(*to).Changed()
