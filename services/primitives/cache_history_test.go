@@ -12,15 +12,19 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/linearizable"
 )
 
-// kvIn is one cache call: a Put of value, or a Get.
+// kvIn is one cache call, a Put of value or a Get; or, with moved, the lead moving,
+// which the history holds once for every key.
 type kvIn struct {
 	key   string
 	put   bool
 	value string
+	moved bool
 }
 
 // kvOut is what a Get found; unknown is a Put whose outcome was never seen.
@@ -36,45 +40,31 @@ type held struct {
 	ok    bool
 }
 
-// lossyMap is a cache as cache.go promises it: an entry may be lost at any moment
-// (a new leader starts empty, a full cache evicts), but a Get never finds a value
-// older than the last Put, nor one lost before it.
-type lossyMap struct{}
+// leadersMap is a raft cache as cache.go promises it: a map each leadership starts
+// empty, which loses nothing until the lead moves. The fixture's hot cache has no
+// ttl, and room for every entry this test writes.
+type leadersMap struct{}
 
-func (lossyMap) Init() held         { return held{} }
-func (lossyMap) Key(in kvIn) string { return in.key }
+func (leadersMap) Init() held         { return held{} }
+func (leadersMap) Key(in kvIn) string { return in.key }
 
-func (lossyMap) Step(s held, in kvIn, out kvOut) (held, bool) {
+func (leadersMap) Step(s held, in kvIn, out kvOut) (held, bool) {
 	switch {
+	case in.moved:
+		return held{}, true
 	case in.put:
 		return held{value: in.value, ok: true}, true
-	case !out.found:
-		return held{}, true
+	case out.found:
+		return s, s.ok && s.value == out.value
 	}
-	return s, s.ok && s.value == out.value
+	return s, !s.ok
 }
 
-// keptMap is a map that never loses an entry: more than a cache promises.
-type keptMap struct{ lossyMap }
-
-func (keptMap) Step(s held, in kvIn, out kvOut) (held, bool) {
-	if !in.put && !out.found {
-		return s, !s.ok
-	}
-	return lossyMap{}.Step(s, in, out)
-}
-
-// lead makes this the node that may write.
-func (c *fakeCluster) lead() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.follower, c.leads = false, ""
-}
-
-// THE RAFT CACHE IS A LINEARIZABLE LOSSY MAP ACROSS LEADER CHANGES: clients calling
+// THE RAFT CACHE IS A LINEARIZABLE MAP EACH LEADERSHIP STARTS EMPTY: clients calling
 // either node at once, while the lead moves from one node to the other and back,
-// never find a value a later Put replaced, nor one an earlier Get found gone.
-func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
+// find every value the leadership answering them was given and nothing from one
+// before it, the node that wins the lead back included.
+func TestARaftCacheIsALinearizableMapEachLeadershipStartsEmpty(t *testing.T) {
 	seed := uint64(time.Now().UnixNano())
 	if s := os.Getenv("PRIMITIVES_SEED"); s != "" {
 		parsed, err := strconv.ParseUint(s, 10, 64)
@@ -130,18 +120,28 @@ func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
 		})
 	}
 	// The lead moves while they call: to b a third of the way in, and back to a at
-	// two thirds. The old leader stops leading before the new one starts.
+	// two thirds. The old leader stops leading before the new one starts, and the
+	// move is a call on every key spanning both.
+	move := func(from, to *fakeCluster, toID libp2ppeer.ID) {
+		moving := make([]linearizable.Call[kvIn, kvOut], 0, len(keys))
+		for _, key := range keys {
+			moving = append(moving, h.Call(kvIn{key: key, moved: true}))
+		}
+		from.follow(toID)
+		to.lead()
+		for _, call := range moving {
+			call.Return(kvOut{})
+		}
+	}
 	wg.Go(func() {
 		for made.Load() < clients*calls/3 {
 			time.Sleep(time.Millisecond)
 		}
-		first.follow(b.host.ID())
-		second.lead()
+		move(first, second, b.host.ID())
 		for made.Load() < 2*clients*calls/3 {
 			time.Sleep(time.Millisecond)
 		}
-		second.follow(a.host.ID())
-		first.lead()
+		move(second, first, a.host.ID())
 	})
 	wg.Wait()
 
@@ -149,6 +149,7 @@ func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
 	var puts, lost, found, missed int
 	for _, op := range ops {
 		switch {
+		case op.In.moved:
 		case op.In.put && op.Out.unknown:
 			lost++
 		case op.In.put:
@@ -159,11 +160,8 @@ func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
 			missed++
 		}
 	}
-	// A new leader starts empty, so as a map that never loses an entry the history
-	// is expected not to hold: this says whether the run reached a loss at all.
-	t.Logf("%d calls: %d puts, %d lost, %d gets found, %d found nothing; as a map that never loses: %d keys not linearizable",
-		len(ops), puts, lost, found, missed, len(linearizable.CheckKeyed(keptMap{}, ops)))
-	for _, f := range linearizable.CheckKeyed(lossyMap{}, ops) {
+	t.Logf("%d calls: %d puts, %d lost, %d gets found, %d found nothing", len(ops), puts, lost, found, missed)
+	for _, f := range linearizable.CheckKeyed(leadersMap{}, ops) {
 		var b strings.Builder
 		for _, op := range ops {
 			if op.In.key != f.Key {
@@ -174,6 +172,8 @@ func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
 				ret = "never"
 			}
 			switch {
+			case op.In.moved:
+				fmt.Fprintf(&b, "\n  [%d,%s] the lead moved", op.Call, ret)
 			case op.In.put:
 				fmt.Fprintf(&b, "\n  [%d,%s] put %s unknown=%t", op.Call, ret, op.In.value, op.Out.unknown)
 			case op.Out.found:
@@ -182,7 +182,7 @@ func TestARaftCacheIsALinearizableLossyMapAcrossLeaderChanges(t *testing.T) {
 				fmt.Fprintf(&b, "\n  [%d,%s] get none", op.Call, ret)
 			}
 		}
-		t.Errorf("key %s is not linearizable as a lossy map (seed %d); the longest order found explains %d of its calls:%s",
+		t.Errorf("key %s is not linearizable as a map each leadership starts empty (seed %d); the longest order found explains %d of its calls:%s",
 			f.Key, seed, len(f.Order), b.String())
 	}
 }

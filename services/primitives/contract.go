@@ -41,4 +41,5 @@ var (
 	ErrClosed             = client.ErrClosed
 	ErrNotLeading         = client.ErrNotLeading
 	ErrUncertain          = client.ErrUncertain
+	ErrLeadMoved          = client.ErrLeadMoved
 )

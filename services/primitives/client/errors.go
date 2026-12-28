@@ -116,6 +116,13 @@ var ErrNotLeading = errors.New("primitives: this node is not the one that may wr
 // recognised wherever it lands.
 var ErrUncertain = errors.New("primitives: the write was taken but not confirmed, so it may have landed")
 
+// ErrLeadMoved is a call on a cache the leader alone holds, made while this node's
+// lead changed under it: it was answered from entries of a lead that is over, which
+// the next one does not keep, so the answer is not given. It is a retry, and never
+// sent on. A write so refused is ErrUncertain too: it may have reached those
+// entries, as any cache write a caller retries may have.
+var ErrLeadMoved = errors.New("primitives: this node's lead changed while it answered from the cache it holds as leader")
+
 // NotLeading is that refusal with the leader's name on it. The service names the
 // leader and does not dial it: forwarding would be a second write path.
 type NotLeading struct{ Leader string }

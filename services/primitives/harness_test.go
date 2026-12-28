@@ -68,6 +68,12 @@ func compiled(t testing.TB) []byte {
 // compiledWith is the fixture with hot's ceiling at hot.
 func compiledWith(t testing.TB, hot string) []byte {
 	t.Helper()
+	return compiledHot(t, "consensus: raft\nsize: "+hot+"\n")
+}
+
+// compiledHot is the fixture with hot declared as hot, below its id.
+func compiledHot(t testing.TB, hot string) []byte {
+	t.Helper()
 	c := mappedFrom(t, map[string]string{
 		"/project.yaml":           projectYAML,
 		"/sync/audit.yaml":        "id: " + auditID + "\nlog:\n    consensus: raft\n",
@@ -79,7 +85,7 @@ func compiledWith(t testing.TB, hot string) []byte {
 		"/sync/fragile.yaml":      "id: " + deadID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1s\n    max_attempts: 1\n",
 		"/cache/pages.yaml":       "id: " + pagesID + "\nconsensus: crdt\nsize: 1MB\nttl: 1m\n",
 		"/cache/rumors.yaml":      "id: " + rumorsID + "\nconsensus: gossip\nsize: 1MB\n",
-		"/cache/hot.yaml":         "id: " + hotID + "\nconsensus: raft\nsize: " + hot + "\n",
+		"/cache/hot.yaml":         "id: " + hotID + "\n" + hot,
 		"/cache/mirror.yaml":      "id: " + mirrorID + "\nconsensus: raft\nsize: 1MB\nreplicated: true\n",
 		"/cache/rooms.yaml":       "id: " + roomsID + "\nconsensus: raft\nsize: 1MB\ninstances:\n    limit: 3\n    validator: may-open\n",
 		"/function/may-open.yaml": "id: " + mayOpenID + "\npackage: admitter\nimplements: instance-validator\nexecution:\n    call: admit\n    timeout: 15s\n    memory: 8MiB\n",
@@ -169,6 +175,47 @@ type fakeCluster struct {
 	follower bool
 	// leads is who it says may write; elsewhere when unset.
 	leads libp2ppeer.ID
+	// waiting is the next Leadership read, held once it has read until the test lets
+	// it go.
+	waiting *paused
+}
+
+// paused is a Leadership read held once it has read: read is closed when it has, and
+// it answers once resume is closed.
+type paused struct{ read, resume chan struct{} }
+
+// pause holds the next Leadership read, once it has read, until resume is closed.
+func (c *fakeCluster) pause() *paused {
+	p := &paused{read: make(chan struct{}), resume: make(chan struct{})}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waiting = p
+	return p
+}
+
+// Leadership is the mock's, led in only while this is not a follower.
+func (c *fakeCluster) Leadership() (raft.Leadership, bool) {
+	c.mu.Lock()
+	lead, _ := c.MockCluster.Leadership()
+	leads, p := !c.follower, c.waiting
+	c.waiting = nil
+	c.mu.Unlock()
+	if p != nil {
+		close(p.read)
+		<-p.resume
+	}
+	return lead, leads
+}
+
+// lead makes this the node that may write, in a term after the one it stopped
+// leading in, as raft elects it.
+func (c *fakeCluster) lead() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.follower {
+		c.MockCluster.NextTerm()
+	}
+	c.follower, c.leads = false, ""
 }
 
 // oneGroup answers every namespace with the same group.

@@ -92,6 +92,7 @@ var refusals = []refusal{
 	{err: ErrQueueFull, code: connect.CodeUnavailable},
 	{err: ErrForming, code: connect.CodeUnavailable},
 	{err: ErrUncertain, code: connect.CodeUnavailable},
+	{err: ErrLeadMoved, code: connect.CodeUnavailable},
 	{err: ErrClosed, code: connect.CodeUnavailable},
 	{err: ErrNoLinks, code: connect.CodeUnavailable},
 }

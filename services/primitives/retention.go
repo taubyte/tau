@@ -34,7 +34,7 @@ func (s *server) run(ctx context.Context) {
 // cycle is one turn: the leader's tasking, and the lifecycle pass.
 func (s *server) cycle(ctx context.Context) {
 	cluster, err := s.consensus()
-	s.caches.sweep(err == nil && cluster.IsLeader())
+	s.caches.sweep(cluster)
 	if err != nil {
 		return
 	}
