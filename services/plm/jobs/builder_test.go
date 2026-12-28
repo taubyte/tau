@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,91 +15,99 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	builderclient "github.com/taubyte/tau/services/builder/client"
+	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	registry "github.com/taubyte/tau/services/registry/client"
 )
 
 func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
-	h := newHarness(t)
-	h.runs(t, testProject, testEnvironment)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		h.runs(t, testProject, testEnvironment)
+		id := h.planned(t, testRef, testCommit)
 
-	var during plmv1.JobStatus
-	h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
-		during = h.status(t, w.JobID)
-		fmt.Fprintf(out, "building %s\n", w.CommitSHA)
-		return out.Asset(context.Background(), homeID, registry.Limits{}, strings.NewReader("the artifact"))
-	}
+		var during plmv1.JobStatus
+		h.builder.run = func(_ context.Context, w builderclient.Work, out builderclient.Output) error {
+			during = h.status(t, w.JobID)
+			fmt.Fprintf(out, "building %s\n", w.CommitSHA)
+			return out.Asset(context.Background(), homeID, registry.Limits{}, strings.NewReader("the artifact"))
+		}
 
-	require.True(t, h.mustStep(t))
+		if !h.carried(func() { h.ran(t, id) }) {
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+			return false
+		}
 
-	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, during,
-		"the record must say Claimed while the run is going")
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, during,
+			"the record must say Claimed while the run is going")
 
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
-	require.Equal(t, uint32(1), rec.Attempt)
-	require.Zero(t, rec.ClaimedUntil)
-	require.Empty(t, rec.Holder)
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
+		require.Equal(t, uint32(1), rec.Attempt)
+		require.Zero(t, rec.ClaimedUntil)
+		require.Empty(t, rec.Holder)
 
-	ready, claimed := depthOf(t, h.work)
-	require.Equal(t, 0, ready)
-	require.Equal(t, 0, claimed)
+		ready, claimed := depthOf(t, h.work)
+		require.Equal(t, 0, ready)
+		require.Equal(t, 0, claimed)
 
-	require.Empty(t, h.open(t, testRepo))
+		require.Empty(t, h.open(t, testRepo))
 
-	work := h.builder.seen()
-	require.Len(t, work, 1)
-	require.Equal(t, builderclient.Work{
-		JobID: id, RepositoryKey: testRepo, Ref: testRef, CommitSHA: testCommit,
-		Before: "", ProjectID: testProject, Attempt: 1, Environment: testEnvironment,
-		Within: h.cfg.BuildTimeout, Configures: true,
-	}, work[0], "bounded by the build timeout, the lease being that and its margin, and told the repository is the project's configuration")
+		work := h.builder.seen()
+		require.Len(t, work, 1)
+		require.Equal(t, builderclient.Work{
+			JobID: id, RepositoryKey: testRepo, Ref: testRef, CommitSHA: testCommit,
+			Before: "", ProjectID: testProject, Attempt: 1, Environment: testEnvironment,
+			Within: h.cfg.BuildTimeout, Configures: true,
+		}, work[0], "bounded by the build timeout, the lease being that and its margin, and told the repository is the project's configuration")
 
-	job, err := h.job(id)
-	require.NoError(t, err)
+		job, err := h.job(id)
+		require.NoError(t, err)
 
-	// WHAT THE RUN PRODUCED IS ON THE JOB AS CONTENT IDS, and the bytes are in
-	// the asset store — one Put for the artifact, during the run, and one for
-	// the log, at the end of it.
-	require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, job.GetAssetCid())
-	require.Equal(t, "the artifact", h.assets.content(t, job.GetAssetCid()["prod/"+homeID]))
+		// WHAT THE RUN PRODUCED IS ON THE JOB AS CONTENT IDS, and the bytes are in
+		// the asset store — one Put for the artifact, during the run, and one for
+		// the log, at the end of it.
+		require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, job.GetAssetCid())
+		require.Equal(t, "the artifact", h.assets.content(t, job.GetAssetCid()["prod/"+homeID]))
 
-	logCID, logged := job.GetLogs()[stamp(1)]
-	require.True(t, logged, "the log of attempt 1 is keyed by the attempt: %v", job.GetLogs())
-	p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
-	require.NoError(t, err)
-	require.Equal(t, "building "+testCommit+"\n"+
-		fmt.Sprintf("prod published as revision 2 (%s), running %s for 1 resources\n", p.Object, testCommit),
-		h.assets.content(t, logCID), "and what it published, said where the run's log ends")
+		logCID, logged := job.GetLogs()[stamp(1)]
+		require.True(t, logged, "the log of attempt 1 is keyed by the attempt: %v", job.GetLogs())
+		p, err := rpctest.Again(t, func() (manifests.Pointer, error) {
+			return h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		})
+		require.NoError(t, err)
+		require.Equal(t, "building "+testCommit+"\n"+
+			fmt.Sprintf("prod published as revision 2 (%s), running %s for 1 resources\n", p.Object, testCommit),
+			h.assets.content(t, logCID), "and what it published, said where the run's log ends")
 
-	// And no file is left behind once the builder lets go: the log is scratch, and
-	// what survives is the cid above.
-	h.letGo(t)
+		// And no file is left behind once the builder lets go: the log is scratch, and
+		// what survives is the cid above.
+		h.letGo(t)
+		return true
+	})
 }
 
 func TestBeforeIsWhatThisServiceItselfLastFinished(t *testing.T) {
 	h := newHarness(t)
 
-	h.planned(t, testRef, testCommit)
-	require.True(t, h.mustStep(t))
+	first := h.planned(t, testRef, testCommit)
+	h.ran(t, first)
 
 	next := "89abcdef0123456789abcdef0123456789abcdef"
-	h.planned(t, testRef, next)
-	require.True(t, h.mustStep(t))
+	second := h.planned(t, testRef, next)
+	h.ran(t, second)
 
-	work := h.builder.seen()
-	require.Len(t, work, 2)
-	require.Empty(t, work[0].Before, "a ref with no history is a full build")
-	require.Equal(t, testCommit, work[1].Before)
+	require.Empty(t, h.handed(t, first).Before, "a ref with no history is a full build")
+	require.Equal(t, testCommit, h.handed(t, second).Before)
 
 	// A different ref of the same repository has its own anchor.
-	h.planned(t, "refs/heads/other", testCommit)
-	require.True(t, h.mustStep(t))
-	require.Empty(t, h.builder.seen()[2].Before)
+	other := h.planned(t, "refs/heads/other", testCommit)
+	h.ran(t, other)
+	require.Empty(t, h.handed(t, other).Before)
 }
 
 func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
@@ -108,7 +117,7 @@ func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
 		return errors.New("compile error")
 	}
 
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
@@ -128,7 +137,7 @@ func TestABuilderThatPanicsIsAFailedBuild(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error { panic("nil map write") }
 
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, id))
 	require.Contains(t, h.mustRecord(t, id).Reason, "panicked")
 }
@@ -145,7 +154,7 @@ func TestCancelWhileRunningStopsTheRunAndKeepsTheCancelledStatus(t *testing.T) {
 		return ctx.Err()
 	}
 
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	require.Equal(t, context.Canceled, ctxErr)
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
@@ -159,7 +168,7 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 			c.BuildTimeout = time.Hour
 			c.ClaimMargin = time.Minute
 		})
-		h.planned(t, testRef, testCommit)
+		id := h.planned(t, testRef, testCommit)
 
 		var left time.Duration
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
@@ -168,7 +177,7 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 			left = time.Until(deadline)
 			return nil
 		}
-		require.True(t, h.mustStep(t))
+		h.ran(t, id)
 
 		// VisibilityTimeout defaulted to BuildTimeout + DefaultClaimMargin, and
 		// the margin here is a minute rather than the default.
@@ -181,7 +190,7 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 			c.BuildTimeout = time.Minute
 			c.Queue.VisibilityTimeout = 24 * time.Hour
 		})
-		h.planned(t, testRef, testCommit)
+		id := h.planned(t, testRef, testCommit)
 
 		var left time.Duration
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
@@ -190,78 +199,100 @@ func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T)
 			left = time.Until(deadline)
 			return nil
 		}
-		require.True(t, h.mustStep(t))
+		h.ran(t, id)
 		require.InDelta(t, time.Minute.Seconds(), left.Seconds(), 5,
 			"a generous lease must not silently become the build timeout")
 	})
 }
 
 func TestARunWhoseClaimExpiredMidRunPublishesNothing(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
-		fmt.Fprint(out, "a build whose claim went\n")
-		// Somebody else takes the job while this run is going: the lease
-		// elapses and the queue redelivers it.
-		h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
-		_, err := h.work.Claim()
-		require.NoError(t, err)
-		return nil
-	}
+		h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+			fmt.Fprint(out, "a build whose claim went\n")
+			// Somebody else takes the job while this run is going: the lease
+			// elapses and the queue redelivers it.
+			h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
+			_, err := h.work.Claim()
+			require.NoError(t, err)
+			return nil
+		}
 
-	err := h.runNext(t)
-	require.ErrorIs(t, err, queue.ErrStaleDelivery)
+		var err error
+		carried := h.carried(func() { err = h.runNext(t) })
 
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(),
-		"the loser must not write a terminal status")
-	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment), "and must not move the anchor")
-	require.Zero(t, h.assets.count(),
-		"and must ship nothing: an ack it cannot make is a log no record will ever name, "+
-			"which is the orphan the shutdown path already declines to create")
+		// A run the network lost decides nothing either.
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(),
+			"the loser must not write a terminal status")
+		require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment), "and must not move the anchor")
+		require.Zero(t, h.assets.count(),
+			"and must ship nothing: an ack it cannot make is a log no record will ever name, "+
+				"which is the orphan the shutdown path already declines to create")
+		if !carried {
+			return false
+		}
+		require.ErrorIs(t, err, queue.ErrStaleDelivery)
+		return true
+	})
 }
 
 func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
-		fmt.Fprint(out, "a build whose node stopped leading\n")
-		h.store.stepDown()
-		return nil
-	}
+		h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+			fmt.Fprint(out, "a build whose node stopped leading\n")
+			h.store.stepDown()
+			return nil
+		}
 
-	err := h.runNext(t)
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.ErrorContains(t, err, "not the leader of "+plmclient.QueueDomain)
-	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
-	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
+		var err error
+		carried := h.carried(func() { err = h.runNext(t) })
 
-	_, claimed := depthOf(t, h.work)
-	require.Equal(t, 1, claimed, "and the delivery a follower could not settle comes back")
-	require.Zero(t, h.assets.count(), "and nothing it built or printed reached the store")
+		// A run the network lost decides nothing either.
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
+		require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
+		_, claimed := depthOf(t, h.work)
+		require.Equal(t, 1, claimed, "and the delivery a follower could not settle comes back")
+		require.Zero(t, h.assets.count(), "and nothing it built or printed reached the store")
+		if !carried {
+			return false
+		}
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+		require.ErrorContains(t, err, "not the leader of "+plmclient.QueueDomain)
+		return true
+	})
 }
 
 func TestAWorkerThatDiedCostsAnAttemptAndTheJobComesBack(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	// A dead worker is a claim nobody ever acknowledges.
-	d, err := h.work.Claim()
-	require.NoError(t, err)
-	require.Equal(t, uint32(1), d.Attempt)
+		// A dead worker is a claim nobody ever acknowledges.
+		d, err := h.work.Claim()
+		require.NoError(t, err)
+		require.Equal(t, uint32(1), d.Attempt)
 
-	h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
+		h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
 
-	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
-	require.Equal(t, uint32(1), h.mustRecord(t, id).Attempt,
-		"the record counts the runs it actually saw")
+		if !h.carried(func() { h.ran(t, id) }) {
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+			return false
+		}
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+		require.Equal(t, uint32(1), h.mustRecord(t, id).Attempt,
+			"the record counts the runs it actually saw")
 
-	work := h.builder.seen()
-	require.Len(t, work, 1)
-	require.Equal(t, uint32(1), work[0].Attempt)
+		work := h.builder.seen()
+		require.Len(t, work, 1)
+		require.Equal(t, uint32(1), work[0].Attempt)
+		return true
+	})
 }
 
 func TestAnExhaustedJobIsDeadLetteredAndTheDrainMarksItFailed(t *testing.T) {
@@ -362,8 +393,10 @@ func TestOnlyTheLeaderOfTheDomainClaims(t *testing.T) {
 func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
 	s := newHarnessWithoutBuilders(t).server
 
-	jobs, err := s.enqueue(t.Context(), &plmv1.PushEvent{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+	jobs, err := rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) {
+		return s.enqueue(t.Context(), &plmv1.PushEvent{
+			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+		})
 	})
 	require.NoError(t, err)
 
@@ -405,24 +438,30 @@ func TestStepReportsACorruptEventRatherThanRunningIt(t *testing.T) {
 }
 
 func TestTheStartedLoopEventuallyRunsAQueuedJob(t *testing.T) {
-	h := newHarnessCfg(t, func(c *Config) {
-		c.ClaimInterval = time.Millisecond
+	intact(t, func(t *testing.T) bool {
+		h := newHarnessCfg(t, func(c *Config) {
+			c.ClaimInterval = time.Millisecond
+		})
+		id := h.planned(t, testRef, testCommit)
+
+		var ran atomic.Bool
+		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error { ran.Store(true); return nil }
+
+		faults := h.net.faulted()
+		require.NoError(t, h.serve(t.Context()))
+		// A run the network lost waits for its claim to lapse, on a clock that does not
+		// move here: the wait also ends on a fault.
+		require.Eventually(t, func() bool {
+			return h.status(t, id) == plmv1.JobStatus_JobStatusSuccess || faults != h.net.faulted()
+		}, 5*time.Second, time.Millisecond, "the claim loop never ran the job")
+		if faults != h.net.faulted() {
+			require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, h.status(t, id),
+				"a run the network lost leaves its job claimed")
+			return false
+		}
+		require.True(t, ran.Load())
+		return true
 	})
-	id := h.planned(t, testRef, testCommit)
-
-	done := make(chan struct{})
-	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error { close(done); return nil }
-
-	require.NoError(t, h.serve(t.Context()))
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the claim loop never ran the job")
-	}
-
-	require.Eventually(t, func() bool {
-		return h.status(t, id) == plmv1.JobStatus_JobStatusSuccess
-	}, 5*time.Second, time.Millisecond)
 }
 
 func TestStepReportsEachOfTheStoresRefusals(t *testing.T) {
@@ -469,20 +508,27 @@ func TestStepReportsEachOfTheStoresRefusals(t *testing.T) {
 }
 
 func TestSettleReportsARecordItCannotRead(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
-		h.records.garble(t, id)
-		return nil
-	}
+		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
+			h.records.garble(t, id)
+			return nil
+		}
 
-	err := h.runNext(t)
-	require.ErrorContains(t, err, "does not decode")
+		var err error
+		carried := h.carried(func() { err = h.runNext(t) })
 
-	ready, claimed := depthOf(t, h.work)
-	require.Equal(t, 0, ready)
-	require.Equal(t, 1, claimed, "a record nothing could read must not cost the item that names it")
+		ready, claimed := depthOf(t, h.work)
+		require.Equal(t, 0, ready)
+		require.Equal(t, 1, claimed, "a record nothing could read must not cost the item that names it, nor a run the network lost")
+		if !carried {
+			return false
+		}
+		require.ErrorContains(t, err, "does not decode")
+		return true
+	})
 }
 
 func TestTheDeadLetterDrainReportsAnAckItCannotMake(t *testing.T) {
@@ -530,24 +576,32 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 	})
 
 	t.Run("the settle's section", func(t *testing.T) {
-		h := newHarness(t)
-		id := h.planned(t, testRef, testCommit)
+		intact(t, func(t *testing.T) bool {
+			h := newHarness(t)
+			id := h.planned(t, testRef, testCommit)
 
-		// begin's barrier is taken and the build runs; settle's is refused.
-		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
-			h.store.failBarrier(errors.New("timed out"))
-			return nil
-		}
+			// begin's barrier is taken and the build runs; settle's is refused.
+			h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
+				h.store.failBarrier(errors.New("timed out"))
+				return nil
+			}
 
-		err := h.runNext(t)
-		require.ErrorContains(t, err, "barrier on "+plmclient.QueueDomain)
+			var err error
+			carried := h.carried(func() { err = h.runNext(t) })
 
-		h.store.failBarrier(nil)
-		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
-			"a section that could not barrier must not decide the outcome of the run")
-		require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
-		_, claimed := depthOf(t, h.work)
-		require.Equal(t, 1, claimed, "and the delivery it did not ack comes back")
+			// A run the network lost decides nothing either.
+			h.store.failBarrier(nil)
+			require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
+				"a section that could not barrier must not decide the outcome of the run")
+			require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
+			_, claimed := depthOf(t, h.work)
+			require.Equal(t, 1, claimed, "and the delivery it did not ack comes back")
+			if !carried {
+				return false
+			}
+			require.ErrorContains(t, err, "barrier on "+plmclient.QueueDomain)
+			return true
+		})
 	})
 
 	t.Run("the dead letter drain's section", func(t *testing.T) {
@@ -608,6 +662,12 @@ func (m *meter) of(op Op) []Accounted {
 }
 
 func TestASuccessfulBuildIsAccounted(t *testing.T) {
+	intact(t, func(t *testing.T) bool {
+		return aSuccessfulBuildIsAccounted(t)
+	})
+}
+
+func aSuccessfulBuildIsAccounted(t *testing.T) bool {
 	m := &meter{}
 	h := newHarness(t)
 	h.meter = m
@@ -620,7 +680,10 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 		h.clock.advance(90 * time.Second)
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
-	require.True(t, h.mustStep(t))
+	if !h.carried(func() { h.ran(t, id) }) {
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+		return false
+	}
 
 	// THE MINUTE, and what kind of minute it was: the plan's, then the build of the
 	// one environment it fed.
@@ -647,19 +710,20 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	require.Len(t, logs, 1)
 	require.Equal(t, logBytes(t, store.events(t, h.mustRecord(t, id).Logs[stamp(1)])), logs[0].Bytes,
 		"a log's bytes are its records'")
+	return true
 }
 
 func TestAFailedBuildIsAccounted(t *testing.T) {
 	m := &meter{}
 	h := newHarness(t)
 	h.meter = m
-	h.planned(t, testRef, testCommit)
+	id := h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
 		h.clock.advance(30 * time.Second)
 		return errors.New("the toolchain fell over")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	builds := m.of(OpBuild)
 	require.Len(t, builds, 2, "the plan's and the build's")
@@ -675,7 +739,7 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 }
 
@@ -709,19 +773,25 @@ func TestAClaimedJobWhoseEventsNeverArriveIsFailedAfterItsReads(t *testing.T) {
 // AND ONE WHOSE EVENTS ARRIVE BETWEEN READS is built: the wait is for the lag, not
 // a refusal of it.
 func TestAClaimedJobWhoseEventsArriveLateIsBuilt(t *testing.T) {
-	h := newHarnessCfg(t, func(c *Config) {
-		c.RecordReads = 3
-		c.RecordReadInterval = time.Millisecond
+	intact(t, func(t *testing.T) bool {
+		h := newHarnessCfg(t, func(c *Config) {
+			c.RecordReads = 3
+			c.RecordReadInterval = time.Millisecond
+		})
+		id := h.planned(t, testRef, testCommit)
+		rec := h.mustRecord(t, id)
+		h.records.erase(t, id)
+
+		h.records.onList(eventPrefix(id), func() { h.plantRecord(t, rec) })
+		carried := h.carried(func() { h.ran(t, id) })
+
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "and a run the network lost is run again")
+		if !carried {
+			return false
+		}
+		require.Len(t, h.builder.seen(), 1)
+		return true
 	})
-	id := h.planned(t, testRef, testCommit)
-	rec := h.mustRecord(t, id)
-	h.records.erase(t, id)
-
-	h.records.onList(eventPrefix(id), func() { h.plantRecord(t, rec) })
-	require.True(t, h.mustStep(t))
-
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
-	require.Len(t, h.builder.seen(), 1)
 }
 
 func TestAClaimedJobsWaitEndsWithTheRun(t *testing.T) {

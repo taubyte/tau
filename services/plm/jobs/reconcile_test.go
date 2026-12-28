@@ -204,7 +204,7 @@ func (h *harness) pastRetention() {
 func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	plan := h.rows(t)
 	require.NotEmpty(t, plan)
@@ -237,7 +237,7 @@ func TestABuildOutlivesItsJob(t *testing.T) {
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 			return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader(content))
 		}
-		require.True(t, h.mustStep(t))
+		h.ran(t, id)
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 		return id
 	}

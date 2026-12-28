@@ -11,12 +11,44 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
+// enqueue is a delivery of a push of one project, sent again while the answer says
+// to, as its caller sends it.
 func enqueue(t *testing.T, h *harness, key, ref, commit string) (string, error) {
 	t.Helper()
-	return h.enqueueOne(t.Context(), &plmv1.PushEvent{RepositoryKey: key, Ref: ref, CommitSha: commit})
+	return h.delivered(t, &plmv1.PushEvent{RepositoryKey: key, Ref: ref, CommitSha: commit})
+}
+
+// answered is a delivery whose answer is the service's own: one that says to send it
+// again is sent again while the network had a hand in it, until a delivery the
+// network carried intact answers.
+func answered(t *testing.T, h *harness, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+	for {
+		faults := h.net.faulted()
+		jobs, err := h.enqueue(context.Background(), push)
+		if faults == h.net.faulted() || !rpctest.SendAgain(err) {
+			return jobs, err
+		}
+	}
+}
+
+// answeredOne is answered for a push of one project.
+func answeredOne(t *testing.T, h *harness, key, ref, commit string) (string, error) {
+	jobs, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: key, Ref: ref, CommitSha: commit})
+	if err != nil {
+		return "", err
+	}
+	require.Len(t, jobs, 1, "a push of one project is one job")
+	return jobs[0].GetId(), nil
+}
+
+// delivers is h.enqueue sent again while the answer says to.
+func delivers(t *testing.T, h *harness, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+	t.Helper()
+	return rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) { return h.enqueue(t.Context(), push) })
 }
 
 func TestEnqueueWritesTheCreatedEventAndBothRowsInOneDelta(t *testing.T) {
@@ -170,7 +202,7 @@ func TestEnqueueOnAFollowerIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.store.stepDown()
 
-	_, err := enqueue(t, h, testRepo, testRef, testCommit)
+	_, err := answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.Empty(t, h.repos.asked(), "a follower must not even ask auth")
 }
@@ -179,7 +211,7 @@ func TestEnqueueOnALeaderThatCannotBarrierIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.store.failBarrier(errors.New("timed out"))
 
-	_, err := enqueue(t, h, testRepo, testRef, testCommit)
+	_, err := answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -208,7 +240,7 @@ func TestAnUnreachableAuthIsUnavailableRatherThanARefusal(t *testing.T) {
 	h := newHarness(t)
 	h.repos.fail(connect.NewError(connect.CodeUnavailable, errors.New("no peer answered")))
 
-	_, err := enqueue(t, h, testRepo, testRef, testCommit)
+	_, err := answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -280,7 +312,7 @@ func TestAStoreThatRefusesTheWriteIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.records.failBatches(errors.New("the store is full"))
 
-	_, err := enqueue(t, h, testRepo, testRef, testCommit)
+	_, err := answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -290,7 +322,7 @@ func TestAPushThatFailsAfterTheRecordIsReported(t *testing.T) {
 	// The created event goes to kvdb; refuse the queue's entry.
 	h.store.failBatches(errors.New("log is full"))
 
-	_, err := enqueue(t, h, testRepo, testRef, testCommit)
+	_, err := answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 
 	h.store.failBatches(nil)
@@ -342,16 +374,25 @@ func TestTheRepairPushCanFailOnItsOwn(t *testing.T) {
 
 	h.store.failBatches(errors.New("log is full"))
 
-	_, err = enqueue(t, h, testRepo, testRef, testCommit)
+	_, err = answeredOne(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
+// The first delivery is sent again as its caller would, until one reaches auth and is
+// held there. The network can still cut the held one short, and its caller sends it
+// again past the gate: the deliveries then do not overlap, and the run is checked
+// for what a redelivery promises and done again.
 func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) {
+	intact(t, aRedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice)
+}
+
+func aRedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) bool {
 	h := newHarness(t)
 	// The first ask of auth is held: the only place Enqueue waits on another node, so
 	// a second delivery can run while the first is in flight.
 	gate := h.repos.Hold()
+	faults := h.net.faulted()
 
 	type answer struct {
 		id  string
@@ -359,20 +400,24 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	}
 	overlapped := make(chan answer, 1)
 	go func() {
-		id, err := h.enqueueOne(context.Background(), &plmv1.PushEvent{
-			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-		})
+		id, err := h.delivered(t, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 		overlapped <- answer{id, err}
 	}()
 
 	// The first delivery is now inside the round trip, past whatever it read.
-	<-gate.Entered()
+	select {
+	case <-gate.Entered():
+	case got := <-overlapped:
+		require.Fail(t, "the first delivery was answered without reaching auth", "%v", got.err)
+	}
 
 	id, err := enqueue(t, h, testRepo, testRef, testCommit)
 	require.NoError(t, err)
-	require.True(t, h.mustStep(t), "the second delivery's job must run")
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
-	require.True(t, h.mustStep(t), "and the environment job it planned")
+	children := h.mustRecord(t, id).Children
+	h.ran(t, children...)
+	attempt := h.mustRecord(t, id).Attempt
 
 	gate.Release()
 	got := <-overlapped
@@ -382,19 +427,30 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(),
 		"a finished job must not be reopened by a delivery that read the table before it finished")
-	require.Equal(t, uint32(1), rec.Attempt, "the attempt counter must not be rewound")
+	require.Equal(t, attempt, rec.Attempt, "the attempt counter must not be rewound")
 
 	ready, claimed := depthOf(t, h.work)
 	require.Zero(t, ready+claimed, "the overlapping delivery must not mint a second item")
 
 	require.False(t, h.mustStep(t), "there is nothing left to claim")
+	if faults != h.net.faulted() {
+		return false
+	}
+	require.Equal(t, uint32(1), rec.Attempt)
 	require.Len(t, h.builder.seen(), 1, "one push, one build")
+	return true
 }
 
 // A DELIVERY THAT WAS AWAY decides on the job another node finished meanwhile:
 // its section reads after the round trip, so the events that landed during it are
 // what it decides on.
 func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
+	intact(t, aCreateDecidesOnWhatLandedWhileItWasAway)
+}
+
+// aCreateDecidesOnWhatLandedWhileItWasAway needs the delivery held at auth to be the
+// one that decides: one the network cut short there is sent again past the gate.
+func aCreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) bool {
 	h := newHarness(t)
 	// The first ask of auth is held: the only place Enqueue waits on another node, so
 	// a second delivery can run while the first is in flight.
@@ -406,12 +462,15 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
-			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-		})
+		_, err := delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 		done <- err
 	}()
-	<-gate.Entered()
+	select {
+	case <-gate.Entered():
+	case err := <-done:
+		require.Fail(t, "the delivery was answered without reaching auth", "%v", err)
+	}
+	held := h.net.faulted()
 
 	h.plantRecord(t, jobRecord{
 		ID:            id,
@@ -426,11 +485,16 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 
 	gate.Release()
 	require.NoError(t, <-done)
+	if held != h.net.faulted() {
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a finished job is not reopened")
+		return false
+	}
 
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id),
 		"a job another node finished must not be reopened by the delivery that was away")
 	ready, claimed := depthOf(t, h.work)
 	require.Zero(t, ready+claimed, "and it must not be queued here either")
+	return true
 }
 
 // AND ONE THAT LANDS AFTER IT DECIDED is a second created, which the fold ignores:
@@ -479,9 +543,7 @@ func TestASecondDeliveryCannotDecideWhileTheFirstIsWriting(t *testing.T) {
 		defer close(done)
 		<-writing
 		close(trying)
-		second, secondErr = h.enqueueOne(context.Background(), &plmv1.PushEvent{
-			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-		})
+		second, secondErr = h.delivered(t, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	}()
 
 	first, err := enqueue(t, h, testRepo, testRef, testCommit)
@@ -507,13 +569,15 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
-				RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-			})
+			_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 			done <- err
 		}()
 
-		<-gate.Entered()
+		select {
+		case <-gate.Entered():
+		case err := <-done:
+			require.Fail(t, "the delivery was answered without reaching auth", "%v", err)
+		}
 		h.store.stepDown()
 		gate.Release()
 
@@ -533,13 +597,15 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
-				RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-			})
+			_, err := answered(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 			done <- err
 		}()
 
-		<-gate.Entered()
+		select {
+		case <-gate.Entered():
+		case err := <-done:
+			require.Fail(t, "the delivery was answered without reaching auth", "%v", err)
+		}
 		h.records.garble(t, jobID(testProject, key, testRef, testCommit))
 		gate.Release()
 
@@ -558,7 +624,7 @@ func TestAPushToARepositorySeveralProjectsLinkIsAJobForEach(t *testing.T) {
 	h.repos.Link(other, testRepo)
 	push := &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit}
 
-	jobs, err := h.enqueue(t.Context(), push)
+	jobs, err := delivers(t, h, push)
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
 	want := []string{other, testProject}
@@ -572,7 +638,7 @@ func TestAPushToARepositorySeveralProjectsLinkIsAJobForEach(t *testing.T) {
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 2, ready)
 
-	again, err := h.enqueue(t.Context(), push)
+	again, err := delivers(t, h, push)
 	require.NoError(t, err)
 	require.Equal(t, jobs, again, "a redelivery is the same job for each project")
 	ready, _ = depthOf(t, h.work)
@@ -581,9 +647,8 @@ func TestAPushToARepositorySeveralProjectsLinkIsAJobForEach(t *testing.T) {
 	built := func(commit string) map[string]string {
 		before := len(h.builder.seen())
 		h.clock.advance(time.Second)
-		for range 4 {
-			require.True(t, h.mustStep(t), "each project's plan, then its environment's build")
-		}
+		// Each project's plan, then its environment's build.
+		h.drained(t)
 		out := map[string]string{}
 		for _, w := range h.builder.seen()[before:] {
 			require.Equal(t, commit, w.CommitSHA)
@@ -596,7 +661,7 @@ func TestAPushToARepositorySeveralProjectsLinkIsAJobForEach(t *testing.T) {
 	require.Equal(t, testCommit, h.lastCommit(other, testRepo, testRef, testEnvironment))
 
 	next := "89abcdef0123456789abcdef0123456789abcdef"
-	_, err = h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: next})
+	_, err = delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: next})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{other: testCommit, testProject: testCommit}, built(next),
 		"each project's build diffs against its own last")
@@ -606,14 +671,14 @@ func TestAPushNamingAProjectIsQueuedForItAlone(t *testing.T) {
 	h := newHarness(t)
 	h.repos.Link("project-b", testRepo)
 
-	jobs, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-b"})
+	jobs, err := delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-b"})
 	require.NoError(t, err)
 	require.Len(t, jobs, 1)
 	require.Equal(t, "project-b", jobs[0].GetProjectId())
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 1, ready)
 
-	_, err = h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-c"})
+	_, err = delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-c"})
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 	require.ErrorContains(t, err, `not linked to project "project-c"`)
 }
@@ -626,7 +691,7 @@ func TestARedeliveryQueuesAProjectLinkedSinceTheFirst(t *testing.T) {
 	require.NoError(t, err)
 
 	h.repos.Link("project-b", testRepo)
-	jobs, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	jobs, err := delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)
 	require.Len(t, jobs, 2)
 	i := slices.IndexFunc(jobs, func(j *plmv1.QueuedJob) bool { return j.GetProjectId() == testProject })
@@ -647,6 +712,6 @@ func TestAFullQueueStillAnswersAPushItHasForEveryProject(t *testing.T) {
 	require.Equal(t, id, again)
 
 	h.repos.Link("project-b", testRepo)
-	_, err = h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	_, err = delivers(t, h, &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
 }

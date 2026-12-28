@@ -300,12 +300,12 @@ func TestEveryTransitionWritesInTheSectionItReadIn(t *testing.T) {
 	require.Equal(t, plan, h.push(t, testRef, testCommit))
 
 	// the plan, and the environment job it creates.
-	require.True(t, h.mustStep(t))
+	h.ran(t, plan)
 	require.Len(t, h.mustRecord(t, plan).Children, 1)
 	id := h.mustRecord(t, plan).Children[0]
 
 	// begin and settle.
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 
 	// retry, then cancel the reopened job.
@@ -331,36 +331,60 @@ func TestEveryTransitionWritesInTheSectionItReadIn(t *testing.T) {
 // On a fake clock: the fallback fires only once nothing else in the bubble can
 // move, so reaching it is the cancel having failed to end the build, never a slow
 // host.
+// A network that delays the cancel past the fallback, or loses the run before it
+// begins, is not that failure: such a run is checked for what a cancel promises
+// whenever it lands, and run again.
 func TestACancelStopsTheRunTheClaimRegistered(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		id := h.planned(t, testRef, testCommit)
-
-		building, stopped := make(chan struct{}), make(chan error, 1)
-		h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
-			close(building)
-			select {
-			case <-ctx.Done():
-				stopped <- ctx.Err()
-				return ctx.Err()
-			case <-time.After(2 * time.Second):
-				stopped <- nil
-				return nil
-			}
-		}
-
-		ran := make(chan error, 1)
-		go func() {
-			_, err := h.step(context.Background())
-			ran <- err
-		}()
-		<-building
-
-		require.NoError(t, h.cancel(id))
-		require.ErrorIs(t, <-stopped, context.Canceled)
-		require.NoError(t, <-ran)
-		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+	intact(t, func(t *testing.T) bool {
+		var carried bool
+		synctest.Test(t, func(t *testing.T) { carried = aCancelStopsTheRunTheClaimRegistered(t) })
+		return carried
 	})
+}
+
+func aCancelStopsTheRunTheClaimRegistered(t *testing.T) bool {
+	h := newHarness(t)
+	id := h.planned(t, testRef, testCommit)
+	faults := h.net.faulted()
+
+	building, stopped := make(chan struct{}, 1), make(chan error, 1)
+	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
+		building <- struct{}{}
+		select {
+		case <-ctx.Done():
+			stopped <- ctx.Err()
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+			stopped <- nil
+			return nil
+		}
+	}
+
+	ran := make(chan error, 1)
+	go func() {
+		_, err := h.step(context.Background())
+		ran <- err
+	}()
+	select {
+	case <-building:
+	case err := <-ran:
+		require.NoError(t, err)
+		require.NotEqual(t, faults, h.net.faulted(), "the run reached its builder on a network that carried it intact")
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "a run lost to its builder leaves its job claimed")
+		return false
+	}
+
+	err := h.cancel(id)
+	stop := <-stopped
+	require.NoError(t, <-ran)
+	if faults != h.net.faulted() {
+		requireCancelKept(t, h, id, err)
+		return false
+	}
+	require.NoError(t, err)
+	require.ErrorIs(t, stop, context.Canceled)
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+	return true
 }
 
 // rowsOf is every row of one job, so "the neighbour did not move" is measured.

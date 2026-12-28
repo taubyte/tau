@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -44,7 +45,7 @@ func TestEveryJobRPCIsLeaderOnly(t *testing.T) {
 
 	_, err := h.job(id)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.cancel(id)))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.server.cancel(t.Context(), id)))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.retry(id)))
 	require.Equal(t, connect.CodeUnavailable,
 		connect.CodeOf(h.list("p", func(*plmv1.JobRef) error { return nil })))
@@ -171,21 +172,29 @@ func TestCancelEndsTheJobAndTakesTheItemOutOfTheQueue(t *testing.T) {
 
 func TestACancelledJobLeavesNoWorkBehindItInTheQueue(t *testing.T) {
 	t.Run("the builder reaches the live job in the very next cycle", func(t *testing.T) {
-		h := newHarness(t)
-		// IN PUSH ORDER, so the cancelled job is the one a claim would reach first.
-		jobs := h.plannedEach(t, testRef, "refs/heads/other")
-		cancelled, live := jobs[0], jobs[1]
+		intact(t, func(t *testing.T) bool {
+			h := newHarness(t)
+			// IN PUSH ORDER, so the cancelled job is the one a claim would reach first.
+			jobs := h.plannedEach(t, testRef, "refs/heads/other")
+			cancelled, live := jobs[0], jobs[1]
+			built := len(h.builder.seen())
 
-		require.NoError(t, h.cancel(cancelled))
+			require.NoError(t, h.cancel(cancelled))
 
-		ready, _ := depthOf(t, h.work)
-		require.Equal(t, 1, ready, "only the job somebody still wants built is queued")
+			ready, _ := depthOf(t, h.work)
+			require.Equal(t, 1, ready, "only the job somebody still wants built is queued")
 
-		require.True(t, h.mustStep(t))
-		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, live),
-			"a cancelled job must not spend the cycle the live one needed")
-		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, cancelled))
-		require.Len(t, h.builder.seen(), 1)
+			carried := h.carried(func() { h.ran(t, live) })
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, live),
+				"a cancelled job must not spend the cycle the live one needed")
+			require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, cancelled))
+			if !carried {
+				return false
+			}
+			require.Len(t, h.builder.seen(), built+1)
+			require.Equal(t, live, h.builder.seen()[built].JobID)
+			return true
+		})
 	})
 
 	t.Run("a leader that runs no builds claims nothing, so nothing would ever reap it", func(t *testing.T) {
@@ -243,7 +252,7 @@ func TestCancelReportsAWithdrawalThatFailedAndTheNextCancelFinishesIt(t *testing
 
 	// The cancelled event lands, and the withdrawal's queue entry does not.
 	h.store.failBatches(errors.New("log is full"))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.cancel(id)))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.server.cancel(t.Context(), id)))
 
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"the event is what cancels the job, and it landed")
@@ -263,7 +272,7 @@ func TestCancelReportsAStoreThatRefusedTheWrite(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 	h.records.failBatches(errors.New("the store is full"))
 
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.cancel(id)))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.server.cancel(t.Context(), id)))
 }
 
 func TestRetryOnANonTerminalJobIsRefusedRatherThanSilentlyIgnored(t *testing.T) {
@@ -376,7 +385,7 @@ func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	cid, err := h.built(h.mustRecord(t, id).ProjectID, "prod", homeID)
 	require.NoError(t, err)
@@ -397,7 +406,7 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	h.net.manifests.Close()
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	record := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
@@ -410,21 +419,40 @@ func TestABuildThatCouldNotSayWhatItBuiltFails(t *testing.T) {
 // succeeded, one revision past what the environment runs; one that compiled to what
 // already runs moves nothing, and the log says which.
 func TestADeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) {
+	intact(t, aDeploymentIsPublishedOneRevisionPastWhatRuns)
+}
+
+// aDeploymentIsPublishedOneRevisionPastWhatRuns checks what each run published, and
+// what its log says of it only of runs the network carried intact: a run it lost
+// is run again, and that run finds its revision already published.
+func aDeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) bool {
 	h := newWireHarness(t)
 	compiled := []byte("prod as compiled")
 	views := []manifests.View{{Destination: "region-1", Compiled: []byte("region-1's view"), Hosts: []string{"shop.example.com"}}}
 	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		return out.Deploy(manifests.Publication{Compiled: compiled, Hosts: []string{"shop.example.com"}, Views: views})
 	}
+	carried := true
+	logged := func(log, says string) {
+		t.Helper()
+		if carried {
+			require.Contains(t, log, says)
+		}
+	}
 	deployed := func(commit string) (manifests.Pointer, string) {
 		t.Helper()
 		h.clock.advance(time.Second)
 		id := h.planned(t, testRef, commit)
-		require.True(t, h.mustStep(t))
+		carried = h.carried(func() { h.ran(t, id) }) && carried
 		rec := h.mustRecord(t, id)
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(), rec.Reason)
-		p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		p, err := rpctest.Again(t, func() (manifests.Pointer, error) {
+			return h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		})
 		require.NoError(t, err)
+		if !carried {
+			return p, ""
+		}
 		return p, h.assets.content(t, rec.Logs[stamp(1)])
 	}
 
@@ -432,54 +460,66 @@ func TestADeploymentIsPublishedOneRevisionPastWhatRuns(t *testing.T) {
 	require.Equal(t, uint64(1), p.Revision)
 	require.Equal(t, manifests.IDOf(compiled), p.Object)
 	require.Equal(t, []string{"shop.example.com"}, p.Hosts)
-	require.Contains(t, log, "prod published as revision 1 ("+string(p.Object)+")")
-	m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+	logged(log, "prod published as revision 1 ("+string(p.Object)+")")
+	m, err := rpctest.Again(t, func() (manifests.Manifest, error) {
+		m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+		return m, err
+	})
 	require.NoError(t, err)
 	require.Equal(t, manifests.IDOf(views[0].Compiled), m.Views["region-1"], "under its own project and environment, cut as compiled")
 
 	p, log = deployed("89abcdef0123456789abcdef0123456789abcdef")
 	require.Equal(t, uint64(1), p.Revision)
-	require.Contains(t, log, "prod unchanged at revision 1")
+	logged(log, "prod unchanged at revision 1")
 
 	// A NEW SET OF DESTINATIONS IS A NEW REVISION, though the whole object is the same.
 	views = append(views, manifests.View{Destination: "region-2", Compiled: []byte("region-2's view")})
 	p, log = deployed("1111111111111111111111111111111111111111")
 	require.Equal(t, uint64(2), p.Revision)
-	require.Contains(t, log, "prod published as revision 2")
+	logged(log, "prod published as revision 2")
 
 	compiled = []byte("prod as compiled again, changed")
 	p, _ = deployed("fedcba9876543210fedcba9876543210fedcba98")
 	require.Equal(t, uint64(3), p.Revision)
 	require.Equal(t, manifests.IDOf(compiled), p.Object)
+	return carried
 }
 
 // A DEPLOYMENT ITS BUILDER COULD NOT PUBLISH IS A FAILED JOB, whose log says why, and
 // a run that failed publishes nothing it compiled.
 func TestADeploymentThatCannotBePublishedFailsItsJob(t *testing.T) {
-	h := newWireHarness(t)
-	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
-		if err := out.Deploy(manifests.Publication{Compiled: []byte("prod")}); err != nil {
-			return err
+	intact(t, func(t *testing.T) bool {
+		h := newWireHarness(t)
+		h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+			if err := out.Deploy(manifests.Publication{Compiled: []byte("prod")}); err != nil {
+				return err
+			}
+			return errors.New("a bare path did not build")
 		}
-		return errors.New("a bare path did not build")
-	}
-	id := h.planned(t, testRef, testCommit)
-	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.mustRecord(t, id).status())
-	_, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
-	require.ErrorIs(t, err, manifests.ErrNotPublished, "what a failed run compiled never runs")
+		id := h.planned(t, testRef, testCommit)
+		h.ran(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.mustRecord(t, id).status())
+		_, err := rpctest.Again(t, func() (manifests.Pointer, error) {
+			return h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		})
+		require.ErrorIs(t, err, manifests.ErrNotPublished, "what a failed run compiled never runs")
 
-	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
-		return out.Deploy(manifests.Publication{Compiled: []byte("prod")})
-	}
-	h.net.manifests.Close()
-	h.clock.advance(time.Second)
-	id = h.planned(t, testRef, "89abcdef0123456789abcdef0123456789abcdef")
-	require.True(t, h.mustStep(t))
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
-	require.Contains(t, rec.Reason, "builder: reading what prod runs")
-	require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: builder: reading what prod runs")
+		h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
+			return out.Deploy(manifests.Publication{Compiled: []byte("prod")})
+		}
+		h.net.manifests.Close()
+		h.clock.advance(time.Second)
+		id = h.planned(t, testRef, "89abcdef0123456789abcdef0123456789abcdef")
+		carried := h.carried(func() { h.ran(t, id) })
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
+		require.Contains(t, rec.Reason, "builder: reading what prod runs")
+		if !carried {
+			return false
+		}
+		require.Contains(t, h.assets.content(t, rec.Logs[stamp(1)]), "error: builder: reading what prod runs")
+		return true
+	})
 }
 
 // A PUSH THAT FEEDS NO ENVIRONMENT, a feature branch or a tag in no format, is not
@@ -490,7 +530,7 @@ func TestAPushFeedingNoEnvironmentSucceedsHavingQueuedNothing(t *testing.T) {
 		return nil, nil
 	}
 	plan := h.push(t, "refs/tags/v1.2.3", testCommit)
-	require.True(t, h.mustStep(t), "the plan")
+	h.ran(t, plan)
 
 	rec := h.mustRecord(t, plan)
 	require.Equal(t, int32(plmv1.JobStatus_JobStatusSuccess), rec.Status, rec.Reason)
@@ -514,10 +554,10 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("built for "+w.Environment+" at "+w.CommitSHA))
 	}
-	require.True(t, h.mustStep(t), "the plan")
-	require.Len(t, h.mustRecord(t, plan).Children, 2)
-	require.True(t, h.mustStep(t))
-	require.True(t, h.mustStep(t))
+	h.ran(t, plan)
+	children := h.mustRecord(t, plan).Children
+	require.Len(t, children, 2)
+	h.ran(t, children...)
 
 	project := h.mustRecord(t, plan).ProjectID
 	for _, environment := range []string{"prod", "preview"} {
@@ -535,6 +575,13 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 // unchanged, pinning the commit it built; a configuration push after carries every pin
 // forward, and nothing changed moves nothing.
 func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
+	intact(t, aCodePushPinsItsCommitInWhatTheEnvironmentRuns)
+}
+
+// aCodePushPinsItsCommitInWhatTheEnvironmentRuns checks what each run published, and
+// what its log says of it only of runs the network carried intact: a run it lost
+// is run again, and that run finds its revision already published.
+func aCodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) bool {
 	h := newWireHarness(t)
 	compiled := []byte("prod as compiled")
 	views := []manifests.View{{Destination: "region-1", Compiled: []byte("region-1's view"), Hosts: []string{"shop.example.com"}}}
@@ -544,18 +591,33 @@ func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
 	builds := func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("built at "+w.CommitSHA))
 	}
+	carried := true
+	logged := func(log, says string) {
+		t.Helper()
+		if carried {
+			require.Contains(t, log, says)
+		}
+	}
 	pushed := func(commit string, run func(context.Context, builderclient.Work, builderclient.Output) error) (manifests.Pointer, manifests.Manifest, string) {
 		t.Helper()
 		h.builder.run = run
 		h.clock.advance(time.Second)
 		id := h.planned(t, testRef, commit)
-		require.True(t, h.mustStep(t))
+		carried = h.carried(func() { h.ran(t, id) }) && carried
 		rec := h.mustRecord(t, id)
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(), rec.Reason)
-		p, err := h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		p, err := rpctest.Again(t, func() (manifests.Pointer, error) {
+			return h.manifests.Resolve(t.Context(), testProject, testEnvironment)
+		})
 		require.NoError(t, err)
-		m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+		m, err := rpctest.Again(t, func() (manifests.Manifest, error) {
+			m, _, err := h.manifests.Manifest(t.Context(), testProject, testEnvironment)
+			return m, err
+		})
 		require.NoError(t, err)
+		if !carried {
+			return p, m, ""
+		}
 		return p, m, h.assets.content(t, rec.Logs[stamp(1)])
 	}
 
@@ -570,11 +632,11 @@ func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
 	require.Equal(t, map[string]string{homeID: code}, p.Builds)
 	require.Equal(t, manifests.IDOf(views[0].Compiled), m.Views["region-1"], "and the same views")
 	require.Equal(t, []string{"shop.example.com"}, m.Hosts["region-1"])
-	require.Contains(t, log, "prod published as revision 2")
-	require.Contains(t, log, "running "+code+" for 1 resources")
+	logged(log, "prod published as revision 2")
+	logged(log, "running "+code+" for 1 resources")
 
 	_, _, log = pushed("1111111111111111111111111111111111111111", configures)
-	require.Contains(t, log, "prod unchanged at revision 2", "the same configuration keeps what runs")
+	logged(log, "prod unchanged at revision 2")
 
 	compiled = []byte("prod as compiled again, changed")
 	p, _, _ = pushed("fedcba9876543210fedcba9876543210fedcba98", configures)
@@ -584,6 +646,7 @@ func TestACodePushPinsItsCommitInWhatTheEnvironmentRuns(t *testing.T) {
 	cid, err := h.built(testProject, testEnvironment, homeID)
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("built at "+code)), cid)
+	return carried
 }
 
 // A CODE PUSH FOR AN ENVIRONMENT NOTHING PUBLISHES has nothing to pin its build in.
@@ -593,7 +656,7 @@ func TestACodePushForAnEnvironmentNothingPublishesFails(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "prod runs nothing for what this push built to run in")
@@ -610,7 +673,7 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 		}
 		return errors.New("the toolchain fell over")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	record := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
