@@ -280,13 +280,19 @@ type fx struct {
 
 // newFx is auth started on a node, its users in a store of their own, with a keyring
 // on a node of its own, on the boot their nodes found a genesis.yaml giving auth the
-// admin's password and the forge app's secret. A forge that signs in and one that
-// does not are configured, and the clock stands still until the test moves it.
+// admin's password and the forge app's secret, which auth has kept. A forge that
+// signs in and one that does not are configured, and the clock stands still until
+// the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
 	f := unstarted(t, mutate...)
 	f.startRing()
 	f.startAuth()
+	select {
+	case <-f.s.keys.genesis:
+	case <-time.After(30 * time.Second):
+		t.Fatal("auth never kept what genesis.yaml carries for it")
+	}
 	return f
 }
 
