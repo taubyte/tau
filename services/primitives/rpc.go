@@ -34,8 +34,11 @@ var _ primitivesv1connect.PrimitivesServiceHandler = (*handler)(nil)
 func (h *handler) QueueSend(ctx context.Context, req *connect.Request[primitivesv1.QueueSendRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
-	err := h.s.send(ctx, at, req.Msg.GetId(), req.Msg.GetData())
-	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error { return c.Send(ctx, at.grant(), req.Msg.GetId(), req.Msg.GetData()) }); sent {
+	horizon := client.HorizonOf(req.Msg)
+	err := h.s.send(ctx, at, req.Msg.GetId(), req.Msg.GetData(), horizon)
+	if sent, there := h.s.onLeader(ctx, err, func(c *client.Remote) error {
+		return c.HandOn(ctx, at.grant(), req.Msg.GetId(), req.Msg.GetData(), horizon)
+	}); sent {
 		err = there
 	}
 	if err != nil {

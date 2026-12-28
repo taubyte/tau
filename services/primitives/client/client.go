@@ -46,6 +46,13 @@ type Consumers interface {
 
 	// Depth is what a queue and its dead letter hold, for an operator asking.
 	Depth(ctx context.Context, grant invoke.Grant) (Depth, error)
+
+	// HandOn sends data to the queue to names under the id a consumer is handing
+	// on, with the horizon of the delivery it came from. That queue still holds
+	// the id once it has acked it, until the horizon and a little after for a send
+	// on its way, so the delivery coming back then and sending again is a no-op
+	// rather than the work a second time.
+	HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error
 }
 
 // Caches is the cache seam: one entry at a time of the cache a grant names. A miss
@@ -80,6 +87,11 @@ type Delivery struct {
 	// thing stopping a consumer whose claim expired from acknowledging work that
 	// has since been given to somebody else.
 	Token string
+
+	// Horizon is the latest this item can still be out with a consumer if every
+	// attempt it has left fails. A consumer handing the item's id on passes it to
+	// HandOn.
+	Horizon time.Time
 }
 
 // Depth is what a queue holds. It is observability and never a decision: it
@@ -182,12 +194,16 @@ func hopped[T any](ctx context.Context, msg *T) *connect.Request[T] {
 }
 
 func (c *Remote) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	ref, err := RefOf(grant)
+	return c.HandOn(ctx, grant, id, data, time.Time{})
+}
+
+func (c *Remote) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+	ref, err := RefOf(to)
 	if err != nil {
 		return err
 	}
 	_, err = c.svc.QueueSend(ctx, hopped(ctx, &primitivesv1.QueueSendRequest{
-		Ref: ref, Id: id, Data: data,
+		Ref: ref, Id: id, Data: data, Horizon: unixNanos(horizon),
 	}))
 	return remoteError(err)
 }
@@ -358,15 +374,20 @@ func Valid(ref *primitivesv1.Ref) error {
 func DeliveryTo(d Delivery) *primitivesv1.Delivery {
 	return &primitivesv1.Delivery{
 		Id: d.ID, Data: d.Data, Attempt: d.Attempt,
-		Deadline: unixNanos(d.Deadline), Token: d.Token,
+		Deadline: unixNanos(d.Deadline), Token: d.Token, Horizon: unixNanos(d.Horizon),
 	}
+}
+
+// HorizonOf is the horizon a send carries, read off the wire.
+func HorizonOf(send *primitivesv1.QueueSendRequest) time.Time {
+	return nanos(send.GetHorizon())
 }
 
 // DeliveryFrom is the wire's delivery.
 func DeliveryFrom(d *primitivesv1.Delivery) Delivery {
 	return Delivery{
 		ID: d.GetId(), Data: d.GetData(), Attempt: d.GetAttempt(),
-		Deadline: nanos(d.GetDeadline()), Token: d.GetToken(),
+		Deadline: nanos(d.GetDeadline()), Token: d.GetToken(), Horizon: nanos(d.GetHorizon()),
 	}
 }
 

@@ -147,8 +147,14 @@ type QueueSendRequest struct {
 	// id is the item's identity, and it is the caller's. An id the queue already
 	// holds is a no-op, so a producer that cannot tell whether its last send
 	// landed may repeat it.
-	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Data          []byte `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	Id   string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Data []byte `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	// horizon, for a consumer handing on the id of a delivery it holds, is that
+	// delivery's horizon in unix nanoseconds. The queue keeps the id past its ack
+	// until then, and a little longer for a send still on its way, so the delivery
+	// coming back after the next queue finished cannot start the work again. Zero is
+	// a send that hands nothing on: its id is new again once its item is acked.
+	Horizon       int64 `protobuf:"varint,4,opt,name=horizon,proto3" json:"horizon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -202,6 +208,13 @@ func (x *QueueSendRequest) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *QueueSendRequest) GetHorizon() int64 {
+	if x != nil {
+		return x.Horizon
+	}
+	return 0
 }
 
 // QueueClaimRequest asks for up to max items. A claim is EXCLUSIVE: an item
@@ -276,7 +289,10 @@ type Delivery struct {
 	// a settle carrying a token the queue no longer holds is refused, which is
 	// what stops an expired consumer from acknowledging work somebody else now
 	// has.
-	Token         string `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	Token string `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	// horizon is the latest this item can still be out with a consumer if every
+	// attempt it has left fails, in unix nanoseconds.
+	Horizon       int64 `protobuf:"varint,6,opt,name=horizon,proto3" json:"horizon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -344,6 +360,13 @@ func (x *Delivery) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *Delivery) GetHorizon() int64 {
+	if x != nil {
+		return x.Horizon
+	}
+	return 0
 }
 
 type Deliveries struct {
@@ -1457,20 +1480,22 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x1a\n" +
-	"\binstance\x18\x04 \x01(\tR\binstance\"`\n" +
+	"\binstance\x18\x04 \x01(\tR\binstance\"z\n" +
 	"\x10QueueSendRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data\"O\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\x12\x18\n" +
+	"\ahorizon\x18\x04 \x01(\x03R\ahorizon\"O\n" +
 	"\x11QueueClaimRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x10\n" +
-	"\x03max\x18\x02 \x01(\rR\x03max\"z\n" +
+	"\x03max\x18\x02 \x01(\rR\x03max\"\x94\x01\n" +
 	"\bDelivery\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x18\n" +
 	"\aattempt\x18\x03 \x01(\rR\aattempt\x12\x1a\n" +
 	"\bdeadline\x18\x04 \x01(\x03R\bdeadline\x12\x14\n" +
-	"\x05token\x18\x05 \x01(\tR\x05token\"I\n" +
+	"\x05token\x18\x05 \x01(\tR\x05token\x12\x18\n" +
+	"\ahorizon\x18\x06 \x01(\x03R\ahorizon\"I\n" +
 	"\n" +
 	"Deliveries\x12;\n" +
 	"\n" +

@@ -104,6 +104,40 @@ func TestTheRunKeepsItsIdAcrossSteps(t *testing.T) {
 	require.Equal(t, 1, ready, "a redelivered step queued the same work twice")
 }
 
+// claimOne is the one item the queue to hands out now.
+func claimOne(t *testing.T, n *node, to invoke.Grant) primitivesService.Delivery {
+	t.Helper()
+	claimed, err := n.syncs.Claim(t.Context(), to, 1)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	return claimed[0]
+}
+
+// A step that handed its run on and stopped before acknowledging its own item is
+// delivered again, and by then the next step may have finished the run.
+func TestARedeliveredStepDoesNotRunTheNextStepAgain(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &answering{name: "wasm", status: 200}
+	n, d := stepping(t, mn, answers)
+
+	consumer := stepConsumer(true)
+	next := consumer.Sends[0]
+	require.NoError(t, n.syncs.Send(t.Context(), consumer.Queue, "order-1", []byte("an order")))
+
+	first := claimOne(t, n, consumer.Queue)
+	require.NoError(t, d.runStep(t.Context(), consumer, first))
+
+	require.NoError(t, n.syncs.Settle(t.Context(), next, claimOne(t, n, next), true))
+
+	// Its own item comes back, as it does once a claim nobody acknowledged runs out.
+	require.NoError(t, n.syncs.Settle(t.Context(), consumer.Queue, first, false))
+	require.NoError(t, d.runStep(t.Context(), consumer, claimOne(t, n, consumer.Queue)))
+
+	depth, err := n.syncs.Depth(t.Context(), next)
+	require.NoError(t, err)
+	require.Zero(t, depth.Ready+depth.Claimed, "the next step was handed the finished run again")
+}
+
 func TestTheLastStepEndsTheRun(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}

@@ -11,10 +11,12 @@
 //
 // # An id is the caller's, and it is what makes a retry safe
 //
-// Pushing the same id twice replaces the item rather than queueing it again, so
-// a producer that retried a failed send does not deliver the work twice. A
-// caller with nothing natural to use should send a value it can reproduce — the
-// order it is about, not a fresh random.
+// Sending an id the queue still holds is a no-op rather than a second item, so
+// a producer that retried a failed send does not deliver the work twice. Once
+// the item has been delivered and acknowledged, the id is new again, unless a
+// workflow step handed it on: the queue then remembers it for a while past the
+// acknowledgement. A caller with nothing natural to use should send a value it
+// can reproduce — the order it is about, not a fresh random.
 package taubyte:queue@0.1.0;
 
 interface producer {

@@ -50,7 +50,7 @@ func (d *dispatcher) runStep(ctx context.Context, consumer engine.Consumer, item
 		if len(consumer.Sends) == 0 {
 			return fmt.Errorf("%w: %s", ErrNoStepTarget, consumer.Target.Name)
 		}
-		return d.sendOn(ctx, consumer.Sends[0], item.ID, item.Data)
+		return d.sendOn(ctx, consumer.Sends[0], item, item.Data)
 	}
 
 	// PLACED, like every other invocation in this node. The driver is platform
@@ -84,22 +84,25 @@ func (d *dispatcher) runStep(ctx context.Context, consumer engine.Consumer, item
 		return nil
 	}
 
-	// THE ITEM'S ID IS THE RUN'S. Pushing the same id twice is one item, so a
-	// step whose send landed and whose ack did not hands the next step the same
-	// work rather than a second copy of it — which is what makes a redelivery
-	// of THIS step safe.
-	return d.sendOn(ctx, consumer.Sends[0], item.ID, res.Body)
+	// THE ITEM'S ID IS THE RUN'S, handed on with this delivery's horizon. The next
+	// queue holds the id while it holds the item and, past its ack, until this
+	// item can no longer come back. So a step whose send landed and whose ack did
+	// not hands the next step nothing new when it is delivered again, whether or
+	// not the next step has finished — which is what makes a redelivery of THIS
+	// step safe.
+	return d.sendOn(ctx, consumer.Sends[0], item, res.Body)
 }
 
-// sendOn hands the result to the next step's queue.
+// sendOn hands the result to the next step's queue, under the delivered item's id
+// and with its horizon.
 //
 // THE REFUSAL ARRIVES ALREADY IN THE TIER'S WORDS. The primitives service maps
 // a write off the leader onto ErrNotWritable itself, on both arms, so nothing
 // is re-wrapped here — which is what makes a step on a follower say the same
 // thing whether the namespace was in this process or on another node.
-func (d *dispatcher) sendOn(ctx context.Context, to invoke.Grant, id string, body []byte) error {
+func (d *dispatcher) sendOn(ctx context.Context, to invoke.Grant, item primitivesService.Delivery, body []byte) error {
 	if d.node.syncs == nil {
 		return ErrNoPrimitives
 	}
-	return d.node.syncs.Send(ctx, to, id, body)
+	return d.node.syncs.HandOn(ctx, to, item.ID, body, item.Horizon)
 }

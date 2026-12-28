@@ -465,12 +465,12 @@ func (s *server) declared(ctx context.Context, at address, want string) (declare
 // tier and wire handler) call them. A caller cannot tell which arm answered it, so
 // the arms must share the implementation, not merely agree.
 
-func (s *server) send(ctx context.Context, at address, id string, data []byte) error {
+func (s *server) send(ctx context.Context, at address, id string, data []byte, horizon time.Time) error {
 	d, err := s.declared(ctx, at, queueType)
 	if err != nil {
 		return err
 	}
-	return s.work.send(d, id, data)
+	return s.work.send(d, id, data, horizon)
 }
 
 // claim hands items out exclusively. An empty answer is not a refusal: the

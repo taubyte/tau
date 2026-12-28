@@ -88,6 +88,14 @@ func (b *Backing) Settle(ctx context.Context, grant invoke.Grant, delivery primi
 	return seam.Settle(ctx, grant, delivery, done)
 }
 
+func (b *Backing) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return err
+	}
+	return seam.HandOn(ctx, to, id, data, horizon)
+}
+
 func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (primitives.Depth, error) {
 	seam, err := b.reach.Now(ctx)
 	if err != nil {
