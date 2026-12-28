@@ -97,13 +97,14 @@ func (s logState) holds(id string) (uint64, bool) {
 //
 //   - an append lands once, at the head, and answers its position; an append with an
 //     id the log holds answers where that one landed and appends nothing;
-//   - an append whose answer was never seen landed once, or not at all;
+//   - an append refused by a node that may not write did nothing; one answered
+//     anything else but a position landed once, or not at all;
 //   - a read after a cursor answers the records that follow it, in order, with no
 //     gap, each the one appended there, at most a page of them; an empty cursor
 //     starts at the oldest record held;
 //   - a cursor whose records retention dropped is refused, and only such a cursor;
 //   - retention moves the floor up, never past the newest record, and an id goes
-//     with its record.
+//     with its record, so an append of it after that lands again.
 //
 // What a short page means is not settled (see whole): a node answers a read from
 // what it has applied, with no barrier, so a read on a follower can be behind. A read
@@ -402,31 +403,68 @@ func kindOf(err error) string {
 // appendAgain is Backing.Append (services/worker/primitive): the same id asked again,
 // of whichever node is picked then, while the answer is a retry, until another answer
 // or the bound. Its pauses are shorter, which changes nothing it decides.
-func appendAgain(ctx context.Context, f fleet, r *rand.Rand, grant invoke.Grant, id string, seen *tally) (string, error) {
+//
+// Each attempt is a call on the log. One answered with a position landed there, or
+// found its id there. One refused by a node that may not write, or that reached no
+// node, did nothing. Any other may have landed, no later than the attempt that is
+// answered, which settles the log before it looks for its id; or at any time, when
+// none is.
+func appendAgain(t testing.TB, ctx context.Context, f fleet, r *rand.Rand, h *linearizable.History[logIn, logOut], log logged, id string, seen *tally) (string, error) {
 	retry := rpc.Retry{First: 5 * time.Millisecond, Max: 100 * time.Millisecond, For: 20 * time.Second}
 	pause, until := retry.First, time.Now().Add(retry.For)
+	var maybe []linearizable.Call[logIn, logOut]
 	for {
 		via, err := f.pick(r)
 		if err != nil {
+			settled(maybe, false)
 			return "", err
 		}
-		cursor, err := via.Append(ctx, grant, id, []byte(id))
+		call := h.Call(logIn{log: log.name, kind: appending, id: id})
+		cursor, err := via.Append(ctx, log.grant, id, []byte(id))
 		via.Close()
-		if err != nil {
-			seen.add("attempt " + kindOf(err))
+		switch {
+		case err == nil:
+			at, err := positionOf(cursor)
+			if err != nil {
+				t.Errorf("an append of %s answered %q, which is no position: %v", id, cursor, err)
+				call.Lost(logOut{unknown: true})
+				settled(maybe, false)
+				return "", err
+			}
+			call.Return(logOut{at: at})
+			settled(maybe, true)
+			return cursor, nil
+		case errors.Is(err, ErrNotLeading), rpc.Unreached(err):
+		default:
+			maybe = append(maybe, call)
 		}
+		seen.add("attempt " + kindOf(err))
 		if !primitivesclient.Again(err) || time.Now().Add(pause).After(until) {
-			return cursor, err
+			settled(maybe, false)
+			return "", err
 		}
 
 		wait := time.NewTimer(pause)
 		select {
 		case <-ctx.Done():
 			wait.Stop()
+			settled(maybe, false)
 			return "", err
 		case <-wait.C:
 		}
 		pause = min(2*pause, retry.Max)
+	}
+}
+
+// settled ends the attempts that may have landed: once the attempt that settled them
+// is answered, or never.
+func settled(maybe []linearizable.Call[logIn, logOut], answered bool) {
+	for _, call := range maybe {
+		if answered {
+			call.Return(logOut{unknown: true})
+		} else {
+			call.Lost(logOut{unknown: true})
+		}
 	}
 }
 
@@ -532,25 +570,17 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 		seen     tally
 		answered cursors
 	)
-	appendOne := func(r *rand.Rand, log logged, id string) (uint64, bool) {
-		call := h.Call(logIn{log: log.name, kind: appending, id: id})
-		cursor, err := appendAgain(ctx, f, r, log.grant, id, &seen)
+	appendOne := func(r *rand.Rand, log logged, id string) bool {
+		cursor, err := appendAgain(t, ctx, f, r, &h, log, id, &seen)
 		if err != nil {
-			call.Lost(logOut{unknown: true})
 			seen.add("gave up " + kindOf(err))
 			if !primitivesclient.Again(err) {
 				t.Logf("an append of %s gave up on an answer that is not a retry: %v", id, err)
 			}
-			return 0, false
+			return false
 		}
-		at, err := positionOf(cursor)
-		if err != nil {
-			t.Errorf("an append of %s answered %q, which is no position: %v", id, cursor, err)
-			return 0, false
-		}
-		call.Return(logOut{at: at})
 		answered.add(log.name, cursor)
-		return at, true
+		return true
 	}
 
 	for c := range appenders {
@@ -666,7 +696,7 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 	r := rand.New(rand.NewPCG(seed, 30))
 	const last = "99.999"
 	for _, log := range logs {
-		if _, ok := appendOne(r, log, last); !ok {
+		if !appendOne(r, log, last) {
 			t.Fatalf("the last append on %s never landed: %s", log.name, seen.String())
 		}
 	}
