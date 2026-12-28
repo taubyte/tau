@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
@@ -87,6 +88,47 @@ func TestAWorkloadThatHangsUpIsAnError(t *testing.T) {
 		lines := log.said()
 		require.Contains(t, lines[len(lines)-1], c.said)
 	}
+}
+
+// resetInHead is a workload's port whose stream the network resets partway through
+// the answer's head.
+type resetInHead struct{ Workers }
+
+func (*resetInHead) Conn(context.Context, worker.Callee, string) (net.Conn, error) {
+	client, _ := net.Pipe()
+	return &cutHead{Conn: client, head: []byte("HTTP/1.1 200 OK\r\nX-Served")}, nil
+}
+
+// cutHead reads head, then the reset; what is written to it goes nowhere.
+type cutHead struct {
+	net.Conn
+	head []byte
+}
+
+func (c *cutHead) Read(p []byte) (int, error) {
+	if len(c.head) == 0 {
+		return 0, network.ErrReset
+	}
+	n := copy(p, c.head)
+	c.head = c.head[n:]
+	return n, nil
+}
+
+func (*cutHead) Write(p []byte) (int, error) { return len(p), nil }
+
+// An answer the network cut in its head is the network's failure, not a malformed
+// answer from the workload: net/http reads a head cut mid-line as one missing a colon.
+func TestAnAnswerTheNetworkCutInItsHeadIsUnavailable(t *testing.T) {
+	log := &said{}
+	s := &Service{workers: &resetInHead{}, logger: log}
+	api := worker.Callee{Address: specs.Address{Kind: "service", Name: "api"}}
+
+	w := httptest.NewRecorder()
+	relay := &relayed{s: s, w: w, billed: &crossing{w: w}, at: api, port: "http"}
+	relay.serve(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil), &invoke.Request{Method: http.MethodGet, Path: "/"}, false)
+
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.True(t, mentions(log.said(), "stream reset"), "the reset is the reason given")
 }
 
 // streaming is the basic fixture with shop's checkout route taking GET as well as
