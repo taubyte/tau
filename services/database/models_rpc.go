@@ -58,15 +58,34 @@ func encodeRows(rows model.Rows, width int) ([]*databasev1.SQLValue, error) {
 
 func (h *handler) SQLExec(ctx context.Context, req *connect.Request[databasev1.SQLRequest]) (*connect.Response[databasev1.SQLOutcome], error) {
 	at := addressOf(req.Msg.GetRef())
-	conn, err := h.s.sql(ctx, at)
+	outcome, err := h.s.exec(ctx, at, req.Msg.GetId(), req.Msg.GetStatement(), argsOf(req.Msg.GetArgs()))
 	if err != nil {
 		return nil, wire(err)
 	}
-	outcome, err := conn.Exec(ctx, req.Msg.GetStatement(), argsOf(req.Msg.GetArgs())...)
-	if err != nil {
-		return nil, wire(statement(err))
-	}
 	return connect.NewResponse(&databasev1.SQLOutcome{Affected: outcome.Affected, LastInsertId: outcome.LastInsertID}), nil
+}
+
+// exec runs a statement that writes. One whose id this node ran answers what that
+// one changed instead of running again; one without an id runs every time.
+func (s *server) exec(ctx context.Context, at address, id, stmt string, args []any) (model.Outcome, error) {
+	if id == "" {
+		return s.execNow(ctx, at, stmt, args)
+	}
+	return s.execs.Do(ctx, at.key()+"/"+id, func(model.Outcome) (model.Outcome, error) {
+		return s.execNow(ctx, at, stmt, args)
+	})
+}
+
+func (s *server) execNow(ctx context.Context, at address, stmt string, args []any) (model.Outcome, error) {
+	conn, err := s.sql(ctx, at)
+	if err != nil {
+		return model.Outcome{}, err
+	}
+	outcome, err := conn.Exec(ctx, stmt, args...)
+	if err != nil {
+		return model.Outcome{}, statement(err)
+	}
+	return outcome, nil
 }
 
 // statement marks an error from an open connection as the server's answer: reaching

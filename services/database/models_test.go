@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -143,13 +144,21 @@ func (s secretsDouble) Secret(context.Context, string, string, string) (string, 
 // worker reaching it over discovery.
 func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Client, *postgresDouble) {
 	t.Helper()
+	postgres := &postgresDouble{}
+	reached, _, _ := reachedVia(t, secrets, postgres, rpc.Retry{For: 50 * time.Millisecond})
+	return reached, postgres
+}
+
+// reachedVia is reachedModels with postgres as the engine the sql database is on, and
+// the caller waiting as retry says; it answers the service and the caller's node too.
+func reachedVia(t *testing.T, secrets Secrets, postgres model.Engine, retry rpc.Retry) (*dbclient.Client, *server, peer.Node) {
+	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
 	reg := registered(t, mn)
 
 	registry := model.NewRegistry()
 	require.NoError(t, registerOwn(ctx, registry, model.OneStore(&memRows{})))
-	postgres := &postgresDouble{}
 	require.NoError(t, registry.Register(ctx, postgres))
 	s := serveOn(t, mn, reg, cm.Defaults().Replication,
 		withEngines(registry), withHoldings(&says{held: true}), withIdle(time.Hour))
@@ -157,11 +166,11 @@ func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Client, *postgresDo
 
 	p := mn.Mock(ctx)
 	t.Cleanup(p.Close)
-	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
+	rpc.SetRetry(p, retry)
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
 	reached := dbclient.New(p)
 	t.Cleanup(func() { reached.Close() })
-	return reached, postgres
+	return reached, s, p
 }
 
 func grantOf(id string) invoke.Grant {
