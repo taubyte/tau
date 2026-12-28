@@ -775,6 +775,91 @@ func described(op linearizable.Op[logIn, logOut]) string {
 	return fmt.Sprintf("%s %s after %s, limit %d: [%s]", at, what, after, op.In.limit, strings.Join(held, " "))
 }
 
+type logOp = linearizable.Op[logIn, logOut]
+
+func appended(id string, at uint64) logOp {
+	return logOp{In: logIn{log: "l", kind: appending, id: id}, Out: logOut{at: at}}
+}
+
+func unanswered(id string) logOp {
+	return logOp{In: logIn{log: "l", kind: appending, id: id}, Out: logOut{unknown: true}, Return: linearizable.Never}
+}
+
+func dropped(floor uint64) logOp {
+	return logOp{In: logIn{log: "l", kind: dropping, floor: floor}}
+}
+
+// readAfter is a read after the record at position after, or from the start for a
+// negative one.
+func readAfter(after int, limit uint32, whole bool, held ...recordAt) logOp {
+	in := logIn{log: "l", kind: reading, limit: limit, whole: whole}
+	if after >= 0 {
+		in.after = encodeCursor(uint64(after))
+	}
+	return logOp{In: in, Out: logOut{read: held}}
+}
+
+func refusedAfter(after uint64) logOp {
+	return logOp{In: logIn{log: "l", kind: reading, after: encodeCursor(after)}, Out: logOut{bad: true}}
+}
+
+// inOrder is ops made one after another, each answered before the next is made.
+func inOrder(ops ...logOp) []logOp {
+	for i := range ops {
+		ops[i].Call = int64(2*i + 1)
+		if ops[i].Return != linearizable.Never {
+			ops[i].Return = int64(2*i + 2)
+		}
+	}
+	return ops
+}
+
+// THE MODEL REFUSES WHAT A LOG NEVER DOES, so a history it explains says something.
+func TestTheLogContractRefusesWhatALogNeverDoes(t *testing.T) {
+	const a, b, c = "aaaaaa", "bbbbbb", "cccccc"
+	explains := func(ops ...logOp) bool {
+		return linearizable.Check(logContract{}, inOrder(ops...)).Linearizable
+	}
+
+	require.True(t, explains(appended(a, 0), appended(b, 1), appended(a, 0),
+		readAfter(-1, 0, true, recordAt{0, a}, recordAt{1, b}), readAfter(0, 0, true, recordAt{1, b})))
+	require.False(t, explains(appended(a, 0), appended(b, 0)), "two appends at one position")
+	require.False(t, explains(appended(a, 0), appended(a, 1)), "an id that landed twice")
+	require.False(t, explains(appended(a, 1)), "an append past the head")
+
+	require.False(t, explains(appended(a, 0), readAfter(-1, 0, false, recordAt{0, b})), "a record never appended")
+	require.False(t, explains(appended(a, 0), appended(b, 1), appended(c, 2),
+		readAfter(-1, 0, false, recordAt{0, a}, recordAt{2, c})), "a gap")
+	require.False(t, explains(appended(a, 0), appended(b, 1),
+		readAfter(-1, 0, false, recordAt{1, b}, recordAt{0, a})), "out of order")
+	require.False(t, explains(appended(a, 0), appended(b, 1),
+		readAfter(-1, 1, false, recordAt{0, a}, recordAt{1, b})), "more than a page")
+	require.True(t, explains(appended(a, 0), appended(b, 1), readAfter(-1, 0, false, recordAt{0, a})),
+		"a node behind the log answers a page of what it has")
+	require.False(t, explains(appended(a, 0), appended(b, 1), readAfter(-1, 0, true, recordAt{0, a})),
+		"a whole read short of the head")
+
+	require.False(t, explains(appended(a, 0), refusedAfter(0)), "a cursor refused that retention never passed")
+	require.True(t, explains(appended(a, 0), appended(b, 1), appended(c, 2), dropped(2), refusedAfter(0)))
+	require.False(t, explains(appended(a, 0), appended(b, 1), dropped(2)), "the newest record dropped")
+	require.False(t, explains(appended(a, 0), appended(b, 1), appended(c, 2), dropped(2), dropped(1)),
+		"a floor that moved down")
+
+	require.True(t, explains(appended(a, 0), appended(b, 1), appended(c, 2), dropped(2),
+		appended(a, 3), appended(c, 2), readAfter(-1, 0, true, recordAt{2, c}, recordAt{3, a})),
+		"an id retention dropped lands anew, and one it kept answers where it is")
+	require.False(t, explains(appended(a, 0), appended(b, 1), dropped(1), appended(b, 2)), "an id still held, appended again")
+	require.True(t, explains(appended(a, 0), appended(b, 1), dropped(1), readAfter(-1, 0, false, recordAt{0, a})),
+		"a node behind the floor")
+	require.False(t, explains(appended(a, 0), appended(b, 1), dropped(1), readAfter(-1, 0, true, recordAt{0, a}, recordAt{1, b})),
+		"a whole read below the floor")
+
+	require.True(t, explains(unanswered(a), readAfter(-1, 0, true, recordAt{0, a})), "an unanswered append that landed")
+	require.True(t, explains(unanswered(a), readAfter(-1, 0, true)), "an unanswered append that never did")
+	require.False(t, explains(unanswered(a), appended(b, 0), readAfter(-1, 0, true, recordAt{0, b}, recordAt{1, a}, recordAt{2, a})),
+		"an unanswered append that landed twice")
+}
+
 // stalling is a record store whose next Put can be held once it has written.
 type stalling struct {
 	*stores
