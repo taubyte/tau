@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,9 +16,11 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/genesis"
+	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authclient "github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/auth/orgs"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 const shopRepo = "github.com/acme/shop"
@@ -78,6 +82,37 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	names, err = f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
 	assert.Empty(t, names, "dropping a pair left a credential behind")
+}
+
+// noDeployKeys is a store that keeps no deploy key, as a keyring out of reach
+// between a pair's two credentials leaves the second unkept.
+type noDeployKeys struct{ *sealed }
+
+var errNotKept = errors.New("not kept")
+
+func (s noDeployKeys) Put(ctx context.Context, name string, v []byte) error {
+	if strings.HasSuffix(name, "/"+deployKeyPart) {
+		return errNotKept
+	}
+	return s.sealed.Put(ctx, name, v)
+}
+
+// A pair whose deploy key is not kept keeps nothing: no link names its hook secret.
+func TestAPairKeptInHalfLeavesNothing(t *testing.T) {
+	f := newFx(t)
+	ctx := t.Context()
+	db, err := kvdbmock.New().New(nil, "half", 0)
+	require.NoError(t, err)
+	secrets, err := keyring.New(f.n.Peer()).Secrets(noDeployKeys{newSealed(db)}, Descriptor.Name)
+	require.NoError(t, err)
+	t.Cleanup(func() { secrets.Close() })
+	l := links{secrets}
+
+	err = rpctest.Sent(t, func() error { return l.Keep(ctx, "QmShop", shopRepo, "one", []byte("hook"), "deploy") })
+	require.ErrorIs(t, err, errNotKept)
+	names, err := secrets.List(ctx, linksPrefix)
+	require.NoError(t, err)
+	require.Empty(t, names, "a hook secret was kept for a pair no link can name")
 }
 
 // The cloud's services read a link's credentials through the client, from the auth
