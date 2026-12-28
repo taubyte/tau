@@ -357,17 +357,17 @@ const maxRuns = 20
 
 // untilIntact runs step on a harness fresh makes, each run a subtest of its own so the
 // network faults it anew, until a run its network carried intact: no fault between
-// the harness's nodes from the step's start to its end. faulted says whether the
-// network has faulted the run so far; a step asserts exactly what an intact run
-// answers, and what the contract promises a faulted one.
+// the harness's nodes from the harness's making to the step's end, as a fault made
+// while the harness was made outlasts it. faulted says whether the network has
+// faulted the run so far; a step asserts exactly what an intact run answers, and
+// what the contract promises a faulted one.
 func untilIntact(t *testing.T, fresh func(t *testing.T) *harness, step func(t *testing.T, h *harness, faulted func() bool)) {
 	t.Helper()
 	for run := 1; run <= maxRuns; run++ {
 		intact := false
 		t.Run(fmt.Sprintf("run %d", run), func(t *testing.T) {
 			h := fresh(t)
-			before := h.faults()
-			faulted := func() bool { return h.faults() != before }
+			faulted := func() bool { return h.faults() > 0 }
 			step(t, h, faulted)
 			intact = !faulted()
 		})
