@@ -99,7 +99,7 @@ func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (primitives.Dep
 // id once, so a repeat of an append that did land answers where it landed.
 func (b *Backing) Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
 	var cursor string
-	err := rpc.Retry{}.Repeat(ctx, primitives.Writes{}, func() error {
+	err := rpc.Retry{}.Repeat(ctx, primitives.Writes{}, func(ctx context.Context) error {
 		seam, err := b.reach.Now(ctx)
 		if err != nil {
 			return err

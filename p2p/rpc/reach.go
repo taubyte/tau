@@ -115,6 +115,16 @@ func (r *Reacher[T]) Do(ctx context.Context, fn func(T) error) error {
 	}
 }
 
+// Repeat calls fn with the service as Do does, and asks it again while w says its
+// failure is one to ask again, within the reacher's Retry as Retry.Repeat bounds it:
+// how a read, or a write carrying an id, is made. fn is handed the context its call
+// runs under.
+func (r *Reacher[T]) Repeat(ctx context.Context, w Repeatable, fn func(context.Context, T) error) error {
+	return r.retry.Repeat(ctx, w, func(ctx context.Context) error {
+		return r.Do(ctx, func(v T) error { return fn(ctx, v) })
+	})
+}
+
 func (r *Reacher[T]) once(ctx context.Context) (T, error) {
 	// A CALLER THAT HAS ALREADY GONE GETS NO STREAM. Everything below may
 	// dial, and a dial for a context that is done is a stream opened for an

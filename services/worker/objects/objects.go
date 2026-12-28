@@ -156,7 +156,7 @@ func (b *bucket) Put(ctx context.Context, key string, value []byte, contentType 
 	// put that may have landed is not a second version.
 	o := storage.Object{ContentType: contentType, Metadata: metadataMap(metadata), Versioned: b.versioned, Expire: b.expire, ID: uuid.NewString()}
 	var v storage.Version
-	err := rpc.Retry{}.Repeat(ctx, storage.Puts{}, func() error {
+	err := rpc.Retry{}.Repeat(ctx, storage.Puts{}, func(ctx context.Context) error {
 		var err error
 		v, err = b.store.Put(ctx, b.at, key, o, bytes.NewReader(value))
 		return err

@@ -96,22 +96,31 @@ type Repeatable interface {
 	Again(err error) bool
 }
 
-// Repeat calls fn, a write carrying one id, until it succeeds or fails in a way w does
-// not ask again, pausing as r says, for as long as r allows and ctx lasts. The last
-// error is returned when fn never succeeds.
+// Repeat calls fn, a write carrying one id or a read, until it succeeds or fails in a
+// way w does not ask again, pausing as r says, for as long as r allows and ctx lasts.
+// The last error is returned when fn never succeeds.
 //
 // It asks again for no longer than DefaultRetryFor, whatever r says: the node serving
-// the write keeps an id at least that long, and cannot read the caller's bound.
-func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func() error) error {
+// the write keeps an id at least that long after it ran, and cannot read the caller's
+// bound. Each call after the first is handed a context that ends there, so nothing
+// within one, such as a reacher waiting for its node, reaches the node later. The first
+// carries an id no node has seen yet, and runs for as long as ctx lets it.
+func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func(context.Context) error) error {
 	r = r.Defaults()
 	r.For = min(r.For, DefaultRetryFor)
 	b := r.start()
-	for {
-		err := fn()
-		if err == nil || !w.Again(err) || !b.wait(ctx) {
-			return err
+	err := fn(ctx)
+	if err == nil || !w.Again(err) {
+		return err
+	}
+	again, cancel := context.WithDeadline(ctx, b.deadline)
+	defer cancel()
+	for b.wait(again) {
+		if err = fn(again); err == nil || !w.Again(err) {
+			break
 		}
 	}
+	return err
 }
 
 // backoff is one call's pauses.
