@@ -60,6 +60,9 @@ func (s *Service) caller(ctx context.Context, token string) (string, error) {
 	switch {
 	case errors.Is(err, ErrBadCredential), connect.CodeOf(err) == connect.CodeUnauthenticated:
 		return "", errUnauthorized
+	case unanswered(err):
+		s.log("verifying a caller: %v", err)
+		return "", errOutOfReach
 	case err != nil:
 		s.log("verifying a caller: %v", err)
 		return "", errUpstream

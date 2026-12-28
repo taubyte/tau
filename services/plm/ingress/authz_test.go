@@ -87,6 +87,7 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 		{"unauthenticated", connect.NewError(connect.CodeUnauthenticated, errors.New("revoked")), "", http.StatusUnauthorized},
 		{"no user", nil, "", http.StatusUnauthorized},
 		{"auth is down", errors.New("dial"), "", http.StatusBadGateway},
+		{"auth's answer was lost", connect.NewError(connect.CodeUnavailable, errors.New("dial")), "", http.StatusServiceUnavailable},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, Config{})

@@ -89,6 +89,12 @@ func outOfReach(err error) bool {
 	return errors.Is(err, service.ErrNoneRuns)
 }
 
+// unanswered is whether err is a call no node answered: none runs the service, or
+// the network lost the call, which its caller is to send again.
+func unanswered(err error) bool {
+	return outOfReach(err) || connect.CodeOf(err) == connect.CodeUnavailable
+}
+
 // translate maps a connect code onto a status. ErrNoBackend wraps with %w, so its
 // Unavailable still becomes a 503.
 func translate(err error) (int, string) {
