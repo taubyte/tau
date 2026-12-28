@@ -80,14 +80,13 @@ func TestALedgerIsAnsweredByTheNodeThatLeadsItsGroup(t *testing.T) {
 	// The first node's store is a follower's: it refuses and names who leads.
 	engines[0].refusing(NotLeading{Leader: leader.peer})
 
-	kvs, err := follower.Local().OpenKV(t.Context(), ledgerGrant())
+	kvs, err := localOf(t, follower).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
 
 	// AND IT LANDED ON THE LEADER, which is the assertion: a write accepted by
 	// the node that was asked would be an entry nothing ordered.
-	on := leader.Local()
-	there, err := on.OpenKV(t.Context(), ledgerGrant())
+	there, err := localOf(t, leader).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	value, err := there.Get(t.Context(), "entry-1")
 	require.NoError(t, err)
@@ -238,7 +237,7 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 	asked, elsewhere := ranked[0], ranked[1]
 
 	at := ledgerAt()
-	declaration, err := asked.declared(t.Context(), at)
+	declaration, err := again(t, beside{}, func() (declared, error) { return asked.declared(t.Context(), at) })
 	require.NoError(t, err)
 
 	// A node that has found nobody else is every holder there is, so it votes.
@@ -339,9 +338,9 @@ func TestAVoterThatHasGoneDoesNotTakeTheLedgerWithIt(t *testing.T) {
 		others: []string{gone.String(), chosen.peer},
 	}
 
-	require.NoError(t, through.Put(t.Context(), "entry-1", []byte("one")))
+	require.NoError(t, sent(t, beside{}, func() error { return through.Put(t.Context(), "entry-1", []byte("one")) }))
 
-	there, err := chosen.Local().OpenKV(t.Context(), ledgerGrant())
+	there, err := localOf(t, chosen).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	value, err := there.Get(t.Context(), "entry-1")
 	require.NoError(t, err)
@@ -399,7 +398,7 @@ func TestALedgerThatCannotBeOpenedIsNotHeld(t *testing.T) {
 	engines[0].refuse = errors.New("no disk")
 
 	at := ledgerAt()
-	declaration, err := s.declared(t.Context(), at)
+	declaration, err := again(t, beside{}, func() (declared, error) { return s.declared(t.Context(), at) })
 	require.NoError(t, err)
 
 	require.False(t, s.voting(t.Context(), at, declaration).GetHeld())
@@ -414,7 +413,7 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	elsewhere, leads := ranked[0], ranked[1]
 
 	// Placement chose this node, so it opened the group and it leads it.
-	kvs, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
+	kvs, err := localOf(t, leads).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
 
@@ -424,23 +423,23 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	// AND THEN PLACEMENT NAMES SOMEBODY ELSE: discovery finds a node ranked above.
 	finds(t, mn, services)
 
-	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
+	still, err := localOf(t, leads).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 
-	value, err := again.Get(t.Context(), "entry-1")
+	value, err := still.Get(t.Context(), "entry-1")
 	require.NoError(t, err, "the node leading the group refused the group it leads")
 	require.Equal(t, []byte("one"), value)
 
-	require.NoError(t, again.Put(t.Context(), "entry-2", []byte("two")))
+	require.NoError(t, still.Put(t.Context(), "entry-2", []byte("two")))
 
 	// AND IT SAYS SO WHEN ASKED, because a voter that told its peers it holds
 	// nothing is a voter the rest of the fleet cannot count.
-	declaration, err := leads.declared(t.Context(), ledgerAt())
+	declaration, err := again(t, beside{}, func() (declared, error) { return leads.declared(t.Context(), ledgerAt()) })
 	require.NoError(t, err)
 	require.True(t, leads.voting(t.Context(), ledgerAt(), declaration).GetHeld())
 
 	// AND NOTHING WAS SENT ANYWHERE: the other node is not in this group.
-	there, err := elsewhere.Local().OpenKV(t.Context(), ledgerGrant())
+	there, err := localOf(t, elsewhere).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	_, err = there.Get(t.Context(), "entry-2")
 	require.Error(t, err, "a node that leads a group forwarded a call it could answer")
@@ -494,12 +493,12 @@ func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
 
 	engines[0].refusing(ErrGroupClosed)
 
-	kvs, err := leaving.Local().OpenKV(t.Context(), ledgerGrant())
+	kvs, err := localOf(t, leaving).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")),
 		"a node whose group is gone refused a call another voter could answer")
 
-	there, err := other.Local().OpenKV(t.Context(), ledgerGrant())
+	there, err := localOf(t, other).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	value, err := there.Get(t.Context(), "entry-1")
 	require.NoError(t, err)

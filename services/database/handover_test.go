@@ -71,7 +71,7 @@ func pairOf(t *testing.T, floor int) *pair {
 // write puts the same row through one node's local surface.
 func (p *pair) write(t *testing.T, peer, key, value string) {
 	t.Helper()
-	kv, err := p.nodes[peer].Local().OpenKV(t.Context(), sessionsGrant())
+	kv, err := localOf(t, p.nodes[peer]).OpenKV(t.Context(), sessionsGrant())
 	require.NoError(t, err)
 	require.NoError(t, kv.Put(t.Context(), key, []byte(value)))
 }
@@ -209,7 +209,7 @@ func TestAWriteDuringAReleaseIsNotDeletedByIt(t *testing.T) {
 			}
 			tried = true
 
-			kv, err := p.nodes[p.going].Local().OpenKV(context.Background(), sessionsGrant())
+			kv, err := localOf(t, p.nodes[p.going]).OpenKV(context.Background(), sessionsGrant())
 			if err != nil {
 				wrote = err
 				return

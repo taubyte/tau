@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -17,10 +18,20 @@ import (
 )
 
 // reachedBy is the client a worker reaches a database service with, beside the remote
-// another database node asks it through.
+// another database node asks it through, each call sent again while it answers
+// Unavailable or never reached the service.
 type reachedBy struct {
-	*dbclient.Remote
+	wasmtier.KVs
+	t      testing.TB
 	remote *remote
+}
+
+func (r reachedBy) hold(ctx context.Context, at address) (keeper, error) {
+	return again(r.t, wired{}, func() (keeper, error) { return r.remote.Hold(ctx, at) })
+}
+
+func (r reachedBy) digest(ctx context.Context, at address) (keeper, error) {
+	return again(r.t, wired{}, func() (keeper, error) { return r.remote.Digest(ctx, at) })
 }
 
 // reaching is a real service on one host and the client and a remote on another.
@@ -49,7 +60,7 @@ func reaching(t *testing.T, holds *says) reachedBy {
 	other, err := dialRemote(caller.Host(), s.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { other.Close() })
-	return reachedBy{Remote: client, remote: other}
+	return reachedBy{KVs: resent(t, wired{}, client), t: t, remote: other}
 }
 
 func sessionsGrant() invoke.Grant {
@@ -100,11 +111,11 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 
 	at := address{project: projectID, environment: "prod", id: kvID}
 
-	held, err := client.remote.Hold(ctx, at)
+	held, err := client.hold(ctx, at)
 	require.NoError(t, err)
 	require.True(t, held.held)
 
-	first, err := client.remote.Digest(ctx, at)
+	first, err := client.digest(ctx, at)
 	require.NoError(t, err)
 	require.True(t, first.held)
 
@@ -113,7 +124,7 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))
 
-	second, err := client.remote.Digest(ctx, at)
+	second, err := client.digest(ctx, at)
 	require.NoError(t, err)
 	require.NotEqual(t, first.sum, second.sum, "a write did not move the digest")
 	require.Equal(t, first.keys+1, second.keys)
@@ -122,7 +133,7 @@ func TestAClientAsksForADigestAndAHold(t *testing.T) {
 func TestAClientHearsHeldFalse(t *testing.T) {
 	client := reaching(t, &says{held: false})
 
-	answer, err := client.remote.Digest(t.Context(), address{project: projectID, environment: "prod", id: kvID})
+	answer, err := client.digest(t.Context(), address{project: projectID, environment: "prod", id: kvID})
 	require.NoError(t, err)
 	require.False(t, answer.held)
 	require.Empty(t, answer.sum)
@@ -178,6 +189,8 @@ func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
 	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
 
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
+	kv, err = resent(t, wired{}, kvs).OpenKV(ctx, sessionsGrant())
+	require.NoError(t, err)
 	_, err = kv.Get(ctx, "session:1")
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))

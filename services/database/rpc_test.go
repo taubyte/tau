@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/fsys"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
@@ -16,7 +15,6 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
-	dbclient "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/database/model"
 )
 
@@ -77,7 +75,8 @@ func floorOf(replication int) *cmmock.CM {
 	return cmmock.New(region)
 }
 
-// serving is the service on one host and a client on another, over mocknet.
+// serving is the service on one host and a client on another, over mocknet, sending
+// each call again while it answers Unavailable or never reached the service.
 func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	t.Helper()
 
@@ -92,14 +91,7 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 		withEngines(registry),
 		withIdle(time.Hour))
 
-	caller := mn.Mock(t.Context())
-	t.Cleanup(caller.Close)
-	require.NoError(t, mn.LinkAll())
-	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), dbclient.Protocol)
-	require.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
-
-	return databasev1connect.NewDatabaseServiceClient(conn.HTTP(), conn.URL()), s
+	return wireTo(t, mn, s), s
 }
 
 func ref(id string) *databasev1.Ref {

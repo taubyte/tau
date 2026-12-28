@@ -98,7 +98,7 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	m.start(t, Descriptor.Name, d)
 
 	// A KV DATABASE IS A REPLICATED STORE OF ITS OWN on the peer, and one it holds.
-	kv, err := d.Local().OpenKV(ctx, sessionsGrant())
+	kv, err := resent(t, beside{}, d.Local()).OpenKV(ctx, sessionsGrant())
 	require.NoError(t, err)
 	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))
 	got, err := kv.Get(ctx, "session:1")

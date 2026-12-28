@@ -10,11 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	cm "github.com/taubyte/tau/services/cm/client"
-	dbclient "github.com/taubyte/tau/services/database/client"
 	"github.com/taubyte/tau/services/database/model"
 )
 
@@ -96,14 +94,7 @@ func asking(t *testing.T, holds *says) (databasev1connect.DatabaseServiceClient,
 		withHoldings(holds),
 		withIdle(time.Hour))
 
-	caller := mn.Mock(t.Context())
-	t.Cleanup(caller.Close)
-	require.NoError(t, mn.LinkAll())
-	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), dbclient.Protocol)
-	require.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
-
-	return databasev1connect.NewDatabaseServiceClient(conn.HTTP(), conn.URL()), engine
+	return wireTo(t, mn, s), engine
 }
 
 func sessionsRef() *databasev1.Ref {

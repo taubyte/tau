@@ -35,7 +35,7 @@ func local(t *testing.T, opts ...option) *server {
 }
 
 func TestTheLocalSurfaceAnswersLikeTheWire(t *testing.T) {
-	kvs := local(t).Local()
+	kvs := localOf(t, local(t))
 	ctx := t.Context()
 
 	kv, err := kvs.OpenKV(ctx, sessionsGrant())
@@ -60,7 +60,7 @@ func TestTheLocalSurfaceAnswersLikeTheWire(t *testing.T) {
 }
 
 func TestTheLocalSurfaceRefusesAMalformedHandle(t *testing.T) {
-	kvs := local(t).Local()
+	kvs := localOf(t, local(t))
 
 	for _, handle := range []string{"", "shop", "shop/prod/id/inst/extra", "shop/prod//inst"} {
 		_, err := kvs.OpenKV(t.Context(), invoke.Grant{Handle: handle})
@@ -69,7 +69,7 @@ func TestTheLocalSurfaceRefusesAMalformedHandle(t *testing.T) {
 }
 
 func TestTheLocalSurfaceSaysWhyItRefuses(t *testing.T) {
-	kvs := local(t).Local()
+	kvs := localOf(t, local(t))
 	ctx := t.Context()
 
 	// A sql database reached through kv: the CALLER's mistake.
