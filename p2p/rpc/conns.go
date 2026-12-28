@@ -33,12 +33,17 @@ func ListenConns(h host.Host, id protocol.ID) (net.Listener, error) {
 }
 
 // DialConn is a conn to p on id: in memory when p is a Self host's own id, a libp2p
-// stream otherwise.
+// stream otherwise. A stream that could not be opened while ctx lived never reached
+// the service, as for a call.
 func DialConn(ctx context.Context, h host.Host, p peer.ID, id protocol.ID) (net.Conn, error) {
 	if s, ok := h.(*selfHost); ok && p == h.ID() {
 		return s.dial(ctx, id)
 	}
-	return gostream.Dial(ctx, h, p, id)
+	c, err := gostream.Dial(ctx, h, p, id)
+	if err != nil && ctx.Err() == nil {
+		return nil, unreached{err}
+	}
+	return c, err
 }
 
 // both is a protocol's libp2p listener and its route to the node itself, accepted as
