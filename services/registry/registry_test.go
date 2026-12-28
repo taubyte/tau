@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +29,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
@@ -736,8 +739,50 @@ func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
 		"the index never named the holder long gone")
 
 	require.NoError(t, other.DeleteBlock(ctx, root))
+	rpc.SetRetry(c.regs[away].h.Peer(), rpc.Retry{For: 300 * time.Millisecond})
 	_, err = c.opened(c.at(away), k.CID)
 	require.ErrorIs(t, err, client.ErrNotFound, "every holder named, the one long gone last, is tried")
+}
+
+// stalling is a registry node holding b that cannot answer a read until it was
+// asked once before.
+type stalling struct {
+	registryv1connect.UnimplementedRegistryServiceHandler
+	b     []byte
+	asked atomic.Int32
+}
+
+func (s *stalling) Read(_ context.Context, _ *connect.Request[registryv1.ReadRequest], stream *connect.ServerStream[registryv1.ReadResponse]) error {
+	if s.asked.Add(1) == 1 {
+		return connect.NewError(connect.CodeUnavailable, errors.New("not yet"))
+	}
+	return stream.Send(&registryv1.ReadResponse{Chunk: s.b})
+}
+
+// A HOLDER A FORWARDED READ CANNOT REACH YET is asked again while the node's retry
+// lasts, rather than the read answered not found: its copy may be the only one.
+func TestAHolderThatCannotAnswerYetIsAskedAgain(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, holding(1, 1), quick)
+	b := content(18, 10)
+	k := c.keepOn(0, shop("c1"), b)
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+	require.NoError(t, c.regs[0].blocks.dag.BlockStore().DeleteBlock(ctx, root))
+
+	holder := servicetest.New(t, c.mn, c.nodes...)
+	mux := http.NewServeMux()
+	mux.Handle(registryv1connect.NewRegistryServiceHandler(&stalling{b: b}, codec.Option()))
+	srv, err := rpc.Listen(ctx, holder.Host(), client.Protocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, err := c.wire(0).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: holder.ID().String(), Held: true}))
+		return err
+	}))
+	waitFor(t, func() bool { return slices.Contains(indexed(t, c.regs[0], k.CID), holder.ID().String()) },
+		"the index never named the holder")
+	require.Equal(t, b, c.bytesOf(c.at(0), k.CID))
 }
 
 // AN INDEX WRITE SAYS WHETHER TO TRY AGAIN: one that found this node not writing, as
