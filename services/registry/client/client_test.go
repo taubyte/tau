@@ -19,6 +19,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
@@ -184,7 +185,41 @@ func (r *aRegistry) Read(_ context.Context, req *connect.Request[registryv1.Read
 // served is r on a node of its own, and a node running nothing that reaches it.
 func served(t *testing.T, r *aRegistry) (caller taupeer.Node, at taupeer.Node) {
 	t.Helper()
+	return serve(t, peertest.Net(t), r)
+}
+
+// carried runs step against a registry of its own, on a node of its own reached
+// from another, each run on fresh nodes of one network, until a run the network
+// carried without a fault between the two. What that registry was sent, step sent,
+// once each: a call the network refused or lost the answer of is sent again, and a
+// session it broke ends. Each run's step checks its answers; what it saw that only
+// a network carrying everything promises, the test checks of the last run alone.
+func carried(t *testing.T, step func(r *aRegistry, caller, at taupeer.Node)) *aRegistry {
+	t.Helper()
 	mn := peertest.Net(t)
+	for {
+		r := newRegistry()
+		caller, at := serve(t, mn, r)
+		faulted := mn.Faulted(caller.ID(), at.ID())
+		step(r, caller, at)
+		if mn.Faulted(caller.ID(), at.ID()) == faulted {
+			return r
+		}
+	}
+}
+
+// remoteAt is the registry at at, as caller reaches it.
+func remoteAt(t *testing.T, caller, at taupeer.Node) *Remote {
+	t.Helper()
+	remote, err := New(caller).At(at.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { remote.Close() })
+	return remote
+}
+
+// serve is r on a node of mn's, and another that reaches it.
+func serve(t *testing.T, mn *taupeer.Mocknet, r *aRegistry) (caller taupeer.Node, at taupeer.Node) {
+	t.Helper()
 	at, caller = mn.Mock(t.Context()), mn.Mock(t.Context())
 	t.Cleanup(at.Close)
 	t.Cleanup(caller.Close)
@@ -202,20 +237,67 @@ func served(t *testing.T, r *aRegistry) (caller taupeer.Node, at taupeer.Node) {
 func remoteOf(t *testing.T, r *aRegistry) *Remote {
 	t.Helper()
 	caller, at := served(t, r)
-	remote, err := New(caller).At(at.ID())
-	require.NoError(t, err)
-	t.Cleanup(func() { remote.Close() })
-	return remote
+	return remoteAt(t, caller, at)
 }
 
-// reading reads an artifact whole, from a read that must have opened.
-type reading struct{ t *testing.T }
+// reads is what reads an artifact's bytes: one registry node, or the registry as
+// discovery reaches it.
+type reads interface {
+	Read(ctx context.Context, cid string) (io.ReadCloser, error)
+}
 
-func (rd reading) all(r io.ReadCloser, err error) ([]byte, error) {
-	rd.t.Helper()
-	require.NoError(rd.t, err)
-	defer r.Close()
-	return io.ReadAll(r)
+// heldBy reads only what its node holds itself.
+type heldBy struct{ r *Remote }
+
+func (h heldBy) Read(ctx context.Context, cid string) (io.ReadCloser, error) {
+	return h.r.Here(ctx, cid)
+}
+
+// readAll is what r answers of a read of cid, read whole, sent again from its start
+// while what it answered is one to send again.
+func readAll(t *testing.T, r reads, cid string) ([]byte, error) {
+	t.Helper()
+	return rpctest.Again(t, func() ([]byte, error) {
+		rc, err := r.Read(t.Context(), cid)
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		return io.ReadAll(rc)
+	})
+}
+
+// kept is what a keep of b as id answers, sent again while what it answered is one
+// to send again.
+func kept(t *testing.T, k keeps, id Identity, l Limits, b []byte) (Kept, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (Kept, error) { return k.Keep(t.Context(), id, l, bytes.NewReader(b)) })
+}
+
+// keptTree is kept, of a tar kept as its tree.
+func keptTree(t *testing.T, k keeps, id Identity, l Limits, archive []byte) (Kept, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (Kept, error) { return k.KeepTree(t.Context(), id, l, bytes.NewReader(archive)) })
+}
+
+// keeps is what keeps an artifact: one registry node, or the registry as discovery
+// reaches it.
+type keeps interface {
+	Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error)
+	KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error)
+}
+
+// resolved is what r answers of id, asked again while what it answered is one to
+// send again.
+func resolved(t *testing.T, r resolver, id Identity) (Artifact, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (Artifact, error) { return r.Resolve(t.Context(), id) })
+}
+
+// resolver is what resolves an identity: a registry node, the registry as discovery
+// reaches it, or an index caching it.
+type resolver interface {
+	Resolve(ctx context.Context, id Identity) (Artifact, error)
 }
 
 var shop = Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Environment: "prod", Resource: "5f9a7c1e-2b3d-4e8f-a1c4-6d7e8f9a0b12", Commit: "c1"}
@@ -223,15 +305,15 @@ var shop = Identity{Project: "c2a0d8b4-6f1e-4a43-9d22-7a8a5e9f0b11", Environment
 // WHAT A BUILD'S REVISION DECLARES crosses with its keep: a count and a size where
 // it says them, none where it says nothing, and its destinations.
 func TestAKeepCarriesTheLimitsItsRevisionDeclares(t *testing.T) {
-	ctx := t.Context()
-	reg := newRegistry()
-	r := remoteOf(t, reg)
 	versions, size := int64(3), int64(1<<20)
 	declared := Limits{Versions: &versions, Size: &size, Destinations: 2}
-	for i, l := range []Limits{declared, {Size: &size}, {}} {
-		_, err := r.Keep(ctx, Identity{Project: shop.Project, Environment: shop.Environment, Resource: shop.Resource, Commit: fmt.Sprintf("c%d", i)}, l, bytes.NewReader([]byte("abc")))
-		require.NoError(t, err)
-	}
+	reg := carried(t, func(_ *aRegistry, caller, at taupeer.Node) {
+		r := remoteAt(t, caller, at)
+		for i, l := range []Limits{declared, {Size: &size}, {}} {
+			_, err := kept(t, r, Identity{Project: shop.Project, Environment: shop.Environment, Resource: shop.Resource, Commit: fmt.Sprintf("c%d", i)}, l, []byte("abc"))
+			require.NoError(t, err)
+		}
+	})
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
 	require.Equal(t, []Limits{declared, {Size: &size}, {}}, reg.limits)
@@ -240,31 +322,33 @@ func TestAKeepCarriesTheLimitsItsRevisionDeclares(t *testing.T) {
 
 func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	ctx := t.Context()
-	reg := newRegistry()
-	r := remoteOf(t, reg)
 	b := bytes.Repeat([]byte("artifact"), ChunkSize/3)
-	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(b))
-	require.NoError(t, err)
-	require.Equal(t, 2, k.Holders)
-	require.Equal(t, Artifact{Identity: shop, CID: "bafy-c1", Size: uint64(len(b)), Kept: time.UnixMilli(1700000000000)}, k.Artifact)
-	reg.mu.Lock()
-	require.Equal(t, b, reg.bytes["bafy-c1"], "the bytes kept are the bytes sent, across chunks")
-	reg.mu.Unlock()
+	var r *Remote
+	reg := carried(t, func(reg *aRegistry, caller, at taupeer.Node) {
+		r = remoteAt(t, caller, at)
+		k, err := kept(t, r, shop, Limits{}, b)
+		require.NoError(t, err)
+		require.Equal(t, 2, k.Holders)
+		require.Equal(t, Artifact{Identity: shop, CID: "bafy-c1", Size: uint64(len(b)), Kept: time.UnixMilli(1700000000000)}, k.Artifact)
+		reg.mu.Lock()
+		require.Equal(t, b, reg.bytes["bafy-c1"], "the bytes kept are the bytes sent, across chunks")
+		reg.mu.Unlock()
 
-	a, err := r.Resolve(ctx, shop)
-	require.NoError(t, err)
-	require.Equal(t, k.Artifact, a)
-	got, err := reading{t}.all(r.Read(ctx, a.CID))
-	require.NoError(t, err)
-	require.Equal(t, b, got)
-	got, err = reading{t}.all(r.Here(ctx, a.CID))
-	require.NoError(t, err)
-	require.Equal(t, b, got)
+		a, err := resolved(t, r, shop)
+		require.NoError(t, err)
+		require.Equal(t, k.Artifact, a)
+		got, err := readAll(t, r, a.CID)
+		require.NoError(t, err)
+		require.Equal(t, b, got)
+		got, err = readAll(t, heldBy{r}, a.CID)
+		require.NoError(t, err)
+		require.Equal(t, b, got)
+	})
 	reg.mu.Lock()
 	require.Equal(t, []bool{false, true}, reg.here, "a read through the node may ask another; one here may not")
 	reg.mu.Unlock()
 
-	_, err = r.Keep(ctx, Identity{Project: "p", Commit: "c"}, Limits{}, bytes.NewReader(b))
+	_, err := r.Keep(ctx, Identity{Project: "p", Commit: "c"}, Limits{}, bytes.NewReader(b))
 	require.ErrorIs(t, err, ErrIncomplete)
 	_, err = r.Resolve(ctx, Identity{Resource: "r"})
 	require.ErrorIs(t, err, ErrIncomplete)
@@ -289,30 +373,31 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 // its bytes and its limits cross the wire as any keep's do.
 func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
 	ctx := t.Context()
-	reg := newRegistry()
-	r := remoteOf(t, reg)
 	versions := int64(2)
 	declared := Limits{Versions: &versions, Destinations: 1}
 	archive := bytes.Repeat([]byte("tar"), ChunkSize/2)
-	k, err := r.KeepTree(ctx, shop, declared, bytes.NewReader(archive))
-	require.NoError(t, err)
-	require.Equal(t, uint64(len(archive)), k.Size)
-	_, err = r.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("bytes")))
-	require.NoError(t, err)
+	reg := carried(t, func(_ *aRegistry, caller, at taupeer.Node) {
+		r := remoteAt(t, caller, at)
+		k, err := keptTree(t, r, shop, declared, archive)
+		require.NoError(t, err)
+		require.Equal(t, uint64(len(archive)), k.Size)
+		_, err = kept(t, r, shop, Limits{}, []byte("bytes"))
+		require.NoError(t, err)
+	})
 
 	reg.mu.Lock()
 	require.Equal(t, []bool{true, false}, reg.trees)
 	require.Equal(t, []Limits{declared, {}}, reg.limits)
 	reg.mu.Unlock()
 
-	found := newRegistry()
-	caller, _ := served(t, found)
-	c := New(caller)
-	t.Cleanup(func() { c.Close() })
-	_, err = c.KeepTree(ctx, shop, declared, bytes.NewReader(archive))
-	require.NoError(t, err)
-	_, err = c.KeepTree(ctx, Identity{Project: "p"}, declared, bytes.NewReader(archive))
-	require.ErrorIs(t, err, ErrIncomplete)
+	found := carried(t, func(_ *aRegistry, caller, _ taupeer.Node) {
+		c := New(caller)
+		t.Cleanup(func() { c.Close() })
+		_, err := keptTree(t, c, shop, declared, archive)
+		require.NoError(t, err)
+		_, err = c.KeepTree(ctx, Identity{Project: "p"}, declared, bytes.NewReader(archive))
+		require.ErrorIs(t, err, ErrIncomplete)
+	})
 
 	found.mu.Lock()
 	defer found.mu.Unlock()
@@ -322,16 +407,15 @@ func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
 }
 
 func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
-	ctx := t.Context()
 	caller, _ := served(t, newRegistry())
 	c := New(caller)
 	t.Cleanup(func() { c.Close() })
-	k, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
+	k, err := kept(t, c, shop, Limits{}, []byte("abc"))
 	require.NoError(t, err)
-	a, err := c.Resolve(ctx, shop)
+	a, err := resolved(t, c, shop)
 	require.NoError(t, err)
 	require.Equal(t, k.Artifact, a)
-	got, err := reading{t}.all(c.Read(ctx, a.CID))
+	got, err := readAll(t, c, a.CID)
 	require.NoError(t, err)
 	require.Equal(t, []byte("abc"), got)
 }
@@ -342,104 +426,116 @@ func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
 // asked at all.
 func TestAnIndexKeepsAnAnswerUntilItsRegistrySaysItChanged(t *testing.T) {
 	ctx := t.Context()
-	r := newRegistry()
-	caller, _ := served(t, r)
-	c := New(caller)
-	t.Cleanup(func() { c.Close() })
-	x := c.Index()
-	t.Cleanup(func() { x.Close() })
+	var absent, held, cached, after int
+	carried(t, func(r *aRegistry, caller, _ taupeer.Node) {
+		c := New(caller)
+		t.Cleanup(func() { c.Close() })
+		x := c.Index()
+		t.Cleanup(func() { x.Close() })
 
-	_, err := x.Resolve(ctx, Identity{Project: "p"})
-	require.ErrorIs(t, err, ErrIncomplete)
-	require.Zero(t, r.resolves())
-	for range 2 {
-		_, err = x.Resolve(ctx, shop)
-		require.ErrorIs(t, err, ErrNotFound)
-	}
-	require.Equal(t, 2, r.resolves(), "an absence is asked again")
-	require.Zero(t, x.Held())
+		_, err := x.Resolve(ctx, Identity{Project: "p"})
+		require.ErrorIs(t, err, ErrIncomplete)
+		require.Zero(t, r.resolves())
+		for range 2 {
+			_, err = resolved(t, x, shop)
+			require.ErrorIs(t, err, ErrNotFound)
+		}
+		absent = r.resolves()
+		require.Zero(t, x.Held(), "an absence is not kept")
 
-	require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond,
-		"an answer is kept only once a session on its registry is live")
-	first, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
-	require.NoError(t, err)
-	a, err := x.Resolve(ctx, shop)
-	require.NoError(t, err)
-	require.Equal(t, first.Artifact, a)
-	require.Equal(t, 1, x.Held())
-	asked := r.resolves()
-	a, err = x.Resolve(ctx, shop)
-	require.NoError(t, err)
-	require.Equal(t, first.Artifact, a)
-	require.Equal(t, asked, r.resolves(), "a kept answer is not asked again")
+		require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond,
+			"an answer is kept only once a session on its registry is live")
+		first, err := kept(t, c, shop, Limits{}, []byte("abc"))
+		require.NoError(t, err)
+		a, err := resolved(t, x, shop)
+		require.NoError(t, err)
+		require.Equal(t, first.Artifact, a)
+		held, cached = x.Held(), r.resolves()
+		a, err = resolved(t, x, shop)
+		require.NoError(t, err)
+		require.Equal(t, first.Artifact, a)
+		after = r.resolves()
 
-	again, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abcdef")))
-	require.NoError(t, err)
-	require.NotEqual(t, first.Artifact, again.Artifact)
-	require.EventuallyWithT(t, func(ct *assert.CollectT) {
-		a, err := x.Resolve(ctx, shop)
-		assert.NoError(ct, err)
-		assert.Equal(ct, again.Artifact, a)
-	}, 10*time.Second, 20*time.Millisecond)
+		again, err := kept(t, c, shop, Limits{}, []byte("abcdef"))
+		require.NoError(t, err)
+		require.NotEqual(t, first.Artifact, again.Artifact)
+		require.EventuallyWithT(t, func(ct *assert.CollectT) {
+			a, err := x.Resolve(ctx, shop)
+			assert.NoError(ct, err)
+			assert.Equal(ct, again.Artifact, a)
+		}, 10*time.Second, 20*time.Millisecond)
 
-	require.NoError(t, x.Close())
-	require.Zero(t, x.Live())
+		require.NoError(t, x.Close())
+		require.Zero(t, x.Live())
+	})
+	require.Equal(t, 2, absent, "an absence is asked again")
+	require.Equal(t, 1, held)
+	require.Equal(t, cached, after, "a kept answer is not asked again")
 }
 
 // AN ANSWER READ BEFORE THE INDEX'S SESSION IS LIVE IS KEPT ONLY UNTIL IT IS: the index
 // opens its session in the background, so what it reads first is read unwatched, and
 // asked again, bound, once the session goes live.
 func TestAnIndexAsksAgainWhatItReadBeforeItsSessionWasLive(t *testing.T) {
-	ctx := t.Context()
-	r := newRegistry()
-	r.opens = make(chan struct{})
-	caller, _ := served(t, r)
-	c := New(caller)
-	t.Cleanup(func() { c.Close() })
-	x := c.Index()
-	t.Cleanup(func() { x.Close() })
+	var unwatched, asked, after int
+	carried(t, func(r *aRegistry, caller, _ taupeer.Node) {
+		r.opens = make(chan struct{})
+		c := New(caller)
+		t.Cleanup(func() { c.Close() })
+		x := c.Index()
+		t.Cleanup(func() { x.Close() })
 
-	first, err := c.Keep(ctx, shop, Limits{}, bytes.NewReader([]byte("abc")))
-	require.NoError(t, err)
-	a, err := x.Resolve(ctx, shop)
-	require.NoError(t, err)
-	require.Equal(t, first.Artifact, a)
-	require.Equal(t, 1, x.Held(), "held unwatched")
-	require.Zero(t, x.Live())
-
-	close(r.opens)
-	require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
-	asked := r.resolves()
-	for range 2 {
-		a, err = x.Resolve(ctx, shop)
+		first, err := kept(t, c, shop, Limits{}, []byte("abc"))
+		require.NoError(t, err)
+		a, err := resolved(t, x, shop)
 		require.NoError(t, err)
 		require.Equal(t, first.Artifact, a)
-	}
-	require.Equal(t, asked+1, r.resolves(), "asked once more, bound, then kept")
+		unwatched = x.Held()
+		require.Zero(t, x.Live())
+
+		close(r.opens)
+		require.Eventually(t, func() bool { return x.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
+		asked = r.resolves()
+		for range 2 {
+			a, err = resolved(t, x, shop)
+			require.NoError(t, err)
+			require.Equal(t, first.Artifact, a)
+		}
+		after = r.resolves()
+	})
+	require.Equal(t, 1, unwatched, "held unwatched")
+	require.Equal(t, asked+1, after, "asked once more, bound, then kept")
 }
 
 // A RELEASE REACHES THE REGISTRY on the session the reader opened there, naming the
 // entries it no longer caches.
 func TestARemoteReleasesWhatItForgotOnItsSession(t *testing.T) {
 	ctx := t.Context()
-	r := newRegistry()
-	remote := remoteOf(t, r)
-	stream, err := remote.Watch(ctx)
-	require.NoError(t, err)
-	require.True(t, stream.Receive(), stream.Err())
-	session := stream.Msg().GetReady().GetSession()
-	require.NotEmpty(t, session)
-	require.NoError(t, remote.Forget(ctx, session, []uint64{7, 9}))
+	var session string
+	r := carried(t, func(_ *aRegistry, caller, at taupeer.Node) {
+		remote := remoteAt(t, caller, at)
+		stream, err := remote.Watch(ctx)
+		if err == nil && !stream.Receive() {
+			err = stream.Err()
+		}
+		if err != nil {
+			require.True(t, rpctest.SendAgain(err), "a session that did not open is one to open again: %v", err)
+			return
+		}
+		session = stream.Msg().GetReady().GetSession()
+		require.NotEmpty(t, session)
+		require.NoError(t, rpctest.Sent(t, func() error { return remote.Forget(ctx, session, []uint64{7, 9}) }))
+	})
 	require.Equal(t, map[string][]uint64{session: {7, 9}}, r.released())
 }
 
 func TestWhatNoRegistryHoldsIsNotFound(t *testing.T) {
 	ctx := t.Context()
 	r := remoteOf(t, newRegistry())
-	_, err := r.Resolve(ctx, shop)
+	_, err := resolved(t, r, shop)
 	require.ErrorIs(t, err, ErrNotFound)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "the status stays readable")
-	_, err = r.Read(ctx, "bafy-none")
+	_, err = rpctest.Again(t, func() (io.ReadCloser, error) { return r.Read(ctx, "bafy-none") })
 	require.ErrorIs(t, err, ErrNotFound, "before the reader is handed out, not on its first Read")
 	require.NotErrorIs(t, Unwire(connect.NewError(connect.CodeUnavailable, errors.New("x"))), ErrNotFound)
 }
@@ -453,12 +549,11 @@ func TestAKeepPastItsEnvironmentsSizeIsOverSize(t *testing.T) {
 }
 
 func TestAnEmptyArtifactReadsAsNothing(t *testing.T) {
-	ctx := t.Context()
 	r := remoteOf(t, newRegistry())
-	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(nil))
+	k, err := kept(t, r, shop, Limits{}, nil)
 	require.NoError(t, err)
 	require.Zero(t, k.Size)
-	got, err := reading{t}.all(r.Read(ctx, k.CID))
+	got, err := readAll(t, r, k.CID)
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
@@ -468,9 +563,13 @@ func TestAReadCutShortSaysWhy(t *testing.T) {
 	reg := newRegistry()
 	reg.cut = connect.NewError(connect.CodeUnavailable, errors.New("the holder went"))
 	r := remoteOf(t, reg)
-	k, err := r.Keep(ctx, shop, Limits{}, bytes.NewReader(bytes.Repeat([]byte("x"), 2*ChunkSize)))
+	k, err := kept(t, r, shop, Limits{}, bytes.Repeat([]byte("x"), 2*ChunkSize))
 	require.NoError(t, err)
-	_, err = reading{t}.all(r.Read(ctx, k.CID))
+	rc, err := r.Read(ctx, k.CID)
+	if err == nil {
+		_, err = io.ReadAll(rc)
+		rc.Close()
+	}
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a read that broke off is not a short artifact")
 }
 
@@ -491,20 +590,28 @@ func (f *failing) Read(p []byte) (int, error) {
 
 func TestASourceThatFailsSendsNoEnd(t *testing.T) {
 	ctx := t.Context()
-	reg := newRegistry()
-	caller, _ := served(t, reg)
-	c := New(caller)
-	t.Cleanup(func() { c.Close() })
 	broken := errors.New("the build's output went away")
-	_, err := c.Keep(ctx, shop, Limits{}, &failing{after: []byte("half"), err: broken})
-	require.ErrorIs(t, err, broken)
+	reg := carried(t, func(reg *aRegistry, caller, _ taupeer.Node) {
+		c := New(caller)
+		t.Cleanup(func() { c.Close() })
+		_, err := rpctest.Again(t, func() (Kept, error) {
+			return c.Keep(ctx, shop, Limits{}, &failing{after: []byte("half"), err: broken})
+		})
+		require.ErrorIs(t, err, broken)
+		_, err = resolved(t, c, shop)
+		require.ErrorIs(t, err, ErrNotFound)
+		reg.mu.Lock()
+		defer reg.mu.Unlock()
+		require.NotContains(t, reg.ended, true, "the registry was told the bytes were whole")
+	})
 	require.Eventually(t, func() bool {
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
-		return len(reg.ended) == 1 && !reg.ended[0]
-	}, 10*time.Second, 10*time.Millisecond, "the registry was told the bytes were whole")
-	_, err = c.Resolve(ctx, shop)
-	require.ErrorIs(t, err, ErrNotFound)
+		return len(reg.ended) > 0
+	}, 10*time.Second, 10*time.Millisecond, "the registry never heard the keep end")
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	require.Equal(t, []bool{false}, reg.ended, "the registry was told the bytes were whole")
 }
 
 func TestARefusedKeepIsTheRegistrysAnswer(t *testing.T) {
