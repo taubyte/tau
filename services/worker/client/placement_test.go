@@ -222,6 +222,33 @@ func (c *cloud) faults(in *servicetest.Instance) uint64 {
 	return n
 }
 
+// run is one call of a case, made by a client of its own so that what it asks
+// placement is what it asks and not what an earlier client cached, with what the cloud
+// had faulted and been asked before it.
+type run struct {
+	w      *worker.Client
+	in     *servicetest.Instance
+	faults uint64
+	asked  int
+}
+
+// start is a run from in.
+func (c *cloud) start(t *testing.T, in *servicetest.Instance) run {
+	t.Helper()
+	w, err := worker.New(in.Node)
+	require.NoError(t, err)
+	t.Cleanup(func() { w.Close() })
+	return run{w: w, in: in, faults: c.faults(in), asked: len(c.placement.Asked())}
+}
+
+// intact is whether the network carried every stream between r's node and the rest of
+// the cloud intact since r started. A case asserts exactly only what an intact run
+// did, and runs again until one is.
+func (c *cloud) intact(r run) bool { return c.faults(r.in) == r.faults }
+
+// asked is what placement was asked since r started.
+func (c *cloud) asked(r run) []string { return c.placement.Asked()[r.asked:] }
+
 // worker is a node whose worker answers a.
 func (c *cloud) worker(t *testing.T, a worker.Answers) *servicetest.Instance {
 	t.Helper()
@@ -273,16 +300,24 @@ func elsewhere(t *testing.T) taupeer.Node {
 func TestAWarmNodeIsPreferred(t *testing.T) {
 	c := newCloud(t)
 	local := &answering{}
-	w, in := c.reaching(t, local)
+	_, in := c.reaching(t, local)
 	c.advise(in.ID(), absent(t))
 
-	res, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 200, res.Status)
-	require.Equal(t, 1, local.count())
+	for {
+		r, ran := c.start(t, in), local.count()
+		res, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.NoError(t, err, "this node's own worker is always reached")
+		require.Equal(t, 200, res.Status)
+		require.Equal(t, ran+1, local.count())
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
 
-	// ONE QUESTION, about the deployment: placement answers the warm nodes first.
-	require.Equal(t, []string{deployment}, c.placement.Asked())
+		// ONE QUESTION, about the deployment: placement answers the warm nodes first.
+		require.Equal(t, []string{deployment}, c.asked(r))
+		return
+	}
 }
 
 // hot has placement advise, for at()'s function, the workers holding an instance of
@@ -303,16 +338,25 @@ func (c *cloud) hot(holding []libp2ppeer.ID, others ...libp2ppeer.ID) {
 func TestAWorkerHoldingAnInstanceIsTriedFirst(t *testing.T) {
 	c := newCloud(t)
 	top, instance := &answering{}, &answering{}
-	w, in := c.reaching(t, top)
+	_, in := c.reaching(t, top)
 	other := c.worker(t, instance)
 	c.advise(in.ID(), other.ID())
 	c.hot([]libp2ppeer.ID{other.ID()}, in.ID())
 
-	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, instance.count(), "the worker holding an instance took it")
-	require.Equal(t, 0, top.count())
-	require.Equal(t, []string{checkout, deployment}, c.placement.Asked())
+	for {
+		r, tops, instances := c.start(t, in), top.count(), instance.count()
+		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+		require.LessOrEqual(t, top.count()+instance.count(), tops+instances+1, "the call ran twice")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, instances+1, instance.count(), "the worker holding an instance took it")
+		require.Equal(t, tops, top.count())
+		require.Equal(t, []string{checkout, deployment}, c.asked(r))
+		return
+	}
 }
 
 // A worker with an instance and no room hands the call on in the deployment's order,
@@ -320,31 +364,49 @@ func TestAWorkerHoldingAnInstanceIsTriedFirst(t *testing.T) {
 func TestAFullWorkerWithAnInstanceHandsTheCallToTheDeployment(t *testing.T) {
 	c := newCloud(t)
 	top, full := &answering{}, &answering{err: invoke.ErrAtCapacity}
-	w, in := c.reaching(t, top)
+	_, in := c.reaching(t, top)
 	other := c.worker(t, full)
 	c.advise(other.ID(), in.ID())
 	c.hot([]libp2ppeer.ID{other.ID()})
 
-	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, full.count(), "the full worker was asked once")
-	require.Equal(t, 1, top.count())
+	for {
+		r, tops, fulls := c.start(t, in), top.count(), full.count()
+		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+		require.NoError(t, err, "this node's own worker is always reached")
+		require.Equal(t, tops+1, top.count())
+		require.LessOrEqual(t, full.count(), fulls+1, "the full worker was asked twice")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.Equal(t, fulls+1, full.count(), "the full worker was asked once")
+		return
+	}
 }
 
 // Advice naming no worker with an instance leaves the deployment's order as it is.
 func TestNoInstanceAnywhereLeavesTheDeploymentsOrder(t *testing.T) {
 	c := newCloud(t)
 	top, second := &answering{}, &answering{}
-	w, in := c.reaching(t, top)
+	_, in := c.reaching(t, top)
 	other := c.worker(t, second)
 	c.advise(in.ID(), other.ID())
 	c.hot(nil, other.ID())
 
-	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, top.count())
-	require.Equal(t, 0, second.count())
-	require.Equal(t, []string{checkout, deployment}, c.placement.Asked())
+	for {
+		r, tops, seconds := c.start(t, in), top.count(), second.count()
+		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+		require.LessOrEqual(t, top.count()+second.count(), tops+seconds+1, "the call ran twice")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, tops+1, top.count())
+		require.Equal(t, seconds, second.count())
+		require.Equal(t, []string{checkout, deployment}, c.asked(r))
+		return
+	}
 }
 
 // Where placement advises nobody for the deployment, a worker with an instance still
@@ -354,20 +416,42 @@ func TestAWorkerWithAnInstanceLeadsTheDiscoveredOnes(t *testing.T) {
 	c := newCloud(t)
 	local, far := &answering{err: invoke.ErrAtCapacity}, &answering{}
 	c.worker(t, far)
-	w, in := c.reaching(t, local)
+	_, in := c.reaching(t, local)
 	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	c.hot([]libp2ppeer.ID{in.ID()})
 
-	_, err := w.Invoke(t.Context(), resolved(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, local.count(), "this node's own worker holds the instance, so it was asked first")
-	require.Equal(t, 1, far.count())
+	for {
+		r, locals, fars := c.start(t, in), local.count(), far.count()
+		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+		require.LessOrEqual(t, local.count(), locals+1, "this node's own worker was asked twice in one call")
+		require.LessOrEqual(t, far.count(), fars+1)
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, locals+1, local.count(), "this node's own worker holds the instance, so it was asked first")
+		require.Equal(t, fars+1, far.count())
+		r.w.Close()
+		break
+	}
 
 	far.fail(invoke.ErrAtCapacity)
-	_, err = w.Invoke(t.Context(), resolved(), &invoke.Request{})
-	require.ErrorIs(t, err, invoke.ErrAtCapacity)
-	require.Equal(t, 2, local.count(), "this node's own worker was asked twice in one call")
-	require.Equal(t, 2, far.count())
+	for {
+		r, locals, fars := c.start(t, in), local.count(), far.count()
+		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+		require.Error(t, err, "no worker had room")
+		require.LessOrEqual(t, local.count(), locals+1, "this node's own worker was asked twice in one call")
+		require.LessOrEqual(t, far.count(), fars+1)
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.ErrorIs(t, err, invoke.ErrAtCapacity)
+		require.Equal(t, locals+1, local.count())
+		require.Equal(t, fars+1, far.count())
+		return
+	}
 }
 
 func TestNothingReadyIsSaidPlainly(t *testing.T) {
@@ -385,7 +469,7 @@ func TestNothingReadyIsSaidPlainly(t *testing.T) {
 func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 	c := newCloud(t)
 	local := &answering{}
-	w, in := c.reaching(t, local)
+	_, in := c.reaching(t, local)
 	full := make([]*answering, 4)
 	advised := make([]libp2ppeer.ID, 0, len(full)+1)
 	for i := range full {
@@ -394,12 +478,32 @@ func TestAFullWorkerHandsTheCallToTheNext(t *testing.T) {
 	}
 	c.advise(append(advised, in.ID())...)
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, local.count(), "the one with room took it")
-	for i, f := range full {
-		require.Equal(t, 1, f.count(), "full worker %d was asked once", i)
+	for {
+		r, locals, fulls := c.start(t, in), local.count(), counts(full)
+		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.NoError(t, err, "this node's own worker had room")
+		require.Equal(t, locals+1, local.count(), "the one with room took it")
+		for i, f := range full {
+			require.LessOrEqual(t, f.count(), fulls[i]+1, "full worker %d was asked twice", i)
+		}
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		for i, f := range full {
+			require.Equal(t, fulls[i]+1, f.count(), "full worker %d was asked once", i)
+		}
+		return
 	}
+}
+
+// counts is how many times each of workers has been asked.
+func counts(workers []*answering) []int {
+	n := make([]int, len(workers))
+	for i, w := range workers {
+		n[i] = w.count()
+	}
+	return n
 }
 
 // dropping is a worker that runs a call and loses its answer: its node drops the
@@ -426,22 +530,31 @@ func TestACallThatLostItsAnswerIsNotRunAgainElsewhere(t *testing.T) {
 	lost, next := &dropping{}, &answering{}
 	first := c.worker(t, lost)
 	other := c.worker(t, next)
-	w, in := c.reaching(t, nil)
+	_, in := c.reaching(t, nil)
 	lost.answering.mu.Lock()
 	lost.node, lost.caller = first.Node, in.ID()
 	lost.answering.mu.Unlock()
 	c.advise(first.ID(), other.ID())
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.Error(t, err)
-	require.Equal(t, 1, lost.count())
-	require.Zero(t, next.count(), "a call that may have run was run again")
+	for {
+		r, losts, nexts := c.start(t, in), lost.count(), next.count()
+		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.LessOrEqual(t, lost.count()+next.count(), losts+nexts+1, "a call that may have run was run again")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.Error(t, err)
+		require.Equal(t, losts+1, lost.count())
+		require.Equal(t, nexts, next.count(), "a call that may have run was run again")
+		return
+	}
 }
 
 // EVERY CANDIDATE IS ASKED before the caller hears that none had room.
 func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
 	c := newCloud(t)
-	w, _ := c.reaching(t, nil)
+	_, in := c.reaching(t, nil)
 	full := make([]*answering, 5)
 	advised := make([]libp2ppeer.ID, 0, len(full))
 	for i := range full {
@@ -450,10 +563,22 @@ func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
 	}
 	c.advise(advised...)
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.ErrorIs(t, err, invoke.ErrAtCapacity)
-	for i, f := range full {
-		require.Equal(t, 1, f.count(), "worker %d was asked", i)
+	for {
+		r, asked := c.start(t, in), counts(full)
+		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.Error(t, err, "no worker had room")
+		for i, f := range full {
+			require.LessOrEqual(t, f.count(), asked[i]+1, "worker %d was asked twice", i)
+		}
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.ErrorIs(t, err, invoke.ErrAtCapacity)
+		for i, f := range full {
+			require.Equal(t, asked[i]+1, f.count(), "worker %d was asked", i)
+		}
+		return
 	}
 }
 
@@ -463,14 +588,23 @@ func TestANodeThatAnsweredIsTheAnswer(t *testing.T) {
 	c := newCloud(t)
 	first := &answering{err: worker.ErrNoRuntime}
 	second := &answering{}
-	w, in := c.reaching(t, first)
+	_, in := c.reaching(t, first)
 	other := c.worker(t, second)
 	c.advise(in.ID(), other.ID())
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.ErrorIs(t, err, worker.ErrNoRuntime)
-	require.Equal(t, 1, first.count())
-	require.Equal(t, 0, second.count())
+	for {
+		r, firsts, seconds := c.start(t, in), first.count(), second.count()
+		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.LessOrEqual(t, first.count()+second.count(), firsts+seconds+1, "the next candidate was asked after one answered")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.ErrorIs(t, err, worker.ErrNoRuntime)
+		require.Equal(t, firsts+1, first.count())
+		require.Equal(t, seconds, second.count())
+		return
+	}
 }
 
 // A CALL NO WORKER TOOK SAYS WHY EACH DID NOT, so a worker that could not be reached
@@ -501,14 +635,23 @@ func TestANodeDoesNotFavourItself(t *testing.T) {
 	c := newCloud(t)
 	local, far := &answering{}, &answering{}
 	c.worker(t, far)
-	w, in := c.reaching(t, local)
+	_, in := c.reaching(t, local)
 	finds(t, in, worker.Protocol)
 	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.NoError(t, err)
-	require.Equal(t, 1, far.count())
-	require.Equal(t, 0, local.count())
+	for {
+		r, locals, fars := c.start(t, in), local.count(), far.count()
+		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.LessOrEqual(t, local.count()+far.count(), locals+fars+1, "the call ran twice")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, fars+1, far.count())
+		require.Equal(t, locals, local.count())
+		return
+	}
 }
 
 // Where placement cannot be asked, or advises nobody, a request goes to the workers
@@ -606,14 +749,24 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCloud(t)
 			local := &answering{}
-			w, in := c.reaching(t, admitting{local})
+			_, in := c.reaching(t, admitting{local})
 			c.advise(in.ID())
 
-			require.NoError(t, tc.call(w))
-			require.Equal(t, 1, local.count())
+			for {
+				r, ran := c.start(t, in), local.count()
+				require.NoError(t, tc.call(r.w), "this node's own worker is always reached")
+				require.Equal(t, ran+1, local.count())
+				if !c.intact(r) {
+					r.w.Close()
+					continue
+				}
 
-			// THE WARM QUESTION FIRST, for every verb and not just Invoke.
-			require.Equal(t, deployment, c.placement.Asked()[0])
+				// THE WARM QUESTION FIRST, for every verb and not just Invoke.
+				asked := c.asked(r)
+				require.NotEmpty(t, asked)
+				require.Equal(t, deployment, asked[0])
+				return
+			}
 		})
 	}
 }

@@ -45,6 +45,13 @@ func (d *deciding) count() int {
 	return d.calls
 }
 
+// opens makes conn the connection d opens next.
+func (d *deciding) opens(conn net.Conn) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.conn = conn
+}
+
 func (d *deciding) request() *invoke.Request {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -97,6 +104,8 @@ func (d *deciding) Conn(context.Context, worker.Target, string) (net.Conn, error
 	if err := d.ask(nil); err != nil {
 		return nil, err
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.conn, nil
 }
 
@@ -202,45 +211,65 @@ func TestARefusalComesBackAsItselfFromEveryVerb(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t)
 	refusing, other := &deciding{err: worker.ErrNoRuntime}, &deciding{}
-	w, in := c.reaching(t, refusing)
+	_, in := c.reaching(t, refusing)
 	c.advise(in.ID(), c.worker(t, other).ID())
 
-	_, err := w.Transform(ctx, at(), &invoke.Request{})
-	require.ErrorIs(t, err, worker.ErrNoRuntime, "transform")
-	_, err = w.Route(ctx, at(), &invoke.Request{})
-	require.ErrorIs(t, err, worker.ErrNoRuntime, "route")
-	_, err = w.Direct(ctx, at(), &invoke.Connection{}, nil)
-	require.ErrorIs(t, err, worker.ErrNoRuntime, "direct")
-	_, err = w.Authorize(ctx, at(), &invoke.Connection{})
-	require.ErrorIs(t, err, worker.ErrNoRuntime, "authorize")
-	_, err = w.Lookup(ctx, at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
-	require.ErrorIs(t, err, worker.ErrNoRuntime, "lookup")
-
-	require.Equal(t, 5, refusing.count())
-	require.Equal(t, 0, other.count(), "a refusal was asked again of another worker")
+	for {
+		r, refused, asked := c.start(t, in), refusing.count(), other.count()
+		w := r.w
+		var errs [5]error
+		_, errs[0] = w.Transform(ctx, at(), &invoke.Request{})
+		_, errs[1] = w.Route(ctx, at(), &invoke.Request{})
+		_, errs[2] = w.Direct(ctx, at(), &invoke.Connection{}, nil)
+		_, errs[3] = w.Authorize(ctx, at(), &invoke.Connection{})
+		_, errs[4] = w.Lookup(ctx, at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
+		require.LessOrEqual(t, refusing.count()+other.count(), refused+asked+len(errs), "a verb was decided twice")
+		if !c.intact(r) {
+			w.Close()
+			continue
+		}
+		for i, verb := range []string{"transform", "route", "direct", "authorize", "lookup"} {
+			require.ErrorIs(t, errs[i], worker.ErrNoRuntime, verb)
+		}
+		require.Equal(t, refused+len(errs), refusing.count())
+		require.Equal(t, asked, other.count(), "a refusal was asked again of another worker")
+		return
+	}
 }
 
 // A worker that cannot reach the workload, or cannot be dialled, hands the connection
 // to the next; the first to open it is the connection.
 func TestAConnectionGoesOnFromAWorkerThatCannotReachTheWorkload(t *testing.T) {
-	here, there := net.Pipe()
-	t.Cleanup(func() { here.Close(); there.Close() })
-
 	c := newCloud(t)
-	cut, open := &deciding{err: errors.New("the port is not listening yet")}, &deciding{conn: there}
-	w, in := c.reaching(t, cut)
+	cut, open := &deciding{err: errors.New("the port is not listening yet")}, &deciding{}
+	_, in := c.reaching(t, cut)
 	c.advise(absent(t), in.ID(), c.worker(t, open).ID())
 
-	conn, err := w.Conn(t.Context(), at(), "http")
-	require.NoError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	go conn.Write([]byte("ping"))
-	got := make([]byte, 4)
-	_, err = io.ReadFull(here, got)
-	require.NoError(t, err)
-	require.Equal(t, "ping", string(got))
-	require.Equal(t, 1, cut.count())
-	require.Equal(t, 1, open.count())
+	for {
+		here, there := net.Pipe()
+		t.Cleanup(func() { here.Close(); there.Close() })
+		open.opens(there)
+
+		r, cuts, opened := c.start(t, in), cut.count(), open.count()
+		conn, err := r.w.Conn(t.Context(), at(), "http")
+		if err == nil {
+			t.Cleanup(func() { conn.Close() })
+		}
+		require.LessOrEqual(t, open.count(), opened+1, "the workload was opened twice")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.NoError(t, err)
+		go conn.Write([]byte("ping"))
+		got := make([]byte, 4)
+		_, err = io.ReadFull(here, got)
+		require.NoError(t, err)
+		require.Equal(t, "ping", string(got))
+		require.Equal(t, cuts+1, cut.count())
+		require.Equal(t, opened+1, open.count())
+		return
+	}
 }
 
 // No worker able to reach the workload is said once every one was asked, as the
@@ -248,14 +277,24 @@ func TestAConnectionGoesOnFromAWorkerThatCannotReachTheWorkload(t *testing.T) {
 func TestNoWorkerReachingTheWorkloadIsSaid(t *testing.T) {
 	c := newCloud(t)
 	first, second := &deciding{err: errors.New("no route")}, &deciding{err: errors.New("no route")}
-	w, in := c.reaching(t, first)
+	_, in := c.reaching(t, first)
 	c.advise(in.ID(), c.worker(t, second).ID())
 
-	_, err := w.Conn(t.Context(), at(), "http")
-	require.ErrorIs(t, err, worker.ErrUnreachableNode)
-	require.ErrorIs(t, err, worker.ErrNoConnection)
-	require.Equal(t, 1, first.count())
-	require.Equal(t, 1, second.count())
+	for {
+		r, firsts, seconds := c.start(t, in), first.count(), second.count()
+		_, err := r.w.Conn(t.Context(), at(), "http")
+		require.Error(t, err, "no worker reaches the workload")
+		require.LessOrEqual(t, second.count(), seconds+1)
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.ErrorIs(t, err, worker.ErrUnreachableNode)
+		require.ErrorIs(t, err, worker.ErrNoConnection)
+		require.Equal(t, firsts+1, first.count())
+		require.Equal(t, seconds+1, second.count())
+		return
+	}
 }
 
 // A worker refusing a connection to a workload that resolves nowhere says why, and
