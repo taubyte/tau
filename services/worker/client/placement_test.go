@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -207,6 +208,18 @@ func (c *cloud) node(t *testing.T) *servicetest.Instance {
 	in := servicetest.New(t, c.mn, c.nodes...)
 	c.nodes = append(c.nodes, in)
 	return in
+}
+
+// faults is how many faults the network has made between in and every other node of
+// the cloud. It only grows.
+func (c *cloud) faults(in *servicetest.Instance) uint64 {
+	var n uint64
+	for _, o := range c.nodes {
+		if o != in {
+			n += c.mn.Faulted(in.ID(), o.ID())
+		}
+	}
+	return n
 }
 
 // worker is a node whose worker answers a.
@@ -458,6 +471,28 @@ func TestANodeThatAnsweredIsTheAnswer(t *testing.T) {
 	require.ErrorIs(t, err, worker.ErrNoRuntime)
 	require.Equal(t, 1, first.count())
 	require.Equal(t, 0, second.count())
+}
+
+// A CALL NO WORKER TOOK SAYS WHY EACH DID NOT, so a worker that could not be reached
+// is seen as one to ask again, however full the last one asked was.
+func TestACallNoWorkerTookSaysWhyEachDidNot(t *testing.T) {
+	c := newCloud(t)
+	w, in := c.reaching(t, nil)
+	full := &answering{err: invoke.ErrAtCapacity}
+	c.advise(absent(t), c.worker(t, full).ID())
+
+	for {
+		before, asked := c.faults(in), full.count()
+		_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.Error(t, err, "no worker had room")
+		if c.faults(in) != before {
+			continue
+		}
+		require.ErrorIs(t, err, invoke.ErrAtCapacity)
+		require.True(t, rpc.Unreached(err), "the worker that could not be reached was hidden behind the full one")
+		require.Equal(t, asked+1, full.count())
+		return
+	}
 }
 
 // Without advice the workers discovery finds are tried, this node's own last: a node
