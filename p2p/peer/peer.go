@@ -301,7 +301,7 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 
 	p.messaging, err = pubsub.NewGossipSub(
 		p.ctx,
-		p.host,
+		gossipHost{p.host},
 		pubsub.WithDiscovery(gossipRouting),
 		pubsub.WithFloodPublish(true),
 		pubsub.WithMessageSigning(true),

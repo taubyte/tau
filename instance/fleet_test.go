@@ -32,8 +32,8 @@ func linkedPeers(t *testing.T, mn *peer.Mocknet, n int) []peer.Node {
 	t.Helper()
 
 	// Every peer gossips before it is connected: a pubsub stream is opened at start or
-	// when identify reports gossip, never retried, and a late identify push is limited
-	// per subnet (every mocknet peer shares one).
+	// when identify reports gossip, and a late identify push is limited per subnet
+	// (every mocknet peer shares one).
 	peers := make([]peer.Node, n)
 	for i := range n {
 		peers[i] = mockPeer(t, mn)
