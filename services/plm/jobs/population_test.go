@@ -809,7 +809,12 @@ func TestEveryReadModifyWriteOfAJobRecordIsOneSection(t *testing.T) {
 		"server.settle": {record: true, queue: true, index: true},
 		// Settling's first section, plan's and settle's alike: the ack, and a reopened
 		// job's item back.
-		"server.taken":           {queue: true},
+		"server.taken": {queue: true},
+		// A run its builder turned away for a cancel: the ack, then the job cancelled
+		// or a reopened job's item back.
+		"server.turnedAway": {record: true, queue: true, index: true},
+		// A delivery no run will take, acked for a job that has ended.
+		"server.dropEnded":       {queue: true},
 		"server.drainDeadLetter": {record: true, queue: true, index: true},
 		// The erase of an expired job, or the drop of a retention row it outlived.
 		"server.expireJob": {record: true, index: true},
@@ -820,6 +825,10 @@ func TestEveryReadModifyWriteOfAJobRecordIsOneSection(t *testing.T) {
 				"pass, forever. What mend deletes is named by the events its read saw, or is " +
 				"older than the cutoff, so a read behind the queue cannot drop a row it did not " +
 				"see written; its push is deduplicated by the queue"},
+		"server.withdrawIfEnded": {queue: true, unbarriered: true,
+			why: "its one write is the queue's Remove, which takes the barrier itself before it " +
+				"reads the item, and refuses one that is claimed; a barrier before the read of " +
+				"the job would be one more per job that ended lately, every pass"},
 	}
 
 	all := pkgFuncs(t)

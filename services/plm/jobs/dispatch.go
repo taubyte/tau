@@ -27,6 +27,10 @@ var errBuilderLost = errors.New("build: the builder running it went away")
 // errRunCancelled is a run its builder says a cancel stopped.
 var errRunCancelled = errors.New("build: the run was cancelled")
 
+// errTurnedAway is a run its builder refused because a cancel for it came first.
+// It is cancelled, not abandoned: its delivery is settled at once.
+var errTurnedAway = errors.New("build: the run was cancelled before it began")
+
 // Builders is the builders a plm node can hand a run to.
 type Builders interface {
 	// Peers is every builder there is now.
@@ -101,12 +105,14 @@ func (s *server) dispatch(ctx context.Context) (bool, error) {
 
 // runOn is one dispatched job, its builder free again once the job has ended. Its
 // error is the loop's kind, with nobody to return it to: the next cycle and the
-// claim's lapse are the retry.
+// claim's lapse are the retry. A builder out of reach leaves the delivery to its
+// lease, unless the job has ended.
 func (s *server) runOn(ctx context.Context, d queue.Delivery, id peer.ID) {
 	defer s.dispatched.Done()
 	defer s.busy.give(id)
 	r, err := s.builders.At(id)
 	if err != nil {
+		s.dropEnded(d)
 		return
 	}
 	s.run(ctx, d, id, r)

@@ -178,17 +178,19 @@ func TestACancelIsNotLostToTheClaimThatOverlapsIt(t *testing.T) {
 		switch {
 		case ranErr != nil:
 			// A RUN ITS BUILDER TURNED AWAY, because the cancel reached the builder
-			// first, is abandoned: its delivery waits out the claim, and the queue's
-			// next delivery of it is dropped.
-			require.ErrorIs(t, ranErr, errBuilderLost)
+			// first, was cancelled before it began: its delivery is acked then, with
+			// no claim to wait out, and its job cancelled by whichever of the run and
+			// the cancel wrote first. Each writes in the section that follows the
+			// builder's answer to it.
+			require.ErrorIs(t, ranErr, errTurnedAway)
 			require.NoError(t, cancelErr)
 			require.Empty(t, s.built(), "only a run that never began is turned away")
-			h.clock.advance(2 * h.cfg.Queue.VisibilityTimeout)
-			require.NoError(t, h.work.Sweep())
-			require.NoError(t, h.runNext(t))
-			require.Empty(t, h.builder.seen(), "a cancelled job's next delivery must not build it")
-			require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
-			ended["turned away"]++
+			require.Empty(t, h.builder.seen(), "a turned-away run builds nothing")
+			if s.before(t, "claim builds", "cancel is answered for attempt 1") {
+				ended["turned away, then cancelled by the run"]++
+			} else {
+				ended["turned away, already cancelled"]++
+			}
 		case cancelErr != nil:
 			ended["refused"]++
 		case s.built() == buildStopped:
@@ -199,7 +201,7 @@ func TestACancelIsNotLostToTheClaimThatOverlapsIt(t *testing.T) {
 		requireNoWork(t, h)
 	})
 	t.Logf("%d orders: %v", orders, ended)
-	ended.require(t, "turned away", "refused", "stopped", "dropped")
+	ended.require(t, "turned away, already cancelled", "turned away, then cancelled by the run", "refused", "stopped", "dropped")
 }
 
 func TestACancelIsNotLostToTheSettleThatOverlapsIt(t *testing.T) {

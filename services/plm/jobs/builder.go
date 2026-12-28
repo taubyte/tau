@@ -96,8 +96,8 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r builde
 	}
 
 	built, err := r.Build(ctx, work)
-	if err := s.abandoned(ctx, r, which, err, built.GetError() != "" || built.GetCancelled()); err != nil {
-		return fmt.Errorf("job %s abandoned: %w", rec.ID, err)
+	if err := s.abandoned(ctx, d, r, which, err, built.GetError() != "" || built.GetCancelled()); err != nil {
+		return fmt.Errorf("job %s: %w", rec.ID, err)
 	}
 	var runErr error
 	if msg := built.GetError(); msg != "" {
@@ -233,8 +233,8 @@ func (s *server) forget(id string) {
 func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work builderclient.Work, started time.Time, r builderclient.Builder) error {
 	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	planned, err := r.Plan(ctx, work)
-	if err := s.abandoned(ctx, r, which, err, planned.GetError() != "" || planned.GetCancelled()); err != nil {
-		return fmt.Errorf("job %s abandoned: %w", rec.ID, err)
+	if err := s.abandoned(ctx, d, r, which, err, planned.GetError() != "" || planned.GetCancelled()); err != nil {
+		return fmt.Errorf("job %s: %w", rec.ID, err)
 	}
 	var runErr error
 	if msg := planned.GetError(); msg != "" {
@@ -328,20 +328,55 @@ func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 // gone, the run turned down, or this node shutting down while the run failed, which
 // may be the shutdown's doing however the builder answered. The delivery is
 // abandoned rather than the job failed: left unacked, the claim expires and the
-// queue redelivers. A run that succeeded is settled even on the way out. Nothing will
+// queue redelivers, unless the job has ended, when it is acked at once. A run its
+// builder turned away because a cancel came first is cancelled, not abandoned, and
+// wrote no log. A run that succeeded is settled even on the way out. Nothing will
 // name what an abandoned run wrote, so its log is discarded.
-func (s *server) abandoned(ctx context.Context, r builderclient.Builder, which *builderv1.Run, err error, failed bool) error {
+func (s *server) abandoned(ctx context.Context, d queue.Delivery, r builderclient.Builder, which *builderv1.Run, err error, failed bool) error {
 	shutdown := errors.Is(context.Cause(ctx), errShuttingDown)
 	switch {
 	case shutdown && (err != nil || failed):
 		err = errShuttingDown
+	case errors.Is(err, builderclient.ErrTurnedAway):
+		return errors.Join(errTurnedAway, s.turnedAway(d))
 	case err != nil:
 		err = fmt.Errorf("%w: %v", errBuilderLost, err)
 	default:
 		return nil
 	}
 	s.discard(ctx, r, which)
-	return err
+	return errors.Join(err, s.dropEnded(d))
+}
+
+// turnedAway settles the delivery of a run its builder turned away, a cancel for it
+// having come first: acked, then the job cancelled by whichever of this and the
+// cancel's own entry lands first, as settle does a run a cancel stopped. A job
+// reopened since gets its item back. The ack is first, as in taken, so a delivery
+// that lapsed and went to another run decides nothing.
+func (s *server) turnedAway(d queue.Delivery) error {
+	return s.withJob(d.ID, func(j *held) error {
+		if err := j.ack(s.work, d); err != nil {
+			return err
+		}
+		if !j.found() {
+			return nil
+		}
+		if j.rec().status() == plmv1.JobStatus_JobStatusClaimed {
+			return j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
+		}
+		return j.requeue()
+	})
+}
+
+// dropEnded acks d if its job has ended, as the job's next delivery would, so a
+// delivery no run will take does not wait out its lease for a job that is over.
+func (s *server) dropEnded(d queue.Delivery) error {
+	return s.withJob(d.ID, func(j *held) error {
+		if !j.found() || !j.rec().terminal() {
+			return nil
+		}
+		return j.ack(s.work, d)
+	})
 }
 
 // discard ends a run's log at its builder without keeping it.

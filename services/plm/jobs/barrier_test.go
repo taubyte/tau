@@ -104,6 +104,25 @@ func TestWhatTheSectionsBarriersCost(t *testing.T) {
 		require.Equal(t, int64(1+open), n, "one for the pass, and one per push it made")
 	})
 
+	// Withdrawing the items of jobs that ended lately costs the queue's Remove its own
+	// barrier per such job, and nothing while the queue holds nothing waiting.
+	t.Run("a reconcile pass over jobs that ended lately", func(t *testing.T) {
+		h := newHarness(t)
+		const ended = 4
+		for i := range ended {
+			id := h.push(t, testRef, shaOf(i))
+			require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusCancelled, "cancelled"))
+		}
+
+		n := spent(h, func() { require.NoError(t, h.reconcile()) })
+		t.Logf("ended=%d barriers=%d", ended, n)
+		requireNoWork(t, h)
+		require.Equal(t, int64(1+ended), n, "one for the pass, and one per withdrawal")
+
+		n = spent(h, func() { require.NoError(t, h.reconcile()) })
+		require.Equal(t, int64(1), n, "and none once nothing waits")
+	})
+
 	// The delete branch costs nothing more: the rows say which decision wrote them,
 	// so dropping one needs no barrier.
 	t.Run("a reconcile pass over orphaned rows", func(t *testing.T) {

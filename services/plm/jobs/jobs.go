@@ -170,8 +170,8 @@ func (s *server) cancel(ctx context.Context, id string) error {
 			}
 
 			// Record first, withdrawal second (the queue does its own Batch). A crash between
-			// leaves a cancelled job with an item, which the next claim drops; the other
-			// order would leave an open job reconcile pushes back.
+			// leaves a cancelled job with an item, which reconcile withdraws or the next
+			// claim drops; the other order would leave an open job reconcile pushes back.
 			if err := j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"); err != nil {
 				return err
 			}

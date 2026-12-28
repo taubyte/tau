@@ -19,8 +19,11 @@ import (
 
 // A schedule runs a race's transitions one at a time in a synctest bubble, and
 // parks each at the points where another can overtake it: as it begins, at each
-// call to a builder, as its build ends, and after each read of the job records
-// made outside a section. Between two points a transition runs sections, which
+// call to a builder, once a builder has answered a cancel, as its build ends, and
+// after each read of the job records made outside a section. A cancel's answer is
+// a point because what the builder did with it decides another transition's
+// builder call, and the section that follows it can be overtaken there. Between
+// two points a transition runs sections, which
 // jobLock makes atomic on a node, queue calls, which the queue's own lock makes
 // atomic, and work on its own state; so the orders of the points are every
 // interleaving there is, but for two sections of one transition with no point
@@ -152,6 +155,17 @@ func (s *schedule) drive(t *testing.T) {
 	t.Logf("order: %s", s)
 }
 
+// before is whether the point a was released ahead of the point b, both having
+// been released.
+func (s *schedule) before(t *testing.T, a, b string) bool {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, j := slices.Index(s.order, a), slices.Index(s.order, b)
+	require.True(t, i >= 0 && j >= 0, "the order released %q and %q: %v", a, b, s.order)
+	return i < j
+}
+
 func (s *schedule) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -175,6 +189,36 @@ func (s *schedule) read(key string) {
 
 // wrote is no point: every write is in a section.
 func (s *schedule) wrote([]string) {}
+
+// another is a second plm node beside h's, as a cluster of more than one has: the
+// same queue store, the same job records, a server of its own. Both lead, as two
+// nodes can for the moment leadership moves, so each one's queue writes land. Its
+// reads and its builder calls are points named for it.
+func (s *schedule) another(t *testing.T, h *harness, node string) *server {
+	t.Helper()
+	records := &fakeRecords{Instance: h.records.Instance}
+	records.gated(nodeReads{s: s, node: node})
+	other, _, err := h.net.server(t, Config{}, withStore(h.store), withRecords(records), withClock(h.clock.now))
+	require.NoError(t, err)
+	t.Cleanup(func() { other.Close() })
+	other.builders = scheduledBuilders{Builders: other.builders, s: s}
+	return other
+}
+
+// nodeReads is another node's reads of the job records, each one made outside a
+// section a point named for that node.
+type nodeReads struct {
+	s    *schedule
+	node string
+}
+
+func (r nodeReads) read(key string) {
+	if !jobLock.Held() {
+		r.s.wait(r.node + " reads " + key)
+	}
+}
+
+func (nodeReads) wrote([]string) {}
 
 // run is the build. It ends when the schedule lets it finish, unless its run is
 // stopped first, in which case it waits its turn to answer.
@@ -231,7 +275,9 @@ func (b scheduled) Build(ctx context.Context, w builderclient.Work) (*builderv1.
 
 func (b scheduled) Cancel(ctx context.Context, run *builderv1.Run) error {
 	b.s.wait(fmt.Sprintf("%s stops attempt %d", named(ctx), run.GetAttempt()))
-	return b.Builder.Cancel(ctx, run)
+	err := b.Builder.Cancel(ctx, run)
+	b.s.wait(fmt.Sprintf("%s is answered for attempt %d", named(ctx), run.GetAttempt()))
+	return err
 }
 
 func (b scheduled) Seal(ctx context.Context, sealing *builderv1.Sealing) (*builderv1.Sealed, error) {
