@@ -171,10 +171,14 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 // commits after it, so once that write applies, the append has applied or never will.
 func (r *records) settle(w *appender, cluster raft.Cluster, prefix string) error {
 	if !w.unsettled {
-		if err := cluster.Barrier(applyTimeout); err != nil {
-			return fmt.Errorf("primitives: reading the log's head: %w", err)
+		err := cluster.Barrier(applyTimeout)
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, raft.ErrNotLeader):
+			return fmt.Errorf("%w: reading the log's head", r.service.notLeading(cluster))
 		}
-		return nil
+		return fmt.Errorf("primitives: reading the log's head: %w", err)
 	}
 
 	err := cluster.Batch([]raft.BatchOp{{Set: &raft.SetCommand{Key: fenceKey(prefix), Value: []byte{}}}}, applyTimeout)
@@ -185,7 +189,8 @@ func (r *records) settle(w *appender, cluster raft.Cluster, prefix string) error
 	case errors.Is(err, raft.ErrNotLeader):
 		return fmt.Errorf("%w: settling the log", r.service.notLeading(cluster))
 	}
-	return fmt.Errorf("primitives: settling the log: %w", err)
+	// The fence is taken and not confirmed, as the append before it was.
+	return fmt.Errorf("%w: settling the log: %w", ErrUncertain, err)
 }
 
 // placed is where the append with id landed, if this log holds it. The position is

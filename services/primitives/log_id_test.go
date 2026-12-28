@@ -12,6 +12,7 @@ import (
 
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
+	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 // fault is what raft does with one entry it is handed.
@@ -296,6 +297,8 @@ func TestASettleThatCannotCommitIsARetry(t *testing.T) {
 	// attempt settles again.
 	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorContains(t, err, "settling the log")
+	require.ErrorIs(t, err, ErrUncertain)
+	require.True(t, primitivesclient.Again(err), "in this process as on the wire, it is a retry")
 
 	cluster.setFaults(&script{left: []fault{refused}})
 	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
@@ -308,6 +311,20 @@ func TestASettleThatCannotCommitIsARetry(t *testing.T) {
 	read, err := h.Local().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a", "b"}, payloads(read))
+}
+
+// deposed is a leader whose barrier finds it no longer leads.
+type deposed struct{ *fakeCluster }
+
+func (deposed) Barrier(time.Duration) error { return raft.ErrNotLeader }
+
+func TestAnAppendWhoseBarrierFindsTheLeadGoneNamesWhoMayWrite(t *testing.T) {
+	h := startingOn(t, deposed{newCluster()})
+
+	_, err := h.Local().Append(t.Context(), grantFor(auditID), "a", []byte("a"))
+	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
+	require.ErrorIs(t, err, ErrNotLeading)
+	require.True(t, primitivesclient.Again(err))
 }
 
 func TestAnIDAnswersOnlyWhileItsRecordHoldsThePosition(t *testing.T) {
