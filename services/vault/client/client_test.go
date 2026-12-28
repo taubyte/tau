@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -11,7 +12,10 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
@@ -100,6 +104,47 @@ func TestAClientSaysWhatTheVaultRefused(t *testing.T) {
 	require.ErrorIs(t, rpctest.Sent(t, func() error { return c.Delete(ctx, "shop", "prod", "x") }), vault.ErrUnreachable)
 	_, err := rpctest.Again(t, func() ([]string, error) { return c.List(ctx, "shop", "prod") })
 	require.ErrorIs(t, err, vault.ErrUnreachable)
+}
+
+// unfound is a client on a node of its own that finds no vault yet, which waits for
+// one for up to 30s, and what connecting that node to at in half a second came to.
+func unfound(t *testing.T, mn *peer.Mocknet, at *servicetest.Instance) (*vault.Client, <-chan error) {
+	t.Helper()
+	reader := servicetest.New(t, mn)
+	rpc.SetRetry(reader.Node, rpc.Retry{For: 30 * time.Second})
+	c := vault.New(reader.Node)
+	t.Cleanup(func() { c.Close() })
+	require.Empty(t, discovery.Find(reader, vault.Protocol).Known())
+	met := make(chan error, 1)
+	time.AfterFunc(500*time.Millisecond, func() {
+		if err := mn.LinkAll(); err != nil {
+			met <- err
+			return
+		}
+		met <- reader.Host().Connect(context.Background(), at.Host().Peerstore().PeerInfo(at.ID()))
+	})
+	return c, met
+}
+
+// A client asked while discovery finds no vault waits for one as its node's retry
+// says, writing and reading, rather than answering that none is reachable.
+func TestAClientAskedBeforeAVaultIsFoundWaitsForOne(t *testing.T) {
+	mn := peertest.Net(t)
+	m := servicetest.New(t, mn)
+	mock := vaulttest.Serve(t, m)
+	mock.Hold("shop", "prod", "held", "v")
+
+	c, met := unfound(t, mn, m)
+	require.NoError(t, rpctest.Sent(t, func() error { return c.Set(t.Context(), "shop", "prod", "set", []byte("w")) }),
+		"a write answered before the vault it waits for was found")
+	require.NoError(t, <-met)
+	require.Equal(t, "w", mock.Held()["shop/prod/set"])
+
+	c, met = unfound(t, mn, m)
+	got, err := rpctest.Again(t, func() (string, error) { return c.Secret(t.Context(), "shop", "prod", "held") })
+	require.NoError(t, err, "a read answered before the vault it waits for was found")
+	require.Equal(t, "v", got)
+	require.NoError(t, <-met)
 }
 
 // A client that finds no vault says so rather than answering.

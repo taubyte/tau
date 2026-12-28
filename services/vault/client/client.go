@@ -182,24 +182,52 @@ func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
 }
 
 // first calls fn on the vault's nodes in turn until one answers; an answer about the
-// request is the answer.
-func (c *Client) first(fn func(api unary) error) error {
+// request is the answer. While no vault node is found, or none it called was reached,
+// it asks again as the node's rpc.Retry says a client waits for a service it cannot
+// reach yet. A call that reached a vault is never repeated.
+func (c *Client) first(ctx context.Context, fn func(api unary) error) error {
+	var err error
+	// Do's own error is the last attempt's, which err holds.
+	rpc.RetryOf(c.n).Do(ctx, func() error {
+		var reached bool
+		reached, err = c.once(fn)
+		if reached {
+			return nil
+		}
+		return err
+	})
+	return err
+}
+
+// once is first's one pass over the vault nodes found, and whether any call in it
+// reached a vault.
+func (c *Client) once(fn func(api unary) error) (bool, error) {
 	known, err := vaults{c.n}.Found()
 	if err != nil {
-		return err
+		return false, err
 	}
-	var failures []error
+	var (
+		failures []error
+		reached  bool
+	)
 	for _, id := range known {
 		api, err := c.at(id)
 		if err == nil {
 			err = fn(api)
 		}
 		if err == nil || connect.CodeOf(err) == connect.CodeInvalidArgument {
-			return err
+			return true, err
 		}
+		reached = reached || !rpc.Unreached(err)
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
+	return reached, fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
+}
+
+// unreached is a read that reached no vault: none was found, or none found could be
+// dialled or reached.
+func unreached(err error) bool {
+	return errors.Is(err, ErrUnreachable) || errors.Is(err, protocolcache.ErrUnreached) || rpc.Unreached(err)
 }
 
 func ref(project, environment, name string) *vaultv1.Ref {
@@ -227,8 +255,21 @@ func (c *Client) SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, err
 	return v, err
 }
 
+// value is a secret's value, read again as the node's rpc.Retry says while the read
+// reaches no vault.
 func (c *Client) value(ctx context.Context, project, environment, name string) ([]byte, error) {
-	v, err := c.secrets.Get(ctx, secretRead{project, environment, name})
+	var (
+		v   []byte
+		err error
+	)
+	// Do's own error is the last attempt's, which err holds.
+	rpc.RetryOf(c.n).Do(ctx, func() error {
+		v, err = c.secrets.Get(ctx, secretRead{project, environment, name})
+		if unreached(err) {
+			return err
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +283,7 @@ func (c *Client) Forget(project, environment, name string) {
 
 // Set sets a secret.
 func (c *Client) Set(ctx context.Context, project, environment, name string, value []byte) error {
-	return c.first(func(api unary) error {
+	return c.first(ctx, func(api unary) error {
 		_, err := api.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: ref(project, environment, name), Value: value}))
 		return err
 	})
@@ -250,7 +291,7 @@ func (c *Client) Set(ctx context.Context, project, environment, name string, val
 
 // Delete deletes a secret.
 func (c *Client) Delete(ctx context.Context, project, environment, name string) error {
-	return c.first(func(api unary) error {
+	return c.first(ctx, func(api unary) error {
 		_, err := api.Delete(ctx, connect.NewRequest(ref(project, environment, name)))
 		return err
 	})
@@ -259,7 +300,7 @@ func (c *Client) Delete(ctx context.Context, project, environment, name string) 
 // List is the names of a project environment's secrets.
 func (c *Client) List(ctx context.Context, project, environment string) ([]string, error) {
 	var names []string
-	err := c.first(func(api unary) error {
+	err := c.first(ctx, func(api unary) error {
 		res, err := api.List(ctx, connect.NewRequest(&vaultv1.Scope{Project: project, Environment: environment}))
 		if err == nil {
 			names = res.Msg.GetNames()
