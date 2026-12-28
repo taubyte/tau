@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 
@@ -229,6 +230,29 @@ func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 	// AND THE REFUSAL SAYS NOTHING ABOUT THE DEPLOYMENT. Naming the function
 	// would describe somebody's project to anyone who asked.
 	require.NotContains(t, w.Body.String(), "may-open")
+}
+
+// cutOff is a validator the network keeps from answering.
+type cutOff struct{ Admits }
+
+func (cutOff) AdmitInstance(context.Context, string, map[string]string, string) error {
+	return connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))
+}
+
+// A validator the network kept from answering has refused nothing: the browser is
+// told to come back, and not that its instance was refused.
+func TestAnInstanceWhoseValidatorCannotBeAskedIsNotRefused(t *testing.T) {
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	h.Gateway.admits = cutOff{h.Gateway.admits}
+	fqdn, id := busNamed(t, "chat", busCloud)
+
+	w := recorder()
+	r := upgradeRequest(fqdn)
+	r.URL.Path = "/room-42"
+	h.Gateway.Handler().ServeHTTP(w, r)
+
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.False(t, h.attached(specs.Handle("shop", "prod", id)+"/room-42"), "nothing was subscribed to")
 }
 
 func TestABusIsAddressedTheWayItsBlockSaysItIs(t *testing.T) {

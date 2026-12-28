@@ -167,6 +167,11 @@ func (s *Service) attach(w http.ResponseWriter, r *http.Request, billed *crossin
 		return
 	case settings != nil:
 		if err := s.admits.AdmitInstance(r.Context(), handle, settings, instance); err != nil {
+			// A validator the network kept from answering has refused nothing.
+			if unanswered(err) {
+				refuse(w, http.StatusServiceUnavailable, "this instance could not be admitted now")
+				return
+			}
 			// WHAT A VALIDATOR SAID, WITHOUT SAYING WHOSE. A refusal that named
 			// the function would describe somebody's deployment to anyone who
 			// asked, which is the rule `refuse` keeps.

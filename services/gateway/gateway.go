@@ -34,6 +34,7 @@ import (
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/objectcache"
 	"github.com/taubyte/tau/pkg/ratelimit"
@@ -178,7 +179,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusNotFound, "no site answers on "+name)
 			return
 		}
-		refuse(w, http.StatusBadGateway, "the host table is unreachable")
+		refuse(w, statusFor(err), "the host table is unreachable")
 		return
 	}
 
@@ -610,7 +611,8 @@ func hostOf(r *http.Request) string {
 
 // statusFor turns a failure from below into what the client is told. A deployment
 // missing a piece (tier, artifact, secret) is a 502: the caller can do nothing. A
-// node at capacity is a 503, worth retrying. A 404 would send somebody looking for a
+// node at capacity, one that says it cannot answer now, and a call that got no
+// answer at all are a 503, worth retrying. A 404 would send somebody looking for a
 // typo.
 func statusFor(err error) int {
 	switch {
@@ -618,19 +620,28 @@ func statusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
-	case errors.Is(err, invoke.ErrAtCapacity):
+	case errors.Is(err, invoke.ErrAtCapacity), unanswered(err):
 		return http.StatusServiceUnavailable
 	}
 
 	switch connect.CodeOf(err) {
 	case connect.CodeNotFound:
 		return http.StatusNotFound
-	case connect.CodeResourceExhausted:
+	case connect.CodeResourceExhausted, connect.CodeUnavailable:
 		return http.StatusServiceUnavailable
 	case connect.CodeDeadlineExceeded:
 		return http.StatusGatewayTimeout
 	}
 	return http.StatusBadGateway
+}
+
+// unanswered is a call to another node that came back with nothing the node said:
+// it never reached the node, or its answer was lost on the way. It says nothing
+// about what was asked, and asking again may be answered.
+func unanswered(err error) bool {
+	var lost *connect.Error
+	return rpc.Unreached(err) || (errors.As(err, &lost) && !connect.IsWireError(lost) &&
+		(lost.Code() == connect.CodeUnavailable || lost.Code() == connect.CodeUnknown))
 }
 
 // refuse is the one place a failure body is written. It says nothing about the

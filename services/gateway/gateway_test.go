@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 func TestTheWholeChain(t *testing.T) {
@@ -386,7 +387,9 @@ func TestWhatTheWorkerSaysBecomesWhatTheClientIsTold(t *testing.T) {
 		{specs.ErrNotFound, http.StatusNotFound},
 		{manifests.ErrNotPublished, http.StatusNotFound},
 		{invoke.ErrAtCapacity, http.StatusServiceUnavailable},
-		{errors.New("a tier that is not registered"), http.StatusBadGateway},
+		{fmt.Errorf("%w: a tier that is not registered", worker.ErrNoRuntime), http.StatusBadGateway},
+		// A failure the worker names nothing for crosses as one it cannot answer now.
+		{errors.New("the workload would not start"), http.StatusServiceUnavailable},
 	} {
 		h := newHarness(t, Config{})
 		h.Workers.fail(c.err)
@@ -471,9 +474,30 @@ func TestStatusFor(t *testing.T) {
 		{connect.NewError(connect.CodeDeadlineExceeded, errors.New("slow")), http.StatusGatewayTimeout},
 		{connect.NewError(connect.CodeFailedPrecondition, errors.New("no tier")), http.StatusBadGateway},
 		{errors.New("something else"), http.StatusBadGateway},
+		// A node that says it cannot answer now, and a call whose answer was lost on
+		// the way, are worth asking again; an unknown failure the node sent is not.
+		{connect.NewWireError(connect.CodeUnavailable, errors.New("manifests is out")), http.StatusServiceUnavailable},
+		{connect.NewError(connect.CodeUnavailable, errors.New("stream reset")), http.StatusServiceUnavailable},
+		{connect.NewError(connect.CodeUnknown, errors.New("read message: stream reset")), http.StatusServiceUnavailable},
+		{connect.NewWireError(connect.CodeUnknown, errors.New("the node broke")), http.StatusBadGateway},
 	} {
 		require.Equal(t, c.want, statusFor(c.err), "%v", c.err)
 	}
+}
+
+// A host table the network cannot reach has said nothing about the name: the client
+// is told to come back, and not that the gateway can do nothing.
+func TestAHostTableTheNetworkCannotReachIsUnavailable(t *testing.T) {
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	servicetest.Gone(t, mn, in.Node, mn.Mock(t.Context()), manifests.Protocol)
+	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
+	require.NoError(t, err)
+	in.Start(t, gatewayclient.Descriptor.Name, s)
+
+	w := recorder()
+	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
 func TestAnEnvironmentThatCannotBeRead(t *testing.T) {
@@ -622,7 +646,7 @@ func TestAWorkloadThatCannotServeIsLoggedWithItsReason(t *testing.T) {
 
 	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
 
-	require.Equal(t, http.StatusBadGateway, w.Code)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code, "a failure the worker names nothing for is one it cannot answer now")
 	require.NotContains(t, w.Body.String(), "127.0.0.1", "the reason is the operator's, not the caller's")
 	lines := log.said()
 	require.Len(t, lines, 1)

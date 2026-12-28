@@ -91,7 +91,7 @@ func TestWhatAWorkerSaysOfAPackageIsWhatTheCallerIsTold(t *testing.T) {
 	}{
 		"not built":               {fmt.Errorf("%w: package shop-site", worker.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
 		"not in this environment": {fmt.Errorf("%w: package/shop-site", specs.ErrNotFound), http.StatusNotFound, "no package"},
-		"unreadable":              {errors.New("no provider for that cid"), http.StatusBadGateway, "could not be read"},
+		"unreadable":              {errors.New("no provider for that cid"), http.StatusServiceUnavailable, "could not be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
