@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -275,6 +277,16 @@ func (h *harness) lookups() int {
 	return n
 }
 
+// lookedUp asserts a project's hook was asked of auth want times, while the network
+// has carried every call; once it has lost one, the delivery it lost was delivered
+// again and asked again.
+func (h *harness) lookedUp(t *testing.T, faulted func() bool, want int, msgAndArgs ...any) {
+	t.Helper()
+	if !faulted() {
+		require.Equal(t, want, h.lookups(), msgAndArgs...)
+	}
+}
+
 // pushed is every push plm was handed.
 func (h *harness) pushed() []plmtest.Push { return h.queue.Pushes() }
 
@@ -303,6 +315,96 @@ func (h *harness) do(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	h.router.ServeHTTP(w, r)
 	return w
+}
+
+var errRedeliver = errors.New("redeliver")
+
+// answer is the door's answer to r as a git host has it: a 503, a question the door
+// could not get answered, is delivered again, as a git host redelivers it, and no
+// other answer is.
+func (h *harness) answer(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := io.ReadAll(r.Body)
+	require.NoError(t, err)
+	var w *httptest.ResponseRecorder
+	rpc.Retry{}.Do(t.Context(), func() error {
+		sent := r.Clone(r.Context())
+		sent.Body = io.NopCloser(bytes.NewReader(body))
+		w = h.do(t, sent)
+		if w.Code == http.StatusServiceUnavailable {
+			return errRedeliver
+		}
+		return nil
+	})
+	return w
+}
+
+// faults is how many faults the network has made between the harness's nodes. It
+// only grows.
+func (h *harness) faults() uint64 {
+	var n uint64
+	for i, a := range h.nodes {
+		for _, b := range h.nodes[i+1:] {
+			n += h.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
+}
+
+// maxRuns bounds untilIntact: a network that faults every run of a step this small is
+// broken, not unlucky.
+const maxRuns = 20
+
+// untilIntact runs step on a harness fresh makes, each run a subtest of its own so the
+// network faults it anew, until a run its network carried intact: no fault between
+// the harness's nodes from the step's start to its end. faulted says whether the
+// network has faulted the run so far; a step asserts exactly what an intact run
+// answers, and what the contract promises a faulted one.
+func untilIntact(t *testing.T, fresh func(t *testing.T) *harness, step func(t *testing.T, h *harness, faulted func() bool)) {
+	t.Helper()
+	for run := 1; run <= maxRuns; run++ {
+		intact := false
+		t.Run(fmt.Sprintf("run %d", run), func(t *testing.T) {
+			h := fresh(t)
+			before := h.faults()
+			faulted := func() bool { return h.faults() != before }
+			step(t, h, faulted)
+			intact = !faulted()
+		})
+		if intact || t.Failed() {
+			return
+		}
+	}
+	t.Fatalf("the network faulted each of %d runs", maxRuns)
+}
+
+// with is a fresh harness of cfg, for untilIntact.
+func with(cfg Config) func(t *testing.T) *harness {
+	return func(t *testing.T) *harness { return newHarness(t, cfg) }
+}
+
+// answered asserts w is want, or a 503, a question the door could not get answered,
+// which only a run the network faulted may answer.
+func answered(t *testing.T, want int, w *httptest.ResponseRecorder, faulted func() bool) {
+	t.Helper()
+	if w.Code == http.StatusServiceUnavailable && want != w.Code {
+		require.True(t, faulted(), "answered 503 on a network that carried every call")
+		return
+	}
+	require.Equal(t, want, w.Code)
+}
+
+// handed asserts plm was handed want, in order. On a run the network faulted, a push
+// whose answer it lost was delivered again and is handed again, which plm's job id
+// makes the same job: each push is then want's, each in want's order.
+func (h *harness) handed(t *testing.T, faulted func() bool, want ...plmtest.Push) {
+	t.Helper()
+	got := h.pushed()
+	if !faulted() {
+		require.Equal(t, want, got)
+		return
+	}
+	require.Equal(t, want, slices.Compact(got))
 }
 
 // pushBody is what the fake reads a push out of; no ref is a ping.

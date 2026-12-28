@@ -40,79 +40,87 @@ func TestAnExpiredEntryIsForgottenRatherThanCounted(t *testing.T) {
 }
 
 func TestARotatedSecretIsBelievedAtItsFirstDelivery(t *testing.T) {
-	h := newHarness(t, Config{})
-	// A RELINK THROUGH ANOTHER FORGE NODE changes the secret, and nothing here is told.
-	h.secret("old")
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		// A RELINK THROUGH ANOTHER FORGE NODE changes the secret, and nothing here is told.
+		h.secret("old")
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
-	require.Equal(t, 1, h.lookups())
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "old"})).Code)
+		h.lookedUp(t, faulted, 1)
 
-	h.secret("new")
+		h.secret("new")
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Equal(t, 2, h.lookups(), "the remembered hook refused it, so it was asked for once more")
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "new"})).Code)
+		h.lookedUp(t, faulted, 2, "the remembered hook refused it, so it was asked for once more")
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Equal(t, 2, h.lookups(), "and the answer replaced the remembered one")
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "new"})).Code)
+		h.lookedUp(t, faulted, 2, "and the answer replaced the remembered one")
 
-	w := h.do(t, webhookRequest(webhookOpts{signature: "old"}))
-	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Len(t, h.pushed(), 3)
+		w := h.answer(t, webhookRequest(webhookOpts{signature: "old"}))
+		require.Equal(t, http.StatusNotFound, w.Code)
+		pushed := h.pushed()
+		require.GreaterOrEqual(t, len(pushed), 3)
+		if !faulted() {
+			require.Len(t, pushed, 3)
+		}
+	})
 }
 
 func TestARefusedDeliveryCostsAtMostOneLookup(t *testing.T) {
-	h := newHarness(t, Config{})
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		// Cold: one lookup, refused, not re-asked.
+		require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
+		h.lookedUp(t, faulted, 1)
 
-	// Cold: one lookup, refused, not re-asked.
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 1, h.lookups())
-
-	// Remembered now (the lookup succeeded): each forged delivery re-asks once.
-	for i := range 3 {
-		require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-		require.Equal(t, 2+i, h.lookups())
-	}
+		// Remembered now (the lookup succeeded): each forged delivery re-asks once.
+		for i := range 3 {
+			require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
+			h.lookedUp(t, faulted, 2+i)
+		}
+	})
 }
 
 func TestOnlyAnUnverifiedDeliveryReasks(t *testing.T) {
 	for _, err := range []error{ErrMalformed, ErrNotAPush, ErrRefDeleted, errors.New("no driver")} {
 		t.Run(err.Error(), func(t *testing.T) {
-			h := newHarness(t, Config{})
-			h.do(t, webhookRequest(webhookOpts{}))
-			h.deliveries.verify = func(Hook, http.Header, []byte) (Push, error) { return Push{}, err }
-			h.do(t, webhookRequest(webhookOpts{}))
-			require.Equal(t, 1, h.lookups())
+			untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+				require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+				h.deliveries.verify = func(Hook, http.Header, []byte) (Push, error) { return Push{}, err }
+				h.answer(t, webhookRequest(webhookOpts{}))
+				h.lookedUp(t, faulted, 1)
+			})
 		})
 	}
 }
 
 func TestAReaskThatFindsNothingEvicts(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.do(t, webhookRequest(webhookOpts{}))
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
 
-	h.secret("")
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.lookups())
+		h.secret("")
+		require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
+		h.lookedUp(t, faulted, 2)
 
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.lookups())
+		require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 3)
+	})
 }
 
 func TestAReaskThatFailsKeepsTheEntryAndItsExpiry(t *testing.T) {
-	h := newHarness(t, Config{SecretCacheTTL: time.Minute})
-	h.do(t, webhookRequest(webhookOpts{}))
+	untilIntact(t, with(Config{SecretCacheTTL: time.Minute}), func(t *testing.T, h *harness, faulted func() bool) {
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
 
-	h.links.FailOn(authmock.AskLinks, authDown)
-	h.clock.advance(30 * time.Second)
-	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.lookups())
+		h.links.FailOn(authmock.AskLinks, authDown)
+		h.clock.advance(30 * time.Second)
+		require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
+		h.lookedUp(t, faulted, 2)
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 2, h.lookups(), "still remembered")
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 2, "still remembered")
 
-	h.clock.advance(30 * time.Second)
-	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.lookups(), "and expired when it always would have")
+		h.clock.advance(30 * time.Second)
+		require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 3, "and expired when it always would have")
+	})
 }
 
 func TestAHookWithNoSecretIsTheOperatorsAndNotRemembered(t *testing.T) {
@@ -128,22 +136,25 @@ func TestAHookWithNoSecretIsTheOperatorsAndNotRemembered(t *testing.T) {
 
 func TestAnAbsentHookAndABadSignatureAreOneAnswer(t *testing.T) {
 	h := newHarness(t, Config{})
-	absentW := h.do(t, webhookRequest(webhookOpts{project: "nobody-linked-this"}))
-	forgedW := h.do(t, webhookRequest(webhookOpts{signature: "forged"}))
+	absentW := h.answer(t, webhookRequest(webhookOpts{project: "nobody-linked-this"}))
+	forgedW := h.answer(t, webhookRequest(webhookOpts{signature: "forged"}))
 
+	require.Equal(t, http.StatusNotFound, absentW.Code)
 	require.Equal(t, absentW.Code, forgedW.Code)
 	require.Equal(t, bodyOf(t, absentW), bodyOf(t, forgedW))
 	require.Equal(t, absentW.Header(), forgedW.Header())
 }
 
 func TestTheRateLimitsPrecedeEveryLookup(t *testing.T) {
-	h := newHarness(t, Config{HookRate: Rate{Burst: 2, Per: time.Minute}})
-	h.do(t, webhookRequest(webhookOpts{}))
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.lookups())
+	untilIntact(t, with(Config{HookRate: Rate{Burst: 2, Per: time.Minute}}), func(t *testing.T, h *harness, faulted func() bool) {
+		answered(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})), faulted)
+		answered(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})), faulted)
+		h.lookedUp(t, faulted, 2)
 
-	require.Equal(t, http.StatusTooManyRequests, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.lookups())
+		before := h.lookups()
+		require.Equal(t, http.StatusTooManyRequests, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
+		require.Equal(t, before, h.lookups())
+	})
 }
 
 // gatedFetch blocks each call until the test releases it with an answer.
@@ -309,30 +320,31 @@ func TestAWaiterThatGivesUpDoesNotCancelTheFetch(t *testing.T) {
 }
 
 func TestAHookIsBelievedForOneTTLAndNoLonger(t *testing.T) {
-	h := newHarness(t, Config{SecretCacheTTL: time.Minute})
+	untilIntact(t, with(Config{SecretCacheTTL: time.Minute}), func(t *testing.T, h *harness, faulted func() bool) {
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 1)
 
-	h.do(t, webhookRequest(webhookOpts{}))
-	h.do(t, webhookRequest(webhookOpts{}))
-	require.Equal(t, 1, h.lookups())
-
-	// A rotated secret takes effect within the TTL and not before, which is
-	// what makes the TTL short.
-	h.clock.advance(time.Minute)
-	h.do(t, webhookRequest(webhookOpts{}))
-	require.Equal(t, 2, h.lookups())
+		// A rotated secret takes effect within the TTL and not before, which is
+		// what makes the TTL short.
+		h.clock.advance(time.Minute)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 2)
+	})
 }
 
 func TestAMissIsNotRemembered(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.links.Unlink(testProject, testRepoKey)
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		h.links.Unlink(testProject, testRepoKey)
 
-	for range 3 {
-		require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{})).Code)
-	}
-	require.Equal(t, 3, h.lookups())
+		for range 3 {
+			require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		}
+		h.lookedUp(t, faulted, 3)
 
-	h.links.Link(testProject, testRepoKey)
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
+		h.links.Link(testProject, testRepoKey)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+	})
 }
 
 func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
@@ -343,13 +355,14 @@ func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
 		errors.New("a plain error"),
 	} {
 		t.Run(connect.CodeOf(err).String(), func(t *testing.T) {
-			h := newHarness(t, Config{})
-			h.links.FailOn(authmock.AskLinks, err)
+			untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+				h.links.FailOn(authmock.AskLinks, err)
 
-			for range 3 {
-				require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
-			}
-			require.Equal(t, 3, h.lookups())
+				for range 3 {
+					require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
+				}
+				h.lookedUp(t, faulted, 3)
+			})
 		})
 	}
 
@@ -359,32 +372,34 @@ func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
 	h.links.FailOn(authmock.AskLinks, nil)
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
+	require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
 }
 
 func TestTheCacheHasACeiling(t *testing.T) {
-	h := newHarness(t, Config{
+	cfg := Config{
 		SecretCacheMax: 4,
 		WebhookRate:    Rate{Burst: 1000, Per: time.Minute},
 		HookRate:       Rate{Burst: 1000, Per: time.Minute},
+	}
+	untilIntact(t, with(cfg), func(t *testing.T, h *harness, faulted func() bool) {
+		for i := range 8 {
+			project := fmt.Sprintf("hook-%d", i)
+			h.links.Link(project, testRepoKey)
+			keep(h.links, project, testRepoKey, testSecret)
+		}
+
+		for i := range 8 {
+			require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{project: fmt.Sprintf("hook-%d", i)})).Code)
+		}
+		h.lookedUp(t, faulted, 8)
+
+		// The last four are still remembered; the first four are not.
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{project: "hook-7"})).Code)
+		h.lookedUp(t, faulted, 8)
+
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{project: "hook-0"})).Code)
+		h.lookedUp(t, faulted, 9)
 	})
-	for i := range 8 {
-		project := fmt.Sprintf("hook-%d", i)
-		h.links.Link(project, testRepoKey)
-		keep(h.links, project, testRepoKey, testSecret)
-	}
-
-	for i := range 8 {
-		h.do(t, webhookRequest(webhookOpts{project: fmt.Sprintf("hook-%d", i)}))
-	}
-	require.Equal(t, 8, h.lookups())
-
-	// The last four are still remembered; the first four are not.
-	h.do(t, webhookRequest(webhookOpts{project: "hook-7"}))
-	require.Equal(t, 8, h.lookups())
-
-	h.do(t, webhookRequest(webhookOpts{project: "hook-0"}))
-	require.Equal(t, 9, h.lookups())
 }
 
 func TestAbsentNamesTheAnswersThatDeny(t *testing.T) {
@@ -406,22 +421,27 @@ func TestAbsentNamesTheAnswersThatDeny(t *testing.T) {
 }
 
 func TestAReplacedHookSecretVerifiesForTheGraceOnly(t *testing.T) {
-	h := newHarness(t, Config{HookSecretGrace: 10 * time.Minute, SecretCacheTTL: time.Hour})
-	replaced := h.clock.Now()
-	h.links.KeepHookSecret(testProject, testRepoKey, &authv1.LinkHookSecret{
-		Secret: []byte("new"), Previous: []byte("old"), ReplacedAt: replaced.UnixNano(),
+	untilIntact(t, with(Config{HookSecretGrace: 10 * time.Minute, SecretCacheTTL: time.Hour}), func(t *testing.T, h *harness, faulted func() bool) {
+		replaced := h.clock.Now()
+		h.links.KeepHookSecret(testProject, testRepoKey, &authv1.LinkHookSecret{
+			Secret: []byte("new"), Previous: []byte("old"), ReplacedAt: replaced.UnixNano(),
+		})
+
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "old"})).Code)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "new"})).Code)
+		require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "older"})).Code,
+			"a secret the previous one replaced is not accepted")
+
+		h.clock.advance(9 * time.Minute)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "old"})).Code)
+
+		h.clock.advance(time.Minute)
+		require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "old"})).Code)
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{signature: "new"})).Code)
+		pushed := h.pushed()
+		require.GreaterOrEqual(t, len(pushed), 4)
+		if !faulted() {
+			require.Len(t, pushed, 4)
+		}
 	})
-
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "older"})).Code,
-		"a secret the previous one replaced is not accepted")
-
-	h.clock.advance(9 * time.Minute)
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
-
-	h.clock.advance(time.Minute)
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Len(t, h.pushed(), 4)
 }

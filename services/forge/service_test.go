@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
@@ -156,10 +157,13 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 	h := newHarnessOver(t, Config{}, links)
 	hooks := h.parts.hooks
 	ctx := t.Context()
+	hookOf := func(project string) (Hook, error) {
+		return rpctest.Again(t, func() (Hook, error) { return hooks.Hook(ctx, project) })
+	}
 
-	_, err := hooks.Hook(ctx, testProject)
+	_, err := hookOf(testProject)
 	require.ErrorIs(t, err, ErrNoHook, "linked with no secret kept is not a hook")
-	_, err = hooks.Hook(ctx, "nobody")
+	_, err = hookOf("nobody")
 	require.ErrorIs(t, err, ErrNoHook)
 
 	at := time.Unix(1700000000, 0)
@@ -167,7 +171,7 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 	links.KeepHookSecret(testProject, "github.com/acme/code", &authv1.LinkHookSecret{Secret: []byte("new"), Previous: []byte("old"), ReplacedAt: at.UnixNano()})
 	links.KeepHookSecret(testProject, "github.com/acme/none", &authv1.LinkHookSecret{})
 	links.KeepDeployKey(testProject, "github.com/acme/none", testKey)
-	hook, err := hooks.Hook(ctx, testProject)
+	hook, err := hookOf(testProject)
 	require.NoError(t, err)
 	require.Equal(t, Hook{Project: testProject, Repositories: []HookRepository{
 		{Key: "github.com/acme/config", Proven: true, Secret: []byte("cfg")},
@@ -191,7 +195,7 @@ func TestProvenIsEachProvenRepositoryOnce(t *testing.T) {
 	links.Link("p2", "github.com/acme/a")
 	links.Pending("p3", "github.com/acme/c")
 	h := newHarnessOver(t, Config{}, links)
-	got, err := proven(t.Context(), h.parts.links)
+	got, err := rpctest.Again(t, func() ([]string, error) { return proven(t.Context(), h.parts.links) })
 	require.NoError(t, err)
 	require.Equal(t, []string{"github.com/acme/a", "github.com/acme/b"}, got)
 
