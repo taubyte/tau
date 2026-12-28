@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -161,4 +162,20 @@ func TestAConnThatStopsReadingStillSends(t *testing.T) {
 			require.NoError(t, <-sent)
 		})
 	}
+}
+
+// A conn that could not be opened never reached the service, so a caller may look
+// elsewhere, as for a call; one given up by its caller is the caller's.
+func TestAConnThatCouldNotBeOpenedIsUnreached(t *testing.T) {
+	from, nowhere := newHost(t), newHost(t)
+
+	_, err := rpc.DialConn(t.Context(), from, nowhere.ID(), connsProtocol)
+	require.Error(t, err)
+	require.True(t, rpc.Unreached(err), "a stream no peer took was taken for an answer: %v", err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = rpc.DialConn(ctx, from, nowhere.ID(), connsProtocol)
+	require.Error(t, err)
+	require.False(t, rpc.Unreached(err), "a dial its caller gave up on was taken for one no peer took")
 }
