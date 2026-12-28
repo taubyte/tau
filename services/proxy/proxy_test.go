@@ -452,6 +452,24 @@ func (c *cloud) carry(s *Service, binds ...Bind) {
 	c.placement.SetListeners(s.h.Peer().ID(), ls...)
 }
 
+// carrying is the socket s serves pgwire on once placement has it carry pgwire. A
+// proxy in a cloud with placement serves only what placement has it carry, so a test
+// that wants placement's advice on workers has it say so.
+func (c *cloud) carrying(t *testing.T, s *Service) Socket {
+	t.Helper()
+	c.carry(s, pgwire())
+	var sock Socket
+	require.Eventually(t, func() bool {
+		got := s.Serving()
+		if len(got) != 1 {
+			return false
+		}
+		sock = got[0]
+		return true
+	}, 10*time.Second, 5*time.Millisecond, "placement's word did not start it")
+	return sock
+}
+
 // proxy is a proxy started on an instance of its own in the cloud, its section cfg.
 // It sweeps every 20ms unless cfg says otherwise.
 func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
@@ -541,12 +559,10 @@ func TestAFullWorkerHandsTheConnectionOn(t *testing.T) {
 		{Peer: full.ID(), Holds: true}, {Peer: c.nodes[1].ID()},
 	}})
 
-	s, _ := c.proxy(t, Config{})
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	sock := c.carrying(t, s)
 
-	conn, err := net.Dial("tcp", l.Addr().String())
+	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
 	require.NoError(t, err)
 	defer conn.Close()
 	_, err = conn.Write([]byte("ping"))
@@ -580,12 +596,10 @@ func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
 		{Peer: c.nodes[1].ID(), Holds: true}, {Peer: full.ID()},
 	}})
 
-	s, _ := c.proxy(t, Config{})
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	sock := c.carrying(t, s)
 
-	conn, err := net.Dial("tcp", l.Addr().String())
+	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
 	require.NoError(t, err)
 	defer conn.Close()
 	_, err = conn.Write([]byte("ping"))
@@ -647,9 +661,7 @@ func TestTheAuthorizerAndTheRouterArePlacedByTheirHandles(t *testing.T) {
 	}
 
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-	require.Equal(t, "pong:ping", says(t, sock, "ping"))
+	require.Equal(t, "pong:ping", says(t, c.carrying(t, s), "ping"))
 
 	require.Zero(t, crowd.asks.Load(), "the deployment's top worker was asked, though it holds no instance")
 	at, _ := busy.asked()
