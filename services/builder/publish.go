@@ -7,6 +7,9 @@ import (
 	"maps"
 	"slices"
 
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/p2p/rpc"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -45,14 +48,23 @@ func (r *Runs) publish(ctx context.Context, h *inHand, w builderclient.Work, m m
 		defer r.letGo(h)
 		for tries := 1; ; tries++ {
 			line, err = r.revise(zone, w, m)
-			// Another publish moved the environment past what this one read: read again.
-			if (errors.Is(err, manifests.ErrStaleRevision) || errors.Is(err, errArriving)) && tries < publishTries {
+			// Another publish moved the environment past what this one read, or the network
+			// lost a read or the publish itself: read again. A publish that landed before
+			// its answer was lost reads back as what this one would publish.
+			if (errors.Is(err, manifests.ErrStaleRevision) || errors.Is(err, errArriving) || sendAgain(err)) && tries < publishTries {
 				continue
 			}
 			return err
 		}
 	})
 	return line, err
+}
+
+// sendAgain is an answer that says to send the call again, for a call that may have
+// reached manifests: one that never did, the table's reach has sent again already,
+// for as long as it waits.
+func sendAgain(err error) bool {
+	return connect.CodeOf(err) == connect.CodeUnavailable && !rpc.Unreached(err)
 }
 
 // revise publishes one revision past what the run's environment runs: the deployment

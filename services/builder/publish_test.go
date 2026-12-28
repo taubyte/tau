@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
@@ -289,6 +290,38 @@ func TestAPublishThatIsOvertakenIsReadAgain(t *testing.T) {
 	b, _ = built(t, r, store, w)
 	require.Contains(t, b.GetError(), "still arriving")
 	require.Empty(t, pointer(t, r, w).Builds, "and pins nothing")
+}
+
+// landed is manifests' table taking the first publish and losing its answer.
+type landed struct {
+	manifests.Table
+	lost bool
+}
+
+func (l *landed) Publish(ctx context.Context, p manifests.Publication) (manifests.ObjectID, error) {
+	id, err := l.Table.Publish(ctx, p)
+	if err != nil || l.lost {
+		return id, err
+	}
+	l.lost = true
+	return "", connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))
+}
+
+// A READ OR A PUBLISH THE NETWORK LOST IS SENT AGAIN, as its answer says to, and a
+// publish that landed before its answer was lost is not published twice.
+func TestAPublishTheNetworkLostIsSentAgain(t *testing.T) {
+	reset := connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))
+	store := &keeper{}
+	w := work("lost", "prod")
+	r := runsOver(t, pushed{&push{compiled: cut()}}, store, &refusing{Table: manifeststest.Memory(t), resolve: []error{reset}, publish: []error{reset}})
+	b, _ := built(t, r, store, w)
+	require.Empty(t, b.GetError())
+	require.Equal(t, uint64(1), pointer(t, r, w).Revision)
+
+	r = runsOver(t, pushed{&push{compiled: cut()}}, store, &landed{Table: manifeststest.Memory(t)})
+	b, _ = built(t, r, store, w)
+	require.Empty(t, b.GetError())
+	require.Equal(t, uint64(1), pointer(t, r, w).Revision, "the publish that landed is the one revision")
 }
 
 // A RUN THAT COULD NOT READ OR WRITE WHAT ITS ENVIRONMENT RUNS DID NOT SUCCEED, and
