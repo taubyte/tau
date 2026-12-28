@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
@@ -62,7 +63,9 @@ func TestAPeerThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 	stored := storeKey(t, leader, k, ring, bytes.Repeat([]byte{1}, 32))
 	lag := c.lagging(behind{leader: leader.host.ID()})
 
-	got, err := (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1}))
+	got, err := rpctest.Again(t, func() (*connect.Response[keyringv1.StoredKey], error) {
+		return (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1}))
+	})
 	require.NoError(t, err, "a peer that had not applied a key yet said it was not there")
 	assert.Equal(t, stored.GetNewest().GetR(), got.Msg.GetR())
 
@@ -74,16 +77,18 @@ func TestAPeerThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 
 	// What the leader does not hold either is not there, and the leader reads
 	// behind a barrier before saying so.
-	_, err = (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("absent")}))
+	_, err = rpctest.Again(t, func() (*connect.Response[keyringv1.StoredKey], error) {
+		return (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("absent")}))
+	})
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = leader.read(ctx, ref("absent"), 0, false)
+	_, err = rpctest.Again(t, func() (*keyringv1.StoredKey, error) { return leader.read(ctx, ref("absent"), 0, false) })
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// A partial on a peer that lags is made against the key the leader holds.
 	id, err := tdh.ParticipantID("lagging")
 	require.NoError(t, err)
 	require.NoError(t, lag.local.Put(ctx, ring.GetId(), secretsharing.Share{ID: id, Value: tdh.Group.RandomNonZeroScalar(rand.Reader)}))
-	_, err = lag.partial(ctx, k, 1)
+	_, err = rpctest.Again(t, func() (*tdh.Partial, error) { return lag.partial(ctx, k, 1) })
 	require.NoError(t, err)
 
 	// Without a leader, a peer answers with what it holds.

@@ -13,6 +13,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
@@ -228,16 +229,38 @@ func aad(r *keyringv1.KeyRef, ring string) []byte {
 	return []byte(keyDir(r) + ring)
 }
 
-// storeKey encrypts key to ring and stores it through s.
+// storeKey encrypts key to ring and stores it through s, sent again as the
+// keyring's clients send it. A send the network faulted may have stored it, so the
+// answer to a send after it can be the version that send stored.
 func storeKey(t *testing.T, s *server, r *keyringv1.KeyRef, ring *keyringv1.StoredRing, key []byte) *keyringv1.Stored {
 	t.Helper()
 	public, err := publicOf(ring)
 	require.NoError(t, err)
 	w, err := tdh.Wrap(public, key, aad(r, ring.GetId()))
 	require.NoError(t, err)
-	res, err := (&keyringHandler{s}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	res, err := rpctest.Again(t, func() (*connect.Response[keyringv1.Stored], error) {
+		return (&keyringHandler{s}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	})
 	require.NoError(t, err)
 	return res.Msg
+}
+
+// faults is how many faults the network has made between the cluster's nodes. A
+// step that asserts what one call did needs it unchanged across the step.
+func (c *cluster) faults() uint64 {
+	var n uint64
+	for i, a := range c.nodes {
+		for _, b := range c.nodes[i+1:] {
+			n += c.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
+}
+
+// leadership is s's member of the keyring's raft group in the term it is in, and
+// whether it leads in it.
+func leadership(s *server) (raft.Leadership, bool) {
+	return s.storage.(raftStorage).cluster.Leadership()
 }
 
 // openKey combines a threshold of partials from ring's peers into the key.

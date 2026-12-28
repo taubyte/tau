@@ -19,6 +19,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
@@ -216,7 +217,7 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	require.NoError(t, err)
 	placeholder := secretsharing.Share{ID: held.ID, Value: tdh.Group.RandomNonZeroScalar(rand.Reader)}
 	require.NoError(t, follower.local.Put(ctx, ring.GetId(), placeholder))
-	require.Error(t, follower.recoverShare(ctx, forged))
+	require.Error(t, rpctest.Sent(t, func() error { return follower.recoverShare(ctx, forged) }))
 	kept, err := follower.local.Get(ctx, ring.GetId())
 	require.NoError(t, err)
 	require.True(t, kept.Value.IsEqual(placeholder.Value), "a share that does not belong to the ring was kept")
@@ -225,7 +226,7 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	// A record with no verification vector cannot check a rebuilt share at all.
 	bare := proto.Clone(ring).(*keyringv1.StoredRing)
 	bare.Verification = nil
-	require.ErrorContains(t, follower.recoverShare(ctx, bare), "no verification vector")
+	require.ErrorContains(t, rpctest.Sent(t, func() error { return follower.recoverShare(ctx, bare) }), "no verification vector")
 
 	// One this node is not a peer of is not its to rebuild.
 	stranger := proto.Clone(ring).(*keyringv1.StoredRing)
