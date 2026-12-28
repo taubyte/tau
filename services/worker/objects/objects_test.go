@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
@@ -34,7 +35,7 @@ type served struct {
 
 	mu                                sync.Mutex
 	putErr, readErr, listErr, current error
-	// put is every object a put described.
+	// put is every object a put stored.
 	put []storage.Object
 }
 
@@ -54,10 +55,13 @@ func (s *served) Put(ctx context.Context, at storage.Address, name string, o sto
 	if err, _, _, _ := s.failing(); err != nil {
 		return storage.Version{}, err
 	}
-	s.mu.Lock()
-	s.put = append(s.put, o)
-	s.mu.Unlock()
-	return s.Store.Put(ctx, at, name, o, content)
+	v, err := s.Store.Put(ctx, at, name, o, content)
+	if err == nil {
+		s.mu.Lock()
+		s.put = append(s.put, o)
+		s.mu.Unlock()
+	}
+	return v, err
 }
 
 func (s *served) Read(ctx context.Context, root string) (io.ReadCloser, error) {
@@ -117,11 +121,43 @@ func bucketGrant(handle string, size int64) invoke.Grant {
 func opened(t *testing.T, mn *peer.Mocknet, size int64) (wasmtier.Bucket, *served) {
 	t.Helper()
 	store := serving(t, mn)
+	return openedOn(t, store, bucketGrant("shop/prod/QmBucket", size)), store
+}
+
+func openedOn(t *testing.T, store *served, grant invoke.Grant) wasmtier.Bucket {
+	t.Helper()
 	b, err := objects.New(store)
 	require.NoError(t, err)
-	bucket, err := b.OpenBucket(t.Context(), bucketGrant("shop/prod/QmBucket", size))
+	bucket, err := b.OpenBucket(t.Context(), grant)
 	require.NoError(t, err)
-	return bucket, store
+	return sending{t: t, Bucket: bucket}
+}
+
+// sending is a bucket as a workload calls it: what the storage service answered
+// Unavailable, or what never reached it, is sent again.
+type sending struct {
+	t testing.TB
+	wasmtier.Bucket
+}
+
+func (s sending) Get(ctx context.Context, key string) (wasmtier.Object, error) {
+	return rpctest.Again(s.t, func() (wasmtier.Object, error) { return s.Bucket.Get(ctx, key) })
+}
+
+func (s sending) Head(ctx context.Context, key string) (wasmtier.Info, error) {
+	return rpctest.Again(s.t, func() (wasmtier.Info, error) { return s.Bucket.Head(ctx, key) })
+}
+
+func (s sending) Put(ctx context.Context, key string, body []byte, contentType string, metadata []wasmtier.Metadata) (string, error) {
+	return rpctest.Again(s.t, func() (string, error) { return s.Bucket.Put(ctx, key, body, contentType, metadata) })
+}
+
+func (s sending) Delete(ctx context.Context, key string) error {
+	return rpctest.Sent(s.t, func() error { return s.Bucket.Delete(ctx, key) })
+}
+
+func (s sending) List(ctx context.Context, request wasmtier.ListRequest) (wasmtier.Listing, error) {
+	return rpctest.Again(s.t, func() (wasmtier.Listing, error) { return s.Bucket.List(ctx, request) })
 }
 
 // A BUCKET'S VERSIONING AND EXPIRY REACH EVERY PUT: one that declares versioning has
@@ -130,17 +166,13 @@ func opened(t *testing.T, mn *peer.Mocknet, size int64) (wasmtier.Bucket, *serve
 func TestABucketsVersioningAndExpiryReachItsPuts(t *testing.T) {
 	mn := peertest.Net(t)
 	store := serving(t, mn)
-	b, err := objects.New(store)
-	require.NoError(t, err)
 	grant := bucketGrant("shop/prod/QmVersioned", 0)
 	grant.Settings[specs.StorageObjectKeyVersioning] = "true"
 	grant.Settings[specs.StorageLifecycleKeyExpire] = strconv.FormatInt(int64(720*time.Hour), 10)
-	versioned, err := b.OpenBucket(t.Context(), grant)
-	require.NoError(t, err)
-	plain, err := b.OpenBucket(t.Context(), bucketGrant("shop/prod/QmPlain", 0))
-	require.NoError(t, err)
+	versioned := openedOn(t, store, grant)
+	plain := openedOn(t, store, bucketGrant("shop/prod/QmPlain", 0))
 
-	_, err = versioned.Put(t.Context(), "k", []byte("v"), "", nil)
+	_, err := versioned.Put(t.Context(), "k", []byte("v"), "", nil)
 	require.NoError(t, err)
 	_, err = plain.Put(t.Context(), "k", []byte("v"), "", nil)
 	require.NoError(t, err)
@@ -209,14 +241,10 @@ func TestBucketsAreScopedByHandle(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	store := serving(t, mn)
-	b, err := objects.New(store)
-	require.NoError(t, err)
-	one, err := b.OpenBucket(ctx, bucketGrant("shop/prod/QmOne", 0))
-	require.NoError(t, err)
-	other, err := b.OpenBucket(ctx, bucketGrant("shop/prod/QmOther", 0))
-	require.NoError(t, err)
+	one := openedOn(t, store, bucketGrant("shop/prod/QmOne", 0))
+	other := openedOn(t, store, bucketGrant("shop/prod/QmOther", 0))
 
-	_, err = one.Put(ctx, "k", []byte("one"), "", nil)
+	_, err := one.Put(ctx, "k", []byte("one"), "", nil)
 	require.NoError(t, err)
 	_, err = other.Get(ctx, "k")
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
@@ -271,15 +299,11 @@ func TestABucketRefusesToGrowPastItsSize(t *testing.T) {
 func TestAVersionedBucketCountsWhatItKeeps(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	store := serving(t, mn)
-	b, err := objects.New(store)
-	require.NoError(t, err)
 	grant := bucketGrant("shop/prod/QmKept", 10)
 	grant.Settings[specs.StorageObjectKeyVersioning] = "true"
-	bucket, err := b.OpenBucket(ctx, grant)
-	require.NoError(t, err)
+	bucket := openedOn(t, serving(t, mn), grant)
 
-	_, err = bucket.Put(ctx, "a", []byte("123456"), "", nil)
+	_, err := bucket.Put(ctx, "a", []byte("123456"), "", nil)
 	require.NoError(t, err)
 	_, err = bucket.Put(ctx, "a", []byte("123456"), "", nil)
 	require.ErrorIs(t, err, wasmtier.ErrFull, "a replaced version a bucket keeps was not counted")
