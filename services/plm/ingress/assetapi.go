@@ -45,9 +45,18 @@ func (s *Service) handleJobLog(w http.ResponseWriter, r *http.Request, token, jo
 	defer content.Close()
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if _, err := io.Copy(w, content); err != nil {
-		s.log("relaying %s of job %s: %v", cid, jobID, err)
+	n, err := io.Copy(w, content)
+	if err == nil {
+		return
 	}
+	s.log("relaying %s of job %s: %v", cid, jobID, err)
+	if n == 0 {
+		respond(w, unread(err))
+		return
+	}
+	// The status is already sent, so the response is cut rather than ended: what a
+	// client read of it cannot pass for all of it.
+	panic(http.ErrAbortHandler)
 }
 
 // asEvents is a stored log read as its events, each a line of JSON.

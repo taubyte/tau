@@ -2,16 +2,68 @@ package ingress
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 )
+
+// breaking is a store whose read of what it holds fails after its first `after`
+// bytes, as one the network cut does.
+type breaking struct {
+	held  string
+	after int
+}
+
+func (b breaking) Read(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(io.MultiReader(strings.NewReader(b.held[:b.after]), cut{})), nil
+}
+
+// cut is a stream the network reset.
+type cut struct{}
+
+func (cut) Read([]byte) (int, error) {
+	return 0, connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))
+}
+
+func TestALogReadTheNetworkCutIsNeverAWholeOne(t *testing.T) {
+	var log strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&log, "line %d of a long build\n", i)
+	}
+	held := lzwOf(t, log.String())
+	h := newHarness(t, Config{})
+	h.jobs.get = keeping("bafylog")
+	path := "/job/" + testJobID + "/logs/2026-01-01T00:00:00Z"
+
+	h.assets = breaking{held: held}
+	require.Equal(t, http.StatusServiceUnavailable, h.do(t, authed(http.MethodGet, path, testToken)).Code, "nothing read is to be asked again")
+
+	h.assets = breaking{held: held, after: len(held) / 2}
+	var (
+		w      *httptest.ResponseRecorder
+		wasCut bool
+	)
+	rpc.Retry{}.Do(t.Context(), func() error {
+		w = httptest.NewRecorder()
+		if wasCut = h.serve(w, authed(http.MethodGet, path, testToken)); !wasCut && w.Code == http.StatusServiceUnavailable {
+			return errComeBack
+		}
+		return nil
+	})
+	require.True(t, wasCut, "a log read part way is cut, not ended")
+	require.Contains(t, w.Body.String(), "line 0 of a long build")
+}
 
 // keeping is testJobID's record naming its log by the cid storage kept it under.
 func keeping(log string) func(string) (*plmv1.Job, error) {
