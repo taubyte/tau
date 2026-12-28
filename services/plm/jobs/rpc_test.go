@@ -320,6 +320,11 @@ func aSnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) bool {
 		return soFar, snapshot.Err()
 	})
 	require.NoError(t, err, "a snapshot that waited for the build would have run into the deadline")
+	// A run the network lost after it started leaves the job claimed with no log on
+	// its builder: what is so far is that the job waits for its next run.
+	if len(soFar) == 1 && waitsForARun(soFar[0]) && faults != h.net.faulted() {
+		return false
+	}
 	require.Equal(t, "cloning\n", messagesOf(soFar))
 
 	follow, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1}))
@@ -340,6 +345,10 @@ func aSnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) bool {
 	}
 	ev := next()
 	if ev == nil {
+		return false
+	}
+	// The same, and the follow waits for the run after the claim lapses.
+	if waitsForARun(ev) && faults != h.net.faulted() {
 		return false
 	}
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, ev.GetStatus())
@@ -366,4 +375,11 @@ func aSnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) bool {
 	require.False(t, follow.Receive())
 	require.NoError(t, follow.Err(), "the build ending is the end of the follow, not a failure of it")
 	return true
+}
+
+// waitsForARun is a follow's event that the job is open: no run of it is on a
+// builder.
+func waitsForARun(ev *plmv1.Job_Event) bool {
+	status, ok := ev.GetKind().(*plmv1.Job_Event_Status)
+	return ok && status.Status == plmv1.JobStatus_JobStatusOpen
 }
