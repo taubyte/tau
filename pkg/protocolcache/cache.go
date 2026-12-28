@@ -59,8 +59,8 @@ type Cache[N Node, R Read[N, V], V any] struct {
 	order []*answer[N, R, V]
 }
 
-// answer is one cached answer. Everything but stale is written before done closes
-// and read after.
+// answer is one cached answer. Everything but stale and forgotten is written before
+// done closes and read after.
 type answer[N Node, R Read[N, V], V any] struct {
 	r    R
 	in   *Cache[N, R, V]
@@ -80,6 +80,8 @@ type answer[N Node, R Read[N, V], V any] struct {
 	sessions uint64
 	entry    uint64
 	stale    atomic.Bool
+	// forgotten: Forget let it go while it was read, and its load releases it.
+	forgotten atomic.Bool
 }
 
 // NewCache is the answers cached through w, bounded by limits, caching what answers
@@ -127,8 +129,17 @@ func (k *Cache[N, R, V]) Get(ctx context.Context, r R) (V, error) {
 
 // Forget drops r's answer, cached or not.
 func (k *Cache[N, R, V]) Forget(r R) {
-	if held, ok := k.cached.Load(r); ok {
-		k.drop(held.(*answer[N, R, V]))
+	held, ok := k.cached.Load(r)
+	if !ok {
+		return
+	}
+	// Until it is ready, where an answer is bound is its load's to write: the load
+	// lets it go when it lands, and this only once it has.
+	a := held.(*answer[N, R, V])
+	a.forgotten.Store(true)
+	k.cached.CompareAndDelete(r, a)
+	if a.ready.Load() {
+		k.drop(a)
 	}
 }
 
@@ -206,6 +217,10 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 	// is told here instead, to read it again, watched. It is ready before this looks,
 	// so a session counted after the look finds it ready and tells the reader itself.
 	a.ready.Store(true)
+	if a.forgotten.Load() {
+		k.drop(a)
+		return
+	}
 	if a.s == nil && a.sessions != k.w.sessions.Load() {
 		if to := k.told.Load(); to != nil {
 			(*to).Changed()
