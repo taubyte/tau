@@ -3,16 +3,22 @@ package database
 import (
 	"context"
 	"errors"
+	"fmt"
+	"iter"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/network"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
@@ -195,6 +201,120 @@ func (r resentKV) Delete(ctx context.Context, key string) error {
 
 func (r resentKV) Keys(ctx context.Context, prefix string) ([]string, error) {
 	return again(r.t, r.by, func() ([]string, error) { return r.kv.Keys(ctx, prefix) })
+}
+
+// attempts yields a number for each run of a step whose exact assertion needs the
+// network to carry it intact, and fails the test once no run has been in 30 seconds.
+// A run a fault touched is still checked, against what holds under faults.
+func attempts(t *testing.T) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		deadline := time.Now().Add(30 * time.Second)
+		for run := 0; time.Now().Before(deadline); run++ {
+			if !yield(run) {
+				return
+			}
+		}
+		t.Fatal("no run of the step was carried intact in 30s")
+	}
+}
+
+// untilIntact runs a test in a subtest of its own, on a network of its own, until one
+// run says it was carried intact: for a step a fault can leave its nodes unfit to run
+// again. A subtest's name seeds its network, so each run draws other faults.
+func untilIntact(t *testing.T, run func(t *testing.T) (intact bool)) {
+	t.Helper()
+	for n := range attempts(t) {
+		intact := false
+		if !t.Run(fmt.Sprintf("run %d", n), func(t *testing.T) { intact = run(t) }) || intact {
+			return
+		}
+	}
+}
+
+// faultCount is how many faults a network had made among some nodes and every peer
+// they know, when it was read.
+type faultCount struct {
+	mn     *peer.Mocknet
+	nodes  []peer.Node
+	before uint64
+}
+
+func faultsOf(mn *peer.Mocknet, nodes ...peer.Node) faultCount {
+	return faultCount{mn: mn, nodes: nodes, before: faultsAmong(mn, nodes)}
+}
+
+// none is whether the network has made no fault among them since.
+func (f faultCount) none() bool { return faultsAmong(f.mn, f.nodes) == f.before }
+
+// faultsAmong only grows: what a peerstore knows is never forgotten.
+func faultsAmong(mn *peer.Mocknet, nodes []peer.Node) uint64 {
+	known := map[libp2ppeer.ID]bool{}
+	for _, n := range nodes {
+		known[n.ID()] = true
+		for _, id := range n.Host().Peerstore().Peers() {
+			known[id] = true
+		}
+	}
+	ids := slices.Collect(maps.Keys(known))
+	var sum uint64
+	for i, a := range ids {
+		for _, b := range ids[i+1:] {
+			sum += mn.Faulted(a, b)
+		}
+	}
+	return sum
+}
+
+// nodesOf is the nodes services run on.
+func nodesOf(services ...*server) []peer.Node {
+	out := make([]peer.Node, 0, len(services))
+	for _, s := range services {
+		out = append(out, s.node)
+	}
+	return out
+}
+
+// seeing waits until each of services is connected to its register and to every other,
+// and its discovery finds them: the view a step that reads the register and places by
+// discovery needs, past a cut that ended before the step began.
+func seeing(t *testing.T, services ...*server) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		for _, a := range services {
+			for _, b := range services {
+				if a != b && !sees(a.node, b.node.ID(), dbclient.Protocol) {
+					return false
+				}
+			}
+			if !seesItsRegister(a) {
+				return false
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "a database node never saw the others and its register again")
+}
+
+// seeingAlone is seeing for services that do not look for each other.
+func seeingAlone(t *testing.T, services ...*server) {
+	t.Helper()
+	for _, s := range services {
+		seeing(t, s)
+	}
+}
+
+func seesItsRegister(s *server) bool {
+	book := s.node.Host().Peerstore()
+	for _, id := range book.Peers() {
+		if serves, err := book.SupportsProtocols(id, manifests.Protocol); err == nil && len(serves) > 0 && !sees(s.node, id, manifests.Protocol) {
+			return false
+		}
+	}
+	return true
+}
+
+func sees(from peer.Node, at libp2ppeer.ID, id protocol.ID) bool {
+	return from.Host().Network().Connectedness(at) == network.Connected &&
+		slices.Contains(discovery.Find(from, id).Known(), at)
 }
 
 // serveOn is databaseOn serving, with the region's floor, closed with the test.

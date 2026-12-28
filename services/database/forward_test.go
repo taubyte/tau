@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -108,7 +109,7 @@ func TestALedgerIsAnsweredByTheNodeThatLeadsItsGroup(t *testing.T) {
 }
 
 func TestACallAlreadyForwardedTwiceIsRefusedRatherThanSentOnAgain(t *testing.T) {
-	services, engines := ledgers(t, 3)
+	services, engines, mn := ledgersAt(t, 3, cm.Defaults().Replication)
 
 	// Every node points at the next, and the last points back at the first.
 	for i := range services {
@@ -118,32 +119,52 @@ func TestACallAlreadyForwardedTwiceIsRefusedRatherThanSentOnAgain(t *testing.T) 
 	kvs, err := services[0].Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 
-	err = kvs.Put(t.Context(), "entry-1", []byte("one"))
-	require.Error(t, err, "a cycle of nodes each naming the next answered a write")
-	require.ErrorContains(t, err, "already come",
-		"the call was stopped by something other than the hop count")
+	for range attempts(t) {
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeingAlone(t, services...)
+		err = kvs.Put(t.Context(), "entry-1", []byte("one"))
+		require.Error(t, err, "a cycle of nodes each naming the next answered a write")
+		if faults.none() {
+			require.ErrorContains(t, err, "already come",
+				"the call was stopped by something other than the hop count")
+			return
+		}
+		// A HOP A FAULT DROPPED ENDS THE CALL SOONER, as a retry.
+		require.True(t, beside{}.sendsAgain(err), "%v", err)
+	}
 }
 
 func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
-	// One node holds each database, and each finds the other: the one ranked
-	// second is not chosen.
-	services, engines, mn := ledgersAt(t, 2, 1)
-	finds(t, mn, services)
-	ranked := byRank(ledgerAt(), services)
-	chosen, outsider := ranked[0], ranked[1]
+	untilIntact(t, func(t *testing.T) bool {
+		// One node holds each database, and each finds the other: the one ranked
+		// second is not chosen.
+		services, engines, mn := ledgersAt(t, 2, 1)
+		finds(t, mn, services)
+		ranked := byRank(ledgerAt(), services)
+		chosen, outsider := ranked[0], ranked[1]
 
-	kvs, err := outsider.Local().OpenKV(t.Context(), ledgerGrant())
-	require.NoError(t, err)
-	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeing(t, services...)
+		kvs, err := outsider.Local().OpenKV(t.Context(), ledgerGrant())
+		require.NoError(t, err)
+		err = kvs.Put(t.Context(), "entry-1", []byte("one"))
+		opened, _ := engineOf(services, engines, outsider).counts()
+		if !faults.none() {
+			// A FAULT CAN HIDE THE CHOSEN NODE from the outsider, which then holds the
+			// database as the placement it saw says. The call is answered or a retry.
+			require.True(t, err == nil || beside{}.sendsAgain(err), "%v", err)
+			return false
+		}
+		require.NoError(t, err)
+		require.Zero(t, opened, "the node placement did not choose became a voter by being asked")
 
-	opened, _ := engineOf(services, engines, outsider).counts()
-	require.Zero(t, opened, "the node placement did not choose became a voter by being asked")
-
-	there, err := chosen.Local().OpenKV(t.Context(), ledgerGrant())
-	require.NoError(t, err)
-	value, err := there.Get(t.Context(), "entry-1")
-	require.NoError(t, err)
-	require.Equal(t, []byte("one"), value)
+		there, err := localOf(t, chosen).OpenKV(t.Context(), ledgerGrant())
+		require.NoError(t, err)
+		value, err := there.Get(t.Context(), "entry-1")
+		require.NoError(t, err)
+		require.Equal(t, []byte("one"), value)
+		return true
+	})
 }
 
 func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
@@ -157,21 +178,37 @@ func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 
-	err = kvs.Put(t.Context(), "entry-1", []byte("one"))
-	require.ErrorIs(t, err, ErrNotHere)
+	for range attempts(t) {
+		faults := faultsOf(mn, alone.node)
+		seeingAlone(t, alone)
+		err = kvs.Put(t.Context(), "entry-1", []byte("one"))
+		if faults.none() {
+			require.ErrorIs(t, err, ErrNotHere)
+			break
+		}
+		require.True(t, beside{}.sendsAgain(err), "%v", err)
+	}
 
 	opened, _ := engines[0].counts()
 	require.Zero(t, opened)
 }
 
 func TestAGroupThatHasNotFormedIsARetryAndNeverAMiss(t *testing.T) {
-	services, engines := ledgers(t, 1)
+	services, engines, mn := ledgersAt(t, 1, cm.Defaults().Replication)
 	engines[0].refusing(ErrGroupForming)
 
 	kvs, err := services[0].Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 
-	_, err = kvs.Get(t.Context(), "entry-1")
+	for range attempts(t) {
+		faults := faultsOf(mn, services[0].node)
+		seeingAlone(t, services[0])
+		_, err = kvs.Get(t.Context(), "entry-1")
+		if faults.none() {
+			break
+		}
+		require.True(t, beside{}.sendsAgain(err), "a group that has not formed answered %v", err)
+	}
 	require.ErrorIs(t, err, ErrGroupForming)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(err)),
 		"a group that has not formed is not something to give up on")
@@ -232,34 +269,41 @@ func TestAnUnnamedConsensusIsRefusedAtConstruction(t *testing.T) {
 }
 
 func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
-	services, engines, mn := ledgersAt(t, 2, 1)
-	ranked := byRank(ledgerAt(), services)
-	asked, elsewhere := ranked[0], ranked[1]
+	untilIntact(t, func(t *testing.T) bool {
+		services, engines, mn := ledgersAt(t, 2, 1)
+		ranked := byRank(ledgerAt(), services)
+		asked, elsewhere := ranked[0], ranked[1]
 
-	at := ledgerAt()
-	declaration, err := again(t, beside{}, func() (declared, error) { return asked.declared(t.Context(), at) })
-	require.NoError(t, err)
+		at := ledgerAt()
+		declaration, err := again(t, beside{}, func() (declared, error) { return asked.declared(t.Context(), at) })
+		require.NoError(t, err)
 
-	// A node that has found nobody else is every holder there is, so it votes.
-	holding := asked.voting(t.Context(), at, declaration)
-	require.True(t, holding.GetHeld())
-	require.True(t, holding.GetKeeps())
+		// A node that has found nobody else is every holder there is, so it votes.
+		holding := asked.voting(t.Context(), at, declaration)
+		require.True(t, holding.GetHeld())
+		require.True(t, holding.GetKeeps())
 
-	opened, _ := engineOf(services, engines, asked).counts()
-	require.Equal(t, 1, opened, "answering as a voter did not open the group")
+		opened, _ := engineOf(services, engines, asked).counts()
+		require.Equal(t, 1, opened, "answering as a voter did not open the group")
 
-	// And a node placement did not choose answers no without opening: it finds the
-	// one ranked above it.
-	finds(t, mn, services)
-
-	holding = elsewhere.voting(t.Context(), at, declaration)
-	require.False(t, holding.GetHeld())
-
-	opened, _ = engineOf(services, engines, elsewhere).counts()
-	require.Zero(t, opened, "a node that should not vote opened the group anyway")
-
-	again, _ := engineOf(services, engines, asked).counts()
-	require.Equal(t, 1, again, "one voter opened its group twice")
+		// And a node placement did not choose answers no without opening: it finds the
+		// one ranked above it.
+		finds(t, mn, services)
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeing(t, services...)
+		holding = elsewhere.voting(t.Context(), at, declaration)
+		opened, _ = engineOf(services, engines, elsewhere).counts()
+		twice, _ := engineOf(services, engines, asked).counts()
+		require.Equal(t, 1, twice, "one voter opened its group twice")
+		if !faults.none() {
+			// A FAULT CAN HIDE THE NODE RANKED ABOVE, and then this one is every holder
+			// it can see.
+			return false
+		}
+		require.False(t, holding.GetHeld())
+		require.Zero(t, opened, "a node that should not vote opened the group anyway")
+		return true
+	})
 }
 
 func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
@@ -273,14 +317,33 @@ func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
 
 	kvs, err := asking.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
-	require.ErrorIs(t, kvs.Put(t.Context(), "entry-1", []byte("one")), ErrGroupForming,
-		"a write into a group with no leader was accepted")
 
-	require.Eventually(t, func() bool {
+	for range attempts(t) {
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeing(t, services...)
+		err := kvs.Put(t.Context(), "entry-1", []byte("one"))
+		require.Error(t, err, "a write into a group with no leader was accepted")
+		asked(t, asking, ledgerAt())
 		opened, _ := engines[1].counts()
-		return opened == 1
-	}, 10*time.Second, 20*time.Millisecond,
-		"the other voter was never asked, so its group would never form")
+		if faults.none() {
+			require.ErrorIs(t, err, ErrGroupForming)
+			require.Equal(t, 1, opened, "the other voter was never asked, so its group would never form")
+			return
+		}
+		// A FAULT CAN LOSE THE ASK, and the caller sends its retry again, which asks again.
+		require.True(t, beside{}.sendsAgain(err), "%v", err)
+	}
+}
+
+// asked waits until s has no round of asking about at's group in flight. Nothing but
+// the test's own step starts one: the nodes of ledgersAt hold nothing to sweep.
+func asked(t *testing.T, s *server, at address) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		s.warmMu.Lock()
+		defer s.warmMu.Unlock()
+		return !s.warming[at.key()]
+	}, 15*time.Second, 5*time.Millisecond, "a round of asking never ended")
 }
 
 func TestOneRoundOfAskingAtATime(t *testing.T) {
@@ -349,7 +412,7 @@ func TestAVoterThatHasGoneDoesNotTakeTheLedgerWithIt(t *testing.T) {
 }
 
 func TestAVoterThatAnswersEndsTheWalk(t *testing.T) {
-	services, engines := ledgers(t, 3)
+	services, engines, mn := ledgersAt(t, 3, cm.Defaults().Replication)
 	outsider, refuses, would := services[0], services[1], services[2]
 
 	// The first voter answers, and what it answers is a refusal.
@@ -359,18 +422,30 @@ func TestAVoterThatAnswersEndsTheWalk(t *testing.T) {
 		service: outsider, at: ledgerAt(),
 		others: []string{refuses.peer, would.peer},
 	}
-
-	// The code and the answering node's sentence survive the round trip.
-	err := through.Put(t.Context(), "entry-1", []byte("one"))
-	require.ErrorContains(t, err, ErrNotLeading.Error())
-	require.NotErrorIs(t, err, ErrNotHere,
-		"a voter's own refusal was read as a node that could not be reached")
-
-	// AND THE NEXT VOTER NEVER SAW THE CALL.
 	there, err := would.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
-	_, err = there.Get(t.Context(), "entry-1")
-	require.Error(t, err, "the walk went past a refusal and wrote through the next voter")
+
+	for run := range attempts(t) {
+		entry := fmt.Sprintf("entry-%d", run)
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeingAlone(t, services...)
+		err := through.Put(t.Context(), entry, []byte("one"))
+		_, seen := there.Get(t.Context(), entry)
+		if !faults.none() {
+			// A VOTER A FAULT KEPT THE CALL FROM IS WALKED PAST, and the next may answer.
+			require.True(t, err == nil || beside{}.sendsAgain(err), "%v", err)
+			continue
+		}
+
+		// The code and the answering node's sentence survive the round trip.
+		require.ErrorContains(t, err, ErrNotLeading.Error())
+		require.NotErrorIs(t, err, ErrNotHere,
+			"a voter's own refusal was read as a node that could not be reached")
+
+		// AND THE NEXT VOTER NEVER SAW THE CALL.
+		require.Error(t, seen, "the walk went past a refusal and wrote through the next voter")
+		return
+	}
 }
 
 func TestAHopCountThisNodeCannotReadIsTheCeiling(t *testing.T) {
@@ -452,20 +527,26 @@ func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
 
 	// THE REQUEST PATH SUCCEEDS, which is the condition under test: a group
 	// with a leader never asks anybody anything.
-	kvs, err := opened.Local().OpenKV(t.Context(), ledgerGrant())
+	kvs, err := localOf(t, opened).OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
 
-	asked, _ := engines[1].counts()
-	require.Zero(t, asked, "the other voter was asked by the request path, so the sweep proves nothing")
+	other, _ := engines[1].counts()
+	require.Zero(t, other, "the other voter was asked by the request path, so the sweep proves nothing")
 
-	opened.reconsiderLedgers(t.Context())
-
-	require.Eventually(t, func() bool {
-		asked, _ := engines[1].counts()
-		return asked == 1
-	}, 10*time.Second, 20*time.Millisecond,
-		"nothing ever re-checked, so this ledger is a cluster of one for the life of the process")
+	for range attempts(t) {
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeing(t, services...)
+		opened.reconsiderLedgers(t.Context())
+		asked(t, opened, ledgerAt())
+		if faults.none() {
+			other, _ = engines[1].counts()
+			require.Equal(t, 1, other,
+				"nothing ever re-checked, so this ledger is a cluster of one for the life of the process")
+			return
+		}
+		// A FAULT CAN LOSE THE ASK, and the next sweep asks again.
+	}
 }
 
 func TestAnAnswerAndASilenceAreNotTheSameUnavailable(t *testing.T) {

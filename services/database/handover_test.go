@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/database/model"
@@ -17,6 +18,8 @@ import (
 // database. The fleet is built before the services, since the sweep runs from Start.
 type pair struct {
 	at      address
+	mn      *peer.Mocknet
+	both    []*server
 	nodes   map[string]*server
 	holds   map[string]*says
 	engines map[string]*accounting
@@ -32,7 +35,7 @@ func pairOf(t *testing.T, floor int) *pair {
 	reg := registered(t, mn)
 	at := address{project: projectID, environment: "prod", id: kvID}
 
-	out := &pair{at: at, nodes: map[string]*server{},
+	out := &pair{at: at, mn: mn, nodes: map[string]*server{},
 		holds: map[string]*says{}, engines: map[string]*accounting{}}
 	var nodes []*server
 	for range 2 {
@@ -54,6 +57,7 @@ func pairOf(t *testing.T, floor int) *pair {
 	// EACH FINDS THE OTHER, and whichever placement wants, the other is the one that
 	// leaves. Asserting about a fixed one of the two would be asserting about a hash.
 	finds(t, mn, nodes)
+	out.both = nodes
 	out.fleet = nodes[0].discovered()
 	keeping := map[string]bool{}
 	for _, id := range rendezvous.Desired(resourceOf(at), out.fleet, floor) {
@@ -66,6 +70,22 @@ func pairOf(t *testing.T, floor int) *pair {
 	}
 	require.NotEmpty(t, out.going, "placement wanted both nodes; the floor is too high for this test")
 	return out
+}
+
+// sweep runs the departing node's sweep until a run is carried intact: a release asks
+// the node it leaves the database to, and a fault that loses the ask keeps the
+// database where it is until the next sweep. No run releases a copy twice.
+func (p *pair) sweep(t *testing.T) {
+	t.Helper()
+	for range attempts(t) {
+		faults := faultsOf(p.mn, nodesOf(p.both...)...)
+		seeing(t, p.both...)
+		p.nodes[p.going].reconsider(t.Context())
+		require.LessOrEqual(t, len(p.saying.destroyed), 1, "a copy was released twice")
+		if faults.none() {
+			return
+		}
+	}
 }
 
 // write puts the same row through one node's local surface.
@@ -84,7 +104,7 @@ func TestADatabaseIsReleasedOnlyToANodeThatHasIt(t *testing.T) {
 		p.write(t, peer, "session:1", "alice")
 	}
 
-	p.nodes[p.going].reconsider(t.Context())
+	p.sweep(t)
 	require.Len(t, p.saying.destroyed, 1, "the node that should not hold it kept it")
 	require.Equal(t, kvID, p.saying.destroyed[0].Name)
 }
@@ -95,7 +115,7 @@ func TestADatabaseIsNotReleasedToANodeThatIsBehind(t *testing.T) {
 	// ONLY THE DEPARTING NODE HAS THE ROWS.
 	p.write(t, p.going, "session:1", "alice")
 
-	p.nodes[p.going].reconsider(t.Context())
+	p.sweep(t)
 	require.Empty(t, p.saying.destroyed,
 		"the only copy was deleted because its replacement was merely alive")
 }
@@ -118,9 +138,34 @@ func TestTheSweepRunsOnItsInterval(t *testing.T) {
 		time.Second, 5*time.Millisecond, "the sweep never asked what this node holds")
 }
 
+// coHolders is two nodes that both hold a database and both should, and the one of
+// them a test sweeps.
+type coHolders struct {
+	s     *server
+	holds *says
+	mn    *peer.Mocknet
+	both  []*server
+}
+
+// repair runs s's sweep until a run is carried intact: a co-holder a fault kept from
+// answering counts as short, and a declaration a fault kept from being read leaves
+// the copy alone. No run deletes anything.
+func (c coHolders) repair(t *testing.T) {
+	t.Helper()
+	for range attempts(t) {
+		faults := faultsOf(c.mn, nodesOf(c.both...)...)
+		seeing(t, c.both...)
+		c.s.reconsider(t.Context())
+		require.Empty(t, c.holds.destroyed, "repair deleted something")
+		if faults.none() {
+			return
+		}
+	}
+}
+
 // bothDesired is two nodes that BOTH hold a database and both should, which is
 // the shape repair runs in: a holder checking its co-holder is still there.
-func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
+func bothDesired(t *testing.T, otherHolds bool) coHolders {
 	t.Helper()
 
 	mn := peertest.Net(t)
@@ -145,24 +190,22 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 	start(&says{held: otherHolds})
 	s := start(mine)
 	finds(t, mn, nodes)
-	return s, mine
+	return coHolders{s: s, holds: mine, mn: mn, both: nodes}
 }
 
 func TestACoHolderThatAnswersIsNotPending(t *testing.T) {
-	s, holds := bothDesired(t, true)
+	c := bothDesired(t, true)
 
-	s.reconsider(t.Context())
-	require.Zero(t, s.Pending())
-	require.Empty(t, holds.destroyed, "repair deleted something")
+	c.repair(t)
+	require.Zero(t, c.s.Pending())
 }
 
 func TestACoHolderThatDoesNotHoldItIsPending(t *testing.T) {
-	s, holds := bothDesired(t, false)
+	c := bothDesired(t, false)
 
-	s.reconsider(t.Context())
-	require.Equal(t, 1, s.Pending(),
+	c.repair(t)
+	require.Equal(t, 1, c.s.Pending(),
 		"a database whose second copy does not exist was counted as fine")
-	require.Empty(t, holds.destroyed, "repair is not allowed to delete anything")
 }
 
 func TestAReleasedDatabaseIsNoLongerResident(t *testing.T) {
@@ -172,7 +215,7 @@ func TestAReleasedDatabaseIsNoLongerResident(t *testing.T) {
 		p.write(t, peer, "session:1", "alice")
 	}
 
-	p.nodes[p.going].reconsider(t.Context())
+	p.sweep(t)
 	require.Len(t, p.saying.destroyed, 1, "the node that should not hold it kept it")
 
 	require.Zero(t, p.nodes[p.going].Held(),
@@ -218,7 +261,7 @@ func TestAWriteDuringAReleaseIsNotDeletedByIt(t *testing.T) {
 		})
 	}
 
-	p.nodes[p.going].reconsider(t.Context())
+	p.sweep(t)
 
 	mu.Lock()
 	defer mu.Unlock()

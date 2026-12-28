@@ -100,8 +100,16 @@ func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 	s, mn := sweeping(t, holds, 2)
 	gone(t, mn, s)
 
-	s.reconsider(t.Context())
-	require.Empty(t, holds.destroyed, "repair deleted something")
+	// A DECLARATION A FAULT KEPT FROM BEING READ leaves the copy alone and uncounted.
+	for range attempts(t) {
+		faults := faultsOf(mn, s.node)
+		seeing(t, s)
+		s.reconsider(t.Context())
+		require.Empty(t, holds.destroyed, "repair deleted something")
+		if faults.none() {
+			break
+		}
+	}
 	require.Equal(t, 1, s.Pending(),
 		"a database whose second copy could not be confirmed was counted as fine")
 }

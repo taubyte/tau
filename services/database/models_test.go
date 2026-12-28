@@ -18,7 +18,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
@@ -143,6 +145,9 @@ func (s secretsDouble) Secret(context.Context, string, string, string) (string, 
 type models struct {
 	t       testing.TB
 	reached *dbclient.Client
+	mn      *peer.Mocknet
+	caller  peer.Node
+	served  *server
 }
 
 func (m models) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
@@ -228,7 +233,7 @@ func reachedModels(t *testing.T, secrets Secrets) (models, *postgresDouble) {
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
 	reached := dbclient.New(p)
 	t.Cleanup(func() { reached.Close() })
-	return models{t: t, reached: reached}, postgres
+	return models{t: t, reached: reached, mn: mn, caller: p, served: s}, postgres
 }
 
 func grantOf(id string) invoke.Grant {
@@ -282,8 +287,18 @@ func TestADeclaredCredentialNeedsItsSecret(t *testing.T) {
 	require.Equal(t, "", postgres.last().Credentials.Username)
 	require.Equal(t, "only-a-password", postgres.last().Credentials.Password)
 
+	// A SECRET THE VAULT COULD NOT READ IS A RETRY, which is the code a fault answers
+	// with too, so only a run the network carried intact says which it was.
 	unset, _ := reachedModels(t, secretsDouble{})
-	_, err = unset.reached.Exec(ctx, grantOf(sqlID), "insert", nil)
+	for range attempts(t) {
+		faults := faultsOf(unset.mn, unset.caller, unset.served.node)
+		seeing(t, unset.served)
+		_, err = unset.reached.Exec(ctx, grantOf(sqlID), "insert", nil)
+		require.True(t, rpctest.SendAgain(err), "%v", err)
+		if faults.none() {
+			break
+		}
+	}
 	require.ErrorContains(t, err, "credentials")
 
 	novault, _ := reachedModels(t, nil)
