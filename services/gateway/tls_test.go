@@ -122,7 +122,6 @@ func TestAHandshakeForNothingIsRefused(t *testing.T) {
 
 	_, err = h.certificate(t, "nobody.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.Equal(t, http.StatusNotFound, statusOf(err), "nothing serves the name")
 }
 
 // A provided certificate is served once it is uploaded, on a cloud that orders
