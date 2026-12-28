@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,6 +116,30 @@ type lan struct {
 
 	// resolvers are the workers on it answering a zone's resolver.
 	resolvers []*asked
+
+	// faulted is when the network last made a fault between its nodes, as far as
+	// it was looked at; count is how many it had made then.
+	mu      sync.Mutex
+	count   uint64
+	faulted time.Time
+}
+
+// heal is how far past the moment it was made a fault reaches. A cut lasts up to a
+// second and is counted once, as it begins; the nodes it took apart are held back by
+// discovery until they connect again, and the sessions it reset are read through
+// once more after it. A query made in that time can fail with no fault of its own.
+const heal = 3 * time.Second
+
+// lastFault is when the network last made a fault between l's nodes: now, if it
+// made one since the last look.
+func (l *lan) lastFault() time.Time {
+	count := l.faults()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if count != l.count {
+		l.count, l.faulted = count, time.Now()
+	}
+	return l.faulted
 }
 
 func newLAN(t testing.TB) *lan { return &lan{mn: peertest.Net(t)} }
@@ -136,9 +161,9 @@ var errAskAgain = errors.New("the network failed the query, and it is asked agai
 
 // answered is what ask answers, as a resolver has it: asked again while it answers
 // SERVFAIL, dns's "not now", and the network made a fault between two of l's nodes
-// as it answered. Before it asks again, what the resolvers on l were asked by the
-// query the network failed is let go, once none of it was asked twice. A SERVFAIL
-// with no fault beside it is dns's answer, and so is any other.
+// as it answered or within heal before. Before it asks again, what the resolvers on
+// l were asked by the query the network failed is let go, once none of it was asked
+// twice. A SERVFAIL with no fault beside it is dns's answer, and so is any other.
 func (l *lan) answered(t testing.TB, ask func() *dns.Msg) *dns.Msg {
 	t.Helper()
 	marks := make([]int, len(l.resolvers))
@@ -150,9 +175,10 @@ func (l *lan) answered(t testing.TB, ask func() *dns.Msg) *dns.Msg {
 		for i, r := range l.resolvers {
 			r.rewind(t, marks[i])
 		}
-		before := l.faults()
+		start := time.Now()
+		last := l.lastFault()
 		reply = ask()
-		if reply.Rcode == dns.RcodeServerFailure && l.faults() != before {
+		if reply.Rcode == dns.RcodeServerFailure && (l.lastFault() != last || start.Sub(last) < heal) {
 			return errAskAgain
 		}
 		return nil

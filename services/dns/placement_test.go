@@ -29,7 +29,7 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 		{Peer: other, Room: 1, Addresses: []string{"203.0.113.8"}},
 	}})
 
-	reply := s.Answer(query("db.shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("db.shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1, "a proxy not holding the name was answered")
 	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String())
