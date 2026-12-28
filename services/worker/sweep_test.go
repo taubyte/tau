@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke/container"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	registry "github.com/taubyte/tau/services/registry/client"
@@ -91,10 +92,19 @@ func holdingABuiltImage(t *testing.T, daemon *daemonImages) *node {
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: runsABuiltImage(t),
 		Builds: map[string]string{sitePackageID: "c0ffee"},
 	})
-	_, _, err := n.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
-	require.NoError(t, err)
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, _, err := n.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
+		return err
+	}))
 	require.NotNil(t, n.sweeper, "a worker over a daemon sweeps it")
 	return n
+}
+
+// sweep is one sweep of n's images, swept again while the network failed its read of
+// what is still run: a sweep that cannot tell removes nothing.
+func sweep(t *testing.T, n *node) error {
+	t.Helper()
+	return rpctest.Sent(t, func() error { return n.sweeper.Sweep(t.Context()) })
 }
 
 // A WORKER'S SWEEP REMOVES THE IMAGES OF BUILDS NO DEPLOYMENT IT HOLDS RUNS: the
@@ -106,7 +116,7 @@ func TestASweepRemovesTheImagesOfBuildsNoHeldDeploymentRuns(t *testing.T) {
 	daemon := &daemonImages{names: []string{held, old, "traefik/whoami:latest"}}
 	n := holdingABuiltImage(t, daemon)
 
-	require.NoError(t, n.sweeper.Sweep(t.Context()))
+	require.NoError(t, sweep(t, n))
 	require.Equal(t, []string{held, "traefik/whoami:latest"}, daemon.images())
 }
 
@@ -119,10 +129,10 @@ func TestASweepThatCannotTellWhatIsRunRemovesNothing(t *testing.T) {
 	n := holdingABuiltImage(t, daemon)
 
 	n.lookup = unreachableRegistry{}
-	require.ErrorContains(t, n.sweeper.Sweep(t.Context()), "no registry reachable")
+	require.ErrorContains(t, sweep(t, n), "no registry reachable")
 	require.Equal(t, []string{held, "traefik/whoami:latest"}, daemon.images())
 
 	n.lookup = nothingBuilt{}
-	require.NoError(t, n.sweeper.Sweep(t.Context()))
+	require.NoError(t, sweep(t, n))
 	require.Equal(t, []string{"traefik/whoami:latest"}, daemon.images(), "what nothing built is run by nothing")
 }
