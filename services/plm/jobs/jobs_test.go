@@ -378,22 +378,28 @@ func TestRetryRemovesTheRetentionRowItActuallyWrote(t *testing.T) {
 }
 
 func TestASuccessfulBuildPointsTheDeploymentAtWhatItMade(t *testing.T) {
-	h := newWireHarness(t)
-	h.runs(t, testProject, "prod")
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newWireHarness(t)
+		h.runs(t, testProject, "prod")
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
-	}
-	h.ran(t, id)
+		h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+			return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
+		}
+		if !h.carried(func() { h.ran(t, id) }) {
+			h.rebuilt(t, id)
+			return false
+		}
 
-	cid, err := h.built(h.mustRecord(t, id).ProjectID, "prod", homeID)
-	require.NoError(t, err)
-	require.Equal(t, assetCID([]byte("the artifact")), cid)
+		cid, err := h.built(h.mustRecord(t, id).ProjectID, "prod", homeID)
+		require.NoError(t, err)
+		require.Equal(t, assetCID([]byte("the artifact")), cid)
 
-	// AND IT IS THE SAME CID THE RECORD CARRIES, because both come out of one
-	// produced value.
-	require.Equal(t, cid, h.mustRecord(t, id).Assets["prod/"+homeID])
+		// AND IT IS THE SAME CID THE RECORD CARRIES, because both come out of one
+		// produced value.
+		require.Equal(t, cid, h.mustRecord(t, id).Assets["prod/"+homeID])
+		return true
+	})
 }
 
 // A BUILD NO REVISION PINS DID NOT SUCCEED: no worker would find it.
@@ -543,6 +549,10 @@ func TestAPushFeedingNoEnvironmentSucceedsHavingQueuedNothing(t *testing.T) {
 // AN ENVIRONMENT PINS THE COMMIT ITS JOB BUILT, and runs what it built of it: the
 // project, the environment, the resource and the commit name an artifact.
 func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
+	intact(t, eachEnvironmentPinsTheCommitItBuilt)
+}
+
+func eachEnvironmentPinsTheCommitItBuilt(t *testing.T) bool {
 	h := newWireHarness(t)
 	h.runs(t, testProject, "prod", "preview")
 	h.builder.plan = func(context.Context, builderclient.Work, io.Writer) ([]string, error) {
@@ -557,7 +567,12 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 	h.ran(t, plan)
 	children := h.mustRecord(t, plan).Children
 	require.Len(t, children, 2)
-	h.ran(t, children...)
+	if !h.carried(func() { h.ran(t, children...) }) {
+		for _, id := range children {
+			h.rebuilt(t, id)
+		}
+		return false
+	}
 
 	project := h.mustRecord(t, plan).ProjectID
 	for _, environment := range []string{"prod", "preview"} {
@@ -569,6 +584,7 @@ func TestEachEnvironmentPinsTheCommitItBuilt(t *testing.T) {
 
 	_, err := h.built(project, "prod", elsewhereID)
 	require.ErrorIs(t, err, errNotBuilt)
+	return true
 }
 
 // A CODE PUSH PUBLISHES WHAT THE ENVIRONMENT RUNS AGAIN, its objects, views and names

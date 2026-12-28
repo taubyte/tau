@@ -38,7 +38,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 		}
 
 		if !h.carried(func() { h.ran(t, id) }) {
-			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+			h.rebuilt(t, id)
 			return false
 		}
 
@@ -281,7 +281,7 @@ func TestAWorkerThatDiedCostsAnAttemptAndTheJobComesBack(t *testing.T) {
 		h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
 
 		if !h.carried(func() { h.ran(t, id) }) {
-			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+			h.rebuilt(t, id)
 			return false
 		}
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
@@ -681,7 +681,7 @@ func aSuccessfulBuildIsAccounted(t *testing.T) bool {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
 	if !h.carried(func() { h.ran(t, id) }) {
-		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
+		h.rebuilt(t, id)
 		return false
 	}
 
@@ -732,15 +732,21 @@ func TestAFailedBuildIsAccounted(t *testing.T) {
 }
 
 func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
-	h := newHarness(t)
-	h.runs(t, testProject, testEnvironment)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		h.runs(t, testProject, testEnvironment)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
-	}
-	h.ran(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+		h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+			return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
+		}
+		if !h.carried(func() { h.ran(t, id) }) {
+			h.rebuilt(t, id)
+			return false
+		}
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+		return true
+	})
 }
 
 // A JOB WHOSE EVENTS NEVER REACH THIS BUILDER: the claim came through raft and the
@@ -785,10 +791,11 @@ func TestAClaimedJobWhoseEventsArriveLateIsBuilt(t *testing.T) {
 		h.records.onList(eventPrefix(id), func() { h.plantRecord(t, rec) })
 		carried := h.carried(func() { h.ran(t, id) })
 
-		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "and a run the network lost is run again")
 		if !carried {
+			h.rebuilt(t, id)
 			return false
 		}
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 		require.Len(t, h.builder.seen(), 1)
 		return true
 	})

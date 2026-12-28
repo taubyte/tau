@@ -1017,6 +1017,7 @@ func newRig(t testing.TB, n *network, clock *testClock, keep buildertest.Assets)
 	// for a node, wrong for a test that must not see another test's leftovers.
 	logDir := t.TempDir()
 	on := n.instance(t)
+	rpc.SetRetry(on, cutOutlasted)
 	n.finding(t, on, manifests.Protocol)
 	runs := buildertest.Runs(t, on, build, keep, stamped{clock}, buildertest.Logs{Dir: logDir, KeepSealed: keptSealed})
 	return rig{build: build, runs: runs, on: on, logDir: logDir}
@@ -1314,6 +1315,18 @@ func (h *harness) lapsed(t testing.TB) {
 	require.Eventually(t, func() bool { return h.host.Network().Connectedness(h.builderID) == libp2pnetwork.Connected },
 		10*time.Second, 10*time.Millisecond, "the network never joined the node and its builder again")
 	h.lapse()
+}
+
+// cutOutlasted is how the builder's clients wait for what they call: long enough to
+// outlast any cut the network makes, as a node's own clients wait, so a run is not
+// failed for a call a cut held up.
+var cutOutlasted = rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 3 * time.Second}
+
+// rebuilt is what a faulted network leaves of a job whose run builds: a run the
+// network lost is run again until it builds.
+func (h *harness) rebuilt(t testing.TB, id string) {
+	t.Helper()
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
 }
 
 // terminal is the retention rows of one job: its plan has rows of its own.

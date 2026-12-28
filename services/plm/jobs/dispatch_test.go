@@ -154,6 +154,7 @@ func (r *onceReader) Read(p []byte) (int, error) {
 func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	t.Helper()
 	in := h.net.instance(t)
+	rpc.SetRetry(in, cutOutlasted)
 	h.net.finding(t, in, manifests.Protocol)
 	r := &aBuilder{node: in, host: in.Host(), assets: newAssets(), handed: make(chan handed)}
 	r.runs = buildertest.Runs(t, in, driven{r}, r.assets, stamped{h.clock}, buildertest.Logs{Dir: t.TempDir()})

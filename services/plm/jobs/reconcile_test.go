@@ -229,21 +229,31 @@ func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 // WHAT A DEPLOYMENT RUNS OUTLIVES THE JOB THAT BUILT IT: its revision names the build,
 // so the job expires on its retention like any other.
 func TestABuildOutlivesItsJob(t *testing.T) {
+	intact(t, aBuildOutlivesItsJob)
+}
+
+func aBuildOutlivesItsJob(t *testing.T) bool {
 	h := newHarness(t)
 	h.runs(t, testProject, testEnvironment)
-	build := func(ref, commit, content string) string {
+	build := func(ref, commit, content string) (string, bool) {
 		t.Helper()
 		id := h.planned(t, ref, commit)
 		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 			return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader(content))
 		}
-		h.ran(t, id)
+		if !h.carried(func() { h.ran(t, id) }) {
+			h.rebuilt(t, id)
+			return id, false
+		}
 		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
-		return id
+		return id, true
 	}
 	project := testProject
 
-	running := build(testRef, testCommit, "the first build")
+	running, carried := build(testRef, testCommit, "the first build")
+	if !carried {
+		return false
+	}
 	h.pastRetention()
 	require.NoError(t, h.reconcile())
 	_, found, err := h.readRecord(running)
@@ -253,12 +263,16 @@ func TestABuildOutlivesItsJob(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the first build")), cid, "and it still runs")
 
-	newer := build("refs/heads/next", "89abcdef0123456789abcdef0123456789abcdef", "the second build")
+	newer, carried := build("refs/heads/next", "89abcdef0123456789abcdef0123456789abcdef", "the second build")
+	if !carried {
+		return false
+	}
 	require.NoError(t, h.reconcile())
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, newer), "the young one stays")
 	cid, err = h.built(project, testEnvironment, homeID)
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the second build")), cid)
+	return true
 }
 
 func TestARetentionRowItsJobOutlivedIsDropped(t *testing.T) {
