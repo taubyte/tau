@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
@@ -48,7 +50,38 @@ func (c *Client) first(fn func(api keyringv1connect.KeyringServiceClient) error)
 		}
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
+	return unreachable(failures)
+}
+
+// unreachable is ErrUnreachable, with why each node asked failed.
+func unreachable(failures []error) error {
+	if len(failures) == 0 {
+		return ErrUnreachable
+	}
+	return fmt.Errorf("%w: %w", ErrUnreachable, failed(failures))
+}
+
+// failed joins why each node asked failed, those to send again first: the call
+// answers with the first one's code, and such a node may answer when it is asked
+// again, whatever the others said.
+func failed(failures []error) error {
+	slices.SortStableFunc(failures, func(a, b error) int {
+		switch {
+		case sendAgain(a) == sendAgain(b):
+			return 0
+		case sendAgain(a):
+			return -1
+		default:
+			return 1
+		}
+	})
+	return errors.Join(failures...)
+}
+
+// sendAgain is whether a call failed with what its caller sends again: it was
+// Unavailable, or it never reached the node.
+func sendAgain(err error) bool {
+	return connect.CodeOf(err) == connect.CodeUnavailable || rpc.Unreached(err)
 }
 
 // offered is the rings the first node that holds any offers, newest first.
@@ -85,26 +118,36 @@ func (c *Client) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
 	if ok {
 		return r, nil
 	}
+	var failures []error
 	for _, node := range c.Known() {
 		api, err := c.At(node)
+		if err == nil {
+			r, err = c.ringAt(ctx, api, id)
+		}
 		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", node, err))
 			continue
 		}
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
-		if err != nil {
-			continue
-		}
-		c.ringsMu.Lock()
-		for _, r := range res.Msg.GetRings() {
-			c.rings[r.GetId()] = r
-		}
-		r, ok = c.rings[id]
-		c.ringsMu.Unlock()
-		if ok {
+		if r != nil {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("ring %s: %w", id, ErrUnreachable)
+	return nil, fmt.Errorf("ring %s: %w", id, unreachable(failures))
+}
+
+// ringAt is ring id as one node offers it, nil when it offers no such ring; every
+// ring it offers is kept.
+func (c *Client) ringAt(ctx context.Context, api keyringv1connect.KeyringServiceClient, id string) (*keyringv1.Ring, error) {
+	res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
+	if err != nil {
+		return nil, err
+	}
+	c.ringsMu.Lock()
+	defer c.ringsMu.Unlock()
+	for _, r := range res.Msg.GetRings() {
+		c.rings[r.GetId()] = r
+	}
+	return c.rings[id], nil
 }
 
 // keyAAD binds a key encrypted to a ring to the key it is and the ring it is for.
@@ -159,18 +202,23 @@ func (c *Client) bestOffered(ctx context.Context, refused map[string]bool) (*key
 	if len(refused) == 0 {
 		return nil, ErrNoRing
 	}
+	var failures []error
 	for _, node := range c.Known() {
 		api, err := c.At(node)
-		if err != nil {
-			continue
+		var res *connect.Response[keyringv1.RingList]
+		if err == nil {
+			res, err = api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		}
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", node, err))
 			continue
 		}
 		if r := best(without(res.Msg.GetRings(), refused)); r != nil {
 			return r, nil
 		}
+	}
+	if len(failures) > 0 {
+		return nil, fmt.Errorf("%w: %w", ErrNoRing, unreachable(failures))
 	}
 	return nil, ErrNoRing
 }
@@ -258,7 +306,7 @@ func (c *Client) open(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, err
 		partials = append(partials, &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()})
 	}
 	if uint32(len(partials)) < ring.GetThreshold() {
-		return nil, fmt.Errorf("collected %d of %d partial decryptions of %s: %w", len(partials), ring.GetThreshold(), sk.GetRing(), errors.Join(failures...))
+		return nil, fmt.Errorf("collected %d of %d partial decryptions of %s: %w", len(partials), ring.GetThreshold(), sk.GetRing(), failed(failures))
 	}
 	return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, partials, uint(ring.GetThreshold()), keyAAD(sk.GetRef(), sk.GetRing()))
 }
@@ -322,7 +370,7 @@ func (c *Client) openGenesis(ctx context.Context, sk *keyringv1.StoredKey) ([]by
 		p := &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()}
 		return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, []*tdh.Partial{p}, 1, keyAAD(sk.GetRef(), sk.GetRing()))
 	}
-	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrUnreachable)...))
+	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), unreachable(failures))
 }
 
 // delete removes one version of ref from the keyring.

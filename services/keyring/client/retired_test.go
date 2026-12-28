@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -63,19 +64,36 @@ func (o offering) Store(_ context.Context, req *connect.Request[keyringv1.StoreR
 	return connect.NewResponse(&keyringv1.Stored{Stored: true, Newest: &keyringv1.StoredKey{Ring: ring, Version: 1}}), nil
 }
 
-// reaching is a client of the keyring nodes answering as offerings do, each on a
-// node of its own. The client is on the first, which its discovery finds first.
-func reaching(t *testing.T, offerings ...offering) *Client {
+// reached is a client of keyring nodes, on the first of them.
+type reached struct {
+	*Client
+	mn  *taupeer.Mocknet
+	ids []peer.ID
+}
+
+// faults is how many faults the network has made between the client's node and the
+// others.
+func (r reached) faults() uint64 {
+	var n uint64
+	for _, id := range r.ids[1:] {
+		n += r.mn.Faulted(r.ids[0], id)
+	}
+	return n
+}
+
+// reaching is a client of the keyring nodes answering as handlers do, each on a node
+// of its own. The client is on the first, which its discovery finds first.
+func reaching(t *testing.T, handlers ...keyringv1connect.KeyringServiceHandler) reached {
 	t.Helper()
 	mn := peertest.Net(t)
 	var (
 		nodes []*servicetest.Instance
 		ids   []peer.ID
 	)
-	for _, o := range offerings {
+	for _, h := range handlers {
 		n := servicetest.New(t, mn, nodes...)
 		mux := http.NewServeMux()
-		mux.Handle(keyringv1connect.NewKeyringServiceHandler(o, codec.Option()))
+		mux.Handle(keyringv1connect.NewKeyringServiceHandler(h, codec.Option()))
 		srv, err := rpc.Listen(t.Context(), n.Host(), Protocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
@@ -85,7 +103,7 @@ func reaching(t *testing.T, offerings ...offering) *Client {
 	servicetest.Finds(t, nodes[0], Protocol, ids...)
 	c := New(nodes[0])
 	t.Cleanup(func() { c.Close() })
-	return c
+	return reached{Client: c, mn: mn, ids: ids}
 }
 
 // twoRings is an older ring over three live peers, which best prefers, and a newer
