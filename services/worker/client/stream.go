@@ -34,6 +34,10 @@ var ErrNoConnection = errors.New("worker: that workload gave no connection")
 // might. It is the sentinel placement retries on.
 var ErrUnreachableNode = errors.New("worker: that node could not reach the workload")
 
+// errNotReached is a connection whose Open never reached the node: it could not be
+// dialled, or it refused the protocol. It opened nothing.
+var errNotReached = errors.New("worker: that node was not reached")
+
 // ByteReader gives protodelim the ByteReader it needs. It must not buffer past the
 // header, or the splice's first bytes are swallowed.
 func ByteReader(r io.Reader) protodelim.Reader { return &byteReader{r: r} }
@@ -57,18 +61,21 @@ func (b *byteReader) ReadByte() (byte, error) {
 func dialWorkload(ctx context.Context, n taupeer.Node, at libp2ppeer.ID, t specs.Address, port string) (net.Conn, error) {
 	conn, err := rpc.DialConn(ctx, n.Host(), at, StreamProtocol)
 	if err != nil {
+		if ctx.Err() == nil {
+			err = fmt.Errorf("%w: %w", errNotReached, err)
+		}
 		return nil, fmt.Errorf("worker: dialling %s: %w", at, err)
 	}
 
 	if _, err := protodelim.MarshalTo(conn, &workerv1.Open{Target: TargetWire(t), Port: port}); err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)
+		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, refused(err))
 	}
 
 	var opened workerv1.Opened
 	if err := protodelim.UnmarshalFrom(ByteReader(conn), &opened); err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)
+		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, refused(err))
 	}
 	if !opened.GetOk() {
 		conn.Close()
@@ -80,4 +87,13 @@ func dialWorkload(ctx context.Context, n taupeer.Node, at libp2ppeer.ID, t specs
 		return nil, err
 	}
 	return conn, nil
+}
+
+// refused is err, met sending an Open or reading its answer, as not reached when it
+// is the node refusing the protocol. Any other may have come after the Open arrived.
+func refused(err error) error {
+	if rpc.Refused(err) {
+		return fmt.Errorf("%w: %w", errNotReached, err)
+	}
+	return err
 }
