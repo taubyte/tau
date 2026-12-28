@@ -39,7 +39,7 @@ func dial(h host.Host, id peer.ID) (*Remote, error) {
 func (r *Remote) Plan(ctx context.Context, w Work) (*builderv1.Planned, error) {
 	res, err := r.rpc.Plan(ctx, connect.NewRequest(w.Proto()))
 	if err != nil {
-		return nil, err
+		return nil, turnedAway(err)
 	}
 	return res.Msg, nil
 }
@@ -47,9 +47,19 @@ func (r *Remote) Plan(ctx context.Context, w Work) (*builderv1.Planned, error) {
 func (r *Remote) Build(ctx context.Context, w Work) (*builderv1.Built, error) {
 	res, err := r.rpc.Build(ctx, connect.NewRequest(w.Proto()))
 	if err != nil {
-		return nil, err
+		return nil, turnedAway(err)
 	}
 	return res.Msg, nil
+}
+
+// turnedAway is ErrTurnedAway for the one refusal Plan and Build answer with
+// FailedPrecondition: a run a cancel reached first.
+func turnedAway(err error) error {
+	var cerr *connect.Error
+	if errors.As(err, &cerr) && cerr.Code() == connect.CodeFailedPrecondition {
+		return fmt.Errorf("%w: %s", ErrTurnedAway, cerr.Message())
+	}
+	return err
 }
 
 // Cancel stops the run which, or is ErrNotCancellable: the builder refuses a run in a

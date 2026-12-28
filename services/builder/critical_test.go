@@ -199,6 +199,7 @@ func TestARunCancelledBeforeItArrivesIsTurnedAway(t *testing.T) {
 	require.NoError(t, r.Cancel(t.Context(), runOf(w)), "twice is once")
 	_, err := r.Build(t.Context(), w)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	require.ErrorIs(t, err, builderclient.ErrTurnedAway)
 	require.ErrorContains(t, err, "job early was cancelled before its run arrived")
 
 	again := w

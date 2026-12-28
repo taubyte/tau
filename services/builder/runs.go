@@ -125,7 +125,7 @@ func (r *Runs) take(ctx context.Context, w builderclient.Work) (context.Context,
 	}
 	key := runKey(w.JobID, w.Attempt)
 	if _, cancelled := r.turnedAway[key]; cancelled {
-		return nil, nil, nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("builder: job %s was cancelled before its run arrived", w.JobID))
+		return nil, nil, nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: job %s was cancelled before its run arrived", builderclient.ErrTurnedAway, w.JobID))
 	}
 	// THE SAME RUN AGAIN replaces the log it left, whose file has the same name.
 	if old, ok := r.logs[key]; ok {

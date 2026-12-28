@@ -29,11 +29,20 @@ type aBuilder struct {
 
 func (b *aBuilder) Plan(_ context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Planned], error) {
 	b.asked = append(b.asked, "plan "+req.Msg.GetJobId())
+	if req.Msg.GetJobId() == "cancelled" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("job cancelled was cancelled before its run arrived"))
+	}
 	return connect.NewResponse(&builderv1.Planned{Environments: []string{"prod"}, Said: req.Msg.GetPrelude()}), nil
 }
 
 func (b *aBuilder) Build(_ context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Built], error) {
 	b.asked = append(b.asked, "build "+req.Msg.GetEnvironment())
+	switch req.Msg.GetJobId() {
+	case "cancelled":
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("job cancelled was cancelled before its run arrived"))
+	case "busy":
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("already running a job"))
+	}
 	return connect.NewResponse(&builderv1.Built{Stored: []*builderv1.Stored{{ResourceId: "QmR", Cid: "bafy"}}}), nil
 }
 
@@ -103,6 +112,21 @@ func TestABuilderIsReachedOverItsProtocol(t *testing.T) {
 	_, err = events.Receive()
 	require.ErrorIs(t, err, io.EOF, "an ended follow stays ended")
 	require.NoError(t, events.Close())
+}
+
+func TestARunACancelReachedFirstIsNamedTurnedAway(t *testing.T) {
+	c, _ := servedBuilder(t, &aBuilder{})
+	ctx := t.Context()
+
+	_, err := c.Build(ctx, Work{JobID: "cancelled", Environment: "prod"})
+	require.ErrorIs(t, err, ErrTurnedAway)
+	require.ErrorContains(t, err, "job cancelled was cancelled before its run arrived")
+	_, err = c.Plan(ctx, Work{JobID: "cancelled"})
+	require.ErrorIs(t, err, ErrTurnedAway)
+
+	_, err = c.Build(ctx, Work{JobID: "busy", Environment: "prod"})
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrTurnedAway, "only a cancel's refusal is a run turned away")
 }
 
 func TestAFollowSaysHowItEnded(t *testing.T) {

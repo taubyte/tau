@@ -36,6 +36,10 @@ var ErrBusy = errors.New("builder: already running a job")
 // Critical), or one that has already ended. Its job settles as the run ends.
 var ErrNotCancellable = errors.New("builder: the run cannot be cancelled")
 
+// ErrTurnedAway is a run its builder refused because a cancel for it arrived
+// first: the run was cancelled before it began.
+var ErrTurnedAway = errors.New("builder: the run was turned away")
+
 // CriticalWithin is the longest a critical zone lasts. A run ends at the latest this
 // long after its Within, since a zone it entered in time is still allowed to finish.
 const CriticalWithin = 15 * time.Second
