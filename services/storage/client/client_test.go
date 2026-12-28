@@ -13,8 +13,10 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	storage "github.com/taubyte/tau/services/storage/client"
@@ -24,15 +26,27 @@ import (
 // serving is a storage node and a client on another node that finds it by discovery.
 func serving(t *testing.T) (*storage.Client, *servicetest.Instance) {
 	t.Helper()
+	at, caller := nodes(t)
+	return clientOn(t, caller), at
+}
+
+// nodes is a storage node and another node that finds it by discovery.
+func nodes(t *testing.T) (at, caller *servicetest.Instance) {
+	t.Helper()
 	mn := peertest.Net(t)
-	at := servicetest.New(t, mn)
+	at = servicetest.New(t, mn)
 	at.Start(t, service.CM, cmmock.New(cmclient.Defaults()).On(at.For(t, service.CM)))
 	storagetest.Serve(t, at)
-	caller := servicetest.New(t, mn, at)
+	caller = servicetest.New(t, mn, at)
 	servicetest.Finds(t, caller, storage.Protocol, at.ID())
-	c := storage.New(caller)
+	return at, caller
+}
+
+func clientOn(t *testing.T, n taupeer.Node) *storage.Client {
+	t.Helper()
+	c := storage.New(n)
 	t.Cleanup(func() { c.Close() })
-	return c, at
+	return c
 }
 
 func address(t *testing.T) storage.Address {
@@ -168,6 +182,28 @@ func TestAPutItsCallerLeftStoresNothing(t *testing.T) {
 	require.Error(t, err)
 	_, err = c.Current(t.Context(), a, "never")
 	require.ErrorIs(t, err, storage.ErrNotFound)
+}
+
+// A PUT WHOSE ANSWER BROKE ON ITS WAY BACK IS ONE VERSION, asked again under its id
+// as a workload's bucket asks it: the node stored it, and the one stream its answer
+// came on reset after the answer's headers.
+func TestAPutWhoseAnswerBrokeOnItsWayBackIsOneVersion(t *testing.T) {
+	ctx := t.Context()
+	_, caller := nodes(t)
+	lossy, answers := rpctest.LoseOn(caller, storage.Protocol)
+	c := clientOn(t, lossy)
+	a := address(t)
+
+	answers.Next()
+	err := rpc.Retry{}.Repeat(ctx, storage.Puts{}, func(ctx context.Context) error {
+		_, err := c.Put(ctx, a, "once", storage.Object{ID: "put-1"}, bytes.NewReader([]byte("once")))
+		return err
+	})
+	require.NoError(t, err, "a put whose answer was lost was not asked again")
+	require.Equal(t, 1, answers.Lost())
+	versions, err := c.Versions(ctx, a, "once", 0)
+	require.NoError(t, err)
+	require.Len(t, versions, 1, "a put that landed was stored again")
 }
 
 // A PUT IS ASKED AGAIN ONLY WHILE ITS OUTCOME IS UNKNOWN: it never reached the

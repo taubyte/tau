@@ -83,10 +83,7 @@ type writes struct{}
 // answered Unavailable. A write without an id is never asked again after it reached
 // the service.
 func (writes) Again(err error) bool {
-	if rpc.Unreached(err) {
-		return true
-	}
-	return connect.CodeOf(err) == connect.CodeUnavailable
+	return rpc.Unreached(err) || rpc.Lost(err) || connect.CodeOf(err) == connect.CodeUnavailable
 }
 
 func sqlRequest(grant invoke.Grant, statement string, args []any) (*databasev1.SQLRequest, error) {

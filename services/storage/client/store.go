@@ -35,7 +35,7 @@ type Puts struct{}
 // never reached the service, one whose answer was lost on the way back, one fewer
 // nodes took than the cloud promises, or one the service answered Unavailable.
 func (Puts) Again(err error) bool {
-	return rpc.Unreached(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
+	return rpc.Unreached(err) || rpc.Lost(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
 }
 
 // Store is the store as a caller asks it: the service answers it in its own process,

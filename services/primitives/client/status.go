@@ -163,10 +163,11 @@ func statusOf(err error) (connect.Code, bool) {
 type Writes struct{}
 
 // Again reports whether a refusal is one to ask again: a call that never reached
-// the service, or one whose status is a retry. Only a write carrying an id may be
-// asked again after an answer that it may have landed.
+// the service, one whose answer was lost on the way back, or one whose status is a
+// retry. Only a write carrying an id may be asked again after an answer that it may
+// have landed.
 func (Writes) Again(err error) bool {
-	if rpc.Unreached(err) {
+	if rpc.Unreached(err) || rpc.Lost(err) {
 		return true
 	}
 	code, known := statusOf(err)
