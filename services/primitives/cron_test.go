@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -434,8 +435,25 @@ func TestTheWindowLeavesTheLeaderThroughTheTaskingItWasGiven(t *testing.T) {
 	h.turn(t, at(2, 30))
 	require.Empty(t, sent.seen(), "the first turn a leader takes tasks nobody")
 
-	h.turn(t, at(3, 0))
-	require.Equal(t, [][2]time.Time{{at(2, 30), at(3, 0)}}, sent.seen())
+	// A turn the network faulted may not have handed the window over, or lost the
+	// answer to one it did, and leaves the window owed: the next turn hands the same
+	// window again. One the network carried intact hands it over, once.
+	window := [2]time.Time{at(2, 30), at(3, 0)}
+	for {
+		before, handed, owed := sent.faults(h), len(sent.seen()), h.tasked().Before(at(3, 0))
+		h.turn(t, at(3, 0))
+		for _, w := range sent.seen() {
+			require.Equal(t, window, w, "a window other than the one owed was handed out")
+		}
+		if sent.faults(h) != before {
+			continue
+		}
+		require.Equal(t, at(3, 0), h.tasked())
+		if owed {
+			require.Len(t, sent.seen(), handed+1)
+		}
+		break
+	}
 
 	// AND THIS NODE GENERATED NOTHING. The window went somewhere; a leader that
 	// also quietly did the work would be two nodes owed the same minute.
@@ -446,18 +464,33 @@ func TestAWindowTheTaskedNodeWouldNotTakeIsNotSpent(t *testing.T) {
 	sent, h, _ := tasking(t, nightly("0 3 * * *"))
 	h.turn(t, at(2, 30))
 
+	// Each turn is read off one the network carried intact, which hands the window
+	// once if it was still owed. One the network faulted may leave it owed, as a
+	// refusal does, or have handed it over already.
+	turned := func(now time.Time, window [2]time.Time) {
+		for {
+			before, handed, owed := sent.faults(h), len(sent.seen()), h.tasked().Before(now)
+			h.turn(t, now)
+			for _, w := range sent.seen()[handed:] {
+				require.Equal(t, window, w, "a window other than the one owed was handed out")
+			}
+			if sent.faults(h) == before {
+				if owed {
+					require.Len(t, sent.seen(), handed+1, "the owed window was not handed out once")
+				}
+				return
+			}
+		}
+	}
+
 	sent.refuse(errors.New("that node has gone"))
-	h.turn(t, at(3, 0))
+	turned(at(3, 0), [2]time.Time{at(2, 30), at(3, 0)})
 	require.Equal(t, at(2, 30), h.tasked(), "a window nobody took was recorded as handed out")
 
 	// AND THE NEXT TURN HANDS OUT THE SAME WINDOW, WIDENED — which is why a
 	// missed minute is caught up once rather than replayed.
 	sent.refuse(nil)
-	h.turn(t, at(3, 1))
-	require.Equal(t, [][2]time.Time{
-		{at(2, 30), at(3, 0)},
-		{at(2, 30), at(3, 1)},
-	}, sent.seen())
+	turned(at(3, 1), [2]time.Time{at(2, 30), at(3, 1)})
 	require.Equal(t, at(3, 1), h.tasked())
 }
 
@@ -816,15 +849,22 @@ type taskings struct {
 	mu      sync.Mutex
 	handed  [][2]time.Time
 	refusal error
+
+	n  *network
+	at *servicetest.Instance
 }
+
+// faults is how many faults the network has made between h's node and the tasked
+// one. It only grows.
+func (k *taskings) faults(h *harness) uint64 { return k.n.mn.Faulted(h.in.ID(), k.at.ID()) }
 
 // servingTaskings is a taskings on an instance of its own on n.
 func servingTaskings(t *testing.T, n *network) *taskings {
 	t.Helper()
-	k := &taskings{}
+	k := &taskings{n: n, at: n.instance(t)}
 	mux := http.NewServeMux()
 	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(k, codec.Option()))
-	srv, err := rpc.Listen(t.Context(), n.instance(t).Host(), Protocol, mux)
+	srv, err := rpc.Listen(t.Context(), k.at.Host(), Protocol, mux)
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
 	return k
