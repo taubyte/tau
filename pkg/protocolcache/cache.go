@@ -289,6 +289,20 @@ func (k *Cache[N, R, V]) Held() []R {
 	return out
 }
 
+// Watched is how many answers are cached bound to a session still live, each of
+// which goes when that session ends.
+func (k *Cache[N, R, V]) Watched() int {
+	n := 0
+	k.cached.Range(func(_, held any) bool {
+		a := held.(*answer[N, R, V])
+		if a.ready.Load() && a.ok && a.err == nil && !a.stale.Load() && a.s != nil && !a.s.dead.Load() {
+			n++
+		}
+		return true
+	})
+	return n
+}
+
 // Len is how many answers are cached, for a test and an operator.
 func (k *Cache[N, R, V]) Len() int {
 	n := 0

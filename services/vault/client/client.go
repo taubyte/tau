@@ -78,6 +78,10 @@ func (c *Client) Sessions() int { return c.w.Live() }
 // Cached is how many secrets this client holds.
 func (c *Client) Cached() int { return c.secrets.Len() }
 
+// Watched is how many of them a live session holds, each to go when its session
+// ends.
+func (c *Client) Watched() int { return c.secrets.Watched() }
+
 // Dialled is whether this client holds a connection to the vault on id.
 func (c *Client) Dialled(id peer.ID) bool {
 	c.mu.Lock()

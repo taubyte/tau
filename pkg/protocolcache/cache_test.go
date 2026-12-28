@@ -359,3 +359,24 @@ func TestHeldIsTheReadsWithAValue(t *testing.T) {
 	a.stale.Store(true)
 	require.Empty(t, c.Held(), "a stale answer is held")
 }
+
+// What a cache watches is the answers a live session holds: not one cached
+// unwatched, not a failure to look, not one gone stale, and not one whose session
+// ended.
+func TestWatchedIsWhatALiveSessionHolds(t *testing.T) {
+	_, _, c := cached(t, 1, watchedOnly)
+	s := &watchSession[*node]{}
+	put := func(key string, a *answer[*node, keyRead, string]) *answer[*node, keyRead, string] {
+		a.r = keyRead{key: key}
+		a.ready.Store(true)
+		c.cached.Store(a.r, a)
+		return a
+	}
+	put("watched", &answer[*node, keyRead, string]{ok: true, s: s})
+	put("unwatched", &answer[*node, keyRead, string]{ok: true})
+	put("failed", &answer[*node, keyRead, string]{s: s, err: errors.New("unreachable")})
+	put("stale", &answer[*node, keyRead, string]{ok: true, s: s}).stale.Store(true)
+	require.Equal(t, 1, c.Watched())
+	s.dead.Store(true)
+	require.Zero(t, c.Watched(), "an answer whose session ended is watched")
+}

@@ -119,10 +119,10 @@ func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
 	reader := c.client()
 	ctx := t.Context()
 	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
-	require.Eventually(t, func() bool { return reader.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
-	_, err := reader.Secret(ctx, "shop", "prod", "token")
-	require.NoError(t, err)
-	require.Equal(t, 1, reader.Cached())
+	require.Eventually(t, func() bool {
+		_, err := reader.Secret(ctx, "shop", "prod", "token")
+		return err == nil && reader.Watched() == 1
+	}, 30*time.Second, 20*time.Millisecond, "the reader never held the secret bound to a session")
 
 	require.NoError(t, c.vaults[0].Close())
 	require.Eventually(t, func() bool { return reader.Cached() == 0 }, 30*time.Second, 20*time.Millisecond,
