@@ -169,8 +169,6 @@ type harness struct {
 	mn    *peer.Mocknet
 	in    *servicetest.Instance
 	nodes []*servicetest.Instance
-	// since is the network's faults when the harness was made.
-	since uint64
 }
 
 type clock struct {
@@ -252,7 +250,6 @@ func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links, opts ...Opt
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })
 	h.Service = svc
-	h.since = h.faults()
 	return h
 }
 
@@ -354,8 +351,10 @@ func (h *harness) answer(t *testing.T, r *http.Request) *httptest.ResponseRecord
 	return w
 }
 
-// faulted is whether the network has faulted the harness since it was made.
-func (h *harness) faulted() bool { return h.faults() != h.since }
+// faulted is whether the network has faulted the harness's nodes at all. A fault
+// made while the harness was being made outlasts it: a cut until it heals, and the
+// doubt discovery keeps of a node after it.
+func (h *harness) faulted() bool { return h.faults() > 0 }
 
 // quiet asserts the routes logged no failure but the calls the network lost: on a
 // harness the network carried intact, nothing at all.
@@ -396,19 +395,17 @@ const maxRuns = 20
 
 // untilIntact runs step on a harness fresh makes, each run a subtest of its own so the
 // network faults it anew, until a run its network carried intact: no fault between
-// the harness's nodes from the step's start to its end. faulted says whether the
-// network has faulted the run so far; a step asserts exactly what an intact run
-// answers, and what the contract promises a faulted one.
+// the harness's nodes from the harness's making to the step's end. faulted says
+// whether the network has faulted the run so far; a step asserts exactly what an
+// intact run answers, and what the contract promises a faulted one.
 func untilIntact(t *testing.T, fresh func(t *testing.T) *harness, step func(t *testing.T, h *harness, faulted func() bool)) {
 	t.Helper()
 	for run := 1; run <= maxRuns; run++ {
 		intact := false
 		t.Run(fmt.Sprintf("run %d", run), func(t *testing.T) {
 			h := fresh(t)
-			before := h.faults()
-			faulted := func() bool { return h.faults() != before }
-			step(t, h, faulted)
-			intact = !faulted()
+			step(t, h, h.faulted)
+			intact = !h.faulted()
 		})
 		if intact || t.Failed() {
 			return
