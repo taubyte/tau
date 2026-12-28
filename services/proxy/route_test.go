@@ -50,8 +50,14 @@ func (s *steering) told() *invoke.Connection {
 	return s.conn
 }
 
+func (s *steering) forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saw, s.conn = nil, nil
+}
+
 // routing is a proxy whose destination one function decides.
-func routing(t *testing.T, answer func([]byte) *invoke.Direction, cfg Config) (Socket, *steering, *workers, *warnings) {
+func routing(t *testing.T, answer func([]byte) *invoke.Direction, cfg Config) (*proxied, Socket, *steering, *workers, *warnings) {
 	t.Helper()
 
 	res := servable()
@@ -64,17 +70,25 @@ func routing(t *testing.T, answer func([]byte) *invoke.Direction, cfg Config) (S
 		cfg.CloudFqdn = "tau.example.io"
 	}
 	s, said := served(t, cfg, res, w)
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-	return sock, st, w, said
+	return s, socketOf(t, s, pgwire()), st, w, said
 }
 
 // says opens a connection, writes body, half-closes, and reads the answer.
 func says(t *testing.T, sock Socket, body string) string {
 	t.Helper()
+	return saysTo(t, net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))), body).body
+}
 
-	c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
+// reply is what came back on a connection, and how reading it ended.
+type reply struct {
+	body string
+	err  error
+}
+
+func saysTo(t *testing.T, addr, body string) reply {
+	t.Helper()
+
+	c, err := net.Dial("tcp", addr)
 	require.NoError(t, err)
 	defer c.Close()
 
@@ -84,19 +98,19 @@ func says(t *testing.T, sock Socket, body string) string {
 	c.Write([]byte(body))
 	c.(*net.TCPConn).CloseWrite()
 
-	got, _ := io.ReadAll(c)
-	return string(got)
+	got, err := io.ReadAll(c)
+	return reply{body: string(got), err: err}
 }
 
 func TestARouterPeeksAndThePeekedBytesStillArrive(t *testing.T) {
-	sock, st, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
+	s, sock, st, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
 		if len(peeked) < 6 {
 			return &invoke.Direction{More: 6}
 		}
 		return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Name: "db", Port: "pg"}}
 	}, Config{})
 
-	require.Equal(t, "pong:pgwire-hello", says(t, sock, "pgwire-hello"),
+	require.Equal(t, "pong:pgwire-hello", s.says(t, sock, "pgwire-hello", "pong:pgwire-hello", st, w),
 		"the whole conversation reached the workload, peek included")
 
 	at, port := w.asked()
@@ -110,11 +124,11 @@ func TestARouterPeeksAndThePeekedBytesStillArrive(t *testing.T) {
 }
 
 func TestARouterIsToldTheSourceAndTheName(t *testing.T) {
-	sock, st, _, _ := routing(t, func([]byte) *invoke.Direction {
+	s, sock, st, _, _ := routing(t, func([]byte) *invoke.Direction {
 		return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Name: "db", Port: "pg"}}
 	}, Config{})
 
-	says(t, sock, "hello")
+	s.says(t, sock, "hello", "pong:hello", st)
 
 	conn := st.told()
 	require.NotNil(t, conn)
@@ -125,11 +139,11 @@ func TestARouterIsToldTheSourceAndTheName(t *testing.T) {
 }
 
 func TestARouterCanRefuseAConnection(t *testing.T) {
-	sock, _, w, said := routing(t, func([]byte) *invoke.Direction {
+	s, sock, _, w, said := routing(t, func([]byte) *invoke.Direction {
 		return &invoke.Direction{Refused: "not from there"}
 	}, Config{})
 
-	require.Empty(t, says(t, sock, "hello"))
+	require.Empty(t, s.says(t, sock, "hello", "", w, said))
 
 	at, _ := w.asked()
 	require.Empty(t, at.Name, "no workload was reached")
@@ -137,29 +151,29 @@ func TestARouterCanRefuseAConnection(t *testing.T) {
 }
 
 func TestARouterCannotAskForMoreThanTheProxyAllows(t *testing.T) {
-	sock, _, w, said := routing(t, func([]byte) *invoke.Direction {
+	s, sock, _, w, said := routing(t, func([]byte) *invoke.Direction {
 		return &invoke.Direction{More: 1 << 20}
 	}, Config{Peek: 64})
 
-	require.Empty(t, says(t, sock, "hello"))
+	require.Empty(t, s.says(t, sock, "hello", "", w, said))
 	at, _ := w.asked()
 	require.Empty(t, at.Name)
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestARouterThatWantsNoMoreThanItHasIsRefused(t *testing.T) {
-	sock, _, w, said := routing(t, func(peeked []byte) *invoke.Direction {
+	s, sock, _, w, said := routing(t, func(peeked []byte) *invoke.Direction {
 		return &invoke.Direction{More: uint32(len(peeked))}
 	}, Config{})
 
-	require.Empty(t, says(t, sock, "hello"))
+	require.Empty(t, s.says(t, sock, "hello", "", w, said))
 	at, _ := w.asked()
 	require.Empty(t, at.Name)
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestAConnectionThatSaysNothingIsNotWaitedOnForever(t *testing.T) {
-	sock, _, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
+	_, sock, _, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
 		return &invoke.Direction{More: uint32(len(peeked) + 16)}
 	}, Config{Decide: 150 * time.Millisecond})
 
@@ -177,7 +191,7 @@ func TestAConnectionThatSaysNothingIsNotWaitedOnForever(t *testing.T) {
 
 func TestARouterIsAskedOnceMoreWhenTheClientIsDone(t *testing.T) {
 	var asked int
-	sock, st, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
+	s, sock, st, w, _ := routing(t, func(peeked []byte) *invoke.Direction {
 		asked++
 		if !bytes.Contains(peeked, []byte("hi")) {
 			return &invoke.Direction{More: 64}
@@ -185,7 +199,7 @@ func TestARouterIsAskedOnceMoreWhenTheClientIsDone(t *testing.T) {
 		return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Name: "db", Port: "pg"}}
 	}, Config{})
 
-	require.Equal(t, "pong:hi", says(t, sock, "hi"))
+	require.Equal(t, "pong:hi", s.says(t, sock, "hi", "pong:hi", st, w))
 
 	at, _ := w.asked()
 	require.Equal(t, "db", at.Name)
@@ -193,13 +207,13 @@ func TestARouterIsAskedOnceMoreWhenTheClientIsDone(t *testing.T) {
 }
 
 func TestARouterCanNameANamespace(t *testing.T) {
-	sock, _, w, _ := routing(t, func([]byte) *invoke.Direction {
+	s, sock, _, w, _ := routing(t, func([]byte) *invoke.Direction {
 		return &invoke.Direction{To: &invoke.Endpoint{
 			Kind: "service", Namespace: "/local", Name: "db", Port: "pg",
 		}}
 	}, Config{})
 
-	says(t, sock, "hello")
+	s.says(t, sock, "hello", "pong:hello", w)
 
 	at, _ := w.asked()
 	require.Equal(t, []string{"local"}, at.Scope)

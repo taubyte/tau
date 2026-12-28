@@ -37,6 +37,12 @@ func (b *bouncing) asked() ([]specs.Address, []*invoke.Connection) {
 	return append([]specs.Address(nil), b.at...), append([]*invoke.Connection(nil), b.conns...)
 }
 
+func (b *bouncing) forget() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.at, b.conns = nil, nil
+}
+
 // guardedProxy is a proxy the function bouncer in /edge guards.
 func guardedProxy() *declared {
 	res := servable()
@@ -45,22 +51,19 @@ func guardedProxy() *declared {
 }
 
 // guarded is res served, with b answering for its authorizer.
-func guarded(t *testing.T, b *bouncing, res *declared) (Socket, *workers, *warnings) {
+func guarded(t *testing.T, b *bouncing, res *declared) (*proxied, Socket, *workers, *warnings) {
 	t.Helper()
 
 	w := &workers{said: "pong:", authorize: b.authorize}
 	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, w)
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-	return sock, w, said
+	return s, socketOf(t, s, pgwire()), w, said
 }
 
 func TestAnAllowedConnectionIsCarried(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
-	sock, w, _ := guarded(t, b, guardedProxy())
+	s, sock, w, _ := guarded(t, b, guardedProxy())
 
-	require.Equal(t, "pong:ping", says(t, sock, "ping"))
+	require.Equal(t, "pong:ping", s.says(t, sock, "ping", "pong:ping", b, w))
 
 	at, conns := b.asked()
 	require.Len(t, at, 1, "asked once for the connection, not per chunk")
@@ -78,9 +81,9 @@ func TestTheAuthorizerIsToldTheServiceAndTheNameItsSocketIsPublishedUnder(t *tes
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
 	res := injected(guardedProxy(), "db")
 	res.service = "postgresql"
-	sock, _, _ := guarded(t, b, res)
+	s, sock, _, _ := guarded(t, b, res)
 
-	require.Equal(t, "pong:ping", says(t, sock, "ping"))
+	require.Equal(t, "pong:ping", s.says(t, sock, "ping", "pong:ping", b))
 	_, conns := b.asked()
 	require.Len(t, conns, 1)
 	require.Equal(t, "postgresql", conns[0].Protocol, "the service the proxy declares")
@@ -91,9 +94,9 @@ func TestARefusedConnectionReachesNothing(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) {
 		return &invoke.Verdict{Refused: "not from there"}, nil
 	}}
-	sock, w, said := guarded(t, b, guardedProxy())
+	s, sock, w, said := guarded(t, b, guardedProxy())
 
-	require.Empty(t, says(t, sock, "ping"))
+	require.Empty(t, s.says(t, sock, "ping", "", b, w, said))
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
 	require.Contains(t, said.first(), "refused the connection")
 	require.Contains(t, said.first(), "not from there", "the reason goes to the operator")
@@ -104,9 +107,9 @@ func TestARefusedConnectionReachesNothing(t *testing.T) {
 
 func TestAnAuthorizerThatCannotRunRefuses(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return nil, errNotHere }}
-	sock, w, said := guarded(t, b, guardedProxy())
+	s, sock, w, said := guarded(t, b, guardedProxy())
 
-	require.Empty(t, says(t, sock, "ping"))
+	require.Empty(t, s.says(t, sock, "ping", "", b, w, said))
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
 	require.Contains(t, said.first(), "could not be run")
 
@@ -123,20 +126,22 @@ func TestTheAuthorizerGuardsARoutedProxyBeforeTheRouterIsAsked(t *testing.T) {
 	}}
 	res := guardedProxy()
 	routed(res)
-	sock, w, _ := guarded(t, b, res)
+	s, sock, w, _ := guarded(t, b, res)
 	w.mu.Lock()
 	w.direct = st.direct
 	w.mu.Unlock()
 
-	require.Empty(t, says(t, sock, "ping"))
+	require.Empty(t, s.says(t, sock, "ping", "", b, st))
+	at, _ := b.asked()
+	require.Len(t, at, 1, "the authorizer was asked")
 	require.Empty(t, st.peeks(), "the router was never shown a byte")
 }
 
 func TestAProxyNamingNoAuthorizerAsksNone(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{Refused: "no"}, nil }}
-	sock, _, _ := guarded(t, b, servable())
+	s, sock, _, _ := guarded(t, b, servable())
 
-	require.Equal(t, "pong:ping", says(t, sock, "ping"))
+	require.Equal(t, "pong:ping", s.says(t, sock, "ping", "pong:ping", b))
 	at, _ := b.asked()
 	require.Empty(t, at)
 }

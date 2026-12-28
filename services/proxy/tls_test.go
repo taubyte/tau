@@ -62,12 +62,34 @@ func selfSigned(t *testing.T, host string) (blob string, pool *x509.CertPool) {
 }
 
 // terminating is a proxy that answers the handshake itself.
-func terminating(t *testing.T, res *declared, cfg Config) (*Service, *workers) {
+func terminating(t *testing.T, res *declared, cfg Config) (*proxied, *workers) {
 	t.Helper()
 
 	w := &workers{said: "pong:"}
 	s, _ := newCloud(t, res, w).proxy(t, cfg)
 	return s, w
+}
+
+// spoke is what a handshake and one round trip answered.
+type spoke struct {
+	body string
+	err  error
+}
+
+// speaks is a handshake and one round trip through p until one is carried intact,
+// and what it answered. A faulted one that completed answered what an intact one
+// does, or less.
+func (p *proxied) speaks(t *testing.T, sock Socket, pool *x509.CertPool, serverName, want string) (string, error) {
+	t.Helper()
+	got := intact(t, p, func() spoke {
+		body, err := speaks(t, sock, pool, serverName)
+		return spoke{body: body, err: err}
+	}, func(got spoke) {
+		if got.err == nil {
+			prefixOf(t, want)(got.body)
+		}
+	})
+	return got.body, got.err
 }
 
 // speaks does a handshake and one round trip, and answers with what came back.
@@ -118,13 +140,18 @@ func TestAGeneratedNameTerminatesWithTheCertificateCmServesItWith(t *testing.T) 
 	pool := c.certifying(t, name)
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 
-	got, err := speaks(t, sock, pool, name)
+	got, err := s.speaks(t, sock, pool, name, "pong:ping")
 	require.NoError(t, err, "the deployment's wildcard, verified against the name")
 	require.Equal(t, "pong:ping", got)
-	require.Equal(t, []string{wildcardOf(name)}, c.cm.Asked(), "cm is asked for what it serves the name with")
+	// An ask the network failed is asked again.
+	if s.faults() == 0 {
+		require.Equal(t, []string{wildcardOf(name)}, c.cm.Asked(), "cm is asked for what it serves the name with")
+	}
+	for _, asked := range c.cm.Asked() {
+		require.Equal(t, wildcardOf(name), asked, "cm is asked for what it serves the name with")
+	}
 }
 
 // A cloud that orders no certificate has none for the name it generated: that
@@ -135,11 +162,10 @@ func TestAGeneratedNameNoCertificateAnswersFailsItsHandshakeOnly(t *testing.T) {
 	name := generatedName(t, res)
 
 	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{said: "pong:"})
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.NotZero(t, sock.Port)
 
-	_, err = speaks(t, sock, nil, name)
+	_, err := speaks(t, sock, nil, name)
 	require.Error(t, err)
 	require.Eventually(t, func() bool { return said.told("answers no handshake for \"" + name + "\"") }, 5*time.Second, 10*time.Millisecond, said.all())
 }
@@ -174,11 +200,10 @@ func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheGeneratedNames(
 	pool := c.certifying(t, name)
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.Equal(t, "db.shop.example.com", sock.Host)
 
-	_, err = speaks(t, sock, pool, "db.shop.example.com")
+	_, err := speaks(t, sock, pool, "db.shop.example.com")
 	require.Error(t, err, "the injected name is the project's certificate's, which cm holds nothing for yet")
 	_, err = leafServed(t, sock)
 	require.Error(t, err, "nor its default, uploaded")
@@ -197,7 +222,7 @@ func TestAnInjectedNameIsServedWithTheProjectsCertificateNeverTheGeneratedNames(
 		return err == nil && string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw})) == string(given.Chain)
 	}, 10*time.Second, 20*time.Millisecond, "a client naming no server is answered with the uploaded default")
 
-	got, err := speaks(t, sock, pool, name)
+	got, err := s.speaks(t, sock, pool, name, "pong:ping")
 	require.NoError(t, err, "while the name the cloud gave it is still answered with what cm serves it with")
 	require.Equal(t, "pong:ping", got)
 }
@@ -248,13 +273,12 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 func TestAProxyThatTerminatesNothingNeedsNoCertificate(t *testing.T) {
 	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.NotZero(t, sock.Port)
 
 	// The deadline is the assertion: a plaintext proxy forwards the ClientHello and the
 	// handshake never completes.
-	_, err = tls.DialWithDialer(&net.Dialer{Timeout: time.Second},
+	_, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second},
 		"tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))), &tls.Config{InsecureSkipVerify: true})
 	require.Error(t, err, "there is no handshake to have")
 }

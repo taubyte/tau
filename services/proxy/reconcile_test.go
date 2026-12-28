@@ -5,6 +5,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,17 +13,23 @@ import (
 )
 
 // sweeping is a proxy sweeping on its own, placement having it carry carried.
-func sweeping(t *testing.T, res *declared, carried ...Bind) (*Service, *cloud, *warnings) {
+func sweeping(t *testing.T, res *declared, carried ...Bind) (*proxied, *cloud, *warnings) {
+	t.Helper()
+	return sweepingEvery(t, 0, res, carried...)
+}
+
+// sweepingEvery is sweeping on an interval of every, or the tests' own for zero.
+func sweepingEvery(t *testing.T, every time.Duration, res *declared, carried ...Bind) (*proxied, *cloud, *warnings) {
 	t.Helper()
 	c := newCloud(t, res, &workers{})
 	c.placing(t)
-	s, said := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	s, said := c.proxy(t, Config{CloudFqdn: "tau.example.io", Sweep: every})
 	c.carry(s, carried...)
 	return s, c, said
 }
 
 // sweeps is n more sweeps, each starting nothing.
-func sweeps(t *testing.T, s *Service, n int) {
+func sweeps(t *testing.T, s *proxied, n int) {
 	t.Helper()
 	for range n {
 		require.Zero(t, s.Sweep(t.Context()))
@@ -44,10 +51,15 @@ func TestASweepServesWhatPlacementSaysExactlyOnce(t *testing.T) {
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond, "a sweep starts it")
 	first := s.Serving()
+	// A sweep the network failed says why, and its next serves it.
+	if s.faults() == 0 {
+		require.Zero(t, said.len(), "a sweep starting it found something to say")
+	}
+	before := said.len()
 
 	sweeps(t, s, 3)
 	require.Equal(t, first, s.Serving(), "and the sweeps after it bind nothing again")
-	require.Zero(t, said.len(), "nor find anything to say")
+	require.Equal(t, before, said.len(), "nor find anything to say")
 }
 
 func TestAProxyNoLongerCarriedIsClosed(t *testing.T) {
@@ -72,12 +84,23 @@ func TestAProxyCarriedBetweenSweepsIsPickedUp(t *testing.T) {
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 }
 
+// The test sweeps by itself, the proxy's own loop sweeping only when told: a fault
+// read beside the sweeps counted is a reason of its own, said anew.
 func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
-	s, _, said := sweeping(t, unservable(), pgwire())
+	s, _, said := sweepingEvery(t, time.Hour, unservable(), pgwire())
 
-	require.Eventually(t, func() bool { return said.len() == 1 }, 5*time.Second, 5*time.Millisecond)
-	sweeps(t, s, 5)
-	require.Equal(t, 1, said.len(), "the same refusal about the same resource is said once")
+	require.Eventually(t, func() bool {
+		s.Sweep(t.Context())
+		return strings.Contains(said.all(), ErrUnservable.Error())
+	}, 5*time.Second, 5*time.Millisecond)
+	s.trials(t, func(r trial) {
+		before := said.len()
+		sweeps(t, s, 5)
+		if r.faulted() {
+			return
+		}
+		require.Equal(t, before, said.len(), "the same refusal about the same resource is said once")
+	})
 	require.Empty(t, s.Serving())
 }
 
@@ -92,12 +115,13 @@ func TestAProxyKeepsWhatItServesWhilePlacementCannotBeAsked(t *testing.T) {
 	s, c, said := sweeping(t, servable(), pgwire())
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
+	before := said.len()
 
 	c.placement.Fail(errors.New("placement is unreachable"))
 	sweeps(t, s, 3)
 	require.Len(t, s.Serving(), 1)
 	require.True(t, listening(t, port), "on the socket it had")
-	require.Zero(t, said.len(), "and refused nothing for it")
+	require.Equal(t, before, said.len(), "and refused nothing for it")
 
 	c.placement.Fail(nil)
 	c.carry(s)
@@ -110,7 +134,7 @@ func TestServingOneProxyTwiceIsRefused(t *testing.T) {
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	first := s.Serving()[0]
 
-	_, err := s.Serve(t.Context(), pgwire())
+	_, err := serving(t, s, pgwire())
 	require.ErrorContains(t, err, "already served")
 
 	require.Equal(t, []Socket{first}, s.Serving())
@@ -118,17 +142,34 @@ func TestServingOneProxyTwiceIsRefused(t *testing.T) {
 }
 
 // A proxy its deployment no longer declares is dropped, before placement stops
-// assigning it, and is not refused for it.
+// assigning it, and is not refused for it. The test sweeps by itself, the proxy's own
+// loop sweeping only when told: a read the network failed is said, as a reason of its
+// own.
 func TestAProxyItsDeploymentDropsIsDropped(t *testing.T) {
-	s, c, said := sweeping(t, servable(), pgwire())
-	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	s, c, said := sweepingEvery(t, time.Hour, servable(), pgwire())
+	require.Eventually(t, func() bool {
+		s.Sweep(t.Context())
+		return len(s.Serving()) == 1
+	}, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
 
 	c.deploy(t, nil)
-	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 5*time.Second, 5*time.Millisecond, "it kept a proxy its deployment dropped")
+	require.Eventually(t, func() bool {
+		s.Sweep(t.Context())
+		return len(s.Serving()) == 0
+	}, 5*time.Second, 5*time.Millisecond, "it kept a proxy its deployment dropped")
 	require.False(t, listening(t, port))
-	sweeps(t, s, 2)
-	require.Zero(t, said.len(), "and refused nothing for it")
+	s.trials(t, func(r trial) {
+		before := said.len()
+		sweeps(t, s, 2)
+		if r.faulted() {
+			return
+		}
+		require.Equal(t, before, said.len(), "and refused nothing for it")
+	})
+	if s.faults() == 0 {
+		require.Zero(t, said.len(), "nor was anything said while it was dropped")
+	}
 }
 
 // A change to what a proxy's listener is bound with drains it, and it is served again
