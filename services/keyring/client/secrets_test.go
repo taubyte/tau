@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -261,8 +262,9 @@ func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
 	require.NoError(t, set(t, c.secrets(store), "k", "n", "v"))
 
 	// A client with nothing hot, after two of the ring's three peers are gone. It fails
-	// closed whatever the network does; why is the ring's only when the network
-	// carried the read intact.
+	// closed whatever the network does: below the ring's threshold, or with a code to
+	// send again. Which is the ring's alone only when the network carried the read
+	// intact.
 	fresh := c.secrets(store)
 	require.NoError(t, c.rings[1].Close())
 	require.NoError(t, c.rings[2].Close())
@@ -274,6 +276,7 @@ func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
 			return
 		}
 		require.Error(t, err, "a secret opened below its ring's threshold")
+		require.True(t, strings.Contains(err.Error(), "partial decryptions") || rpctest.SendAgain(err), "a read failed with a code no caller sends again: %v", err)
 	}
 }
 

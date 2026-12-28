@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,7 +147,7 @@ func TestWithoutAGenesisRingTheFallbackFailsClosed(t *testing.T) {
 	s := c.as("auth", newMemory(), client.WithGenesisFallback())
 	c.leaderless()
 	// Why the write fails is the keyring's own answer only when the network carried
-	// it intact; it fails closed either way.
+	// it intact. It fails closed either way: refused, or with a code to send again.
 	for {
 		before := c.faults()
 		err := s.Set(t.Context(), "signing", "signing", []byte("v"))
@@ -154,7 +155,7 @@ func TestWithoutAGenesisRingTheFallbackFailsClosed(t *testing.T) {
 			require.ErrorIs(t, err, client.ErrNoGenesis)
 			return
 		}
-		require.Error(t, err)
+		require.True(t, errors.Is(err, client.ErrNoGenesis) || rpctest.SendAgain(err), "a write failed with a code no caller sends again: %v", err)
 	}
 }
 
