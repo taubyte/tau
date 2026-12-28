@@ -269,6 +269,13 @@ func (r *State) Publish(ctx context.Context, p client.Publication) (client.Objec
 		return "", err
 	}
 	if ok && revision <= current.Revision {
+		again, err := r.publishedAgain(ctx, p, id, hosts, current)
+		switch {
+		case err != nil:
+			return "", err
+		case again:
+			return id, nil
+		}
 		return "", fmt.Errorf("%w: %s/%s holds %d, was offered %d",
 			client.ErrStaleRevision, project, environment, current.Revision, revision)
 	}
@@ -330,6 +337,24 @@ func (r *State) Publish(ctx context.Context, p client.Publication) (client.Objec
 		}
 	}
 	return id, nil
+}
+
+// publishedAgain is whether p is the publication current already is, sent again by
+// a caller that lost the answer: the same revision of the same object on the same
+// names, its manifest made.
+func (r *State) publishedAgain(ctx context.Context, p client.Publication, id client.ObjectID, hosts []string, current client.Pointer) (bool, error) {
+	if p.Revision != current.Revision || id != current.Object || !slices.Equal(hosts, current.Hosts) {
+		return false, nil
+	}
+	m, err := manifestOf(p, id)
+	if err != nil {
+		return false, err
+	}
+	_, made, err := r.store.Get(ctx, manifestKey(p.Project, p.Environment, p.Revision, client.IDOf(encodeManifest(m))))
+	if err != nil {
+		return false, fmt.Errorf("manifests: reading %s/%s's manifest: %w", p.Project, p.Environment, err)
+	}
+	return made, nil
 }
 
 // canonicalHosts is the names a publish declares, canonical, without blanks or
