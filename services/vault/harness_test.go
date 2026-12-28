@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -27,6 +29,22 @@ type cloud struct {
 	nodes    []*servicetest.Instance
 	vaults   []*server
 	keyrings []*keyringtest.Keyring
+	// readers are the nodes running nothing that clients were made on.
+	readers []*servicetest.Instance
+}
+
+// faults is how many faults the network has made between the cloud's nodes. A step
+// whose exact outcome needs every stream of it carried intact reads it before and
+// after.
+func (c *cloud) faults() uint64 {
+	all := append(slices.Clone(c.nodes), c.readers...)
+	var n uint64
+	for i, a := range all {
+		for _, b := range all[i+1:] {
+			n += c.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
 }
 
 func newCloud(t *testing.T, n int, opts ...Option) *cloud {
@@ -93,9 +111,25 @@ func newCloudWith(t *testing.T, n int, rings []keyringtest.Option, section Confi
 func (c *cloud) client() *vaultclient.Client {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
+	c.readers = append(c.readers, in)
 	cl := vaultclient.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
+}
+
+// set is cl.Set, sent again as its callers send it.
+func set(t *testing.T, cl *vaultclient.Client, project, environment, name, value string) error {
+	return rpctest.Sent(t, func() error { return cl.Set(t.Context(), project, environment, name, []byte(value)) })
+}
+
+// unset is cl.Delete, sent again as its callers send it.
+func unset(t *testing.T, cl *vaultclient.Client, project, environment, name string) error {
+	return rpctest.Sent(t, func() error { return cl.Delete(t.Context(), project, environment, name) })
+}
+
+// secret is cl.Secret, sent again as its callers send it.
+func secret(t *testing.T, cl *vaultclient.Client, project, environment, name string) (string, error) {
+	return rpctest.Again(t, func() (string, error) { return cl.Secret(t.Context(), project, environment, name) })
 }
 
 // beside is a client on vault node i, which calls its vault directly.

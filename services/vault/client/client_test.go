@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/specs"
@@ -56,12 +57,17 @@ func TestAClientHoldsWhatItReadsOnALiveSession(t *testing.T) {
 		return err == nil && got == "sk" && c.Watched() == 1 && c.Sessions() == 1
 	}, 30*time.Second, 50*time.Millisecond, "the secret was never held on a live session")
 
-	v, err := c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle("shop", "prod", "stripe")})
+	grant := func(name string) ([]byte, error) {
+		return rpctest.Again(t, func() ([]byte, error) {
+			return c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle("shop", "prod", name)})
+		})
+	}
+	v, err := grant("stripe")
 	require.NoError(t, err)
 	require.Equal(t, "sk", string(v))
-	_, err = c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle("shop", "prod", "missing")})
+	_, err = grant("missing")
 	require.ErrorIs(t, err, invokesecret.ErrNotSet)
-	_, err = c.Secret(ctx, "shop", "prod", "missing")
+	_, err = rpctest.Again(t, func() (string, error) { return c.Secret(ctx, "shop", "prod", "missing") })
 	require.ErrorIs(t, err, vault.ErrNotSet)
 	_, err = c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: "shop"})
 	require.Error(t, err)
@@ -70,9 +76,9 @@ func TestAClientHoldsWhatItReadsOnALiveSession(t *testing.T) {
 	c.Forget("shop", "prod", "missing")
 	require.Zero(t, c.Cached())
 
-	require.NoError(t, c.Set(ctx, "shop", "prod", "plaid", []byte("p")))
+	require.NoError(t, rpctest.Sent(t, func() error { return c.Set(ctx, "shop", "prod", "plaid", []byte("p")) }))
 	names(t, c, "plaid", "stripe")
-	require.NoError(t, c.Delete(ctx, "shop", "prod", "plaid"))
+	require.NoError(t, rpctest.Sent(t, func() error { return c.Delete(ctx, "shop", "prod", "plaid") }))
 	names(t, c, "stripe")
 }
 
@@ -89,10 +95,10 @@ func TestAClientSaysWhatTheVaultRefused(t *testing.T) {
 	ctx := t.Context()
 
 	mock.Fail(connect.NewError(connect.CodeInvalidArgument, errors.New("no such name")))
-	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(c.Set(ctx, "shop", "prod", "x", nil)))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(rpctest.Sent(t, func() error { return c.Set(ctx, "shop", "prod", "x", nil) })))
 	mock.Fail(errors.New("down"))
-	require.ErrorIs(t, c.Delete(ctx, "shop", "prod", "x"), vault.ErrUnreachable)
-	_, err := c.List(ctx, "shop", "prod")
+	require.ErrorIs(t, rpctest.Sent(t, func() error { return c.Delete(ctx, "shop", "prod", "x") }), vault.ErrUnreachable)
+	_, err := rpctest.Again(t, func() ([]string, error) { return c.List(ctx, "shop", "prod") })
 	require.ErrorIs(t, err, vault.ErrUnreachable)
 }
 
