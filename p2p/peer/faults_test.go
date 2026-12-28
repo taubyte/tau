@@ -42,6 +42,19 @@ func pair(t *testing.T, m *Mocknet) (Node, Node) {
 	return a, b
 }
 
+// linked is two linked nodes on m that never connect, so no stream passes between
+// them but a test's own: a connected pair's gossip and routing open theirs as soon
+// as identify says what each serves, and a fault planned for every stream strikes
+// those too.
+func linked(t *testing.T, m *Mocknet) (Node, Node) {
+	t.Helper()
+	a, b := m.Mock(t.Context()), m.Mock(t.Context())
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	require.NoError(t, m.LinkAll())
+	return a, b
+}
+
 // unfaulted is n's host under its faults.
 func unfaulted(n Node) network.Network { return n.(*node).host.(faulty).Host.Network() }
 
@@ -89,7 +102,7 @@ func TestASpanIsDrawnWithinItself(t *testing.T) {
 // A REFUSED STREAM REACHES NOTHING, as a dial that failed.
 func TestARefusedStreamReachesNothing(t *testing.T) {
 	m := faultyNet(t, Profile{Name: "refusing", Faults: []Fault{Refused{Rate: 1}}})
-	a, b := pair(t, m)
+	a, b := linked(t, m)
 	counted := &counting{Host: a.(*node).host.(faulty).Host}
 	_, err := faulty{Host: counted, net: m}.NewStream(t.Context(), b.ID(), echoed)
 	require.ErrorIs(t, err, ErrRefused)
@@ -207,13 +220,17 @@ func TestAResetReadLosesWhatArrived(t *testing.T) {
 	require.ErrorIs(t, err, network.ErrReset)
 }
 
-// A CUT PAIR CANNOT REACH EACH OTHER, and LinkAll leaves it cut.
+// cutting cuts a pair for an hour at the first stream either opens.
+var cutting = Profile{Name: "cutting", Faults: []Fault{Cut{Rate: 1, For: Span{Min: time.Hour}}}}
+
+// A CUT PAIR CANNOT REACH EACH OTHER, and LinkAll leaves it cut. Whichever stream
+// cut it, the pair's gossip's or the test's, the test's was struck.
 func TestACutPairCannotReachEachOther(t *testing.T) {
-	m := faultyNet(t, Profile{Name: "cutting", Faults: []Fault{Cut{Rate: 1, For: Span{Min: time.Hour}}}})
+	m := faultyNet(t, cutting)
 	a, b := pair(t, m)
 	_, err := a.Host().NewStream(t.Context(), b.ID(), echoed)
 	require.ErrorIs(t, err, ErrCut)
-	require.Equal(t, uint64(1), m.Faulted(b.ID(), a.ID()))
+	require.NotZero(t, m.Faulted(b.ID(), a.ID()))
 	require.Eventually(t, func() bool {
 		return unfaulted(a).Connectedness(b.ID()) != network.Connected
 	}, 5*time.Second, 10*time.Millisecond)
@@ -221,6 +238,16 @@ func TestACutPairCannotReachEachOther(t *testing.T) {
 	require.Empty(t, m.net.LinksBetweenPeers(a.ID(), b.ID()), "LinkAll joined a cut pair")
 	require.NoError(t, m.cut(a.ID(), b.ID(), time.Hour), "a pair already cut is left as it is")
 	require.Len(t, m.faults.joins, 1)
+}
+
+// A STREAM A CUT STOPS IS ONE FAULT between its pair, seen from either end.
+func TestAStreamACutStopsIsOneFault(t *testing.T) {
+	m := faultyNet(t, cutting)
+	a, b := linked(t, m)
+	_, err := a.Host().NewStream(t.Context(), b.ID(), echoed)
+	require.ErrorIs(t, err, ErrCut)
+	require.Equal(t, uint64(1), m.Faulted(b.ID(), a.ID()))
+	require.Equal(t, uint64(1), m.Faulted(a.ID(), b.ID()))
 }
 
 // ONCE A CUT ENDS its pair is linked and connected again, as peering reconnects
