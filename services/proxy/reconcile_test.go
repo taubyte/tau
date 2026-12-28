@@ -152,6 +152,9 @@ func TestAProxyItsDeploymentDropsIsDropped(t *testing.T) {
 		return len(s.Serving()) == 1
 	}, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
+	// A sweep made before the proxy's services were found can have said why it
+	// served nothing yet.
+	served := said.len()
 
 	c.deploy(t, nil)
 	require.Eventually(t, func() bool {
@@ -168,7 +171,7 @@ func TestAProxyItsDeploymentDropsIsDropped(t *testing.T) {
 		require.Equal(t, before, said.len(), "and refused nothing for it")
 	})
 	if s.faults() == 0 {
-		require.Zero(t, said.len(), "nor was anything said while it was dropped")
+		require.Equal(t, served, said.len(), "nor was anything said while it was dropped:\n%s", said.all())
 	}
 }
 
