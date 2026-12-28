@@ -11,6 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
@@ -361,4 +364,31 @@ func TestASecretIsHeldInMemoryUntilItsRecordChanges(t *testing.T) {
 	clock.advance(2 * time.Minute)
 	s.ForgetIdle(ctx)
 	assert.Zero(t, s.Held(), "a value idle past its time stayed in memory")
+}
+
+// A client asked while discovery finds no keyring node waits for one as its node's
+// retry says, storing and opening, rather than answering that none is reachable.
+func TestAClientAskedBeforeTheKeyringIsFoundWaitsForIt(t *testing.T) {
+	c := newCloud(t, 1)
+	reader := servicetest.New(t, c.mn)
+	rpc.SetRetry(reader.Node, rpc.Retry{For: 30 * time.Second})
+	require.Empty(t, discovery.Find(reader, client.Protocol).Known())
+	met := make(chan error, 1)
+	time.AfterFunc(500*time.Millisecond, func() {
+		if err := c.mn.LinkAll(); err != nil {
+			met <- err
+			return
+		}
+		at := c.keyed[0]
+		met <- reader.Host().Connect(context.Background(), at.Host().Peerstore().PeerInfo(at.ID()))
+	})
+	s, err := client.New(reader).Secrets(newMemory(), "vault")
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+
+	require.NoError(t, set(t, s, "p/shop/prod", "shop/prod/stripe", "sk_live_123"), "a store answered before the keyring it waits for was found")
+	require.NoError(t, <-met)
+	got, err := get(t, s, "shop/prod/stripe")
+	require.NoError(t, err)
+	require.Equal(t, "sk_live_123", string(got))
 }

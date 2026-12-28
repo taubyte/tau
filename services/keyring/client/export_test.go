@@ -31,7 +31,7 @@ func (c *Client) Offered(ctx context.Context) ([]*keyringv1.Ring, error) { retur
 // answers says, or why none answered.
 func (c *Client) Health(ctx context.Context) (bool, error) {
 	healthy := false
-	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err := c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Health(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err == nil {
 			healthy = res.Msg.GetHealthy()
