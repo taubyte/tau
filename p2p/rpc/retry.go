@@ -89,6 +89,31 @@ func (r Retry) Do(ctx context.Context, fn func() error) error {
 	}
 }
 
+// Repeatable is a kind of write carrying an id: it says which failures of one are
+// asked again under that id. Each service's is its own, since only it knows which of
+// its answers leave the write's outcome unknown.
+type Repeatable interface {
+	Again(err error) bool
+}
+
+// Repeat calls fn, a write carrying one id, until it succeeds or fails in a way w does
+// not ask again, pausing as r says, for as long as r allows and ctx lasts. The last
+// error is returned when fn never succeeds.
+//
+// It asks again for no longer than DefaultRetryFor, whatever r says: the node serving
+// the write keeps an id at least that long, and cannot read the caller's bound.
+func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func() error) error {
+	r = r.Defaults()
+	r.For = min(r.For, DefaultRetryFor)
+	b := r.start()
+	for {
+		err := fn()
+		if err == nil || !w.Again(err) || !b.wait(ctx) {
+			return err
+		}
+	}
+}
+
 // backoff is one call's pauses.
 type backoff struct {
 	next     time.Duration

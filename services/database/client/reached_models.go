@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -53,9 +52,7 @@ func (r *Client) Query(ctx context.Context, grant invoke.Grant, statement string
 
 // Exec runs a statement that writes and answers what it changed. It asks again,
 // under the one id it gives this call, while the answer is lost or Unavailable: the
-// node that ran the statement answers a repeat of its id with what it changed. It
-// stops when an attempt answers otherwise, the caller goes, or the node's retry bound
-// runs out.
+// node that ran the statement answers a repeat of its id with what it changed.
 func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Outcome, error) {
 	req, err := sqlRequest(grant, statement, args)
 	if err != nil {
@@ -63,11 +60,9 @@ func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string,
 	}
 	req.Id = uuid.NewString()
 
-	bound := rpc.RetryOf(r.node).Defaults()
-	pause, until := bound.First, time.Now().Add(bound.For)
-	for {
-		var out *databasev1.SQLOutcome
-		err = r.reach.Do(ctx, func(c *Remote) error {
+	var out *databasev1.SQLOutcome
+	err = rpc.Retry{}.Repeat(ctx, writes{}, func() error {
+		return r.reach.Do(ctx, func(c *Remote) error {
 			res, err := c.svc.SQLExec(ctx, connect.NewRequest(req))
 			if err != nil {
 				return err
@@ -75,29 +70,21 @@ func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string,
 			out = res.Msg
 			return nil
 		})
-		if err == nil {
-			return wasmtier.Outcome{Affected: out.GetAffected(), LastInsertID: out.GetLastInsertId()}, nil
-		}
-		if !again(err) || time.Now().Add(pause).After(until) {
-			return wasmtier.Outcome{}, ModelError(err)
-		}
-
-		wait := time.NewTimer(pause)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return wasmtier.Outcome{}, ModelError(err)
-		case <-wait.C:
-		}
-		pause = min(2*pause, bound.Max)
+	})
+	if err != nil {
+		return wasmtier.Outcome{}, ModelError(err)
 	}
+	return wasmtier.Outcome{Affected: out.GetAffected(), LastInsertID: out.GetLastInsertId()}, nil
 }
 
-// again reports whether a write carrying an id may be asked again: one that never
+// writes are the statements Exec sends, each carrying an id.
+type writes struct{}
+
+// Again reports whether a write carrying an id may be asked again: one that never
 // reached the service, one whose answer was lost on the way back, or one the service
 // answered Unavailable. A write without an id is never asked again after it reached
 // the service.
-func again(err error) bool {
+func (writes) Again(err error) bool {
 	if rpc.Unreached(err) {
 		return true
 	}

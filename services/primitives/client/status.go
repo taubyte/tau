@@ -159,10 +159,13 @@ func statusOf(err error) (connect.Code, bool) {
 	return 0, false
 }
 
+// Writes are the service's writes carrying an id, as rpc.Retry.Repeat asks them.
+type Writes struct{}
+
 // Again reports whether a refusal is one to ask again: a call that never reached
 // the service, or one whose status is a retry. Only a write carrying an id may be
 // asked again after an answer that it may have landed.
-func Again(err error) bool {
+func (Writes) Again(err error) bool {
 	if rpc.Unreached(err) {
 		return true
 	}
