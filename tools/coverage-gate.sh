@@ -25,6 +25,7 @@ BASE="${1:-$(git merge-base HEAD main)}"
 EXEMPT=(
 	"/pkg/tcc/taubyte/v2/wasm" # GOOS=js only, cannot run under host go test
 	"/pkg/containers/backends/conformance" # a test library only the backends' integration runs call, measured by make cover-containers
+	"/pkg/proto/gen/" # buf generate output, never edited by hand; the services serving it measure it
 )
 
 is_exempt() {
