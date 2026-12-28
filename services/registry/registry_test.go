@@ -204,7 +204,7 @@ func TestAReaderCachesTheIndexUntilItsArtifactChanges(t *testing.T) {
 	var err error
 	waitFor(t, func() bool {
 		_, err = x.Resolve(ctx, shop("c1"))
-		return connect.CodeOf(err) != connect.CodeUnavailable
+		return !rpc.Reads{}.Again(err)
 	}, "every resolve was Unavailable")
 	require.ErrorIs(t, err, client.ErrNotFound)
 	require.Zero(t, x.Held(), "an absence is not kept")

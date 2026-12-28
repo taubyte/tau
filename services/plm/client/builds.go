@@ -17,7 +17,8 @@ import (
 // answers Unavailable and Pool.Do walks to the next peer; only when every peer says
 // so does ErrNoBackend come back.
 type Builds struct {
-	pool *Pool
+	pool  *Pool
+	retry rpc.Retry
 }
 
 // Close drops every stream held.
@@ -53,17 +54,21 @@ func (c *Builds) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.Q
 	return jobs, nil
 }
 
-// Get reads one job record.
+// Get reads one job record, asked again when its answer was lost. Pool.Do already
+// walks past a peer that is unreached or answers Unavailable, and every peer
+// answering so is the caller's to settle.
 func (c *Builds) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {
 	var job *plmv1.Job
-	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := jobs.Get(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
-		if err != nil {
-			return err
-		}
-		job = resp.Msg
-		return nil
+	err := c.retry.Repeat(ctx, rpc.LostReads{}, func(ctx context.Context) error {
+		return c.pool.Do(ctx, func(client *rpc.Client) error {
+			jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+			resp, err := jobs.Get(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
+			if err != nil {
+				return err
+			}
+			job = resp.Msg
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err

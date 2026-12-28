@@ -10,6 +10,8 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests/client"
@@ -193,6 +195,32 @@ func TestViewsReadWhatTheirRegionHoldsAndKeepIt(t *testing.T) {
 	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	require.Equal(t, client.Held{Hosts: 2, Views: 2, Assigned: 1}, v.Held(), "an absence is kept as an answer is")
+}
+
+// A READ WHOSE ANSWER BROKE ON ITS WAY BACK IS ASKED AGAIN, through the table and
+// through what a node keeps: manifests answered, and the one stream its answer came on
+// reset after the answer's headers.
+func TestAReadWhoseAnswerBrokeOnItsWayBackIsAskedAgain(t *testing.T) {
+	c := served(t)
+	rpc.SetRetry(c.node, rpc.Retry{First: 10 * time.Millisecond, For: 10 * time.Second})
+	lossy, answers := rpctest.LoseOn(c.node, client.Protocol)
+	table := client.New(lossy).Table()
+	t.Cleanup(func() { table.Close() })
+
+	answers.Next()
+	p, err := table.Resolve(t.Context(), shop, "prod")
+	require.NoError(t, err, "a read of the table whose answer was lost was not asked again")
+	require.Equal(t, uint64(1), p.Revision)
+	require.Equal(t, 1, answers.Lost())
+
+	v := client.New(lossy).Views(region)
+	t.Cleanup(func() { v.Close() })
+	require.Eventually(t, func() bool { return v.Live() == 1 }, 10*time.Second, 10*time.Millisecond)
+	answers.Next()
+	project, environment, err := v.ResolveHost(t.Context(), name)
+	require.NoError(t, err, "a kept read whose answer was lost was not asked again")
+	require.Equal(t, [2]string{shop, "prod"}, [2]string{project, environment})
+	require.Equal(t, 2, answers.Lost())
 }
 
 // told counts what it is told.

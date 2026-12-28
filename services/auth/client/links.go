@@ -60,7 +60,7 @@ func (c *Links) RelinkHookSecret(ctx context.Context, project, repository, crede
 
 func (c *Links) hookSecret(ctx context.Context, req *authv1.CredentialsRequest) (*authv1.LinkHookSecret, error) {
 	var out *authv1.LinkHookSecret
-	err := c.reach.Do(ctx, func(api linkClient) error {
+	err := c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, api linkClient) error {
 		res, err := api.HookSecret(ctx, connect.NewRequest(req))
 		if err == nil {
 			out = res.Msg
@@ -88,7 +88,7 @@ func (c *Links) RelinkDeployKey(ctx context.Context, project, repository, creden
 
 func (c *Links) deployKey(ctx context.Context, req *authv1.CredentialsRequest) (string, error) {
 	var out string
-	err := c.reach.Do(ctx, func(api linkClient) error {
+	err := c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, api linkClient) error {
 		res, err := api.DeployKey(ctx, connect.NewRequest(req))
 		if err == nil {
 			out = res.Msg.GetKey()
@@ -105,7 +105,7 @@ func (c *Links) deployKey(ctx context.Context, req *authv1.CredentialsRequest) (
 // named: a project's main repository first.
 func (c *Links) Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
 	var out []*authv1.RepositoryLink
-	err := c.reach.Do(ctx, func(api linkClient) error {
+	err := c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, api linkClient) error {
 		res, err := api.Links(ctx, connect.NewRequest(&authv1.LinksRequest{Project: project, Repository: repository}))
 		if err == nil {
 			out = res.Msg.GetLinks()
@@ -118,7 +118,7 @@ func (c *Links) Linked(ctx context.Context, project, repository string) ([]*auth
 // Role is user's role on a project; a connect NotFound when they hold none.
 func (c *Links) Role(ctx context.Context, project, user string) (Role, error) {
 	var out Role
-	err := c.reach.Do(ctx, func(api linkClient) error {
+	err := c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, api linkClient) error {
 		res, err := api.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: project, User: user}))
 		if err == nil {
 			out = Role(res.Msg.GetRole())
@@ -131,7 +131,7 @@ func (c *Links) Role(ctx context.Context, project, user string) (Role, error) {
 // Named is a project's name and its org's; a connect NotFound for a project there
 // is none of.
 func (c *Links) Named(ctx context.Context, project string) (org, name string, err error) {
-	err = c.reach.Do(ctx, func(api linkClient) error {
+	err = c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, api linkClient) error {
 		res, err := api.Named(ctx, connect.NewRequest(&authv1.NamedRequest{Project: project}))
 		if err == nil {
 			org, name = res.Msg.GetOrg(), res.Msg.GetProject()

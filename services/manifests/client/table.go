@@ -42,7 +42,7 @@ func (r *Reached) Publish(ctx context.Context, p Publication) (out ObjectID, err
 }
 
 func (r *Reached) Environments(ctx context.Context, project string) (out []string, err error) {
-	err = r.reach.Do(ctx, func(t Table) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, t Table) error {
 		out, err = t.Environments(ctx, project)
 		return err
 	})
@@ -50,7 +50,7 @@ func (r *Reached) Environments(ctx context.Context, project string) (out []strin
 }
 
 func (r *Reached) Resolve(ctx context.Context, project, environment string) (out Pointer, err error) {
-	err = r.reach.Do(ctx, func(t Table) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, t Table) error {
 		out, err = t.Resolve(ctx, project, environment)
 		return err
 	})
@@ -58,7 +58,7 @@ func (r *Reached) Resolve(ctx context.Context, project, environment string) (out
 }
 
 func (r *Reached) Object(ctx context.Context, id ObjectID) (out []byte, err error) {
-	err = r.reach.Do(ctx, func(t Table) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, t Table) error {
 		out, err = t.Object(ctx, id)
 		return err
 	})
@@ -66,7 +66,7 @@ func (r *Reached) Object(ctx context.Context, id ObjectID) (out []byte, err erro
 }
 
 func (r *Reached) Manifest(ctx context.Context, project, environment string) (out Manifest, id ObjectID, err error) {
-	err = r.reach.Do(ctx, func(t Table) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, t Table) error {
 		out, id, err = t.Manifest(ctx, project, environment)
 		return err
 	})
@@ -74,7 +74,7 @@ func (r *Reached) Manifest(ctx context.Context, project, environment string) (ou
 }
 
 func (r *Reached) Revisions(ctx context.Context, project, environment string) (out []Revision, err error) {
-	err = r.reach.Do(ctx, func(t Table) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, t Table) error {
 		out, err = t.Revisions(ctx, project, environment)
 		return err
 	})

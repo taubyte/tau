@@ -174,6 +174,13 @@ func (Writes) Again(err error) bool {
 	return known && (code == connect.CodeUnavailable || code == connect.CodeAborted)
 }
 
+// Reads are the service's calls that change nothing, as rpc.Retry.Repeat asks them:
+// asked again on all a write carrying an id is, since running one twice runs nothing
+// twice.
+type Reads struct{}
+
+func (Reads) Again(err error) bool { return Writes{}.Again(err) }
+
 // rowOf is the table row a refusal matches, walked in declaration order.
 func rowOf(err error) (refusal, bool) {
 	for _, r := range refusals {

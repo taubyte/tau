@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync/atomic"
 	"time"
+
+	"connectrpc.com/connect"
 )
 
 // Retry is how a client waits for a service that cannot be reached yet: one that
@@ -121,6 +123,40 @@ func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func(context.Context
 		}
 	}
 	return err
+}
+
+// Reads are calls that change nothing, as Retry.Repeat asks them: running one twice
+// runs nothing twice, so one is asked again whenever it brought no answer and asking
+// again may bring one.
+type Reads struct{}
+
+// Again reports whether a read is asked again: one that never reached its service,
+// one whose answer was lost on the way back, or one the service answered Unavailable.
+func (Reads) Again(err error) bool {
+	return Unreached(err) || Lost(err) || connect.CodeOf(err) == connect.CodeUnavailable
+}
+
+// LostReads are reads whose caller goes elsewhere while the service cannot be
+// asked: asked again only when the answer was lost, since waiting for a service out
+// of reach would only hold the caller up.
+type LostReads struct{}
+
+func (LostReads) Again(err error) bool { return Lost(err) }
+
+// Getter answers a query, such as a cache of another service's answers.
+type Getter[Q, A any] interface {
+	Get(context.Context, Q) (A, error)
+}
+
+// Read is g's answer to q, asked again as w says within r.
+func Read[Q, A any](ctx context.Context, r Retry, w Repeatable, g Getter[Q, A], q Q) (A, error) {
+	var out A
+	err := r.Repeat(ctx, w, func(ctx context.Context) error {
+		var err error
+		out, err = g.Get(ctx, q)
+		return err
+	})
+	return out, err
 }
 
 // backoff is one call's pauses.

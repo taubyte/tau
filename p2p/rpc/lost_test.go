@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 
@@ -104,6 +105,32 @@ func TestAStreamedAnswerLostPartWayIsLost(t *testing.T) {
 	require.False(t, stream.Receive(), "a message came on a stream that broke after its headers")
 	require.True(t, rpc.Lost(stream.Err()), "%v", stream.Err())
 	stream.Close()
+}
+
+func TestAReadWhoseAnswerWasLostIsAskedAgainAndAnswers(t *testing.T) {
+	server, client := twoHosts(t)
+	l := rpctest.Lose(client, testProtocol)
+	serve(t, server, newEchoService())
+	r := rpc.Reach(patient, at(server.ID()), echoes{t: t, h: l})
+	t.Cleanup(func() { r.Close() })
+
+	l.Next()
+	var got []byte
+	err := r.Repeat(t.Context(), rpc.Reads{}, func(ctx context.Context, echo echov1connect.EchoServiceClient) error {
+		res, err := echo.Unary(ctx, connect.NewRequest(&echov1.EchoRequest{Payload: []byte("read")}))
+		if err == nil {
+			got = res.Msg.Payload
+		}
+		return err
+	})
+	require.NoError(t, err, "a read whose answer was lost was not asked again")
+	require.Equal(t, []byte("read"), got)
+	require.Equal(t, 1, l.Lost())
+
+	require.True(t, rpc.Reads{}.Again(connect.NewError(connect.CodeUnavailable, errors.New("electing"))))
+	require.True(t, rpc.Reads{}.Again(unreachedError(t)))
+	require.False(t, rpc.Reads{}.Again(connect.NewError(connect.CodeInvalidArgument, errors.New("no such name"))))
+	require.False(t, rpc.Reads{}.Again(context.Canceled))
 }
 
 // resetting is a host whose streams reset on their first write, so nothing is ever

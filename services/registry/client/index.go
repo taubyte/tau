@@ -8,6 +8,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
@@ -20,12 +21,16 @@ import (
 type Index struct {
 	w        *protocolcache.Watcher[*Remote]
 	resolved *protocolcache.Cache[*Remote, resolveRead, Artifact]
+	retry    rpc.Retry
 }
 
 // Index is the registry's index as a reader on c's node caches it.
 func (c *Client) Index() *Index {
 	w := protocolcache.NewWatcher(indexed{c.node}, protocolcache.DefaultWatcherLimits)
-	return &Index{w: w, resolved: protocolcache.NewCache[*Remote, resolveRead, Artifact](w, protocolcache.DefaultCacheLimits, nil)}
+	return &Index{
+		w: w, retry: rpc.RetryOf(c.node),
+		resolved: protocolcache.NewCache[*Remote, resolveRead, Artifact](w, protocolcache.DefaultCacheLimits, nil),
+	}
 }
 
 // Resolve is the artifact id names; ErrNotFound for one never kept.
@@ -33,7 +38,7 @@ func (x *Index) Resolve(ctx context.Context, id Identity) (Artifact, error) {
 	if err := id.Valid(); err != nil {
 		return Artifact{}, err
 	}
-	return x.resolved.Get(ctx, resolveRead{id: id})
+	return rpc.Read(ctx, x.retry, rpc.Reads{}, x.resolved, resolveRead{id: id})
 }
 
 // Held is how many artifacts the index keeps.

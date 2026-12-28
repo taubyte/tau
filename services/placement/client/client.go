@@ -259,7 +259,7 @@ func (c *Client) Carrying(ctx context.Context, service, resource string, self pe
 }
 
 func (c *Client) advised(ctx context.Context, service, resource string) (Advice, error) {
-	return c.advice.Get(ctx, adviceRead{service: service, resource: resource})
+	return rpc.Read(ctx, rpc.RetryOf(c.node), rpc.LostReads{}, c.advice, adviceRead{service: service, resource: resource})
 }
 
 // Tell has to told whenever an answer this client caches changes.
@@ -270,7 +270,7 @@ func (c *Client) Tell(to protocolcache.Changed) {
 
 // Listeners is every proxy resource placement has this node's proxy carry.
 func (c *Client) Listeners(ctx context.Context) ([]Listener, error) {
-	return c.listeners.Get(ctx, listenersRead{})
+	return rpc.Read(ctx, rpc.RetryOf(c.node), rpc.LostReads{}, c.listeners, listenersRead{})
 }
 
 // listenersRead is the proxy resources a proxy carries, as it caches them.

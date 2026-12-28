@@ -87,8 +87,18 @@ func New(n taupeer.Node) (*Client, error) {
 func (w *Client) found() []libp2ppeer.ID { return discovery.Find(w.n, Protocol).Known() }
 
 // Crons is every cron in the deployments placed in this region, as the first worker
-// that answers lists them.
+// that answers lists them, asked again when the last answer was lost.
 func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
+	var out []Schedule
+	err := rpc.RetryOf(w.n).Repeat(ctx, rpc.LostReads{}, func(ctx context.Context) error {
+		var err error
+		out, err = w.crons(ctx)
+		return err
+	})
+	return out, err
+}
+
+func (w *Client) crons(ctx context.Context) ([]Schedule, error) {
 	found := w.found()
 	last := ErrNoneReady
 	for _, id := range found {
@@ -187,13 +197,15 @@ func (w *Client) AdmitInstance(ctx context.Context, handle string, settings map[
 
 // Files answers one request out of a package's built files, on whichever node should
 // take the package: a gateway forwards a route serving files as it forwards any
-// other.
+// other. Serving files runs no workload, so one whose answer was lost is asked again.
 func (w *Client) Files(ctx context.Context, at Callee, serving site.Serving, method, path string) (*invoke.Response, error) {
 	var out *invoke.Response
-	err := w.somewhere(ctx, at, func(c *node) error {
-		var err error
-		out, err = c.Files(ctx, at.Address, serving, method, path)
-		return err
+	err := rpc.RetryOf(w.n).Repeat(ctx, rpc.LostReads{}, func(ctx context.Context) error {
+		return w.somewhere(ctx, at, func(c *node) error {
+			var err error
+			out, err = c.Files(ctx, at.Address, serving, method, path)
+			return err
+		})
 	})
 	return out, err
 }

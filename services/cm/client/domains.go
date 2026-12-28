@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -28,8 +29,19 @@ func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
 	return cmv1connect.NewDomainServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
-// Claim is the TXT record that proves fqdn is project's.
+// Claim is the TXT record that proves fqdn is project's, asked again as a read is.
 func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.DomainClaim, error) {
+	var out *cmv1.DomainClaim
+	err := rpc.RetryOf(d.node).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
+		var err error
+		out, err = d.claim(ctx, project, fqdn)
+		return err
+	})
+	return out, err
+}
+
+// claim is Claim asked of each cm node found until one answers it.
+func (d *Domains) claim(ctx context.Context, project, fqdn string) (*cmv1.DomainClaim, error) {
 	targets := found(d.node)
 	if len(targets) == 0 {
 		return nil, ErrNoPeers

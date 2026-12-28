@@ -188,7 +188,7 @@ var uploading = refusals{invalid: ErrUnfit, missing: ErrUndeclared}
 // Held is the newest certificate cm keeps for a project's certificate, uploaded
 // when provided and ordered otherwise, its chain only; ErrNotKept when it keeps none.
 func (k *Kept) Held(ctx context.Context, ref *cmv1.CertificateRef, provided bool) (*cmv1.Issued, error) {
-	return ask(ctx, k.conns, &cmv1.CertificateRequest{Certificate: ref, Provided: provided}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Certificate, keeping)
+	return read(ctx, k.conns, &cmv1.CertificateRequest{Certificate: ref, Provided: provided}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Certificate, keeping)
 }
 
 // Upload keeps a project's provided certificate, refused with ErrUnfit unless it

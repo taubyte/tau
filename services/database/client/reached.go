@@ -52,7 +52,7 @@ type reachedKV struct {
 func (k reachedKV) at(c *Remote) *remoteKV { return &remoteKV{svc: c.svc, ref: k.ref} }
 
 func (k reachedKV) Get(ctx context.Context, key string) (out []byte, err error) {
-	err = k.reach.Do(ctx, func(c *Remote) error {
+	err = k.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		out, err = k.at(c).Get(ctx, key)
 		return err
 	})
@@ -68,7 +68,7 @@ func (k reachedKV) Delete(ctx context.Context, key string) error {
 }
 
 func (k reachedKV) Keys(ctx context.Context, prefix string) (out []string, err error) {
-	err = k.reach.Do(ctx, func(c *Remote) error {
+	err = k.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		out, err = k.at(c).Keys(ctx, prefix)
 		return err
 	})

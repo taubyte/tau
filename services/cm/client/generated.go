@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -32,7 +33,7 @@ func (g *Generated) Assign(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.Ge
 
 // Get is the deployment's generated domain; ErrNotAssigned before one is made.
 func (g *Generated) Get(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
-	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Get, assignments)
+	return read(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Get, assignments)
 }
 
 // Srv is the SRV id of each proxy resource of a deployment, as whichever cm node
@@ -46,7 +47,7 @@ func (s *Srv) Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, e
 
 // Get is the proxy's SRV id; ErrNotAssigned before one is made.
 func (s *Srv) Get(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
-	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Get, assignments)
+	return read(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Get, assignments)
 }
 
 // refusals is what a cm node's refusal of a call means: a request it cannot read,
@@ -84,6 +85,23 @@ func ask[C, Req, Res any](
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 	}
 	return nil, errors.Join(errs...)
+}
+
+// read is ask for a call that changes nothing, asked again while no node answered it,
+// as rpc.Reads says, within the node's retry.
+func read[C, Req, Res any](
+	ctx context.Context, c *conns, msg *Req,
+	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
+	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
+	refused refusals,
+) (*Res, error) {
+	var out *Res
+	err := rpc.RetryOf(c.node).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
+		var err error
+		out, err = ask(ctx, c, msg, client, call, refused)
+		return err
+	})
+	return out, err
 }
 
 // messageOf is what a cm node said, without the code connect prefixes it with.

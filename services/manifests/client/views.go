@@ -39,6 +39,7 @@ func (readers) Dial(h host.Host, id libp2ppeer.ID) (Reader, error) { return dial
 // over the wire, a name nobody claims included.
 type Views struct {
 	reach  *rpc.Reacher[Reader]
+	retry  rpc.Retry
 	region string
 
 	w        *protocolcache.Watcher[*Remote]
@@ -61,7 +62,7 @@ func newViews(n taupeer.Node, region string, kl protocolcache.CacheLimits) *View
 	}
 	w := protocolcache.NewWatcher(discovered{n}, protocolcache.DefaultWatcherLimits)
 	return &Views{
-		reach: service.Reach(n, Protocol, readers{}), region: region, w: w,
+		reach: service.Reach(n, Protocol, readers{}), retry: rpc.RetryOf(n), region: region, w: w,
 		hosts:    protocolcache.NewCache[*Remote, hostRead, hostAnswer](w, kl, Answers{}),
 		views:    protocolcache.NewCache[*Remote, viewRead, ViewPointer](w, kl, Answers{}),
 		assigned: protocolcache.NewCache[*Remote, assignedRead, []Assignment](w, kl, Answers{}),
@@ -81,7 +82,7 @@ func (v *Views) Live() int { return v.w.Live() }
 
 // Resolve is the view of project's environment placed in this instance's region.
 func (v *Views) Resolve(ctx context.Context, project, environment string) (Pointer, error) {
-	p, err := v.views.Get(ctx, viewRead{project: project, environment: environment, destination: v.region})
+	p, err := rpc.Read(ctx, v.retry, rpc.Reads{}, v.views, viewRead{project: project, environment: environment, destination: v.region})
 	if err != nil {
 		return Pointer{}, err
 	}
@@ -91,7 +92,7 @@ func (v *Views) Resolve(ctx context.Context, project, environment string) (Point
 // Object is never kept here: an object is immutable, and a cache of compiled
 // projects keeps what it parsed from one.
 func (v *Views) Object(ctx context.Context, id ObjectID) (out []byte, err error) {
-	err = v.reach.Do(ctx, func(r Reader) error {
+	err = v.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, r Reader) error {
 		out, err = r.Object(ctx, id)
 		return err
 	})
@@ -100,13 +101,13 @@ func (v *Views) Object(ctx context.Context, id ObjectID) (out []byte, err error)
 
 // ResolveHost is the deployment a domain names.
 func (v *Views) ResolveHost(ctx context.Context, fqdn string) (string, string, error) {
-	a, err := v.hosts.Get(ctx, hostRead{fqdn: CanonicalHost(fqdn)})
+	a, err := rpc.Read(ctx, v.retry, rpc.Reads{}, v.hosts, hostRead{fqdn: CanonicalHost(fqdn)})
 	return a.project, a.environment, err
 }
 
 // Assigned is every deployment placed in this instance's region.
 func (v *Views) Assigned(ctx context.Context) ([]Assignment, error) {
-	return v.assigned.Get(ctx, assignedRead{destination: v.region})
+	return rpc.Read(ctx, v.retry, rpc.Reads{}, v.assigned, assignedRead{destination: v.region})
 }
 
 // Tell has to told whenever an answer read here changes: a name, a view, or which
