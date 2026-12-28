@@ -92,3 +92,34 @@ func TestMockCluster_IsALeaderThatNeverRefuses(t *testing.T) {
 	require.True(t, found)
 	require.Equal(t, []byte("close"), got)
 }
+
+func TestMockCluster_LeadsAsAMemberOfItsOwnInATerm(t *testing.T) {
+	m, other := NewMockCluster(), NewMockCluster()
+
+	// Leaderships compare with ==: testify's Equal would follow the member pointers
+	// and find two members built alike equal.
+	lead, leads := m.Leadership()
+	require.True(t, leads)
+	again, _ := m.Leadership()
+	require.True(t, lead == again, "a leadership is the same one until it moves")
+	elsewhere, _ := other.Leadership()
+	require.True(t, lead != elsewhere, "two mocks are two members")
+
+	m.NextTerm()
+	next, leads := m.Leadership()
+	require.True(t, leads)
+	require.Same(t, lead.member, next.member)
+	require.Equal(t, lead.term+1, next.term)
+
+	m.Replace()
+	replaced, leads := m.Leadership()
+	require.True(t, leads)
+	require.Equal(t, next.term, replaced.term)
+	require.True(t, next != replaced, "a member built again is another member, in the same term")
+
+	grouped, err := MockGroups{}.Group("anything")
+	require.NoError(t, err)
+	fresh, _ := grouped.Leadership()
+	require.NotNil(t, fresh.member)
+	require.True(t, lead != fresh)
+}

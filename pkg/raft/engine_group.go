@@ -1210,6 +1210,13 @@ func (g *group) State() State {
 	return g.state
 }
 
+// leadership is the term the group is in, and whether it leads in it, read together.
+func (g *group) leadership() (uint64, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.term, g.state == Leader
+}
+
 // Leader is the member raft last heard lead, and whether there is one: none once
 // it has been silent for two election timeouts.
 func (g *group) Leader() (peer.ID, bool) {

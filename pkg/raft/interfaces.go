@@ -74,6 +74,10 @@ type Cluster interface {
 
 	IsLeader() bool
 
+	// Leadership is this node's member of the group and the term it is in now, and
+	// whether it leads in it.
+	Leadership() (Leadership, bool)
+
 	// Settled reports whether this member leads and has applied everything
 	// committed before it led: what a Barrier waits for, answered without waiting.
 	Settled() bool
@@ -99,6 +103,13 @@ type Cluster interface {
 type Member struct {
 	ID    peer.ID
 	Voter bool
+}
+
+// Leadership is one member of a cluster in one term, as this node knows it. Two are
+// equal only when they name the same member in the same term.
+type Leadership struct {
+	member *member
+	term   uint64
 }
 
 // State is where a member stands in its group.

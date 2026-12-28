@@ -12,12 +12,16 @@ import (
 // NewMockCluster is a Cluster over a map that always leads: every write lands
 // at once.
 func NewMockCluster() *MockCluster {
-	return &MockCluster{data: make(map[string][]byte)}
+	return &MockCluster{data: make(map[string][]byte), self: &member{}, term: 1}
 }
 
 type MockCluster struct {
 	mu   sync.Mutex
 	data map[string][]byte
+	// self and term are the leadership the mock leads in: a member of its own, which
+	// Replace makes another, in a term NextTerm moves on.
+	self *member
+	term uint64
 
 	// entries takes what is proposed, one at a time, in the order proposed.
 	entries  Entries
@@ -126,6 +130,29 @@ func (m *MockCluster) Members() ([]Member, error)                       { return
 func (m *MockCluster) AddVoter(peer.ID, time.Duration) error            { return nil }
 func (m *MockCluster) RemoveServer(peer.ID, time.Duration) error        { return nil }
 func (m *MockCluster) TransferLeadership() error                        { return nil }
+
+// Leadership is the mock's member in its term, which it always leads in.
+func (m *MockCluster) Leadership() (Leadership, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return Leadership{member: m.self, term: m.term}, true
+}
+
+// NextTerm has the mock lead in the term after its own: what a member that lost
+// its lead and won it back reports.
+func (m *MockCluster) NextTerm() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.term++
+}
+
+// Replace makes the mock another member of its group, leading in the same term: what
+// a node whose member was taken down and built again can report.
+func (m *MockCluster) Replace() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.self = &member{}
+}
 
 func (m *MockCluster) Propose(entry []byte, _ time.Duration) error {
 	if m.entries == nil {

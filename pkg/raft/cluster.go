@@ -899,6 +899,15 @@ func (c *cluster) IsLeader() bool {
 	return c.current().isLeader()
 }
 
+func (c *cluster) Leadership() (Leadership, bool) {
+	if c.closed.Load() {
+		return Leadership{}, false
+	}
+	m := c.current()
+	term, leads := m.raft.leadership()
+	return Leadership{member: m, term: term}, leads
+}
+
 func (c *cluster) Settled() bool {
 	if c.closed.Load() {
 		return false
