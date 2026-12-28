@@ -16,6 +16,7 @@ import (
 	"github.com/robfig/cron/v3"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/queue"
@@ -253,13 +254,10 @@ func (c *crons) assign(ctx context.Context, since, upto time.Time) error {
 	return c.service.task(tasking, since, upto)
 }
 
-// task hands the window from since to upto to the node placement advises.
+// task hands the window from since to upto to the node placement advises, and again
+// to whichever node answers while a tasking reaches none.
 func (s *server) task(ctx context.Context, since, upto time.Time) error {
-	to, err := s.tasking.Now(ctx)
-	if err != nil {
-		return err
-	}
-	return to.CronTask(ctx, since, upto)
+	return s.tasking.Do(ctx, func(to Clocks) error { return to.CronTask(ctx, since, upto) })
 }
 
 // accept is the one door for a tasking, local and remote. The barrier is here: a
@@ -654,7 +652,17 @@ func (c *crons) begin(ctx context.Context, fire *primitivesv1.CronFire, start *p
 	}
 	slot := time.Unix(fire.GetSlot(), 0).UTC()
 
-	if err := c.service.Local().Send(ctx, grant, startRunID(fire.GetCron(), slot), nil); err != nil {
+	// The id makes a start sent twice one run, so one the network failed is sent again
+	// within the claim's budget.
+	var err error
+	rpc.Retry{}.Do(ctx, func() error {
+		err = c.service.Local().Send(ctx, grant, startRunID(fire.GetCron(), slot), nil)
+		if faulted(err) {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		logger.Warnf("cron: %s starting %s: %s", fire.GetCron(), start.GetLabel(), err)
 		return false
 	}

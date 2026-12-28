@@ -48,11 +48,24 @@ func (w *workersOn) Schedules(ctx context.Context) ([]Schedule, error) {
 }
 
 // Fire runs a fire where placement advises, naming its target by the handle the
-// worker listing the cron gave it.
+// worker listing the cron gave it. A fire that reached no worker ran nowhere, so it
+// is sent again until one takes it or ctx, the claim's budget, ends.
 func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {
-	return w.placed.Invoke(ctx, worker.Callee{Address: specs.Address{
+	callee := worker.Callee{Address: specs.Address{
 		Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name,
-	}, Handle: at.Handle}, req)
+	}, Handle: at.Handle}
+	var (
+		res *invoke.Response
+		err error
+	)
+	rpc.Retry{}.Do(ctx, func() error {
+		res, err = w.placed.Invoke(ctx, callee, req)
+		if rpc.Unreached(err) {
+			return err
+		}
+		return nil
+	})
+	return res, err
 }
 
 // faulted is a call the network failed: one that reached nothing, or whose answer was
