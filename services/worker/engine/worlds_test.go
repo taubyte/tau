@@ -123,34 +123,44 @@ func fn(name string) worker.Callee {
 	return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: name}}
 }
 
+// transformed and looked are calls through the worker's client as its callers
+// make them: sent again while the answer is one to send again.
+func transformed(t *testing.T, c *worker.Client, at worker.Callee, req *invoke.Request) (*invoke.Outcome, error) {
+	return rpctest.Again(t, func() (*invoke.Outcome, error) { return c.Transform(t.Context(), at, req) })
+}
+
+func looked(t *testing.T, c *worker.Client, at worker.Callee, q invoke.Question) (*invoke.Resolution, error) {
+	return rpctest.Again(t, func() (*invoke.Resolution, error) { return c.Lookup(t.Context(), at, q) })
+}
+
 func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
 	_, c := worldsHarness(t)
 
-	out, err := c.Transform(t.Context(), fn("redact"), &invoke.Request{
+	out, err := transformed(t, c, fn("redact"), &invoke.Request{
 		Method: "POST", Path: "/orders", Headers: map[string][]string{"X-Trace": {"abc"}}, Body: []byte("order"),
 	})
 	require.NoError(t, err)
 	require.Nil(t, out.Answer)
 	require.Equal(t, &invoke.Request{Method: "POST", Path: "/orders/shaped", Headers: map[string][]string{"X-Trace": {"abc"}}, Body: []byte("order")}, out.Forward)
 
-	out, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Method: "GET", Path: "/answer", Body: []byte("no")})
+	out, err = transformed(t, c, fn("redact"), &invoke.Request{Method: "GET", Path: "/answer", Body: []byte("no")})
 	require.NoError(t, err)
 	require.Nil(t, out.Forward)
 	require.Equal(t, 418, out.Answer.Status)
 	require.Equal(t, []string{"GET"}, out.Answer.Headers["X-Seen"])
 	require.Equal(t, []byte("no"), out.Answer.Body)
 
-	_, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/neither"})
+	_, err = transformed(t, c, fn("redact"), &invoke.Request{Path: "/neither"})
 	require.ErrorIs(t, err, ErrNoOutcome, "neither arm is a malformed answer, not a default")
 
-	_, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/fail"})
+	_, err = transformed(t, c, fn("redact"), &invoke.Request{Path: "/fail"})
 	require.ErrorContains(t, err, "the transformer trapped")
 
-	_, err = c.Transform(t.Context(), fn("plain"), nil)
+	_, err = transformed(t, c, fn("plain"), nil)
 	require.ErrorIs(t, err, ErrNoTarget, "a handler named as a transformer is refused at the resolve")
 	require.ErrorContains(t, err, `plain implements "handler" rather than a transformer`)
 
-	_, err = c.Transform(t.Context(), fn("nope"), nil)
+	_, err = transformed(t, c, fn("nope"), nil)
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
@@ -246,30 +256,30 @@ func TestAProxyAuthorizerDecidesOverTheWire(t *testing.T) {
 func TestADnsResolverAnswersOverTheWire(t *testing.T) {
 	_, c := worldsHarness(t)
 
-	out, err := c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	out, err := looked(t, c, fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{Exists: true, Records: []string{"geo.example.com. 60 IN A 203.0.113.9", "asked wasm"}}, out,
 		"the question crossed the wire and the spec's own tier answered it")
 
-	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "absent.", Type: "A"})
+	out, err = looked(t, c, fn("zoner"), invoke.Question{Name: "absent.", Type: "A"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{}, out, "absent is an answer")
 
-	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "empty.", Type: "MX"})
+	out, err = looked(t, c, fn("zoner"), invoke.Question{Name: "empty.", Type: "MX"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{Exists: true}, out)
 
-	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
+	_, err = looked(t, c, fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
 	require.ErrorIs(t, err, ErrNoOutcome, "no answer is a malformed one, never an absence")
 
-	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	_, err = looked(t, c, fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
 	require.ErrorContains(t, err, "the resolver trapped")
 
-	_, err = c.Lookup(t.Context(), fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	_, err = looked(t, c, fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
 	require.ErrorIs(t, err, ErrNoTarget)
 	require.ErrorContains(t, err, `picker implements "proxy-router" rather than a dns resolver`)
 
-	_, err = c.Lookup(t.Context(), fn("nope"), invoke.Question{})
+	_, err = looked(t, c, fn("nope"), invoke.Question{})
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
