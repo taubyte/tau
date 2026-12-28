@@ -15,14 +15,17 @@
 # carries it where sudo honours -E; the temp directories are also passed by
 # name, since the loader strips TMPDIR from any setuid program's environment and
 # sudo-rs ignores -E altogether. Without them a
-# root test wrote to /tmp while its run's TMPDIR was somewhere else.
+# root test wrote to /tmp while its run's TMPDIR was somewhere else. The fault
+# profile a run names is passed by name for the same reason: dropped, a root
+# test would run on a reliable network while its run said it was faulted.
 
 if [ "$(id -u)" -eq 0 ]; then
 	exec "$@"
 fi
 
 if sudo -n true 2>/dev/null; then
-	exec sudo -n -E env ${TMPDIR+"TMPDIR=$TMPDIR"} ${GOTMPDIR+"GOTMPDIR=$GOTMPDIR"} "$@"
+	exec sudo -n -E env ${TMPDIR+"TMPDIR=$TMPDIR"} ${GOTMPDIR+"GOTMPDIR=$GOTMPDIR"} \
+		${TAU_FAULTS+"TAU_FAULTS=$TAU_FAULTS"} ${TAU_FAULTS_SEED+"TAU_FAULTS_SEED=$TAU_FAULTS_SEED"} "$@"
 fi
 
 echo "SKIP: $(basename "$1") needs root, and this user is not root and has no passwordless sudo"

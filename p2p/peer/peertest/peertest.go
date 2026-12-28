@@ -48,21 +48,50 @@ func Net(t testing.TB) *peer.Mocknet {
 // network is test's network, as the environment has it, and how to replay its
 // faults.
 func network(test string) (*peer.Mocknet, string, error) {
-	name := os.Getenv(FaultsEnv)
-	if name == "" {
-		return peer.NewMocknet(), "", nil
-	}
-	profile, err := peer.ProfileNamed(name)
+	f, named, err := Environment()
 	if err != nil {
 		return nil, "", err
 	}
-	seed := drawn
+	if !named {
+		return peer.NewMocknet(), "", nil
+	}
+	return peer.NewFaultyMocknet(f.Profile, f.For(test)), f.String(), nil
+}
+
+// Faulting is the faults a run's environment names: a profile, and the run's seed.
+type Faulting struct {
+	Profile peer.Profile
+	Seed    uint64
+}
+
+// Environment is the faults the run's environment names; named is false when it
+// names none. A run that names no seed has one drawn for the whole run.
+func Environment() (f Faulting, named bool, err error) {
+	name := os.Getenv(FaultsEnv)
+	if name == "" {
+		return Faulting{}, false, nil
+	}
+	if f.Profile, err = peer.ProfileNamed(name); err != nil {
+		return Faulting{}, false, err
+	}
+	f.Seed = drawn
 	if s := os.Getenv(SeedEnv); s != "" {
-		if seed, err = strconv.ParseUint(s, 10, 64); err != nil {
-			return nil, "", fmt.Errorf("%s=%q is not a seed: %w", SeedEnv, s, err)
+		if f.Seed, err = strconv.ParseUint(s, 10, 64); err != nil {
+			return Faulting{}, false, fmt.Errorf("%s=%q is not a seed: %w", SeedEnv, s, err)
 		}
 	}
+	return f, true, nil
+}
+
+// For is the seed the network called name draws its faults from: each network draws
+// its own, and the run's seed replays them all.
+func (f Faulting) For(name string) uint64 {
 	h := fnv.New64a()
-	h.Write([]byte(test))
-	return peer.NewFaultyMocknet(profile, seed^h.Sum64()), fmt.Sprintf("%s=%s %s=%d", FaultsEnv, name, SeedEnv, seed), nil
+	h.Write([]byte(name))
+	return f.Seed ^ h.Sum64()
+}
+
+// String is the environment that replays the faults.
+func (f Faulting) String() string {
+	return fmt.Sprintf("%s=%s %s=%d", FaultsEnv, f.Profile.Name, SeedEnv, f.Seed)
 }

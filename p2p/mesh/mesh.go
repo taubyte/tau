@@ -26,6 +26,7 @@ import (
 	"github.com/taubyte/tau/core/p2p/keypair"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/sectls"
 )
 
@@ -64,12 +65,25 @@ type Mesh struct {
 	guests  []peer.Node
 	added   int
 	closers []io.Closer
+
+	// faults is what the network does to the peers' streams, nil unless the run
+	// names a profile with faults.
+	faults *faults
 }
 
 // New makes an empty mesh. Its name scopes anything that is shared by name —
 // a pubsub topic, a cloud — so two fleets in one process do not hear each
 // other; it is one DNS label, as a cloud's name is a domain (see labelOf).
+//
+// When the run names a fault profile (peertest.FaultsEnv), every peer's streams
+// meet its faults, drawn from the run's seed and the name, and the mesh says on
+// stderr how to replay them.
 func New(ctx context.Context, name string) (*Mesh, error) {
+	faulting, named, err := peertest.Environment()
+	if err != nil {
+		return nil, err
+	}
+	given := name
 	name = labelOf(name)
 
 	root, err := os.MkdirTemp("", "mesh-")
@@ -87,6 +101,12 @@ func New(ctx context.Context, name string) (*Mesh, error) {
 
 	m := &Mesh{name: name, root: root, ca: ca}
 	m.ctx, m.cancel = context.WithCancel(ctx)
+	if named {
+		fmt.Fprintf(os.Stderr, "mesh %s: network faults: %s\n", given, faulting)
+		if len(faulting.Profile.Faults) > 0 {
+			m.faults = newFaults(m.ctx, peer.NewFaults(faulting.Profile, faulting.For(given)))
+		}
+	}
 	return m, nil
 }
 
@@ -186,6 +206,9 @@ func (m *Mesh) join(start func(peer.Node) error) (peer.Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	if m.faults != nil {
+		n = m.faults.node(n)
+	}
 
 	if start != nil {
 		if err := start(n); err != nil {
@@ -255,6 +278,9 @@ func (m *Mesh) Close() {
 	closers, peers := m.closers, append(m.peers, m.guests...)
 	m.closers, m.peers, m.guests = nil, nil, nil
 	m.mu.Unlock()
+	if m.faults != nil {
+		m.faults.stop()
+	}
 
 	var wg sync.WaitGroup
 	for _, c := range closers {
