@@ -11,6 +11,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -175,6 +176,13 @@ func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, 
 	return n, &authorizers{node: n.Service}
 }
 
+// opsOf is what a grants a get on grant, asked again while the network failed the
+// guard's resolve, before the guard was asked anything.
+func opsOf(t *testing.T, a *authorizers, grant invoke.Grant) ([]string, error) {
+	t.Helper()
+	return rpctest.Again(t, func() ([]string, error) { return a.Ops(t.Context(), caller("r1"), grant, "get") })
+}
+
 // guardedBy is a grant whose target names a guard at the project root.
 func guardedBy(name string) invoke.Grant {
 	return invoke.Grant{
@@ -189,7 +197,7 @@ func TestTheGuardIsAskedAboutTheCallerAndTheTarget(t *testing.T) {
 	answers := &guarding{decision: wasmtier.Decision{Granted: []string{"get"}}}
 	_, a := guardingNode(t, mn, answers)
 
-	ops, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
+	ops, err := opsOf(t, a, guardedBy("may-open"))
 	require.NoError(t, err)
 	require.Equal(t, []string{"get"}, ops)
 
@@ -204,7 +212,7 @@ func TestTheGuardIsAskedAboutTheCallerAndTheTarget(t *testing.T) {
 
 	// AND THE ANSWER IS KEPT per caller and target, which is what keeps a wasm
 	// instantiation off a cache's hot path.
-	ops, err = a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
+	ops, err = opsOf(t, a, guardedBy("may-open"))
 	require.NoError(t, err)
 	require.Equal(t, []string{"get"}, ops)
 	require.Len(t, answers.questions(), 1, "the second call was answered from the cache")
@@ -215,11 +223,11 @@ func TestAGuardThatDoesNotDecideIsNotKept(t *testing.T) {
 	answers := &guarding{decision: wasmtier.Decision{Undecided: "the plan service did not answer"}}
 	_, a := guardingNode(t, mn, answers)
 
-	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
+	_, err := opsOf(t, a, guardedBy("may-open"))
 	require.ErrorIs(t, err, wasmtier.ErrUndecided)
 	require.ErrorContains(t, err, "the plan service did not answer")
 
-	_, err = a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
+	_, err = opsOf(t, a, guardedBy("may-open"))
 	require.Error(t, err)
 	require.Len(t, answers.questions(), 2, "nothing was remembered, so it was asked again")
 }
@@ -229,7 +237,7 @@ func TestAGuardThatFailsIsNotADecision(t *testing.T) {
 	answers := &guarding{err: errors.New("the component trapped")}
 	_, a := guardingNode(t, mn, answers)
 
-	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
+	_, err := opsOf(t, a, guardedBy("may-open"))
 	require.ErrorContains(t, err, "asking the authorizer")
 	require.ErrorContains(t, err, "the component trapped")
 }
@@ -239,7 +247,7 @@ func TestAGuardThatIsNotInTheProjectIsReported(t *testing.T) {
 	answers := &guarding{decision: wasmtier.Decision{Granted: []string{"get"}}}
 	_, a := guardingNode(t, mn, answers)
 
-	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("nobody_wrote_this"), "get")
+	_, err := opsOf(t, a, guardedBy("nobody_wrote_this"))
 	require.ErrorContains(t, err, "resolving the authorizer")
 	require.ErrorContains(t, err, "nobody_wrote_this")
 	require.Empty(t, answers.questions(), "nothing was asked, because there was nothing to ask")
@@ -253,7 +261,7 @@ func TestAnUnguardedGrantKeepsItsOwnOps(t *testing.T) {
 	grant := guardedBy("may-open")
 	delete(grant.Settings, settingAuthorizer)
 
-	ops, err := a.Ops(t.Context(), caller("r1"), grant, "get")
+	ops, err := opsOf(t, a, grant)
 	require.NoError(t, err)
 	require.Equal(t, []string{"get", "put", "delete"}, ops)
 	require.Empty(t, answers.questions())

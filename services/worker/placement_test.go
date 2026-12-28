@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
@@ -63,9 +65,16 @@ func (r *refusing) asks() []string {
 }
 
 // servePlacement runs p as placement on a node of its own, which n's worker finds.
+// permission is placement's answer to a provision.
+type permission struct {
+	allowed bool
+	reason  string
+}
+
 func servePlacement(t *testing.T, mn *taupeer.Mocknet, n *node, p placementv1connect.PlacementServiceHandler) {
 	t.Helper()
 	in := servicetest.New(t, mn)
+	n.joins(in.ID())
 	mux := http.NewServeMux()
 	mux.Handle(placementv1connect.NewPlacementServiceHandler(p, codec.Option()))
 	srv, err := rpc.Listen(t.Context(), in.Host(), placements.Protocol, mux)
@@ -91,15 +100,20 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 			p := &refusing{}
 			if reachable {
 				servePlacement(t, mn, n, p)
-				allowed, reason, err := n.placement.Provision(t.Context(), engine.Descriptor.Name, deployment)
+				answer, err := rpctest.Again(t, func() (permission, error) {
+					allowed, reason, err := n.placement.Provision(t.Context(), engine.Descriptor.Name, deployment)
+					return permission{allowed: allowed, reason: reason}, err
+				})
 				require.NoError(t, err, "the worker does not reach the placement that refuses")
-				require.False(t, allowed)
-				require.Equal(t, "no room", reason)
+				require.False(t, answer.allowed)
+				require.Equal(t, "no room", answer.reason)
 			}
 			before := p.asks()
 			require.Empty(t, n.Worker().Placements(), "the worker is not cold")
 
-			res, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+			res, err := rpctest.Again(t, func() (*invoke.Response, error) {
+				return n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+			})
 			require.NoError(t, err)
 			require.Equal(t, 200, res.Status)
 			require.Len(t, answers.seen(), 1)
@@ -148,7 +162,7 @@ func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing
 	db := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "db"}
 	apiHandle, dbHandle := specs.Handle("shop", "prod", statelessID), specs.Handle("shop", "prod", statefulID)
 
-	spec, err := n.Worker().Resolve(ctx, api)
+	spec, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(ctx, api) })
 	require.NoError(t, err)
 	require.True(t, spec.Stateless, "a service mounting nothing was read as stateful")
 	stands := map[string]bool{}
@@ -156,7 +170,7 @@ func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing
 		stands[s.Target.Name] = s.Stateless
 	}
 	require.Equal(t, map[string]bool{"api": true, "db": false}, stands, "what the standing loop reads of each service")
-	conn, err := n.Worker().Conn(ctx, api, "http")
+	conn, err := rpctest.Again(t, func() (net.Conn, error) { return n.Worker().Conn(ctx, api, "http") })
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 	require.Empty(t, p.asks(), "a stateless service asked placement before it started")
@@ -164,7 +178,7 @@ func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing
 	_, err = n.Worker().Conn(ctx, db, "http")
 	require.ErrorIs(t, err, ErrRefused, "a stateful service started without placement's grant")
 	require.Equal(t, []string{"worker " + dbHandle}, p.asks())
-	stateful, err := n.Worker().Resolve(ctx, db)
+	stateful, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(ctx, db) })
 	require.NoError(t, err)
 	require.False(t, stateful.Stateless, "a service mounting a volume was read as stateless")
 	require.NoError(t, n.pool.Stand(ctx, stateful))
@@ -214,7 +228,9 @@ func TestTheWorkerReportsAFunctionItHoldsAnInstanceOf(t *testing.T) {
 		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
 	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
 
-	_, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{})
+	_, err := rpctest.Again(t, func() (*invoke.Response, error) {
+		return n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{})
+	})
 	require.NoError(t, err)
 
 	var reported []string

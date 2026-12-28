@@ -15,10 +15,12 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/worker/client"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
@@ -76,9 +78,31 @@ func withConsumer(t testing.TB, c consumer) []byte {
 // depth is what the fixture's queue holds.
 func depth(t *testing.T, n *node) (ready, claimed int) {
 	t.Helper()
-	ready, claimed, ok := n.QueueDepth("shop/prod/" + queueID)
-	require.True(t, ok, "the queue was never opened")
-	return ready, claimed
+	return depthOf(t, n, "shop/prod/"+queueID)
+}
+
+// depthOf is what the queue under handle holds, read off a read the network carried
+// intact: a read it failed answers that it does not know, and is read again.
+func depthOf(t *testing.T, n *node, handle string) (ready, claimed int) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		s := n.span()
+		ready, claimed, ok := n.QueueDepth(handle)
+		if ok {
+			return ready, claimed
+		}
+		require.False(t, s.intact(), "the queue was never opened")
+	}
+	t.Fatal("no read of the queue's depth was carried intact")
+	return 0, 0
+}
+
+// consumers is what n's worker lists, off a listing the network carried intact: one
+// whose read of a deployment failed leaves the deployment out, and the next cycle's
+// lists it.
+func consumers(t *testing.T, n *node) []engine.Consumer {
+	t.Helper()
+	return readIntact(t, n, func() []engine.Consumer { return n.Worker().Consumers(t.Context()) })
 }
 
 // consuming is a node with a worker, a queue and a tier that answers.
@@ -101,7 +125,7 @@ func consumingAs(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled
 	// The dispatcher drains what the worker HOLDS, and a project is held once
 	// something has resolved it — which is the enumeration rule, stated in
 	// services/worker/engine/consume.go and pinned by TestANodeDrainsOnlyWhatItHolds.
-	_, err := n.Worker().Resolve(t.Context(), target)
+	_, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(t.Context(), target) })
 	require.NoError(t, err)
 
 	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
@@ -112,112 +136,189 @@ func consumingAs(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled
 }
 
 // push puts one item on the fixture's queue with the consumer's own grant, so the
-// author's settings apply.
+// author's settings apply. A send the network failed is sent again: an item is stored
+// once under its id.
 func push(t *testing.T, n *node, id string, data []byte) {
 	t.Helper()
 
-	consumers := n.Worker().Consumers(t.Context())
-	require.NotEmpty(t, consumers, "the fixture declares a consumer")
-	require.NoError(t, n.syncs.Send(t.Context(), consumers[0].Queue, id, data))
+	listed := consumers(t, n)
+	require.NotEmpty(t, listed, "the fixture declares a consumer")
+	require.NoError(t, rpctest.Sent(t, func() error { return n.syncs.Send(t.Context(), listed[0].Queue, id, data) }))
 }
 
+// A cycle delivers each item it claims once. One the network failed may deliver
+// fewer, and the claim whose answer it lost keeps its item from every cycle until
+// the visibility timeout; so what one cycle delivered is read off a cycle the network
+// carried intact, each run in a cloud of its own.
+
 func TestAnItemPushedReachesTheConsumer(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
-	push(t, n, "job-1", []byte("do the thing"))
-	require.Equal(t, 1, d.step(t.Context()))
+		push(t, n, "job-1", []byte("do the thing"))
+		s := n.span()
+		first := d.step(t.Context())
+		// AND IT IS GONE, because a 2xx is an acknowledgement. A second cycle with
+		// nothing to claim delivers nothing.
+		second := d.step(t.Context())
+		seen := answers.seen()
+		for _, req := range seen {
+			require.Equal(t, "do the thing", string(req.Body))
+		}
+		if !s.intact() {
+			require.LessOrEqual(t, first+second, 1, "one item was delivered twice")
+			require.LessOrEqual(t, len(seen), first+second, "the workload ran what was not delivered")
+			return false
+		}
 
-	seen := answers.seen()
-	require.Len(t, seen, 1)
-	require.Equal(t, "POST", seen[0].Method)
-	require.Equal(t, "do the thing", string(seen[0].Body))
-
-	// AND IT IS GONE, because a 2xx is an acknowledgement. A second cycle with
-	// nothing to claim delivers nothing.
-	require.Equal(t, 0, d.step(t.Context()))
+		require.Equal(t, 1, first)
+		require.Len(t, seen, 1)
+		require.Equal(t, "POST", seen[0].Method)
+		require.Equal(t, 0, second)
+		return true
+	})
 }
 
 func TestTheDeliveryNamesItself(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 204}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 204}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
-	push(t, n, "job-7", []byte("x"))
-	require.Equal(t, 1, d.step(t.Context()))
+		push(t, n, "job-7", []byte("x"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), delivered, "the workload ran what was not delivered")
+		if !s.intact() {
+			require.LessOrEqual(t, delivered, 1, "one item was delivered twice")
+			return false
+		}
 
-	req := answers.seen()[0]
-	require.Equal(t, []string{"jobs"}, req.Headers[headerQueue], "the LABEL the author wrote")
-	require.Equal(t, []string{"job-7"}, req.Headers[headerDelivery])
-	require.Equal(t, []string{"1"}, req.Headers[headerAttempt], "counting from one")
+		require.Equal(t, 1, delivered)
+		req := seen[0]
+		require.Equal(t, []string{"jobs"}, req.Headers[headerQueue], "the LABEL the author wrote")
+		require.Equal(t, []string{"job-7"}, req.Headers[headerDelivery])
+		require.Equal(t, []string{"1"}, req.Headers[headerAttempt], "counting from one")
+		return true
+	})
 }
 
 func TestAnItemIsPostedWhereTheEntrySaid(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Path: "/work"}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Path: "/work"}))
 
-	push(t, n, "job-1", []byte("x"))
-	require.Equal(t, 1, d.step(t.Context()))
-	require.Equal(t, "/work", answers.seen()[0].Path)
+		push(t, n, "job-1", []byte("x"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		seen := answers.seen()
+		for _, req := range seen {
+			require.Equal(t, "/work", req.Path)
+		}
+		if !s.intact() {
+			require.LessOrEqual(t, delivered, 1, "one item was delivered twice")
+			return false
+		}
+
+		require.Equal(t, 1, delivered)
+		require.Len(t, seen, 1)
+		return true
+	})
 }
 
 func TestAFailureWithNoIntervalWaitsOutTheVisibilityTimeout(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 500}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
-	push(t, n, "job-1", []byte("x"))
-	require.Equal(t, 1, d.step(t.Context()))
-	require.Equal(t, 0, d.step(t.Context()), "and it is not handed round again in the meantime")
+		push(t, n, "job-1", []byte("x"))
+		s := n.span()
+		first := d.step(t.Context())
+		second := d.step(t.Context())
+		seen := answers.seen()
+		if !s.intact() {
+			require.LessOrEqual(t, first+second, 1, "a failed item was handed round again before its timeout")
+			require.LessOrEqual(t, len(seen), first+second, "the workload ran what was not delivered")
+			return false
+		}
 
-	require.Len(t, answers.seen(), 1)
-	ready, claimed := depth(t, n)
-	require.Zero(t, ready)
-	require.Equal(t, 1, claimed, "still held, waiting out the timeout its author asked for")
+		require.Equal(t, 1, first)
+		require.Equal(t, 0, second, "and it is not handed round again in the meantime")
+		require.Len(t, seen, 1)
+		ready, claimed := depth(t, n)
+		require.Zero(t, ready)
+		require.Equal(t, 1, claimed, "still held, waiting out the timeout its author asked for")
+		return true
+	})
 }
 
 func TestAConsumerThatRefusesGetsTheItemAgain(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 3, RetryEvery: time.Nanosecond}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 500}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 3, RetryEvery: time.Nanosecond}))
 
-	push(t, n, "job-1", []byte("x"))
-	require.Equal(t, 3, d.step(t.Context()), "an interval of a nanosecond is an author saying 'now'")
+		push(t, n, "job-1", []byte("x"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), delivered, "the workload ran what was not delivered")
+		require.LessOrEqual(t, delivered, 3, "an item was delivered past its attempts")
+		if !s.intact() {
+			return false
+		}
 
-	seen := answers.seen()
-	require.Len(t, seen, 3)
-	require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempt])
-	require.Equal(t, []string{"3"}, seen[2].Headers[headerAttempt], "the consumer can see it is a retry")
+		require.Equal(t, 3, delivered, "an interval of a nanosecond is an author saying 'now'")
+		require.Len(t, seen, 3)
+		require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempt])
+		require.Equal(t, []string{"3"}, seen[2].Headers[headerAttempt], "the consumer can see it is a retry")
+		return true
+	})
 }
 
 func TestAnExhaustedItemStopsBeingDelivered(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 2, RetryEvery: time.Nanosecond}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 500}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 2, RetryEvery: time.Nanosecond}))
 
-	push(t, n, "job-1", []byte("x"))
-	for range 4 {
-		d.step(t.Context())
-	}
-	require.Len(t, answers.seen(), 2, "two attempts is what the config said")
+		push(t, n, "job-1", []byte("x"))
+		s := n.span()
+		for range 4 {
+			d.step(t.Context())
+		}
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), 2, "an item was delivered past its two attempts")
+		if !s.intact() {
+			return false
+		}
 
-	ready, claimed := depth(t, n)
-	require.Zero(t, ready)
-	require.Zero(t, claimed)
+		require.Len(t, seen, 2, "two attempts is what the config said")
+		ready, claimed := depth(t, n)
+		require.Zero(t, ready)
+		require.Zero(t, claimed)
+		return true
+	})
 }
 
 func TestAnInvocationThatErrorsIsNotAnAcknowledgement(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", fail: true}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, RetryEvery: time.Hour}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", fail: true}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, RetryEvery: time.Hour}))
 
-	push(t, n, "job-1", []byte("x"))
-	require.Equal(t, 1, d.step(t.Context()))
+		push(t, n, "job-1", []byte("x"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		intact := s.intact()
+		ready, claimed := depth(t, n)
+		require.Equal(t, 1, ready+claimed, "an item whose invocation failed was taken as done")
+		if !intact {
+			return false
+		}
 
-	ready, _ := depth(t, n)
-	require.Equal(t, 1, ready, "the item is still there, waiting out its backoff")
+		require.Equal(t, 1, delivered)
+		require.Equal(t, 1, ready, "the item is still there, waiting out its backoff")
+		return true
+	})
 }
 
 func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
@@ -232,9 +333,9 @@ func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 
 	require.Empty(t, n.Worker().Consumers(t.Context()), "nothing has asked for this deployment yet")
 
-	_, err := n.Worker().Resolve(t.Context(), workerTarget())
+	_, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(t.Context(), workerTarget()) })
 	require.NoError(t, err)
-	require.Len(t, n.Worker().Consumers(t.Context()), 1, "and now the node holds it")
+	require.Len(t, consumers(t, n), 1, "and now the node holds it")
 }
 
 func TestAProjectThatConsumesNothingIsNotWalkedForItems(t *testing.T) {
@@ -242,35 +343,48 @@ func TestAProjectThatConsumesNothingIsNotWalkedForItems(t *testing.T) {
 	answers := &answering{name: "wasm", status: 200}
 	n, d := consuming(t, mn, answers, compiled(t))
 
-	require.Empty(t, n.Worker().Consumers(t.Context()))
+	require.Empty(t, consumers(t, n))
 	require.Equal(t, 0, d.step(t.Context()))
 }
 
 func TestConcurrencyIsTheWorkloadsOwnNumber(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "warp", status: 200, block: make(chan struct{})}
-	served := workerTarget()
-	served.Kind = specs.KindService
-	n, d := consumingAs(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Concurrency: 8}), served)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "warp", status: 200, block: make(chan struct{})}
+		served := workerTarget()
+		served.Kind = specs.KindService
+		n, d := consumingAs(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Concurrency: 8}), served)
 
-	require.Equal(t, 8, n.Worker().Consumers(t.Context())[0].Concurrency)
+		listed := consumers(t, n)
+		require.Len(t, listed, 1)
+		require.Equal(t, 8, listed[0].Concurrency)
 
-	for i := range 20 {
-		push(t, n, "job-"+strconv.Itoa(i), []byte("x"))
-	}
+		for i := range 20 {
+			push(t, n, "job-"+strconv.Itoa(i), []byte("x"))
+		}
 
-	// EIGHT AT ONCE, WHICH IS THE ASSERTION. Counting only the twenty that came
-	// out passes with the number ignored entirely — one goroutine draining
-	// serially delivers twenty too — so what is watched is how many are inside
-	// the workload while the cycle runs.
-	drained := make(chan int, 1)
-	go func() { drained <- d.step(t.Context()) }()
+		// EIGHT AT ONCE, WHICH IS THE ASSERTION. Counting only the twenty that came
+		// out passes with the number ignored entirely — one goroutine draining
+		// serially delivers twenty too — so what is watched is how many are inside
+		// the workload while the cycle runs. A claim the network failed ends its
+		// goroutine's share of the cycle, so eight at once needs the cycle intact.
+		s := n.span()
+		drained := make(chan int, 1)
+		go func() { drained <- d.step(t.Context()) }()
 
-	require.Eventually(t, func() bool { return answers.inflight() == 8 },
-		5*time.Second, 10*time.Millisecond, "the workload was not given eight at once")
-	close(answers.block)
+		require.Eventually(t, func() bool { return answers.inflight() == 8 || !s.intact() },
+			5*time.Second, 10*time.Millisecond, "the workload was not given eight at once")
+		close(answers.block)
+		delivered := <-drained
+		require.LessOrEqual(t, answers.most(), 8, "the workload was given more than its concurrency")
+		require.LessOrEqual(t, delivered, 20)
+		if !s.intact() {
+			return false
+		}
 
-	require.Equal(t, 20, <-drained, "one cycle drains what is there")
+		require.Equal(t, 8, answers.most())
+		require.Equal(t, 20, delivered, "one cycle drains what is there")
+		return true
+	})
 }
 
 func TestNoDeclaredConcurrencyIsOneAtATime(t *testing.T) {
@@ -278,7 +392,9 @@ func TestNoDeclaredConcurrencyIsOneAtATime(t *testing.T) {
 	answers := &answering{name: "wasm", status: 200}
 	n, _ := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
-	require.Zero(t, n.Worker().Consumers(t.Context())[0].Concurrency)
+	listed := consumers(t, n)
+	require.Len(t, listed, 1)
+	require.Zero(t, listed[0].Concurrency)
 }
 
 func TestTheClaimLoopStopsWhenTheNodeCloses(t *testing.T) {
@@ -314,6 +430,7 @@ type answering struct {
 	fail   bool
 	reqs   []*invoke.Request
 	inside int
+	peak   int
 }
 
 func (a *answering) Name() string { return a.name }
@@ -335,12 +452,20 @@ func (a *answering) inflight() int {
 	return a.inside
 }
 
+// most is the most invocations that were ever inside Serve at once.
+func (a *answering) most() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.peak
+}
+
 type answeringInstance struct{ tier *answering }
 
 func (i *answeringInstance) Serve(ctx context.Context, req *invoke.Request) (*invoke.Response, error) {
 	i.tier.mu.Lock()
 	i.tier.reqs = append(i.tier.reqs, req)
 	i.tier.inside++
+	i.tier.peak = max(i.tier.peak, i.tier.inside)
 	status, fail, block := i.tier.status, i.tier.fail, i.tier.block
 	i.tier.mu.Unlock()
 
@@ -366,27 +491,36 @@ func (i *answeringInstance) Serve(ctx context.Context, req *invoke.Request) (*in
 func (i *answeringInstance) Close() error { return nil }
 
 func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
 
-	// A node on a network of its own, where nothing serves anything: no placement to
-	// ask and no worker to choose.
-	lone := peertest.Net(t).Mock(t.Context())
-	t.Cleanup(lone.Close)
-	placed, err := client.New(lone)
-	require.NoError(t, err)
-	n.workers = placed
+		// A node on a network of its own, where nothing serves anything: no placement to
+		// ask and no worker to choose.
+		lone := peertest.Net(t).Mock(t.Context())
+		t.Cleanup(lone.Close)
+		placed, err := client.New(lone)
+		require.NoError(t, err)
+		n.workers = placed
 
-	push(t, n, "1", []byte("hello"))
-	require.Equal(t, 1, d.step(t.Context()), "the item was claimed")
+		push(t, n, "1", []byte("hello"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		intact := s.intact()
 
-	require.Empty(t, answers.seen(), "the workload ran where the claim was made")
+		require.Empty(t, answers.seen(), "the workload ran where the claim was made")
 
-	// AND THE ITEM IS NOT LOST. A placement that reached nobody is a failed
-	// delivery, so the queue keeps it for the budget its author wrote.
-	ready, claimed := depth(t, n)
-	require.Equal(t, 1, ready+claimed, "the item is still the queue's")
+		// AND THE ITEM IS NOT LOST. A placement that reached nobody is a failed
+		// delivery, so the queue keeps it for the budget its author wrote.
+		ready, claimed := depth(t, n)
+		require.Equal(t, 1, ready+claimed, "the item is still the queue's")
+		if !intact {
+			return false
+		}
+
+		require.Equal(t, 1, delivered, "the item was claimed")
+		return true
+	})
 }
 
 // noRoom is a worker that is full: it runs nothing it is asked to.
@@ -429,30 +563,55 @@ func (r *noRoom) Conn(context.Context, client.Target, string) (net.Conn, error) 
 // the node's own, which a node asks after the others, and the item is acknowledged
 // rather than left to expire.
 func TestADeliveryAFullWorkerRefusesRunsOnTheNext(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
 
-	busy := &noRoom{}
-	full := servicetest.New(t, mn)
-	workertest.Serve(t, full, busy)
-	require.NoError(t, full.Host().Connect(t.Context(), n.host.Node.Host().Peerstore().PeerInfo(n.host.ID())))
-	servicetest.Finds(t, n.host.Node, client.Protocol, full.ID(), n.host.ID())
+		busy := &noRoom{}
+		full := servicetest.New(t, mn)
+		n.joins(full.ID())
+		workertest.Serve(t, full, busy)
+		require.NoError(t, full.Host().Connect(t.Context(), n.host.Node.Host().Peerstore().PeerInfo(n.host.ID())))
+		servicetest.Finds(t, n.host.Node, client.Protocol, full.ID(), n.host.ID())
 
-	push(t, n, "1", []byte("hello"))
-	require.Equal(t, 1, d.step(t.Context()))
-	require.EqualValues(t, 1, busy.asked.Load(), "the full worker was asked first")
-	require.Len(t, answers.seen(), 1, "the node's own worker ran it")
-	require.Equal(t, 0, d.step(t.Context()), "and the item was acknowledged")
+		push(t, n, "1", []byte("hello"))
+		s := n.span()
+		first := d.step(t.Context())
+		second := d.step(t.Context())
+		asked, ran := busy.asked.Load(), len(answers.seen())
+		require.LessOrEqual(t, asked, int32(first+second), "the full worker was asked what was not delivered")
+		require.LessOrEqual(t, ran, first+second, "the workload ran what was not delivered")
+		require.LessOrEqual(t, first+second, 1, "one item was delivered twice")
+		if !s.intact() {
+			return false
+		}
+
+		require.Equal(t, 1, first)
+		require.EqualValues(t, 1, asked, "the full worker was asked first")
+		require.Equal(t, 1, ran, "the node's own worker ran it")
+		require.Equal(t, 0, second, "and the item was acknowledged")
+		return true
+	})
 }
 
 func TestANodeThatCanOnlyReachItselfStillRunsWhatItHolds(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
-	n.workers = nil
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
+		n.workers = nil
 
-	push(t, n, "1", []byte("hello"))
-	require.Equal(t, 1, d.step(t.Context()))
-	require.NotEmpty(t, answers.seen(), "a node with no placement ran it locally")
+		push(t, n, "1", []byte("hello"))
+		s := n.span()
+		delivered := d.step(t.Context())
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), delivered, "the workload ran what was not delivered")
+		if !s.intact() {
+			require.LessOrEqual(t, delivered, 1, "one item was delivered twice")
+			return false
+		}
+
+		require.Equal(t, 1, delivered)
+		require.NotEmpty(t, seen, "a node with no placement ran it locally")
+		return true
+	})
 }

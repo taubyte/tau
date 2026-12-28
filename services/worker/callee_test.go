@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"net"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -48,7 +50,7 @@ func TestAChannelNamesTheFunctionServingItByItsHandle(t *testing.T) {
 	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
 	p := advisedBy(t, mn, n, checkoutHandle)
 
-	got, err := (&channels{node: n.Service}).Dial(t.Context(), channelGrant(), []byte("x"))
+	got, err := dial(t.Context(), t, &channels{node: n.Service}, channelGrant(), []byte("x"))
 	require.NoError(t, err)
 	require.Equal(t, []byte("200"), got)
 	require.Contains(t, p.Asked(), checkoutHandle)
@@ -72,7 +74,9 @@ func TestADeliveryNamesItsWorkloadByItsHandle(t *testing.T) {
 	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
 	p := advisedBy(t, mn, n, checkoutHandle)
 
-	res, err := placed{node: n.Service}.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "POST", Path: "/"})
+	res, err := rpctest.Again(t, func() (*invoke.Response, error) {
+		return placed{node: n.Service}.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "POST", Path: "/"})
+	})
 	require.NoError(t, err)
 	require.Equal(t, 200, res.Status)
 	require.Contains(t, p.Asked(), checkoutHandle)
@@ -98,7 +102,9 @@ func TestAModelServedOnAPortNamesItsWorkloadByItsHandle(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	conn, err := n.inferenceWorkers().Conn(ctx, specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "whoami"}, "http")
+	conn, err := rpctest.Again(t, func() (net.Conn, error) {
+		return n.inferenceWorkers().Conn(ctx, specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "whoami"}, "http")
+	})
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 	require.Contains(t, p.Asked(), whoamiHandle)
