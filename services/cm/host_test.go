@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
@@ -133,10 +134,13 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
 
-	_, public, err := s.Store().signingKey(t.Context())
+	public, err := signing(t, s.Store())
 	require.NoError(t, err)
 	require.Equal(t, brought.public, public, "cm signs with a key of its own over the one brought")
-	id, _, err := s.Store().domain.Current(t.Context())
+	id, err := rpctest.Again(t, func() (string, error) {
+		id, _, err := s.Store().domain.Current(t.Context())
+		return id, err
+	})
 	require.NoError(t, err)
 	require.Equal(t, broughtID, id)
 }

@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
@@ -32,6 +34,21 @@ func beside(t *testing.T, mn *peer.Mocknet, far *servicetest.Instance) *servicet
 	near := servicetest.New(t, mn, far)
 	servicetest.Finds(t, near, client.Protocol, far.ID())
 	return near
+}
+
+// intact is what step answers on a run the network between a and b carried without a
+// fault. A run it faulted must have answered a code its caller sends again, and is
+// run again.
+func intact(t *testing.T, mn *peer.Mocknet, a, b libp2ppeer.ID, step func() error) error {
+	t.Helper()
+	for {
+		before := mn.Faulted(a, b)
+		err := step()
+		if mn.Faulted(a, b) == before {
+			return err
+		}
+		require.True(t, rpctest.SendAgain(err), "a call the network faulted answered %v", err)
+	}
 }
 
 func region(r, k int) client.Region {
@@ -74,7 +91,7 @@ func TestCmOnAnotherNodeIsReadOverItsProtocol(t *testing.T) {
 
 	c := client.New(beside(t, mn, far)).Settings()
 	t.Cleanup(func() { c.Close() })
-	got, err := c.Settings(ctx)
+	got, err := rpctest.Again(t, func() (client.Region, error) { return c.Settings(ctx) })
 	require.NoError(t, err)
 	require.Equal(t, region(4, 2), got)
 }
@@ -94,7 +111,7 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 
 	c := client.New(beside(t, mn, far)).Settings()
 	t.Cleanup(func() { c.Close() })
-	got, err := client.Retention{Source: c, Service: "vault"}.Retention(ctx)
+	got, err := rpctest.Again(t, func() (time.Duration, error) { return client.Retention{Source: c, Service: "vault"}.Retention(ctx) })
 	require.NoError(t, err)
 	require.Equal(t, set.Retention, got, "a service the region names no T for keeps the region's")
 	got, err = client.Retention{Source: c, Service: "manifests"}.Retention(ctx)
@@ -130,7 +147,7 @@ func TestKnownNeverWaitsForCm(t *testing.T) {
 	cm := cmmock.New(region(4, 2))
 	c = client.New(beside(t, mn, newNode(t, mn, cm))).Settings()
 	t.Cleanup(func() { c.Close() })
-	got, err := c.Known(t.Context())
+	got, err := rpctest.Again(t, func() (client.Region, error) { return c.Known(t.Context()) })
 	require.NoError(t, err)
 	require.Equal(t, region(4, 2), got)
 	cm.Fail(errors.New("down"))
@@ -175,8 +192,12 @@ func TestACmThatCannotAnswerIsUnavailableOnTheWire(t *testing.T) {
 	cm.Fail(errors.New("its store is gone"))
 	far := newNode(t, mn, cm)
 
-	c := client.New(beside(t, mn, far)).Settings()
+	near := beside(t, mn, far)
+	c := client.New(near).Settings()
 	t.Cleanup(func() { c.Close() })
-	_, err := c.Settings(ctx)
+	err := intact(t, mn, near.ID(), far.ID(), func() error {
+		_, err := c.Settings(ctx)
+		return err
+	})
 	require.ErrorContains(t, err, "its store is gone")
 }

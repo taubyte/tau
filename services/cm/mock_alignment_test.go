@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 	"github.com/taubyte/tau/services/cm/mock"
@@ -41,11 +43,14 @@ type told struct {
 
 func tell(t *testing.T, c *cmclient.Certificates, name string) told {
 	t.Helper()
-	got, err := c.Certificate(t.Context(), name)
+	got, err := rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), name) })
 	require.NoError(t, err)
-	answer, err := c.Challenge(t.Context(), name, "tok")
+	challenge := func(token string) (string, error) {
+		return rpctest.Again(t, func() (string, error) { return c.Challenge(t.Context(), name, token) })
+	}
+	answer, err := challenge("tok")
 	require.NoError(t, err)
-	_, closed := c.Challenge(t.Context(), name, "other")
+	_, closed := challenge("other")
 	return told{leaf: got.Leaf.Raw, challenge: answer, closed: closed}
 }
 
@@ -59,7 +64,7 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { real.Close() })
 	const name = "m." + zone
-	cert, err := real.Certificate(t.Context(), name)
+	cert, err := rpctest.Again(t, func() (tls.Certificate, error) { return real.Certificate(t.Context(), name) })
 	require.NoError(t, err)
 	require.NoError(t, s.challenges.PresentHTTP(t.Context(), name, "tok", "tok.thumb"))
 	want := tell(t, real, name)
@@ -85,9 +90,12 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 // and that a claim for something that is no project's id is refused.
 func claimedBy(t *testing.T, d *cmclient.Domains, project, fqdn string) []string {
 	t.Helper()
-	c, err := d.Claim(t.Context(), project, fqdn)
+	claim := func(project string) (*cmv1.DomainClaim, error) {
+		return rpctest.Again(t, func() (*cmv1.DomainClaim, error) { return d.Claim(t.Context(), project, fqdn) })
+	}
+	c, err := claim(project)
 	require.NoError(t, err)
-	_, refused := d.Claim(t.Context(), "proj-1", fqdn)
+	_, refused := claim("proj-1")
 	return []string{c.GetEntry(), c.GetType(), fmt.Sprint(c.GetToken() != ""), fmt.Sprint(errors.Is(refused, ErrBadClaim))}
 }
 
@@ -107,8 +115,19 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	servicetest.Finds(t, reader, Protocol, node.ID())
 	mocked := cmclient.New(reader).Domains()
 	t.Cleanup(func() { mocked.Close() })
-	require.Equal(t, want, claimedBy(t, mocked, project, fqdn))
-	require.Equal(t, []string{project + " shop.example.com", "proj-1 shop.example.com"}, m.Claims())
+	sent := []string{project + " shop.example.com", "proj-1 shop.example.com"}
+	for {
+		from, before := len(m.Claims()), mn.Faulted(reader.ID(), node.ID())
+		require.Equal(t, want, claimedBy(t, mocked, project, fqdn))
+		heard := m.Claims()[from:]
+		if mn.Faulted(reader.ID(), node.ID()) == before {
+			require.Equal(t, sent, heard)
+			break
+		}
+		// A claim whose answer the network lost is heard again when it is sent
+		// again: each was heard, in the order sent, maybe more than once.
+		require.Equal(t, sent, slices.Compact(heard))
+	}
 
 	m.Fail(errors.New("cm is down"))
 	_, err := mocked.Claim(t.Context(), project, fqdn)
@@ -120,17 +139,23 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 func assignsAsCm(t *testing.T, g *cmclient.Generated, zone string) {
 	t.Helper()
 	ctx := t.Context()
+	get := func(d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+		return rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Get(ctx, d) })
+	}
+	assign := func(d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+		return rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(ctx, d) })
+	}
 	prod := &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}
-	_, err := g.Get(ctx, prod)
+	_, err := get(prod)
 	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
-	first, err := g.Assign(ctx, prod)
+	first, err := assign(prod)
 	require.NoError(t, err)
 	require.Regexp(t, aLabel, first.GetLabel())
 	require.Equal(t, first.GetLabel()+"."+zone, first.GetFqdn())
-	again, err := g.Get(ctx, prod)
+	again, err := get(prod)
 	require.NoError(t, err)
 	require.Equal(t, first.GetFqdn(), again.GetFqdn())
-	_, err = g.Assign(ctx, &cmv1.DeploymentRef{Project: "proj-1", Environment: "prod"})
+	_, err = assign(&cmv1.DeploymentRef{Project: "proj-1", Environment: "prod"})
 	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
 }
 
@@ -156,20 +181,24 @@ func TestTheMockAssignsAsCmDoes(t *testing.T) {
 // wildcard of the domain it sits in, and nothing for a name cm keeps none for.
 func keptAsCm(t *testing.T, k *cmclient.Kept) {
 	t.Helper()
-	got, err := k.Certificate(t.Context(), "Web.shop."+zone+".")
+	certificate := func(name string) (*cmv1.Issued, error) {
+		return rpctest.Again(t, func() (*cmv1.Issued, error) { return k.Certificate(t.Context(), name) })
+	}
+	got, err := certificate("Web.shop." + zone + ".")
 	require.NoError(t, err)
 	require.Equal(t, "*.shop."+zone, got.GetName())
 	block, _ := pem.Decode(got.GetChain())
 	require.NotNil(t, block, "a PEM chain")
 	require.Positive(t, got.GetNotAfter())
-	_, err = k.Certificate(t.Context(), "never.example.com")
+	_, err = certificate("never.example.com")
 	require.ErrorIs(t, err, cmclient.ErrNotKept)
 }
 
 // The mock reads back what it keeps as cm does.
 func TestTheMockReadsKeptCertificatesAsCmDoes(t *testing.T) {
 	f := newFleet(t, 1, true)
-	served, err := f.client(t).Certificate(t.Context(), "api.shop."+zone)
+	c := f.client(t)
+	served, err := rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), "api.shop."+zone) })
 	require.NoError(t, err)
 	real := cmclient.New(f.cms[0]).Kept()
 	t.Cleanup(func() { real.Close() })
@@ -192,19 +221,25 @@ func TestTheMockReadsKeptCertificatesAsCmDoes(t *testing.T) {
 func srvAsCm(t *testing.T, s *cmclient.Srv) {
 	t.Helper()
 	ctx := t.Context()
+	get := func(r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+		return rpctest.Again(t, func() (*cmv1.SrvName, error) { return s.Get(ctx, r) })
+	}
+	assign := func(r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+		return rpctest.Again(t, func() (*cmv1.SrvName, error) { return s.Assign(ctx, r) })
+	}
 	prod := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}, Resource: proxyID}
-	_, err := s.Get(ctx, prod)
+	_, err := get(prod)
 	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
-	first, err := s.Assign(ctx, prod)
+	first, err := assign(prod)
 	require.NoError(t, err)
 	require.Regexp(t, aLabel, first.GetId())
-	again, err := s.Get(ctx, prod)
+	again, err := get(prod)
 	require.NoError(t, err)
 	require.Equal(t, first.GetId(), again.GetId())
-	staging, err := s.Assign(ctx, &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "staging"}, Resource: proxyID})
+	staging, err := assign(&cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "staging"}, Resource: proxyID})
 	require.NoError(t, err)
 	require.NotEqual(t, first.GetId(), staging.GetId())
-	_, err = s.Assign(ctx, &cmv1.ResourceRef{Deployment: prod.GetDeployment(), Resource: "pgwire"})
+	_, err = assign(&cmv1.ResourceRef{Deployment: prod.GetDeployment(), Resource: "pgwire"})
 	require.ErrorIs(t, err, cmclient.ErrBadDeployment)
 }
 
@@ -236,24 +271,35 @@ func uploadsAsCm(t *testing.T, k *cmclient.Kept, c *cmclient.Certificates) {
 	www := "www." + customZone
 	chain, key := leafOf(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), www)
 	_, otherKey := leafOf(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour), www)
+	upload := func(key []byte) (*cmv1.Issued, error) {
+		return rpctest.Again(t, func() (*cmv1.Issued, error) { return k.Upload(ctx, ref, chain, key, []string{www}) })
+	}
+	held := func() (*cmv1.Issued, error) {
+		return rpctest.Again(t, func() (*cmv1.Issued, error) { return k.Held(ctx, ref, true) })
+	}
+	forCertificate := func(names ...string) (tls.Certificate, error) {
+		return rpctest.Again(t, func() (tls.Certificate, error) {
+			return c.ForCertificate(ctx, uploaded(projectID, certificateID, names...))
+		})
+	}
 
-	_, err := k.Upload(ctx, ref, chain, otherKey, []string{www})
+	_, err := upload(otherKey)
 	require.ErrorIs(t, err, cmclient.ErrUnfit)
-	_, err = k.Held(ctx, ref, true)
+	_, err = held()
 	require.ErrorIs(t, err, cmclient.ErrNotKept)
 
-	got, err := k.Upload(ctx, ref, chain, key, []string{www})
+	got, err := upload(key)
 	require.NoError(t, err)
 	require.Equal(t, []string{www}, got.GetNames())
-	read, err := k.Held(ctx, ref, true)
+	read, err := held()
 	require.NoError(t, err)
 	require.Equal(t, chain, read.GetChain())
 	require.True(t, read.GetProvided())
 
-	served, err := c.ForCertificate(ctx, uploaded(projectID, www))
+	served, err := forCertificate(www)
 	require.NoError(t, err)
 	require.Equal(t, chain, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: served.Certificate[0]}))
-	_, err = c.ForCertificate(ctx, uploaded(projectID, www, "api."+customZone))
+	_, err = forCertificate(www, "api."+customZone)
 	require.Error(t, err, "an upload is served only while it covers every name declared")
 }
 

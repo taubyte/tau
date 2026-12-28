@@ -16,7 +16,9 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
@@ -34,6 +36,8 @@ const (
 // cloud is one cm, on a node of its own, ordering nothing, and a node running no cm
 // that finds it by discovery; the public DNS cm looks a claim's proof up in.
 type cloud struct {
+	mn   *peer.Mocknet
+	cm   *servicetest.Instance
 	node *servicetest.Instance
 	dns  *cmtest.Zone
 }
@@ -48,7 +52,7 @@ func served(t *testing.T) cloud {
 	cmtest.Serve(t, at, client.HostConfig{CloudFqdn: cloudZone, CM: client.Config{Resolver: dns.Addr}})
 	n := servicetest.New(t, mn, at)
 	servicetest.Finds(t, n, client.Protocol, at.ID())
-	return cloud{node: n, dns: dns}
+	return cloud{mn: mn, cm: at, node: n, dns: dns}
 }
 
 // leafOf is a self-signed chain naming names, valid from notBefore to notAfter, and
@@ -65,45 +69,38 @@ func leafOf(t *testing.T, notBefore, notAfter time.Time, names ...string) (chain
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), keyPEM
 }
 
-// led is fn's answer once cm's database has a leader: until it elects one, cm
-// refuses a write as Unavailable, which its callers retry.
-func led[T any](t *testing.T, fn func() (T, error)) (T, error) {
-	t.Helper()
-	var (
-		got T
-		err error
-	)
-	require.Eventually(t, func() bool {
-		got, err = fn()
-		return connect.CodeOf(err) != connect.CodeUnavailable
-	}, 30*time.Second, 50*time.Millisecond, "cm's database never elected a leader")
-	return got, err
-}
-
 func chainOf(c tls.Certificate) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Certificate[0]})
 }
 
+// Until cm's database elects a leader, cm refuses a write as Unavailable, which its
+// callers send again, as they send again a call the network failed.
 func TestADeploymentKeepsTheGeneratedDomainItWasFirstGiven(t *testing.T) {
 	c := served(t)
 	g := client.New(c.node).Generated()
 	t.Cleanup(func() { g.Close() })
 	d := &cmv1.DeploymentRef{Project: project, Environment: "prod"}
+	get := func(d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+		return rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Get(t.Context(), d) })
+	}
+	assign := func(d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+		return rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(t.Context(), d) })
+	}
 
-	_, err := g.Get(t.Context(), d)
+	_, err := get(d)
 	require.ErrorIs(t, err, client.ErrNotAssigned)
-	given, err := led(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(t.Context(), d) })
+	given, err := assign(d)
 	require.NoError(t, err)
 	require.NotEmpty(t, given.GetLabel())
 	require.True(t, strings.HasPrefix(given.GetFqdn(), given.GetLabel()+"."), "its fqdn is its label under the cloud's generated zone")
-	again, err := g.Assign(t.Context(), d)
+	again, err := assign(d)
 	require.NoError(t, err)
 	require.Equal(t, given.GetLabel(), again.GetLabel(), "asked again, it is given the same")
-	read, err := g.Get(t.Context(), d)
+	read, err := get(d)
 	require.NoError(t, err)
 	require.Equal(t, given.GetFqdn(), read.GetFqdn())
 
-	_, err = g.Assign(t.Context(), &cmv1.DeploymentRef{Project: "not a project", Environment: "prod"})
+	_, err = assign(&cmv1.DeploymentRef{Project: "not a project", Environment: "prod"})
 	require.ErrorIs(t, err, client.ErrBadDeployment)
 }
 
@@ -112,17 +109,23 @@ func TestAProxyKeepsTheSrvIDItWasFirstGiven(t *testing.T) {
 	s := client.New(c.node).Srv()
 	t.Cleanup(func() { s.Close() })
 	r := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: project, Environment: "prod"}, Resource: certificateID}
+	get := func(r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+		return rpctest.Again(t, func() (*cmv1.SrvName, error) { return s.Get(t.Context(), r) })
+	}
+	assign := func(r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+		return rpctest.Again(t, func() (*cmv1.SrvName, error) { return s.Assign(t.Context(), r) })
+	}
 
-	_, err := s.Get(t.Context(), r)
+	_, err := get(r)
 	require.ErrorIs(t, err, client.ErrNotAssigned)
-	given, err := led(t, func() (*cmv1.SrvName, error) { return s.Assign(t.Context(), r) })
+	given, err := assign(r)
 	require.NoError(t, err)
 	require.Equal(t, given.GetId()+".srv."+service.Zone("servicetest"), given.GetFqdn(), "an SRV id is named under the cloud's services zone")
-	read, err := s.Get(t.Context(), r)
+	read, err := get(r)
 	require.NoError(t, err)
 	require.Equal(t, given.GetId(), read.GetId())
 
-	_, err = s.Assign(t.Context(), &cmv1.ResourceRef{Deployment: r.Deployment, Resource: "not a resource"})
+	_, err = assign(&cmv1.ResourceRef{Deployment: r.Deployment, Resource: "not a resource"})
 	require.ErrorIs(t, err, client.ErrBadDeployment)
 }
 
@@ -131,19 +134,25 @@ func TestADomainIsProvenOnceItsClaimIsPublished(t *testing.T) {
 	d := client.New(c.node).Domains()
 	t.Cleanup(func() { d.Close() })
 	www := "www." + customZone
+	claim := func(project, fqdn string) (*cmv1.DomainClaim, error) {
+		return rpctest.Again(t, func() (*cmv1.DomainClaim, error) { return d.Claim(t.Context(), project, fqdn) })
+	}
+	prove := func(project, fqdn string) error {
+		return rpctest.Sent(t, func() error { return d.Prove(t.Context(), project, fqdn) })
+	}
 
-	claim, err := led(t, func() (*cmv1.DomainClaim, error) { return d.Claim(t.Context(), project, www) })
+	claimed, err := claim(project, www)
 	require.NoError(t, err)
-	require.Equal(t, "txt", claim.GetType())
-	require.ErrorIs(t, d.Prove(t.Context(), project, www), client.ErrUnproven, "nothing is published yet")
+	require.Equal(t, "txt", claimed.GetType())
+	require.ErrorIs(t, prove(project, www), client.ErrUnproven, "nothing is published yet")
 
-	c.dns.Set(claim.GetEntry(), claim.GetToken())
-	require.NoError(t, d.Prove(t.Context(), project, www))
-	require.ErrorIs(t, d.Prove(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708193", www), client.ErrUnproven, "another project's claim is its own")
+	c.dns.Set(claimed.GetEntry(), claimed.GetToken())
+	require.NoError(t, prove(project, www))
+	require.ErrorIs(t, prove("0190f3a4-7c1e-7d2a-9b3c-4d5e6f708193", www), client.ErrUnproven, "another project's claim is its own")
 
-	_, err = d.Claim(t.Context(), "", www)
+	_, err = claim("", www)
 	require.ErrorIs(t, err, client.ErrBadClaim)
-	err = d.Prove(t.Context(), "not a project", www)
+	err = prove("not a project", www)
 	require.ErrorIs(t, err, client.ErrUnproven)
 	require.ErrorContains(t, err, `project "not a project"`)
 }
@@ -181,19 +190,24 @@ func TestAnUploadedCertificateIsServedUntilANewerOneIs(t *testing.T) {
 	www := "www." + customZone
 	now := time.Now()
 
-	_, err := kept.Held(t.Context(), ref, true)
+	held := func(ref *cmv1.CertificateRef) (*cmv1.Issued, error) {
+		return rpctest.Again(t, func() (*cmv1.Issued, error) { return kept.Held(t.Context(), ref, true) })
+	}
+	upload := func(chain, key []byte, names ...string) (*cmv1.Issued, error) {
+		return rpctest.Again(t, func() (*cmv1.Issued, error) { return kept.Upload(t.Context(), ref, chain, key, names) })
+	}
+
+	_, err := held(ref)
 	require.ErrorIs(t, err, client.ErrNotKept)
 	chain, key := leafOf(t, now.Add(-time.Hour), now.Add(time.Hour), www)
-	_, err = led(t, func() (*cmv1.Issued, error) {
-		return kept.Upload(t.Context(), ref, chain, key, []string{"deep." + www})
-	})
+	_, err = upload(chain, key, "deep."+www)
 	require.ErrorIs(t, err, client.ErrUnfit)
-	_, err = kept.Upload(t.Context(), ref, chain, key, []string{www})
+	_, err = upload(chain, key, www)
 	require.NoError(t, err)
-	held, err := kept.Held(t.Context(), ref, true)
+	read, err := held(ref)
 	require.NoError(t, err)
-	require.Equal(t, chain, held.GetChain())
-	_, err = kept.Certificate(t.Context(), "api."+cloudZone)
+	require.Equal(t, chain, read.GetChain())
+	_, err = rpctest.Again(t, func() (*cmv1.Issued, error) { return kept.Certificate(t.Context(), "api."+cloudZone) })
 	require.ErrorIs(t, err, client.ErrNotKept, "a cloud ordering nothing keeps none of its own names")
 
 	certs, err := client.New(c.node).Issued(client.HostConfig{CloudFqdn: cloudZone}, "servicetest")
@@ -203,16 +217,26 @@ func TestAnUploadedCertificateIsServedUntilANewerOneIs(t *testing.T) {
 	_, err = certs.Challenge(t.Context(), www, "token")
 	require.ErrorIs(t, err, client.ErrDisabled, "a cloud ordering nothing answers no CA")
 
+	// A READ ON A LIVE SESSION is cached and held. A session is an instant: only a
+	// read the network between the node and cm carried whole says it stayed live.
 	declared := client.Declared{Project: project, ID: certificateID, Provided: true, Names: []client.DeclaredName{{Name: www, Zone: customZone}}}
-	served, err := certs.ForCertificate(t.Context(), declared)
-	require.NoError(t, err)
-	require.Equal(t, chain, chainOf(served))
-	require.Equal(t, 1, certs.Cached())
-	require.Equal(t, []string{www}, certs.Held())
-	require.Eventually(t, func() bool { return certs.Sessions() == 1 }, 10*time.Second, 20*time.Millisecond)
+	for {
+		require.Eventually(t, func() bool { return certs.Sessions() == 1 }, 10*time.Second, 20*time.Millisecond)
+		before := c.mn.Faulted(c.node.ID(), c.cm.ID())
+		served, err := certs.ForCertificate(t.Context(), declared)
+		cached, holding := certs.Cached(), certs.Held()
+		if c.mn.Faulted(c.node.ID(), c.cm.ID()) == before {
+			require.NoError(t, err)
+			require.Equal(t, chain, chainOf(served))
+			require.Equal(t, 1, cached)
+			require.Equal(t, []string{www}, holding)
+			break
+		}
+		require.True(t, err == nil || rpctest.SendAgain(err), "a read the network faulted answered %v", err)
+	}
 
 	newer, newerKey := leafOf(t, now.Add(-time.Hour), now.Add(2*time.Hour), www)
-	_, err = kept.Upload(t.Context(), ref, newer, newerKey, []string{www})
+	_, err = upload(newer, newerKey, www)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		got, err := certs.ForCertificate(t.Context(), declared)
@@ -241,13 +265,13 @@ func TestAClientAskingACMThatOrdersNoneIsToldItIsDisabled(t *testing.T) {
 	t.Cleanup(func() { certs.Close() })
 	require.True(t, certs.Ordering())
 
-	_, err = certs.Challenge(t.Context(), "api."+cloudZone, "token")
+	_, err = rpctest.Again(t, func() (string, error) { return certs.Challenge(t.Context(), "api."+cloudZone, "token") })
 	require.ErrorIs(t, err, client.ErrDisabled, "a cm ordering none holds no challenge open")
 	_, err = certs.Challenge(t.Context(), "api."+cloudZone, "a/b")
 	require.ErrorIs(t, err, client.ErrNoAnswer, "no token a CA sends is asked of cm")
 	_, err = certs.Challenge(t.Context(), "api/"+cloudZone, "token")
 	require.ErrorIs(t, err, client.ErrNoAnswer, "nor a host that is no name")
-	_, err = certs.Certificate(t.Context(), "api."+cloudZone)
+	_, err = rpctest.Again(t, func() (tls.Certificate, error) { return certs.Certificate(t.Context(), "api."+cloudZone) })
 	require.ErrorIs(t, err, client.ErrDisabled)
 	_, err = certs.Certificate(t.Context(), "api.elsewhere.test")
 	require.ErrorIs(t, err, client.ErrNotZone)
@@ -264,7 +288,9 @@ func TestAPublicServiceInACloudIssuingNoneServesNoOwnName(t *testing.T) {
 	ordering := client.HostConfig{CloudFqdn: cloudZone, CM: client.Config{Certificate: client.CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
 	named, err = client.New(c.node).Named(ordering, "servicetest")
 	require.NoError(t, err)
-	_, err = named.Certificate(&tls.ClientHelloInfo{ServerName: "cm." + service.Zone("servicetest")})
+	_, err = rpctest.Again(t, func() (*tls.Certificate, error) {
+		return named.Certificate(&tls.ClientHelloInfo{ServerName: "cm." + service.Zone("servicetest")})
+	})
 	require.ErrorIs(t, err, client.ErrDisabled, "its name is asked of cm, which orders none here")
 	require.NoError(t, named.Close())
 
