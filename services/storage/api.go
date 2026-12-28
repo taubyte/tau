@@ -156,7 +156,9 @@ func (s *server) open(ctx context.Context, root cid.Cid, here bool) (io.ReadClos
 	if err != nil {
 		return nil, err
 	}
-	var errs []error
+	// A HOLDER THAT COULD NOT BE ASKED MAY HAVE IT: the read is not found only when
+	// every holder says so, and otherwise fails as the asks that failed did.
+	var unanswered []error
 	missing := 0
 	for _, holder := range holders {
 		if holder == s.self {
@@ -171,13 +173,14 @@ func (s *server) open(ctx context.Context, root cid.Cid, here bool) (io.ReadClos
 		}
 		if errors.Is(err, ErrNotFound) {
 			missing++
+			continue
 		}
-		errs = append(errs, fmt.Errorf("%s: %w", holder, err))
+		unanswered = append(unanswered, fmt.Errorf("%s: %w", holder, err))
 	}
-	if missing == len(errs) {
+	if len(unanswered) == 0 {
 		return nil, fmt.Errorf("%w: no holder has %s", ErrNotFound, root)
 	}
-	return nil, fmt.Errorf("storage: no holder of %s answered: %w", root, errors.Join(errs...))
+	return nil, fmt.Errorf("storage: %d holders of %s do not have it, and the rest did not answer: %w", missing, root, errors.Join(unanswered...))
 }
 
 // readFrom opens a node's stream of root and waits for its first answer, so a node

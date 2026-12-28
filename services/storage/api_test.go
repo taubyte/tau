@@ -110,6 +110,23 @@ func TestABlockIsReadFromWhoeverHoldsIt(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A HOLDER THAT COULD NOT BE ASKED MAY HAVE IT: a read one holder says it does not
+// have and the others could not be asked for fails as those asks did, for its caller
+// to send again, rather than say the bytes are nowhere.
+func TestARootAHolderCouldNotBeAskedForIsNotNotFound(t *testing.T) {
+	at := assetsOf(t, "objects")
+	c := newCluster(t, 4, fixedCatalog{at})
+	root, holders := writtenOutside(t, c, at)
+	c.nodes[0].bytes.(*nodeBytes).lose(root)
+	c.node(holders[0]).bytes.(*nodeBytes).lose(root)
+	for _, h := range holders[1:] {
+		c.down(t, slices.Index(c.ids, peerOf(t, h)), 0)
+	}
+
+	_, err := c.remote(t, 0, 0).Read(t.Context(), root.String())
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "%v", err)
+}
+
 func TestAStoreIsDialledAsTheStore(t *testing.T) {
 	ctx := t.Context()
 	at := assetsOf(t, "objects")
