@@ -13,25 +13,25 @@ import (
 )
 
 // served is the nodes a client is sent to for name: of the proxies holding a socket
-// for it, those placement says to use now; none when placement cannot be
-// asked. Any proxy holding it serves a connection that reaches it.
-func (s *Service) served(ctx context.Context, name string) []node {
+// for it, those placement says to use now. Any proxy holding it serves a connection
+// that reaches it. A placement that cannot be asked has said nothing about name,
+// which is an error and never an answer of none.
+func (s *Service) served(ctx context.Context, name string) ([]node, error) {
 	cs, err := s.from.advice.Carried(ctx, service.Proxy, name)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return nodesOf(cs, name, true)
+	return nodesOf(cs, name, true), nil
 }
 
 // advised is the nodes of service placement advises for name: those holding it first
-// (a gateway holding its certificate), then the least loaded of those reporting;
-// none when placement cannot be asked.
-func (s *Service) advised(ctx context.Context, name, service string) []node {
+// (a gateway holding its certificate), then the least loaded of those reporting.
+func (s *Service) advised(ctx context.Context, name, service string) ([]node, error) {
 	cs, err := s.from.advice.Advise(ctx, service, name)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return nodesOf(cs, name, false)
+	return nodesOf(cs, name, false), nil
 }
 
 // nodesOf is candidates as the rows dns answers from, one per node, its sockets for

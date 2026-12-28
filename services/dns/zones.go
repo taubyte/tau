@@ -64,8 +64,8 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 	// unserved, not absent, when none is.
 	injected := in.Injected(name)
 	if len(injected) > 0 && (q.Qtype == dns.TypeA || q.Qtype == dns.TypeAAAA) {
-		nodes := s.serving(ctx, name, injected[0].Kind)
-		if len(nodes) == 0 {
+		nodes, err := s.serving(ctx, name, injected[0].Kind)
+		if err != nil || len(nodes) == 0 {
 			reply.Rcode = dns.RcodeServerFailure
 			return reply
 		}
@@ -98,7 +98,7 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 // serving is the nodes answering on a name a zone points at a resource of kind: the
 // proxies holding a socket for it, or the gateways, those holding its certificate
 // first.
-func (s *Service) serving(ctx context.Context, name, kind string) []node {
+func (s *Service) serving(ctx context.Context, name, kind string) ([]node, error) {
 	if kind == specs.KindProxy {
 		return s.served(ctx, name)
 	}

@@ -48,14 +48,16 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 
 	c := &cloud{err: errors.New("placement is out")}
 	s, _ := newLAN(t).dns(t, c, hostConfig{})
-	require.Empty(t, s.advised(t.Context(), "shop.example.com", "gateway"), "placement out, nothing answers")
-	require.Empty(t, s.served(t.Context(), "shop.example.com"))
+	_, err := s.advised(t.Context(), "shop.example.com", "gateway")
+	require.Error(t, err, "placement out, it has said nothing")
+	_, err = s.served(t.Context(), "shop.example.com")
+	require.Error(t, err)
 
 	c.placement.Fail(nil)
 	c.placement.Set("gateway", "shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{{Peer: warm, Holds: true}}})
 	require.Eventually(t, func() bool {
-		got := s.advised(t.Context(), "shop.example.com", "gateway")
-		return len(got) == 1 && got[0].Peer == warm.String()
+		got, err := s.advised(t.Context(), "shop.example.com", "gateway")
+		return err == nil && len(got) == 1 && got[0].Peer == warm.String()
 	}, 10*time.Second, 10*time.Millisecond)
 }
 

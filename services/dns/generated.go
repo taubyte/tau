@@ -95,13 +95,16 @@ func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name stri
 	}
 
 	// A NAME A PROXY HOLDS A SOCKET FOR is answered by those proxies; else by the
-	// gateways, which all serve it, those holding its certificate first.
-	nodes := s.served(ctx, name)
-	if len(nodes) == 0 {
-		nodes = s.advised(ctx, name, g.Service)
+	// gateways, which all serve it, those holding its certificate first. Only a
+	// placement that said no proxy holds it lets the gateways answer: one that
+	// could not be asked has not said so.
+	nodes, err := s.served(ctx, name)
+	if err == nil && len(nodes) == 0 {
+		nodes, err = s.advised(ctx, name, g.Service)
 	}
-	if len(nodes) == 0 {
-		// Published, and nothing serving it is reporting: unserved, not absent.
+	if err != nil || len(nodes) == 0 {
+		// Published, and nothing serving it is reporting, or placement could not
+		// be asked: unserved, not absent.
 		reply.Rcode = dns.RcodeServerFailure
 		return true
 	}

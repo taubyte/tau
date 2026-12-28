@@ -1,14 +1,24 @@
 package dns
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	placements "github.com/taubyte/tau/services/placement/client"
 )
 
 // published is l with manifests on it, holding a project that answers on hosts.
@@ -102,6 +112,44 @@ func TestARegionIsOneLabelMoreAboveAGeneratedName(t *testing.T) {
 func TestAPublishedNameWithNoGatewayIsSERVFAIL(t *testing.T) {
 	s := generatedService(t, &cloud{}, "api.k3x9q2mf.tau.example.io")
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("api.k3x9q2mf.tau.example.io", dns.TypeA)).Rcode)
+}
+
+// proxiesUnsaid is placement that answers which gateways serve a name and cannot say
+// which proxies hold one: one ask the network failed and another it carried.
+type proxiesUnsaid struct {
+	placementv1connect.UnimplementedPlacementServiceHandler
+	gateways []*placementv1.Candidate
+}
+
+func (p proxiesUnsaid) Advise(_ context.Context, req *connect.Request[placementv1.AdviseRequest]) (*connect.Response[placementv1.AdviseResponse], error) {
+	if req.Msg.GetService() == service.Proxy {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("which proxies hold it could not be read"))
+	}
+	out := &placementv1.AdviseResponse{}
+	for _, name := range req.Msg.GetResources() {
+		out.Advice = append(out.Advice, &placementv1.Advice{Resource: name, Carriers: uint32(len(p.gateways)), Candidates: p.gateways})
+	}
+	return connect.NewResponse(out), nil
+}
+
+// A name placement could not say the proxies of may be a proxy's: answering it with
+// the gateways would send its clients to nodes holding no socket for it.
+func TestAGeneratedNameWhoseProxiesPlacementCannotSayIsSERVFAIL(t *testing.T) {
+	l := newLAN(t)
+	published(t, l, "db.k3x9q2mf.tau.example.io")
+	gateway := peerOfRow(t, "g1")
+	mux := http.NewServeMux()
+	mux.Handle(placementv1connect.NewPlacementServiceHandler(proxiesUnsaid{gateways: []*placementv1.Candidate{
+		{Peer: gateway.String(), Room: 1, Addresses: []string{"203.0.113.1"}},
+	}}, codec.Option()))
+	srv, err := rpc.Listen(t.Context(), l.instance(t).Host(), placements.Protocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	s := l.started(t, l.instance(t), hostConfig{CloudFqdn: "tau.example.io"})
+
+	reply := s.Answer(query("db.k3x9q2mf.tau.example.io", dns.TypeA))
+	require.Equal(t, dns.RcodeServerFailure, reply.Rcode, "placement has not said no proxy holds it")
+	require.Empty(t, reply.Answer)
 }
 
 // With no manifests on the network the register cannot be asked, which says nothing

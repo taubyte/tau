@@ -50,8 +50,8 @@ func (s *Service) answerSrv(ctx context.Context, reply *dns.Msg, below, name str
 // addresses of the nodes holding the proxy's socket. A proxy no node holds is
 // SERVFAIL, since unserved is not absent, and any other type is no data.
 func (s *Service) answerSrvName(ctx context.Context, reply *dns.Msg, id, name string, q dns.Question) *dns.Msg {
-	nodes := s.served(ctx, id)
-	if len(nodes) == 0 {
+	nodes, err := s.served(ctx, id)
+	if err != nil || len(nodes) == 0 {
 		reply.Rcode = dns.RcodeServerFailure
 		return reply
 	}
