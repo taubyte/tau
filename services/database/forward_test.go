@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	libp2ptest "github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
 
@@ -554,16 +556,82 @@ func TestAnAnswerAndASilenceAreNotTheSameUnavailable(t *testing.T) {
 	require.ErrorIs(t, refusal(wire(ErrNotLeading)), ErrNotLeading)
 	require.NotErrorIs(t, refusal(wire(ErrNotLeading)), ErrUnreachable)
 
-	// Anything else is a silence, and a silence is walked past.
-	for _, err := range []error{
-		connect.NewError(connect.CodeUnavailable, errors.New("stream reset")),
-		connect.NewError(connect.CodeUnknown, errors.New("protocols not supported")),
-		errors.New("dial backoff"),
+	// A NODE THE CALL NEVER REACHED IS A SILENCE, and so is an answer without the
+	// mark. A silence is walked past.
+	services, _, mn := ledgersAt(t, 1, cm.Defaults().Replication)
+	other, err := dialRemote(services[0].host, gone(t, mn, services[0]))
+	require.NoError(t, err)
+	t.Cleanup(func() { other.Close() })
+
+	for _, back := range []error{
+		other.kv(ledgerAt(), 0).Put(t.Context(), "entry-1", []byte("one")),
+		refusal(errors.New("dial backoff")),
+		refusal(connect.NewWireError(connect.CodeUnavailable, errors.New("stream reset"))),
 	} {
-		back := refusal(err)
-		require.ErrorIs(t, back, ErrUnreachable, "%v", err)
+		require.ErrorIs(t, back, ErrUnreachable, "%v", back)
 		require.ErrorIs(t, back, ErrNotHere,
 			"a node that did not answer stopped a walk that should have gone on")
+	}
+
+	// AND A CALL THAT WENT AND LOST ITS ANSWER IS NEITHER: the node may have run it,
+	// so it goes back to the caller as a retry and is not sent on.
+	lost := refusal(connect.NewError(connect.CodeUnavailable, errors.New("stream reset")))
+	require.NotErrorIs(t, lost, ErrNotHere, "a call that may have run was sent on")
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(lost)))
+}
+
+// countsPuts is a voter's engine counting the writes it takes.
+type countsPuts struct{ puts atomic.Int32 }
+
+func (c *countsPuts) put() { c.puts.Add(1) }
+
+// dropsItsCaller is a voter that takes a write and loses its answer: its node drops
+// the connection to the caller before it answers.
+type dropsItsCaller struct {
+	countsPuts
+	node   peer.Node
+	caller libp2ppeer.ID
+}
+
+func (d *dropsItsCaller) put() {
+	d.countsPuts.put()
+	d.node.Host().Network().ClosePeer(d.caller)
+}
+
+// A FORWARD THAT REACHED A VOTER AND LOST ITS ANSWER MAY HAVE BEEN APPLIED, so the
+// walk ends there: the caller hears a retry, and the write went through one voter.
+func TestAForwardThatLostItsAnswerIsNotSentOnToTheNextVoter(t *testing.T) {
+	services, engines, mn := ledgersAt(t, 3, cm.Defaults().Replication)
+	outsider, drops, next := services[0], services[1], services[2]
+
+	dropping := &dropsItsCaller{node: drops.node, caller: outsider.node.ID()}
+	counting := &countsPuts{}
+	engines[1].watch(dropping)
+	engines[2].watch(counting)
+
+	through := &routed{
+		service: outsider, at: ledgerAt(),
+		others: []string{drops.peer, next.peer},
+	}
+
+	for run := range attempts(t) {
+		faults := faultsOf(mn, nodesOf(services...)...)
+		seeingAlone(t, services...)
+		first, second := dropping.puts.Load(), counting.puts.Load()
+		err := through.Put(t.Context(), fmt.Sprintf("entry-%d", run), []byte("one"))
+		first, second = dropping.puts.Load()-first, counting.puts.Load()-second
+		require.LessOrEqual(t, first+second, int32(1), "one forward was applied on two voters")
+		if !faults.none() {
+			// A FIRST VOTER A FAULT KEPT THE CALL FROM is a silence, and the next answers.
+			require.True(t, err == nil || beside{}.sendsAgain(err), "%v", err)
+			continue
+		}
+		require.Error(t, err, "an answer the voter's node dropped arrived")
+		require.NotErrorIs(t, err, ErrNotHere, "a forward that may have run was sent on")
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(err)), "%v", err)
+		require.Equal(t, int32(1), first, "the first voter never took the write")
+		require.Zero(t, second, "the next voter took a write the first may have applied")
+		return
 	}
 }
 

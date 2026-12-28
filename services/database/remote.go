@@ -119,11 +119,16 @@ func refusal(err error) error {
 		return nil
 	}
 
-	// A gone peer, a peer without this service and a dead stream all arrive as
-	// Unavailable, like a voter's own refusal; the mark the answering node set tells
-	// them apart. A silence wraps ErrNotHere, so a walk over voters continues past it.
+	// A gone peer and a peer without this service arrive as Unavailable, like a voter's
+	// own refusal; the mark the answering node set tells them apart. A silence wraps
+	// ErrNotHere, so a walk over voters continues past it. A stream that died after the
+	// call went is no silence: the node may have run it, so it goes back to the caller
+	// as the retry it is and is not sent on.
 	var status *connect.Error
 	if !errors.As(err, &status) || status.Meta().Get(answerHeader) == "" {
+		if lost(err) {
+			return err
+		}
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 
@@ -142,6 +147,13 @@ func refusal(err error) error {
 		// Unavailable and everything unnamed are a retry, passed through unchanged.
 		return err
 	}
+}
+
+// lost is a call that reached its node and lost its answer: a failure connect made on
+// this side of an open stream, and not one the node sent.
+func lost(err error) bool {
+	var status *connect.Error
+	return errors.As(err, &status) && !connect.IsWireError(err) && !rpc.Unreached(err)
 }
 
 // Digest is what the reached node holds for one database, and whether it means to
