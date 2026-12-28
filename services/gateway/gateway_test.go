@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -457,7 +458,8 @@ func TestTheGatewayKeepsNoHostTableOfItsOwn(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 }
 
-// With no manifests to ask, a name is not missing: the host table is unreachable.
+// With no manifests to ask, a name is not missing: the host table is unreachable,
+// until a manifests node is known.
 func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
 	in := servicetest.New(t, peertest.Net(t))
 	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
@@ -466,7 +468,7 @@ func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
 
 	w := recorder()
 	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
-	require.Equal(t, http.StatusBadGateway, w.Code)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
 func TestARequestWithNoHostIsRefused(t *testing.T) {
@@ -502,6 +504,9 @@ func TestStatusFor(t *testing.T) {
 		{connect.NewError(connect.CodeUnknown, errors.New("read message: stream reset")), http.StatusServiceUnavailable},
 		{connect.NewWireError(connect.CodeUnknown, errors.New("the node broke")), http.StatusBadGateway},
 		{fmt.Errorf("gateway: service/api on port %q: %w", "http", network.ErrReset), http.StatusServiceUnavailable},
+		// No node of a service is known now, as in a partition.
+		{fmt.Errorf("manifests: %w: /tau/manifests/v1", service.ErrNoneRuns), http.StatusServiceUnavailable},
+		{fmt.Errorf("placement: %w", worker.ErrNoneReady), http.StatusServiceUnavailable},
 		// Every worker asked for a port's connection said another might give it, the
 		// last of them at capacity.
 		{fmt.Errorf("placement: no worker took a connection for service/api: %w",
