@@ -813,6 +813,9 @@ func TestAHolderThatCannotAnswerYetIsAskedAgain(t *testing.T) {
 	}))
 	waitFor(t, func() bool { return slices.Contains(indexed(t, c.regs[0], k.CID), holder.ID().String()) },
 		"the index never named the holder")
+	// The node asks again as a node does, for longer than the moment a test node is
+	// given, which a stream the network broke would spend.
+	rpc.SetRetry(c.regs[0].h.Peer(), rpc.Retry{})
 	require.Equal(t, b, c.bytesOf(c.at(0), k.CID))
 }
 

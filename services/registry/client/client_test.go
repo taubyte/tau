@@ -408,6 +408,9 @@ func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
 
 func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
 	caller, _ := served(t, newRegistry())
+	// The caller waits for the registry as a node does: a dropped connection makes its
+	// discovery doubt the registry for longer than the moment a test node is given.
+	rpc.SetRetry(caller, rpc.Retry{})
 	c := New(caller)
 	t.Cleanup(func() { c.Close() })
 	k, err := kept(t, c, shop, Limits{}, []byte("abc"))
