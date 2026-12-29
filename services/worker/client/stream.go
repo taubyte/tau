@@ -79,7 +79,7 @@ func dialWorkload(ctx context.Context, n taupeer.Node, at libp2ppeer.ID, t specs
 	}
 	if !opened.GetOk() {
 		conn.Close()
-		err := fmt.Errorf("%w: %s", ErrNoConnection, opened.GetError())
+		err := fmt.Errorf("%w: %w", ErrNoConnection, refusal(opened.GetError()))
 		if opened.GetUnreachable() {
 			// The shape placement already retries on.
 			return nil, fmt.Errorf("%w: %w", ErrUnreachableNode, err)
@@ -87,6 +87,17 @@ func dialWorkload(ctx context.Context, n taupeer.Node, at libp2ppeer.ID, t specs
 		return nil, err
 	}
 	return conn, nil
+}
+
+// refusal is why a node gave no connection, as the sentinel a local worker would
+// return. `Opened` carries no code, so every sentinel is a candidate.
+func refusal(why string) error {
+	for _, among := range sentinels {
+		if s := named(why, among); s != nil {
+			return s
+		}
+	}
+	return errors.New(why)
 }
 
 // refused is err, met sending an Open or reading its answer, as not reached when it

@@ -267,6 +267,6 @@ func TestAConnectionToNothingIsRefusedWithWhy(t *testing.T) {
 	_, err := w.Conn(t.Context(), at(), "http")
 	require.ErrorIs(t, err, worker.ErrNoConnection)
 	require.NotErrorIs(t, err, worker.ErrUnreachableNode)
-	require.ErrorContains(t, err, specs.ErrNotFound.Error(), "the refusal names what the worker said")
+	require.ErrorIs(t, err, specs.ErrNotFound, "the refusal names what the worker said")
 	require.Equal(t, 1, missing.count())
 }

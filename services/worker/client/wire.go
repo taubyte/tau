@@ -58,6 +58,28 @@ func Wire(err error) error {
 	}
 }
 
+// sentinels are what a node's answer can name, under the code Wire gives each.
+var sentinels = map[connect.Code][]error{
+	connect.CodeInvalidArgument:    {ErrNoTarget},
+	connect.CodeInternal:           {ErrNoOutcome},
+	connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
+	connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
+	connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
+	connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
+	connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
+}
+
+// named is what a node said, in its words, as the sentinel among those given that
+// its words begin with, or nil.
+func named(said string, among []error) error {
+	for _, s := range among {
+		if rest, ok := strings.CutPrefix(said, s.Error()); ok {
+			return fmt.Errorf("%w%s", s, rest)
+		}
+	}
+	return nil
+}
+
 // Unwire turns a status back into the sentinel a local worker would return. It
 // matches the message as well as the code, since several sentinels share a code.
 func Unwire(err error) error {
@@ -66,20 +88,8 @@ func Unwire(err error) error {
 		return err
 	}
 
-	candidates := map[connect.Code][]error{
-		connect.CodeInvalidArgument:    {ErrNoTarget},
-		connect.CodeInternal:           {ErrNoOutcome},
-		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
-		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
-		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
-		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
-		connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
-	}
-
-	for _, c := range candidates[cerr.Code()] {
-		if strings.HasPrefix(cerr.Message(), c.Error()) {
-			return fmt.Errorf("%w: %s", c, cerr.Message())
-		}
+	if s := named(cerr.Message(), sentinels[cerr.Code()]); s != nil {
+		return s
 	}
 
 	// Two codes from the node say what happened there whatever the message says: a
