@@ -31,7 +31,21 @@ var (
 	ErrNoName      = errors.New("engine: a spec with no name identifies nothing")
 	ErrAtCapacity  = errors.New("engine: at capacity")
 	ErrNotServable = errors.New("engine: instance is no longer servable")
+
+	// ErrRan is a request an instance was handed that failed: the workload ran, or
+	// may have, so running it again elsewhere could run it twice. An instance
+	// refusing a request before running any of it says ErrNotServable instead.
+	ErrRan = errors.New("engine: the workload ran and failed")
 )
+
+// Ran is err as the failure of a workload that ran, or may have. nil and an
+// instance's refusal are left as they are.
+func Ran(err error) error {
+	if err == nil || errors.Is(err, ErrNotServable) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrRan, err)
+}
 
 // Spec is what to run; specs differing in any field are different things.
 type Spec struct {

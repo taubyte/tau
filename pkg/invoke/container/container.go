@@ -739,7 +739,7 @@ func (i *instance) Serve(ctx context.Context, req *invoke.Request) (*invoke.Resp
 	closed := i.closed
 	i.mu.Unlock()
 	if closed {
-		return nil, ErrClosed
+		return nil, fmt.Errorf("%w: %w", invoke.ErrNotServable, ErrClosed)
 	}
 	if req == nil {
 		req = &invoke.Request{}
@@ -770,7 +770,7 @@ func (i *instance) Serve(ctx context.Context, req *invoke.Request) (*invoke.Resp
 
 	// A client per request: the pool may retire this instance, and a pooled keep-alive
 	// would outlive the container.
-	client := &http.Client{Transport: &http.Transport{DialContext: i.eng.opts.dial}}
+	client := &http.Client{Transport: &http.Transport{DialContext: i.dial}}
 	defer client.CloseIdleConnections()
 
 	resp, err := client.Do(hr)
@@ -788,6 +788,16 @@ func (i *instance) Serve(ctx context.Context, req *invoke.Request) (*invoke.Resp
 		Headers: resp.Header,
 		Body:    body,
 	}, nil
+}
+
+// dial reaches the container for one request. A request whose connection was never
+// made was never sent, so the container ran none of it.
+func (i *instance) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	conn, err := i.eng.opts.dial(ctx, network, addr)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", invoke.ErrNotServable, err)
+	}
+	return conn, nil
 }
 
 // Close stops and removes the container, removing even if stop failed; safe to
