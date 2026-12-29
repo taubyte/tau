@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -107,15 +108,21 @@ func newCloudWith(t *testing.T, n int, rings []keyringtest.Option, section Confi
 	return c
 }
 
-// client is a node running nothing, reaching the vault by discovery.
+// client is a node running nothing, reaching the vault by discovery and waiting for
+// it for reachFor.
 func (c *cloud) client() *vaultclient.Client {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
+	rpc.SetRetry(in.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
 	c.readers = append(c.readers, in)
 	cl := vaultclient.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return cl
 }
+
+// reachFor is how long a client that must get through waits for a vault it cannot
+// reach yet: longer than the network's longest cut.
+const reachFor = 3 * time.Second
 
 // set is cl.Set, sent again as its callers send it.
 func set(t *testing.T, cl *vaultclient.Client, project, environment, name, value string) error {
