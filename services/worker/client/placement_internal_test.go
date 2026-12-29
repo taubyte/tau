@@ -31,6 +31,8 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 		{"a target that names nothing", ErrNoTarget, false},
 		{"a target its deployment does not hold", fmt.Errorf("%w: checkout", specs.ErrNotFound), false},
 		{"a transformer that decided nothing", ErrNoOutcome, false},
+		{"a workload that ran and failed", invoke.Ran(errors.New("wasm trap: unreachable")), false},
+		{"one that ran, and what it called had no room", invoke.Ran(invoke.ErrAtCapacity), false},
 		{"the tier is not registered", invoke.ErrNoRuntime, false},
 		{"the caller gave up", context.Canceled, false},
 		{"the budget is spent", context.DeadlineExceeded, false},

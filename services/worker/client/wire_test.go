@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ func TestTheCodeTable(t *testing.T) {
 		{invoke.ErrNoRuntime, connect.CodeFailedPrecondition},
 		{invoke.ErrAtCapacity, connect.CodeResourceExhausted},
 		{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
+		{invoke.ErrRan, connect.CodeInternal},
 		{manifests.ErrMalformedPointer, connect.CodeDataLoss},
 		{specs.ErrBadIndex, connect.CodeDataLoss},
 		{specs.ErrNoObject, connect.CodeDataLoss},
@@ -43,6 +45,41 @@ func TestTheCodeTable(t *testing.T) {
 			require.ErrorIs(t, Unwire(wired), c.err, "%v comes back as itself", c.err)
 		}
 	}
+}
+
+// received is what a caller is handed for what a node wired: its code and its message,
+// sent by the node.
+func received(wired error) error {
+	var cerr *connect.Error
+	if !errors.As(wired, &cerr) {
+		return wired
+	}
+	return connect.NewWireError(cerr.Code(), errors.New(cerr.Message()))
+}
+
+// A WORKLOAD THAT RAN AND FAILED IS NEVER UNAVAILABLE, whatever its failure wraps: what
+// it called may have had no room, and it ran. Its caller hears that it ran, even
+// beneath another message. Only its deadline keeps a code of its own.
+func TestAFailureOfAWorkloadThatRanIsNeverUnavailable(t *testing.T) {
+	trap := invoke.Ran(errors.New("wasm trap: unreachable"))
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(Wire(trap)))
+	require.ErrorIs(t, Unwire(received(Wire(trap))), invoke.ErrRan)
+
+	full := invoke.Ran(fmt.Errorf("calling the next function: %w", invoke.ErrAtCapacity))
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(Wire(full)))
+
+	beneath := fmt.Errorf("admit: the validator could not be run: %w", trap)
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(Wire(beneath)))
+	require.ErrorIs(t, Unwire(received(Wire(beneath))), invoke.ErrRan)
+
+	late := invoke.Ran(fmt.Errorf("wasm: calling handle: %w", context.DeadlineExceeded))
+	require.Equal(t, connect.CodeDeadlineExceeded, connect.CodeOf(Wire(late)))
+
+	undecided := Unwire(received(connect.NewError(connect.CodeInternal, ErrNoOutcome)))
+	require.ErrorIs(t, undecided, ErrNoOutcome, "a workload that decided nothing keeps its own name")
+
+	made := connect.NewError(connect.CodeInternal, errors.New("unmarshal: truncated"))
+	require.NotErrorIs(t, Unwire(made), invoke.ErrRan, "an Internal this side made is not the node saying it ran")
 }
 
 // A status this package did not build passes through rather than being forced into a

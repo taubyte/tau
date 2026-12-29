@@ -17,9 +17,17 @@ import (
 // Wire is the one code table. A target naming nothing is the caller's mistake (no
 // other node answers differently); an unreachable manifests or a pool at capacity is
 // the answering node's problem. A caller must tell them apart to neither retry a typo
-// forever nor give up on a blip.
+// forever nor give up on a blip. Unavailable is only ever a node that ran nothing.
 func Wire(err error) error {
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+
+	// A workload that ran failed, whatever its failure wraps: what it called may
+	// have been at capacity, and running it again elsewhere would run it twice.
+	case errors.Is(err, invoke.ErrRan):
+		return connect.NewError(connect.CodeInternal, err)
+
 	case errors.Is(err, ErrNoTarget):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
@@ -37,9 +45,6 @@ func Wire(err error) error {
 
 	case errors.Is(err, invoke.ErrAtCapacity):
 		return connect.NewError(connect.CodeResourceExhausted, err)
-
-	case errors.Is(err, context.DeadlineExceeded):
-		return connect.NewError(connect.CodeDeadlineExceeded, err)
 
 	// A malformed pointer or object says the store is broken, not the deployment.
 	case errors.Is(err, manifests.ErrMalformedPointer),
@@ -75,6 +80,11 @@ func Unwire(err error) error {
 		if strings.HasPrefix(cerr.Message(), c.Error()) {
 			return fmt.Errorf("%w: %s", c, cerr.Message())
 		}
+	}
+
+	// Internal from the node is a workload it ran, whatever the message says.
+	if cerr.Code() == connect.CodeInternal && connect.IsWireError(err) {
+		return fmt.Errorf("%w: %s", invoke.ErrRan, cerr.Message())
 	}
 	return err
 }
