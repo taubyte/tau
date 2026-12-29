@@ -117,6 +117,9 @@ func TestASecretWhoseAnswerBrokeOnItsWayBackIsReadAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "sk", got)
 	c.Forget("shop", "prod", "stripe")
+	// The session's own answer comes on the stream a read's does, so the read is not
+	// the one to lose an answer until the session is live.
+	require.Eventually(t, func() bool { return c.Sessions() == 1 }, 10*time.Second, 10*time.Millisecond)
 
 	answers.Next()
 	got, err = c.Secret(ctx, "shop", "prod", "stripe")
