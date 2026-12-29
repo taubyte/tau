@@ -61,13 +61,15 @@ func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string,
 	req.Id = uuid.NewString()
 
 	var out *databasev1.SQLOutcome
-	err = r.reach.Repeat(ctx, writes{}, func(ctx context.Context, c *Remote) error {
-		res, err := c.svc.SQLExec(ctx, connect.NewRequest(req))
-		if err != nil {
-			return err
-		}
-		out = res.Msg
-		return nil
+	err = rpc.Retry{}.Repeat(ctx, writes{}, func(ctx context.Context) error {
+		return r.reach.Do(ctx, func(c *Remote) error {
+			res, err := c.svc.SQLExec(ctx, connect.NewRequest(req))
+			if err != nil {
+				return err
+			}
+			out = res.Msg
+			return nil
+		})
 	})
 	if err != nil {
 		return wasmtier.Outcome{}, ModelError(err)
