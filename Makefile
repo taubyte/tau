@@ -103,7 +103,8 @@ test-corpus:
 # egress, so it needs a docker daemon and root, and its builds take it past the
 # others' timeout.
 DREAMING_TEST = GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(filter-out ./instance/dream,$(DREAM_PKGS))
-DREAM_TEST = GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags dreaming -timeout 60m $(FLAGS) ./instance/dream
+DREAM_TIMEOUT ?= 60m
+DREAM_TEST = GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags dreaming -timeout $(DREAM_TIMEOUT) $(FLAGS) ./instance/dream
 
 test-dreaming:
 	$(DREAMING_TEST)
@@ -116,7 +117,10 @@ test-dreaming:
 # before it starts and again by every cloud: setting TAU_FAULTS and TAU_FAULTS_SEED
 # to that pair replays it. Every profile runs, and the target fails if any failed.
 # DREAM_FAULTS= names fewer profiles; TAU_FAULTS_SEED= one seed for all of them.
+# A build whose builder the network lost runs again only once its claim lapses
+# (instance/dream's dreamBuildTimeout), so instance/dream gets longer here.
 DREAM_FAULTS ?= lossy slow reordering duplicating partitioned
+test-dream-faults: DREAM_TIMEOUT = 120m
 test-dream-faults:
 	@failed=""; for profile in $(DREAM_FAULTS); do \
 		seed=$${TAU_FAULTS_SEED:-$$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')}; \

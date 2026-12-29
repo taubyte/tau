@@ -26,6 +26,7 @@ import (
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/dns"
 	keyring "github.com/taubyte/tau/services/keyring/client"
+	"github.com/taubyte/tau/services/plm/jobs"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/mesh"
@@ -90,6 +91,11 @@ const (
 	// election after bootstrap runs it out (1x-2x randomised). Its floor is one cold
 	// RPC (pkg/raft's 1s minTransportTimeout); 2s is twice that.
 	dreamHeartbeat = 2 * time.Second
+
+	// dreamBuildTimeout is the longest one of a cloud's builds may take, and so how
+	// long plm waits before it runs again a build whose builder the network lost:
+	// the slowest corpus build on a loaded host is a few minutes.
+	dreamBuildTimeout = 15 * time.Minute
 )
 
 // dreamTimeouts is DefaultTimeoutConfig's shape at dream's scale: election twice
@@ -277,6 +283,9 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 	nodeConfig.Sections[service.Builder] = builder.Config{
 		Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
 	}
+	// A RUN THE NETWORK LOST is run again once its claim lapses, after the longest a
+	// build may take: a cloud's builds are minutes, not plm's hour.
+	nodeConfig.Sections[service.PLM] = jobs.Config{BuildTimeout: dreamBuildTimeout}
 	if cfg.Configure != nil {
 		cfg.Configure(index, &nodeConfig)
 	}
