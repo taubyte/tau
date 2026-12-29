@@ -465,14 +465,47 @@ func TestARefusalForRateIsSentAgainWhenTheCloudSays(t *testing.T) {
 	require.Equal(t, int32(1+MaxRateRetries), hits.Load(), "and it is sent again a bounded number of times")
 }
 
-func TestARequestWithABodyIsNotSentAgain(t *testing.T) {
+func TestARequestWithABodyIsSentAgainWithAllOfIt(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		bodies = append(bodies, string(body))
+		first := len(bodies) == 1
+		mu.Unlock()
+		if first {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte(`{"job_id":"job-1"}`))
+	})
+	job, err := c.Build(t.Context(), "proj", "git.test/a/b", "refs/heads/main", "abc")
+	require.NoError(t, err)
+	require.Equal(t, "job-1", job)
+	require.Len(t, bodies, 2)
+	require.Contains(t, bodies[0], `"commit_sha":"abc"`)
+	require.Equal(t, bodies[0], bodies[1], "the build asked again is the build refused")
+}
+
+// onceReader is a body net/http cannot rewind.
+type onceReader struct{ r io.Reader }
+
+func (o onceReader) Read(p []byte) (int, error) { return o.r.Read(p) }
+
+func TestABodyThatCannotBeReadAgainIsNotSentAgain(t *testing.T) {
 	var hits atomic.Int32
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.Header().Set("Retry-After", "0")
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
-	_, err := c.Build(t.Context(), "proj", "git.test/a/b", "refs/heads/main", "abc")
+	_, err := c.do(t.Context(), http.MethodPost, []string{"build", "proj"}, nil, onceReader{strings.NewReader("{}")})
 	require.True(t, IsStatus(err, http.StatusTooManyRequests))
 	require.Equal(t, int32(1), hits.Load(), "its body is spent")
 }
