@@ -281,12 +281,16 @@ type fx struct {
 // newFx is auth started on a node, its users in a store of their own, with a keyring
 // on a node of its own, on the boot their nodes found a genesis.yaml giving auth the
 // admin's password and the forge app's secret. A forge that signs in and one that
-// does not are configured, and the clock stands still until the test moves it.
+// does not are configured, and the clock stands still until the test moves it. It
+// returns once auth has kept those secrets, which it does in the background after
+// Start: a test that changed one before then would see the keep undo it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
 	f := unstarted(t, mutate...)
 	f.startRing()
 	f.startAuth()
+	_, err := f.s.keys.Secret(t.Context(), AdminSecret)
+	require.NoError(t, err)
 	return f
 }
 
