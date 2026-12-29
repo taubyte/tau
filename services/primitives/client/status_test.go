@@ -214,7 +214,7 @@ func TestAgainIsARetryAndNothingElse(t *testing.T) {
 		connect.NewError(connect.CodeUnavailable, errors.New("gone")),
 		connect.NewError(connect.CodeAborted, errors.New("moved")),
 	} {
-		assert.True(t, Again(err), "%v is a retry", err)
+		assert.True(t, Writes{}.Again(err), "%v is a retry", err)
 	}
 	for _, err := range []error{
 		nil,
@@ -223,7 +223,7 @@ func TestAgainIsARetryAndNothingElse(t *testing.T) {
 		errors.New("a failure nothing named"),
 		connect.NewError(connect.CodeInvalidArgument, errors.New("no")),
 	} {
-		assert.False(t, Again(err), "%v is not a retry", err)
+		assert.False(t, Writes{}.Again(err), "%v is not a retry", err)
 	}
 }
 
@@ -243,5 +243,5 @@ func TestACallThatNeverReachedTheServiceIsAskedAgain(t *testing.T) {
 
 	_, err = client.Append(t.Context(), grantFor("QmLog"), "1", []byte("x"))
 	require.True(t, rpc.Unreached(err), "%v", err)
-	require.True(t, Again(err))
+	require.True(t, Writes{}.Again(err))
 }

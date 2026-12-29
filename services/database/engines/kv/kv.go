@@ -132,9 +132,13 @@ func (c *conn) Delete(ctx context.Context, key string) error {
 	return c.store.Delete(ctx, at)
 }
 
-// List names the keys under a prefix, sorted, WITHOUT this database's own
+// List names the keys beginning with a prefix, sorted, WITHOUT this database's own
 // prefix on them — a caller asked about its own keys and should get its own
 // keys back.
+//
+// A STORE SCANS WHOLE SEGMENTS: a kvdb reads its prefix as a path, so `order:` holds
+// nothing of `order:1` there. The store is asked for the segment the prefix ends in,
+// and what it answers is cut to the prefix here.
 func (c *conn) List(ctx context.Context, prefix string) ([]string, error) {
 	if c.err != nil {
 		return nil, c.err
@@ -144,7 +148,7 @@ func (c *conn) List(ctx context.Context, prefix string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys, err := c.store.List(ctx, at)
+	keys, err := c.store.List(ctx, at[:strings.LastIndexByte(at, '/')])
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +156,7 @@ func (c *conn) List(ctx context.Context, prefix string) ([]string, error) {
 	out := make([]string, 0, len(keys))
 	for _, full := range keys {
 		_, key, ok := strings.Cut(full, c.prefix)
-		if !ok || key == "" {
+		if !ok || key == "" || !strings.HasPrefix(key, prefix) {
 			continue
 		}
 		out = append(out, key)

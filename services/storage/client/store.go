@@ -28,10 +28,13 @@ const UnderHeldMeta = "storage-under-held"
 // chunkSize is how much of a put each message carries.
 const chunkSize = 256 << 10
 
+// Puts are puts carrying an id, as rpc.Retry.Repeat asks them.
+type Puts struct{}
+
 // Again reports whether a put carrying an id may be asked again under it: one that
 // never reached the service, one whose answer was lost on the way back, one fewer
 // nodes took than the cloud promises, or one the service answered Unavailable.
-func Again(err error) bool {
+func (Puts) Again(err error) bool {
 	return rpc.Unreached(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
 }
 

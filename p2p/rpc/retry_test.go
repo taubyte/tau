@@ -207,3 +207,55 @@ func TestDoTriesUntilACallSucceedsOrTheRetryRunsOut(t *testing.T) {
 	require.ErrorIs(t, patient.Do(gone, func() error { calls.Add(1); return never }), never)
 	require.EqualValues(t, 1, calls.Load(), "a caller already gone was waited for")
 }
+
+var (
+	errLost    = errors.New("the answer was lost")
+	errRefused = errors.New("the service refused it")
+)
+
+// lostAnswers is a write whose lost answer is asked again, and nothing else.
+type lostAnswers struct{}
+
+func (lostAnswers) Again(err error) bool { return errors.Is(err, errLost) }
+
+func TestAWriteIsAskedAgainOnlyWhileItsAnswerSaysSo(t *testing.T) {
+	var calls atomic.Int32
+	err := patient.Repeat(t.Context(), lostAnswers{}, func() error {
+		if calls.Add(1) < 3 {
+			return errLost
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.EqualValues(t, 3, calls.Load())
+
+	calls.Store(0)
+	err = patient.Repeat(t.Context(), lostAnswers{}, func() error {
+		if calls.Add(1) < 2 {
+			return errLost
+		}
+		return errRefused
+	})
+	require.ErrorIs(t, err, errRefused)
+	require.EqualValues(t, 2, calls.Load(), "a refusal was asked again")
+}
+
+func TestAWriteAskedAgainStopsWhenTheRetryRunsOut(t *testing.T) {
+	var calls atomic.Int32
+	began := time.Now()
+	err := quick.Repeat(t.Context(), lostAnswers{}, func() error { calls.Add(1); return errLost })
+	require.ErrorIs(t, err, errLost, "the caller is told the last answer")
+	require.GreaterOrEqual(t, time.Since(began), quick.For, "it gave up before its retry ran out")
+	require.Greater(t, calls.Load(), int32(1))
+}
+
+func TestAWriteAskedAgainStopsWithItsCaller(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	var calls atomic.Int32
+	began := time.Now()
+	err := rpc.Retry{First: time.Minute, Max: time.Minute}.Repeat(ctx, lostAnswers{}, func() error { calls.Add(1); return errLost })
+	require.ErrorIs(t, err, errLost)
+	require.EqualValues(t, 1, calls.Load())
+	require.Less(t, time.Since(began), time.Second, "a caller that left was kept waiting for the whole retry")
+}
