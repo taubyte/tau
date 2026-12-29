@@ -139,6 +139,21 @@ func TestAnAnswerToldToBreakBeforeItsHeadersBringsNone(t *testing.T) {
 	require.Equal(t, 2, l.Lost())
 }
 
+func TestAnAnswerWithLessDataThanToldIsKeptWhole(t *testing.T) {
+	server, caller, svc := echoing(t)
+	l := rpctest.Lose(caller, echoed)
+	c := dial(t, l, server.ID())
+
+	l.NextAfterData(2)
+	for _, what := range []string{"whole", "after"} {
+		got, err := say(t.Context(), c, what)
+		require.NoError(t, err, "an answer ending before the data it was to be cut after was cut")
+		require.Equal(t, what, got)
+	}
+	require.Zero(t, l.Lost())
+	require.EqualValues(t, 2, svc.ran.Load())
+}
+
 func TestAStreamOnAnotherProtocolLosesNothing(t *testing.T) {
 	server, caller, _ := echoing(t)
 	l := rpctest.Lose(caller, "/rpctest/other/v1")
