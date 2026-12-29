@@ -105,8 +105,9 @@ type Repeatable interface {
 // It asks again for no longer than DefaultRetryFor, whatever r says: the node serving
 // the write keeps an id at least that long after it ran, and cannot read the caller's
 // bound. Each call after the first is handed a context that ends there, so nothing
-// within one, such as a reacher waiting for its node, reaches the node later. The first
-// carries an id no node has seen yet, and runs for as long as ctx lets it.
+// within one, such as a reacher waiting for its node, reaches the node later; a call the
+// bound cuts short leaves the answer before it as the one returned. The first carries
+// an id no node has seen yet, and runs for as long as ctx lets it.
 func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func(context.Context) error) error {
 	r = r.Defaults()
 	r.For = min(r.For, DefaultRetryFor)
@@ -118,7 +119,11 @@ func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func(context.Context
 	again, cancel := context.WithDeadline(ctx, b.deadline)
 	defer cancel()
 	for b.wait(again) {
-		if err = fn(again); err == nil || !w.Again(err) {
+		last := fn(again)
+		if last != nil && again.Err() != nil && ctx.Err() == nil {
+			break
+		}
+		if err = last; err == nil || !w.Again(err) {
 			break
 		}
 	}

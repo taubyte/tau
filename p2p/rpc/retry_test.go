@@ -249,6 +249,23 @@ func TestAWriteAskedAgainStopsWhenTheRetryRunsOut(t *testing.T) {
 	require.Greater(t, calls.Load(), int32(1))
 }
 
+// A CALL THE BOUND CUTS SHORT IS NO ANSWER: the caller is told what the service said
+// before it, not that the bound ran out.
+func TestACallCutAtTheBoundLeavesTheAnswerBeforeIt(t *testing.T) {
+	bound := rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 30 * time.Millisecond}
+	var calls atomic.Int32
+	err := bound.Repeat(t.Context(), lostAnswers{}, func(ctx context.Context) error {
+		if calls.Add(1) == 1 {
+			return errLost
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	require.ErrorIs(t, err, errLost)
+	require.NotErrorIs(t, err, context.DeadlineExceeded)
+	require.EqualValues(t, 2, calls.Load())
+}
+
 func TestAWriteAskedAgainStopsWithItsCaller(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
