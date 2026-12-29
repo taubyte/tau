@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/libp2p/go-libp2p/core/host"
@@ -17,20 +18,41 @@ import (
 )
 
 // Losing is a host whose streams on one protocol lose answers when told to: the
-// stream hands on what it reads up to the end of the answer's headers, then resets.
-// The caller has the answer begun and never finished, after the service ran the call.
+// stream hands on what it reads up to the end of the answer's headers, or up to their
+// start, then resets. The caller has the answer begun and never finished, or never
+// begun, after the service ran the call.
 type Losing struct {
 	host.Host
-	id    protocol.ID
-	armed atomic.Int32
-	lost  atomic.Int32
+	id   protocol.ID
+	mu   sync.Mutex
+	due  []cut
+	lost atomic.Int32
 }
+
+// cut is where an answer due to be lost breaks off.
+type cut int
+
+const (
+	afterHeaders cut = iota
+	beforeHeaders
+)
 
 // Lose is h with its streams on id losing answers when told to.
 func Lose(h host.Host, id protocol.ID) *Losing { return &Losing{Host: h, id: id} }
 
-// Next has the next answer any of l's streams read lost, after the ones already told.
-func (l *Losing) Next() { l.armed.Add(1) }
+// Next has the next answer any of l's streams read lost after its headers, after the
+// ones already told.
+func (l *Losing) Next() { l.tell(afterHeaders) }
+
+// NextBeforeHeaders has the next answer any of l's streams read lost before its
+// headers, after the ones already told.
+func (l *Losing) NextBeforeHeaders() { l.tell(beforeHeaders) }
+
+func (l *Losing) tell(c cut) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.due = append(l.due, c)
+}
 
 // Lost is how many answers l has lost.
 func (l *Losing) Lost() int { return int(l.lost.Load()) }
@@ -44,18 +66,17 @@ func (l *Losing) NewStream(ctx context.Context, p peer.ID, pids ...protocol.ID) 
 	return &losing{Stream: s, from: l}, nil
 }
 
-// take is one answer to lose, if one is due.
-func (l *Losing) take() bool {
-	for {
-		n := l.armed.Load()
-		if n <= 0 {
-			return false
-		}
-		if l.armed.CompareAndSwap(n, n-1) {
-			l.lost.Add(1)
-			return true
-		}
+// take is where the next answer to lose breaks off, if one is due.
+func (l *Losing) take() (cut, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.due) == 0 {
+		return 0, false
 	}
+	c := l.due[0]
+	l.due = l.due[1:]
+	l.lost.Add(1)
+	return c, true
 }
 
 // node is a node reaching others through a host that loses answers.
@@ -99,12 +120,10 @@ func (s *losing) Read(b []byte) (int, error) {
 		if s.out > 0 {
 			n := copy(b, s.in[:s.out])
 			s.in, s.out = s.in[n:], s.out-n
-			if s.out == 0 && s.cut {
-				s.gone = true
-				s.Stream.Reset()
-			}
+			s.end()
 			return n, nil
 		}
+		s.end()
 		if s.gone {
 			return 0, network.ErrReset
 		}
@@ -120,8 +139,16 @@ func (s *losing) Read(b []byte) (int, error) {
 	}
 }
 
+// end resets the stream once everything before a cut has been handed on.
+func (s *losing) end() {
+	if s.out == 0 && s.cut && !s.gone {
+		s.gone = true
+		s.Stream.Reset()
+	}
+}
+
 // frames counts the whole frames read as ready to hand on, stopping after an answer's
-// headers when one is due to be lost.
+// headers, or before them, when one is due to be lost.
 func (s *losing) frames() {
 	for len(s.in)-s.out >= frameHeader {
 		h := s.in[s.out:]
@@ -130,11 +157,16 @@ func (s *losing) frames() {
 		if end > len(s.in) {
 			return
 		}
-		s.out = end
 		stream := binary.BigEndian.Uint32(h[5:9]) & 0x7fffffff
-		if h[3] == headers && stream != 0 && s.from.take() {
-			s.cut = true
-			return
+		if h[3] == headers && stream != 0 {
+			if c, due := s.from.take(); due {
+				if c == afterHeaders {
+					s.out = end
+				}
+				s.cut = true
+				return
+			}
 		}
+		s.out = end
 	}
 }
