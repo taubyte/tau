@@ -16,7 +16,8 @@
 // EvtPeerProtocolsUpdated.
 //
 // Identify runs once on a connection. One it failed on leaves a peer heard of on no
-// other connection with nothing in the book for as long as it lives, so gossip,
+// other connection with no more in the book than a stream negotiated with it since
+// put there, for as long as the connection lives, so gossip,
 // routing and discovery, which go by the book, pass the peer by. A Keeper connects
 // to such a peer again, so identify runs on a new connection: soon after the first
 // failure, and twice as long after each failure that follows, up to reconnectMax.
@@ -355,7 +356,7 @@ func sameSet(a, b []protocol.ID) bool {
 }
 
 // unidentified connects to p again, after a pause, if identify failed on its
-// connection and nothing is in the book for it. It is called from the loop only.
+// connection and told the book nothing of it. It is called from the loop only.
 func (k *Keeper) unidentified(p peer.ID) {
 	if !k.unknown(p) {
 		return
@@ -379,13 +380,15 @@ func (k *Keeper) unidentified(p peer.ID) {
 	}()
 }
 
-// unknown reports whether p is connected with nothing in the book.
+// unknown reports whether p is connected and identify told the book nothing of it.
+// Every peer serves identify, so a book without it holds only what a stream
+// negotiated with p since, which says nothing of the rest.
 func (k *Keeper) unknown(p peer.ID) bool {
 	if k.host.Network().Connectedness(p) != network.Connected {
 		return false
 	}
 	book, err := k.host.Peerstore().GetProtocols(p)
-	return err == nil && len(book) == 0
+	return err == nil && !slices.Contains(book, identify.ID)
 }
 
 // reconnect closes p's connections and connects to it again, where the book has it
