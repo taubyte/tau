@@ -126,6 +126,47 @@ func TestAnAppendWhoseAnswerBrokeOnItsWayBackIsAskedAgain(t *testing.T) {
 	require.Equal(t, "c1", cursor)
 }
 
+// refusedFirst refuses its first append as a node not leading the log does, and lands
+// every append after it at one cursor.
+type refusedFirst struct {
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
+	asked, landed atomic.Int32
+}
+
+func (r *refusedFirst) LogAppend(context.Context, *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
+	if r.asked.Add(1) == 1 {
+		return nil, Wire(ErrNotLeading)
+	}
+	r.landed.Add(1)
+	return connect.NewResponse(&primitivesv1.LogCursor{Cursor: "c1"}), nil
+}
+
+// AN APPEND WHOSE REFUSAL BROKE ON ITS WAY BACK IS ASKED AGAIN under its id and lands
+// once: a node not leading the log refused it Aborted, and the one stream the refusal
+// came on reset while its body was read, which connect alone names Unknown.
+func TestAnAppendWhoseRefusalBrokeOnItsWayBackIsAskedAgainAndLandsOnce(t *testing.T) {
+	svc := &refusedFirst{}
+	client, answers := losing(t, svc)
+
+	answers.Next()
+	var errs []error
+	var cursor string
+	err := rpc.Retry{First: time.Millisecond, Max: time.Millisecond}.Repeat(t.Context(), Writes{}, func(ctx context.Context) error {
+		var err error
+		cursor, err = client.Append(ctx, grantFor("QmLog"), "1", []byte("x"))
+		errs = append(errs, err)
+		return err
+	})
+	require.NoError(t, err, "an append whose refusal was lost was not asked again")
+	require.Equal(t, "c1", cursor)
+	require.Len(t, errs, 2)
+	require.True(t, rpc.Lost(errs[0]), "%v", errs[0])
+	require.Equal(t, connect.CodeUnknown, connect.CodeOf(errs[0]), "%v", errs[0])
+	require.Equal(t, 1, answers.Lost())
+	require.EqualValues(t, 2, svc.asked.Load())
+	require.EqualValues(t, 1, svc.landed.Load(), "an append asked again landed twice")
+}
+
 func TestEveryRefusalReachesARemoteCallerAsItReachesALocalOne(t *testing.T) {
 	client, svc := refusing(t)
 	grant := grantFor("QmSomeQueueTheHandlerNeverLooksAt")

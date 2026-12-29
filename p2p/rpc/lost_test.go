@@ -185,3 +185,70 @@ func TestNoAnswerTheServiceSentOrTheCallerLeftIsLost(t *testing.T) {
 
 	require.False(t, rpc.Lost(unreachedError(t)), "a call that never reached the service was named lost")
 }
+
+// refusingFirst is the echo service refusing its first calls Aborted, which connect
+// answers with status 409 and the error in the body, and answering every call after.
+type refusingFirst struct {
+	*echoService
+	refuse int32
+	ran    atomic.Int32
+}
+
+func (r *refusingFirst) Unary(ctx context.Context, req *connect.Request[echov1.EchoRequest]) (*connect.Response[echov1.EchoResponse], error) {
+	if r.ran.Add(1) <= r.refuse {
+		return nil, connect.NewError(connect.CodeAborted, errors.New("not now"))
+	}
+	return r.echoService.Unary(ctx, req)
+}
+
+// A REFUSAL WHOSE BODY WAS LOST ON THE WAY BACK IS LOST, under the code connect gives
+// its status: never Unavailable, which a write carrying no id is sent again on.
+func TestARefusalLostWhileItsBodyWasReadIsLostUnderItsStatusCode(t *testing.T) {
+	server, client := twoHosts(t)
+	l := rpctest.Lose(client, testProtocol)
+	svc := &refusingFirst{echoService: newEchoService(), refuse: 2}
+	serve(t, server, svc)
+	conn, err := rpc.NewClient(l, server.ID(), testProtocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	echo := echov1connect.NewEchoServiceClient(conn.HTTP(), conn.URL())
+
+	l.Next()
+	_, err = echo.Unary(t.Context(), connect.NewRequest(&echov1.EchoRequest{}))
+	require.True(t, rpc.Lost(err), "a refusal whose body was lost was not named lost: %v", err)
+	require.Equal(t, connect.CodeUnknown, connect.CodeOf(err), "the code is not the one connect gives a 409: %v", err)
+	require.False(t, connect.IsWireError(err), "the service's error never came")
+	require.False(t, rpc.Unreached(err), "a call the service ran was taken for one that never reached it")
+	require.Contains(t, err.Error(), "409")
+	require.True(t, rpc.Reads{}.Again(err))
+	require.Equal(t, 1, l.Lost())
+
+	_, err = echo.Unary(t.Context(), connect.NewRequest(&echov1.EchoRequest{}))
+	require.Equal(t, connect.CodeAborted, connect.CodeOf(err), "%v", err)
+	require.True(t, connect.IsWireError(err))
+	require.False(t, rpc.Lost(err), "a refusal that came whole was named lost")
+	require.EqualValues(t, 2, svc.ran.Load())
+}
+
+func TestAReadWhoseRefusalWasLostIsAskedAgainAndAnswers(t *testing.T) {
+	server, client := twoHosts(t)
+	l := rpctest.Lose(client, testProtocol)
+	svc := &refusingFirst{echoService: newEchoService(), refuse: 1}
+	serve(t, server, svc)
+	r := rpc.Reach(patient, at(server.ID()), echoes{t: t, h: l})
+	t.Cleanup(func() { r.Close() })
+
+	l.Next()
+	var got []byte
+	err := r.Repeat(t.Context(), rpc.Reads{}, func(ctx context.Context, echo echov1connect.EchoServiceClient) error {
+		res, err := echo.Unary(ctx, connect.NewRequest(&echov1.EchoRequest{Payload: []byte("read")}))
+		if err == nil {
+			got = res.Msg.Payload
+		}
+		return err
+	})
+	require.NoError(t, err, "a read whose refusal was lost was not asked again")
+	require.Equal(t, []byte("read"), got)
+	require.Equal(t, 1, l.Lost())
+	require.EqualValues(t, 2, svc.ran.Load())
+}
