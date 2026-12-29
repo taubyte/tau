@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -115,15 +116,18 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 	}
 
 	// The record lands before the head moves, so no published position lacks its record.
-	// It lands under its own digest, not the position: a leader that stalled and lost the
-	// election still writes, but to a key only its bytes produce, which nothing points at
-	// once its commit is refused; both refusal arms remove it (records.orphaned).
+	// It lands under a name this attempt draws, not the position: a leader that stalled
+	// and lost the election still writes, but to a key no other attempt writes, which
+	// nothing points at once its commit is refused; both refusal arms remove it
+	// (records.orphaned). A name taken from the bytes would not do: a retry on the next
+	// leader in the same second writes the same bytes there, and taking this attempt's
+	// back would take the one that was published.
 	raw, err := json.Marshal(logRecord{At: r.service.clock().Unix(), Data: data})
 	if err != nil {
 		return "", err
 	}
-	digest := digestOf(raw)
-	if err := db.Put(ctx, recordKey(prefix, head, digest), raw); err != nil {
+	name := rand.Text()
+	if err := db.Put(ctx, recordKey(prefix, head, name), raw); err != nil {
 		return "", fmt.Errorf("primitives: writing the record: %w", err)
 	}
 
@@ -131,7 +135,7 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 	// stands down. The sliver where such a node holds but has not applied that entry needs
 	// a conditional write pkg/raft lacks.
 	if now, err := headOf(cluster, prefix); err != nil || now != head {
-		r.orphaned(ctx, db, prefix, head, digest)
+		r.orphaned(ctx, db, prefix, head, name)
 		return "", fmt.Errorf("%w: position %d was taken while this record was being written",
 			ErrNotLeading, head)
 	}
@@ -141,7 +145,7 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 	// published without its record, never left holding one the head has passed, and
 	// an id is held exactly when its record is.
 	err = cluster.Batch([]raft.BatchOp{
-		{Set: &raft.SetCommand{Key: atKey(prefix, head), Value: occupant(digest, id)}},
+		{Set: &raft.SetCommand{Key: atKey(prefix, head), Value: occupant(name, id)}},
 		{Set: &raft.SetCommand{Key: idKey(prefix, idSegment(id)), Value: []byte(strconv.FormatUint(head, 10))}},
 		{Set: &raft.SetCommand{Key: headKey(prefix), Value: []byte(strconv.FormatUint(head+1, 10))}},
 	}, applyTimeout)
@@ -152,7 +156,7 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 		return encodeCursor(head), nil
 	case errors.Is(err, raft.ErrNotLeader):
 		// Refused before raft took it, so nothing will ever point at the record.
-		r.orphaned(ctx, db, prefix, head, digest)
+		r.orphaned(ctx, db, prefix, head, name)
 		return "", fmt.Errorf("%w: advancing the log's head", r.service.notLeading(cluster))
 	}
 
@@ -167,10 +171,14 @@ func (r *records) append(ctx context.Context, spec Spec, id string, data []byte)
 // commits after it, so once that write applies, the append has applied or never will.
 func (r *records) settle(w *appender, cluster raft.Cluster, prefix string) error {
 	if !w.unsettled {
-		if err := cluster.Barrier(applyTimeout); err != nil {
-			return fmt.Errorf("primitives: reading the log's head: %w", err)
+		err := cluster.Barrier(applyTimeout)
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, raft.ErrNotLeader):
+			return fmt.Errorf("%w: reading the log's head", r.service.notLeading(cluster))
 		}
-		return nil
+		return fmt.Errorf("primitives: reading the log's head: %w", err)
 	}
 
 	err := cluster.Batch([]raft.BatchOp{{Set: &raft.SetCommand{Key: fenceKey(prefix), Value: []byte{}}}}, applyTimeout)
@@ -181,7 +189,8 @@ func (r *records) settle(w *appender, cluster raft.Cluster, prefix string) error
 	case errors.Is(err, raft.ErrNotLeader):
 		return fmt.Errorf("%w: settling the log", r.service.notLeading(cluster))
 	}
-	return fmt.Errorf("primitives: settling the log: %w", err)
+	// The fence is taken and not confirmed, as the append before it was.
+	return fmt.Errorf("%w: settling the log: %w", ErrUncertain, err)
 }
 
 // placed is where the append with id landed, if this log holds it. The position is
@@ -245,8 +254,8 @@ func (r *records) read(ctx context.Context, spec Spec, after string, limit uint3
 		if !held {
 			break
 		}
-		digest, _ := occupantOf(value)
-		raw, err := db.Get(ctx, recordKey(prefix, at, digest))
+		name, _ := occupantOf(value)
+		raw, err := db.Get(ctx, recordKey(prefix, at, name))
 		if err != nil {
 			// A store that cannot answer is not a log with nothing more: a short page means caught
 			// up, so the error is returned rather than ending the page.
@@ -305,8 +314,8 @@ func (r *records) sweep(ctx context.Context, spec Spec, keep retention) (int, er
 		if !ok {
 			break
 		}
-		digest, _ := occupantOf(value)
-		raw, err := db.Get(ctx, recordKey(prefix, at, digest))
+		name, _ := occupantOf(value)
+		raw, err := db.Get(ctx, recordKey(prefix, at, name))
 		if err != nil {
 			// A failing store is reported, not read as a log inside its budget.
 			if !missing(err) {
@@ -355,8 +364,8 @@ func (r *records) drop(ctx context.Context, cluster raft.Cluster, db kvdb.Instan
 	ops := make([]raft.BatchOp, 0, 2*(from-floor+1)+1)
 	for at := from; ; at-- {
 		if value, ok := cluster.Get(atKey(prefix, at)); ok {
-			digest, segment := occupantOf(value)
-			gone[at] = digest
+			name, segment := occupantOf(value)
+			gone[at] = name
 			ops = append(ops, raft.BatchOp{Delete: &raft.DeleteCommand{Key: atKey(prefix, at)}})
 			if held, ok := cluster.Get(idKey(prefix, segment)); ok && string(held) == strconv.FormatUint(at, 10) {
 				ops = append(ops, raft.BatchOp{Delete: &raft.DeleteCommand{Key: idKey(prefix, segment)}})
@@ -382,8 +391,8 @@ func (r *records) drop(ctx context.Context, cluster raft.Cluster, db kvdb.Instan
 
 	// The bytes are already unreachable, so a failed delete leaves garbage, not a hole,
 	// and is not retried. kvdb grows on delete (a tombstone) and nothing here compacts.
-	for at, digest := range gone {
-		if err := db.Delete(ctx, recordKey(prefix, at, digest)); err != nil {
+	for at, name := range gone {
+		if err := db.Delete(ctx, recordKey(prefix, at, name)); err != nil {
 			logger.Warnf("primitives: %s kept the bytes of the record at %d: %s", prefix, at, err)
 		}
 	}
@@ -393,8 +402,8 @@ func (r *records) drop(ctx context.Context, cluster raft.Cluster, db kvdb.Instan
 // orphaned removes a record whose position was never published: only the writer
 // knows its key. A process dying between the two writes still leaks one record, until
 // something compacts the store.
-func (r *records) orphaned(ctx context.Context, db kvdb.Instance, prefix string, at uint64, digest string) {
-	if err := db.Delete(ctx, recordKey(prefix, at, digest)); err != nil {
+func (r *records) orphaned(ctx context.Context, db kvdb.Instance, prefix string, at uint64, name string) {
+	if err := db.Delete(ctx, recordKey(prefix, at, name)); err != nil {
 		logger.Warnf("primitives: %s left the record it could not publish at %d: %s", prefix, at, err)
 	}
 }
@@ -516,26 +525,20 @@ func idSegment(id string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// occupant is an atKey's value: the record's digest, then the segment of the id it
-// was appended under.
-func occupant(digest, id string) []byte { return []byte(digest + "/" + idSegment(id)) }
+// occupant is an atKey's value: the record's name, then the segment of the id it was
+// appended under.
+func occupant(name, id string) []byte { return []byte(name + "/" + idSegment(id)) }
 
-func occupantOf(value []byte) (digest, segment string) {
-	digest, segment, _ = strings.Cut(string(value), "/")
-	return digest, segment
+func occupantOf(value []byte) (name, segment string) {
+	name, segment, _ = strings.Cut(string(value), "/")
+	return name, segment
 }
 
 // recordKey is where one position's record sits: the zero-padded position so store
-// order is log order, then the digest so two leaders writing different bytes write
-// two keys and only raft's choice is read.
-func recordKey(prefix string, at uint64, digest string) string {
-	return prefix + "/records/" + fmt.Sprintf("%020d", at) + "/" + digest
-}
-
-// digestOf names a record by its bytes.
-func digestOf(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+// order is log order, then the name the attempt that wrote it drew, so two attempts
+// write two keys and only raft's choice is read.
+func recordKey(prefix string, at uint64, name string) string {
+	return prefix + "/records/" + fmt.Sprintf("%020d", at) + "/" + name
 }
 
 // A cursor is opaque (wit/deps/taubyte-log), base64 so nobody assembles one.
