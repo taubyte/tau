@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/fsys"
 	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -271,10 +272,13 @@ func (c *cloud) onFollower(step func(p *server) error) error {
 	return err
 }
 
-// outside is a node running nothing, reaching placement by discovery.
+// outside is a node running nothing, reaching placement by discovery. It waits for
+// placement as a node does: a dropped connection makes its discovery doubt a node for
+// longer than the moment a test node is given.
 func (c *cloud) outside() (resent, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
+	rpc.SetRetry(in, rpc.Retry{})
 	cl := client.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
 	return resent{Client: cl, t: c.t}, in
