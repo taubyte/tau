@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/libp2p/go-libp2p/core/network"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
@@ -473,6 +475,28 @@ func (c *cloud) carry(s *proxied, binds ...Bind) {
 type proxied struct {
 	*Service
 	cloud *cloud
+	node  *servicetest.Instance
+	// reaches is each service the proxy reaches, and the nodes of its cloud serving it.
+	reaches map[protocol.ID][]libp2ppeer.ID
+}
+
+// rejoined waits until the proxy is connected to every node serving what it reaches
+// and its discovery finds each of them again. A cut lasts longer than a run, and
+// discovery doubts a node for a while after its connection is lost: a run begun
+// before then is faulted, or finds nothing, however many times it is run.
+func (p *proxied) rejoined(t testing.TB) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		for id, at := range p.reaches {
+			known := discovery.Find(p.node, id).Known()
+			for _, n := range at {
+				if p.node.Host().Network().Connectedness(n) != network.Connected || !slices.Contains(known, n) {
+					return false
+				}
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "the proxy never found its cloud's services again")
 }
 
 // faults is how many faults the network has made so far on the streams between the
@@ -486,7 +510,8 @@ func (p *proxied) faults() uint64 {
 }
 
 // attempts bounds the runs of a step before one is carried intact: at the profiles'
-// rates, that many faulted in a row is a fault the step itself makes.
+// rates, that many faulted in a row, each begun once the proxy rejoined its cloud, is
+// a fault the step itself makes.
 const attempts = 20
 
 // intact runs step until a run of it is carried with no fault on the proxy's streams,
@@ -495,6 +520,7 @@ const attempts = 20
 func intact[T any](t *testing.T, p *proxied, step func() T, faulted func(T)) T {
 	t.Helper()
 	for range attempts {
+		p.rejoined(t)
 		before := p.faults()
 		got := step()
 		if p.faults() == before {
@@ -538,6 +564,7 @@ func (r trial) until(t *testing.T, cond func() bool, wait time.Duration, msg str
 func (p *proxied) trials(t *testing.T, step func(r trial)) {
 	t.Helper()
 	for n := range attempts {
+		p.rejoined(t)
 		r := trial{n: n, p: p, before: p.faults()}
 		step(r)
 		if !r.faulted() {
@@ -623,6 +650,7 @@ func alive(t tb, err error) {
 func (p *proxied) converse(t *testing.T, talk func(t tb), fresh ...forgets) {
 	t.Helper()
 	for range attempts {
+		p.rejoined(t)
 		forget(fresh)
 		r := &run{t: t}
 		before := p.faults()
@@ -676,19 +704,22 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*proxied, *warnings) {
 		*into.(*hostConfig) = section
 		return nil
 	})
-	found := []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol}
-	if c.placement != nil {
-		found = append(found, placements.Protocol)
-	}
-	for _, id := range found {
-		require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	reaches := map[protocol.ID][]libp2ppeer.ID{}
+	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol, placements.Protocol} {
+		for _, n := range c.nodes {
+			if slices.Contains(n.Host().Mux().Protocols(), id) {
+				reaches[id] = append(reaches[id], n.ID())
+			}
+		}
 	}
 	s, err := New(in.For(t, proxyclient.Name))
 	require.NoError(t, err)
 	said := &warnings{}
 	s.warn = said.add
+	p := &proxied{Service: s, cloud: c, node: in, reaches: reaches}
+	p.rejoined(t)
 	in.Start(t, proxyclient.Name, s)
-	return &proxied{Service: s, cloud: c}, said
+	return p, said
 }
 
 // served is a proxy in a cloud deploying res, with no placement to say what it
