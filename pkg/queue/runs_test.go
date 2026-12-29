@@ -60,14 +60,18 @@ func TestAStartInsideItsWindowIsTheRunItBegan(t *testing.T) {
 }
 
 func TestAStartPastItsWindowIsANewRun(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.mustStart(t, "order-42", "one", h.clock.now().Add(time.Minute))
-	first := h.started(t)
+	for _, id := range []string{"order-42", "order/42"} {
+		t.Run(id, func(t *testing.T) {
+			h := newHarness(t, Config{})
+			h.mustStart(t, id, "one", h.clock.now().Add(time.Minute))
+			first := h.started(t)
 
-	h.clock.advance(time.Minute)
-	h.mustStart(t, "order-42", "two", h.clock.now().Add(time.Minute))
-	if d := h.started(t); d.Run == first.Run || string(d.Data) != "two" {
-		t.Fatalf("a start past its window delivered %+v, after %+v", d, first)
+			h.clock.advance(time.Minute)
+			h.mustStart(t, id, "two", h.clock.now().Add(time.Minute))
+			if d := h.started(t); d.Run == first.Run || string(d.Data) != "two" {
+				t.Fatalf("a start past its window delivered %+v, after %+v", d, first)
+			}
+		})
 	}
 }
 
@@ -109,8 +113,31 @@ func TestAStartWithNoWindowIsANewRunEachTime(t *testing.T) {
 	}
 }
 
+// begun is n runs of id started at the group's queue entry with no window, each
+// claimed and acked there, as a first step takes its runs before it hands them on.
+func (h *harness) begun(t *testing.T, id string, n int) []Delivery {
+	t.Helper()
+	entry := h.open(t, Config{Name: "entry"})
+	var runs []Delivery
+	for range n {
+		if err := entry.Start(id, nil, time.Time{}); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		d, err := entry.Claim()
+		if err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		if err := entry.Ack(d); err != nil {
+			t.Fatalf("Ack: %v", err)
+		}
+		runs = append(runs, d)
+	}
+	return runs
+}
+
 func TestAMarkHoldsOnlyItsOwnRun(t *testing.T) {
 	h := newHarness(t, Config{})
+	runs := h.begun(t, "order-42", 2)
 	until := h.clock.now().Add(time.Minute)
 	handOn := func(run uint64, data string) {
 		t.Helper()
@@ -118,21 +145,23 @@ func TestAMarkHoldsOnlyItsOwnRun(t *testing.T) {
 			t.Fatalf("PushWith: %v", err)
 		}
 	}
-	handOn(1, "one")
+	handOn(runs[0].Run, "one")
 	h.started(t)
 
-	handOn(1, "one again")
+	handOn(runs[0].Run, "one again")
 	h.mustNotClaim(t)
 
-	handOn(2, "two")
-	if d := h.started(t); d.Run != 2 || string(d.Data) != "two" {
+	handOn(runs[1].Run, "two")
+	if d := h.started(t); d.Run != runs[1].Run || string(d.Data) != "two" {
 		t.Fatalf("a later run's hand-off delivered %+v", d)
 	}
 }
 
 func TestTwoRunsOfOneIdAreTwoItems(t *testing.T) {
 	h := newHarness(t, Config{})
-	if err := h.PushWith([]Item{{ID: "order-42", Run: 1}, {ID: "order-42", Run: 2}, {ID: "order-42", Run: 1}}); err != nil {
+	runs := h.begun(t, "order-42", 2)
+	one, two := runs[0].Run, runs[1].Run
+	if err := h.PushWith([]Item{{ID: "order-42", Run: one}, {ID: "order-42", Run: two}, {ID: "order-42", Run: one}}); err != nil {
 		t.Fatalf("PushWith: %v", err)
 	}
 	if ready, _ := depthOf(t, h); ready != 2 {
@@ -275,6 +304,21 @@ func TestAStartPointingAtNoWindowHolds(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	h.mustNotClaim(t)
+}
+
+func TestAStartPointingAtAnotherIdsWindowHoldsAndLeavesIt(t *testing.T) {
+	h := newHarness(t, Config{})
+	keys := newKeyspace("build")
+	other := keys.started(h.clock.now().Add(-time.Second), "order-7")
+	h.store.put(other, []byte("1"))
+	h.store.put(keys.start("order-42"), []byte(other))
+	if err := h.Queue.Start("order-42", []byte("one"), time.Time{}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.mustNotClaim(t)
+	if _, exists := h.store.Get(other); !exists {
+		t.Fatalf("a start of order-42 dropped the window of order-7")
+	}
 }
 
 func TestARunKeepsItsNumberIntoTheDeadLetter(t *testing.T) {

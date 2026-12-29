@@ -74,7 +74,7 @@ func (q *Queue) started(id string, now time.Time) (live bool, lapsed string) {
 	}
 	key := string(raw)
 	window, err := q.keys.parse(key)
-	if err != nil || window.state != startedSegment || window.at.After(now) {
+	if err != nil || window.state != startedSegment || window.name != escape(id) || window.at.After(now) {
 		return true, ""
 	}
 	return false, key

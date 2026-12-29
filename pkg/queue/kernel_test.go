@@ -673,15 +673,19 @@ func (k *kernel) starts(o opening, data string) bool {
 }
 
 // began is the first item of a run a Start made: of the run the counter has just
-// given, after the queue's delay, and never inside the window of the run before.
+// given, after the queue's delay, never inside the window of the run before, and with
+// a window of its own when the Start holds one past the write.
 func (k *kernel) began(s slot, a stored, after view, when span) {
 	o := opening{s.queue, s.id}
 	cfgs := k.configsOf(s.queue)
+	w, windowed := after.starts[o]
 	switch was, open := k.state.starts[o]; {
 	case after.runs != k.state.runs+1 || s.run != after.runs:
 		k.refuse("%v was started as run %d, and the counter went from %d to %d", s, s.run, k.state.runs, after.runs)
 	case open && was.until > when.to:
 		k.refuse("%v was started inside the window of run %d, open until %d", s, was.run, was.until)
+	case k.windowOwed(o, string(a.data), when) && (!windowed || w.run != s.run):
+		k.refuse("%v was started with no window for its run, by a Start holding one past the write", s)
 	case !delayed(cfgs, a.at, when):
 		k.refuse("%v was started ready at %d, not after its delay of %v from %d to %d", s, a.at, cfgs[0].Delay, when.from, when.to)
 	default:
@@ -739,6 +743,17 @@ func (k *kernel) opened(after view, when span) {
 			k.moves[moveClosed]++
 		}
 	}
+}
+
+// windowOwed says whether every Start of o carrying data in flight holds a window past
+// the write at when, so the run one of them started must leave one.
+func (k *kernel) windowOwed(o opening, data string, when span) bool {
+	for st := range k.opening {
+		if st.at == o && st.data == data && st.until <= when.to {
+			return false
+		}
+	}
+	return true
 }
 
 // startsUntil says whether a Start of o holding its window until until is in flight.

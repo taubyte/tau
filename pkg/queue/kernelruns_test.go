@@ -94,6 +94,19 @@ func TestTheKernelRefusesAStartInsideItsWindow(t *testing.T) {
 	r.saw(t, `{build job run 2} was started inside the window of run 1`)
 }
 
+func TestTheKernelRefusesAStartThatLeavesNoWindow(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	c := h.kernel.beforeStart(h.declared, "job", []byte("one"), h.clock.now().Add(time.Minute))
+	at := h.clock.now()
+	h.write(t,
+		set(runKey(at, run1), encoded(t, record{ID: "job", Run: 1, Data: []byte("one"), DeliverAt: at.UnixNano()})),
+		set("queue/build/index/job/"+run1, []byte(runKey(at, run1))),
+		set("queue/build/held", []byte("3")),
+		set(runsKey, []byte("1")))
+	h.kernel.afterStart(c, nil)
+	r.saw(t, `{build job run 1} was started with no window for its run`)
+}
+
 func TestTheKernelRefusesAWindowNoStartOpened(t *testing.T) {
 	h, r := kernelUnder(t, Config{})
 	until := h.clock.now().Add(time.Minute)
