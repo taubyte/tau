@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -147,6 +148,54 @@ func TestAStreamedAnswerLostPartWayIsLost(t *testing.T) {
 	require.False(t, stream.Receive(), "a message came on a stream that broke after its headers")
 	require.True(t, rpc.Lost(stream.Err()), "%v", stream.Err())
 	stream.Close()
+}
+
+// cutStream is where a test cuts a streamed answer, and what connect then says.
+type cutStream struct {
+	name    string
+	count   int32
+	payload int
+	after   int
+	got     int
+	code    connect.Code
+	says    string
+}
+
+// A STREAMED ANSWER CUT BETWEEN ITS MESSAGES, INSIDE ONE OR AFTER ITS END IS LOST,
+// whichever of connect's errors names the cut, and never Unavailable. Each cut is
+// after as many frames of the answer's data, a message being a frame unless it is
+// larger than one. The payloads are random, so compressing one leaves it as large.
+func TestAStreamedAnswerCutMidEnvelopeIsLost(t *testing.T) {
+	cuts := []cutStream{
+		{name: "between its messages", count: 2, payload: 1, after: 1, got: 1, code: connect.CodeInvalidArgument, says: "incomplete envelope"},
+		{name: "inside a message", count: 1, payload: 64 << 10, after: 1, got: 0, code: connect.CodeUnknown, says: "read enveloped message"},
+		{name: "after the end of the stream", count: 1, payload: 1, after: 2, got: 1, code: connect.CodeInternal, says: "after end-stream message"},
+	}
+	for _, c := range cuts {
+		t.Run(c.name, func(t *testing.T) {
+			svc, echo, l := lostOn(t, func(_, _ host.Host, _ *rpctest.Losing) {})
+			close(svc.gate)
+
+			payload := make([]byte, c.payload)
+			rand.Read(payload)
+			l.NextAfterData(c.after)
+			stream, err := echo.Countdown(t.Context(), connect.NewRequest(&echov1.EchoRequest{Count: c.count, Payload: payload}))
+			require.NoError(t, err)
+			var got int
+			for stream.Receive() {
+				got++
+			}
+			err = stream.Err()
+			stream.Close()
+			require.Equal(t, c.got, got)
+			require.True(t, rpc.Lost(err), "%v", err)
+			require.False(t, connect.IsWireError(err), "the service sent no error")
+			require.NotEqual(t, connect.CodeUnavailable, connect.CodeOf(err), "%v", err)
+			require.Equal(t, c.code, connect.CodeOf(err), "%v", err)
+			require.Contains(t, err.Error(), c.says)
+			require.Equal(t, 1, l.Lost())
+		})
+	}
 }
 
 func TestAReadWhoseAnswerWasLostIsAskedAgainAndAnswers(t *testing.T) {
