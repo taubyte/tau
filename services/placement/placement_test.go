@@ -147,22 +147,33 @@ func TestAReportIsKeptByTheLeader(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, cm.Defaults())
 	_, at := c.outside()
-	follower := c.follower()
-	require.NotNil(t, follower)
+	update := func(i int, req *connect.Request[placementv1.UpdateRequest]) error {
+		conn, err := rpc.NewClient(at.Host(), c.places[i].host.ID(), client.Protocol)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		_, err = placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, req)
+		return err
+	}
 
-	conn, err := rpc.NewClient(at.Host(), follower.host.ID(), client.Protocol)
-	require.NoError(t, err)
-	t.Cleanup(conn.Close)
-	api := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = api.Update(ctx, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4, Placements: []*placementv1.Placement{{Resource: "r"}}}))
+	err := c.throughFollower(at, func(i int) error {
+		return update(i, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4, Placements: []*placementv1.Placement{{Resource: "r"}}}))
+	})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		seen, ok, err := c.leader().store.sightOf(ctx, at.ID().String(), "worker")
+		leader := c.leader()
+		if leader == nil {
+			return false
+		}
+		seen, ok, err := leader.store.sightOf(ctx, at.ID().String(), "worker")
 		return err == nil && ok && seen.room == 0.4
 	}, 10*time.Second, 20*time.Millisecond, "the leader never kept the report for the node that sent it")
 
-	_, err = api.Update(ctx, sentFor(&placementv1.UpdateRequest{Service: "worker", Room: 0.4}, at.ID()))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group")
+	err = c.onFollower(at, func(i int) error {
+		return update(i, sentFor(&placementv1.UpdateRequest{Service: "worker", Room: 0.4}, at.ID()))
+	})
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group: %v", err)
 }
 
 // What a request must say, it says, or it is refused as such.

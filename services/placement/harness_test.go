@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -18,8 +20,13 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/fsys"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cm "github.com/taubyte/tau/services/cm/client"
@@ -249,6 +256,80 @@ func (c *cloud) follower() *server {
 		}
 	}
 	return nil
+}
+
+// term is the raft term of placement's group on the node at i, as the group answers
+// from on raft's own protocol, and whether it answered.
+func (c *cloud) term(from *servicetest.Instance, i int) (uint64, bool) {
+	c.t.Helper()
+	conn, err := rpc.NewClient(from.Host(), c.nodes[i].ID(), protocol.ID(raft.Protocol(client.Descriptor.Name)))
+	if err != nil {
+		return 0, false
+	}
+	defer conn.Close()
+	res, err := raftv1connect.NewRaftServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+		ClusterInfo(c.t.Context(), connect.NewRequest(&raftv1.ClusterInfoRequest{}))
+	if err != nil {
+		return 0, false
+	}
+	return res.Msg.GetTerm(), true
+}
+
+// onFollower is what step answered on a node that did not lead placement's group while
+// it ran, asked from from, run again until a run is one. Another node shown to lead in
+// the term the node was in before the run means the node led in none of that term, as
+// a term has at most one leader, and a term only grows. So a term the same after the
+// run as before it is a run on a node that never led.
+func (c *cloud) onFollower(from *servicetest.Instance, step func(i int) error) error {
+	c.t.Helper()
+	return c.followed(from, step, false)
+}
+
+// throughFollower is onFollower, run again too while the step is Unavailable, which
+// placement answers while its leadership moves or its database is busy.
+func (c *cloud) throughFollower(from *servicetest.Instance, step func(i int) error) error {
+	c.t.Helper()
+	return c.followed(from, step, true)
+}
+
+func (c *cloud) followed(from *servicetest.Instance, step func(i int) error, retried bool) error {
+	c.t.Helper()
+	var err error
+	require.Eventually(c.t, func() bool {
+		for i := range c.places {
+			before, ok := c.term(from, i)
+			if !ok || !c.ledByAnother(from, i, before) {
+				continue
+			}
+			err = step(i)
+			if after, ok := c.term(from, i); !ok || after != before {
+				continue
+			}
+			if !retried || connect.CodeOf(err) != connect.CodeUnavailable {
+				return true
+			}
+		}
+		return false
+	}, 30*time.Second, 20*time.Millisecond, "no step ran on a node that did not lead")
+	return err
+}
+
+// ledByAnother is whether a node other than the one at i is shown to lead placement's
+// group in term: its term is term both before and after it says it leads.
+func (c *cloud) ledByAnother(from *servicetest.Instance, i int, term uint64) bool {
+	c.t.Helper()
+	for j, p := range c.places {
+		if j == i {
+			continue
+		}
+		if before, ok := c.term(from, j); !ok || before != term || !p.db.Group().IsLeader() {
+			continue
+		}
+		if after, ok := c.term(from, j); ok && after == term {
+			return true
+		}
+	}
+	return false
 }
 
 // outside is a node running nothing, reaching placement by discovery.
