@@ -54,8 +54,9 @@ func newPool(h host.Host, r discovery.Resolver, p protocol.ID, max int) *Pool {
 
 // Do calls fn against peers one at a time until one answers other than
 // Unavailable, which covers a peer that is down, does not serve the protocol, or
-// is a raft follower. Every other code is the answer. An unavailable peer is
-// reported to the Resolver and its client dropped.
+// is a raft follower. Every other code is the answer, a lost one's included: the
+// call may have run, so asking it again is the caller's to decide. An unavailable
+// peer is reported to the Resolver and its client dropped.
 func (p *Pool) Do(ctx context.Context, fn func(c *rpc.Client) error) error {
 	peers, err := p.peers(ctx)
 	if err != nil {
