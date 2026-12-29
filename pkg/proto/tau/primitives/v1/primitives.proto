@@ -345,8 +345,9 @@ service PrimitivesService {
   // LogAppend adds one record and answers the cursor it landed at.
   rpc LogAppend(LogAppendRequest) returns (LogCursor);
 
-  // LogRead answers the records after a cursor, oldest first. Fewer than limit
-  // means caught up.
+  // LogRead answers the records after a cursor, oldest first and with no gap. A
+  // short page ends at the first record the answering node does not yet hold,
+  // which can be behind the log, so it is not proof of being caught up.
   rpc LogRead(LogReadRequest) returns (LogRecords);
 
   // CacheGet is one entry; a key the cache does not hold is NotFound.

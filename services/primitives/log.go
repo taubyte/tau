@@ -257,8 +257,8 @@ func (r *records) read(ctx context.Context, spec Spec, after string, limit uint3
 		name, _ := occupantOf(value)
 		raw, err := db.Get(ctx, recordKey(prefix, at, name))
 		if err != nil {
-			// A store that cannot answer is not a log with nothing more: a short page means caught
-			// up, so the error is returned rather than ending the page.
+			// A store that cannot answer is not a log with nothing more, so the error is returned
+			// rather than ending the page.
 			if !missing(err) {
 				return nil, fmt.Errorf("primitives: reading the record at %d: %w", at, err)
 			}

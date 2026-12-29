@@ -87,9 +87,11 @@ interface records {
     // read answers the records after a cursor, in order, oldest first. An empty
     // `after` starts at the oldest record the log still holds.
     //
-    // FEWER THAN `limit` MEANS CAUGHT UP, which is how a reader knows to stop
-    // without a second call that answers nothing. `limit` of 0 asks for this
-    // cloud's own ceiling, which is also the cap on anything larger.
+    // A SHORT PAGE ENDS AT THE FIRST RECORD THE ANSWERING NODE DOES NOT YET
+    // HOLD, which can be behind the log, so fewer than `limit` is not proof of
+    // being caught up: reading again from its last cursor answers what
+    // followed. `limit` of 0 asks for this cloud's own ceiling, which is also
+    // the cap on anything larger.
     read: func(name: string, after: string, limit: u32) -> result<list<entry>, error>;
 }
 

@@ -124,8 +124,9 @@ type PrimitivesServiceClient interface {
 	QueueDepth(context.Context, *connect.Request[v1.Ref]) (*connect.Response[v1.QueueDepthValue], error)
 	// LogAppend adds one record and answers the cursor it landed at.
 	LogAppend(context.Context, *connect.Request[v1.LogAppendRequest]) (*connect.Response[v1.LogCursor], error)
-	// LogRead answers the records after a cursor, oldest first. Fewer than limit
-	// means caught up.
+	// LogRead answers the records after a cursor, oldest first and with no gap. A
+	// short page ends at the first record the answering node does not yet hold,
+	// which can be behind the log, so it is not proof of being caught up.
 	LogRead(context.Context, *connect.Request[v1.LogReadRequest]) (*connect.Response[v1.LogRecords], error)
 	// CacheGet is one entry; a key the cache does not hold is NotFound.
 	CacheGet(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error)
@@ -312,8 +313,9 @@ type PrimitivesServiceHandler interface {
 	QueueDepth(context.Context, *connect.Request[v1.Ref]) (*connect.Response[v1.QueueDepthValue], error)
 	// LogAppend adds one record and answers the cursor it landed at.
 	LogAppend(context.Context, *connect.Request[v1.LogAppendRequest]) (*connect.Response[v1.LogCursor], error)
-	// LogRead answers the records after a cursor, oldest first. Fewer than limit
-	// means caught up.
+	// LogRead answers the records after a cursor, oldest first and with no gap. A
+	// short page ends at the first record the answering node does not yet hold,
+	// which can be behind the log, so it is not proof of being caught up.
 	LogRead(context.Context, *connect.Request[v1.LogReadRequest]) (*connect.Response[v1.LogRecords], error)
 	// CacheGet is one entry; a key the cache does not hold is NotFound.
 	CacheGet(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error)

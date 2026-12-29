@@ -68,8 +68,12 @@ type Logs interface {
 	// an id the log already holds answers where that one landed instead.
 	Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error)
 
-	// Read answers the records after a cursor, oldest first. An empty cursor
-	// starts at the oldest record still held. Fewer than limit means caught up.
+	// Read answers the records after a cursor, oldest first and with no gap, at
+	// most limit of them, or the cloud's page when limit is 0 or above it. An
+	// empty cursor starts at the oldest record still held. A short page ends at
+	// the first record the answering node does not yet hold, which may be behind
+	// the log: it is not proof of being caught up, and reading again from its
+	// last cursor answers what followed.
 	Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]Record, error)
 }
 
