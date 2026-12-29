@@ -142,11 +142,13 @@ func TestServingOneProxyTwiceIsRefused(t *testing.T) {
 }
 
 // A proxy its deployment no longer declares is dropped, before placement stops
-// assigning it, and is not refused for it. The test sweeps by itself, the proxy's own
-// loop sweeping only when told: a read the network failed is said, as a reason of its
-// own.
+// assigning it, and is not refused for it. The test is the only one sweeping: the
+// proxy's own loop, sweeping when told, would serve beside it and say the proxy is
+// already served. A read the network failed is said, as a reason of its own.
 func TestAProxyItsDeploymentDropsIsDropped(t *testing.T) {
 	s, c, said := sweepingEvery(t, time.Hour, servable(), pgwire())
+	s.stop()
+	<-s.done
 	require.Eventually(t, func() bool {
 		s.Sweep(t.Context())
 		return len(s.Serving()) == 1
