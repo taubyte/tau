@@ -674,9 +674,10 @@ func (p *proxied) converse(t *testing.T, talk func(t tb), fresh ...forgets) {
 }
 
 // serving is b served on s, sent again while it answers what the contract says to
-// send again.
+// send again, once s has rejoined its cloud.
 func serving(t *testing.T, s *proxied, b Bind) (Socket, error) {
 	t.Helper()
+	s.rejoined(t)
 	return rpctest.Again(t, func() (Socket, error) { return s.Serve(t.Context(), b) })
 }
 
