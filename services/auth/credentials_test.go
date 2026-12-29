@@ -103,7 +103,7 @@ func TestAPairKeptInHalfLeavesNothing(t *testing.T) {
 	ctx := t.Context()
 	db, err := kvdbmock.New().New(nil, "half", 0)
 	require.NoError(t, err)
-	secrets, err := keyring.New(f.n.Peer()).Secrets(noDeployKeys{newSealed(db)}, Descriptor.Name)
+	secrets, err := keyring.New(f.n.Peer()).Secrets(noDeployKeys{newSealed(db)}, Descriptor.Name, keyring.WithGenesisFallback())
 	require.NoError(t, err)
 	t.Cleanup(func() { secrets.Close() })
 	l := links{secrets}
