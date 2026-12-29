@@ -115,6 +115,7 @@ func TestAContributionTheNetworkLostIsSentAgain(t *testing.T) {
 	p.Host().SetStreamHandler(Protocol, func(s network.Stream) {
 		s.Reset()
 		listening.Do(func() {
+			p.Host().RemoveStreamHandler(Protocol)
 			server, err := rpc.Listen(t.Context(), p.Host(), Protocol, mux)
 			if err != nil {
 				t.Error(err)
