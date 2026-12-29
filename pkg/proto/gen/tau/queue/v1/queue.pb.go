@@ -35,7 +35,10 @@ type Record struct {
 	Token     string                 `protobuf:"bytes,6,opt,name=token,proto3" json:"token,omitempty"`
 	// remember is when the queue may forget the id once the item is acknowledged.
 	// Zero forgets it at the ack.
-	Remember      int64 `protobuf:"varint,7,opt,name=remember,proto3" json:"remember,omitempty"`
+	Remember int64 `protobuf:"varint,7,opt,name=remember,proto3" json:"remember,omitempty"`
+	// run is the run the item is part of, which with the id names the item. Zero is
+	// an item of no run.
+	Run           uint64 `protobuf:"varint,8,opt,name=run,proto3" json:"run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,11 +122,18 @@ func (x *Record) GetRemember() int64 {
 	return 0
 }
 
+func (x *Record) GetRun() uint64 {
+	if x != nil {
+		return x.Run
+	}
+	return 0
+}
+
 var File_tau_queue_v1_queue_proto protoreflect.FileDescriptor
 
 const file_tau_queue_v1_queue_proto_rawDesc = "" +
 	"\n" +
-	"\x18tau/queue/v1/queue.proto\x12\ftau.queue.v1\"\xb5\x01\n" +
+	"\x18tau/queue/v1/queue.proto\x12\ftau.queue.v1\"\xc7\x01\n" +
 	"\x06Record\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1a\n" +
@@ -132,7 +142,8 @@ const file_tau_queue_v1_queue_proto_rawDesc = "" +
 	"deliver_at\x18\x04 \x01(\x03R\tdeliverAt\x12\x1a\n" +
 	"\bdeadline\x18\x05 \x01(\x03R\bdeadline\x12\x14\n" +
 	"\x05token\x18\x06 \x01(\tR\x05token\x12\x1a\n" +
-	"\bremember\x18\a \x01(\x03R\brememberB\xab\x01\n" +
+	"\bremember\x18\a \x01(\x03R\bremember\x12\x10\n" +
+	"\x03run\x18\b \x01(\x04R\x03runB\xab\x01\n" +
 	"\x10com.tau.queue.v1B\n" +
 	"QueueProtoP\x01Z9github.com/taubyte/tau/pkg/proto/gen/tau/queue/v1;queuev1\xa2\x02\x03TQX\xaa\x02\fTau.Queue.V1\xca\x02\fTau\\Queue\\V1\xe2\x02\x18Tau\\Queue\\V1\\GPBMetadata\xea\x02\x0eTau::Queue::V1b\x06proto3"
 

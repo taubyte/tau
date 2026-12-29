@@ -84,17 +84,17 @@ func (d *dispatcher) runStep(ctx context.Context, consumer engine.Consumer, item
 		return nil
 	}
 
-	// THE ITEM'S ID IS THE RUN'S, handed on with this delivery's horizon. The next
-	// queue holds the id while it holds the item and, past its ack, until this
-	// item can no longer come back. So a step whose send landed and whose ack did
-	// not hands the next step nothing new when it is delivered again, whether or
-	// not the next step has finished — which is what makes a redelivery of THIS
-	// step safe.
+	// THE ITEM'S ID AND RUN ARE THE RUN'S, handed on with this delivery's horizon.
+	// The next queue holds that run of the id while it holds the item and, past its
+	// ack, until this item can no longer come back. So a step whose send landed and
+	// whose ack did not hands the next step nothing new when it is delivered again,
+	// whether or not the next step has finished — which is what makes a redelivery
+	// of THIS step safe. A later run of the same id is another item there.
 	return d.sendOn(ctx, consumer.Sends[0], item, res.Body)
 }
 
 // sendOn hands the result to the next step's queue, under the delivered item's id
-// and with its horizon.
+// and run, with its horizon.
 //
 // THE REFUSAL ARRIVES ALREADY IN THE TIER'S WORDS. The primitives service maps
 // a write off the leader onto ErrNotWritable itself, on both arms, so nothing
@@ -104,5 +104,5 @@ func (d *dispatcher) sendOn(ctx context.Context, to invoke.Grant, item primitive
 	if d.node.syncs == nil {
 		return ErrNoPrimitives
 	}
-	return d.node.syncs.HandOn(ctx, to, item.ID, body, item.Horizon)
+	return d.node.syncs.HandOn(ctx, to, item, body)
 }

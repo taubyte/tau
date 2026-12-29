@@ -16,4 +16,8 @@ message Record {
   // remember is when the queue may forget the id once the item is acknowledged.
   // Zero forgets it at the ack.
   int64 remember = 7;
+
+  // run is the run the item is part of, which with the id names the item. Zero is
+  // an item of no run.
+  uint64 run = 8;
 }

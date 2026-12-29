@@ -33,25 +33,35 @@ type Store interface {
 
 // The key layout. This is the only file that builds a key.
 //
-//	queue/<name>/ready/<deliverable-at>/<id>   an item waiting to be delivered
-//	queue/<name>/claimed/<deadline>/<id>       an item a consumer holds
-//	queue/<name>/done/<forget-at>/<id>         an acked id the queue still holds
-//	queue/<name>/index/<id>                    -> the key above that holds it
-//	queue/<name>/held                          -> the bytes its items hold
+//	queue/<name>/ready/<deliverable-at>/<item>   an item waiting to be delivered
+//	queue/<name>/claimed/<deadline>/<item>       an item a consumer holds
+//	queue/<name>/done/<forget-at>/<item>         an acked item the queue still holds
+//	queue/<name>/index/<item>                    -> the key above that holds it
+//	queue/<name>/started/<until>/<id>            -> the run a start of id is until then
+//	queue/<name>/start/<id>                      -> the started key above
+//	queue/<name>/held                            -> the bytes its items hold
+//	queue/runs                                   -> the last run any start was given
 //
-// <name> and <id> are escaped, so neither can contain a '/' or forge a segment.
-// The time is fixed-width decimal nanoseconds, so a lexical sort of a prefix
-// listing is a chronological one: the first ready key is the next item due, and
-// the claimed and done scans can stop at the first time in the future.
+// <item> is <id> for an item of no run and <id>/<run> for one of a run, so two runs
+// of one id are two items. <name> and <id> are escaped, so neither can contain a '/'
+// or forge a segment. The counter has two segments and every key of a queue three or
+// more, so no queue's key is the counter, a queue named runs included. A time and a run are
+// fixed-width decimal, so a lexical sort of a prefix listing is a chronological one:
+// the first ready key is the next item due, and the claimed, done and started scans
+// can stop at the first time in the future. A run is never zero in a key.
 const (
 	rootSegment    = "queue"
 	readySegment   = "ready"
 	claimedSegment = "claimed"
 	doneSegment    = "done"
 	indexSegment   = "index"
+	startedSegment = "started"
+	startSegment   = "start"
 	heldSegment    = "held"
 
 	stampWidth = 20
+
+	runsKey = rootSegment + "/runs"
 )
 
 type keyspace struct {
@@ -62,35 +72,72 @@ func newKeyspace(name string) keyspace {
 	return keyspace{prefix: rootSegment + "/" + escape(name) + "/"}
 }
 
-func (k keyspace) readyPrefix() string   { return k.prefix + readySegment + "/" }
-func (k keyspace) claimedPrefix() string { return k.prefix + claimedSegment + "/" }
-func (k keyspace) donePrefix() string    { return k.prefix + doneSegment + "/" }
+func (k keyspace) readyPrefix() string   { return k.under(readySegment) }
+func (k keyspace) claimedPrefix() string { return k.under(claimedSegment) }
+func (k keyspace) donePrefix() string    { return k.under(doneSegment) }
 
-func (k keyspace) ready(at time.Time, id string) string {
+func (k keyspace) under(segment string) string { return k.prefix + segment + "/" }
+
+func (k keyspace) ready(at time.Time, id string, run uint64) string {
+	return k.timed(readySegment, at, item(id, run))
+}
+
+func (k keyspace) claimed(deadline time.Time, id string, run uint64) string {
+	return k.timed(claimedSegment, deadline, item(id, run))
+}
+
+func (k keyspace) done(forgetAt time.Time, id string, run uint64) string {
+	return k.timed(doneSegment, forgetAt, item(id, run))
+}
+
+func (k keyspace) started(until time.Time, id string) string {
+	return k.timed(startedSegment, until, escape(id))
+}
+
+func (k keyspace) timed(state string, at time.Time, name string) string {
 	t := stampDigits(at)
-	return k.prefix + readySegment + "/" + string(t[:]) + "/" + escape(id)
-}
-
-func (k keyspace) claimed(deadline time.Time, id string) string {
-	t := stampDigits(deadline)
-	return k.prefix + claimedSegment + "/" + string(t[:]) + "/" + escape(id)
-}
-
-func (k keyspace) done(forgetAt time.Time, id string) string {
-	t := stampDigits(forgetAt)
-	return k.prefix + doneSegment + "/" + string(t[:]) + "/" + escape(id)
+	return k.prefix + state + "/" + string(t[:]) + "/" + name
 }
 
 func (k keyspace) held() string { return k.prefix + heldSegment }
 
-func (k keyspace) index(id string) string {
-	return k.prefix + indexSegment + "/" + escape(id)
+func (k keyspace) index(id string, run uint64) string {
+	return k.pointer(indexSegment, item(id, run))
 }
 
-// stateKey is a parsed ready, claimed or done key.
+func (k keyspace) start(id string) string {
+	return k.pointer(startSegment, escape(id))
+}
+
+// pointer is the key under segment that points at what name names: the index of
+// an item, or the start of an id, as a parsed key's name spells either.
+func (k keyspace) pointer(segment, name string) string {
+	return k.prefix + segment + "/" + name
+}
+
+// item is an item's name in a key: its escaped id, and its run for one of a run.
+func item(id string, run uint64) string {
+	if run == 0 {
+		return escape(id)
+	}
+	return escape(id) + "/" + runDigits(run)
+}
+
+func runDigits(run uint64) string {
+	var d [stampWidth]byte
+	for i := len(d) - 1; i >= 0; i-- {
+		d[i] = byte('0' + run%10)
+		run /= 10
+	}
+	return string(d[:])
+}
+
+// stateKey is a parsed ready, claimed, done or started key. name is what follows its
+// time: the item for the first three, the id for a started key.
 type stateKey struct {
 	state string
 	at    time.Time
+	name  string
 }
 
 // parse reads a key this queue wrote. A key under this queue's prefix that it
@@ -102,8 +149,8 @@ func (k keyspace) parse(key string) (stateKey, error) {
 		return stateKey{}, fmt.Errorf("%w: %q is not under %q", ErrForeignKey, key, k.prefix)
 	}
 	state, rest, _ := strings.Cut(rest, "/")
-	at, id, ok := strings.Cut(rest, "/")
-	if !ok || strings.Contains(id, "/") || (state != readySegment && state != claimedSegment && state != doneSegment) {
+	at, name, ok := strings.Cut(rest, "/")
+	if !ok || !named(state, name) {
 		return stateKey{}, fmt.Errorf("%w: %q", ErrForeignKey, key)
 	}
 	if len(at) != stampWidth {
@@ -113,7 +160,28 @@ func (k keyspace) parse(key string) (stateKey, error) {
 	if err != nil || nanos < 0 {
 		return stateKey{}, fmt.Errorf("%w: %q has a malformed timestamp", ErrForeignKey, key)
 	}
-	return stateKey{state: state, at: time.Unix(0, nanos)}, nil
+	return stateKey{state: state, at: time.Unix(0, nanos), name: name}, nil
+}
+
+// named says whether name is what a key in state carries after its time: an item, or
+// for a started key an id. A run is its one spelling, so one item has one key.
+func named(state, name string) bool {
+	id, run, ofRun := strings.Cut(name, "/")
+	switch state {
+	case readySegment, claimedSegment, doneSegment:
+	case startedSegment:
+		return id != "" && !ofRun
+	default:
+		return false
+	}
+	if id == "" {
+		return false
+	}
+	if !ofRun {
+		return true
+	}
+	n, err := strconv.ParseUint(run, 10, 64)
+	return err == nil && n > 0 && len(run) == stampWidth
 }
 
 // stamp encodes a time as a fixed-width decimal so that lexical order is

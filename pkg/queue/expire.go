@@ -71,7 +71,7 @@ func (q *Queue) Expire(age time.Duration, size int64) (int, error) {
 			continue
 		}
 
-		ops = append(ops, del(key), del(q.keys.index(rec.ID)))
+		ops = append(ops, del(key), del(q.keys.index(rec.ID, rec.Run)))
 		dropped++
 		freed += int64(len(rec.Data))
 	}

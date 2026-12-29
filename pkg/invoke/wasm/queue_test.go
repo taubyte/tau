@@ -13,22 +13,31 @@ import (
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
-// work is a queue, as this tier sees one.
+// work is a queue, as this tier sees one: what was sent to it, and what was started.
 type work struct {
-	mu   sync.Mutex
-	sent [][3]string
-	err  error
+	mu      sync.Mutex
+	sent    [][3]string
+	started [][3]string
+	err     error
 }
 
 func newWork() *work { return &work{} }
 
 func (w *work) Send(_ context.Context, grant invoke.Grant, id string, data []byte) error {
+	return w.took(&w.sent, grant, id, data)
+}
+
+func (w *work) Start(_ context.Context, grant invoke.Grant, id string, data []byte) error {
+	return w.took(&w.started, grant, id, data)
+}
+
+func (w *work) took(into *[][3]string, grant invoke.Grant, id string, data []byte) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {
 		return w.err
 	}
-	w.sent = append(w.sent, [3]string{grant.Handle, id, string(data)})
+	*into = append(*into, [3]string{grant.Handle, id, string(data)})
 	return nil
 }
 
@@ -36,6 +45,12 @@ func (w *work) pushed() [][3]string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([][3]string(nil), w.sent...)
+}
+
+func (w *work) begun() [][3]string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([][3]string(nil), w.started...)
 }
 
 func queueGrant(label, handle string, ops ...string) []invoke.Grant {

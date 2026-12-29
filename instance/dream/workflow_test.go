@@ -55,9 +55,9 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	require.NotEmpty(t, start.Settings["entry/start/handle"], "the composer resolved no entry point")
 
 	// A workload starts it through the vocabulary's host function. Retried, since queue
-	// consensus forms in the background.
+	// consensus forms in the background; a start asked again is the run the first began.
 	var last string
-	require.Eventually(t, func() bool {
+	started := func() bool {
 		res, err := n.Worker().Invoke(t.Context(), producer, &invoke.Request{
 			Method: "POST", Path: "/start/checkout/order-1", Body: []byte("an order"),
 		})
@@ -67,7 +67,8 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 		}
 		last = string(res.Body)
 		return res.Status == 204
-	}, formingBudget, time.Second, "the run could never be started: %s", &lastOf{&last})
+	}
+	require.Eventually(t, started, formingBudget, time.Second, "the run could never be started: %s", &lastOf{&last})
 
 	// The pipeline runs itself: reserve invokes reserve-stock, settle waits its 30s,
 	// charge invokes charge-card.
@@ -88,19 +89,30 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	}
 
 	// The run reaches the last step, waiting out settle's real 30s delay.
-	var seen []string
-	require.Eventually(t, func() bool {
-		for name, handle := range steps {
-			if depth(handle) > 0 {
-				seen = append(seen, name)
+	finishing := func(seen *[]string) func() bool {
+		return func() bool {
+			for name, handle := range steps {
+				if depth(handle) > 0 {
+					*seen = append(*seen, name)
+				}
 			}
+			return depth(steps["checkout-charge"]) == 0 && len(*seen) > 0 &&
+				depth(steps["checkout-reserve"]) == 0 && depth(steps["checkout-settle"]) == 0
 		}
-		return depth(steps["checkout-charge"]) == 0 && len(seen) > 0 &&
-			depth(steps["checkout-reserve"]) == 0 && depth(steps["checkout-settle"]) == 0
-	}, 180*time.Second, time.Second, "the run never finished; it was seen in %v", &seenSteps{&seen})
+	}
+	var seen []string
+	require.Eventually(t, finishing(&seen), 180*time.Second, time.Second, "the run never finished; it was seen in %v", &seenSteps{&seen})
 
 	// Settle is observed because its 30s delay holds the item longer than the poll.
 	require.Contains(t, seen, "checkout-settle", "the run never reached the step that waits")
+
+	// The id started again once its run finished is a run of its own, through every
+	// step: settle holds it again rather than taking it for the run it finished. The
+	// first start's window closed while settle waited out its 30s.
+	require.Eventually(t, started, formingBudget, time.Second, "the run could never be started again: %s", &lastOf{&last})
+	var again []string
+	require.Eventually(t, finishing(&again), 180*time.Second, time.Second, "the second run never finished; it was seen in %v", &seenSteps{&again})
+	require.Contains(t, again, "checkout-settle", "the second run stopped before the step that waits: half a run")
 
 	// charge drains as soon as it is claimed, so it is never seen holding anything; the
 	// settle queue emptying with nothing buried shows the run reached it.

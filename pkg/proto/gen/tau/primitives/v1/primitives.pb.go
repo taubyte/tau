@@ -154,7 +154,17 @@ type QueueSendRequest struct {
 	// until then, and a little longer for a send still on its way, so the delivery
 	// coming back after the next queue finished cannot start the work again. Zero is
 	// a send that hands nothing on: its id is new again once its item is acked.
-	Horizon       int64 `protobuf:"varint,4,opt,name=horizon,proto3" json:"horizon,omitempty"`
+	//
+	// For a start it is how long the starter can ask again: a start until then and
+	// a little longer, or from now for that little when it is zero, is the run the
+	// first one began.
+	Horizon int64 `protobuf:"varint,4,opt,name=horizon,proto3" json:"horizon,omitempty"`
+	// run, for a consumer handing on a delivery of a run, is that delivery's run.
+	// The queue holds the id for that run only, so a later run of the same id is
+	// never taken for this one. Zero is no run.
+	Run uint64 `protobuf:"varint,5,opt,name=run,proto3" json:"run,omitempty"`
+	// start begins a run of id: the queue numbers it. A start names no run.
+	Start         bool `protobuf:"varint,6,opt,name=start,proto3" json:"start,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -215,6 +225,20 @@ func (x *QueueSendRequest) GetHorizon() int64 {
 		return x.Horizon
 	}
 	return 0
+}
+
+func (x *QueueSendRequest) GetRun() uint64 {
+	if x != nil {
+		return x.Run
+	}
+	return 0
+}
+
+func (x *QueueSendRequest) GetStart() bool {
+	if x != nil {
+		return x.Start
+	}
+	return false
 }
 
 // QueueClaimRequest asks for up to max items. A claim is EXCLUSIVE: an item
@@ -292,7 +316,10 @@ type Delivery struct {
 	Token string `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
 	// horizon is the latest this item can still be out with a consumer if every
 	// attempt it has left fails, in unix nanoseconds.
-	Horizon       int64 `protobuf:"varint,6,opt,name=horizon,proto3" json:"horizon,omitempty"`
+	Horizon int64 `protobuf:"varint,6,opt,name=horizon,proto3" json:"horizon,omitempty"`
+	// run is the run the item is part of: a consumer handing the item on sends it
+	// with the id. Zero is no run.
+	Run           uint64 `protobuf:"varint,7,opt,name=run,proto3" json:"run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -365,6 +392,13 @@ func (x *Delivery) GetToken() string {
 func (x *Delivery) GetHorizon() int64 {
 	if x != nil {
 		return x.Horizon
+	}
+	return 0
+}
+
+func (x *Delivery) GetRun() uint64 {
+	if x != nil {
+		return x.Run
 	}
 	return 0
 }
@@ -1480,22 +1514,25 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x1a\n" +
-	"\binstance\x18\x04 \x01(\tR\binstance\"z\n" +
+	"\binstance\x18\x04 \x01(\tR\binstance\"\xa2\x01\n" +
 	"\x10QueueSendRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x18\n" +
-	"\ahorizon\x18\x04 \x01(\x03R\ahorizon\"O\n" +
+	"\ahorizon\x18\x04 \x01(\x03R\ahorizon\x12\x10\n" +
+	"\x03run\x18\x05 \x01(\x04R\x03run\x12\x14\n" +
+	"\x05start\x18\x06 \x01(\bR\x05start\"O\n" +
 	"\x11QueueClaimRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x10\n" +
-	"\x03max\x18\x02 \x01(\rR\x03max\"\x94\x01\n" +
+	"\x03max\x18\x02 \x01(\rR\x03max\"\xa6\x01\n" +
 	"\bDelivery\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x18\n" +
 	"\aattempt\x18\x03 \x01(\rR\aattempt\x12\x1a\n" +
 	"\bdeadline\x18\x04 \x01(\x03R\bdeadline\x12\x14\n" +
 	"\x05token\x18\x05 \x01(\tR\x05token\x12\x18\n" +
-	"\ahorizon\x18\x06 \x01(\x03R\ahorizon\"I\n" +
+	"\ahorizon\x18\x06 \x01(\x03R\ahorizon\x12\x10\n" +
+	"\x03run\x18\a \x01(\x04R\x03run\"I\n" +
 	"\n" +
 	"Deliveries\x12;\n" +
 	"\n" +
