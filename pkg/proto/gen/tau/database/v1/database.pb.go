@@ -803,10 +803,15 @@ func (*SQLValue_Blob) isSQLValue_Value() {}
 // own rows behind typed calls; a workload's statement is its author's, so it
 // travels as written.
 type SQLRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Statement     string                 `protobuf:"bytes,2,opt,name=statement,proto3" json:"statement,omitempty"`
-	Args          []*SQLValue            `protobuf:"bytes,3,rep,name=args,proto3" json:"args,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Ref       *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Statement string                 `protobuf:"bytes,2,opt,name=statement,proto3" json:"statement,omitempty"`
+	Args      []*SQLValue            `protobuf:"bytes,3,rep,name=args,proto3" json:"args,omitempty"`
+	// id is an exec's identity, and it is the caller's. The node that ran an exec
+	// answers a repeat of its id with what that exec changed instead of running it
+	// again, for as long as it remembers the id, so a caller that lost the answer
+	// asks again with the same id. A query ignores it.
+	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -860,6 +865,13 @@ func (x *SQLRequest) GetArgs() []*SQLValue {
 		return x.Args
 	}
 	return nil
+}
+
+func (x *SQLRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // SQLRows is one result set, row-major and flat: columns gives the width.
@@ -1547,12 +1559,13 @@ const file_tau_database_v1_database_proto_rawDesc = "" +
 	"\x04real\x18\x04 \x01(\x01H\x00R\x04real\x12\x1a\n" +
 	"\aboolean\x18\x05 \x01(\bH\x00R\aboolean\x12\x14\n" +
 	"\x04blob\x18\x06 \x01(\fH\x00R\x04blobB\a\n" +
-	"\x05value\"\x81\x01\n" +
+	"\x05value\"\x91\x01\n" +
 	"\n" +
 	"SQLRequest\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x1c\n" +
 	"\tstatement\x18\x02 \x01(\tR\tstatement\x12-\n" +
-	"\x04args\x18\x03 \x03(\v2\x19.tau.database.v1.SQLValueR\x04args\"V\n" +
+	"\x04args\x18\x03 \x03(\v2\x19.tau.database.v1.SQLValueR\x04args\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"V\n" +
 	"\aSQLRows\x12\x18\n" +
 	"\acolumns\x18\x01 \x03(\tR\acolumns\x121\n" +
 	"\x06values\x18\x02 \x03(\v2\x19.tau.database.v1.SQLValueR\x06values\"N\n" +

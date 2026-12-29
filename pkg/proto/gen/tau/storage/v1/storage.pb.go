@@ -291,7 +291,12 @@ type PutHead struct {
 	Versioned bool `protobuf:"varint,5,opt,name=versioned,proto3" json:"versioned,omitempty"`
 	// expire_ms is how long the version lives, by its bucket's lifecycle.expire;
 	// zero is until it is superseded or deleted.
-	ExpireMs      uint64 `protobuf:"varint,6,opt,name=expire_ms,json=expireMs,proto3" json:"expire_ms,omitempty"`
+	ExpireMs uint64 `protobuf:"varint,6,opt,name=expire_ms,json=expireMs,proto3" json:"expire_ms,omitempty"`
+	// id is the put's identity, and it is the caller's. The node that took a put
+	// answers a repeat of its id with the version that put became, or finishes
+	// writing that same version, instead of writing another, for as long as it
+	// remembers the id. A caller told the write is not yet safe asks again with it.
+	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -366,6 +371,13 @@ func (x *PutHead) GetExpireMs() uint64 {
 		return x.ExpireMs
 	}
 	return 0
+}
+
+func (x *PutHead) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // PutEnd says the bytes before it are the whole object. It is the last message
@@ -1995,14 +2007,15 @@ const file_tau_storage_v1_storage_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x16\n" +
 	"\x06bucket\x18\x03 \x01(\tR\x06bucket\x12\x1a\n" +
-	"\binstance\x18\x04 \x01(\tR\binstance\"\xa4\x02\n" +
+	"\binstance\x18\x04 \x01(\tR\binstance\"\xb4\x02\n" +
 	"\aPutHead\x12'\n" +
 	"\x02at\x18\x01 \x01(\v2\x17.tau.storage.v1.AddressR\x02at\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\fR\x04name\x12!\n" +
 	"\fcontent_type\x18\x03 \x01(\tR\vcontentType\x12A\n" +
 	"\bmetadata\x18\x04 \x03(\v2%.tau.storage.v1.PutHead.MetadataEntryR\bmetadata\x12\x1c\n" +
 	"\tversioned\x18\x05 \x01(\bR\tversioned\x12\x1b\n" +
-	"\texpire_ms\x18\x06 \x01(\x04R\bexpireMs\x1a;\n" +
+	"\texpire_ms\x18\x06 \x01(\x04R\bexpireMs\x12\x0e\n" +
+	"\x02id\x18\a \x01(\tR\x02id\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1c\n" +

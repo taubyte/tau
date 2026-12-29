@@ -5,10 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/storage/client"
 )
 
 // Paths where the layer below misbehaves. Every one must be an error, never a zero,
@@ -233,4 +236,31 @@ func TestTwoReferencesToOneRootWalkItOnce(t *testing.T) {
 	require.Equal(t, 1, got.Roots, "two references, one root, one walk")
 	require.Equal(t, 2, got.Marked)
 	require.Zero(t, got.Deleted)
+}
+
+func TestARefusedRequestIsTheRefusalAtTheCaller(t *testing.T) {
+	ctx := t.Context()
+	at := assetsOf(t, "site-code")
+	remote := newCluster(t, 1, fixedCatalog{at}).client(t, 0, 0)
+
+	var nowhere Address
+	_, err := remote.Versions(ctx, nowhere, "build-1", 0)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", err)
+	_, err = remote.Delete(ctx, nowhere, "build-1")
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", err)
+	_, err = remote.Size(ctx, nowhere)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", err)
+	_, err = remote.Read(ctx, "not-a-cid")
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", err)
+}
+
+func TestAVersionHasAnAddressANameAndAWriter(t *testing.T) {
+	at := assetsOf(t, "site-code")
+	var nowhere Address
+	_, err := client.NewVersion(nowhere, "build-1", 1, VersionRecord{Writer: "w"})
+	require.ErrorIs(t, err, ErrNoAddress)
+	_, err = client.NewVersion(at, "", 1, VersionRecord{Writer: "w"})
+	require.ErrorIs(t, err, ErrEmptyObjectName)
+	_, err = client.NewVersion(at, "build-1", 1, VersionRecord{})
+	require.ErrorIs(t, err, ErrEmptyIdentity)
 }

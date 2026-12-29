@@ -20,6 +20,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
@@ -148,12 +151,31 @@ func (b *bucket) Put(ctx context.Context, key string, value []byte, contentType 
 		}
 	}
 
-	o := storage.Object{ContentType: contentType, Metadata: metadataMap(metadata), Versioned: b.versioned, Expire: b.expire}
-	v, err := b.store.Put(ctx, b.at, key, o, bytes.NewReader(value))
-	if err != nil {
-		return "", fmt.Errorf("objects: storing %s: %w", key, err)
+	// THE PUT IS ASKED AGAIN UNDER ITS ONE ID while the answer is a retry: the node that
+	// took it answers the version it became, or finishes writing that version, so a
+	// put that may have landed is not a second version. It stops when an attempt
+	// answers otherwise, the caller goes, or rpc.Retry's default bound runs out.
+	o := storage.Object{ContentType: contentType, Metadata: metadataMap(metadata), Versioned: b.versioned, Expire: b.expire, ID: uuid.NewString()}
+	r := rpc.Retry{}.Defaults()
+	pause, until := r.First, time.Now().Add(r.For)
+	for {
+		v, err := b.store.Put(ctx, b.at, key, o, bytes.NewReader(value))
+		if err == nil {
+			return v.Record.RootCID, nil
+		}
+		if !storage.Again(err) || time.Now().Add(pause).After(until) {
+			return "", fmt.Errorf("objects: storing %s: %w", key, err)
+		}
+
+		wait := time.NewTimer(pause)
+		select {
+		case <-ctx.Done():
+			wait.Stop()
+			return "", fmt.Errorf("objects: storing %s: %w", key, err)
+		case <-wait.C:
+		}
+		pause = min(2*pause, r.Max)
 	}
-	return v.Record.RootCID, nil
 }
 
 func (b *bucket) Delete(ctx context.Context, key string) error {

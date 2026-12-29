@@ -28,6 +28,13 @@ const UnderHeldMeta = "storage-under-held"
 // chunkSize is how much of a put each message carries.
 const chunkSize = 256 << 10
 
+// Again reports whether a put carrying an id may be asked again under it: one that
+// never reached the service, one whose answer was lost on the way back, one fewer
+// nodes took than the cloud promises, or one the service answered Unavailable.
+func Again(err error) bool {
+	return rpc.Unreached(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
+}
+
 // Store is the store as a caller asks it: the service answers it in its own process,
 // *Remote over the wire, and *Client picks a node.
 type Store interface {
@@ -89,7 +96,7 @@ func (c *Remote) Put(ctx context.Context, at Address, name string, o Object, con
 	stream := c.svc.Put(ctx)
 	head := &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{
 		At: WireAddress(at), Name: []byte(name), ContentType: o.ContentType, Metadata: o.Metadata,
-		Versioned: o.Versioned, ExpireMs: uint64(o.Expire.Milliseconds()),
+		Versioned: o.Versioned, ExpireMs: uint64(o.Expire.Milliseconds()), Id: o.ID,
 	}}}
 	if err := stream.Send(head); err != nil {
 		return Version{}, c.closed(stream, err)

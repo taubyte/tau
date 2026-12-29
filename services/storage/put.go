@@ -29,7 +29,26 @@ type written struct {
 	holders int
 }
 
-// put stores content as the next version of name.
+// stored is a put's bytes, as this node holds them.
+type stored struct {
+	root   cid.Cid
+	size   uint64
+	blocks []cid.Cid
+}
+
+// putting is how far a put got: the version it writes, of which bytes, and what it
+// became once written.
+type putting struct {
+	root    cid.Cid
+	stamp   uint64
+	created uint64
+	written written
+}
+
+// put stores content as the next version of name. A put under an id this node took
+// before answers the version that one became, or finishes writing it, at its stamp,
+// when it was not yet safe: its rows and holds are keyed by that stamp, so writing
+// them again changes nothing that was written.
 func (s *server) put(ctx context.Context, a Address, name string, o Object, content io.Reader) (written, error) {
 	replicas, barrier, err := s.promise(ctx)
 	if err != nil {
@@ -40,14 +59,33 @@ func (s *server) put(ctx context.Context, a Address, name string, o Object, cont
 	if err != nil {
 		return written{}, fmt.Errorf("storage: storing the bytes here: %w", err)
 	}
-	stamp, err := s.stamp(ctx)
-	if err != nil {
-		return written{}, err
+	b := stored{root: root, size: size, blocks: blocks}
+	if o.ID == "" {
+		p, err := s.write(ctx, a, name, o, b, putting{}, replicas, barrier)
+		return p.written, err
 	}
+	p, err := s.puts.Do(ctx, o.ID+"\x00"+a.String()+"\x00"+name, func(last putting) (putting, error) {
+		return s.write(ctx, a, name, o, b, last, replicas, barrier)
+	})
+	return p.written, err
+}
+
+// write makes b a version of name: the one last was making of these bytes, else a new
+// one. It answers how far it got.
+func (s *server) write(ctx context.Context, a Address, name string, o Object, b stored, last putting, replicas, barrier int) (putting, error) {
+	p := last
+	if p.stamp == 0 || !p.root.Equals(b.root) {
+		stamp, err := s.stamp(ctx)
+		if err != nil {
+			return last, err
+		}
+		p = putting{root: b.root, stamp: stamp, created: uint64(s.now().UnixMilli())}
+	}
+	root, blocks, stamp := b.root, b.blocks, p.stamp
 
 	holders, err := blockHolders(root.String(), s.placement(), replicas)
 	if err != nil {
-		return written{}, err
+		return p, err
 	}
 	// A WRITER PLACEMENT DOES NOT NAME KEEPS ITS COPY TOO, while the holders fetch
 	// it, and until the repair loop finds them all holding it (repair.go): kept,
@@ -70,18 +108,18 @@ func (s *server) put(ctx context.Context, a Address, name string, o Object, cont
 		s.logf("storage: keeping the copy of %s this node wrote: %v", root, err)
 	}
 	if held < need {
-		return written{}, fmt.Errorf("%w: %d of %d took %s, and the region promises %d", ErrUnderHeld, held, len(holders), root, need)
+		return p, fmt.Errorf("%w: %d of %d took %s, and the region promises %d", ErrUnderHeld, held, len(holders), root, need)
 	}
 
 	rec := VersionRecord{
-		RootCID: root.String(), Size: size, ContentType: o.ContentType, Metadata: o.Metadata,
-		CreatedMS: uint64(s.now().UnixMilli()), Writer: s.self, Kept: o.Versioned,
+		RootCID: root.String(), Size: b.size, ContentType: o.ContentType, Metadata: o.Metadata,
+		CreatedMS: p.created, Writer: s.self, Kept: o.Versioned,
 	}
 	if o.Expire > 0 {
 		rec.ExpiresMS = rec.CreatedMS + uint64(o.Expire.Milliseconds())
 	}
 	if err := s.appendEverywhere(ctx, a, name, stamp, rec, replicas, barrier); err != nil {
-		return written{}, err
+		return p, err
 	}
 	// The catalog is a hint: the shard's holders already Saw the instance.
 	if r, ok := s.catalog.(catalogRecorder); ok {
@@ -90,7 +128,8 @@ func (s *server) put(ctx context.Context, a Address, name string, o Object, cont
 		}
 	}
 	v, err := versionOf(a, name, stamp, rec)
-	return written{version: v, holders: held}, err
+	p.written = written{version: v, holders: held}
+	return p, err
 }
 
 // remove writes a tombstone, acknowledged like a put. It reads what it deletes first,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/namespace"
@@ -13,9 +14,16 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	cm "github.com/taubyte/tau/services/cm/client"
 )
+
+// remembered is how long a put's id is kept: as long as its caller may ask again,
+// which is its node's retry bound, read as this node's and never under the default.
+func remembered(n taupeer.Node) time.Duration {
+	return max(rpc.RetryOf(n).Defaults().For, rpc.DefaultRetryFor)
+}
 
 // closer is a close that answers nothing, as a database's does.
 type closer func()
@@ -34,6 +42,7 @@ func build(n taupeer.Node, cfg Config, opts ...option) (*server, error) {
 	if err := s.assemble(n.Host(), discovery.Find(n, Protocol), cfg, opts...); err != nil {
 		return nil, err
 	}
+	s.puts.For = remembered(n)
 	return s, nil
 }
 
@@ -79,6 +88,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.puts.For = remembered(p)
 	go func() {
 		if _, err := region.Wait(waiting); err != nil {
 			return

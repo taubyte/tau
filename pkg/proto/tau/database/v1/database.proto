@@ -197,6 +197,12 @@ message SQLRequest {
   Ref ref = 1;
   string statement = 2;
   repeated SQLValue args = 3;
+
+  // id is an exec's identity, and it is the caller's. The node that ran an exec
+  // answers a repeat of its id with what that exec changed instead of running it
+  // again, for as long as it remembers the id, so a caller that lost the answer
+  // asks again with the same id. A query ignores it.
+  string id = 4;
 }
 
 // SQLRows is one result set, row-major and flat: columns gives the width.

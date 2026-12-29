@@ -31,6 +31,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/once"
 	"github.com/taubyte/tau/pkg/specs"
 	dbclient "github.com/taubyte/tau/services/database/client"
 	kvengine "github.com/taubyte/tau/services/database/engines/kv"
@@ -97,6 +98,9 @@ type server struct {
 	// what makes its `keeps` answer honest: a node mid-release says so, and a
 	// peer cannot count it as a reason to leave too.
 	own *holdings
+
+	// execs is what each statement this node ran under a caller's id changed.
+	execs once.Writes[model.Outcome]
 
 	serverOptions []rpc.ServerOption
 
@@ -277,6 +281,9 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	s.consensus = consensus
 	s.sweep = sweep
 	s.own = newHoldings()
+	// A caller asks again for as long as its node's retry bound lets it, which this
+	// node cannot read, so it keeps an id the default bound at least.
+	s.execs.For = max(rpc.RetryOf(h.Peer()).Defaults().For, rpc.DefaultRetryFor)
 	s.serverOptions = o.serverOptions
 	return nil
 }

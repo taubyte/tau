@@ -60,6 +60,11 @@ message PutHead {
   // expire_ms is how long the version lives, by its bucket's lifecycle.expire;
   // zero is until it is superseded or deleted.
   uint64 expire_ms = 6;
+  // id is the put's identity, and it is the caller's. The node that took a put
+  // answers a repeat of its id with the version that put became, or finishes
+  // writing that same version, instead of writing another, for as long as it
+  // remembers the id. A caller told the write is not yet safe asks again with it.
+  string id = 7;
 }
 
 // PutEnd says the bytes before it are the whole object. It is the last message
