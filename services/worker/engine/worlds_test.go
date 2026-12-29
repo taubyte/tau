@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
@@ -133,8 +134,22 @@ func looked(t *testing.T, c *worker.Client, at worker.Callee, q invoke.Question)
 	return rpctest.Again(t, func() (*invoke.Resolution, error) { return c.Lookup(t.Context(), at, q) })
 }
 
+// intactly is call as a run the network carried intact between from and the worker
+// answered it. A workload's own failure crosses the wire as Unavailable, as a fault
+// does, so it is told apart by the run rather than sent again.
+func intactly[T any](t *testing.T, h *harness, from peer.Node, call func() (T, error)) (T, error) {
+	t.Helper()
+	for {
+		before := h.mn.Faulted(from.ID(), h.ServerHost.ID())
+		v, err := call()
+		if h.mn.Faulted(from.ID(), h.ServerHost.ID()) == before {
+			return v, err
+		}
+	}
+}
+
 func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
-	_, c := worldsHarness(t)
+	h, c := worldsHarness(t)
 
 	out, err := transformed(t, c, fn("redact"), &invoke.Request{
 		Method: "POST", Path: "/orders", Headers: map[string][]string{"X-Trace": {"abc"}}, Body: []byte("order"),
@@ -153,7 +168,10 @@ func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
 	_, err = transformed(t, c, fn("redact"), &invoke.Request{Path: "/neither"})
 	require.ErrorIs(t, err, ErrNoOutcome, "neither arm is a malformed answer, not a default")
 
-	_, err = transformed(t, c, fn("redact"), &invoke.Request{Path: "/fail"})
+	tc, from := newWorkerClientFrom(t, h, h.ServerHost)
+	_, err = intactly(t, h, from, func() (*invoke.Outcome, error) {
+		return tc.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/fail"})
+	})
 	require.ErrorContains(t, err, "the transformer trapped")
 
 	_, err = transformed(t, c, fn("plain"), nil)
@@ -254,7 +272,7 @@ func TestAProxyAuthorizerDecidesOverTheWire(t *testing.T) {
 }
 
 func TestADnsResolverAnswersOverTheWire(t *testing.T) {
-	_, c := worldsHarness(t)
+	h, c := worldsHarness(t)
 
 	out, err := looked(t, c, fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
 	require.NoError(t, err)
@@ -272,7 +290,10 @@ func TestADnsResolverAnswersOverTheWire(t *testing.T) {
 	_, err = looked(t, c, fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
 	require.ErrorIs(t, err, ErrNoOutcome, "no answer is a malformed one, never an absence")
 
-	_, err = looked(t, c, fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	lc, from := newWorkerClientFrom(t, h, h.ServerHost)
+	_, err = intactly(t, h, from, func() (*invoke.Resolution, error) {
+		return lc.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	})
 	require.ErrorContains(t, err, "the resolver trapped")
 
 	_, err = looked(t, c, fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
