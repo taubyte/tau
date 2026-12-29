@@ -767,21 +767,32 @@ func TestAFullWorkerHandsTheConnectionOn(t *testing.T) {
 	}})
 
 	s, _ := c.proxy(t, Config{})
-	l := accepting(t, s)
+	addr := carriedAt(t, c, s)
 
-	require.Equal(t, "pong:ping", s.exchanged(t, l, "ping", "pong:ping", busy), "the worker with room carried it")
+	require.Equal(t, "pong:ping", s.exchangedAt(t, addr, "ping", "pong:ping", busy), "the worker with room carried it")
 
 	at, _ := busy.asked()
 	require.Equal(t, "db", at.Name, "the full worker was asked first")
 }
 
-// accepting is a listener of the test's own s carries pgwire on.
+// accepting is a listener of the test's own s carries pgwire on. Only a proxy with
+// no placement to ask keeps it: a sweep closes every listener placement does not
+// name.
 func accepting(t *testing.T, s *proxied) net.Listener {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
 	return l
+}
+
+// carriedAt is the address s serves pgwire on once placement has it carry pgwire.
+func carriedAt(t *testing.T, c *cloud, s *proxied) string {
+	t.Helper()
+	c.carry(s, pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond,
+		"the proxy never served what placement has it carry")
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(int(s.Serving()[0].Port)))
 }
 
 // A WORKER HOLDING AN INSTANCE OF WHAT A PROXY FORWARDS TO CARRIES THE CONNECTION,
@@ -804,9 +815,9 @@ func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
 	}})
 
 	s, _ := c.proxy(t, Config{})
-	l := accepting(t, s)
+	addr := carriedAt(t, c, s)
 
-	require.Equal(t, "pong:ping", s.exchanged(t, l, "ping", "pong:ping", busy))
+	require.Equal(t, "pong:ping", s.exchangedAt(t, addr, "ping", "pong:ping", busy))
 
 	at, _ := busy.asked()
 	require.Empty(t, at.Name, "the deployment's top worker was asked, though it holds no instance")
