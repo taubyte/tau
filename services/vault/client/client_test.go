@@ -99,34 +99,37 @@ func TestAClientSaysWhatTheVaultRefused(t *testing.T) {
 }
 
 // A SECRET WHOSE ANSWER BROKE ON ITS WAY BACK IS READ AGAIN: the vault answered, and
-// the one stream its answer came on reset after the answer's headers.
+// the one stream its answer came on reset after the answer's headers. The vault is the
+// real one, since a session's answers come on the stream a read's do: the loss is the
+// read's only once the session is live, and the mock serves no session.
 func TestASecretWhoseAnswerBrokeOnItsWayBackIsReadAgain(t *testing.T) {
 	mn := peertest.Net(t)
-	m := servicetest.New(t, mn)
-	mock := vaulttest.Serve(t, m)
-	mock.Hold("shop", "prod", "stripe", "sk")
-	reader := servicetest.New(t, mn, m)
-	servicetest.Finds(t, reader, vault.Protocol, m.ID())
+	at := servicetest.New(t, mn)
+	at.Start(t, service.CM, cmmock.New(cm.Defaults()).On(at.For(t, service.CM)))
+	keyringtest.Serve(t, at)
+	vaulttest.Real(t, at)
+	reader := servicetest.New(t, mn, at)
+	servicetest.Finds(t, reader, vault.Protocol, at.ID())
 	rpc.SetRetry(reader.Node, rpc.Retry{First: 10 * time.Millisecond, For: 10 * time.Second})
 	lossy, answers := rpctest.LoseOn(reader.Node, vault.Protocol)
 	c := vault.New(lossy)
 	t.Cleanup(func() { c.Close() })
 	ctx := t.Context()
 
-	got, err := c.Secret(ctx, "shop", "prod", "stripe")
-	require.NoError(t, err)
-	require.Equal(t, "sk", got)
-	c.Forget("shop", "prod", "stripe")
-	// The session's own answer comes on the stream a read's does, so the read is not
-	// the one to lose an answer until the session is live.
-	require.Eventually(t, func() bool { return c.Sessions() == 1 }, 10*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		return c.Set(ctx, "shop", "prod", "stripe", []byte("sk")) == nil
+	}, 90*time.Second, 50*time.Millisecond, "the vault never kept a secret")
+	require.NoError(t, c.Set(ctx, "shop", "prod", "plaid", []byte("p")))
+	require.Eventually(t, func() bool {
+		got, err := c.Secret(ctx, "shop", "prod", "stripe")
+		return err == nil && got == "sk" && c.Sessions() == 1
+	}, 30*time.Second, 50*time.Millisecond, "the secret was never held on a live session")
 
 	answers.Next()
-	got, err = c.Secret(ctx, "shop", "prod", "stripe")
+	got, err := c.Secret(ctx, "shop", "prod", "plaid")
 	require.NoError(t, err, "a read whose answer was lost was not asked again")
-	require.Equal(t, "sk", got)
+	require.Equal(t, "p", got)
 	require.Equal(t, 1, answers.Lost())
-	require.GreaterOrEqual(t, mock.Asked(), 3, "the read that lost its answer was answered again from the cache")
 }
 
 // A client that finds no vault says so rather than answering.
