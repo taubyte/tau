@@ -351,6 +351,8 @@ A component in the list below has a gauntlet. One that is not on it has none yet
 whatever its other tests cover:
 
 - the raft cache: `services/primitives/cache_history_test.go`;
+- the log: `TestGauntletALogIsOneOrderInWhichEachIDLandsOnce` in
+  `services/primitives/log_history_test.go`;
 - the protocol cache: `pkg/protocolcache` (`model_test.go`, `trace_test.go`,
   `driver_test.go`).
 
