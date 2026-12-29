@@ -383,12 +383,13 @@ func (s *server) record(ctx context.Context, a client.Artifact, said client.Limi
 
 // recorded records a kept here, waiting out an index with no node to write it for
 // as long as a client waits for a service: its bytes are here, and a keep that sent
-// them cannot be sent again. A record is the same row each time it is written.
+// them cannot be sent again. A record is the same row each time it is written, so
+// one whose answer was lost on its way from the leader is written again too.
 func (s *server) recorded(ctx context.Context, a client.Artifact, said client.Limits, h http.Header) error {
 	var refused error
 	err := rpc.RetryOf(s.h.Peer()).Do(ctx, func() error {
 		err := s.record(ctx, a, said, h)
-		if connect.CodeOf(err) == connect.CodeUnavailable {
+		if connect.CodeOf(err) == connect.CodeUnavailable || rpc.Lost(err) {
 			return err
 		}
 		refused = err
