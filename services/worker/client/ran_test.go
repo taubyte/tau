@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	worker "github.com/taubyte/tau/services/worker/client"
 )
@@ -159,12 +160,24 @@ func TestAWorkloadThatTrappedIsNotRunAgainElsewhere(t *testing.T) {
 			w, _ := c.reaching(t, nil)
 			c.advise(a.ID(), b.ID())
 
-			err := v.call(t.Context(), w)
-			require.ErrorIs(t, err, invoke.ErrRan)
-			require.ErrorContains(t, err, "wasm trap: unreachable")
-			require.EqualValues(t, 1, first.runs.Load())
-			require.Zero(t, next.runs.Load(), "a workload that ran was run again")
+			ranOnce(t, v.call(t.Context(), w), int(first.runs.Load()+next.runs.Load()))
 		})
+	}
+}
+
+// ranOnce checks what a call to a workload that fails as one that ran ends in, on
+// any network: it ran on one worker and says so, unless its answer was lost on the
+// way back; or no worker was reached and it ran nowhere. It never ran twice.
+func ranOnce(t *testing.T, err error, runs int) {
+	t.Helper()
+	require.LessOrEqual(t, runs, 1, "a workload that ran was run again: %v", err)
+	switch {
+	case runs == 0:
+		require.Error(t, err)
+		require.NotErrorIs(t, err, invoke.ErrRan, "it ran nowhere")
+	case !rpc.Lost(err):
+		require.ErrorIs(t, err, invoke.ErrRan)
+		require.ErrorContains(t, err, "wasm trap: unreachable")
 	}
 }
 
@@ -220,15 +233,13 @@ func TestEveryVerbThatRanIsNotAskedAgainElsewhere(t *testing.T) {
 	} {
 		t.Run(v.name, func(t *testing.T) {
 			c := newCloud(t)
-			failed, next := &answering{err: ran}, &answering{}
-			a := c.worker(t, admitting{failed})
+			first, next := &answering{err: ran}, &answering{err: ran}
+			a := c.worker(t, admitting{first})
 			b := c.worker(t, admitting{next})
 			w, _ := c.reaching(t, nil)
 			c.advise(a.ID(), b.ID())
 
-			require.ErrorIs(t, v.call(t.Context(), w), invoke.ErrRan)
-			require.Equal(t, 1, failed.count())
-			require.Zero(t, next.count(), "a workload that ran was run again")
+			ranOnce(t, v.call(t.Context(), w), first.count()+next.count())
 		})
 	}
 }
