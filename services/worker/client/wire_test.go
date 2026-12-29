@@ -33,6 +33,7 @@ func TestTheCodeTable(t *testing.T) {
 		{invoke.ErrAtCapacity, connect.CodeResourceExhausted},
 		{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
 		{invoke.ErrRan, connect.CodeInternal},
+		{ErrNoOutcome, connect.CodeInternal},
 		{manifests.ErrMalformedPointer, connect.CodeDataLoss},
 		{specs.ErrBadIndex, connect.CodeDataLoss},
 		{specs.ErrNoObject, connect.CodeDataLoss},

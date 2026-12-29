@@ -23,9 +23,10 @@ func Wire(err error) error {
 	case errors.Is(err, context.DeadlineExceeded):
 		return connect.NewError(connect.CodeDeadlineExceeded, err)
 
-	// A workload that ran failed, whatever its failure wraps: what it called may
-	// have been at capacity, and running it again elsewhere would run it twice.
-	case errors.Is(err, invoke.ErrRan):
+	// A workload that ran failed or decided nothing, whatever its failure wraps:
+	// what it called may have been at capacity, and running it again elsewhere would
+	// run it twice.
+	case errors.Is(err, invoke.ErrRan), errors.Is(err, ErrNoOutcome):
 		return connect.NewError(connect.CodeInternal, err)
 
 	case errors.Is(err, ErrNoTarget):
