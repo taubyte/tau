@@ -273,6 +273,12 @@ var fastLimits = Limits{Entries: 1 << 10, Beat: 50 * time.Millisecond, Flush: ti
 
 var fastWatcher = WatcherLimits{Sessions: 2, Retry: 100 * time.Millisecond, Misses: 3, Forget: 10 * time.Millisecond, Open: 5 * time.Second}
 
+// steadyWatcher is fastWatcher whose sessions end only when their node goes, for a
+// test whose claim needs its sessions held throughout. Three beats unheard at
+// fastLimits' beat is a stall a starved box reaches, and ending a session lets go of
+// every answer bound to it.
+var steadyWatcher = WatcherLimits{Sessions: 2, Retry: 100 * time.Millisecond, Misses: 1 << 20, Forget: 10 * time.Millisecond, Open: 5 * time.Second}
+
 // cached is n service nodes, a reader's watcher on them and a cache of their keys,
 // whose trace is checked against the contract once the test is done.
 func cached(t *testing.T, n int, cl CacheLimits) (*fleet, *Watcher[*node], *tracedCache[keyRead]) {

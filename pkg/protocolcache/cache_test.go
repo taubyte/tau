@@ -148,13 +148,10 @@ func TestAReaderForgettingWhatASessionPassedIsStillTold(t *testing.T) {
 	}
 }
 
-// The reads spread over two sessions only while both are live, and a session ends
-// after Misses beats unheard: three, at fastLimits' beat, is a stall a starved box
-// reaches. Here a session ends only when its node goes, which is what the test drives.
+// The reads spread over two sessions only while both are live, so a session ends here
+// only when its node goes, which is what the test drives.
 func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
-	wl := fastWatcher
-	wl.Misses = 1 << 20
-	f, w, c := cachedWith(t, 2, watchedOnly, wl)
+	f, w, c := cachedWith(t, 2, watchedOnly, steadyWatcher)
 	live(t, w, 2)
 
 	keys := []string{"a", "b", "c", "d"}
@@ -227,11 +224,12 @@ func TestAnEvictedAnswerIsReleasedWhereItWasBound(t *testing.T) {
 }
 
 // MAX IS HOW MANY ANSWERS ARE HELD: one forgotten, or told changed, makes room, and
-// the oldest still held is let go only once more than Max are.
+// the oldest still held is let go only once more than Max are. Its session is held
+// throughout, since one ending lets go of every answer and Max would count nothing.
 func TestMaxCountsOnlyTheAnswersHeld(t *testing.T) {
 	limits := watchedOnly
 	limits.Max = 2
-	f, w, c := cached(t, 1, limits)
+	f, w, c := cachedWith(t, 1, limits, steadyWatcher)
 	live(t, w, 1)
 	get := func(key string) {
 		t.Helper()
