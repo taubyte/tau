@@ -83,9 +83,12 @@ func livePopulation(t *testing.T, seed uint64) {
 	}
 	// drained steps until nothing is left to run, observing after each step, and is
 	// how many steps worked and whether the network carried every run. A run it lost
-	// leaves its job claimed until the claim lapses, and is run again.
+	// leaves its job claimed until the claim lapses, and is run again. The count
+	// starts once the network is whole: a cut made before it would hold a run up
+	// without a fault of its own.
 	drained := func(when string) (int, bool) {
 		t.Helper()
+		h.whole(t)
 		faults := h.net.faulted()
 		steps := 0
 		for {

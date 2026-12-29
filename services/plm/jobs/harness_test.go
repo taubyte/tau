@@ -1317,6 +1317,16 @@ func (h *harness) lapsed(t testing.TB) {
 	h.lapse()
 }
 
+// whole waits until the network has joined the node and its builder and the node
+// finds it: a cut made before then no longer holds a run up, so what the network does
+// from here is what its fault count says.
+func (h *harness) whole(t testing.TB) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return h.host.Network().Connectedness(h.builderID) == libp2pnetwork.Connected && slices.Contains(h.builders.Peers(), h.builderID)
+	}, 10*time.Second, 10*time.Millisecond, "the network never joined the node and its builder")
+}
+
 // cutOutlasted is how the builder's clients wait for what they call: long enough to
 // outlast any cut the network makes, as a node's own clients wait, so a run is not
 // failed for a call a cut held up.
