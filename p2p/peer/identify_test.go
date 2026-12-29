@@ -24,6 +24,39 @@ func (f *answerLost) plan(_ *rand.Rand, dir network.Direction, _ protocol.ID, p 
 	}
 }
 
+// pushLost resets every identify push a node takes.
+type pushLost struct{}
+
+func (pushLost) plan(_ *rand.Rand, dir network.Direction, proto protocol.ID, p *plan) {
+	if dir == network.DirInbound && proto == identify.IDPush {
+		p.reset = 1
+	}
+}
+
+// lists reports whether a's book lists id for b.
+func lists(a, b Node, id protocol.ID) bool {
+	book, err := a.Host().Peerstore().GetProtocols(b.ID())
+	return err == nil && slices.Contains(book, id)
+}
+
+// A PROTOCOL A NODE BEGAN TO SERVE IS LEARNT THOUGH THE PUSH THAT TOLD IT WAS LOST.
+// identify tells a connected peer of a change once, in a push, so the peer is asked
+// for its identify message again.
+func TestAProtocolWhosePushWasLostIsLearnt(t *testing.T) {
+	m := faultyNet(t, Profile{Name: "push-lost", Faults: []Fault{pushLost{}}})
+	a, b := linked(t, m)
+	require.NoError(t, a.Host().Connect(t.Context(), peercore.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}))
+	require.Eventually(t, func() bool { return knows(a, b) && knows(b, a) }, 5*time.Second, 10*time.Millisecond)
+
+	const late = protocol.ID("/tau/test/identify/late")
+	before := m.Faulted(a.ID(), b.ID())
+	b.Host().SetStreamHandler(late, func(s network.Stream) { s.Reset() })
+	require.Eventually(t, func() bool { return m.Faulted(a.ID(), b.ID()) > before }, 5*time.Second, 10*time.Millisecond,
+		"no push was lost")
+	require.Eventually(t, func() bool { return lists(a, b, late) }, 10*time.Second, 10*time.Millisecond,
+		"a protocol whose push was lost stayed unknown")
+}
+
 // knows reports whether a's book lists b, which identify alone writes there.
 func knows(a, b Node) bool {
 	book, err := a.Host().Peerstore().GetProtocols(b.ID())
