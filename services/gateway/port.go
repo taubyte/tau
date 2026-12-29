@@ -156,10 +156,13 @@ func (c *relayed) RoundTrip(out *http.Request) (*http.Response, error) {
 		err = errUpgrade
 	}
 	if err != nil {
+		// Closing ends the client's body where it is, which net/http takes for the
+		// client gone: what ended the request is read before.
+		ended := ctx.Err()
 		a.Close()
 		switch {
-		case ctx.Err() != nil:
-			err = ctx.Err()
+		case ended != nil:
+			err = ended
 		case conn.err != nil && !errors.Is(err, conn.err):
 			err = fmt.Errorf("%w: %w", conn.err, err)
 		}

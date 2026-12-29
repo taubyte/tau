@@ -90,13 +90,15 @@ func TestAWorkloadThatHangsUpIsAnError(t *testing.T) {
 	}
 }
 
-// resetInHead is a workload's port whose stream the network resets partway through
-// the answer's head.
-type resetInHead struct{ Workers }
+// resetPort is a workload's port whose stream the network resets once head is read.
+type resetPort struct {
+	Workers
+	head string
+}
 
-func (*resetInHead) Conn(context.Context, worker.Callee, string) (net.Conn, error) {
+func (r *resetPort) Conn(context.Context, worker.Callee, string) (net.Conn, error) {
 	client, _ := net.Pipe()
-	return &cutHead{Conn: client, head: []byte("HTTP/1.1 200 OK\r\nX-Served")}, nil
+	return &cutHead{Conn: client, head: []byte(r.head)}, nil
 }
 
 // cutHead reads head, then the reset; what is written to it goes nowhere.
@@ -120,7 +122,7 @@ func (*cutHead) Write(p []byte) (int, error) { return len(p), nil }
 // answer from the workload: net/http reads a head cut mid-line as one missing a colon.
 func TestAnAnswerTheNetworkCutInItsHeadIsUnavailable(t *testing.T) {
 	log := &said{}
-	s := &Service{workers: &resetInHead{}, logger: log}
+	s := &Service{workers: &resetPort{head: "HTTP/1.1 200 OK\r\nX-Served"}, logger: log}
 	api := worker.Callee{Address: specs.Address{Kind: "service", Name: "api"}}
 
 	w := httptest.NewRecorder()
@@ -128,6 +130,32 @@ func TestAnAnswerTheNetworkCutInItsHeadIsUnavailable(t *testing.T) {
 	relay.serve(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil), &invoke.Request{Method: http.MethodGet, Path: "/"}, false)
 
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.True(t, mentions(log.said(), "stream reset"), "the reset is the reason given")
+}
+
+// A port the network reset while the client was still sending is the network's
+// failure too. The gateway ending the client's body as it gives up is not the client
+// going away.
+func TestAPortResetAsTheClientSendsIsUnavailable(t *testing.T) {
+	log := &said{}
+	s := &Service{workers: &resetPort{}, logger: log}
+	api := worker.Callee{Address: specs.Address{Kind: "service", Name: "api"}}
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		relay := &relayed{s: s, w: w, billed: &crossing{w: w}, at: api, port: "http"}
+		relay.serve(r.Context(), r, &invoke.Request{Method: http.MethodPost, Path: "/"}, true)
+	}))
+	t.Cleanup(edge.Close)
+
+	body, sending := io.Pipe()
+	t.Cleanup(func() { sending.Close() })
+	go sending.Write(make([]byte, 64<<10))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, edge.URL, body)
+	require.NoError(t, err)
+	res, err := edge.Client().Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+
+	require.Equal(t, http.StatusServiceUnavailable, res.StatusCode)
 	require.True(t, mentions(log.said(), "stream reset"), "the reset is the reason given")
 }
 
