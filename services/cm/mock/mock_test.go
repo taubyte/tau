@@ -48,6 +48,17 @@ func (node) Cloud() string              { return "mock-test" }
 func (node) Region() string             { return "" }
 func (node) Now() time.Time             { return time.Now() }
 
+// reachFor is how long a caller that must get through waits for a cm node it cannot
+// reach yet: longer than the network's longest cut.
+const reachFor = 3 * time.Second
+
+// reaching is n, waiting for what it cannot reach yet as long as a caller that must
+// get through does.
+func reaching(n *servicetest.Instance) *servicetest.Instance {
+	rpc.SetRetry(n.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
+	return n
+}
+
 // intact is what step answers on a run the network between a and b carried without a
 // fault. A run it faulted must have answered a code its caller sends again, and is
 // run again.
@@ -117,7 +128,7 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 // client, with node the one serving them.
 func read(t *testing.T, mn *peer.Mocknet, node *servicetest.Instance) cmclient.Region {
 	t.Helper()
-	reader := servicetest.New(t, mn, node)
+	reader := reaching(servicetest.New(t, mn, node))
 	c := cmclient.New(reader).Settings()
 	t.Cleanup(func() { c.Close() })
 	var got cmclient.Region
@@ -169,7 +180,7 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	mn := peertest.Net(t)
 	node := servicetest.New(t, mn)
 	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
-	reader := servicetest.New(t, mn, node)
+	reader := reaching(servicetest.New(t, mn, node))
 	servicetest.Finds(t, reader, cm.Protocol, node.ID())
 	c, err := cmclient.New(reader).Certificates(cmclient.Config{Certificate: cmclient.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
 	require.NoError(t, err)
