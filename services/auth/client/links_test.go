@@ -3,6 +3,7 @@ package client_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -11,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/client"
@@ -31,9 +33,14 @@ func served(t *testing.T, kept *mock.Links, ids *mock.Identities) (*client.Clien
 	auth := servicetest.New(t, mn)
 	auth.Start(t, service.Auth, kept.On(auth.For(t, service.Auth)).Verifying(ids))
 	in := servicetest.New(t, mn, auth)
+	rpc.SetRetry(in.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
 	servicetest.Finds(t, in, client.Protocol, auth.ID())
 	return client.New(in), auth.ID()
 }
+
+// reachFor is how long a caller that must get through waits for an auth node it
+// cannot reach yet: longer than the network's longest cut.
+const reachFor = 3 * time.Second
 
 // sending is links called as the cloud's services call them: an answer the contract
 // says to send again is sent again.
