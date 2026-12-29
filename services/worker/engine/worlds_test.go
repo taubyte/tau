@@ -365,8 +365,10 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoOutcome)
 
 	// An engine on its own answers no admission.
-	require.ErrorIs(t, plain.AdmitInstance(t.Context(), "shop/prod/chat", nil, "room-42"), ErrNoAdmission)
-	_, err = plain.AdmitRequest(t.Context(), fn("door"), nil)
+	require.ErrorIs(t, rpctest.Sent(t, func() error {
+		return plain.AdmitInstance(t.Context(), "shop/prod/chat", nil, "room-42")
+	}), ErrNoAdmission)
+	_, err = rpctest.Again(t, func() (*invoke.Admission, error) { return plain.AdmitRequest(t.Context(), fn("door"), nil) })
 	require.ErrorIs(t, err, ErrNoAdmission)
 
 	_, err = (&handler{s: g}).AdmitRequest(t.Context(), connect.NewRequest(&workerv1.AdmitRequestRequest{}))
@@ -425,7 +427,7 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 		}
 	}
 
-	_, err := plain.Crons(t.Context())
+	_, err := rpctest.Again(t, func() ([]Schedule, error) { return plain.Crons(t.Context()) })
 	require.ErrorIs(t, err, ErrNoCrons, "an engine on its own lists no crons")
 }
 
@@ -468,7 +470,9 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		require.Equal(t, "GET /orders/42 "+site.ModeSPA+" home.html 404.html", string(got.Body))
 	}
 
-	_, err := plain.Files(t.Context(), worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}}, site.Serving{}, http.MethodGet, "/")
+	_, err := rpctest.Again(t, func() (*invoke.Response, error) {
+		return plain.Files(t.Context(), worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}}, site.Serving{}, http.MethodGet, "/")
+	})
 	require.ErrorIs(t, err, ErrNoFiles, "an engine on its own serves no files")
 
 	handler := &handler{s: serving{Service: h.Worker}}
