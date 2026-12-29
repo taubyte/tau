@@ -101,6 +101,8 @@ func (v vaults) Found() ([]peer.ID, error) {
 	return ids, nil
 }
 
+func (v vaults) Retry() rpc.Retry { return rpc.RetryOf(v.n) }
+
 func (v vaults) Dial(id peer.ID) (*node, error) {
 	conn, err := rpc.NewClient(v.n.Host(), id, Protocol)
 	if err != nil {

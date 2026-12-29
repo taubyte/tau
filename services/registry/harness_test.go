@@ -197,10 +197,11 @@ func (c *cloud) term(i int) (uint64, bool) {
 }
 
 // onFollower is what step answered on a node that did not lead the index while it
-// ran, run again until a run is one. A node that did not lead once its term was read
-// did not lead while that term lasted: a term only grows, and a node comes to lead
-// only in a term it began. So a term the same after the run as before it is a run
-// on a node that never led.
+// ran, run again until a run is one. Another node shown to lead in the term the node
+// was in before the run means the node led in none of that term, as a term has at
+// most one leader, and a term only grows. So a term the same after the run as before
+// it is a run on a node that never led. The node not leading proves nothing alone: a
+// candidate does not lead yet, and can win the term it began while the step runs.
 func (c *cloud) onFollower(step func(i int) error) error {
 	c.t.Helper()
 	return c.followed(step, false)
@@ -217,9 +218,9 @@ func (c *cloud) followed(step func(i int) error, retried bool) error {
 	c.t.Helper()
 	var err error
 	waitFor(c.t, func() bool {
-		for i, s := range c.regs {
+		for i := range c.regs {
 			before, ok := c.term(i)
-			if !ok || s.db.Group().IsLeader() {
+			if !ok || !c.ledByAnother(i, before) {
 				continue
 			}
 			err = step(i)
@@ -233,6 +234,24 @@ func (c *cloud) followed(step func(i int) error, retried bool) error {
 		return false
 	}, "no step ran on a node that did not lead")
 	return err
+}
+
+// ledByAnother is whether a node other than the one at i is shown to lead the index
+// in term: its term is term both before and after it says it leads.
+func (c *cloud) ledByAnother(i int, term uint64) bool {
+	c.t.Helper()
+	for j, s := range c.regs {
+		if j == i {
+			continue
+		}
+		if before, ok := c.term(j); !ok || before != term || !s.db.Group().IsLeader() {
+			continue
+		}
+		if after, ok := c.term(j); ok && after == term {
+			return true
+		}
+	}
+	return false
 }
 
 // calling is the node the test calls from, made once, beside every registry node

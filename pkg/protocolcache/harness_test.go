@@ -16,6 +16,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/p2p/rpc"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
@@ -204,11 +205,30 @@ func (r keyRead) From(ctx context.Context, n *node, b Bind) (string, bool, error
 	return n.get(ctx, r.key, b)
 }
 
-// fleet is the nodes a reader finds, or none.
+// fleet is the nodes a reader finds, or none, and how long a read waits for one:
+// retry, or not long when it is zero, so a fleet with none fails a test quickly.
 type fleet struct {
 	mu    sync.Mutex
 	nodes []*service
 	tr    *trace
+	retry rpc.Retry
+}
+
+var quickRetry = rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 200 * time.Millisecond}
+
+func (f *fleet) Retry() rpc.Retry {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.retry == (rpc.Retry{}) {
+		return quickRetry
+	}
+	return f.retry
+}
+
+func (f *fleet) add(s *service) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nodes = append(f.nodes, s)
 }
 
 func (f *fleet) Found() ([]libp2ppeer.ID, error) {

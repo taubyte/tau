@@ -60,6 +60,8 @@ func (i indexed) Found() ([]libp2ppeer.ID, error) { return service.Found(i.node,
 
 func (i indexed) Dial(id libp2ppeer.ID) (*Remote, error) { return dial(i.node.Host(), id) }
 
+func (i indexed) Retry() rpc.Retry { return rpc.RetryOf(i.node) }
+
 // resolveRead is one identity's artifact, as a reader caches it.
 type resolveRead struct{ id Identity }
 

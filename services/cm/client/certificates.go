@@ -148,6 +148,8 @@ func (m peers) Found() ([]peer.ID, error) {
 	return out, nil
 }
 
+func (m peers) Retry() rpc.Retry { return rpc.RetryOf(m.c.node) }
+
 func (m peers) Dial(p peer.ID) (*cmNode, error) {
 	conn, err := rpc.NewClient(m.c.node.Host(), p, Protocol)
 	if err != nil {

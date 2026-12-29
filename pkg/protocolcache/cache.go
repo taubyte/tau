@@ -200,7 +200,7 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 			s = nil
 		}
 	}
-	n, err := k.w.nodeFor(s)
+	n, err := k.w.nodeFor(ctx, s)
 	if err != nil {
 		a.err = err
 		k.cached.CompareAndDelete(a.r, a)
@@ -251,7 +251,7 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 // uncached reads r without caching it: an answer somebody else read changed before it
 // could be handed on.
 func (k *Cache[N, R, V]) uncached(ctx context.Context, r R) (V, error) {
-	n, err := k.w.nodeFor(nil)
+	n, err := k.w.nodeFor(ctx, nil)
 	if err != nil {
 		var zero V
 		return zero, err
