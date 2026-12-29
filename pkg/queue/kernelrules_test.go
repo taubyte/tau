@@ -406,7 +406,7 @@ func TestTheKernelRefusesAClaimWrittenWrong(t *testing.T) {
 		{"attempts jump", "one", 2, DefaultVisibilityTimeout, `{build job} was claimed from attempt 0 to 2`},
 		{"deadline past", "one", 1, 0, `which is past`},
 		{"deadline off", "one", 1, time.Hour, `not the visibility timeout 30s after its claim`},
-		{"payload changed", "two", 1, DefaultVisibilityTimeout, `{build job} was claimed with a payload it was not pushed with`},
+		{"payload changed", "two", 1, DefaultVisibilityTimeout, `{build job} was claimed with a payload or a time to be remembered it was not pushed with`},
 	} {
 		t.Run(bad.name, func(t *testing.T) {
 			h, r := kernelUnder(t, Config{})
@@ -638,7 +638,7 @@ func (h *harness) byHand(t *testing.T, id, data string, at time.Time, token stri
 		del("queue/build/ready/"+stampAt(at)+"/"+id),
 		set(claimed, encoded(t, record{ID: id, Data: []byte(data), Attempts: 1, Deadline: deadline.UnixNano(), Token: token})),
 		set("queue/build/index/"+id, []byte(claimed)))
-	d := Delivery{ID: id, Data: []byte(data), Attempt: 1, Deadline: deadline, Token: token}
+	d := Delivery{ID: id, Data: []byte(data), Attempt: 1, Deadline: deadline, Token: token, Horizon: horizon(h.Config(), 1, deadline)}
 	h.kernel.afterClaim(c, d, nil)
 	return d
 }
@@ -755,4 +755,59 @@ func TestTheKernelHoldsAFailedCallToNothing(t *testing.T) {
 	c := h.kernel.beforePush(h.declared, []Item{{ID: "job", Data: []byte("one")}})
 	h.kernel.afterPush(c, errors.New("the entry did not commit"))
 	r.quiet(t)
+}
+
+func doneKey(at time.Time) string { return "queue/build/done/" + stampAt(at) + "/job" }
+
+func TestTheKernelRefusesAnIdRememberedWithNoAck(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	until := h.clock.now().Add(time.Minute)
+	h.write(t, set(doneKey(until), []byte("job")), set("queue/build/index/job", []byte(doneKey(until))))
+	r.saw(t, `{build job} was remembered at "`+doneKey(until)+`" with no ack of it in flight`)
+}
+
+func TestTheKernelRefusesAnIdForgottenBeforeItsTime(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	until := h.clock.now().Add(time.Minute)
+	h.handedOnAndAcked(t, "job", until)
+	r.quiet(t)
+
+	h.write(t, del(doneKey(until)), del("queue/build/index/job"))
+	r.saw(t, `{build job} was forgotten by`)
+}
+
+func TestTheKernelRefusesAnIdForgottenWithNothingToForgetIt(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	until := h.clock.now().Add(time.Minute)
+	h.handedOnAndAcked(t, "job", until)
+	h.clock.advance(time.Minute)
+	r.quiet(t)
+
+	h.write(t, del(doneKey(until)), del("queue/build/index/job"))
+	r.saw(t, `{build job} was forgotten with no Sweep of "build" in flight and no push of it`)
+}
+
+func TestTheKernelRefusesAnAckThatForgetsAtOnce(t *testing.T) {
+	h, r := kernelUnder(t, Config{})
+	h.pushHandedOn(t, "job", "one", h.clock.now().Add(time.Minute))
+	d := h.mustClaim(t)
+	h.kernel.beforeSettle(h.declared, d, acked)
+	h.write(t,
+		del("queue/build/claimed/"+stampAt(d.Deadline)+"/job"),
+		del("queue/build/index/job"),
+		set("queue/build/held", []byte("0")))
+	r.saw(t, `{build job} was acked and forgotten at once`)
+}
+
+func TestTheKernelRefusesAHorizonARedeliveryOutlasts(t *testing.T) {
+	h, r := kernelUnder(t, Config{MaxAttempts: 3})
+	h.mustPush(t, "job", "one")
+	c := h.kernel.beforeClaim(h.declared)
+	d, err := h.Queue.Claim()
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	d.Horizon = d.Deadline
+	h.kernel.afterClaim(c, d, nil)
+	r.saw(t, `with the horizon`)
 }

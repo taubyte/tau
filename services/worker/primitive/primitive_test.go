@@ -43,9 +43,10 @@ type answering struct {
 }
 
 type sent struct {
-	grant invoke.Grant
-	id    string
-	data  []byte
+	grant   invoke.Grant
+	id      string
+	data    []byte
+	horizon time.Time
 }
 
 type claim struct {
@@ -66,7 +67,12 @@ type read struct {
 }
 
 func (a *answering) Send(_ context.Context, grant invoke.Grant, id string, data []byte) error {
-	a.sends = append(a.sends, sent{grant, id, data})
+	a.sends = append(a.sends, sent{grant: grant, id: id, data: data})
+	return a.err
+}
+
+func (a *answering) HandOn(_ context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+	a.sends = append(a.sends, sent{grant: to, id: id, data: data, horizon: horizon})
 	return a.err
 }
 
@@ -86,7 +92,7 @@ func (a *answering) Depth(_ context.Context, grant invoke.Grant) (primitives.Dep
 }
 
 func (a *answering) Append(_ context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
-	a.appends = append(a.appends, sent{grant, id, data})
+	a.appends = append(a.appends, sent{grant: grant, id: id, data: data})
 	if len(a.retries) > 0 {
 		err := a.retries[0]
 		a.retries = a.retries[1:]
@@ -164,6 +170,9 @@ func everyCall() []namedCall {
 	return []namedCall{
 		{"send", func(ctx context.Context, b *primitive.Backing) error {
 			return b.Send(ctx, jobs(), "order-1", []byte("ship it"))
+		}},
+		{"hand on", func(ctx context.Context, b *primitive.Backing) error {
+			return b.HandOn(ctx, jobs(), "order-1", []byte("ship it"), time.Unix(1700000000, 0))
 		}},
 		{"claim", func(ctx context.Context, b *primitive.Backing) error {
 			_, err := b.Claim(ctx, jobs(), 4)
@@ -266,6 +275,14 @@ func TestASendCarriesWhatItWasHanded(t *testing.T) {
 	require.Equal(t, []byte("ship it"), service.sends[0].data)
 }
 
+func TestAHandOnCarriesTheHorizon(t *testing.T) {
+	b, _, service := backing(t)
+	horizon := time.Unix(1700000000, 0)
+
+	require.NoError(t, b.HandOn(t.Context(), jobs(), "order-1", []byte("ship it"), horizon))
+	require.Equal(t, []sent{{grant: jobs(), id: "order-1", data: []byte("ship it"), horizon: horizon}}, service.sends)
+}
+
 func TestAClaimCarriesItsCeilingAndAnswersWithTheItems(t *testing.T) {
 	b, _, service := backing(t)
 	service.delivery = primitives.Delivery{ID: "order-1", Data: []byte("ship it"), Attempt: 2, Token: "t"}
@@ -306,7 +323,7 @@ func TestAnAppendAnswersWithItsCursor(t *testing.T) {
 	got, err := b.Append(t.Context(), jobs(), "record-1", []byte("first"))
 	require.NoError(t, err)
 	require.Equal(t, "00000000000000000001", got)
-	require.Equal(t, []sent{{jobs(), "record-1", []byte("first")}}, service.appends)
+	require.Equal(t, []sent{{grant: jobs(), id: "record-1", data: []byte("first")}}, service.appends)
 }
 
 func TestAnAppendThatMayHaveLandedIsAskedAgainWithTheSameID(t *testing.T) {
@@ -321,7 +338,7 @@ func TestAnAppendThatMayHaveLandedIsAskedAgainWithTheSameID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "00000000000000000001", got)
 
-	once := sent{jobs(), "record-1", []byte("first")}
+	once := sent{grant: jobs(), id: "record-1", data: []byte("first")}
 	require.Equal(t, []sent{once, once, once}, service.appends,
 		"every attempt carries the one id, which is what lets the log store it once")
 }

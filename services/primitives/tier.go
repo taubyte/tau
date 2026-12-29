@@ -34,12 +34,16 @@ func (t *Tier) CronTask(ctx context.Context, since, upto time.Time) error {
 // rpc.go's handlers adapt a Ref, so the local and remote arms agree by construction.
 
 func (t *Tier) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	at, err := addressFrom(grant.Handle)
+	return t.HandOn(ctx, grant, id, data, time.Time{})
+}
+
+func (t *Tier) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+	at, err := addressFrom(to.Handle)
 	if err != nil {
 		return client.TierError(err)
 	}
-	err = t.service.send(ctx, at, id, data)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.Send(ctx, grant, id, data) }); sent {
+	err = t.service.send(ctx, at, id, data, horizon)
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.HandOn(ctx, to, id, data, horizon) }); sent {
 		return there
 	}
 	return client.TierError(err)

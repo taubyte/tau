@@ -7,6 +7,7 @@ package primitive
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -85,6 +86,14 @@ func (b *Backing) Settle(ctx context.Context, grant invoke.Grant, delivery primi
 		return err
 	}
 	return seam.Settle(ctx, grant, delivery, done)
+}
+
+func (b *Backing) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return err
+	}
+	return seam.HandOn(ctx, to, id, data, horizon)
 }
 
 func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (out primitives.Depth, err error) {

@@ -35,17 +35,19 @@ type Store interface {
 //
 //	queue/<name>/ready/<deliverable-at>/<id>   an item waiting to be delivered
 //	queue/<name>/claimed/<deadline>/<id>       an item a consumer holds
+//	queue/<name>/done/<forget-at>/<id>         an acked id the queue still holds
 //	queue/<name>/index/<id>                    -> the key above that holds it
 //	queue/<name>/held                          -> the bytes its items hold
 //
 // <name> and <id> are escaped, so neither can contain a '/' or forge a segment.
 // The time is fixed-width decimal nanoseconds, so a lexical sort of a prefix
 // listing is a chronological one: the first ready key is the next item due, and
-// the claimed scan can stop at the first deadline in the future.
+// the claimed and done scans can stop at the first time in the future.
 const (
 	rootSegment    = "queue"
 	readySegment   = "ready"
 	claimedSegment = "claimed"
+	doneSegment    = "done"
 	indexSegment   = "index"
 	heldSegment    = "held"
 
@@ -62,6 +64,7 @@ func newKeyspace(name string) keyspace {
 
 func (k keyspace) readyPrefix() string   { return k.prefix + readySegment + "/" }
 func (k keyspace) claimedPrefix() string { return k.prefix + claimedSegment + "/" }
+func (k keyspace) donePrefix() string    { return k.prefix + doneSegment + "/" }
 
 func (k keyspace) ready(at time.Time, id string) string {
 	t := stampDigits(at)
@@ -73,13 +76,18 @@ func (k keyspace) claimed(deadline time.Time, id string) string {
 	return k.prefix + claimedSegment + "/" + string(t[:]) + "/" + escape(id)
 }
 
+func (k keyspace) done(forgetAt time.Time, id string) string {
+	t := stampDigits(forgetAt)
+	return k.prefix + doneSegment + "/" + string(t[:]) + "/" + escape(id)
+}
+
 func (k keyspace) held() string { return k.prefix + heldSegment }
 
 func (k keyspace) index(id string) string {
 	return k.prefix + indexSegment + "/" + escape(id)
 }
 
-// stateKey is a parsed ready or claimed key.
+// stateKey is a parsed ready, claimed or done key.
 type stateKey struct {
 	state string
 	at    time.Time
@@ -95,7 +103,7 @@ func (k keyspace) parse(key string) (stateKey, error) {
 	}
 	state, rest, _ := strings.Cut(rest, "/")
 	at, id, ok := strings.Cut(rest, "/")
-	if !ok || strings.Contains(id, "/") || (state != readySegment && state != claimedSegment) {
+	if !ok || strings.Contains(id, "/") || (state != readySegment && state != claimedSegment && state != doneSegment) {
 		return stateKey{}, fmt.Errorf("%w: %q", ErrForeignKey, key)
 	}
 	if len(at) != stampWidth {

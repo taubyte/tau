@@ -710,6 +710,35 @@ func TestACronThatStartsAWorkflowSendsFromTheDelivery(t *testing.T) {
 	require.Equal(t, startRunID("nightly", at(3, 0)), item.ID)
 }
 
+// A fire that started its run and whose acknowledgement did not land is delivered
+// again, and by then the run's first step may have finished.
+func TestARedeliveredStartDoesNotStartTheRunAgain(t *testing.T) {
+	s := beginning(jobsID)
+	h, _ := primed(t, s, at(2, 30))
+	held, item := claimedFire(t, h, s, at(3, 0))
+
+	lost := item
+	lost.Token = "an acknowledgement that did not land"
+	h.crons.run(t.Context(), held, s, lost)
+
+	declared, err := h.server.declared(t.Context(), address{project: projectID, environment: "prod", id: jobsID}, queueType)
+	require.NoError(t, err)
+	first, err := h.server.work.open(declared)
+	require.NoError(t, err)
+	run, err := first.Claim()
+	require.NoError(t, err)
+	require.NoError(t, first.Ack(run))
+
+	require.NoError(t, held.Nack(item))
+	h.clock.set(at(2, 30).Add(fireRetry + time.Second))
+	again, err := held.Claim()
+	require.NoError(t, err)
+	h.crons.run(t.Context(), held, s, again)
+
+	ready, claimed := depthOf(t, first)
+	require.Zero(t, ready+claimed, "the finished run was started again")
+}
+
 func TestAStartThatCouldNotBeSentIsDeliveredAgain(t *testing.T) {
 	// A handle naming nothing this project declares: the send is refused every
 	// time, exactly as a group still forming would refuse it once.

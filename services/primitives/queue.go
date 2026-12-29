@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
 )
@@ -46,8 +48,12 @@ func (w *work) open(d declared) (*queue.Queue, error) {
 	return opened, nil
 }
 
-// send pushes one item.
-func (w *work) send(d declared, id string, data []byte) error {
+// send pushes one item. A horizon is a consumer handing on the id of a delivery it
+// holds, which can come back to it until then. The queue keeps the id past its ack
+// until the horizon plus the time a client keeps retrying a send (rpc.Retry's For),
+// so a send made before the horizon that lands after it still finds the id. That
+// slack is generous, not a bound: nothing stops a send taking longer on its way in.
+func (w *work) send(d declared, id string, data []byte, horizon time.Time) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrNoItemID
 	}
@@ -59,7 +65,11 @@ func (w *work) send(d declared, id string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := w.refusal(opened.Push(id, data)); err != nil {
+	item := queue.Item{ID: id, Data: data}
+	if !horizon.IsZero() {
+		item.Remember = horizon.Add(rpc.RetryOf(w.service.h.Peer()).Defaults().For)
+	}
+	if err := w.refusal(opened.PushWith([]queue.Item{item})); err != nil {
 		return err
 	}
 
@@ -111,6 +121,7 @@ func (w *work) claim(d declared, max int) ([]Delivery, error) {
 			Attempt:  delivered.Attempt,
 			Deadline: delivered.Deadline,
 			Token:    delivered.Token,
+			Horizon:  delivered.Horizon,
 		})
 	}
 

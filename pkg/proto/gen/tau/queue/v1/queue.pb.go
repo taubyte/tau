@@ -26,13 +26,16 @@ const (
 // Record is what a ready or claimed key holds: the payload, so a transition never
 // reads a second key, and the attempt count. Times are unix nanoseconds.
 type Record struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
-	Attempts      uint32                 `protobuf:"varint,3,opt,name=attempts,proto3" json:"attempts,omitempty"`
-	DeliverAt     int64                  `protobuf:"varint,4,opt,name=deliver_at,json=deliverAt,proto3" json:"deliver_at,omitempty"`
-	Deadline      int64                  `protobuf:"varint,5,opt,name=deadline,proto3" json:"deadline,omitempty"`
-	Token         string                 `protobuf:"bytes,6,opt,name=token,proto3" json:"token,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Data      []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Attempts  uint32                 `protobuf:"varint,3,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	DeliverAt int64                  `protobuf:"varint,4,opt,name=deliver_at,json=deliverAt,proto3" json:"deliver_at,omitempty"`
+	Deadline  int64                  `protobuf:"varint,5,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	Token     string                 `protobuf:"bytes,6,opt,name=token,proto3" json:"token,omitempty"`
+	// remember is when the queue may forget the id once the item is acknowledged.
+	// Zero forgets it at the ack.
+	Remember      int64 `protobuf:"varint,7,opt,name=remember,proto3" json:"remember,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -109,11 +112,18 @@ func (x *Record) GetToken() string {
 	return ""
 }
 
+func (x *Record) GetRemember() int64 {
+	if x != nil {
+		return x.Remember
+	}
+	return 0
+}
+
 var File_tau_queue_v1_queue_proto protoreflect.FileDescriptor
 
 const file_tau_queue_v1_queue_proto_rawDesc = "" +
 	"\n" +
-	"\x18tau/queue/v1/queue.proto\x12\ftau.queue.v1\"\x99\x01\n" +
+	"\x18tau/queue/v1/queue.proto\x12\ftau.queue.v1\"\xb5\x01\n" +
 	"\x06Record\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1a\n" +
@@ -121,7 +131,8 @@ const file_tau_queue_v1_queue_proto_rawDesc = "" +
 	"\n" +
 	"deliver_at\x18\x04 \x01(\x03R\tdeliverAt\x12\x1a\n" +
 	"\bdeadline\x18\x05 \x01(\x03R\bdeadline\x12\x14\n" +
-	"\x05token\x18\x06 \x01(\tR\x05tokenB\xab\x01\n" +
+	"\x05token\x18\x06 \x01(\tR\x05token\x12\x1a\n" +
+	"\bremember\x18\a \x01(\x03R\brememberB\xab\x01\n" +
 	"\x10com.tau.queue.v1B\n" +
 	"QueueProtoP\x01Z9github.com/taubyte/tau/pkg/proto/gen/tau/queue/v1;queuev1\xa2\x02\x03TQX\xaa\x02\fTau.Queue.V1\xca\x02\fTau\\Queue\\V1\xe2\x02\x18Tau\\Queue\\V1\\GPBMetadata\xea\x02\x0eTau::Queue::V1b\x06proto3"
 

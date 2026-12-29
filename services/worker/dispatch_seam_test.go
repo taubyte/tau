@@ -95,6 +95,6 @@ func TestAHandleThatNamesNoQueueHasNoDepth(t *testing.T) {
 }
 
 func TestAStepWithNoBackingCannotSendOn(t *testing.T) {
-	err := (&dispatcher{node: &Service{}}).sendOn(t.Context(), invoke.Grant{Label: "next"}, "1", nil)
+	err := (&dispatcher{node: &Service{}}).sendOn(t.Context(), invoke.Grant{Label: "next"}, primitivesService.Delivery{ID: "1"}, nil)
 	require.ErrorIs(t, err, ErrNoPrimitives)
 }

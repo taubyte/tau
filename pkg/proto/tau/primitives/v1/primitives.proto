@@ -73,6 +73,13 @@ message QueueSendRequest {
   string id = 2;
 
   bytes data = 3;
+
+  // horizon, for a consumer handing on the id of a delivery it holds, is that
+  // delivery's horizon in unix nanoseconds. The queue keeps the id past its ack
+  // until then, and a little longer for a send still on its way, so the delivery
+  // coming back after the next queue finished cannot start the work again. Zero is
+  // a send that hands nothing on: its id is new again once its item is acked.
+  int64 horizon = 4;
 }
 
 // QueueClaimRequest asks for up to max items. A claim is EXCLUSIVE: an item
@@ -104,6 +111,10 @@ message Delivery {
   // what stops an expired consumer from acknowledging work somebody else now
   // has.
   string token = 5;
+
+  // horizon is the latest this item can still be out with a consumer if every
+  // attempt it has left fails, in unix nanoseconds.
+  int64 horizon = 6;
 }
 
 message Deliveries {
