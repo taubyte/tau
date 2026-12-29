@@ -138,7 +138,9 @@ func Refused(err error) bool {
 //
 // It also takes a call whose conn failed once its request was written for one whose
 // answer was lost: before the answer's headers came, or while its body was read, a
-// refusal's included.
+// refusal's included. One lost before its headers is Unknown, as connect names one
+// lost in its body: connect would name it Unavailable, which says the call did not
+// run and is sent again.
 type refusals struct{ *http.Transport }
 
 func (t refusals) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -160,7 +162,7 @@ func (t refusals) RoundTrip(r *http.Request) (*http.Response, error) {
 	case on != nil && on.refused.Load():
 		return nil, unreached{err}
 	case wrote.Load() && losing(ctx, err):
-		return nil, lost{err}
+		return nil, connect.NewError(connect.CodeUnknown, lost{err})
 	}
 	return nil, err
 }

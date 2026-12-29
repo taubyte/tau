@@ -102,17 +102,18 @@ func TestAReaskThatFailsKeepsTheEntryAndItsExpiry(t *testing.T) {
 	h := newHarness(t, Config{SecretCacheTTL: time.Minute})
 	h.do(t, webhookRequest(webhookOpts{}))
 
+	// AUTH STAYS DOWN TO THE END, so a push it answers Accepted was answered from the
+	// entry and one answered Unavailable asked auth. How many asks auth saw is no
+	// measure: a read auth answers Unavailable is asked again within its bound.
 	h.links.FailOn(authmock.AskLinks, authDown)
 	h.clock.advance(30 * time.Second)
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.lookups())
+	require.GreaterOrEqual(t, h.lookups(), 2, "the reask asked auth")
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 2, h.lookups(), "still remembered")
+	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code, "still remembered")
 
 	h.clock.advance(30 * time.Second)
-	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.lookups(), "and expired when it always would have")
+	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code, "and expired when it always would have")
 }
 
 func TestAHookWithNoSecretIsTheOperatorsAndNotRemembered(t *testing.T) {

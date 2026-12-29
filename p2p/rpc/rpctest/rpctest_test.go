@@ -96,6 +96,64 @@ func TestAnAnswerIsLostOnceForEachTimeItIsTold(t *testing.T) {
 	require.Equal(t, 2, l.Lost())
 }
 
+// rawEcho is an echo asked of at through h, as the HTTP/2 client beneath connect
+// reads it: a response whose headers came, or the error that came instead.
+func rawEcho(ctx context.Context, h host.Host, at peer.ID) (*http.Response, error) {
+	c, err := rpc.NewClient(h, at, echoed)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL()+echov1connect.EchoServiceUnaryProcedure, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/proto")
+	res, err := c.HTTP().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	res.Body.Close()
+	return res, nil
+}
+
+func TestAnAnswerToldToBreakBeforeItsHeadersBringsNone(t *testing.T) {
+	server, caller, svc := echoing(t)
+	l := rpctest.Lose(caller, echoed)
+
+	l.Next()
+	l.NextBeforeHeaders()
+	res, err := rawEcho(t.Context(), l, server.ID())
+	require.NoError(t, err, "an answer lost after its headers brought none")
+	require.Equal(t, http.StatusOK, res.StatusCode)
+
+	_, err = rawEcho(t.Context(), l, server.ID())
+	require.Error(t, err, "an answer lost before its headers brought them")
+	require.True(t, rpc.Lost(err), "%v", err)
+	require.Equal(t, 2, l.Lost())
+	require.EqualValues(t, 2, svc.ran.Load(), "a lost answer is one the service gave")
+
+	got, err := say(t.Context(), dial(t, l, server.ID()), "after")
+	require.NoError(t, err)
+	require.Equal(t, "after", got)
+	require.Equal(t, 2, l.Lost())
+}
+
+func TestAnAnswerWithLessDataThanToldIsKeptWhole(t *testing.T) {
+	server, caller, svc := echoing(t)
+	l := rpctest.Lose(caller, echoed)
+	c := dial(t, l, server.ID())
+
+	l.NextAfterData(2)
+	for _, what := range []string{"whole", "after"} {
+		got, err := say(t.Context(), c, what)
+		require.NoError(t, err, "an answer ending before the data it was to be cut after was cut")
+		require.Equal(t, what, got)
+	}
+	require.Zero(t, l.Lost())
+	require.EqualValues(t, 2, svc.ran.Load())
+}
+
 func TestAStreamOnAnotherProtocolLosesNothing(t *testing.T) {
 	server, caller, _ := echoing(t)
 	l := rpctest.Lose(caller, "/rpctest/other/v1")

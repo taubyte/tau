@@ -194,5 +194,5 @@ func (k *Kept) Held(ctx context.Context, ref *cmv1.CertificateRef, provided bool
 // Upload keeps a project's provided certificate, refused with ErrUnfit unless it
 // covers every one of names, its key is the leaf's, and it is valid now.
 func (k *Kept) Upload(ctx context.Context, ref *cmv1.CertificateRef, chain, key []byte, names []string) (*cmv1.Issued, error) {
-	return ask(ctx, k.conns, &cmv1.UploadRequest{Certificate: ref, Chain: chain, Key: key, Names: names}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Upload, uploading)
+	return ask(ctx, k.conns, &cmv1.UploadRequest{Certificate: ref, Chain: chain, Key: key, Names: names}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Upload, uploading, once{})
 }
