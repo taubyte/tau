@@ -226,24 +226,48 @@ func (u *Cloud) Import(ctx context.Context, name, config string, code ...string)
 	if err != nil {
 		return "", err
 	}
-	o, err := leading(ctx, held)
-	if err != nil {
-		return "", err
-	}
-	if _, err := o.CreateOrg(ctx, Developer, Developer); err != nil && !errors.Is(err, orgs.ErrTaken) {
+	err = written(ctx, held, func(o *orgs.Orgs) error {
+		_, err := o.CreateOrg(ctx, Developer, Developer)
+		return err
+	})
+	if err != nil && !errors.Is(err, orgs.ErrTaken) {
 		return "", err
 	}
 	repositories := append([]string{config}, code...)
-	p, err := o.Import(ctx, Developer, Developer, "", name, repositories...)
+	var project string
+	err = written(ctx, held, func(o *orgs.Orgs) error {
+		p, err := o.Import(ctx, Developer, Developer, "", name, repositories...)
+		project = p.ID
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
 	for _, repository := range repositories {
-		if err := o.Prove(ctx, p.ID, repository); err != nil {
+		if err := written(ctx, held, func(o *orgs.Orgs) error { return o.Prove(ctx, project, repository) }); err != nil {
 			return "", err
 		}
 	}
-	return p.ID, u.Proven(ctx, p.ID, repositories...)
+	return project, u.Proven(ctx, project, repositories...)
+}
+
+// written is one write to the orgs database, made on the node writing it and sent
+// again, to whichever node writes it by then, while the database answers it is a
+// write to send again: leadership moving, or a group handing its state over.
+func written(ctx context.Context, held []*orgs.Server, write func(*orgs.Orgs) error) error {
+	for {
+		o, err := leading(ctx, held)
+		if err != nil {
+			return err
+		}
+		err = write(o)
+		if !orgs.Unavailable(err) {
+			return err
+		}
+		if err := pause(ctx); err != nil {
+			return err
+		}
+	}
 }
 
 // Proven returns once every node running auth reads each of project's repositories
