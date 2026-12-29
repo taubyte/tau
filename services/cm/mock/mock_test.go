@@ -281,7 +281,14 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	m.Fail(errors.New("gone"))
 	_, err = d.Claim(t.Context(), project, "shop.example.com")
 	require.Error(t, err)
-	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " ", project + " shop.example.com"}, m.Claims())
+	// A claim answered Unavailable is asked again within the reader's retry, so how
+	// many times the failing one was asked is the retry's, not the mock's.
+	claims := m.Claims()
+	require.Greater(t, len(claims), 3, "the failing claim was never asked")
+	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " "}, claims[:3])
+	for _, asked := range claims[3:] {
+		require.Equal(t, project+" shop.example.com", asked)
+	}
 }
 
 // The mock gives each deployment the label LabelOf says, under the zone it is told,
