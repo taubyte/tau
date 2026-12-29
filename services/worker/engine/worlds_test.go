@@ -142,6 +142,7 @@ func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
 
 	_, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/fail"})
 	require.ErrorContains(t, err, "the transformer trapped")
+	require.ErrorIs(t, err, invoke.ErrRan, "a transformer that trapped ran, and says so over the wire")
 
 	_, err = c.Transform(t.Context(), fn("plain"), nil)
 	require.ErrorIs(t, err, ErrNoTarget, "a handler named as a transformer is refused at the resolve")
@@ -172,6 +173,7 @@ func TestARouterDecidesOverTheWire(t *testing.T) {
 
 	_, err = c.Route(t.Context(), fn("edge"), &invoke.Request{Path: "/fail"})
 	require.ErrorContains(t, err, "the router trapped")
+	require.ErrorIs(t, err, invoke.ErrRan)
 
 	_, err = c.Route(t.Context(), fn("redact"), nil)
 	require.ErrorIs(t, err, ErrNoTarget)
@@ -203,6 +205,7 @@ func TestAProxyRouterDirectsOverTheWire(t *testing.T) {
 
 	_, err = c.Direct(t.Context(), fn("picker"), conn, []byte("fail"))
 	require.ErrorContains(t, err, "the proxy router trapped")
+	require.ErrorIs(t, err, invoke.ErrRan)
 
 	_, err = c.Direct(t.Context(), fn("edge"), conn, nil)
 	require.ErrorIs(t, err, ErrNoTarget)
@@ -231,6 +234,7 @@ func TestAProxyAuthorizerDecidesOverTheWire(t *testing.T) {
 
 	_, err = c.Authorize(t.Context(), fn("bouncer"), &invoke.Connection{ServerName: "fail"})
 	require.ErrorContains(t, err, "the proxy authorizer trapped")
+	require.ErrorIs(t, err, invoke.ErrRan)
 
 	_, err = c.Authorize(t.Context(), fn("picker"), nil)
 	require.ErrorIs(t, err, ErrNoTarget)
