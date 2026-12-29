@@ -12,10 +12,10 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 )
 
-// workflow.go is the host half of `taubyte:workflow/runs`. Starting a run is a send
-// to the first step's queue, on the queue backing, but a separate interface because
-// the grant differs: a workflow grant must not let a caller push into a later step's
-// queue.
+// workflow.go is the host half of `taubyte:workflow/runs`. Starting a run is a start
+// at the first step's queue, on the queue backing, which numbers the run; a separate
+// interface because the grant differs: a workflow grant must not let a caller push
+// into a later step's queue.
 
 const workflowInterface = "taubyte:workflow/runs@0.1.0"
 
@@ -113,7 +113,7 @@ func (r *Runtime) workflowImports(spec invoke.Spec) []component.Option {
 			return errorResult(workflowFailure(errWorkflowUnavailable,
 				label+" records no queue to start at")), nil
 		}
-		if err := r.backing.Send(ctx, queued, id, input); err != nil {
+		if err := r.backing.Start(ctx, queued, id, input); err != nil {
 			if errors.Is(err, ErrNotWritable) {
 				return errorResult(workflowFailure(errWorkflowNotWritable, err.Error())), nil
 			}

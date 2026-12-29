@@ -63,6 +63,10 @@ var (
 	// invent one.
 	ErrNoItemID = errors.New("primitives: no item id")
 
+	// ErrStartWithRun is a start that names a run. A start's run is the queue's to
+	// number, so a start naming one is a hand-off and a start at once.
+	ErrStartWithRun = errors.New("primitives: a start names no run; the queue numbers it")
+
 	// ErrNoRecordID is an append with no identity. The id is what lets a repeated
 	// append answer where the first one landed instead of landing twice.
 	ErrNoRecordID = errors.New("primitives: no record id")

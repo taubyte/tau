@@ -34,16 +34,24 @@ func (t *Tier) CronTask(ctx context.Context, since, upto time.Time) error {
 // rpc.go's handlers adapt a Ref, so the local and remote arms agree by construction.
 
 func (t *Tier) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	return t.HandOn(ctx, grant, id, data, time.Time{})
+	return t.enqueue(ctx, grant, client.Sending{ID: id, Data: data})
 }
 
-func (t *Tier) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+func (t *Tier) Start(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
+	return t.enqueue(ctx, grant, client.Sending{ID: id, Data: data, Start: true})
+}
+
+func (t *Tier) HandOn(ctx context.Context, to invoke.Grant, from Delivery, data []byte) error {
+	return t.enqueue(ctx, to, client.HandingOn(from, data))
+}
+
+func (t *Tier) enqueue(ctx context.Context, to invoke.Grant, s client.Sending) error {
 	at, err := addressFrom(to.Handle)
 	if err != nil {
 		return client.TierError(err)
 	}
-	err = t.service.send(ctx, at, id, data, horizon)
-	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.HandOn(ctx, to, id, data, horizon) }); sent {
+	err = t.service.send(ctx, at, s)
+	if sent, there := t.service.onLeader(ctx, err, func(c *client.Remote) error { return c.Enqueue(ctx, to, s) }); sent {
 		return there
 	}
 	return client.TierError(err)

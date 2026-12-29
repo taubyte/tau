@@ -44,7 +44,8 @@ func TestStartingAWorkflowQueuesTheFirstStep(t *testing.T) {
 
 	require.Equal(t, 204, call(t, instance, "/start/checkout/order-1", []byte("what it carries")).Status)
 
-	require.Equal(t, [][3]string{{"shop/prod/QmFirstStep", "order-1", "what it carries"}}, sent.pushed())
+	require.Equal(t, [][3]string{{"shop/prod/QmFirstStep", "order-1", "what it carries"}}, sent.begun())
+	require.Empty(t, sent.pushed(), "a start was sent as a plain item, which no run numbers")
 }
 
 func TestAWorkflowGrantIsNotAQueueGrant(t *testing.T) {
@@ -62,7 +63,7 @@ func TestAnUngrantedWorkflowIsRefusedByName(t *testing.T) {
 	res := call(t, instance, "/start/somebody-elses/1", nil)
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "no-such-workflow:somebody-elses", string(res.Body))
-	require.Empty(t, sent.pushed())
+	require.Empty(t, sent.begun())
 }
 
 func TestAGrantWithoutStartCannotStart(t *testing.T) {
@@ -71,7 +72,7 @@ func TestAGrantWithoutStartCannotStart(t *testing.T) {
 	res := call(t, instance, "/start/checkout/1", nil)
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "denied:checkout cannot start", string(res.Body))
-	require.Empty(t, sent.pushed())
+	require.Empty(t, sent.begun())
 }
 
 func TestAWorkflowWithNoEntryIsUnavailable(t *testing.T) {
@@ -84,7 +85,7 @@ func TestAWorkflowWithNoEntryIsUnavailable(t *testing.T) {
 	require.Equal(t, 403, res.Status)
 	require.Contains(t, string(res.Body), "unavailable:")
 	require.Contains(t, string(res.Body), "records no queue")
-	require.Empty(t, sent.pushed())
+	require.Empty(t, sent.begun())
 }
 
 func TestARefusedWorkflowSaysWhy(t *testing.T) {
@@ -97,7 +98,7 @@ func TestARefusedWorkflowSaysWhy(t *testing.T) {
 	require.Equal(t, 403, res.Status)
 	require.Contains(t, string(res.Body), "denied:")
 	require.Contains(t, string(res.Body), "no entry point")
-	require.Empty(t, sent.pushed())
+	require.Empty(t, sent.begun())
 }
 
 func TestTheWorkflowImportExistsWithoutAGrant(t *testing.T) {

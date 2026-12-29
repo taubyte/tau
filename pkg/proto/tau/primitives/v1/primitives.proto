@@ -79,7 +79,19 @@ message QueueSendRequest {
   // until then, and a little longer for a send still on its way, so the delivery
   // coming back after the next queue finished cannot start the work again. Zero is
   // a send that hands nothing on: its id is new again once its item is acked.
+  //
+  // For a start it is how long the starter can ask again: a start until then and
+  // a little longer, or from now for that little when it is zero, is the run the
+  // first one began.
   int64 horizon = 4;
+
+  // run, for a consumer handing on a delivery of a run, is that delivery's run.
+  // The queue holds the id for that run only, so a later run of the same id is
+  // never taken for this one. Zero is no run.
+  uint64 run = 5;
+
+  // start begins a run of id: the queue numbers it. A start names no run.
+  bool start = 6;
 }
 
 // QueueClaimRequest asks for up to max items. A claim is EXCLUSIVE: an item
@@ -115,6 +127,10 @@ message Delivery {
   // horizon is the latest this item can still be out with a consumer if every
   // attempt it has left fails, in unix nanoseconds.
   int64 horizon = 6;
+
+  // run is the run the item is part of: a consumer handing the item on sends it
+  // with the id. Zero is no run.
+  uint64 run = 7;
 }
 
 message Deliveries {

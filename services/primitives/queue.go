@@ -48,28 +48,44 @@ func (w *work) open(d declared) (*queue.Queue, error) {
 	return opened, nil
 }
 
-// send pushes one item. A horizon is a consumer handing on the id of a delivery it
-// holds, which can come back to it until then. The queue keeps the id past its ack
+// send pushes one item, or starts a run.
+//
+// A horizon on a push is a consumer handing on a delivery it holds, which can come
+// back to it until then. The queue keeps the item, its id and its run, past its ack
 // until the horizon plus the time a client keeps retrying a send (rpc.Retry's For),
-// so a send made before the horizon that lands after it still finds the id. That
-// slack is generous, not a bound: nothing stops a send taking longer on its way in.
-func (w *work) send(d declared, id string, data []byte, horizon time.Time) error {
-	if strings.TrimSpace(id) == "" {
+// so a send made before the horizon that lands after it still finds it. That slack
+// is generous, not a bound: nothing stops a send taking longer on its way in.
+//
+// A start's window is the same: until its horizon, or now with none, plus that
+// slack. A guest's start asked again after a lost answer, or a cron's fire delivered
+// again, inside it is the run the first one began. The window is read off this
+// node's clock where the start is decided, on the leader, and travels in the entry.
+func (w *work) send(d declared, s Sending) error {
+	if strings.TrimSpace(s.ID) == "" {
 		return ErrNoItemID
 	}
-	if len(data) > MaxItem {
-		return tooLarge("that item", len(data), MaxItem)
+	if s.Start && s.Run != 0 {
+		return ErrStartWithRun
+	}
+	if len(s.Data) > MaxItem {
+		return tooLarge("that item", len(s.Data), MaxItem)
 	}
 
 	opened, err := w.open(d)
 	if err != nil {
 		return err
 	}
-	item := queue.Item{ID: id, Data: data}
-	if !horizon.IsZero() {
-		item.Remember = horizon.Add(rpc.RetryOf(w.service.h.Peer()).Defaults().For)
+	slack := rpc.RetryOf(w.service.h.Peer()).Defaults().For
+	if s.Start {
+		err = opened.Start(s.ID, s.Data, laterOf(s.Horizon, w.service.clock()).Add(slack))
+	} else {
+		item := queue.Item{ID: s.ID, Run: s.Run, Data: s.Data}
+		if !s.Horizon.IsZero() {
+			item.Remember = s.Horizon.Add(slack)
+		}
+		err = opened.PushWith([]queue.Item{item})
 	}
-	if err := w.refusal(opened.PushWith([]queue.Item{item})); err != nil {
+	if err := w.refusal(err); err != nil {
 		return err
 	}
 
@@ -79,6 +95,13 @@ func (w *work) send(d declared, id string, data []byte, horizon time.Time) error
 	// leave the namespace naming a queue that was never written to.
 	w.index(d.spec)
 	return nil
+}
+
+func laterOf(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // claim hands out up to max items one at a time in a loop, keeping pkg/queue's
@@ -117,6 +140,7 @@ func (w *work) claim(d declared, max int) ([]Delivery, error) {
 		}
 		out = append(out, Delivery{
 			ID:       delivered.ID,
+			Run:      delivered.Run,
 			Data:     delivered.Data,
 			Attempt:  delivered.Attempt,
 			Deadline: delivered.Deadline,
@@ -138,7 +162,7 @@ func (w *work) settle(d declared, delivery Delivery, done bool) error {
 	}
 
 	handed := queue.Delivery{
-		ID: delivery.ID, Data: delivery.Data, Attempt: delivery.Attempt,
+		ID: delivery.ID, Run: delivery.Run, Data: delivery.Data, Attempt: delivery.Attempt,
 		Deadline: delivery.Deadline, Token: delivery.Token,
 	}
 	if done {

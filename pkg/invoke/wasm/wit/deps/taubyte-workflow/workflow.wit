@@ -19,14 +19,16 @@
 //
 // # The id is the run's, and it is the caller's
 //
-// Starting the same id again while the run is still in its first step is a
-// no-op: the queue underneath holds the id, so a producer that could not tell
-// whether its start landed may repeat it. An id names one run and is not for
-// reuse. Once the first step has finished with the run, starting the id again
-// runs the first step again, and the next step takes nothing from it for as long
-// as it remembers the id, which is until the first step's delivery could no
-// longer have come back. A caller with nothing natural to use should send
-// something it can reproduce — the order this run is about, not a fresh random.
+// Each start of an id is a run of its own: the queue underneath numbers it, and
+// the number travels with the run through every step. A start of the id asked
+// again soon after — for as long as the platform keeps retrying a call whose
+// answer was lost, thirty seconds by default — is the run the first one began,
+// wherever that run has got to, so a producer that could not tell whether its
+// start landed may repeat it. A start of the id after that is a new run through
+// every step; a step still holding an earlier run of the id holds it apart, and
+// never takes the new run for it. A caller with nothing natural to use should
+// send something it can reproduce — the order this run is about, not a fresh
+// random.
 package taubyte:workflow@0.1.0;
 
 interface runs {

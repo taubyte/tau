@@ -49,9 +49,12 @@ const (
 	settingSyncType = specs.SyncKeyType
 )
 
-// Queues sends to the queue a grant names.
+// Queues sends to the queue a grant names. Start begins a run of id there: a start
+// asked again a little later, as a caller retrying a lost answer asks, is the run
+// the first one began, and one past that is a new run.
 type Queues interface {
 	Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error
+	Start(ctx context.Context, grant invoke.Grant, id string, data []byte) error
 }
 
 func queueGrantsOf(spec invoke.Spec) map[string]invoke.Grant {

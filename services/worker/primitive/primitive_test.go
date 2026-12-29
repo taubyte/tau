@@ -45,8 +45,10 @@ type answering struct {
 type sent struct {
 	grant   invoke.Grant
 	id      string
+	run     uint64
 	data    []byte
 	horizon time.Time
+	start   bool
 }
 
 type claim struct {
@@ -71,8 +73,13 @@ func (a *answering) Send(_ context.Context, grant invoke.Grant, id string, data 
 	return a.err
 }
 
-func (a *answering) HandOn(_ context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
-	a.sends = append(a.sends, sent{grant: to, id: id, data: data, horizon: horizon})
+func (a *answering) Start(_ context.Context, grant invoke.Grant, id string, data []byte) error {
+	a.sends = append(a.sends, sent{grant: grant, id: id, data: data, start: true})
+	return a.err
+}
+
+func (a *answering) HandOn(_ context.Context, to invoke.Grant, from primitives.Delivery, data []byte) error {
+	a.sends = append(a.sends, sent{grant: to, id: from.ID, run: from.Run, data: data, horizon: from.Horizon})
 	return a.err
 }
 
@@ -171,8 +178,11 @@ func everyCall() []namedCall {
 		{"send", func(ctx context.Context, b *primitive.Backing) error {
 			return b.Send(ctx, jobs(), "order-1", []byte("ship it"))
 		}},
+		{"start", func(ctx context.Context, b *primitive.Backing) error {
+			return b.Start(ctx, jobs(), "order-1", []byte("ship it"))
+		}},
 		{"hand on", func(ctx context.Context, b *primitive.Backing) error {
-			return b.HandOn(ctx, jobs(), "order-1", []byte("ship it"), time.Unix(1700000000, 0))
+			return b.HandOn(ctx, jobs(), primitives.Delivery{ID: "order-1", Run: 3, Horizon: time.Unix(1700000000, 0)}, []byte("ship it"))
 		}},
 		{"claim", func(ctx context.Context, b *primitive.Backing) error {
 			_, err := b.Claim(ctx, jobs(), 4)
@@ -275,12 +285,20 @@ func TestASendCarriesWhatItWasHanded(t *testing.T) {
 	require.Equal(t, []byte("ship it"), service.sends[0].data)
 }
 
-func TestAHandOnCarriesTheHorizon(t *testing.T) {
+func TestAHandOnCarriesTheRunAndTheHorizon(t *testing.T) {
 	b, _, service := backing(t)
 	horizon := time.Unix(1700000000, 0)
 
-	require.NoError(t, b.HandOn(t.Context(), jobs(), "order-1", []byte("ship it"), horizon))
-	require.Equal(t, []sent{{grant: jobs(), id: "order-1", data: []byte("ship it"), horizon: horizon}}, service.sends)
+	from := primitives.Delivery{ID: "order-1", Run: 3, Data: []byte("what came in"), Horizon: horizon}
+	require.NoError(t, b.HandOn(t.Context(), jobs(), from, []byte("ship it")))
+	require.Equal(t, []sent{{grant: jobs(), id: "order-1", run: 3, data: []byte("ship it"), horizon: horizon}}, service.sends)
+}
+
+func TestAStartIsSentAsAStart(t *testing.T) {
+	b, _, service := backing(t)
+
+	require.NoError(t, b.Start(t.Context(), jobs(), "order-1", []byte("an order")))
+	require.Equal(t, []sent{{grant: jobs(), id: "order-1", data: []byte("an order"), start: true}}, service.sends)
 }
 
 func TestAClaimCarriesItsCeilingAndAnswersWithTheItems(t *testing.T) {

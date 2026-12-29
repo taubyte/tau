@@ -40,6 +40,7 @@ var refusals = []refusal{
 	{err: ErrNoEnvironment, code: connect.CodeInvalidArgument},
 	{err: ErrNoID, code: connect.CodeInvalidArgument},
 	{err: ErrNoItemID, code: connect.CodeInvalidArgument},
+	{err: ErrStartWithRun, code: connect.CodeInvalidArgument},
 	{err: ErrNoRecordID, code: connect.CodeInvalidArgument},
 	{err: ErrNoKey, code: connect.CodeInvalidArgument},
 	{err: ErrNoInstance, code: connect.CodeInvalidArgument},

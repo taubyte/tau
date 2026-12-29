@@ -41,14 +41,21 @@ func (a *answeringService) QueueClaim(_ context.Context, req *connect.Request[pr
 		return nil, err
 	}
 	return connect.NewResponse(&primitivesv1.Deliveries{Deliveries: []*primitivesv1.Delivery{
-		{Id: "job-1", Data: []byte("work"), Attempt: 2, Deadline: time.Unix(5, 0).UnixNano(), Token: "t", Horizon: time.Unix(9, 0).UnixNano()},
+		{Id: "job-1", Run: 4, Data: []byte("work"), Attempt: 2, Deadline: time.Unix(5, 0).UnixNano(), Token: "t", Horizon: time.Unix(9, 0).UnixNano()},
 	}}), nil
 }
 
 func (a *answeringService) QueueSend(_ context.Context, req *connect.Request[primitivesv1.QueueSendRequest]) (*connect.Response[primitivesv1.Empty], error) {
-	said := "send " + req.Msg.GetId() + " " + string(req.Msg.GetData())
-	if horizon := HorizonOf(req.Msg); !horizon.IsZero() {
-		said += " until " + strconv.FormatInt(horizon.Unix(), 10)
+	sending := SendingFrom(req.Msg)
+	said := "send " + sending.ID + " " + string(sending.Data)
+	if sending.Start {
+		said = "start " + sending.ID + " " + string(sending.Data)
+	}
+	if sending.Run != 0 {
+		said += " run " + strconv.FormatUint(sending.Run, 10)
+	}
+	if !sending.Horizon.IsZero() {
+		said += " until " + strconv.FormatInt(sending.Horizon.Unix(), 10)
 	}
 	if err := a.took(said, req.Header()); err != nil {
 		return nil, err
@@ -115,10 +122,11 @@ func TestEveryCallCarriesWhatItWasHandedAndItsHops(t *testing.T) {
 
 	claimed, err := client.Claim(ctx, grant, 3)
 	require.NoError(t, err)
-	require.Equal(t, []Delivery{{ID: "job-1", Data: []byte("work"), Attempt: 2, Deadline: time.Unix(5, 0), Token: "t", Horizon: time.Unix(9, 0)}}, claimed)
+	require.Equal(t, []Delivery{{ID: "job-1", Run: 4, Data: []byte("work"), Attempt: 2, Deadline: time.Unix(5, 0), Token: "t", Horizon: time.Unix(9, 0)}}, claimed)
 
 	require.NoError(t, client.Send(ctx, grant, "job-2", []byte("more")))
-	require.NoError(t, client.HandOn(ctx, grant, "job-1", []byte("next"), claimed[0].Horizon))
+	require.NoError(t, client.HandOn(ctx, grant, claimed[0], []byte("next")))
+	require.NoError(t, client.Start(ctx, grant, "order-1", []byte("an order")))
 
 	cursor, err := client.Append(ctx, grant, "record-1", []byte("created"))
 	require.NoError(t, err)
@@ -140,17 +148,19 @@ func TestEveryCallCarriesWhatItWasHandedAndItsHops(t *testing.T) {
 	require.NoError(t, client.CronTask(ctx, time.Unix(10, 0), time.Unix(70, 0)))
 
 	require.Equal(t, []string{
-		"claim 3", "send job-2 more", "send job-1 next until 9", "append record-1 created", "read c0",
+		"claim 3", "send job-2 more", "send job-1 next run 4 until 9", "start order-1 an order", "append record-1 created", "read c0",
 		"get k", "put k=v", "delete k", "list p", "cron 10..70",
 	}, svc.asked)
 	// A read is not a write and is never sent on, so it says nothing of its route.
-	require.Equal(t, []string{"2", "2", "2", "2", "", "2", "2", "2", "2", "2"}, svc.hops)
+	require.Equal(t, []string{"2", "2", "2", "2", "2", "", "2", "2", "2", "2", "2"}, svc.hops)
 }
 
 func TestAHandOnNamingNothingIsRefusedBeforeItIsSent(t *testing.T) {
 	svc := &answeringService{}
 	client := serving(t, svc)
-	require.ErrorIs(t, client.HandOn(t.Context(), invoke.Grant{Handle: "p//id"}, "job-1", nil, time.Unix(9, 0)), ErrNoEnvironment)
+	from := Delivery{ID: "job-1", Run: 4, Horizon: time.Unix(9, 0)}
+	require.ErrorIs(t, client.HandOn(t.Context(), invoke.Grant{Handle: "p//id"}, from, nil), ErrNoEnvironment)
+	require.ErrorIs(t, client.Start(t.Context(), invoke.Grant{Handle: "p//id"}, "job-1", nil), ErrNoEnvironment)
 	require.Empty(t, svc.asked)
 }
 

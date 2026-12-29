@@ -636,11 +636,11 @@ func (c *crons) invoke(ctx context.Context, schedule Schedule, fire *primitivesv
 //
 // A RUN BEGINS AS AN ITEM IN ITS FIRST STEP'S DECLARED QUEUE, with the author's
 // own budget on it — which is why this is a send and not an invocation: a
-// workflow runs on no tier. The id is the cron and the SLOT, handed on with the
-// fire's horizon, so a fire this queue delivered twice is still one run, even when
-// the first step had already finished the run when the fire came back.
+// workflow runs on no tier. The id is the cron and the SLOT, started with the
+// fire's horizon as its window, so a fire this queue delivered twice is still one
+// run, even when the run had already finished every step when the fire came back.
 func (c *crons) begin(ctx context.Context, fire *primitivesv1.CronFire, start *primitivesv1.CronStart, horizon time.Time) bool {
-	// Tier.Send reads the declaration from the handle; the rest of the grant only words a
+	// The tier reads the declaration from the handle; the rest of the grant only words a
 	// refusal.
 	grant := invoke.Grant{
 		Kind:   invoke.SyncKind,
@@ -650,7 +650,8 @@ func (c *crons) begin(ctx context.Context, fire *primitivesv1.CronFire, start *p
 	}
 	slot := time.Unix(fire.GetSlot(), 0).UTC()
 
-	if err := c.service.Local().HandOn(ctx, grant, startRunID(fire.GetCron(), slot), nil, horizon); err != nil {
+	run := Sending{ID: startRunID(fire.GetCron(), slot), Horizon: horizon, Start: true}
+	if err := c.service.Local().enqueue(ctx, grant, run); err != nil {
 		logger.Warnf("cron: %s starting %s: %s", fire.GetCron(), start.GetLabel(), err)
 		return false
 	}

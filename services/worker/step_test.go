@@ -138,6 +138,25 @@ func TestARedeliveredStepDoesNotRunTheNextStepAgain(t *testing.T) {
 	require.Zero(t, depth.Ready+depth.Claimed, "the next step was handed the finished run again")
 }
 
+// A step hands its run on with the id, so the next step holds that run and no other.
+func TestAStepHandsItsRunOn(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &answering{name: "wasm", status: 200}
+	n, d := stepping(t, mn, answers)
+
+	consumer := stepConsumer(true)
+	next := consumer.Sends[0]
+	require.NoError(t, n.syncs.Start(t.Context(), consumer.Queue, "order-1", []byte("an order")))
+
+	first := claimOne(t, n, consumer.Queue)
+	require.NotZero(t, first.Run, "a start delivered no run")
+	require.NoError(t, d.runStep(t.Context(), consumer, first))
+
+	handed := claimOne(t, n, next)
+	require.Equal(t, first.ID, handed.ID)
+	require.Equal(t, first.Run, handed.Run, "the step handed its item on under another run")
+}
+
 func TestTheLastStepEndsTheRun(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}

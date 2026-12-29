@@ -47,12 +47,37 @@ type Consumers interface {
 	// Depth is what a queue and its dead letter hold, for an operator asking.
 	Depth(ctx context.Context, grant invoke.Grant) (Depth, error)
 
-	// HandOn sends data to the queue to names under the id a consumer is handing
-	// on, with the horizon of the delivery it came from. That queue still holds
-	// the id once it has acked it, until the horizon and a little after for a send
-	// on its way, so the delivery coming back then and sending again is a no-op
-	// rather than the work a second time.
-	HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error
+	// HandOn sends data to the queue to names under the id and run of the delivery
+	// from, with its horizon. That queue holds that run of the id once it has acked
+	// it, until the horizon and a little after for a send on its way, so from coming
+	// back then and sending again is a no-op rather than the work a second time. A
+	// later run of the id is another item there, never held by this one.
+	HandOn(ctx context.Context, to invoke.Grant, from Delivery, data []byte) error
+}
+
+// Sending is one item on its way to a queue: a send, a start, or a delivery a
+// consumer hands on.
+type Sending struct {
+	ID   string
+	Data []byte
+
+	// Run is the run a delivery handed on is part of. Zero is no run.
+	Run uint64
+
+	// Horizon, for a delivery handed on, is that delivery's: the queue holds the
+	// item past its ack until then and a little after. For a start it is how long
+	// the starter can ask again: a start until then, and a little after, is the run
+	// the first one began. Zero is now.
+	Horizon time.Time
+
+	// Start begins a run of ID, which the queue numbers. A start names no run.
+	Start bool
+}
+
+// HandingOn is data handed on from the delivery from: under its id and run, with
+// its horizon.
+func HandingOn(from Delivery, data []byte) Sending {
+	return Sending{ID: from.ID, Data: data, Run: from.Run, Horizon: from.Horizon}
 }
 
 // Caches is the cache seam: one entry at a time of the cache a grant names. A miss
@@ -77,7 +102,12 @@ type Clocks interface {
 // than pkg/queue's — so a consumer reaching the service over the wire and one
 // reaching it in-process hold the same value.
 type Delivery struct {
-	ID       string
+	ID string
+
+	// Run is the run the item is part of: a consumer handing the item on sends it
+	// with the id, through HandOn. Zero is no run.
+	Run uint64
+
 	Data     []byte
 	Attempt  uint32
 	Deadline time.Time
@@ -89,8 +119,8 @@ type Delivery struct {
 	Token string
 
 	// Horizon is the latest this item can still be out with a consumer if every
-	// attempt it has left fails. A consumer handing the item's id on passes it to
-	// HandOn.
+	// attempt it has left fails. A consumer handing the item on passes the delivery
+	// to HandOn, which sends it.
 	Horizon time.Time
 }
 
@@ -194,16 +224,26 @@ func hopped[T any](ctx context.Context, msg *T) *connect.Request[T] {
 }
 
 func (c *Remote) Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
-	return c.HandOn(ctx, grant, id, data, time.Time{})
+	return c.Enqueue(ctx, grant, Sending{ID: id, Data: data})
 }
 
-func (c *Remote) HandOn(ctx context.Context, to invoke.Grant, id string, data []byte, horizon time.Time) error {
+func (c *Remote) Start(ctx context.Context, grant invoke.Grant, id string, data []byte) error {
+	return c.Enqueue(ctx, grant, Sending{ID: id, Data: data, Start: true})
+}
+
+func (c *Remote) HandOn(ctx context.Context, to invoke.Grant, from Delivery, data []byte) error {
+	return c.Enqueue(ctx, to, HandingOn(from, data))
+}
+
+// Enqueue sends one item to the queue to names, as the item travels: a send, a
+// start, or a delivery handed on.
+func (c *Remote) Enqueue(ctx context.Context, to invoke.Grant, s Sending) error {
 	ref, err := RefOf(to)
 	if err != nil {
 		return err
 	}
 	_, err = c.svc.QueueSend(ctx, hopped(ctx, &primitivesv1.QueueSendRequest{
-		Ref: ref, Id: id, Data: data, Horizon: unixNanos(horizon),
+		Ref: ref, Id: s.ID, Data: s.Data, Horizon: unixNanos(s.Horizon), Run: s.Run, Start: s.Start,
 	}))
 	return remoteError(err)
 }
@@ -373,20 +413,23 @@ func Valid(ref *primitivesv1.Ref) error {
 // DeliveryTo is d as it crosses the wire.
 func DeliveryTo(d Delivery) *primitivesv1.Delivery {
 	return &primitivesv1.Delivery{
-		Id: d.ID, Data: d.Data, Attempt: d.Attempt,
+		Id: d.ID, Run: d.Run, Data: d.Data, Attempt: d.Attempt,
 		Deadline: unixNanos(d.Deadline), Token: d.Token, Horizon: unixNanos(d.Horizon),
 	}
 }
 
-// HorizonOf is the horizon a send carries, read off the wire.
-func HorizonOf(send *primitivesv1.QueueSendRequest) time.Time {
-	return nanos(send.GetHorizon())
+// SendingFrom is the send a request carries, read off the wire.
+func SendingFrom(send *primitivesv1.QueueSendRequest) Sending {
+	return Sending{
+		ID: send.GetId(), Data: send.GetData(), Run: send.GetRun(),
+		Horizon: nanos(send.GetHorizon()), Start: send.GetStart(),
+	}
 }
 
 // DeliveryFrom is the wire's delivery.
 func DeliveryFrom(d *primitivesv1.Delivery) Delivery {
 	return Delivery{
-		ID: d.GetId(), Data: d.GetData(), Attempt: d.GetAttempt(),
+		ID: d.GetId(), Run: d.GetRun(), Data: d.GetData(), Attempt: d.GetAttempt(),
 		Deadline: nanos(d.GetDeadline()), Token: d.GetToken(), Horizon: nanos(d.GetHorizon()),
 	}
 }

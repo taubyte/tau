@@ -11,6 +11,7 @@ type (
 	Delivery   = client.Delivery
 	Depth      = client.Depth
 	NotLeading = client.NotLeading
+	Sending    = client.Sending
 )
 
 var (
@@ -30,6 +31,7 @@ var (
 	ErrNoInstance         = client.ErrNoInstance
 	ErrInstanceUndeclared = client.ErrInstanceUndeclared
 	ErrNoItemID           = client.ErrNoItemID
+	ErrStartWithRun       = client.ErrStartWithRun
 	ErrNoRecordID         = client.ErrNoRecordID
 	ErrTooLarge           = client.ErrTooLarge
 	ErrBadCursor          = client.ErrBadCursor
