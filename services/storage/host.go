@@ -31,7 +31,7 @@ func build(n taupeer.Node, cfg Config, opts ...option) (*server, error) {
 		return nil, errors.New("storage: no node")
 	}
 	s := &server{}
-	if err := s.assemble(n, discovery.Find(n, Protocol), cfg, opts...); err != nil {
+	if err := s.assemble(n.Host(), n, discovery.Find(n, Protocol), cfg, opts...); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -69,7 +69,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	err = s.assemble(p, discovery.Find(p, Protocol), cfg,
+	err = s.assemble(p.Host(), p, discovery.Find(p, Protocol), cfg,
 		withBytes(bytes),
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),

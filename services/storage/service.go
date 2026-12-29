@@ -17,7 +17,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
-	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
@@ -247,13 +246,12 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 	}
 }
 
-// assemble validates and allocates on n, finding the other storage nodes by storers;
-// serve serves.
-func (s *server) assemble(n taupeer.Node, storers discovery.Resolver, cfg Config, opts ...option) error {
-	if n == nil {
+// assemble validates and allocates on h, the host of node, finding the other storage
+// nodes by storers; serve serves.
+func (s *server) assemble(h host.Host, node rpc.Keeper, storers discovery.Resolver, cfg Config, opts ...option) error {
+	if h == nil {
 		return errors.New("storage: no host")
 	}
-	h := n.Host()
 	if storers == nil {
 		return errors.New("storage: no discovery to find the other storage nodes by")
 	}
@@ -292,7 +290,7 @@ func (s *server) assemble(n taupeer.Node, storers discovery.Resolver, cfg Config
 	}
 	s.sweeper = sweeper
 	s.owed.Store(true)
-	s.storers, s.node, s.host, s.self, s.cfg = storers, n, h, h.ID().String(), cfg
+	s.storers, s.node, s.host, s.self, s.cfg = storers, node, h, h.ID().String(), cfg
 	s.bytes, s.local, s.shards, s.catalog = o.bytes, local, shards, o.catalog
 	s.clock, s.now, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.sweep, o.logf
 	s.serverOptions = o.serverOptions
