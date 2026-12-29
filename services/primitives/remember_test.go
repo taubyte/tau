@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
@@ -183,8 +184,16 @@ func TestAHandOnNamingNothingIsRefusedByTheTier(t *testing.T) {
 	require.Error(t, tier.HandOn(t.Context(), invoke.Grant{Handle: "not a handle"}, from("run-1", time.Now()), nil))
 }
 
+// Only the status crosses the wire, and it is one several refusals share, so the
+// caller far off is told by the sentence.
 func TestAStartNamingARunIsRefused(t *testing.T) {
-	client, _ := wired(t)
-	err := client.Enqueue(t.Context(), grantFor(jobsID), primitivesclient.Sending{ID: "order-1", Run: 3, Start: true})
-	require.ErrorIs(t, err, ErrStartWithRun)
+	client, h := wired(t)
+	named := primitivesclient.Sending{ID: "order-1", Run: 3, Start: true}
+
+	require.ErrorIs(t, h.Local().enqueue(t.Context(), grantFor(jobsID), named), ErrStartWithRun)
+
+	err := client.Enqueue(t.Context(), grantFor(jobsID), named)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	require.ErrorContains(t, err, ErrStartWithRun.Error())
+	require.Zero(t, outstanding(t, h.Local(), grantFor(jobsID)), "a refused start queued its item")
 }
