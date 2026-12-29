@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 
@@ -60,7 +61,7 @@ func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*
 	)
 	rpc.Retry{}.Do(ctx, func() error {
 		res, err = w.placed.Invoke(ctx, callee, req)
-		if rpc.Unreached(err) {
+		if reachedNone(err) {
 			return err
 		}
 		return nil
@@ -71,7 +72,13 @@ func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*
 // faulted is a call the network failed: one that reached nothing, or whose answer was
 // lost on the way. Nothing a service answered is.
 func faulted(err error) bool {
-	return rpc.Unreached(err) || connect.CodeOf(err) == connect.CodeUnavailable && !connect.IsWireError(err)
+	return reachedNone(err) || connect.CodeOf(err) == connect.CodeUnavailable && !connect.IsWireError(err)
+}
+
+// reachedNone is a call no worker took: one that never reached a worker, or made
+// while discovery found none to ask.
+func reachedNone(err error) bool {
+	return rpc.Unreached(err) || errors.Is(err, worker.ErrNoneReady)
 }
 
 // schedulesOf is crons as a worker lists them, in this service's shape: every field

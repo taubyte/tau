@@ -195,13 +195,53 @@ func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {
 	return &workersOn{node: in.Node, placed: placed}
 }
 
+// fireAnswer is what one fire answered.
+type fireAnswer struct {
+	res *invoke.Response
+	err error
+}
+
+// A FIRE MADE WHILE DISCOVERY FINDS NO WORKER RAN NOWHERE, so it is sent again until
+// a worker takes it, rather than put off as one a worker refused.
+func TestAFireMadeWhileNoWorkerIsFoundWaitsForOne(t *testing.T) {
+	for {
+		n := newNetwork(t)
+		in := n.instance(t)
+		w := workersAt(t, in)
+		require.False(t, w.found())
+
+		answered := make(chan fireAnswer, 1)
+		go func() {
+			res, err := w.Fire(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "nightly"}, &invoke.Request{})
+			answered <- fireAnswer{res, err}
+		}()
+		time.Sleep(300 * time.Millisecond)
+		ran := &fires{status: 200}
+		at := n.instance(t)
+		workertest.Serve(t, at, &firing{held: &listing{}, fired: ran})
+		got := <-answered
+		require.LessOrEqual(t, len(ran.seen()), 1, "a fire ran twice")
+		if n.mn.Faulted(in.ID(), at.ID()) != 0 {
+			continue
+		}
+		require.NoError(t, got.err, "a fire made before any worker was found was not sent again")
+		require.Equal(t, 200, got.res.Status)
+		require.Len(t, ran.seen(), 1)
+		return
+	}
+}
+
 // A worker that cannot list crons is passed over for one that can, and no worker is
 // no listing at all rather than an empty one.
 func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	n := newNetwork(t)
 	alone := workersAt(t, n.instance(t))
 	require.False(t, alone.found())
-	none, err := alone.Schedules(t.Context())
+	// A listing that reaches no worker is asked again for as long as its caller
+	// waits, so this caller waits a moment.
+	waiting, stop := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer stop()
+	none, err := alone.Schedules(waiting)
 	require.ErrorIs(t, err, worker.ErrNoneReady)
 	require.Nil(t, none)
 
