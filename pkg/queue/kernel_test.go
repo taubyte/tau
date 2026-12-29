@@ -42,10 +42,12 @@ type kernel struct {
 	settling map[settle]int
 	removing map[slot]int
 	sweeping map[string]int
+	opening  map[starting]int
 	expiring map[string][]budget
 	retiring map[string][]time.Duration
 
 	created map[slot]uint64
+	made    map[opening]uint64
 	removed map[slot]uint64
 	handed  map[claimOf]*handed
 	ended   map[claimOf]ending
@@ -70,9 +72,34 @@ const (
 
 	moveRemembered move = "remembered past its ack"
 	moveForgotten  move = "forgotten"
+
+	moveStarted move = "started as a run"
+	moveRepeat  move = "started again inside its window"
+	moveClosed  move = "past its window to start"
 )
 
-type slot struct{ queue, id string }
+// slot is one item of one queue: its id, and its run for one of a run.
+type slot struct {
+	queue, id string
+	run       uint64
+}
+
+func (s slot) String() string {
+	if s.run == 0 {
+		return "{" + s.queue + " " + s.id + "}"
+	}
+	return "{" + s.queue + " " + s.id + " run " + strconv.FormatUint(s.run, 10) + "}"
+}
+
+// opening is one id of one queue a start names.
+type opening struct{ queue, id string }
+
+// window is a start a queue holds: the run a start of its id is, until a time.
+type window struct {
+	key   string
+	until int64
+	run   uint64
+}
 
 type stored struct {
 	key      string
@@ -98,9 +125,11 @@ type mark struct {
 
 // view is what the store held after one write.
 type view struct {
-	items map[slot]stored
-	marks map[slot]mark
-	held  map[string]int64
+	items  map[slot]stored
+	marks  map[slot]mark
+	starts map[opening]window
+	held   map[string]int64
+	runs   uint64
 }
 
 // pushed is one payload a push in flight may add, to be remembered until a time.
@@ -108,6 +137,14 @@ type pushed struct {
 	slot     slot
 	data     string
 	remember int64
+}
+
+// starting is one Start in flight: the payload its run's first item carries, and the
+// time it holds its window until.
+type starting struct {
+	at    opening
+	data  string
+	until int64
 }
 
 // claimOf names one delivery. A token is unique only among one item's deliveries.
@@ -175,9 +212,11 @@ func newKernel(t testing.TB, clock *testClock) *kernel {
 		settling: map[settle]int{},
 		removing: map[slot]int{},
 		sweeping: map[string]int{},
+		opening:  map[starting]int{},
 		expiring: map[string][]budget{},
 		retiring: map[string][]time.Duration{},
 		created:  map[slot]uint64{},
+		made:     map[opening]uint64{},
 		removed:  map[slot]uint64{},
 		handed:   map[claimOf]*handed{},
 		ended:    map[claimOf]ending{},
@@ -188,7 +227,7 @@ func newKernel(t testing.TB, clock *testClock) *kernel {
 }
 
 func newView() view {
-	return view{items: map[slot]stored{}, marks: map[slot]mark{}, held: map[string]int64{}}
+	return view{items: map[slot]stored{}, marks: map[slot]mark{}, starts: map[opening]window{}, held: map[string]int64{}}
 }
 
 func (k *kernel) refuse(format string, args ...any) {
@@ -242,6 +281,7 @@ func (k *kernel) wrote(r stateReader) {
 		}
 	}
 	k.remembered(after, when)
+	k.opened(after, when)
 	k.state = after
 }
 
@@ -339,12 +379,37 @@ func (k *kernel) read(r stateReader) (view, bool) {
 		return v, false
 	}
 	index := map[slot]string{}
+	pointers := map[opening]string{}
 	for _, key := range keys {
 		if k.planted[key] {
 			continue
 		}
 		if raw, ok := r.Get(key); ok {
-			k.file(v, index, key, raw)
+			k.file(&v, index, pointers, key, raw)
+		}
+	}
+
+	for o, w := range v.starts {
+		if pointers[o] != w.key {
+			k.refuse("%v is a start held under %q and pointed at from %q", o, w.key, pointers[o])
+		}
+		if w.run > v.runs {
+			k.refuse("%v is held as run %d, which no start was given", o, w.run)
+		}
+	}
+	for o, key := range pointers {
+		if _, ok := v.starts[o]; !ok {
+			k.refuse("%v is a start pointed at %q, which holds nothing", o, key)
+		}
+	}
+	for s := range v.items {
+		if s.run > v.runs {
+			k.refuse("%v is held, and no start was given its run", s)
+		}
+	}
+	for s := range v.marks {
+		if s.run > v.runs {
+			k.refuse("%v is remembered, and no start was given its run", s)
 		}
 	}
 
@@ -383,9 +448,20 @@ func (k *kernel) read(r stateReader) (view, bool) {
 	return v, true
 }
 
-// file reads one key of the layout the package documents: queue/<name>/{held,
-// index/<id>, ready/<at>/<id>, claimed/<deadline>/<id>, done/<forget-at>/<id>}.
-func (k *kernel) file(v view, index map[slot]string, key string, raw []byte) {
+// file reads one key of the layout the package documents: queue/runs, and
+// queue/<name>/{held, index/<item>, ready/<at>/<item>, claimed/<deadline>/<item>,
+// done/<forget-at>/<item>, started/<until>/<id>, start/<id>}, where an item is <id>
+// or <id>/<run>.
+func (k *kernel) file(v *view, index map[slot]string, pointers map[opening]string, key string, raw []byte) {
+	if key == "queue/runs" {
+		n, err := strconv.ParseUint(string(raw), 10, 64)
+		if err != nil || n == 0 {
+			k.refuse("%q holds %q, not a run", key, raw)
+			return
+		}
+		v.runs = n
+		return
+	}
 	parts := strings.Split(key, "/")
 	if len(parts) < 3 {
 		k.refuse("%q is not a key of the layout", key)
@@ -396,32 +472,78 @@ func (k *kernel) file(v view, index map[slot]string, key string, raw []byte) {
 		k.refuse("%q names no queue", key)
 		return
 	}
-	switch {
-	case parts[2] == "held" && len(parts) == 3:
+	switch n := len(parts); {
+	case parts[2] == "held" && n == 3:
 		n, err := strconv.ParseInt(string(raw), 10, 64)
 		if err != nil || n < 0 {
 			k.refuse("%q holds %q, not a size", key, raw)
 			return
 		}
 		v.held[name] = n
-	case parts[2] == "index" && len(parts) == 4:
+	case parts[2] == "index" && (n == 4 || n == 5):
+		if s, ok := k.slotOf(key, name, parts[3:]); ok {
+			index[s] = string(raw)
+		}
+	case (parts[2] == "ready" || parts[2] == "claimed") && (n == 5 || n == 6):
+		k.item(*v, name, parts, key, raw)
+	case parts[2] == "done" && (n == 5 || n == 6):
+		k.mark(*v, name, parts, key, raw)
+	case parts[2] == "started" && n == 5:
+		k.window(*v, name, parts, key, raw)
+	case parts[2] == "start" && n == 4:
 		id, ok := unescaped(parts[3])
 		if !ok {
 			k.refuse("%q names no id", key)
 			return
 		}
-		index[slot{name, id}] = string(raw)
-	case (parts[2] == "ready" || parts[2] == "claimed") && len(parts) == 5:
-		k.item(v, name, parts, key, raw)
-	case parts[2] == "done" && len(parts) == 5:
-		k.mark(v, name, parts, key, raw)
+		pointers[opening{name, id}] = string(raw)
 	default:
 		k.refuse("%q is not a key of the layout", key)
 	}
 }
 
-// mark reads a done key: the id it names, held until its time.
+// slotOf reads the item a key's last segments name: an id, then for an item of a
+// run its run, twenty digits and never zero.
+func (k *kernel) slotOf(key, name string, segs []string) (slot, bool) {
+	id, ok := unescaped(segs[0])
+	if !ok {
+		k.refuse("%q names no id", key)
+		return slot{}, false
+	}
+	s := slot{queue: name, id: id}
+	if len(segs) == 2 {
+		run, err := strconv.ParseUint(segs[1], 10, 64)
+		if len(segs[1]) != 20 || err != nil || run == 0 {
+			k.refuse("%q names no run", key)
+			return slot{}, false
+		}
+		s.run = run
+	}
+	return s, true
+}
+
+// mark reads a done key: the item it names, held until its time.
 func (k *kernel) mark(v view, name string, parts []string, key string, raw []byte) {
+	until, err := strconv.ParseInt(parts[3], 10, 64)
+	if len(parts[3]) != 20 || err != nil {
+		k.refuse("%q has no time in it", key)
+		return
+	}
+	s, ok := k.slotOf(key, name, parts[4:])
+	if !ok {
+		return
+	}
+	if string(raw) != s.id {
+		k.refuse("%q remembers %q", key, raw)
+	}
+	if was, ok := v.marks[s]; ok {
+		k.refuse("%v is remembered twice, under %q and %q", s, was.key, key)
+	}
+	v.marks[s] = mark{key: key, until: until}
+}
+
+// window reads a started key: the run a start of its id is, until its time.
+func (k *kernel) window(v view, name string, parts []string, key string, raw []byte) {
 	until, err := strconv.ParseInt(parts[3], 10, 64)
 	if len(parts[3]) != 20 || err != nil {
 		k.refuse("%q has no time in it", key)
@@ -432,14 +554,16 @@ func (k *kernel) mark(v view, name string, parts []string, key string, raw []byt
 		k.refuse("%q names no id", key)
 		return
 	}
-	if string(raw) != id {
-		k.refuse("%q remembers %q", key, raw)
+	run, err := strconv.ParseUint(string(raw), 10, 64)
+	if err != nil || run == 0 {
+		k.refuse("%q holds %q, not a run", key, raw)
+		return
 	}
-	s := slot{name, id}
-	if was, ok := v.marks[s]; ok {
-		k.refuse("%v is remembered twice, under %q and %q", s, was.key, key)
+	o := opening{name, id}
+	if was, ok := v.starts[o]; ok {
+		k.refuse("%v is started twice, under %q and %q", o, was.key, key)
 	}
-	v.marks[s] = mark{key: key, until: until}
+	v.starts[o] = window{key: key, until: until, run: run}
 }
 
 func (k *kernel) item(v view, name string, parts []string, key string, raw []byte) {
@@ -448,9 +572,8 @@ func (k *kernel) item(v view, name string, parts []string, key string, raw []byt
 		k.refuse("%q has no time in it", key)
 		return
 	}
-	id, ok := unescaped(parts[4])
+	s, ok := k.slotOf(key, name, parts[4:])
 	if !ok {
-		k.refuse("%q names no id", key)
 		return
 	}
 	var m queuev1.Record
@@ -458,8 +581,8 @@ func (k *kernel) item(v view, name string, parts []string, key string, raw []byt
 		k.refuse("%q holds no record: %v", key, err)
 		return
 	}
-	if m.Id != id {
-		k.refuse("%q holds the record of %q", key, m.Id)
+	if m.Id != s.id || m.Run != s.run {
+		k.refuse("%q holds the record of %q run %d", key, m.Id, m.Run)
 	}
 	it := stored{key: key, claimed: parts[2] == "claimed", at: at, data: m.Data, attempts: m.Attempts, deadline: m.Deadline, token: m.Token, remember: m.Remember}
 	switch {
@@ -475,7 +598,6 @@ func (k *kernel) item(v view, name string, parts []string, key string, raw []byt
 	if most > 0 && m.Attempts > most {
 		k.refuse("%q was delivered %d times, past its %d attempts", key, m.Attempts, most)
 	}
-	s := slot{name, id}
 	if was, ok := v.items[s]; ok {
 		k.refuse("%v is held twice, under %q and %q", s, was.key, key)
 	}
@@ -529,6 +651,9 @@ func (k *kernel) arrive(s slot, a stored, after view, when span) bool {
 		k.created[s] = k.writes
 		k.moves[movePushed]++
 		return true
+	case s.run != 0 && a.remember == 0 && k.starts(opening{s.queue, s.id}, string(a.data)):
+		k.began(s, a, after, when)
+		return true
 	case buried:
 		k.refuse("%v fell into the dead letter ready at %d, not at its burial from %d to %d", s, a.at, when.from, when.to)
 	default:
@@ -537,11 +662,110 @@ func (k *kernel) arrive(s slot, a stored, after view, when span) bool {
 	return false
 }
 
-// fell says whether a queue whose dead letter s's queue is let s's id go in the
+// starts says whether a Start of o carrying data is in flight.
+func (k *kernel) starts(o opening, data string) bool {
+	for st := range k.opening {
+		if st.at == o && st.data == data {
+			return true
+		}
+	}
+	return false
+}
+
+// began is the first item of a run a Start made: of the run the counter has just
+// given, after the queue's delay, and never inside the window of the run before.
+func (k *kernel) began(s slot, a stored, after view, when span) {
+	o := opening{s.queue, s.id}
+	cfgs := k.configsOf(s.queue)
+	switch was, open := k.state.starts[o]; {
+	case after.runs != k.state.runs+1 || s.run != after.runs:
+		k.refuse("%v was started as run %d, and the counter went from %d to %d", s, s.run, k.state.runs, after.runs)
+	case open && was.until > when.to:
+		k.refuse("%v was started inside the window of run %d, open until %d", s, was.run, was.until)
+	case !delayed(cfgs, a.at, when):
+		k.refuse("%v was started ready at %d, not after its delay of %v from %d to %d", s, a.at, cfgs[0].Delay, when.from, when.to)
+	default:
+		k.created[s] = k.writes
+		k.made[o] = k.writes
+		k.moves[moveStarted]++
+	}
+}
+
+// opened checks the starts one write left, and the run counter: the counter only
+// grows, and by one only beside a run started; a window comes only from a Start in
+// flight, at its time, holding the run started beside it, and replaces one only
+// once that one has closed; a window goes only once closed, by a Sweep or a Start.
+func (k *kernel) opened(after view, when span) {
+	if after.runs < k.state.runs {
+		k.refuse("the run counter went back from %d to %d", k.state.runs, after.runs)
+	}
+	if after.runs > k.state.runs {
+		started := 0
+		for s := range after.items {
+			if _, was := k.state.items[s]; !was && s.run == after.runs {
+				started++
+			}
+		}
+		if started != 1 {
+			k.refuse("the run counter went from %d to %d, and %d items of run %d arrived", k.state.runs, after.runs, started, after.runs)
+		}
+	}
+	for o, w := range after.starts {
+		was, open := k.state.starts[o]
+		if open && was == w {
+			continue
+		}
+		switch {
+		case !k.startsUntil(o, w.until):
+			k.refuse("%v was given the window %q with no Start of it until %d in flight", o, w.key, w.until)
+		case w.run != after.runs || after.runs != k.state.runs+1:
+			k.refuse("%v was given a window for run %d, and no run of it was started then", o, w.run)
+		case w.until <= when.from:
+			k.refuse("%v was given a window closed at %d, before the start from %d", o, w.until, when.from)
+		case open && was.until > when.to:
+			k.refuse("%v had its window until %d replaced before it closed", o, was.until)
+		}
+	}
+	for o, w := range k.state.starts {
+		if _, still := after.starts[o]; still {
+			continue
+		}
+		switch {
+		case w.until > when.to:
+			k.refuse("%v had its window closed by %d, before its time %d", o, when.to, w.until)
+		case k.sweeping[o.queue] == 0 && !k.startsAny(o):
+			k.refuse("%v had its window closed with no Sweep of %q or Start of it in flight", o, o.queue)
+		default:
+			k.moves[moveClosed]++
+		}
+	}
+}
+
+// startsUntil says whether a Start of o holding its window until until is in flight.
+func (k *kernel) startsUntil(o opening, until int64) bool {
+	for st := range k.opening {
+		if st.at == o && st.until == until {
+			return true
+		}
+	}
+	return false
+}
+
+// startsAny says whether any Start of o is in flight.
+func (k *kernel) startsAny(o opening) bool {
+	for st := range k.opening {
+		if st.at == o {
+			return true
+		}
+	}
+	return false
+}
+
+// fell says whether a queue whose dead letter s's queue is let s's item go in the
 // write, with a's payload.
 func (k *kernel) fell(s slot, a stored, after view) bool {
 	for name, cfgs := range k.configs {
-		from := slot{name, s.id}
+		from := slot{name, s.id, s.run}
 		was, held := k.state.items[from]
 		_, still := after.items[from]
 		if !held || still || !bytes.Equal(was.data, a.data) {
@@ -569,7 +793,7 @@ func delayed(cfgs []Config, at int64, when span) bool {
 // as an item or as an id it still remembers.
 func landed(s slot, cfgs []Config, after view) bool {
 	for _, cfg := range cfgs {
-		dead := slot{cfg.DeadLetter, s.id}
+		dead := slot{cfg.DeadLetter, s.id, s.run}
 		_, item := after.items[dead]
 		_, marked := after.marks[dead]
 		if item || marked {
@@ -881,7 +1105,7 @@ func (k *kernel) beforePush(cfg Config, items []Item) pushCall {
 		if !item.Remember.IsZero() {
 			remember = item.Remember.UnixNano()
 		}
-		p := pushed{slot{cfg.Name, item.ID}, string(item.Data), remember}
+		p := pushed{slot{cfg.Name, item.ID, item.Run}, string(item.Data), remember}
 		c.items = append(c.items, p)
 		k.pushing[p]++
 		_, c.held[p.slot] = k.state.items[p.slot]
@@ -928,7 +1152,7 @@ func (k *kernel) afterClaim(c call, d Delivery, err error) {
 	k.claiming[c.queue] = without(k.claiming[c.queue], c.run)
 	switch {
 	case err == nil:
-		s := slot{c.queue, d.ID}
+		s := slot{c.queue, d.ID, d.Run}
 		h := k.handed[claimOf{s, d.Token}]
 		switch {
 		case h == nil:
@@ -972,7 +1196,7 @@ func (k *kernel) covers(name string, d Delivery) bool {
 func (k *kernel) beforeSettle(cfg Config, d Delivery, how ending) call {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.settling[settle{claimOf{slot{cfg.Name, d.ID}, d.Token}, how}]++
+	k.settling[settle{claimOf{slot{cfg.Name, d.ID, d.Run}, d.Token}, how}]++
 	return k.begin(cfg)
 }
 
@@ -980,7 +1204,7 @@ func (k *kernel) afterSettle(c call, d Delivery, how ending, err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.end(c)
-	claim := claimOf{slot{c.queue, d.ID}, d.Token}
+	claim := claimOf{slot{c.queue, d.ID, d.Run}, d.Token}
 	key := settle{claim, how}
 	if k.settling[key]--; k.settling[key] == 0 {
 		delete(k.settling, key)
@@ -993,7 +1217,7 @@ func (k *kernel) afterSettle(c call, d Delivery, how ending, err error) {
 func (k *kernel) beforeRemove(cfg Config, id string) call {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.removing[slot{cfg.Name, id}]++
+	k.removing[slot{cfg.Name, id, 0}]++
 	return k.begin(cfg)
 }
 
@@ -1001,7 +1225,7 @@ func (k *kernel) afterRemove(c call, id string, err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.end(c)
-	s := slot{c.queue, id}
+	s := slot{c.queue, id, 0}
 	if k.removing[s]--; k.removing[s] == 0 {
 		delete(k.removing, s)
 	}
@@ -1035,6 +1259,53 @@ func (k *kernel) afterSweep(c call, err error) {
 		if s.queue == c.queue && m.until <= c.run.at {
 			k.refuse("Sweep of %q succeeded, and %v is still remembered past its time %d", c.queue, s, m.until)
 		}
+	}
+	for o, w := range k.state.starts {
+		if o.queue == c.queue && w.until <= c.run.at {
+			k.refuse("Sweep of %q succeeded, and %v still holds its window past its time %d", c.queue, o, w.until)
+		}
+	}
+}
+
+// startCall is a Start in flight, with the window its id held as it began.
+type startCall struct {
+	call
+	st   starting
+	open bool
+}
+
+func (k *kernel) beforeStart(cfg Config, id string, data []byte, until time.Time) startCall {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	var at int64
+	if !until.IsZero() {
+		at = until.UnixNano()
+	}
+	c := startCall{call: k.begin(cfg), st: starting{opening{cfg.Name, id}, string(data), at}}
+	k.opening[c.st]++
+	w, open := k.state.starts[c.st.at]
+	c.open = open && w.until > c.run.at
+	return c
+}
+
+// afterStart holds a Start that succeeded to its id's window having been open as it
+// began, or to a run of it having been started since.
+func (k *kernel) afterStart(c startCall, err error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.end(c.call)
+	if k.opening[c.st]--; k.opening[c.st] == 0 {
+		delete(k.opening, c.st)
+	}
+	if err != nil {
+		return
+	}
+	switch {
+	case k.made[c.st.at] > c.start:
+	case c.open:
+		k.moves[moveRepeat]++
+	default:
+		k.refuse("Start of %v succeeded, and the queue neither held a window for it nor started a run", c.st.at)
 	}
 }
 
@@ -1105,6 +1376,13 @@ func (w *watched) PushWith(items []Item, also ...raft.BatchOp) error {
 	c := w.k.beforePush(w.declared, items)
 	err := w.Queue.PushWith(items, also...)
 	w.k.afterPush(c, err)
+	return err
+}
+
+func (w *watched) Start(id string, data []byte, until time.Time) error {
+	c := w.k.beforeStart(w.declared, id, data, until)
+	err := w.Queue.Start(id, data, until)
+	w.k.afterStart(c, err)
 	return err
 }
 

@@ -94,7 +94,7 @@ func TestPushWithRefusesAnOperationOnThisQueuesKeys(t *testing.T) {
 	mine := newKeyspace(h.Config().Name)
 	dead := newKeyspace(h.Config().DeadLetter)
 
-	for _, key := range []string{mine.prefix, mine.readyPrefix() + "x", dead.index("x")} {
+	for _, key := range []string{mine.prefix, mine.readyPrefix() + "x", dead.index("x", 0), runsKey} {
 		err := h.PushWith([]Item{{ID: "job-1"}},
 			raft.BatchOp{Set: &raft.SetCommand{Key: key, Value: nil}})
 		if !errors.Is(err, ErrReservedKey) {

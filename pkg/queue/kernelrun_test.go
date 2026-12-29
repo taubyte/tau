@@ -31,7 +31,7 @@ func TestTheKernelHoldsOverARandomRun(t *testing.T) {
 			}
 		})
 	}
-	for _, m := range []move{movePushed, moveFell, moveClaimed, moveReturned, moveAcked, moveBuried, moveRemoved, moveExpired, moveRetired, moveRemembered, moveForgotten} {
+	for _, m := range []move{movePushed, moveFell, moveClaimed, moveReturned, moveAcked, moveBuried, moveRemoved, moveExpired, moveRetired, moveRemembered, moveForgotten, moveStarted, moveRepeat, moveClosed} {
 		if moves[m] == 0 {
 			t.Errorf("no item was ever %s", m)
 		}
@@ -89,6 +89,28 @@ func (r *randomRun) item() Item {
 	return it
 }
 
+// until is the end of a start's window: a few seconds ahead, or now or none.
+func (r *randomRun) until() time.Time {
+	switch r.rng.IntN(6) {
+	case 0:
+		return time.Time{}
+	case 1:
+		return r.clock.now()
+	}
+	return r.clock.now().Add(time.Duration(r.rng.IntN(6000)) * time.Millisecond)
+}
+
+// handOn is a push of a delivery's id and run, as a consumer handing it on makes.
+func (r *randomRun) handOn() {
+	if len(r.deliveries) == 0 {
+		return
+	}
+	got := r.deliveries[r.rng.IntN(len(r.deliveries))].d
+	it := r.item()
+	it.ID, it.Run = got.ID, got.Run
+	r.either().PushWith([]Item{it})
+}
+
 func (r *randomRun) either() *watched {
 	if r.rng.IntN(5) == 0 {
 		return r.dead
@@ -97,7 +119,7 @@ func (r *randomRun) either() *watched {
 }
 
 func (r *randomRun) step() {
-	switch n := r.rng.IntN(100); {
+	switch n := r.rng.IntN(110); {
 	case n < 20:
 		if r.rng.IntN(10) == 0 {
 			r.PushWith([]Item{r.item(), r.item()})
@@ -129,8 +151,12 @@ func (r *randomRun) step() {
 		r.Retire(time.Duration(r.rng.IntN(4)) * time.Second)
 	case n < 92:
 		r.clock.advance(time.Duration(r.rng.IntN(3000)) * time.Millisecond)
-	default:
+	case n < 100:
 		r.fault()
+	case n < 106:
+		r.either().Start(r.id(), r.payload(), r.until())
+	default:
+		r.handOn()
 	}
 }
 
@@ -177,7 +203,9 @@ func (r *randomRun) burst() {
 			defer wg.Done()
 			var mine []delivered
 			for range 25 {
-				switch n := rng.IntN(10); {
+				switch n := rng.IntN(11); {
+				case n == 10:
+					r.Start(string(rune('a'+rng.IntN(8))), []byte("start"[:rng.IntN(5)]), r.clock.now().Add(time.Duration(rng.IntN(6000))*time.Millisecond))
 				case n < 4:
 					it := Item{ID: string(rune('a' + rng.IntN(8))), Data: []byte("burst"[:rng.IntN(5)])}
 					if rng.IntN(2) == 0 {

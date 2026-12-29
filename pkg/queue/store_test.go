@@ -82,7 +82,7 @@ func TestKeyspaceRoundTrip(t *testing.T) {
 	k := newKeyspace("build/one")
 	at := time.Unix(0, 1234)
 
-	ready := k.ready(at, "job/1")
+	ready := k.ready(at, "job/1", 0)
 	parsed, err := k.parse(ready)
 	if err != nil {
 		t.Fatalf("parse(%q): %v", ready, err)
@@ -91,7 +91,7 @@ func TestKeyspaceRoundTrip(t *testing.T) {
 		t.Fatalf("parse: got (%q, %s), want (%q, %s)", parsed.state, parsed.at, readySegment, at)
 	}
 
-	claimed := k.claimed(at, "job/1")
+	claimed := k.claimed(at, "job/1", 0)
 	parsed, err = k.parse(claimed)
 	if err != nil {
 		t.Fatalf("parse(%q): %v", claimed, err)
@@ -103,8 +103,51 @@ func TestKeyspaceRoundTrip(t *testing.T) {
 	if !strings.HasPrefix(ready, k.readyPrefix()) || !strings.HasPrefix(claimed, k.claimedPrefix()) {
 		t.Fatal("a key is not under the prefix it is listed by")
 	}
-	if strings.HasPrefix(k.index("job/1"), k.readyPrefix()) {
+	if strings.HasPrefix(k.index("job/1", 0), k.readyPrefix()) {
 		t.Fatal("the index shares a listing with the ready side")
+	}
+}
+
+func TestAnItemOfARunIsKeyedApartFromItsId(t *testing.T) {
+	k := newKeyspace("build")
+	at := time.Unix(0, 1234)
+
+	for _, key := range []string{k.ready(at, "job/1", 7), k.claimed(at, "job/1", 7), k.done(at, "job/1", 7)} {
+		parsed, err := k.parse(key)
+		if err != nil {
+			t.Fatalf("parse(%q): %v", key, err)
+		}
+		if want := k.index("job/1", 7); k.pointer(indexSegment, parsed.name) != want {
+			t.Fatalf("parse(%q) names %q, whose index is not %q", key, parsed.name, want)
+		}
+	}
+	if k.index("job/1", 7) == k.index("job/1", 0) || k.index("job/1", 7) == k.index("job/1", 8) {
+		t.Fatal("two runs of one id share an index")
+	}
+
+	started := k.started(at, "job/1")
+	parsed, err := k.parse(started)
+	if err != nil {
+		t.Fatalf("parse(%q): %v", started, err)
+	}
+	if parsed.state != startedSegment || k.pointer(startSegment, parsed.name) != k.start("job/1") {
+		t.Fatalf("parse(%q): got %+v", started, parsed)
+	}
+}
+
+func TestARunIsSpelledOneWay(t *testing.T) {
+	k := newKeyspace("build")
+	for _, key := range []string{
+		"queue/build/ready/00000000000000000001/job/00000000000000000000",
+		"queue/build/ready/00000000000000000001/job/7",
+		"queue/build/ready/00000000000000000001/job/0000000000000000000x",
+		"queue/build/ready/00000000000000000001//00000000000000000007",
+		"queue/build/started/00000000000000000001/job/00000000000000000007",
+		"queue/build/started/00000000000000000001/",
+	} {
+		if _, err := k.parse(key); !errors.Is(err, ErrForeignKey) {
+			t.Errorf("parse(%q): got %v, want ErrForeignKey", key, err)
+		}
 	}
 }
 
@@ -127,7 +170,7 @@ func TestParseRejects(t *testing.T) {
 }
 
 func TestRecordRoundTrip(t *testing.T) {
-	in := record{ID: "job-1", Data: []byte("payload"), Attempts: 3, DeliverAt: 42, Deadline: 43, Token: "t"}
+	in := record{ID: "job-1", Run: 9, Data: []byte("payload"), Attempts: 3, DeliverAt: 42, Deadline: 43, Token: "t"}
 	raw, err := in.encode()
 	if err != nil {
 		t.Fatalf("encode: %v", err)
@@ -136,7 +179,7 @@ func TestRecordRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if out.ID != in.ID || string(out.Data) != string(in.Data) || out.Attempts != in.Attempts ||
+	if out.ID != in.ID || out.Run != in.Run || string(out.Data) != string(in.Data) || out.Attempts != in.Attempts ||
 		out.DeliverAt != in.DeliverAt || out.Deadline != in.Deadline || out.Token != in.Token {
 		t.Fatalf("round trip: got %+v, want %+v", out, in)
 	}
