@@ -53,8 +53,9 @@ func TestAuthOutOfReachAdmitsNothing(t *testing.T) {
 // intact: a fault answers it Unavailable instead, and the run is made again on a
 // fresh node.
 func TestOneCredentialIsLimitedAndANodeIsToo(t *testing.T) {
+	mn := peertest.Net(t)
 	for {
-		h := newHarness(t, Config{CallerRate: Rate{PerMinute: 1, Burst: 2}, NodeRate: Rate{PerMinute: 1, Burst: 3}})
+		h := harnessOn(t, mn, Config{CallerRate: Rate{PerMinute: 1, Burst: 2}, NodeRate: Rate{PerMinute: 1, Burst: 3}})
 		h.vaulted(t)
 		before := h.faults()
 		var admitted []connect.Code

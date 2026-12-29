@@ -63,12 +63,19 @@ type harness struct {
 // mallory, who holds no role.
 func newHarness(t *testing.T, cfg Config) *harness {
 	t.Helper()
+	return harnessOn(t, peertest.Net(t), cfg)
+}
+
+// harnessOn is newHarness on fresh nodes of mn. A run the network faulted is run
+// again here: the faults a network plans follow its seed and its nodes, so the same
+// run on a new network of the same seed meets the same faults.
+func harnessOn(t *testing.T, mn *peer.Mocknet, cfg Config) *harness {
+	t.Helper()
 	links := authmock.NewLinks()
 	links.Grant(testProject, testUser, authclient.Owner)
 	ids := authmock.NewIdentities()
 	ids.Issue(testToken, testUser)
 	ids.Issue(strangerTok, "mallory")
-	mn := peertest.Net(t)
 	a := servicetest.New(t, mn)
 	a.Start(t, service.Auth, links.On(a.For(t, service.Auth)).Verifying(ids))
 	h := started(t, mn, cfg, a)
