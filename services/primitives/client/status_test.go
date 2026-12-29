@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -165,6 +166,56 @@ func TestAnAppendWhoseRefusalBrokeOnItsWayBackIsAskedAgainAndLandsOnce(t *testin
 	require.Equal(t, 1, answers.Lost())
 	require.EqualValues(t, 2, svc.asked.Load())
 	require.EqualValues(t, 1, svc.landed.Load(), "an append asked again landed twice")
+}
+
+// holding lands each append's id once, as the log does, answering an id it holds with
+// the cursor it landed at, and keeps the id of every append it was asked.
+type holding struct {
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
+	mu     sync.Mutex
+	asked  []string
+	landed map[string]string
+}
+
+func (h *holding) LogAppend(_ context.Context, req *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	id := req.Msg.GetId()
+	h.asked = append(h.asked, id)
+	at, held := h.landed[id]
+	if !held {
+		at = "c" + strconv.Itoa(len(h.landed)+1)
+		h.landed[id] = at
+	}
+	return connect.NewResponse(&primitivesv1.LogCursor{Cursor: at}), nil
+}
+
+// AN APPEND WHOSE ANSWER BROKE BEFORE ITS HEADERS IS ASKED AGAIN under its id and lands
+// once: the log ran it, and the one stream its answer was to come on reset as the
+// answer's headers came, which is Unknown and never Unavailable.
+func TestAnAppendWhoseAnswerBrokeBeforeItsHeadersIsAskedAgainAndLandsOnce(t *testing.T) {
+	svc := &holding{landed: map[string]string{}}
+	client, answers := losing(t, svc)
+
+	answers.NextBeforeHeaders()
+	var errs []error
+	var cursor string
+	err := rpc.Retry{First: time.Millisecond, Max: time.Millisecond}.Repeat(t.Context(), Writes{}, func(ctx context.Context) error {
+		var err error
+		cursor, err = client.Append(ctx, grantFor("QmLog"), "1", []byte("x"))
+		errs = append(errs, err)
+		return err
+	})
+	require.NoError(t, err, "an append whose answer was lost before its headers was not asked again")
+	require.Equal(t, "c1", cursor)
+	require.Len(t, errs, 2)
+	require.True(t, rpc.Lost(errs[0]), "%v", errs[0])
+	require.Equal(t, connect.CodeUnknown, connect.CodeOf(errs[0]), "%v", errs[0])
+	require.Equal(t, 1, answers.Lost())
+	svc.mu.Lock()
+	defer svc.mu.Unlock()
+	require.Equal(t, []string{"1", "1"}, svc.asked, "the append was not asked again under its id")
+	require.Len(t, svc.landed, 1, "an append asked again landed twice")
 }
 
 func TestEveryRefusalReachesARemoteCallerAsItReachesALocalOne(t *testing.T) {
