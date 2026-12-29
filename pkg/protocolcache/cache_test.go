@@ -148,8 +148,13 @@ func TestAReaderForgettingWhatASessionPassedIsStillTold(t *testing.T) {
 	}
 }
 
+// The reads spread over two sessions only while both are live, and a session ends
+// after Misses beats unheard: three, at fastLimits' beat, is a stall a starved box
+// reaches. Here a session ends only when its node goes, which is what the test drives.
 func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
-	f, w, c := cached(t, 2, watchedOnly)
+	wl := fastWatcher
+	wl.Misses = 1 << 20
+	f, w, c := cachedWith(t, 2, watchedOnly, wl)
 	live(t, w, 2)
 
 	keys := []string{"a", "b", "c", "d"}

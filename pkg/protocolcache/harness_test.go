@@ -277,11 +277,17 @@ var fastWatcher = WatcherLimits{Sessions: 2, Retry: 100 * time.Millisecond, Miss
 // whose trace is checked against the contract once the test is done.
 func cached(t *testing.T, n int, cl CacheLimits) (*fleet, *Watcher[*node], *tracedCache[keyRead]) {
 	t.Helper()
+	return cachedWith(t, n, cl, fastWatcher)
+}
+
+// cachedWith is cached with the watcher's limits given.
+func cachedWith(t *testing.T, n int, cl CacheLimits, wl WatcherLimits) (*fleet, *Watcher[*node], *tracedCache[keyRead]) {
+	t.Helper()
 	f := &fleet{tr: newTrace(wallClock{})}
 	for range n {
 		f.nodes = append(f.nodes, newService(t, fastLimits))
 	}
-	w := NewWatcher[*node](f, fastWatcher)
+	w := NewWatcher[*node](f, wl)
 	t.Cleanup(w.Close)
 	c := traced[keyRead](f.tr, w, cl)
 	t.Cleanup(func() { holdsToContract(t, f.tr) })
