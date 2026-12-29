@@ -43,6 +43,35 @@ func TestAClientWithNoPlacementSaysItIsUnreachable(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A placement no node is known to run yet is waited for by the node's retry, as a
+// client of any service waits: a report and an ask made before one is found reach it
+// once it is.
+func TestAClientWaitsForAPlacementNotYetFound(t *testing.T) {
+	ctx := t.Context()
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	rpc.SetRetry(in, rpc.Retry{For: 30 * time.Second})
+	c := placements.New(in.Node)
+	t.Cleanup(func() { c.Close() })
+
+	reported, asked := make(chan error, 1), make(chan error, 1)
+	go func() {
+		reported <- rpctest.Sent(t, func() error { return c.Update(ctx, "worker", placements.Report{Room: 0.5}) })
+	}()
+	go func() {
+		asked <- rpctest.Sent(t, func() error {
+			_, _, err := c.Provision(ctx, "worker", "r")
+			return err
+		})
+	}()
+	m := servicetest.New(t, mn, in)
+	mock := placementtest.Serve(t, m)
+
+	require.NoError(t, <-reported)
+	require.NoError(t, <-asked)
+	require.NotEmpty(t, mock.Updates("worker"), "a report made before placement was found never reached it")
+}
+
 // A placement node discovery still names after it went is passed over, and said
 // with the reason, when it is the only one.
 func TestAPlacementNodeThatWentIsSaid(t *testing.T) {

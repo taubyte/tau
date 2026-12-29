@@ -296,7 +296,7 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 	for _, p := range r.Placements {
 		req.Placements = append(req.Placements, &placementv1.Placement{Resource: p.Resource, Port: uint32(p.Port), Protocol: p.Protocol, Transport: p.Transport})
 	}
-	return c.first(func(api unary) error {
+	return c.first(ctx, func(api unary) error {
 		_, err := api.Update(ctx, connect.NewRequest(req))
 		return err
 	})
@@ -333,7 +333,7 @@ func (c *Client) Reporting(ctx context.Context, service string, every time.Durat
 // why not when it may not.
 func (c *Client) Provision(ctx context.Context, service, resource string) (bool, string, error) {
 	var res *connect.Response[placementv1.ProvisionResponse]
-	err := c.first(func(api unary) error {
+	err := c.first(ctx, func(api unary) error {
 		var err error
 		res, err = api.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: service, Resource: resource}))
 		return err
@@ -351,9 +351,14 @@ type unary interface {
 }
 
 // first calls fn on placement's nodes, this one first, until one answers; an answer
-// about the request itself ends it.
-func (c *Client) first(fn func(api unary) error) error {
-	known, err := found(c.node)
+// about the request itself ends it. A placement no node is known to run yet is waited
+// for by the node's retry, as a client reaching any service waits for it.
+func (c *Client) first(ctx context.Context, fn func(api unary) error) error {
+	var known []peer.ID
+	err := rpc.RetryOf(c.node).Do(ctx, func() (err error) {
+		known, err = found(c.node)
+		return err
+	})
 	if err != nil {
 		return err
 	}
