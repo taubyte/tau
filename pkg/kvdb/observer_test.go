@@ -68,12 +68,26 @@ func TestAnObserverHearsWhatThisNodeWritesAndWhatItMerges(t *testing.T) {
 	require.True(t, ok, "a write on this node is heard, keyed as it was written")
 	require.Equal(t, "written here", got)
 
-	require.NoError(t, there.Put(t.Context(), "h/remote", []byte("written there")))
-	if !assert.Eventually(t, func() bool {
-		got, ok := here.value("h/remote")
-		return ok && got == "written there"
-	}, 30*time.Second, 50*time.Millisecond, "a write merged from another node is heard too") {
-		t.Fatalf("writer: %s\nreader: %s", replicaState(t, there), replicaState(t, mine))
+	// A merge is promised within the delivery bound, and a fetch the network failed
+	// waits out bitswap's rebroadcast: a write the network faulted between the two is
+	// written again under a key of its own, until one is merged with no fault.
+	for n := 0; ; n++ {
+		require.Less(t, n, 20, "no write in 20 was merged with no fault between the nodes")
+		key, value := fmt.Sprintf("h/remote/%d", n), fmt.Sprintf("written there %d", n)
+		before := mn.Faulted(writer.ID(), reader.ID())
+		require.NoError(t, there.Put(t.Context(), key, []byte(value)))
+		var merged bool
+		if !assert.Eventually(t, func() bool {
+			_, merged = here.value(key)
+			return merged || mn.Faulted(writer.ID(), reader.ID()) != before
+		}, 30*time.Second, 50*time.Millisecond, "a write merged from another node is heard too") {
+			t.Fatalf("writer: %s\nreader: %s", replicaState(t, there), replicaState(t, mine))
+		}
+		if merged {
+			got, _ := here.value(key)
+			require.Equal(t, value, got, "keyed and valued as it was written there")
+			break
+		}
 	}
 
 	require.NoError(t, mine.Delete(t.Context(), "h/local"))
