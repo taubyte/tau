@@ -228,7 +228,7 @@ func (c *Client) SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, err
 }
 
 func (c *Client) value(ctx context.Context, project, environment, name string) ([]byte, error) {
-	v, err := c.secrets.Get(ctx, secretRead{project, environment, name})
+	v, err := rpc.Read(ctx, rpc.RetryOf(c.n), rpc.Reads{}, c.secrets, secretRead{project, environment, name})
 	if err != nil {
 		return nil, err
 	}
@@ -259,12 +259,14 @@ func (c *Client) Delete(ctx context.Context, project, environment, name string) 
 // List is the names of a project environment's secrets.
 func (c *Client) List(ctx context.Context, project, environment string) ([]string, error) {
 	var names []string
-	err := c.first(func(api unary) error {
-		res, err := api.List(ctx, connect.NewRequest(&vaultv1.Scope{Project: project, Environment: environment}))
-		if err == nil {
-			names = res.Msg.GetNames()
-		}
-		return err
+	err := rpc.RetryOf(c.n).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
+		return c.first(func(api unary) error {
+			res, err := api.List(ctx, connect.NewRequest(&vaultv1.Scope{Project: project, Environment: environment}))
+			if err == nil {
+				names = res.Msg.GetNames()
+			}
+			return err
+		})
 	})
 	return names, err
 }

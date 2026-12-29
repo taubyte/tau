@@ -12,6 +12,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/specs"
@@ -94,6 +96,40 @@ func TestAClientSaysWhatTheVaultRefused(t *testing.T) {
 	require.ErrorIs(t, c.Delete(ctx, "shop", "prod", "x"), vault.ErrUnreachable)
 	_, err := c.List(ctx, "shop", "prod")
 	require.ErrorIs(t, err, vault.ErrUnreachable)
+}
+
+// A SECRET WHOSE ANSWER BROKE ON ITS WAY BACK IS READ AGAIN: the vault answered, and
+// the one stream its answer came on reset after the answer's headers. The vault is the
+// real one, since a session's answers come on the stream a read's do: the loss is the
+// read's only once the session is live, and the mock serves no session.
+func TestASecretWhoseAnswerBrokeOnItsWayBackIsReadAgain(t *testing.T) {
+	mn := peertest.Net(t)
+	at := servicetest.New(t, mn)
+	at.Start(t, service.CM, cmmock.New(cm.Defaults()).On(at.For(t, service.CM)))
+	keyringtest.Serve(t, at)
+	vaulttest.Real(t, at)
+	reader := servicetest.New(t, mn, at)
+	servicetest.Finds(t, reader, vault.Protocol, at.ID())
+	rpc.SetRetry(reader.Node, rpc.Retry{First: 10 * time.Millisecond, For: 10 * time.Second})
+	lossy, answers := rpctest.LoseOn(reader.Node, vault.Protocol)
+	c := vault.New(lossy)
+	t.Cleanup(func() { c.Close() })
+	ctx := t.Context()
+
+	require.Eventually(t, func() bool {
+		return c.Set(ctx, "shop", "prod", "stripe", []byte("sk")) == nil
+	}, 90*time.Second, 50*time.Millisecond, "the vault never kept a secret")
+	require.NoError(t, c.Set(ctx, "shop", "prod", "plaid", []byte("p")))
+	require.Eventually(t, func() bool {
+		got, err := c.Secret(ctx, "shop", "prod", "stripe")
+		return err == nil && got == "sk" && c.Sessions() == 1
+	}, 30*time.Second, 50*time.Millisecond, "the secret was never held on a live session")
+
+	answers.Next()
+	got, err := c.Secret(ctx, "shop", "prod", "plaid")
+	require.NoError(t, err, "a read whose answer was lost was not asked again")
+	require.Equal(t, "p", got)
+	require.Equal(t, 1, answers.Lost())
 }
 
 // A client that finds no vault says so rather than answering.

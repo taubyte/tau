@@ -298,15 +298,16 @@ func (c *cloud) keepOn(i int, id client.Identity, b []byte) client.Kept {
 	return c.keepAs(i, id, client.Limits{}, b)
 }
 
-// resolved is what the node at i answers of id, asked again while it is Unavailable,
-// as it is while the index has no leader to ask of an artifact it has not heard of.
+// resolved is what the node at i answers of id, asked again as a read is: while it is
+// Unavailable, as it is while the index has no leader to ask of an artifact it has not
+// heard of, or its answer was lost.
 func (c *cloud) resolved(i int, id client.Identity) (client.Artifact, error) {
 	c.t.Helper()
 	var a client.Artifact
 	var err error
 	waitFor(c.t, func() bool {
 		a, err = c.at(i).Resolve(c.t.Context(), id)
-		return connect.CodeOf(err) != connect.CodeUnavailable
+		return !rpc.Reads{}.Again(err)
 	}, "every resolve was Unavailable")
 	return a, err
 }

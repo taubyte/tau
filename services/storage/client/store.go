@@ -35,7 +35,7 @@ type Puts struct{}
 // never reached the service, one whose answer was lost on the way back, one fewer
 // nodes took than the cloud promises, or one the service answered Unavailable.
 func (Puts) Again(err error) bool {
-	return rpc.Unreached(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
+	return rpc.Unreached(err) || rpc.Lost(err) || errors.Is(err, ErrUnderHeld) || connect.CodeOf(err) == connect.CodeUnavailable
 }
 
 // Store is the store as a caller asks it: the service answers it in its own process,
@@ -324,7 +324,7 @@ func (r *Client) Put(ctx context.Context, at Address, name string, o Object, con
 }
 
 func (r *Client) Current(ctx context.Context, at Address, name string) (out Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, s Store) error {
 		out, err = s.Current(ctx, at, name)
 		return err
 	})
@@ -332,7 +332,7 @@ func (r *Client) Current(ctx context.Context, at Address, name string) (out Vers
 }
 
 func (r *Client) Versions(ctx context.Context, at Address, name string, limit int) (out []Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, s Store) error {
 		out, err = s.Versions(ctx, at, name, limit)
 		return err
 	})
@@ -340,7 +340,7 @@ func (r *Client) Versions(ctx context.Context, at Address, name string, limit in
 }
 
 func (r *Client) List(ctx context.Context, at Address, prefix, after string, limit int) (out []Version, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, s Store) error {
 		out, err = s.List(ctx, at, prefix, after, limit)
 		return err
 	})
@@ -356,15 +356,17 @@ func (r *Client) Delete(ctx context.Context, at Address, name string) (out Versi
 }
 
 func (r *Client) Size(ctx context.Context, at Address) (out uint64, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, s Store) error {
 		out, err = s.Size(ctx, at)
 		return err
 	})
 	return out, err
 }
 
+// Read is asked again until its stream opens. The stream outlives the call, so every
+// attempt opens it on ctx rather than on the attempt's bound.
 func (r *Client) Read(ctx context.Context, root string) (out io.ReadCloser, err error) {
-	err = r.reach.Do(ctx, func(s Store) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(_ context.Context, s Store) error {
 		out, err = s.Read(ctx, root)
 		return err
 	})

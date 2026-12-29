@@ -87,19 +87,31 @@ func (b *Backing) Settle(ctx context.Context, grant invoke.Grant, delivery primi
 	return seam.Settle(ctx, grant, delivery, done)
 }
 
-func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (primitives.Depth, error) {
-	seam, err := b.reach.Now(ctx)
-	if err != nil {
-		return primitives.Depth{}, err
-	}
-	return seam.Depth(ctx, grant)
+func (b *Backing) Depth(ctx context.Context, grant invoke.Grant) (out primitives.Depth, err error) {
+	err = b.read(ctx, func(ctx context.Context, seam Seam) error {
+		out, err = seam.Depth(ctx, grant)
+		return err
+	})
+	return out, err
+}
+
+// read is fn on the seam reached now, a call that changes nothing, asked again while
+// its answer is a retry.
+func (b *Backing) read(ctx context.Context, fn func(context.Context, Seam) error) error {
+	return rpc.Retry{}.Repeat(ctx, primitives.Reads{}, func(ctx context.Context) error {
+		seam, err := b.reach.Now(ctx)
+		if err != nil {
+			return err
+		}
+		return fn(ctx, seam)
+	})
 }
 
 // Append asks again, with the same id, while the answer is a retry: the log stores an
 // id once, so a repeat of an append that did land answers where it landed.
 func (b *Backing) Append(ctx context.Context, grant invoke.Grant, id string, data []byte) (string, error) {
 	var cursor string
-	err := rpc.Retry{}.Repeat(ctx, primitives.Writes{}, func() error {
+	err := rpc.Retry{}.Repeat(ctx, primitives.Writes{}, func(ctx context.Context) error {
 		seam, err := b.reach.Now(ctx)
 		if err != nil {
 			return err
@@ -110,20 +122,20 @@ func (b *Backing) Append(ctx context.Context, grant invoke.Grant, id string, dat
 	return cursor, err
 }
 
-func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
-	seam, err := b.reach.Now(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return seam.Read(ctx, grant, after, limit)
+func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) (out []wasmtier.Record, err error) {
+	err = b.read(ctx, func(ctx context.Context, seam Seam) error {
+		out, err = seam.Read(ctx, grant, after, limit)
+		return err
+	})
+	return out, err
 }
 
-func (b *Backing) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
-	seam, err := b.reach.Now(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return seam.CacheGet(ctx, grant, key)
+func (b *Backing) CacheGet(ctx context.Context, grant invoke.Grant, key string) (out []byte, err error) {
+	err = b.read(ctx, func(ctx context.Context, seam Seam) error {
+		out, err = seam.CacheGet(ctx, grant, key)
+		return err
+	})
+	return out, err
 }
 
 func (b *Backing) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
@@ -142,10 +154,10 @@ func (b *Backing) CacheDelete(ctx context.Context, grant invoke.Grant, key strin
 	return seam.CacheDelete(ctx, grant, key)
 }
 
-func (b *Backing) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
-	seam, err := b.reach.Now(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return seam.CacheList(ctx, grant, prefix)
+func (b *Backing) CacheList(ctx context.Context, grant invoke.Grant, prefix string) (out []string, err error) {
+	err = b.read(ctx, func(ctx context.Context, seam Seam) error {
+		out, err = seam.CacheList(ctx, grant, prefix)
+		return err
+	})
+	return out, err
 }

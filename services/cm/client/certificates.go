@@ -310,7 +310,7 @@ func (c *Certificates) Certificate(ctx context.Context, name string) (tls.Certif
 }
 
 func (c *Certificates) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
-	cert, err := c.certs.Get(ctx, r)
+	cert, err := rpc.Read(ctx, rpc.RetryOf(c.node), rpc.Reads{}, c.certs, r)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
@@ -336,12 +336,14 @@ func (c *Certificates) Challenge(ctx context.Context, host, token string) (strin
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	var answer string
-	err := c.first(func(api unary) error {
-		res, err := api.Challenge(ctx, connect.NewRequest(&cmv1.ChallengeRequest{Host: Normal(host), Token: token}))
-		if err == nil {
-			answer = res.Msg.GetKeyAuthorization()
-		}
-		return err
+	err := rpc.RetryOf(c.node).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
+		return c.first(func(api unary) error {
+			res, err := api.Challenge(ctx, connect.NewRequest(&cmv1.ChallengeRequest{Host: Normal(host), Token: token}))
+			if err == nil {
+				answer = res.Msg.GetKeyAuthorization()
+			}
+			return err
+		})
 	})
 	switch {
 	case connect.CodeOf(err) == connect.CodeNotFound:

@@ -25,14 +25,14 @@ var (
 
 func refOf(grant invoke.Grant) (*databasev1.Ref, error) { return HandleRef(grant.Handle) }
 
-// Query runs a statement that reads.
+// Query runs a statement that reads, asked again as a read is.
 func (r *Client) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
 	req, err := sqlRequest(grant, statement, args)
 	if err != nil {
 		return wasmtier.Rows{}, err
 	}
 	var out *databasev1.SQLRows
-	err = r.reach.Do(ctx, func(c *Remote) error {
+	err = r.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		res, err := c.svc.SQLQuery(ctx, connect.NewRequest(req))
 		if err != nil {
 			return err
@@ -61,7 +61,7 @@ func (r *Client) Exec(ctx context.Context, grant invoke.Grant, statement string,
 	req.Id = uuid.NewString()
 
 	var out *databasev1.SQLOutcome
-	err = rpc.Retry{}.Repeat(ctx, writes{}, func() error {
+	err = rpc.Retry{}.Repeat(ctx, writes{}, func(ctx context.Context) error {
 		return r.reach.Do(ctx, func(c *Remote) error {
 			res, err := c.svc.SQLExec(ctx, connect.NewRequest(req))
 			if err != nil {
@@ -85,10 +85,7 @@ type writes struct{}
 // answered Unavailable. A write without an id is never asked again after it reached
 // the service.
 func (writes) Again(err error) bool {
-	if rpc.Unreached(err) {
-		return true
-	}
-	return connect.CodeOf(err) == connect.CodeUnavailable
+	return rpc.Unreached(err) || rpc.Lost(err) || connect.CodeOf(err) == connect.CodeUnavailable
 }
 
 func sqlRequest(grant invoke.Grant, statement string, args []any) (*databasev1.SQLRequest, error) {
@@ -118,7 +115,7 @@ type reachedDocuments struct {
 }
 
 func (d reachedDocuments) Get(ctx context.Context, id string) (out []byte, err error) {
-	err = d.reach.reach.Do(ctx, func(c *Remote) error {
+	err = d.reach.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		res, err := c.svc.DocumentGet(ctx, connect.NewRequest(&databasev1.DocumentRequest{Ref: d.ref, Id: id}))
 		if err == nil {
 			out = res.Msg.GetDocument()
@@ -143,7 +140,7 @@ func (d reachedDocuments) Delete(ctx context.Context, id string) error {
 }
 
 func (d reachedDocuments) Find(ctx context.Context, filter []byte) (out []byte, err error) {
-	err = d.reach.reach.Do(ctx, func(c *Remote) error {
+	err = d.reach.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		res, err := c.svc.DocumentFind(ctx, connect.NewRequest(&databasev1.DocumentFindRequest{Ref: d.ref, Filter: filter}))
 		if err == nil {
 			out = res.Msg.GetDocument()
@@ -168,7 +165,7 @@ type reachedVectors struct {
 }
 
 func (v reachedVectors) Search(ctx context.Context, query []float32, k int) (out []wasmtier.Match, err error) {
-	err = v.reach.reach.Do(ctx, func(c *Remote) error {
+	err = v.reach.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, c *Remote) error {
 		res, err := c.svc.VectorSearch(ctx, connect.NewRequest(&databasev1.VectorSearchRequest{Ref: v.ref, Query: query, K: uint32(k)}))
 		if err != nil {
 			return err

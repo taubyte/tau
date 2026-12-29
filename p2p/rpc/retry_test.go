@@ -220,7 +220,7 @@ func (lostAnswers) Again(err error) bool { return errors.Is(err, errLost) }
 
 func TestAWriteIsAskedAgainOnlyWhileItsAnswerSaysSo(t *testing.T) {
 	var calls atomic.Int32
-	err := patient.Repeat(t.Context(), lostAnswers{}, func() error {
+	err := patient.Repeat(t.Context(), lostAnswers{}, func(context.Context) error {
 		if calls.Add(1) < 3 {
 			return errLost
 		}
@@ -230,7 +230,7 @@ func TestAWriteIsAskedAgainOnlyWhileItsAnswerSaysSo(t *testing.T) {
 	require.EqualValues(t, 3, calls.Load())
 
 	calls.Store(0)
-	err = patient.Repeat(t.Context(), lostAnswers{}, func() error {
+	err = patient.Repeat(t.Context(), lostAnswers{}, func(context.Context) error {
 		if calls.Add(1) < 2 {
 			return errLost
 		}
@@ -243,10 +243,27 @@ func TestAWriteIsAskedAgainOnlyWhileItsAnswerSaysSo(t *testing.T) {
 func TestAWriteAskedAgainStopsWhenTheRetryRunsOut(t *testing.T) {
 	var calls atomic.Int32
 	began := time.Now()
-	err := quick.Repeat(t.Context(), lostAnswers{}, func() error { calls.Add(1); return errLost })
+	err := quick.Repeat(t.Context(), lostAnswers{}, func(context.Context) error { calls.Add(1); return errLost })
 	require.ErrorIs(t, err, errLost, "the caller is told the last answer")
 	require.GreaterOrEqual(t, time.Since(began), quick.For, "it gave up before its retry ran out")
 	require.Greater(t, calls.Load(), int32(1))
+}
+
+// A CALL THE BOUND CUTS SHORT IS NO ANSWER: the caller is told what the service said
+// before it, not that the bound ran out.
+func TestACallCutAtTheBoundLeavesTheAnswerBeforeIt(t *testing.T) {
+	bound := rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 30 * time.Millisecond}
+	var calls atomic.Int32
+	err := bound.Repeat(t.Context(), lostAnswers{}, func(ctx context.Context) error {
+		if calls.Add(1) == 1 {
+			return errLost
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	require.ErrorIs(t, err, errLost)
+	require.NotErrorIs(t, err, context.DeadlineExceeded)
+	require.EqualValues(t, 2, calls.Load())
 }
 
 func TestAWriteAskedAgainStopsWithItsCaller(t *testing.T) {
@@ -254,8 +271,39 @@ func TestAWriteAskedAgainStopsWithItsCaller(t *testing.T) {
 	defer cancel()
 	var calls atomic.Int32
 	began := time.Now()
-	err := rpc.Retry{First: time.Minute, Max: time.Minute}.Repeat(ctx, lostAnswers{}, func() error { calls.Add(1); return errLost })
+	err := rpc.Retry{First: time.Minute, Max: time.Minute}.Repeat(ctx, lostAnswers{}, func(context.Context) error { calls.Add(1); return errLost })
 	require.ErrorIs(t, err, errLost)
 	require.EqualValues(t, 1, calls.Load())
 	require.Less(t, time.Since(began), time.Second, "a caller that left was kept waiting for the whole retry")
+}
+
+// A REPEAT ENDS AT ITS BOUND, whatever runs within it: a reacher waiting for a node it
+// cannot reach, for its node's longer bound, stops there too, so a repeat never
+// reaches a node after the bound the node keeps an id for.
+func TestAWriteAskedAgainIsCutAtItsBoundWithinTheCall(t *testing.T) {
+	other := newHost(t)
+	r := rpc.Reach(rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: time.Minute}, at(other.ID()), newDials())
+	bound := rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 50 * time.Millisecond}
+
+	unreached := unreachedError(t)
+	var first, later atomic.Int32
+	began := time.Now()
+	err := bound.Repeat(t.Context(), lostAnswers{}, func(ctx context.Context) error {
+		if first.Add(1) == 1 {
+			_, limited := ctx.Deadline()
+			require.False(t, limited, "the first call, carrying an id no node has seen, was bounded")
+			return errLost
+		}
+		deadline, limited := ctx.Deadline()
+		require.True(t, limited)
+		require.WithinDuration(t, began.Add(bound.For), deadline, 20*time.Millisecond)
+		return r.Do(ctx, func(*arm) error { later.Add(1); return unreached })
+	})
+	require.Error(t, err)
+	require.Less(t, time.Since(began), 10*time.Second, "a call within the repeat outlasted its bound")
+	require.Positive(t, later.Load())
+
+	err = rpc.Reach(rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: time.Minute}, at(other.ID()), newDials()).
+		Repeat(t.Context(), lostAnswers{}, func(context.Context, *arm) error { return errRefused })
+	require.ErrorIs(t, err, errRefused, "a reacher's repeat hands back what its service answered")
 }

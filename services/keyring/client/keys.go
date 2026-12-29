@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
@@ -51,19 +52,27 @@ func (c *Client) first(fn func(api keyringv1connect.KeyringServiceClient) error)
 	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
 }
 
+// read is fn, a call that changes nothing, asked again as rpc.Reads says within the
+// node's retry.
+func (c *Client) read(ctx context.Context, fn func(context.Context) error) error {
+	return rpc.RetryOf(c.node).Repeat(ctx, rpc.Reads{}, fn)
+}
+
 // offered is the rings the first node that holds any offers, newest first.
 func (c *Client) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
 	var rings []*keyringv1.Ring
-	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
-		if err != nil {
-			return err
-		}
-		if len(res.Msg.GetRings()) == 0 {
-			return ErrNoRing
-		}
-		rings = res.Msg.GetRings()
-		return nil
+	err := c.read(ctx, func(ctx context.Context) error {
+		return c.first(func(api keyringv1connect.KeyringServiceClient) error {
+			res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
+			if err != nil {
+				return err
+			}
+			if len(res.Msg.GetRings()) == 0 {
+				return ErrNoRing
+			}
+			rings = res.Msg.GetRings()
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -85,13 +94,16 @@ func (c *Client) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
 	if ok {
 		return r, nil
 	}
+	var failures []error
 	for _, node := range c.Known() {
 		api, err := c.At(node)
 		if err != nil {
+			failures = append(failures, err)
 			continue
 		}
 		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err != nil {
+			failures = append(failures, err)
 			continue
 		}
 		c.ringsMu.Lock()
@@ -104,7 +116,7 @@ func (c *Client) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("ring %s: %w", id, ErrUnreachable)
+	return nil, fmt.Errorf("ring %s: %w", id, errors.Join(append(failures, ErrUnreachable)...))
 }
 
 // keyAAD binds a key encrypted to a ring to the key it is and the ring it is for.
@@ -210,12 +222,14 @@ func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyring
 // key is one version of ref, its newest when v is 0; errNoKey when there is none.
 func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
 	var out *keyringv1.StoredKey
-	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
-		res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
-		if err == nil {
-			out = res.Msg
-		}
-		return err
+	err := c.read(ctx, func(ctx context.Context) error {
+		return c.first(func(api keyringv1connect.KeyringServiceClient) error {
+			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
+			if err == nil {
+				out = res.Msg
+			}
+			return err
+		})
 	})
 	if connect.CodeOf(err) == connect.CodeNotFound {
 		return nil, errors.Join(errNoKey, err)
@@ -224,8 +238,19 @@ func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*key
 }
 
 // open combines a threshold of partial decryptions of a stored key, asked of its
-// ring's peers, into the key. No peer ever sees it.
+// ring's peers, into the key. No peer ever sees it. Asking is a read, asked again
+// while too few peers answered.
 func (c *Client) open(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
+	var key []byte
+	err := c.read(ctx, func(ctx context.Context) error {
+		var err error
+		key, err = c.openOnce(ctx, sk)
+		return err
+	})
+	return key, err
+}
+
+func (c *Client) openOnce(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
 	ring, err := c.ring(ctx, sk.GetRing())
 	if err != nil {
 		return nil, err
@@ -297,8 +322,19 @@ func (c *Client) wrapGenesis(ctx context.Context, ref *keyringv1.KeyRef, key []b
 
 // openGenesis is a key encrypted to the genesis ring, opened with the one partial
 // decryption any node holding that ring makes: asked of each node in turn, since a
-// node that took no genesis.yaml, or another one, holds none.
+// node that took no genesis.yaml, or another one, holds none. Asking is a read, asked
+// again while no node answered.
 func (c *Client) openGenesis(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
+	var key []byte
+	err := c.read(ctx, func(ctx context.Context) error {
+		var err error
+		key, err = c.openGenesisOnce(ctx, sk)
+		return err
+	})
+	return key, err
+}
+
+func (c *Client) openGenesisOnce(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
 	ring, err := c.ring(ctx, sk.GetRing())
 	if err != nil {
 		return nil, err

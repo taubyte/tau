@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
@@ -63,6 +65,13 @@ func refusing(t *testing.T) (*Remote, *refusingService) {
 // serving is a real client onto a node that serves svc.
 func serving(t *testing.T, svc primitivesv1connect.PrimitivesServiceHandler) *Remote {
 	t.Helper()
+	client, _ := losing(t, svc)
+	return client
+}
+
+// losing is serving, through a host whose answers are lost when it is told to.
+func losing(t *testing.T, svc primitivesv1connect.PrimitivesServiceHandler) (*Remote, *rpctest.Losing) {
+	t.Helper()
 
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
@@ -81,11 +90,81 @@ func serving(t *testing.T, svc primitivesv1connect.PrimitivesServiceHandler) *Re
 	require.NoError(t, err)
 	t.Cleanup(func() { listener.Close() })
 
-	client, err := remotes{}.Dial(caller, server.ID())
+	answers := rpctest.Lose(caller, Protocol)
+	client, err := remotes{}.Dial(answers, server.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 
-	return client
+	return client, answers
+}
+
+// appending lands every append at one cursor.
+type appending struct {
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
+	ran atomic.Int32
+}
+
+func (a *appending) LogAppend(context.Context, *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
+	a.ran.Add(1)
+	return connect.NewResponse(&primitivesv1.LogCursor{Cursor: "c1"}), nil
+}
+
+// AN APPEND WHOSE ANSWER BROKE ON ITS WAY BACK IS ONE TO ASK AGAIN under its id: the
+// log ran it, and the one stream its answer came on reset after the answer's headers.
+func TestAnAppendWhoseAnswerBrokeOnItsWayBackIsAskedAgain(t *testing.T) {
+	svc := &appending{}
+	client, answers := losing(t, svc)
+
+	answers.Next()
+	_, err := client.Append(t.Context(), grantFor("QmLog"), "1", []byte("x"))
+	require.True(t, rpc.Lost(err), "%v", err)
+	require.True(t, Writes{}.Again(err), "a lost answer to a write carrying an id was not asked again")
+	require.EqualValues(t, 1, svc.ran.Load())
+
+	cursor, err := client.Append(t.Context(), grantFor("QmLog"), "1", []byte("x"))
+	require.NoError(t, err)
+	require.Equal(t, "c1", cursor)
+}
+
+// refusedFirst refuses its first append as a node not leading the log does, and lands
+// every append after it at one cursor.
+type refusedFirst struct {
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
+	asked, landed atomic.Int32
+}
+
+func (r *refusedFirst) LogAppend(context.Context, *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
+	if r.asked.Add(1) == 1 {
+		return nil, Wire(ErrNotLeading)
+	}
+	r.landed.Add(1)
+	return connect.NewResponse(&primitivesv1.LogCursor{Cursor: "c1"}), nil
+}
+
+// AN APPEND WHOSE REFUSAL BROKE ON ITS WAY BACK IS ASKED AGAIN under its id and lands
+// once: a node not leading the log refused it Aborted, and the one stream the refusal
+// came on reset while its body was read, which connect alone names Unknown.
+func TestAnAppendWhoseRefusalBrokeOnItsWayBackIsAskedAgainAndLandsOnce(t *testing.T) {
+	svc := &refusedFirst{}
+	client, answers := losing(t, svc)
+
+	answers.Next()
+	var errs []error
+	var cursor string
+	err := rpc.Retry{First: time.Millisecond, Max: time.Millisecond}.Repeat(t.Context(), Writes{}, func(ctx context.Context) error {
+		var err error
+		cursor, err = client.Append(ctx, grantFor("QmLog"), "1", []byte("x"))
+		errs = append(errs, err)
+		return err
+	})
+	require.NoError(t, err, "an append whose refusal was lost was not asked again")
+	require.Equal(t, "c1", cursor)
+	require.Len(t, errs, 2)
+	require.True(t, rpc.Lost(errs[0]), "%v", errs[0])
+	require.Equal(t, connect.CodeUnknown, connect.CodeOf(errs[0]), "%v", errs[0])
+	require.Equal(t, 1, answers.Lost())
+	require.EqualValues(t, 2, svc.asked.Load())
+	require.EqualValues(t, 1, svc.landed.Load(), "an append asked again landed twice")
 }
 
 func TestEveryRefusalReachesARemoteCallerAsItReachesALocalOne(t *testing.T) {

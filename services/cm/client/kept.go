@@ -19,5 +19,5 @@ type Kept struct{ *conns }
 // Certificate is the newest certificate cm serves name with, its chain only;
 // ErrNotKept when it keeps none.
 func (k *Kept) Certificate(ctx context.Context, name string) (*cmv1.Issued, error) {
-	return ask(ctx, k.conns, &cmv1.CertificateRequest{Name: Normal(name)}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Certificate, keeping)
+	return read(ctx, k.conns, &cmv1.CertificateRequest{Name: Normal(name)}, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Certificate, keeping)
 }

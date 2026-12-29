@@ -396,15 +396,17 @@ func (u unsent) Error() string {
 }
 
 func (c *Client) Resolve(ctx context.Context, id Identity) (out Artifact, err error) {
-	err = c.reach.Do(ctx, func(r Artifacts) error {
+	err = c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, r Artifacts) error {
 		out, err = r.Resolve(ctx, id)
 		return err
 	})
 	return out, err
 }
 
+// Read is asked again until its stream opens. The stream outlives the call, so every
+// attempt opens it on ctx rather than on the attempt's bound.
 func (c *Client) Read(ctx context.Context, cid string) (out io.ReadCloser, err error) {
-	err = c.reach.Do(ctx, func(r Artifacts) error {
+	err = c.reach.Repeat(ctx, rpc.Reads{}, func(_ context.Context, r Artifacts) error {
 		out, err = r.Read(ctx, cid)
 		return err
 	})

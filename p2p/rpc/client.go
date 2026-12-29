@@ -1,19 +1,25 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"strings"
 	"sync/atomic"
 
+	"connectrpc.com/connect"
 	gostream "github.com/libp2p/go-libp2p-gostream"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	msmux "github.com/multiformats/go-multistream"
+	"golang.org/x/net/http2"
 )
 
 // Client is the pair a generated connect client is built from: an
@@ -129,14 +135,100 @@ func Refused(err error) bool {
 // refusals takes a call carried on a stream its peer refused for one that never
 // reached the service. HTTP/2 holds the stream by then, so the call fails on the
 // refusal, or on a conn that closed before the call was sent.
+//
+// It also takes a call whose conn failed once its request was written for one whose
+// answer was lost: before the answer's headers came, or while its body was read, a
+// refusal's included.
 type refusals struct{ *http.Transport }
 
 func (t refusals) RoundTrip(r *http.Request) (*http.Response, error) {
 	var on *stream
-	trace := &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) { on, _ = c.Conn.(*stream) }}
-	res, err := t.Transport.RoundTrip(r.WithContext(httptrace.WithClientTrace(r.Context(), trace)))
-	if err != nil && on != nil && on.refused.Load() {
-		return nil, unreached{err}
+	var wrote atomic.Bool
+	trace := &httptrace.ClientTrace{
+		GotConn:      func(c httptrace.GotConnInfo) { on, _ = c.Conn.(*stream); wrote.Store(false) },
+		WroteRequest: func(w httptrace.WroteRequestInfo) { wrote.Store(w.Err == nil) },
 	}
-	return res, err
+	ctx := r.Context()
+	res, err := t.Transport.RoundTrip(r.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	switch {
+	case err == nil:
+		res.Body = &answer{ReadCloser: res.Body, ctx: ctx}
+		if res.StatusCode != http.StatusOK && !streamed(r) {
+			return refusal(res)
+		}
+		return res, nil
+	case on != nil && on.refused.Load():
+		return nil, unreached{err}
+	case wrote.Load() && losing(ctx, err):
+		return nil, lost{err}
+	}
+	return nil, err
+}
+
+// streamed reports whether r opens a connect stream, whose error answers come in its
+// body under status 200, rather than a unary call's.
+func streamed(r *http.Request) bool {
+	return strings.HasPrefix(r.Header.Get("Content-Type"), "application/connect+")
+}
+
+// refusal reads a unary call's error answer whole before connect does. connect takes a
+// body it cannot read for one that names no code and answers the bare status, so a
+// body lost on the way back would leave no trace of the loss. It comes out lost, under
+// the code connect gives the status.
+func refusal(res *http.Response) (*http.Response, error) {
+	body, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if Lost(err) {
+		return nil, connect.NewError(statusCode(res.StatusCode), fmt.Errorf("%s: %w", res.Status, err))
+	}
+	var rest io.Reader = bytes.NewReader(body)
+	if err != nil {
+		rest = io.MultiReader(rest, failed{err})
+	}
+	res.Body = io.NopCloser(rest)
+	return res, nil
+}
+
+// failed is a body's read that failed, read again.
+type failed struct{ err error }
+
+func (f failed) Read([]byte) (int, error) { return 0, f.err }
+
+// statusCode is the code connect gives an error answer's HTTP status when its body
+// names none. It mirrors connect v1.18.1 httpToCode.
+func statusCode(status int) connect.Code {
+	switch status {
+	case http.StatusBadRequest:
+		return connect.CodeInternal
+	case http.StatusUnauthorized:
+		return connect.CodeUnauthenticated
+	case http.StatusForbidden:
+		return connect.CodePermissionDenied
+	case http.StatusNotFound:
+		return connect.CodeUnimplemented
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return connect.CodeUnavailable
+	}
+	return connect.CodeUnknown
+}
+
+// answer is a response's body, whose read failing before its end is the answer lost.
+type answer struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (a *answer) Read(b []byte) (int, error) {
+	n, err := a.ReadCloser.Read(b)
+	if err != nil && !errors.Is(err, io.EOF) && losing(a.ctx, err) {
+		err = lost{err}
+	}
+	return n, err
+}
+
+// losing reports whether err, met on a call ctx still waits for, is the conn under it
+// failing. A stream error is HTTP/2's word on the one call, which connect names, and
+// one met once the caller has gone is the caller's.
+func losing(ctx context.Context, err error) bool {
+	return ctx.Err() == nil && !Unreached(err) && !errors.As(err, new(http2.StreamError))
 }

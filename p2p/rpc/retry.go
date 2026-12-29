@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync/atomic"
 	"time"
+
+	"connectrpc.com/connect"
 )
 
 // Retry is how a client waits for a service that cannot be reached yet: one that
@@ -96,22 +98,70 @@ type Repeatable interface {
 	Again(err error) bool
 }
 
-// Repeat calls fn, a write carrying one id, until it succeeds or fails in a way w does
-// not ask again, pausing as r says, for as long as r allows and ctx lasts. The last
-// error is returned when fn never succeeds.
+// Repeat calls fn, a write carrying one id or a read, until it succeeds or fails in a
+// way w does not ask again, pausing as r says, for as long as r allows and ctx lasts.
+// The last error is returned when fn never succeeds.
 //
 // It asks again for no longer than DefaultRetryFor, whatever r says: the node serving
-// the write keeps an id at least that long, and cannot read the caller's bound.
-func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func() error) error {
+// the write keeps an id at least that long after it ran, and cannot read the caller's
+// bound. Each call after the first is handed a context that ends there, so nothing
+// within one, such as a reacher waiting for its node, reaches the node later; a call the
+// bound cuts short leaves the answer before it as the one returned. The first carries
+// an id no node has seen yet, and runs for as long as ctx lets it.
+func (r Retry) Repeat(ctx context.Context, w Repeatable, fn func(context.Context) error) error {
 	r = r.Defaults()
 	r.For = min(r.For, DefaultRetryFor)
 	b := r.start()
-	for {
-		err := fn()
-		if err == nil || !w.Again(err) || !b.wait(ctx) {
-			return err
+	err := fn(ctx)
+	if err == nil || !w.Again(err) {
+		return err
+	}
+	again, cancel := context.WithDeadline(ctx, b.deadline)
+	defer cancel()
+	for b.wait(again) {
+		last := fn(again)
+		if last != nil && again.Err() != nil && ctx.Err() == nil {
+			break
+		}
+		if err = last; err == nil || !w.Again(err) {
+			break
 		}
 	}
+	return err
+}
+
+// Reads are calls that change nothing, as Retry.Repeat asks them: running one twice
+// runs nothing twice, so one is asked again whenever it brought no answer and asking
+// again may bring one.
+type Reads struct{}
+
+// Again reports whether a read is asked again: one that never reached its service,
+// one whose answer was lost on the way back, or one the service answered Unavailable.
+func (Reads) Again(err error) bool {
+	return Unreached(err) || Lost(err) || connect.CodeOf(err) == connect.CodeUnavailable
+}
+
+// LostReads are reads whose caller goes elsewhere while the service cannot be
+// asked: asked again only when the answer was lost, since waiting for a service out
+// of reach would only hold the caller up.
+type LostReads struct{}
+
+func (LostReads) Again(err error) bool { return Lost(err) }
+
+// Getter answers a query, such as a cache of another service's answers.
+type Getter[Q, A any] interface {
+	Get(context.Context, Q) (A, error)
+}
+
+// Read is g's answer to q, asked again as w says within r.
+func Read[Q, A any](ctx context.Context, r Retry, w Repeatable, g Getter[Q, A], q Q) (A, error) {
+	var out A
+	err := r.Repeat(ctx, w, func(ctx context.Context) error {
+		var err error
+		out, err = g.Get(ctx, q)
+		return err
+	})
+	return out, err
 }
 
 // backoff is one call's pauses.
@@ -156,4 +206,22 @@ func (u unreached) Unwrap() error { return u.err }
 func Unreached(err error) bool {
 	var u unreached
 	return errors.As(err, &u)
+}
+
+// lost is a call whose request was written to its service and whose answer did not
+// come back whole: the conn under it failed after the request went, before the
+// answer's headers came or while its body was read. The service may have run it, so
+// it is asked again only where running it twice is safe: a read, or a write whose id
+// the service remembers.
+type lost struct{ err error }
+
+func (l lost) Error() string { return "rpc: the answer was lost: " + l.err.Error() }
+func (l lost) Unwrap() error { return l.err }
+
+// Lost reports whether err is a call whose answer was lost after its request reached,
+// or may have reached, its service. It is never Unreached: one means nothing ran, the
+// other that something may have.
+func Lost(err error) bool {
+	var l lost
+	return errors.As(err, &l)
 }

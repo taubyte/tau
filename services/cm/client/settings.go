@@ -217,7 +217,7 @@ func (c *Settings) Settings(ctx context.Context) (Region, error) {
 		return c.known(ctx)
 	}
 	var s Region
-	err := c.reach.Do(ctx, func(src Source) error {
+	err := c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, src Source) error {
 		var err error
 		s, err = src.Settings(ctx)
 		return err

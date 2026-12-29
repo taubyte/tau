@@ -9,6 +9,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // maxConnections bounds the streams a client keeps to plm nodes; one push is one
@@ -36,7 +37,7 @@ func (c *Client) Others() *Builds { return c.over(others{node: c.node}) }
 func (c *Client) At(id peer.ID) *Builds { return c.over(discovery.Static(id)) }
 
 func (c *Client) over(r discovery.Resolver) *Builds {
-	return &Builds{pool: newPool(c.node.Host(), r, Protocol, maxConnections)}
+	return &Builds{pool: newPool(c.node.Host(), r, Protocol, maxConnections), retry: rpc.RetryOf(c.node)}
 }
 
 // others is the plm nodes the node's discovery finds, the node itself left out.

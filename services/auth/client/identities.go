@@ -50,7 +50,7 @@ type Identities struct {
 
 // Caller is who the auth node reached says token was issued to.
 func (c *Identities) Caller(ctx context.Context, token string) (user string, err error) {
-	err = c.reach.Do(ctx, func(id *Remote) error {
+	err = c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, id *Remote) error {
 		user, err = id.Caller(ctx, token)
 		return err
 	})
