@@ -229,7 +229,7 @@ func (a *Admissions) admit(ctx context.Context, who wasmtier.Caller, grant invok
 	// inventing a shape; what is written is that this instance exists, which is
 	// what the ceiling counts and what the next open reads.
 	if err := rows.Put(ctx, key, []byte(instance)); err != nil {
-		return err
+		return invoke.Ran(err)
 	}
 	a.remember(key)
 	return nil
@@ -309,15 +309,17 @@ func (a *Admissions) ask(ctx context.Context, who wasmtier.Caller, grant invoke.
 		return fmt.Errorf("admit: the validator %q for %s could not be run: %w", name, grant.Label, err)
 	}
 
+	// The validator ran, so whatever it said is the answer: asking another node would
+	// run it twice.
 	switch {
 	case verdict.Admitted:
 		return nil
 	case verdict.Undecided != "":
 		// Same distinction as above, now made by the validator rather than
 		// inferred from a status code.
-		return fmt.Errorf("admit: the validator %q for %s did not decide: %s", name, grant.Label, verdict.Undecided)
+		return invoke.Ran(fmt.Errorf("admit: the validator %q for %s did not decide: %s", name, grant.Label, verdict.Undecided))
 	}
-	return fmt.Errorf("%w: %s refused %q: %s", wasmtier.ErrNotAdmitted, name, instance, verdict.Refused)
+	return invoke.Ran(fmt.Errorf("%w: %s refused %q: %s", wasmtier.ErrNotAdmitted, name, instance, verdict.Refused))
 }
 
 func (a *Admissions) remember(key string) {
