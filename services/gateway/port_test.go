@@ -430,31 +430,56 @@ func TestAnAnswerBeforeTheBodyHasEndedStopsReadingIt(t *testing.T) {
 	edge := h.edge(t)
 
 	h.intact(t, func() error {
-		body, sending := io.Pipe()
-		t.Cleanup(func() { sending.Close() })
-		go sending.Write(make([]byte, 1<<10))
-
-		answered := make(chan reply, 1)
-		go func() {
-			res, err := ask(t, edge, http.MethodPost, "/checkout/upload", body)
-			if err != nil {
-				answered <- reply{err: err}
-				return
-			}
-			got, err := io.ReadAll(res.Body)
-			answered <- reply{said: fmt.Sprintf("%d %s", res.StatusCode, got), err: err}
-		}()
-		select {
-		case got := <-answered:
-			if got.err != nil {
-				return got.err
-			}
-			require.Equal(t, "413 too large\n", got.said)
-		case <-time.After(10 * time.Second):
-			t.Fatal("the gateway waited on a body its workload had stopped reading")
+		got := unended(t, edge, "/checkout/upload")
+		if got.err != nil {
+			return got.err
 		}
+		require.Equal(t, "413 too large\n", got.said)
 		return nil
 	})
+}
+
+// The gateway's own answer before the end of the body ends it too.
+func TestARefusalBeforeTheBodyHasEndedStopsReadingIt(t *testing.T) {
+	h := newHarnessOf(t, streaming(t), Config{})
+	h.serve(t, digest{})
+	edge := h.edge(t)
+
+	h.intact(t, func() error {
+		got := unended(t, edge, "/nowhere")
+		if got.err != nil {
+			return got.err
+		}
+		require.Equal(t, "404 no route matches /nowhere\n", got.said)
+		return nil
+	})
+}
+
+// unended is what edge answers a POST to path whose body stops partway and is not
+// ended. It fails the test if the answer waits on the rest of the body.
+func unended(t testing.TB, edge *httptest.Server, path string) reply {
+	t.Helper()
+	body, sending := io.Pipe()
+	t.Cleanup(func() { sending.Close() })
+	go sending.Write(make([]byte, 1<<10))
+
+	answered := make(chan reply, 1)
+	go func() {
+		res, err := ask(t, edge, http.MethodPost, path, body)
+		if err != nil {
+			answered <- reply{err: err}
+			return
+		}
+		got, err := io.ReadAll(res.Body)
+		answered <- reply{said: fmt.Sprintf("%d %s", res.StatusCode, got), err: err}
+	}()
+	select {
+	case got := <-answered:
+		return got
+	case <-time.After(10 * time.Second):
+		t.Fatal("the gateway waited on a body nobody was reading")
+		return reply{}
+	}
 }
 
 // reply is what a client was answered, read to its end, or why it was not.

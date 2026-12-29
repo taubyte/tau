@@ -158,6 +158,12 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.Timeout)
 	defer cancel()
 
+	if r.ContentLength != 0 {
+		body := &sent{ReadCloser: r.Body}
+		r.Body = body
+		defer body.end(w)
+	}
+
 	// A deferred emission accounts every exit, including ones added later.
 	x := &exchange{crossing: crossing{w: w, started: s.now()}}
 	billed := &x.crossing
@@ -658,6 +664,32 @@ func refuse(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
 	fmt.Fprintln(w, why)
+}
+
+// sent is a client's body, noting whether it was read to its end.
+//
+// AN ANSWER BEFORE THE END OF THE BODY ends it, the gateway's own refusals as much
+// as a port's answer. net/http reads what is left of a body before it writes an
+// answer the handler gave without reading it, so a client streaming its body would
+// otherwise wait on its own refusal.
+type sent struct {
+	io.ReadCloser
+	ended atomic.Bool
+}
+
+func (b *sent) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		b.ended.Store(true)
+	}
+	return n, err
+}
+
+// end stops reading the body where it is, once the answer is given.
+func (b *sent) end(w http.ResponseWriter) {
+	if !b.ended.Load() {
+		http.NewResponseController(w).SetReadDeadline(longAgo)
+	}
 }
 
 // Held is how many compiled projects are cached. It exists for a test and for an
