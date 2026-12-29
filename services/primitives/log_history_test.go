@@ -439,7 +439,7 @@ func appendAgain(t testing.TB, ctx context.Context, f fleet, r *rand.Rand, h *li
 			maybe = append(maybe, call)
 		}
 		seen.add("attempt " + kindOf(err))
-		if !primitivesclient.Again(err) || time.Now().Add(pause).After(until) {
+		if !(primitivesclient.Writes{}).Again(err) || time.Now().Add(pause).After(until) {
 			settled(maybe, false)
 			return "", err
 		}
@@ -574,7 +574,7 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 		cursor, err := appendAgain(t, ctx, f, r, &h, log, id, &seen)
 		if err != nil {
 			seen.add("gave up " + kindOf(err))
-			if !primitivesclient.Again(err) {
+			if !(primitivesclient.Writes{}).Again(err) {
 				t.Logf("an append of %s gave up on an answer that is not a retry: %v", id, err)
 			}
 			return ""
@@ -716,7 +716,7 @@ func TestGauntletALogIsOneOrderInWhichEachIDLandsOnce(t *testing.T) {
 		for after := ""; ; {
 			call := h.Call(logIn{log: log.name, kind: reading, after: after, limit: limit, whole: true})
 			read, err := reader.Read(ctx, log.grant, after, limit)
-			if primitivesclient.Again(err) && time.Now().Before(deadline) {
+			if (primitivesclient.Reads{}).Again(err) && time.Now().Before(deadline) {
 				time.Sleep(10 * time.Millisecond)
 				continue
 			}

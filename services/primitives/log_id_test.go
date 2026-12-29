@@ -298,7 +298,7 @@ func TestASettleThatCannotCommitIsARetry(t *testing.T) {
 	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorContains(t, err, "settling the log")
 	require.ErrorIs(t, err, ErrUncertain)
-	require.True(t, primitivesclient.Again(err), "in this process as on the wire, it is a retry")
+	require.True(t, primitivesclient.Writes{}.Again(err), "in this process as on the wire, it is a retry")
 
 	cluster.setFaults(&script{left: []fault{refused}})
 	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
@@ -324,7 +324,7 @@ func TestAnAppendWhoseBarrierFindsTheLeadGoneNamesWhoMayWrite(t *testing.T) {
 	_, err := h.Local().Append(t.Context(), grantFor(auditID), "a", []byte("a"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	require.ErrorIs(t, err, ErrNotLeading)
-	require.True(t, primitivesclient.Again(err))
+	require.True(t, primitivesclient.Writes{}.Again(err))
 }
 
 func TestAnIDAnswersOnlyWhileItsRecordHoldsThePosition(t *testing.T) {
