@@ -92,6 +92,11 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 		bitswap.EngineTaskWorkerCount(24),
 		bitswap.MaxOutstandingBytesPerPeer(1<<20),
 		bitswap.WithWantHaveReplaceSize(1024),
+		// Every peer here answers DONT_HAVE itself. One simulated because a block is
+		// only slow can race that block in, and bitswap then broadcasts a want for it
+		// that it never cancels: the next fetch of that block on this node is never
+		// sent, and waits out its whole deadline.
+		bitswap.SetSimulateDontHavesOnTimeout(false),
 		bitswap.WithClientOption(client.BroadcastControlEnable(true)),
 		bitswap.WithClientOption(client.BroadcastControlMaxPeers(-1)),
 		bitswap.WithClientOption(client.BroadcastControlLocalPeers(false)),
