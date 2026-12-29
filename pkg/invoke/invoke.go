@@ -38,14 +38,22 @@ var (
 	ErrRan = errors.New("engine: the workload ran and failed")
 )
 
-// Ran is err as the failure of a workload that ran, or may have. nil and an
-// instance's refusal are left as they are.
+// Ran is err as the failure of a workload that ran, or may have, reading as err
+// did. nil and an instance's refusal are left as they are.
 func Ran(err error) error {
 	if err == nil || errors.Is(err, ErrNotServable) {
 		return err
 	}
-	return fmt.Errorf("%w: %w", ErrRan, err)
+	return ran{err}
 }
+
+// ran is ErrRan and err at once, in err's words: what a workload said, such as a
+// validator's refusal, reaches whoever reads it unchanged.
+type ran struct{ err error }
+
+func (r ran) Error() string { return r.err.Error() }
+
+func (r ran) Unwrap() []error { return []error{ErrRan, r.err} }
 
 // Spec is what to run; specs differing in any field are different things.
 type Spec struct {

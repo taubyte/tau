@@ -141,3 +141,13 @@ func TestRanLeavesNoErrorAndARefusalAsTheyAre(t *testing.T) {
 	refused := fmt.Errorf("%w: shop is closed", ErrNotServable)
 	require.Equal(t, refused, Ran(refused))
 }
+
+// A failure marked as one that ran reads as it did, so what a workload said reaches
+// whoever reads it in its own words.
+func TestAFailureThatRanReadsAsItDid(t *testing.T) {
+	said := errors.New("may-open refused room-42: over its plan")
+	marked := Ran(said)
+	require.Equal(t, said.Error(), marked.Error())
+	require.ErrorIs(t, marked, ErrRan)
+	require.ErrorIs(t, marked, said)
+}
