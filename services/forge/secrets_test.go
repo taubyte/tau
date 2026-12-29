@@ -346,10 +346,13 @@ func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
 			h := newHarness(t, Config{})
 			h.links.FailOn(authmock.AskLinks, err)
 
+			// Each push asks auth afresh. A read auth answered Unavailable is asked
+			// again within its bound, so a push may ask more than once.
 			for range 3 {
+				before := h.lookups()
 				require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
+				require.Greater(t, h.lookups(), before, "a push answered from a failure remembered")
 			}
-			require.Equal(t, 3, h.lookups())
 		})
 	}
 
