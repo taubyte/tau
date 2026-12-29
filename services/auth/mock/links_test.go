@@ -243,7 +243,11 @@ func TestTheMockKeepsARelinkUntilItIsProven(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(links.ProveRelink(ctx, "p", shop, "r1")))
 	l.FailOn(AskProve, nil)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(links.ProveRelink(ctx, "p", code, "r1")), "no link, no relink")
-	require.Len(t, l.HookSecretsAsked(), 1, "a relink's hook secret asked is an ask of a hook secret")
+	asked := l.HookSecretsAsked()
+	require.NotEmpty(t, asked, "a relink's hook secret asked is an ask of a hook secret")
+	for _, a := range asked {
+		require.Equal(t, Ask{"p", shop}, a, "a relink's hook secret is asked of its link, asked again only as a read answered Unavailable is")
+	}
 
 	require.NoError(t, links.ProveRelink(ctx, "p", shop, "r1"))
 	require.False(t, l.KeyRefused("p", shop))
