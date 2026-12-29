@@ -82,8 +82,9 @@ func ProfileNamed(name string) (Profile, error) {
 
 // A Fault is one way the network fails a stream. Each stream is planned as it
 // opens, from a draw of its own: a seed replays the same plan for the same stream.
+// proto is what the stream is opened for, when the end planning it knows.
 type Fault interface {
-	plan(r *rand.Rand, dir network.Direction, p *plan)
+	plan(r *rand.Rand, dir network.Direction, proto protocol.ID, p *plan)
 }
 
 // Span is a duration drawn evenly from Min to Max.
@@ -104,7 +105,7 @@ type Refused struct {
 	Rate float64
 }
 
-func (f Refused) plan(r *rand.Rand, dir network.Direction, p *plan) {
+func (f Refused) plan(r *rand.Rand, dir network.Direction, _ protocol.ID, p *plan) {
 	if dir == network.DirOutbound && r.Float64() < f.Rate {
 		p.refuse = true
 	}
@@ -116,7 +117,7 @@ type Delayed struct {
 	For  Span
 }
 
-func (f Delayed) plan(r *rand.Rand, dir network.Direction, p *plan) {
+func (f Delayed) plan(r *rand.Rand, dir network.Direction, _ protocol.ID, p *plan) {
 	if dir == network.DirOutbound && r.Float64() < f.Rate {
 		p.delay = f.For.draw(r)
 	}
@@ -130,7 +131,7 @@ type Reset struct {
 	Within int
 }
 
-func (f Reset) plan(r *rand.Rand, _ network.Direction, p *plan) {
+func (f Reset) plan(r *rand.Rand, _ network.Direction, _ protocol.ID, p *plan) {
 	if r.Float64() < f.Rate {
 		p.reset = 1 + r.Int32N(int32(max(f.Within, 1)))
 	}
@@ -144,7 +145,7 @@ type LostAnswer struct {
 	Within int
 }
 
-func (f LostAnswer) plan(r *rand.Rand, dir network.Direction, p *plan) {
+func (f LostAnswer) plan(r *rand.Rand, dir network.Direction, _ protocol.ID, p *plan) {
 	if dir == network.DirOutbound && r.Float64() < f.Rate {
 		p.lose = 1 + r.Int32N(int32(max(f.Within, 1)))
 	}
@@ -158,7 +159,7 @@ type Cut struct {
 	For  Span
 }
 
-func (f Cut) plan(r *rand.Rand, dir network.Direction, p *plan) {
+func (f Cut) plan(r *rand.Rand, dir network.Direction, _ protocol.ID, p *plan) {
 	if dir == network.DirOutbound && r.Float64() < f.Rate {
 		p.cut = max(f.For.draw(r), time.Nanosecond)
 	}
@@ -279,7 +280,7 @@ func (f *faulting) plan(from, to peer.ID, proto protocol.ID, dir network.Directi
 	f.mu.Unlock()
 	var p plan
 	for _, fault := range f.profile.Faults {
-		fault.plan(r, dir, &p)
+		fault.plan(r, dir, proto, &p)
 	}
 	return p
 }
