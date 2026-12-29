@@ -57,12 +57,13 @@ type Verdict struct {
 
 // Admit instantiates spec as an instance validator and asks about one instance; an
 // instance per question, as for Authorize.
-func (r *Runtime) Admit(ctx context.Context, spec invoke.Spec, o Opening) (Verdict, error) {
+func (r *Runtime) Admit(ctx context.Context, spec invoke.Spec, o Opening) (_ Verdict, err error) {
 	instance, held, err := r.instantiate(ctx, spec, WorldValidator)
 	if err != nil {
 		return Verdict{}, err
 	}
 	defer held.Close()
+	defer ran(&err)
 
 	out, err := call(ctx, instance, admitExport, openingValue(o))
 	if err != nil {

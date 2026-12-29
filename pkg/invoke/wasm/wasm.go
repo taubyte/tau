@@ -441,6 +441,10 @@ func call(ctx context.Context, instance *component.Instance, export string, args
 	return instance.Call(ctx, export, args...)
 }
 
+// ran marks *err as the failure of a workload that ran, for a question's instance
+// once it is instantiated: what fails from there is the guest's call or its answer.
+func ran(err *error) { *err = invoke.Ran(*err) }
+
 // Serve hands one request to the guest.
 func (f *function) Serve(ctx context.Context, req *invoke.Request) (*invoke.Response, error) {
 	if f.world != WorldHandler {

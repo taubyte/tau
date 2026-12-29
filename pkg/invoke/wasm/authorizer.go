@@ -110,12 +110,13 @@ func guardedGrants(spec invoke.Spec) []invoke.Grant {
 // Authorize instantiates spec as an authorizer and asks it one question. An
 // instance per question: a decision has no state worth keeping, and the returned
 // set keeps the cold start off every op.
-func (r *Runtime) Authorize(ctx context.Context, spec invoke.Spec, q Question) (Decision, error) {
+func (r *Runtime) Authorize(ctx context.Context, spec invoke.Spec, q Question) (_ Decision, err error) {
 	instance, held, err := r.instantiate(ctx, spec, WorldAuthorizer)
 	if err != nil {
 		return Decision{}, err
 	}
 	defer held.Close()
+	defer ran(&err)
 
 	out, err := call(ctx, instance, authorizeExport, questionValue(q))
 	if err != nil {
