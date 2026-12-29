@@ -480,7 +480,9 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		c := newWorkerClientTo(t, h, server)
 
 		at := worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}}
-		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
+		got, err := rpctest.Again(t, func() (*invoke.Response, error) {
+			return c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
+		})
 		if s.err != nil {
 			require.ErrorIs(t, err, ErrNoArtifact, "an unbuilt package is a deployment missing a piece, on every node")
 			continue
