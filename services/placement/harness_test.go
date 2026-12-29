@@ -244,20 +244,25 @@ func (c *cloud) leader() *server {
 }
 
 // onFollower is what step answered on a placement node that did not lead the group
-// while it ran, run again until a run is one. A node comes to lead only in a term it
-// began, so one not leading whose term is the same after the step as before it never
-// led during it.
+// while it ran, run again until a run is one. A term has at most one leader, so a node
+// whose term another node leads, and whose term is the same after the step as before
+// it, never led during it.
 func (c *cloud) onFollower(step func(p *server) error) error {
 	c.t.Helper()
 	var err error
 	require.Eventually(c.t, func() bool {
 		for _, p := range c.places {
-			before, leads := p.db.Group().Leadership()
-			if leads {
+			g := p.db.Group()
+			before, leads := g.Leadership()
+			leader, known := g.Leader()
+			if leads || known != nil || leader == p.host.ID() {
+				continue
+			}
+			if again, _ := g.Leadership(); again != before {
 				continue
 			}
 			err = step(p)
-			if after, _ := p.db.Group().Leadership(); after == before {
+			if after, _ := g.Leadership(); after == before {
 				return true
 			}
 		}
