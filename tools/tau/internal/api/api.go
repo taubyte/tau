@@ -147,11 +147,13 @@ func (c *Client) do(ctx context.Context, method string, path []string, query url
 	if err != nil {
 		return nil, err
 	}
-	// A REQUEST REFUSED FOR ITS RATE IS SENT AGAIN WHEN THE CLOUD SAYS, if it can be
-	// sent again: one with a body has spent it.
-	for tries := 0; resp.StatusCode == http.StatusTooManyRequests && body == nil && tries < MaxRateRetries; tries++ {
+	// A REQUEST REFUSED FOR ITS RATE IS SENT AGAIN WHEN THE CLOUD SAYS. The cloud
+	// admits a request before it acts on it, so a refused one was never run, whatever
+	// its method. Its body is read again from its start, as net/http does for a
+	// redirect; one net/http cannot rewind is not sent again.
+	for tries := 0; resp.StatusCode == http.StatusTooManyRequests && tries < MaxRateRetries; tries++ {
 		wait, ok := retryAfter(resp.Header)
-		if !ok {
+		if !ok || (req.Body != nil && req.GetBody == nil) {
 			break
 		}
 		resp.Body.Close()
@@ -160,7 +162,13 @@ func (c *Client) do(ctx context.Context, method string, path []string, query url
 			return nil, ctx.Err()
 		case <-time.After(wait):
 		}
-		if resp, err = c.authed.Do(req.Clone(ctx)); err != nil {
+		again := req.Clone(ctx)
+		if req.GetBody != nil {
+			if again.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
+		if resp, err = c.authed.Do(again); err != nil {
 			return nil, err
 		}
 	}
