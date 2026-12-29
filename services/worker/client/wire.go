@@ -82,9 +82,15 @@ func Unwire(err error) error {
 		}
 	}
 
-	// Internal from the node is a workload it ran, whatever the message says.
-	if cerr.Code() == connect.CodeInternal && connect.IsWireError(err) {
-		return fmt.Errorf("%w: %s", invoke.ErrRan, cerr.Message())
+	// Two codes from the node say what happened there whatever the message says: a
+	// workload it ran, and a budget spent there, perhaps by the workload.
+	if connect.IsWireError(err) {
+		switch cerr.Code() {
+		case connect.CodeInternal:
+			return fmt.Errorf("%w: %s", invoke.ErrRan, cerr.Message())
+		case connect.CodeDeadlineExceeded:
+			return fmt.Errorf("%w: %s", context.DeadlineExceeded, cerr.Message())
+		}
 	}
 	return err
 }

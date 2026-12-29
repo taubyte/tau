@@ -82,6 +82,14 @@ func TestAFailureOfAWorkloadThatRanIsNeverUnavailable(t *testing.T) {
 	require.NotErrorIs(t, Unwire(made), invoke.ErrRan, "an Internal this side made is not the node saying it ran")
 }
 
+// A DEADLINE SPENT ON THE NODE comes back as a spent deadline, whether it ran out while
+// the workload ran or before: either way no other node has the budget left.
+func TestADeadlineSpentOnTheNodeComesBackAsOne(t *testing.T) {
+	late := invoke.Ran(fmt.Errorf("wasm: calling handle: %w", context.DeadlineExceeded))
+	require.ErrorIs(t, Unwire(received(Wire(late))), context.DeadlineExceeded)
+	require.ErrorIs(t, Unwire(received(Wire(context.DeadlineExceeded))), context.DeadlineExceeded)
+}
+
 // A status this package did not build passes through rather than being forced into a
 // sentinel it does not mean.
 func TestAStatusNobodyBuiltPassesThrough(t *testing.T) {

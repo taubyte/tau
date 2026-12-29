@@ -36,6 +36,7 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 		{"the tier is not registered", invoke.ErrNoRuntime, false},
 		{"the caller gave up", context.Canceled, false},
 		{"the budget is spent", context.DeadlineExceeded, false},
+		{"the budget ran out on the node", Unwire(connect.NewWireError(connect.CodeDeadlineExceeded, errors.New("wasm: calling handle: context deadline exceeded"))), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			require.Equal(t, c.retried, unreachable(c.err))

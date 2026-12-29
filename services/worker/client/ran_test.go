@@ -6,6 +6,7 @@ import (
 	"net"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -14,9 +15,11 @@ import (
 )
 
 // traps is a tier whose instances run every call they are handed and trap,
-// counting the runs. A start that fails with start runs nothing.
+// counting the runs. A start that fails with start runs nothing; one that hangs
+// serves until its deadline.
 type traps struct {
 	start error
+	hangs bool
 	runs  atomic.Int32
 }
 
@@ -37,7 +40,12 @@ func (i trapped) trap() error {
 	return errors.New("wasm trap: unreachable")
 }
 
-func (i trapped) Serve(context.Context, *invoke.Request) (*invoke.Response, error) {
+func (i trapped) Serve(ctx context.Context, _ *invoke.Request) (*invoke.Response, error) {
+	if i.tier.hangs {
+		i.tier.runs.Add(1)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	return nil, i.trap()
 }
 
@@ -65,9 +73,9 @@ type pooled struct{ pool *invoke.Pool }
 
 var _ worker.Answers = pooled{}
 
-func newPooled(t *testing.T, rt invoke.Runtime) pooled {
+func newPooled(t *testing.T, rt invoke.Runtime, opts ...invoke.Option) pooled {
 	t.Helper()
-	pool, err := invoke.NewPool(invoke.WithRuntime(rt))
+	pool, err := invoke.NewPool(append([]invoke.Option{invoke.WithRuntime(rt)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { pool.Close() })
 	return pooled{pool}
@@ -158,6 +166,22 @@ func TestAWorkloadThatTrappedIsNotRunAgainElsewhere(t *testing.T) {
 			require.Zero(t, next.runs.Load(), "a workload that ran was run again")
 		})
 	}
+}
+
+// A WORKLOAD THAT RAN PAST ITS TIMEOUT ran, and the caller hears its deadline: the
+// next worker is not asked to run it again.
+func TestAWorkloadThatRanPastItsTimeoutIsNotRunAgainElsewhere(t *testing.T) {
+	c := newCloud(t)
+	first, next := &traps{hangs: true}, &traps{hangs: true}
+	a := c.worker(t, newPooled(t, first, invoke.WithTimeout(100*time.Millisecond)))
+	b := c.worker(t, newPooled(t, next, invoke.WithTimeout(100*time.Millisecond)))
+	w, _ := c.reaching(t, nil)
+	c.advise(a.ID(), b.ID())
+
+	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.EqualValues(t, 1, first.runs.Load())
+	require.Zero(t, next.runs.Load(), "a workload that ran was run again")
 }
 
 // A WORKLOAD THAT NEVER STARTED ran nothing, so the next worker takes it.
