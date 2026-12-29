@@ -63,7 +63,12 @@ func traceOf(parts ...[]event) []event {
 
 func refusedFor(t *testing.T, events []event, why string) {
 	t.Helper()
-	found := breaches(events, hourly)
+	refusedUnder(t, events, hourly, why)
+}
+
+func refusedUnder(t *testing.T, events []event, limits map[int]CacheLimits, why string) {
+	t.Helper()
+	found := breaches(events, limits)
 	require.NotEmpty(t, found, "the model allowed it")
 	for _, f := range found {
 		if strings.Contains(f.what, why) {
@@ -85,6 +90,22 @@ func TestTheModelRefusesAnAnswerHandedOutAfterItsSessionNamedIt(t *testing.T) {
 func TestTheModelRefusesAnUnwatchedAnswerHandedOutOnceASessionWentLive(t *testing.T) {
 	refusedFor(t, traceOf(unwatchedRead(1, "v1"), readied, tells, counts, hit(2, "v1")), "kept at no moment")
 	require.Empty(t, breaches(traceOf(unwatchedRead(1, "v1"), hit(2, "v1")), hourly))
+}
+
+// An answer none watches is cached only until a session goes live: the first to go
+// live tells the reader and lets it go, and one after has nothing left to tell of.
+func TestTheModelAsksATellOnlyOfTheSessionThatPassedAnAnswer(t *testing.T) {
+	second := []event{{kind: ready, session: "t"}, {kind: counted, session: "t"}}
+	read := unwatchedRead(1, "v1")
+	require.Empty(t, breaches(traceOf(read, readied, tells, counts, second), hourly))
+	refusedFor(t, traceOf(read, second, readied, tells, counts), "the reader was not told")
+	refusedFor(t, traceOf(read, readied, tells, counts, second, hit(2, "v1")), "kept at no moment")
+
+	// One asked as a session went live may have been passed by it, its Get telling the
+	// reader as it lets it go, or kept until the next tells.
+	require.Empty(t, breaches(traceOf(read[:1], readied, read[1:2], counts, read[2:3], tells, read[3:], second), hourly))
+	require.Empty(t, breaches(traceOf(read[:1], readied, read[1:2], counts, read[2:], second[:1], tells, second[1:]), hourly))
+	refusedFor(t, traceOf(read[:1], readied, read[1:2], counts, read[2:], second), "the reader was not told")
 }
 
 func TestTheModelRefusesAnAnswerFoundBeingReadOnceForgottenOrChanged(t *testing.T) {
@@ -133,8 +154,20 @@ func TestTheModelRefusesAReaderLeftUntold(t *testing.T) {
 	}
 	require.Empty(t, breaches(traceOf(failed, unwatchedRead(2, "v1")[1:], goingLive), hourly))
 
-	// Nor is an answer forgotten before it landed, nor one read unbound on a session
-	// that may have ended before its Get returned, which let it go as changed.
+	// Nor is one read again by a Get that found a read whose session did not bind it.
+	unbinding := watchedRead(1, "v1")
+	unbinding[2].bound = false
+	joins := []event{{kind: calling, cache: 1, call: 2, read: "k"}}
+	later := []event{{kind: ready, session: "t"}, {kind: counted, session: "t"}}
+	require.Empty(t, breaches(traceOf(goingLive, unbinding[:2], joins, unbinding[2:], unwatchedRead(2, "v1")[1:], later), hourly))
+
+	// Nor one read again by a Get that found a read a session may have passed as it
+	// came back, which the cache may not have kept.
+	passing, again := unwatchedRead(1, "v1"), unwatchedRead(2, "v1")
+	require.Empty(t, breaches(traceOf(passing[:2], again[:1], readied, passing[2:3], tells, counts, passing[3:], again[1:], later), hourly))
+
+	// Nor is an answer forgotten before it landed, nor one read on a session that did
+	// not bind it, which is never cached.
 	read := unwatchedRead(1, "v1")
 	forgets := []event{{kind: forgetting, cache: 1, read: "k"}, {kind: forgot, cache: 1, read: "k"}}
 	require.Empty(t, breaches(traceOf(read[:2], goingLive, forgets, read[2:]), hourly))
@@ -145,7 +178,40 @@ func TestTheModelRefusesAReaderLeftUntold(t *testing.T) {
 	ends := []event{{kind: ended, session: "s"}, {kind: closed, session: "s"}}
 	other := []event{{kind: ready, session: "t"}, {kind: counted, session: "t"}}
 	require.Empty(t, breaches(traceOf(goingLive, unbound[:2], ends[:1], unbound[2:], ends[1:], other), hourly))
-	refusedFor(t, traceOf(goingLive, unbound, heard, ends, other), "the reader was not told")
+	require.Empty(t, breaches(traceOf(goingLive, unbound, heard, ends, other), hourly))
+}
+
+// An answer read on a live session that its node did not bind is watched by nobody,
+// so it is not cached: only one read with no session is, and only briefly.
+func TestTheModelRefusesAnAnswerItsSessionDidNotBindHandedOut(t *testing.T) {
+	unbound := watchedRead(1, "v1")
+	unbound[2].bound = false
+	refusedFor(t, traceOf(goingLive, unbound, hit(2, "v1")), "kept at no moment")
+	require.Empty(t, breaches(traceOf(goingLive, unbound, watchedRead(2, "v1")), hourly), "asked again, as it must be")
+	require.Empty(t, breaches(traceOf(unwatchedRead(1, "v1"), hit(2, "v1")), hourly), "with no session it is cached")
+}
+
+// Max counts the answers the cache keeps: one forgotten or changed is no longer one
+// of them, and makes no room by letting another go.
+func TestTheModelRefusesAnAnswerLetGoWithinMax(t *testing.T) {
+	two := map[int]CacheLimits{1: {Max: 2, Watched: time.Hour, Unwatched: time.Hour}}
+	read := func(call int, key string) []event {
+		out := watchedRead(call, "v")
+		for i := range out {
+			out[i].read = key
+		}
+		return out
+	}
+	forgets := []event{{kind: forgetting, cache: 1, read: "x"}, {kind: forgot, cache: 1, read: "x"}}
+	named := []event{{kind: named, session: "s", entries: []uint64{2}}, tells[0], {kind: toldAll, session: "s"}}
+
+	for name, gone := range map[string][]event{"forgotten": forgets, "changed": named} {
+		t.Run(name, func(t *testing.T) {
+			refusedUnder(t, traceOf(goingLive, read(1, "y"), read(2, "x"), gone, read(3, "z"), read(4, "y")), two, "asked y again")
+		})
+	}
+	// Three kept, the oldest may go.
+	require.Empty(t, breaches(traceOf(goingLive, read(1, "y"), read(2, "x"), read(3, "z"), read(4, "y")), two))
 }
 
 func TestTheModelRefusesAGetHandingBackWhatItWasNotAnswered(t *testing.T) {

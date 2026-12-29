@@ -244,10 +244,11 @@ func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, er
 			return conn, nil
 		}
 
-		// A NODE THAT ANSWERED IS THE ANSWER, and `Opened` is what makes that
-		// knowable: a target that resolves nowhere resolves nowhere on every
-		// node, so only a node that could not REACH it is worth another try.
-		if !unreachable(err) && !errors.Is(err, ErrUnreachableNode) {
+		// A NODE THE OPEN REACHED IS THE ANSWER: it may have opened the connection,
+		// and a target that resolves nowhere resolves nowhere on every node. Only a
+		// node the Open never reached, or one whose `Opened` says it could not
+		// reach the workload, is worth another try.
+		if !errors.Is(err, errNotReached) && !errors.Is(err, ErrUnreachableNode) {
 			return nil, err
 		}
 		last = err
@@ -403,11 +404,16 @@ func unreachable(err error) bool {
 		// The node had no room and ran nothing, so another may take it.
 		return true
 	case errors.Is(err, ErrNoTarget),
+		errors.Is(err, specs.ErrNotFound),
 		errors.Is(err, ErrNoRuntime),
 		errors.Is(err, ErrAmbiguous),
 		errors.Is(err, ErrNoArtifact),
 		errors.Is(err, invoke.ErrNoRuntime):
-		// The deployment is missing a piece. Every node is missing it.
+		// The deployment is missing a piece, or holds no such target. Every node is
+		// missing it.
+		return false
+	case errors.Is(err, ErrNoOutcome):
+		// The node ran it, and it decided nothing. Running it again would run it twice.
 		return false
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		// The caller gave up, or the budget is spent. Another node cannot help.

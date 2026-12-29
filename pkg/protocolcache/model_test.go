@@ -11,17 +11,23 @@ import (
 // The contract cache.go states, as what a reader may see: a state machine over one
 // answer at a time.
 //
-//	reading  --answered, watched or not-------------------------> kept
-//	reading  --answered, no answer, lost, or passed unwatched----> gone
+//	reading  --answered, watched, or asked on no session---------> kept
+//	reading  --answered, no answer, unbound on a session, lost,
+//	           or passed unwatched---------------------------------> gone
 //	reading  --its session names it or ends----------------------> reading, changed
 //	reading  --Forget--------------------------------------------> reading, forgotten
 //	reading  --a session goes live after it was asked------------> reading, passed
 //	kept, watched    --its session names it or ends---------------> gone
 //	kept, unwatched  --a session goes live after it was asked-----> gone
 //	kept     --Forget---------------------------------------------> gone
+//	kept     --more than Max kept when another is kept-----------> gone, the oldest
 //	kept     --its budget passes, Watched or Unwatched------------> handed out no more
 //
-// An answer is watched when it was read on a session and the node bound it there.
+// An answer is watched when it was read on a session and the node bound it there. One
+// read on a session that the node did not bind is watched by nobody, and only an
+// answer asked on no session may be kept unwatched. Max counts the answers kept, not
+// those already gone.
+//
 // Every step that makes an answer gone is one the reader cannot see happen: a trace
 // records a moment before and a moment after it. The machine below takes each step
 // at the latest moment it may have happened, so an answer handed out is checked
@@ -34,7 +40,8 @@ import (
 //     asked while it ran, or one it found being read and still unforgotten, which did
 //     not change while it was read; never a failure to look;
 //   - a watched answer is asked again only once it may have gone: named, its session
-//     ended, its budget passed, Max reached, or forgotten;
+//     ended, its budget passed, forgotten, or let go when the cache may have kept more
+//     than Max;
 //   - the reader is told when a session names a watched answer the cache holds, when
 //     a session holding one ends, and when a session goes live while the cache holds
 //     an answer none watches.
@@ -127,7 +134,8 @@ func (m *model) step(i int, e event) {
 		}
 		r := asks[len(asks)-1]
 		r.back, r.bound, r.ok, r.value, r.err = i, e.bound, isAnswer(e.err), e.value, e.err
-		if !r.ok || r.changed || r.forgotAt < math.MaxInt || (r.passed && !r.watched()) {
+		unbound := r.session != "" && !r.bound
+		if !r.ok || unbound || r.changed || r.forgotAt < math.MaxInt || (r.passed && !r.watched()) {
 			m.drop(r, i)
 			return
 		}
@@ -228,11 +236,16 @@ type checked struct {
 	// stream ended or its node closed.
 	floor  map[string]int
 	closes map[string]int
+	// counts are each session's counted seq.
+	counts map[string]int
+	// admitted are each cache's answers kept when they came back, which count
+	// against its Max.
+	admitted map[int][]*reply
 }
 
 func breaches(events []event, limits map[int]CacheLimits) []breach {
 	c := &checked{model: newModel(limits), events: events, calls: map[int]int{}, returns: map[int]int{},
-		floor: map[string]int{}, closes: map[string]int{}}
+		floor: map[string]int{}, closes: map[string]int{}, counts: map[string]int{}, admitted: map[int][]*reply{}}
 	last := map[string]int{}
 	for i, e := range events {
 		c.step(i, e)
@@ -241,6 +254,8 @@ func breaches(events []event, limits map[int]CacheLimits) []breach {
 			c.calls[e.call] = i
 		case returned:
 			c.returns[e.call] = i
+		case counted:
+			c.counts[e.session] = i
 		case ready, named, heard:
 			last[e.session] = i
 		case ended, closed:
@@ -250,6 +265,11 @@ func breaches(events []event, limits map[int]CacheLimits) []breach {
 			if e.kind == closed {
 				c.closes[e.session] = i
 			}
+		}
+	}
+	for _, r := range c.replies {
+		if r.admitted {
+			c.admitted[r.cache] = append(c.admitted[r.cache], r)
 		}
 	}
 	var out []breach
@@ -362,7 +382,7 @@ func (c *checked) mayHaveGone(p *reply, i int) bool {
 // mayHaveLeft is whether the cache may have let p go before i on its own account:
 // forgotten, past Max, or past its budget.
 func (c *checked) mayHaveLeft(p *reply, i int) bool {
-	if c.forgotWithin(readOf{p.cache, p.read}, c.calls[p.call], i) || c.pastMax(p.cache, i) {
+	if c.forgotWithin(readOf{p.cache, p.read}, c.calls[p.call], i) || c.pastMax(p, i) {
 		return true
 	}
 	return p.back >= 0 && p.back < i && c.events[min(i, len(c.events)-1)].at.Sub(c.events[p.back].at) >= c.budget(p)
@@ -389,17 +409,48 @@ func (c *checked) forgotWithin(of readOf, from, to int) bool {
 	return running > 0
 }
 
-// pastMax is whether cache may have let answers go to stay within Max before i:
-// whether it had cached more than Max by then.
-func (c *checked) pastMax(cache, i int) bool {
-	admits := 0
-	for _, r := range c.replies {
-		if r.cache == cache && r.ok && r.back >= 0 && r.back < i {
-			admits++
+// pastMax is whether the cache may have let p go to stay within Max before i: some
+// answer kept after p was, at a moment the cache may have kept more than Max. Each is
+// kept somewhere between its answer and its Get's return.
+func (c *checked) pastMax(p *reply, i int) bool {
+	limit := c.limits[p.cache].Max
+	admitted := c.admitted[p.cache]
+	if len(admitted) <= limit {
+		return false
+	}
+	for _, q := range admitted {
+		from, to := max(q.back, p.back), min(c.returnOf(q), i)
+		if from < to && c.keptAcross(admitted, from, to) > limit {
+			return true
 		}
 	}
-	return admits > c.limits[cache].Max
+	return false
 }
+
+// keptAcross is how many of admitted the cache may have kept at some moment between
+// from and to: kept by to, and not surely let go by from.
+func (c *checked) keptAcross(admitted []*reply, from, to int) int {
+	n := 0
+	for _, r := range admitted {
+		if r.back < to && c.letGo(r) > from {
+			n++
+		}
+	}
+	return n
+}
+
+// letGo is the latest moment an admitted answer may still count against Max: the
+// step that made it gone, or its Get's return, before which the Get lets go of what
+// was forgotten or passed by while it read. An answer the model never makes gone may
+// count until the end.
+func (c *checked) letGo(r *reply) int {
+	if r.goneAt == math.MaxInt {
+		return math.MaxInt
+	}
+	return max(r.goneAt, c.returnOf(r))
+}
+
+func (c *checked) returnOf(r *reply) int { return c.seqOr(c.returns, r.call, len(c.events)) }
 
 func (c *checked) namedBefore(p *reply, i int) bool {
 	for j := p.asked; j < i; j++ {
@@ -496,10 +547,13 @@ func (c *checked) toldOfSessions() []breach {
 		since := c.ready[e.session]
 		for _, p := range c.replies {
 			done, ok := c.returns[p.call]
-			if !ok || p.asked >= since || !p.ok || p.changed || p.watched() || c.mayNeverBeKept(p) || !c.stillCached(p, k) {
+			// An answer read on a session is watched there or never kept.
+			if !ok || p.session != "" || p.asked >= since || !p.ok || p.changed || c.mayNeverBeKept(p) || !c.stillCached(p, k) {
 				continue
 			}
-			if !c.notifiedIn(p.cache, since, max(k, done)) {
+			// The reader is told once p is back, after the first session that passed it
+			// went live.
+			if !c.notifiedIn(p.cache, max(p.back, c.mayBePassedFrom(p, since)), max(k, done)) {
 				out = append(out, breach{k, fmt.Sprintf("%.6s went live while Get %d's unwatched answer of %s was cached, and the reader was not told",
 					e.session, p.call, p.read)})
 			}
@@ -508,17 +562,26 @@ func (c *checked) toldOfSessions() []breach {
 	return out
 }
 
-// mayNeverBeKept is whether p, unwatched, may be an answer the cache never kept: one
-// read on a session that may have ended before its Get returned, letting it go as
-// changed, or its Get's second look after the read it found came back with no
-// answer, or changed.
+// mayNeverBeKept is whether p, unwatched, may be an answer the cache never kept: its
+// Get's second look after the read it found came back and was not kept, read
+// without the cache.
 func (c *checked) mayNeverBeKept(p *reply) bool {
-	if floor, ok := c.floor[p.session]; ok && p.session != "" && floor < c.seqOr(c.returns, p.call, len(c.events)) {
-		return true
-	}
 	called := c.calls[p.call]
 	for _, r := range c.reads[readOf{p.cache, p.read}] {
-		if r.call != p.call && r.back > called && r.back < p.asked && (!r.ok || r.changed) {
+		if r.call != p.call && r.back > called && r.back < p.asked && (!r.admitted || r.session == "" && c.mayHavePassed(r)) {
+			return true
+		}
+	}
+	return false
+}
+
+// mayHavePassed is whether a session may have gone live while r, unwatched, was read,
+// so the cache may not have kept it: one readied before r came back and not counted
+// before its Get began.
+func (c *checked) mayHavePassed(r *reply) bool {
+	began := c.calls[r.call]
+	for s, at := range c.ready {
+		if counted, ok := c.counts[s]; at < r.back && (!ok || counted > began) {
 			return true
 		}
 	}
@@ -534,7 +597,23 @@ func (c *checked) stillCached(p *reply, i int) bool {
 			return false
 		}
 	}
-	return !c.pastMax(p.cache, i) && !c.forgotWithin(readOf{p.cache, p.read}, c.calls[p.call], max(i, p.back))
+	return !c.pastMax(p, i) && !c.forgotWithin(readOf{p.cache, p.read}, c.calls[p.call], max(i, p.back))
+}
+
+// mayBePassedFrom is the earliest a session may have gone live and passed p, given that
+// one readied at since surely did. A session goes live at a moment between its ready
+// and its counted, so one readied earlier and not counted before p's Get began may
+// have gone live first. Whichever did lets p go and tells the reader, once, and later
+// sessions find nothing to tell of.
+func (c *checked) mayBePassedFrom(p *reply, since int) int {
+	began := c.calls[p.call]
+	from := since
+	for s, r := range c.ready {
+		if at, ok := c.counts[s]; r < from && (!ok || at > began) {
+			from = r
+		}
+	}
+	return from
 }
 
 // holdsToContract fails t with every breach of the contract tr shows.

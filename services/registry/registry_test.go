@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -141,7 +142,7 @@ func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
 	prod := c.keepOn(0, shopIn("prod", "c1"), b)
 	both := c.desired(prod.CID, 2)
 	waitFor(t, func() bool {
-		return slices.Equal(c.holders(prod.CID), both) && slices.Equal(indexed(t, c.leader(), prod.CID), both)
+		return slices.Equal(c.holders(prod.CID), both) && c.indexedEverywhere(prod.CID, both)
 	}, "both nodes never held prod's build")
 	blocks := make([]int, len(c.regs))
 	for i, s := range c.regs {
@@ -155,7 +156,9 @@ func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
 	for i, s := range c.regs {
 		require.Equal(t, blocks[i], blocksHere(t, s), "node %d stored the bytes again", i)
 	}
-	require.Equal(t, both, indexed(t, c.leader(), prod.CID), "each holder named once")
+	// The node writing the index applied staging's keep before the keep returned, and
+	// every node comes to hold what it wrote.
+	waitFor(t, func() bool { return c.indexedEverywhere(prod.CID, both) }, "each holder is not named once")
 	for _, id := range []client.Identity{prod.Identity, staging.Identity} {
 		a, err := c.at(0).Resolve(ctx, id)
 		require.NoError(t, err)
@@ -171,12 +174,12 @@ func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
 		require.NoError(t, s.sweep(ctx))
 		require.Equal(t, b, c.read(c.at(i).Here(ctx, staging.CID)), "node %d let go of what staging still names", i)
 	}
-	require.Equal(t, both, indexed(t, c.leader(), staging.CID))
+	waitFor(t, func() bool { return c.indexedEverywhere(staging.CID, both) }, "the index let go of a root staging still names")
 
 	// NEITHER NAMING IT, it is let go everywhere, and the artifacts share the new root.
 	again := c.keepOn(1, shopIn("staging", "c1"), other)
 	require.Equal(t, moved.CID, again.CID)
-	waitFor(t, func() bool { return len(c.holders(staging.CID)) == 0 && len(indexed(t, c.leader(), staging.CID)) == 0 },
+	waitFor(t, func() bool { return len(c.holders(staging.CID)) == 0 && c.indexedEverywhere(staging.CID, nil) },
 		"the root nothing names was kept")
 	root, err := cid.Decode(staging.CID)
 	require.NoError(t, err)
@@ -308,6 +311,69 @@ func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
 	require.ErrorContains(t, err, "its environment")
 }
 
+// A NODE NEWLY LEADING THE INDEX that has not applied what was written before it led
+// says to try again of an artifact it has not heard of: until it has, never kept is
+// not its to say. Once it has, it says so.
+func TestANewLeaderThatHasNotCaughtUpSaysToTryAgain(t *testing.T) {
+	c := &cloud{t: t, mn: peertest.Net(t)}
+	in := servicetest.New(t, c.mn)
+	m := cmmock.New(holding(1, 1))
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	h := in.For(t, service.Registry)
+	groups, ok := service.Get[raft.Groups](h)
+	require.True(t, ok)
+	caught := &atomic.Bool{}
+	s, err := New(openingThrough{Host: h, groups: catchingUp{Groups: groups, caught: caught}}, withTiming(quick))
+	require.NoError(t, err)
+	in.Start(t, service.Registry, s)
+	c.nodes, c.regs = append(c.nodes, in), append(c.regs, s.(*server))
+	group, ok := c.regs[0].db.Group().(behind)
+	require.True(t, ok, "the index was not opened through the groups given")
+	waitFor(t, group.Cluster.Settled, "the index never led and applied what came before it")
+
+	never := &registryv1.ResolveRequest{Identity: client.WireIdentity(shop("never"))}
+	_, err = c.wire(0).Resolve(t.Context(), connect.NewRequest(never))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.ErrorContains(t, err, errUnsettled.Error())
+
+	caught.Store(true)
+	_, err = c.wire(0).Resolve(t.Context(), connect.NewRequest(never))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+}
+
+// openingThrough is a node whose services open their raft groups through groups.
+type openingThrough struct {
+	service.Host
+	groups raft.Groups
+}
+
+func (h openingThrough) Running() []service.Running {
+	return append([]service.Running{{Service: h.groups}}, h.Host.Running()...)
+}
+
+// catchingUp opens each group as raft does, behind until caught is set.
+type catchingUp struct {
+	raft.Groups
+	caught *atomic.Bool
+}
+
+func (g catchingUp) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
+	group, err := g.Groups.Group(namespace, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return behind{Cluster: group, caught: g.caught}, nil
+}
+
+// behind is a group that leads as raft says, and has applied what came before it led
+// only once caught is set.
+type behind struct {
+	raft.Cluster
+	caught *atomic.Bool
+}
+
+func (b behind) Settled() bool { return b.caught.Load() && b.Cluster.Settled() }
+
 // A node that has not heard of an artifact, and finds no node writing the index to
 // ask, says to try again: whether it was ever kept is not its to say alone.
 func TestANodeWithNoWriterToAskSaysToTryAgain(t *testing.T) {
@@ -414,7 +480,7 @@ func TestOnlyTheNodesRendezvousNamesKeepHolding(t *testing.T) {
 	k := c.keepOn(0, shop("c1"), b)
 	want := c.desired(k.CID, 2)
 	settled := func() bool {
-		return slices.Equal(c.holders(k.CID), want) && slices.Equal(indexed(t, c.leader(), k.CID), want)
+		return slices.Equal(c.holders(k.CID), want) && c.indexedEverywhere(k.CID, want)
 	}
 	waitFor(t, settled, "the artifact did not end on the nodes rendezvous names")
 
@@ -449,7 +515,7 @@ func TestARootNoArtifactNamesIsLetGoEverywhere(t *testing.T) {
 		a, err := c.at(0).Resolve(ctx, shop("c1"))
 		return err == nil && a.CID == k.CID
 	}, "the second build never replaced the first")
-	waitFor(t, func() bool { return len(c.holders(old.CID)) == 0 && len(indexed(t, c.leader(), old.CID)) == 0 },
+	waitFor(t, func() bool { return len(c.holders(old.CID)) == 0 && c.indexedEverywhere(old.CID, nil) },
 		"the build nothing names was kept")
 	waitFor(t, func() bool { return len(c.holders(k.CID)) == 2 }, "the second build was not held twice")
 	oldRoot, err := cid.Decode(old.CID)
@@ -645,7 +711,7 @@ func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
 	k := c.keepOn(0, shop("c1"), b)
 	holders := c.desired(k.CID, 2)
 	waitFor(t, func() bool {
-		return slices.Equal(c.holders(k.CID), holders) && slices.Equal(indexed(t, c.regs[0], k.CID), holders)
+		return slices.Equal(c.holders(k.CID), holders) && c.indexedEverywhere(k.CID, holders)
 	}, "the nodes rendezvous names never alone held the artifact")
 	root, err := cid.Decode(k.CID)
 	require.NoError(t, err)
@@ -687,8 +753,7 @@ func TestAReadALostCopyCannotAnswerIsForwarded(t *testing.T) {
 	require.NoError(t, err)
 	gone, err := libp2ppeer.IDFromPrivateKey(key)
 	require.NoError(t, err)
-	_, err = c.wire(c.indexOf(c.leader())).Held(ctx, connect.NewRequest(&registryv1.HeldRequest{Cid: k.CID, Holder: gone.String(), Held: true}))
-	require.NoError(t, err)
+	c.held(away, &registryv1.HeldRequest{Cid: k.CID, Holder: gone.String(), Held: true})
 	waitFor(t, func() bool { return slices.Contains(indexed(t, c.regs[away], k.CID), gone.String()) },
 		"the index never named the holder long gone")
 
@@ -734,13 +799,14 @@ func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
 }
 
 // A keep reaching a node while the index has no leader waits for one: the bytes it
-// sent are here, and a keep cannot be sent again.
+// sent are here, and a keep cannot be sent again. The node closed is the one shown
+// leading as it was closed, and the keep goes to another.
 func TestAKeepWaitsOutAnIndexWithNoLeader(t *testing.T) {
 	c := newCloud(t, 3, holding(1, 1), quick)
-	f := c.follower()
-	at := c.at(c.indexOf(f))
-	rpc.SetRetry(f.h.Peer(), rpc.Retry{For: time.Minute})
-	c.nodes[c.indexOf(c.leader())].Close()
+	closed, _ := c.closeLeader()
+	f := (closed + 1) % len(c.regs)
+	at := c.at(f)
+	rpc.SetRetry(c.regs[f].h.Peer(), rpc.Retry{For: time.Minute})
 	k, err := at.Keep(t.Context(), shop("c1"), client.Limits{}, bytes.NewReader(content(16, 10)))
 	require.NoError(t, err)
 	got, err := at.Resolve(t.Context(), shop("c1"))
@@ -749,15 +815,25 @@ func TestAKeepWaitsOutAnIndexWithNoLeader(t *testing.T) {
 }
 
 // One that waited as long as a client waits and found no leader is refused, to be
-// tried again, and the bytes it sent are let go.
+// tried again, and the bytes it sent are let go. Of two nodes, the one left once the
+// leader is closed can never lead: it is shown still in the term the closed node led
+// in, so it led in none since, and a cloud where it is not is made again.
 func TestAKeepNoIndexRecordsIsRefusedAndLetGo(t *testing.T) {
 	timing := quick
 	timing.Verify = 100 * time.Millisecond
-	c := newCloud(t, 2, holding(1, 1), timing)
-	f := c.follower()
-	at := c.at(c.indexOf(f))
+	var c *cloud
+	left := -1
+	for attempt := 0; left < 0; attempt++ {
+		require.Less(t, attempt, 5, "no cloud's leader was closed with the other node still in its term")
+		c = newCloud(t, 2, holding(1, 1), timing)
+		closed, term := c.closeLeader()
+		if now, ok := c.term(1 - closed); ok && now == term {
+			left = 1 - closed
+		}
+	}
+	f := c.regs[left]
+	at := c.at(left)
 	rpc.SetRetry(f.h.Peer(), rpc.Retry{For: 300 * time.Millisecond})
-	c.nodes[c.indexOf(c.leader())].Close()
 	started := time.Now()
 	_, err := at.Keep(t.Context(), shop("c1"), client.Limits{}, bytes.NewReader(content(17, 10)))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))

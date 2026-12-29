@@ -425,6 +425,135 @@ func TestACallThatLostItsAnswerIsNotRunAgainElsewhere(t *testing.T) {
 	require.Zero(t, next.count(), "a call that may have run was run again")
 }
 
+// Conn opens the connection, then drops the caller before it hears so.
+func (d *dropping) Conn(context.Context, worker.Target, string) (net.Conn, error) {
+	d.asked()
+	d.answering.mu.Lock()
+	node, caller, conn := d.node, d.caller, d.conn
+	d.answering.mu.Unlock()
+	node.Host().Network().ClosePeer(caller)
+	return conn, nil
+}
+
+// undecided is a transformer that runs and decides neither to answer nor to forward.
+type undecided struct{ *answering }
+
+func (u undecided) Transform(context.Context, worker.Target, *invoke.Request) (*invoke.Outcome, error) {
+	u.asked()
+	return &invoke.Outcome{}, nil
+}
+
+// A WORKER THAT ANSWERED IS THE ANSWER, whatever it answered: a target its
+// deployment does not hold is not there on any node, and a transformer that ran and
+// decided nothing would run again.
+func TestAWorkerThatAnsweredIsNotAskedAgainElsewhere(t *testing.T) {
+	type testCase struct {
+		name    string
+		answers func(*answering) worker.Answers
+		call    func(*worker.Client) error
+		want    error
+	}
+	for _, tc := range []testCase{
+		{"a target not there", func(a *answering) worker.Answers { a.fail(specs.ErrNotFound); return a },
+			func(w *worker.Client) error {
+				_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+				return err
+			}, specs.ErrNotFound},
+		{"a transformer that decided nothing", func(a *answering) worker.Answers { return undecided{a} },
+			func(w *worker.Client) error {
+				_, err := w.Transform(t.Context(), at(), &invoke.Request{})
+				return err
+			}, worker.ErrNoOutcome},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newCloud(t)
+			answered, next := &answering{}, &answering{}
+			first := c.worker(t, tc.answers(answered))
+			other := c.worker(t, next)
+			w, _ := c.reaching(t, nil)
+			c.advise(first.ID(), other.ID())
+
+			require.ErrorIs(t, tc.call(w), tc.want)
+			require.Equal(t, 1, answered.count())
+			require.Zero(t, next.count(), "a worker that answered was passed over")
+		})
+	}
+}
+
+// A CONNECTION A WORKER REFUSED, saying no other node would do better, is refused:
+// the next worker is not asked to open it.
+func TestAConnectionAWorkerRefusedIsNotOpenedElsewhere(t *testing.T) {
+	here, there := net.Pipe()
+	t.Cleanup(func() { here.Close(); there.Close() })
+	c := newCloud(t)
+	refuses, next := &answering{err: specs.ErrNotFound}, &answering{conn: there}
+	first := c.worker(t, refuses)
+	other := c.worker(t, next)
+	w, _ := c.reaching(t, nil)
+	c.advise(first.ID(), other.ID())
+
+	_, err := w.Conn(t.Context(), at(), "http")
+	require.ErrorIs(t, err, worker.ErrNoConnection)
+	require.NotErrorIs(t, err, worker.ErrUnreachableNode)
+	require.Equal(t, 1, refuses.count())
+	require.Zero(t, next.count(), "a refused connection was opened on another worker")
+}
+
+// A CONNECTION THAT REACHED A WORKER AND LOST ITS ANSWER may have been opened there,
+// so no other worker opens it again.
+func TestAConnectionThatLostItsAnswerIsNotOpenedElsewhere(t *testing.T) {
+	var pipes [4]net.Conn
+	pipes[0], pipes[1] = net.Pipe()
+	pipes[2], pipes[3] = net.Pipe()
+	t.Cleanup(func() {
+		for _, p := range pipes {
+			p.Close()
+		}
+	})
+	c := newCloud(t)
+	lost, next := &dropping{answering: answering{conn: pipes[1]}}, &answering{conn: pipes[3]}
+	first := c.worker(t, lost)
+	other := c.worker(t, next)
+	w, in := c.reaching(t, nil)
+	lost.answering.mu.Lock()
+	lost.node, lost.caller = first.Node, in.ID()
+	lost.answering.mu.Unlock()
+	c.advise(first.ID(), other.ID())
+
+	_, err := w.Conn(t.Context(), at(), "http")
+	require.Error(t, err)
+	require.Equal(t, 1, lost.count())
+	require.Zero(t, next.count(), "a connection that may have been opened was opened again")
+}
+
+// A CONNECTION GOES ON past a worker that could not reach the workload or had no
+// room, and past a node never reached: one that could not be dialled, one that
+// serves no worker, and one listed as serving a worker that refuses it once the Open
+// is sent. None of them opened anything.
+func TestAConnectionGoesOnPastAWorkerThatOpenedNothing(t *testing.T) {
+	here, there := net.Pipe()
+	t.Cleanup(func() { here.Close(); there.Close() })
+	c := newCloud(t)
+	full, next := &answering{err: invoke.ErrAtCapacity}, &answering{conn: there}
+	first := c.worker(t, full)
+	plain, listed := c.node(t), c.node(t)
+	other := c.worker(t, next)
+	w, in := c.reaching(t, nil)
+	peers := in.Host().Peerstore()
+	require.Eventually(t, func() bool {
+		known, err := peers.GetProtocols(listed.ID())
+		return err == nil && len(known) > 0
+	}, 10*time.Second, 10*time.Millisecond, "the caller never identified the node")
+	require.NoError(t, peers.AddProtocols(listed.ID(), worker.StreamProtocol))
+	c.advise(absent(t), plain.ID(), listed.ID(), first.ID(), other.ID())
+
+	conn, err := w.Conn(t.Context(), at(), "http")
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	require.Equal(t, 1, full.count())
+	require.Equal(t, 1, next.count())
+}
+
 // EVERY CANDIDATE IS ASKED before the caller hears that none had room.
 func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
 	c := newCloud(t)

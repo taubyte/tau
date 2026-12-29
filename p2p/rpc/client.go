@@ -113,9 +113,17 @@ func (s *stream) Write(b []byte) (int, error) {
 }
 
 func (s *stream) saw(err error) {
-	if errors.Is(err, msmux.ErrNotSupported[protocol.ID]{}) || errors.Is(err, negotiationFailed) {
+	if Refused(err) {
 		s.refused.Store(true)
 	}
+}
+
+// Refused reports whether err, met reading or writing a stream to a peer, is the
+// peer refusing the stream's protocol: what was written never reached the service.
+// A peer listed as serving the protocol is handed the stream before it answers, so
+// one that does not serve it refuses after the dial.
+func Refused(err error) bool {
+	return errors.Is(err, msmux.ErrNotSupported[protocol.ID]{}) || errors.Is(err, negotiationFailed)
 }
 
 // refusals takes a call carried on a stream its peer refused for one that never

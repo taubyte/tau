@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
@@ -27,6 +29,8 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 		{"the deployment is missing a tier", ErrNoRuntime, false},
 		{"missing an artifact", ErrNoArtifact, false},
 		{"a target that names nothing", ErrNoTarget, false},
+		{"a target its deployment does not hold", fmt.Errorf("%w: checkout", specs.ErrNotFound), false},
+		{"a transformer that decided nothing", ErrNoOutcome, false},
 		{"the tier is not registered", invoke.ErrNoRuntime, false},
 		{"the caller gave up", context.Canceled, false},
 		{"the budget is spent", context.DeadlineExceeded, false},

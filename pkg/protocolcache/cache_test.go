@@ -111,6 +111,43 @@ func TestAReaderIsToldASessionWentLiveWhileItRead(t *testing.T) {
 	}
 }
 
+// forgetfulRead is a slowRead its reader forgets as it lands.
+type forgetfulRead struct {
+	key string
+	w   *Watcher[*node]
+	of  forgets
+}
+
+// forgets is a reader forgetting a read.
+type forgets interface{ Forget(forgetfulRead) }
+
+func (r forgetfulRead) From(ctx context.Context, n *node, b Bind) (string, bool, error) {
+	v, bound, err := slowRead{key: r.key, w: r.w}.From(ctx, n, b)
+	r.of.Forget(r)
+	return v, bound, err
+}
+
+func (r forgetfulRead) traceKey() string { return r.key }
+
+// A READER THAT FORGETS WHAT A SESSION PASSED BY as it lands is told all the same: its
+// Get still hands the answer on, read unwatched.
+func TestAReaderForgettingWhatASessionPassedIsStillTold(t *testing.T) {
+	f, w, _ := cached(t, 1, watchedOnly)
+	f.nodes[0].set("k", "v")
+	c := traced[forgetfulRead](f.tr, w, watchedOnly)
+	changes := make(told, 1)
+	c.Tell(changes)
+
+	v, err := c.Get(t.Context(), forgetfulRead{key: "k", w: w, of: c})
+	require.NoError(t, err)
+	require.Equal(t, "v", v)
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader was not told its answer went unwatched past a session")
+	}
+}
+
 func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
 	f, w, c := cached(t, 2, watchedOnly)
 	live(t, w, 2)
@@ -182,6 +219,165 @@ func TestAnEvictedAnswerIsReleasedWhereItWasBound(t *testing.T) {
 	c.Forget(keyRead{key: "b"})
 	require.Zero(t, c.Len(), "a forgotten answer is let go")
 	c.Forget(keyRead{key: "never-read"})
+}
+
+// MAX IS HOW MANY ANSWERS ARE HELD: one forgotten, or told changed, makes room, and
+// the oldest still held is let go only once more than Max are.
+func TestMaxCountsOnlyTheAnswersHeld(t *testing.T) {
+	limits := watchedOnly
+	limits.Max = 2
+	f, w, c := cached(t, 1, limits)
+	live(t, w, 1)
+	get := func(key string) {
+		t.Helper()
+		_, err := c.Get(t.Context(), keyRead{key: key})
+		require.ErrorIs(t, err, errAbsent)
+	}
+	holds := func(keys ...string) {
+		t.Helper()
+		for _, k := range keys {
+			_, ok := held(c, k)
+			require.True(t, ok, "%s was let go", k)
+		}
+		require.Equal(t, len(keys), c.Len())
+	}
+
+	get("y")
+	get("x")
+	c.Forget(keyRead{key: "x"})
+	get("z")
+	get("y")
+	require.Equal(t, 1, asked(f.tr, "y"), "y was let go with one other answer held, and asked again")
+	holds("y", "z")
+
+	f.nodes[0].set("z", "v")
+	require.Eventually(t, func() bool {
+		_, ok := held(c, "z")
+		return !ok
+	}, 10*time.Second, 10*time.Millisecond, "z was never told changed")
+	get("u")
+	holds("y", "u")
+
+	get("v")
+	holds("u", "v")
+}
+
+// Answers let go before Max is reached do not pile up in what Max counts.
+func TestAnswersLetGoDoNotPileUp(t *testing.T) {
+	_, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	for range 200 {
+		_, err := c.Get(t.Context(), keyRead{key: "k"})
+		require.ErrorIs(t, err, errAbsent)
+		c.Forget(keyRead{key: "k"})
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	require.Zero(t, c.held)
+	require.LessOrEqual(t, len(c.order), 2*1+64, "every answer let go is still in order")
+}
+
+// AN ANSWER READ ON A LIVE SESSION THAT ITS NODE WOULD NOT BIND is watched by nobody,
+// so it is not cached: the next Get asks again. Only an answer read with no session
+// is cached unwatched.
+func TestAnAnswerItsSessionDidNotBindIsNotCached(t *testing.T) {
+	one := fastLimits
+	one.Entries = 1
+	f := &fleet{nodes: []*service{newService(t, one)}, tr: newTrace(wallClock{})}
+	w := NewWatcher[*node](f, fastWatcher)
+	t.Cleanup(w.Close)
+	c := traced[keyRead](f.tr, w, watchedOnly)
+	t.Cleanup(func() { holdsToContract(t, f.tr) })
+	live(t, w, 1)
+
+	_, err := c.Get(t.Context(), keyRead{key: "a"})
+	require.ErrorIs(t, err, errAbsent)
+	a, ok := held(c, "a")
+	require.True(t, ok)
+	require.NotNil(t, a.s, "the first fills the session")
+
+	_, err = c.Get(t.Context(), keyRead{key: "b"})
+	require.ErrorIs(t, err, errAbsent)
+	f.nodes[0].set("b", "v")
+	v, err := c.Get(t.Context(), keyRead{key: "b"})
+	require.NoError(t, err, "an answer the session's node would not bind was handed out again")
+	require.Equal(t, "v", v)
+	require.Equal(t, 2, asked(f.tr, "b"))
+	_, ok = held(c, "b")
+	require.False(t, ok, "an answer the session's node would not bind was cached")
+}
+
+// A GET THAT WAITED ON A READ ITS SESSION WOULD NOT BIND reads for itself: what the
+// cache never kept, it hands on to no Get but the one that read it.
+func TestAGetThatWaitedOnAnAnswerItsSessionDidNotBindReadsItself(t *testing.T) {
+	one := fastLimits
+	one.Entries = 1
+	f := &fleet{nodes: []*service{newService(t, one)}, tr: newTrace(wallClock{})}
+	w := NewWatcher[*node](f, fastWatcher)
+	t.Cleanup(w.Close)
+	t.Cleanup(func() { holdsToContract(t, f.tr) })
+	live(t, w, 1)
+	c := traced[gatedRead](f.tr, w, watchedOnly)
+	open := make(chan struct{})
+	close(open)
+	_, err := c.Get(t.Context(), gatedRead{key: "a", tr: f.tr, asked: make(chan Bind, 1), gate: open})
+	require.ErrorIs(t, err, errAbsent, "the first fills the session")
+
+	f.nodes[0].set("b", "v")
+	r := gatedRead{key: "b", tr: f.tr, asked: make(chan Bind, 2), gate: make(chan struct{})}
+	done := make(chan error, 2)
+	get := func() {
+		v, err := c.Get(t.Context(), r)
+		if err == nil && v != "v" {
+			err = errors.New("read " + v)
+		}
+		done <- err
+	}
+	go get()
+	<-r.asked
+	go get()
+	require.Eventually(t, func() bool { return seen(f.tr, calling, "b") == 2 }, 10*time.Second, time.Millisecond)
+	close(r.gate)
+	require.NoError(t, <-done)
+	require.NoError(t, <-done)
+	require.Equal(t, 2, asked(f.tr, "b"), "a Get handed on an answer the session's node would not bind")
+}
+
+// AN ANSWER LET GO WHILE ITS SESSION IS DYING is told of as the session dies: dying,
+// the session tells the reader of everything it held, and an answer released there
+// first would be left out.
+func TestAnAnswerLetGoAsItsSessionDiesIsToldOf(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	f.nodes[0].set("k", "v")
+	_, err := c.Get(t.Context(), keyRead{key: "k"})
+	require.NoError(t, err)
+	a, ok := held(c, "k")
+	require.True(t, ok)
+	require.NotNil(t, a.s)
+
+	// The moment within die after the session is marked dead and before it lets go
+	// of what it holds, when a Get finding the session dead lets the answer go.
+	a.s.dead.Store(true)
+	c.drop(a)
+	before := seen(f.tr, notified, "")
+	a.s.die()
+	require.Greater(t, seen(f.tr, notified, ""), before, "the reader was not told the session holding its answer died")
+}
+
+// asked is how many times key was asked of a node.
+func asked(tr *trace, key string) int { return seen(tr, asking, key) }
+
+// seen is how many events of a kind tr holds for key.
+func seen(tr *trace, of kind, key string) int {
+	events, _ := tr.snapshot()
+	n := 0
+	for _, e := range events {
+		if e.kind == of && e.read == key {
+			n++
+		}
+	}
+	return n
 }
 
 func TestWithNoSessionAnAnswerLastsItsBudget(t *testing.T) {
