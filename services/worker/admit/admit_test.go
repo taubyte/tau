@@ -389,6 +389,53 @@ func TestNoFailureHereIsEverAYes(t *testing.T) {
 	}
 }
 
+// A VALIDATOR THAT RAN IS THE ANSWER however it ended, a no, no decision or a yes its
+// row could not record, so a gateway's ask is not run again on another worker. What
+// fails before it is asked ran nothing.
+func TestWhatEndsOnceTheValidatorRanIsOneThatRan(t *testing.T) {
+	type testCase struct {
+		name  string
+		tier  *deciding
+		rows  *storing
+		found error
+		ran   bool
+	}
+	for _, one := range []testCase{
+		{name: "refused", tier: &deciding{verdict: wasmtier.Verdict{Refused: "no"}}, ran: true},
+		{name: "undecided", tier: &deciding{verdict: wasmtier.Verdict{Undecided: "nothing answered"}}, ran: true},
+		{name: "trapped", tier: &deciding{err: invoke.Ran(errors.New("wasm trap: unreachable"))}, ran: true},
+		{name: "row unwritable", tier: saysYes(), rows: &storing{putErr: errors.New("store is gone")}, ran: true},
+		{name: "could not start", tier: &deciding{err: errors.New("would not start")}},
+		{name: "could not resolve", tier: saysYes(), found: errors.New("no such function")},
+		{name: "row unreadable", tier: saysYes(), rows: &storing{getErr: errors.New("store is gone")}},
+		{name: "count unreadable", tier: saysYes(), rows: &storing{listErr: errors.New("store is gone")}},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			rows := one.rows
+			if rows == nil {
+				rows = &storing{}
+			}
+			a, err := admit.New(
+				func() admit.Tier { return one.tier },
+				func() admit.Functions { return &resolving{spec: validatorSpec(), err: one.found} },
+				&opening{rows: rows})
+			require.NoError(t, err)
+
+			err = a.Admit(t.Context(), invoke.Spec{}, manyGrant("1"), "room-42")
+			require.Error(t, err)
+			require.Equal(t, one.ran, errors.Is(err, invoke.ErrRan))
+		})
+	}
+}
+
+// A refusal reads in the validator's words, whoever it reaches.
+func TestARefusalReadsInTheValidatorsWords(t *testing.T) {
+	a, _, _ := admitting(t, &deciding{verdict: wasmtier.Verdict{Refused: "over its plan"}})
+	err := a.Admit(t.Context(), invoke.Spec{}, manyGrant("0"), "room-42")
+	require.ErrorIs(t, err, wasmtier.ErrNotAdmitted)
+	require.True(t, strings.HasPrefix(err.Error(), wasmtier.ErrNotAdmitted.Error()), err.Error())
+}
+
 func TestACeilingThatCannotBeCountedRefuses(t *testing.T) {
 	answers := saysYes()
 	broken := errors.New("store is gone")

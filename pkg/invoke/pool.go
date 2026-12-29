@@ -183,13 +183,14 @@ func NewPool(opts ...Option) (*Pool, error) {
 }
 
 // Do runs one request against spec, starting an instance if nothing warm can
-// take it. A spec at capacity refuses it with ErrAtCapacity.
+// take it. A spec at capacity refuses it with ErrAtCapacity, and a request the
+// instance was handed that failed is ErrRan, here and in every call below.
 func (p *Pool) Do(ctx context.Context, spec Spec, req *Request) (*Response, error) {
 	var out *Response
 	err := p.on(ctx, spec, func(ctx context.Context, inst Instance) error {
 		var err error
 		out, err = inst.Serve(ctx, req)
-		return err
+		return Ran(err)
 	})
 	return out, err
 }
@@ -206,7 +207,7 @@ func (p *Pool) Transform(ctx context.Context, spec Spec, req *Request) (*Outcome
 		}
 		var err error
 		out, err = t.Transform(ctx, req)
-		return err
+		return Ran(err)
 	})
 	return out, err
 }
@@ -222,7 +223,7 @@ func (p *Pool) Route(ctx context.Context, spec Spec, req *Request) (*Routing, er
 		}
 		var err error
 		out, err = r.Route(ctx, req)
-		return err
+		return Ran(err)
 	})
 	return out, err
 }
@@ -238,7 +239,7 @@ func (p *Pool) Direct(ctx context.Context, spec Spec, conn *Connection, peeked [
 		}
 		var err error
 		out, err = d.Direct(ctx, conn, peeked)
-		return err
+		return Ran(err)
 	})
 	return out, err
 }
@@ -254,7 +255,7 @@ func (p *Pool) Authorize(ctx context.Context, spec Spec, conn *Connection) (*Ver
 		}
 		var err error
 		out, err = a.Authorize(ctx, conn)
-		return err
+		return Ran(err)
 	})
 	return out, err
 }

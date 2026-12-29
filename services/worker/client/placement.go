@@ -412,6 +412,9 @@ func (w *Client) Close() error {
 func unreachable(err error) bool {
 	var lost *connect.Error
 	switch {
+	case errors.Is(err, invoke.ErrRan):
+		// The node ran it, and it failed. Running it again would run it twice.
+		return false
 	case errors.Is(err, invoke.ErrAtCapacity):
 		// The node had no room and ran nothing, so another may take it.
 		return true

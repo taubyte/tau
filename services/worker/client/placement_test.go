@@ -571,6 +571,12 @@ func TestNoRoomAnywhereIsSaidOnceEveryWorkerWasAsked(t *testing.T) {
 	for i, f := range full {
 		require.Equal(t, 1, f.count(), "worker %d was asked", i)
 	}
+
+	_, err = w.Conn(t.Context(), at(), "http")
+	require.ErrorIs(t, err, invoke.ErrAtCapacity, "a connection no worker had room for says so too")
+	for i, f := range full {
+		require.Equal(t, 2, f.count(), "worker %d was asked for the connection", i)
+	}
 }
 
 // A node that answered is the answer: the next candidate is not asked to run the

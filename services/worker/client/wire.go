@@ -17,9 +17,18 @@ import (
 // Wire is the one code table. A target naming nothing is the caller's mistake (no
 // other node answers differently); an unreachable manifests or a pool at capacity is
 // the answering node's problem. A caller must tell them apart to neither retry a typo
-// forever nor give up on a blip.
+// forever nor give up on a blip. Unavailable is only ever a node that ran nothing.
 func Wire(err error) error {
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+
+	// A workload that ran failed or decided nothing, whatever its failure wraps:
+	// what it called may have been at capacity, and running it again elsewhere would
+	// run it twice.
+	case errors.Is(err, invoke.ErrRan), errors.Is(err, ErrNoOutcome):
+		return connect.NewError(connect.CodeInternal, err)
+
 	case errors.Is(err, ErrNoTarget):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
@@ -38,9 +47,6 @@ func Wire(err error) error {
 	case errors.Is(err, invoke.ErrAtCapacity):
 		return connect.NewError(connect.CodeResourceExhausted, err)
 
-	case errors.Is(err, context.DeadlineExceeded):
-		return connect.NewError(connect.CodeDeadlineExceeded, err)
-
 	// A malformed pointer or object says the store is broken, not the deployment.
 	case errors.Is(err, manifests.ErrMalformedPointer),
 		errors.Is(err, specs.ErrBadIndex),
@@ -53,6 +59,28 @@ func Wire(err error) error {
 	}
 }
 
+// sentinels are what a node's answer can name, under the code Wire gives each.
+var sentinels = map[connect.Code][]error{
+	connect.CodeInvalidArgument:    {ErrNoTarget},
+	connect.CodeInternal:           {ErrNoOutcome},
+	connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
+	connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
+	connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
+	connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
+	connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
+}
+
+// named is what a node said, in its words, as the sentinel among those given that
+// its words begin with, or nil.
+func named(said string, among []error) error {
+	for _, s := range among {
+		if rest, ok := strings.CutPrefix(said, s.Error()); ok {
+			return fmt.Errorf("%w%s", s, rest)
+		}
+	}
+	return nil
+}
+
 // Unwire turns a status back into the sentinel a local worker would return. It
 // matches the message as well as the code, since several sentinels share a code.
 func Unwire(err error) error {
@@ -61,19 +89,18 @@ func Unwire(err error) error {
 		return err
 	}
 
-	candidates := map[connect.Code][]error{
-		connect.CodeInvalidArgument:    {ErrNoTarget},
-		connect.CodeInternal:           {ErrNoOutcome},
-		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
-		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
-		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
-		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
-		connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
+	if s := named(cerr.Message(), sentinels[cerr.Code()]); s != nil {
+		return s
 	}
 
-	for _, c := range candidates[cerr.Code()] {
-		if strings.HasPrefix(cerr.Message(), c.Error()) {
-			return fmt.Errorf("%w: %s", c, cerr.Message())
+	// Two codes from the node say what happened there whatever the message says: a
+	// workload it ran, and a budget spent there, perhaps by the workload.
+	if connect.IsWireError(err) {
+		switch cerr.Code() {
+		case connect.CodeInternal:
+			return fmt.Errorf("%w: %s", invoke.ErrRan, cerr.Message())
+		case connect.CodeDeadlineExceeded:
+			return fmt.Errorf("%w: %s", context.DeadlineExceeded, cerr.Message())
 		}
 	}
 	return err

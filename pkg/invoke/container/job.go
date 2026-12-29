@@ -68,7 +68,7 @@ func (j *job) Serve(ctx context.Context, req *invoke.Request) (*invoke.Response,
 	backend := j.e.node
 	id, err := backend.Create(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("container: creating a run of %s: %w", j.spec.Name, err)
+		return nil, fmt.Errorf("%w: container: creating a run of %s: %w", invoke.ErrNotServable, j.spec.Name, err)
 	}
 	// REMOVED WHATEVER HAPPENS, and on a context of its own: the request's may
 	// be the reason this is running.

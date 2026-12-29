@@ -37,12 +37,13 @@ var ErrNotADNSResolver = errors.New("wasm: that component did not answer as a dn
 
 // Resolve instantiates spec as a dns resolver and asks one question; an instance
 // per question, as for AuthorizeRequest.
-func (r *Runtime) Resolve(ctx context.Context, spec invoke.Spec, q invoke.Question) (*invoke.Resolution, error) {
+func (r *Runtime) Resolve(ctx context.Context, spec invoke.Spec, q invoke.Question) (_ *invoke.Resolution, err error) {
 	instance, held, err := r.instantiate(ctx, spec, WorldDNSResolver)
 	if err != nil {
 		return nil, err
 	}
 	defer held.Close()
+	defer ran(&err)
 
 	out, err := call(ctx, instance, resolveExport, dnsQuestionValue(q))
 	if err != nil {
