@@ -28,7 +28,7 @@ type Generated struct{ *conns }
 
 // Assign is the deployment's generated domain, made on the first ask.
 func (g *Generated) Assign(ctx context.Context, d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
-	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Assign, assignments)
+	return ask(ctx, g.conns, d, cmv1connect.NewGeneratedDomainServiceClient, cmv1connect.GeneratedDomainServiceClient.Assign, assignments, made{})
 }
 
 // Get is the deployment's generated domain; ErrNotAssigned before one is made.
@@ -42,7 +42,7 @@ type Srv struct{ *conns }
 
 // Assign is the proxy's SRV id, made on the first ask.
 func (s *Srv) Assign(ctx context.Context, r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
-	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Assign, assignments)
+	return ask(ctx, s.conns, r, cmv1connect.NewSrvServiceClient, cmv1connect.SrvServiceClient.Assign, assignments, made{})
 }
 
 // Get is the proxy's SRV id; ErrNotAssigned before one is made.
@@ -56,12 +56,25 @@ type refusals struct{ invalid, missing error }
 
 var assignments = refusals{invalid: ErrBadDeployment, missing: ErrNotAssigned}
 
-// ask is msg asked of each cm node found until one answers it.
+// made is an assignment as ask walks it: made on the first ask and answered on each
+// after, so one whose answer was lost is asked of the next node.
+type made struct{}
+
+func (made) Again(err error) bool { return rpc.Lost(err) }
+
+// once is a write carrying no id as ask walks it: one whose answer was lost may have
+// landed, so it is asked of no other node.
+type once struct{}
+
+func (once) Again(error) bool { return false }
+
+// ask is msg asked of each cm node found until one answers it. A node whose answer
+// was lost may have run the call, so the next is asked only where again says.
 func ask[C, Req, Res any](
 	ctx context.Context, c *conns, msg *Req,
 	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
 	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
-	refused refusals,
+	refused refusals, again rpc.Repeatable,
 ) (*Res, error) {
 	targets := found(c.node)
 	if len(targets) == 0 {
@@ -81,6 +94,9 @@ func ask[C, Req, Res any](
 			case connect.CodeNotFound:
 				return nil, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
 			}
+			if rpc.Lost(err) && !again.Again(err) {
+				return nil, fmt.Errorf("%s: %w", p, err)
+			}
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", p, err))
 	}
@@ -98,7 +114,7 @@ func read[C, Req, Res any](
 	var out *Res
 	err := rpc.RetryOf(c.node).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
 		var err error
-		out, err = ask(ctx, c, msg, client, call, refused)
+		out, err = ask(ctx, c, msg, client, call, refused, rpc.Reads{})
 		return err
 	})
 	return out, err
