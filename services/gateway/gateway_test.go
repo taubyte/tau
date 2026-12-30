@@ -511,6 +511,11 @@ func TestStatusFor(t *testing.T) {
 		// last of them at capacity.
 		{fmt.Errorf("placement: no worker took a connection for service/api: %w",
 			fmt.Errorf("%w: %w: engine: at capacity", worker.ErrUnreachableNode, worker.ErrNoConnection)), http.StatusServiceUnavailable},
+		// Every worker said another might, the last having no engine for the spec: no
+		// node is shown to run it, and asking again changes nothing.
+		{fmt.Errorf("placement: no worker took a connection for service/api: %w",
+			fmt.Errorf("%w: %w: %w: %q", worker.ErrUnreachableNode, worker.ErrNoConnection, invoke.ErrNoRuntime, "oci")), http.StatusBadGateway},
+		{fmt.Errorf("%w: %w", worker.ErrUnreachableNode, worker.ErrNoArtifact), http.StatusBadGateway},
 	} {
 		require.Equal(t, c.want, statusFor(c.err), "%v", c.err)
 	}

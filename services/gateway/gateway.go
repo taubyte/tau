@@ -628,6 +628,9 @@ func statusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
+	case missing(err):
+		// Every worker can say another might run it, as one with no engine for it does.
+		return http.StatusBadGateway
 	case errors.Is(err, invoke.ErrAtCapacity), errors.Is(err, worker.ErrUnreachableNode), unanswered(err):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, service.ErrNoneRuns), errors.Is(err, worker.ErrNoneReady):
@@ -645,6 +648,13 @@ func statusFor(err error) int {
 		return http.StatusGatewayTimeout
 	}
 	return http.StatusBadGateway
+}
+
+// missing is a deployment a worker named a piece missing from: nothing here runs its
+// kind, or its tier or what the platform built for it cannot be told.
+func missing(err error) bool {
+	return errors.Is(err, invoke.ErrNoRuntime) || errors.Is(err, worker.ErrNoRuntime) ||
+		errors.Is(err, worker.ErrAmbiguous) || errors.Is(err, worker.ErrNoArtifact)
 }
 
 // unanswered is a call to another node that came back with nothing the node said:
