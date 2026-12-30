@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	controlv1 "github.com/taubyte/tau/pkg/proto/gen/tau/control/v1"
 	cm "github.com/taubyte/tau/services/cm/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
@@ -35,7 +36,7 @@ func TestOnlyABearerSchemeIsRead(t *testing.T) {
 func TestATokenAuthRefusesIsUnauthenticated(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.vaulted(t)
-	_, err := h.secrets.List(t.Context(), as("not-a-tau-token", production))
+	_, err := sent(t, h.secrets.List, "not-a-tau-token", production)
 	require.Equal(t, connect.CodeUnauthenticated, codeOf(err))
 	require.Empty(t, h.links.RolesAsked())
 }
@@ -47,20 +48,38 @@ func TestAuthOutOfReachAdmitsNothing(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, codeOf(err))
 }
 
+// A call sent again spends what the first spent again, so each call is sent once,
+// and what an admitted one answers is exact only on a run the network carried
+// intact: a fault answers it Unavailable instead, and the run is made again on a
+// fresh node.
 func TestOneCredentialIsLimitedAndANodeIsToo(t *testing.T) {
-	h := newHarness(t, Config{CallerRate: Rate{PerMinute: 1, Burst: 2}, NodeRate: Rate{PerMinute: 1, Burst: 3}})
-	h.vaulted(t)
-	for range 2 {
+	mn := peertest.Net(t)
+	for {
+		h := harnessOn(t, mn, Config{CallerRate: Rate{PerMinute: 1, Burst: 2}, NodeRate: Rate{PerMinute: 1, Burst: 3}})
+		h.vaulted(t)
+		before := h.faults()
+		var admitted []connect.Code
+		for range 2 {
+			_, err := h.secrets.List(t.Context(), as(testToken, production))
+			admitted = append(admitted, codeOf(err))
+		}
 		_, err := h.secrets.List(t.Context(), as(testToken, production))
-		require.NoError(t, err)
-	}
-	_, err := h.secrets.List(t.Context(), as(testToken, production))
-	require.Equal(t, connect.CodeResourceExhausted, codeOf(err), "the caller's burst is spent")
+		require.Equal(t, connect.CodeResourceExhausted, codeOf(err), "the caller's burst is spent")
 
-	_, err = h.secrets.List(t.Context(), as(strangerTok, production))
-	require.Equal(t, connect.CodeNotFound, codeOf(err), "another credential has a bucket of its own, and the refused call spent none of the node's")
-	_, err = h.secrets.List(t.Context(), as("tok-fresh", production))
-	require.Equal(t, connect.CodeResourceExhausted, codeOf(err), "but the node's burst is spent too")
+		_, err = h.secrets.List(t.Context(), as(strangerTok, production))
+		admitted = append(admitted, codeOf(err))
+		_, err = h.secrets.List(t.Context(), as("tok-fresh", production))
+		require.Equal(t, connect.CodeResourceExhausted, codeOf(err), "but the node's burst is spent too")
+
+		want := []connect.Code{0, 0, connect.CodeNotFound}
+		if h.faults() == before {
+			require.Equal(t, want, admitted, "another credential has a bucket of its own, and the refused call spent none of the node's")
+			return
+		}
+		for i, code := range admitted {
+			require.Contains(t, []connect.Code{want[i], connect.CodeUnavailable}, code, "call %d", i)
+		}
+	}
 }
 
 func TestTheConsolesMayCallFromABrowser(t *testing.T) {
@@ -77,9 +96,11 @@ func TestTheConsolesMayCallFromABrowser(t *testing.T) {
 	resp = h.preflight(t, "https://elsewhere.example.com")
 	require.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"), "another origin's page is refused its answer")
 
-	req := as(testToken, production)
-	req.Header().Set("Origin", console)
-	got, err := h.secrets.List(t.Context(), req)
+	got, err := rpctest.Again(t, func() (*connect.Response[controlv1.SecretNames], error) {
+		req := as(testToken, production)
+		req.Header().Set("Origin", console)
+		return h.secrets.List(t.Context(), req)
+	})
 	require.NoError(t, err)
 	require.Equal(t, console, got.Header().Get("Access-Control-Allow-Origin"))
 }
@@ -127,6 +148,6 @@ func TestADeploymentCallIsAdmittedAsTheOthersAre(t *testing.T) {
 	h := newHarness(t, Config{})
 	_, err := h.deployments.List(t.Context(), as("", &controlv1.ProjectRequest{Project: testProject}))
 	require.Equal(t, connect.CodeUnauthenticated, codeOf(err))
-	_, err = h.deployments.Get(t.Context(), as(strangerTok, &controlv1.Scope{Project: testProject, Environment: "prod"}))
+	_, err = sent(t, h.deployments.Get, strangerTok, &controlv1.Scope{Project: testProject, Environment: "prod"})
 	require.Equal(t, connect.CodeNotFound, codeOf(err))
 }

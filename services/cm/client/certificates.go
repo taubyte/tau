@@ -257,28 +257,34 @@ func (c *Certificates) conn(p peer.ID) (*rpc.Client, error) {
 }
 
 // first calls fn on cm's nodes in turn until one answers; an answer about the request
-// is the answer.
-func (c *Certificates) first(fn func(api unary) error) error {
-	targets := found(c.node)
-	if len(targets) == 0 {
-		return ErrNoPeers
-	}
-	var failures []error
-	for _, p := range targets {
-		api, err := c.at(p)
-		if err == nil {
-			err = fn(api)
+// is the answer. It waits for a cm node to reach as untilReached does.
+func (c *Certificates) first(ctx context.Context, fn func(api unary) error) error {
+	return untilReached(ctx, c.node, func() (bool, error) {
+		targets := found(c.node)
+		if len(targets) == 0 {
+			return false, ErrNoPeers
 		}
-		switch connect.CodeOf(err) {
-		case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
-			return Unwire(err)
+		var (
+			failures []error
+			reached  bool
+		)
+		for _, p := range targets {
+			api, err := c.at(p)
+			if err == nil {
+				err = fn(api)
+			}
+			switch connect.CodeOf(err) {
+			case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
+				return true, Unwire(err)
+			}
+			if err == nil {
+				return true, nil
+			}
+			reached = reached || !rpc.Unreached(err)
+			failures = append(failures, fmt.Errorf("%s: %w", p, err))
 		}
-		if err == nil {
-			return nil
-		}
-		failures = append(failures, fmt.Errorf("%s: %w", p, err))
-	}
-	return errors.Join(failures...)
+		return reached, errors.Join(failures...)
+	})
 }
 
 // Unwire is a cm node's refusal as this package's sentinel, so a caller tells a name
@@ -339,7 +345,7 @@ func (c *Certificates) Challenge(ctx context.Context, host, token string) (strin
 	defer cancel()
 	var answer string
 	err := rpc.RetryOf(c.node).Repeat(ctx, rpc.Reads{}, func(ctx context.Context) error {
-		return c.first(func(api unary) error {
+		return c.first(ctx, func(api unary) error {
 			res, err := api.Challenge(ctx, connect.NewRequest(&cmv1.ChallengeRequest{Host: Normal(host), Token: token}))
 			if err == nil {
 				answer = res.Msg.GetKeyAuthorization()

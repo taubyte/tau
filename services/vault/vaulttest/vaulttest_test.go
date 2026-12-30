@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
@@ -34,7 +35,7 @@ type real struct{ c *vaultclient.Client }
 
 func (r real) hold(t *testing.T, project, environment, name, value string) {
 	t.Helper()
-	require.NoError(t, r.c.Set(t.Context(), project, environment, name, []byte(value)))
+	require.NoError(t, rpctest.Sent(t, func() error { return r.c.Set(t.Context(), project, environment, name, []byte(value)) }))
 }
 
 type mocked struct{ v *vaulttest.Vault }
@@ -69,12 +70,14 @@ func reads(t *testing.T, s side, c *vaultclient.Client) []answer {
 
 	var out []answer
 	for _, at := range [][3]string{{"shop", "prod", "stripe"}, {"shop", "dev", "stripe"}, {"shop", "prod", "missing"}} {
-		got, err := c.Secret(ctx, at[0], at[1], at[2])
+		got, err := rpctest.Again(t, func() (string, error) { return c.Secret(ctx, at[0], at[1], at[2]) })
 		a, err := answered([]byte(got), err, vaultclient.ErrNotSet)
 		require.NoError(t, err)
 		out = append(out, a)
 
-		v, err := c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle(at[0], at[1], at[2])})
+		v, err := rpctest.Again(t, func() ([]byte, error) {
+			return c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle(at[0], at[1], at[2])})
+		})
 		a, err = answered(v, err, invokesecret.ErrNotSet)
 		require.NoError(t, err)
 		out = append(out, a)
@@ -87,9 +90,15 @@ func reads(t *testing.T, s side, c *vaultclient.Client) []answer {
 func kept(t *testing.T, c *vaultclient.Client) [][]string {
 	t.Helper()
 	ctx := t.Context()
-	require.NoError(t, c.Set(ctx, "shop", "staging", "b", []byte("2")))
-	require.NoError(t, c.Set(ctx, "shop", "staging", "a", []byte("1")))
-	require.NoError(t, c.Set(ctx, "shop", "dev", "c", []byte("3")))
+	set := func(environment, name, value string) error {
+		return rpctest.Sent(t, func() error { return c.Set(ctx, "shop", environment, name, []byte(value)) })
+	}
+	unset := func(environment, name string) error {
+		return rpctest.Sent(t, func() error { return c.Delete(ctx, "shop", environment, name) })
+	}
+	require.NoError(t, set("staging", "b", "2"))
+	require.NoError(t, set("staging", "a", "1"))
+	require.NoError(t, set("dev", "c", "3"))
 	var out [][]string
 	require.Eventually(t, func() bool {
 		names, err := c.List(ctx, "shop", "staging")
@@ -99,8 +108,8 @@ func kept(t *testing.T, c *vaultclient.Client) [][]string {
 		out = append(out, names)
 		return true
 	}, 30*time.Second, 50*time.Millisecond)
-	require.NoError(t, c.Delete(ctx, "shop", "staging", "a"))
-	require.NoError(t, c.Delete(ctx, "shop", "staging", "never-set"))
+	require.NoError(t, unset("staging", "a"))
+	require.NoError(t, unset("staging", "never-set"))
 	require.Eventually(t, func() bool {
 		names, err := c.List(ctx, "shop", "staging")
 		if err != nil || len(names) != 1 {
@@ -143,7 +152,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	require.Equal(t, "2", mock.Held()["shop/staging/b"])
 
 	mock.Fail(connect.NewError(connect.CodePermissionDenied, errors.New("no")))
-	_, err = c.List(t.Context(), "shop", "staging")
+	_, err = rpctest.Again(t, func() ([]string, error) { return c.List(t.Context(), "shop", "staging") })
 	require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	mock.Fail(errors.New("down"))
 	require.Error(t, c.Set(t.Context(), "shop", "staging", "x", nil))

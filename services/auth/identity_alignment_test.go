@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authclient "github.com/taubyte/tau/services/auth/client"
 	authmock "github.com/taubyte/tau/services/auth/mock"
@@ -26,9 +27,9 @@ func verified(t *testing.T, n peer.Node, at libp2ppeer.ID, token string) []strin
 	callers, err := authclient.New(n).At(at)
 	require.NoError(t, err)
 	t.Cleanup(callers.Close)
-	user, err := callers.Caller(t.Context(), token)
+	user, err := rpctest.Again(t, func() (string, error) { return callers.Caller(t.Context(), token) })
 	require.NoError(t, err)
-	_, err = callers.Caller(t.Context(), "tau_000000000000000000000000_x")
+	_, err = rpctest.Again(t, func() (string, error) { return callers.Caller(t.Context(), "tau_000000000000000000000000_x") })
 	return []string{"caller: " + user, fmt.Sprintf("stranger: %s", connect.CodeOf(err))}
 }
 
@@ -45,8 +46,17 @@ func TestTheIdentitiesMockAnswersAsAuthDoes(t *testing.T) {
 	node.Start(t, service.Auth, authmock.NewLinks().On(node.For(t, service.Auth)).Verifying(ids))
 	reader := servicetest.New(t, mn, node)
 	servicetest.Finds(t, reader, Protocol, node.ID())
-	require.Equal(t, want, verified(t, reader, node.ID(), token))
-	require.Equal(t, 2, ids.Asked())
+	// The mock is asked once for each call only while the network carries every
+	// stream between the two nodes, so the count is checked on a run it did.
+	for {
+		faulted, asked := mn.Faulted(reader.ID(), node.ID()), ids.Asked()
+		require.Equal(t, want, verified(t, reader, node.ID(), token))
+		if mn.Faulted(reader.ID(), node.ID()) == faulted {
+			require.Equal(t, 2, ids.Asked()-asked)
+			break
+		}
+		require.GreaterOrEqual(t, ids.Asked()-asked, 2, "each call answered was asked")
+	}
 
 	ids.Fail(connect.NewError(connect.CodeUnavailable, errors.New("down")))
 	callers, err := authclient.New(reader).At(node.ID())

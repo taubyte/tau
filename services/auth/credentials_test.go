@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,10 +14,13 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/genesis"
+	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authclient "github.com/taubyte/tau/services/auth/client"
 	"github.com/taubyte/tau/services/auth/orgs"
+	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
 const shopRepo = "github.com/acme/shop"
@@ -33,7 +38,7 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	_, err = l.DeployKey(ctx, "QmShop", shopRepo, "one")
 	require.ErrorIs(t, err, ErrNoCredentials)
 
-	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, "one", []byte("hook-1"), "deploy-1"))
+	require.NoError(t, rpctest.Sent(t, func() error { return l.Keep(ctx, "QmShop", shopRepo, "one", []byte("hook-1"), "deploy-1") }))
 	hook, err := l.HookSecret(ctx, "QmShop", " GitHub.com/Acme/Shop/ ", "one")
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-1"), hook)
@@ -56,7 +61,7 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	assert.NotEqual(t, credentialName("QmShop", shopRepo, "one", deployKeyPart), credentialName("QmOther", shopRepo, "one", deployKeyPart), "two projects sharing a repository share no credentials")
 	assert.NotEqual(t, credentialName("QmShop", shopRepo, "one", deployKeyPart), credentialName("QmShop", shopRepo+"-code", "one", deployKeyPart))
 
-	require.NoError(t, l.Keep(ctx, "QmShop", shopRepo, "two", []byte("hook-2"), "deploy-2"))
+	require.NoError(t, rpctest.Sent(t, func() error { return l.Keep(ctx, "QmShop", shopRepo, "two", []byte("hook-2"), "deploy-2") }))
 	hook, err = l.HookSecret(ctx, "QmShop", shopRepo, "one")
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-1"), hook, "a pair kept beside another wrote over it")
@@ -79,6 +84,37 @@ func TestALinksCredentialsAreKeptApartEachPairUnderItsOwnID(t *testing.T) {
 	assert.Empty(t, names, "dropping a pair left a credential behind")
 }
 
+// noDeployKeys is a store that keeps no deploy key, as a keyring out of reach
+// between a pair's two credentials leaves the second unkept.
+type noDeployKeys struct{ *sealed }
+
+var errNotKept = errors.New("not kept")
+
+func (s noDeployKeys) Put(ctx context.Context, name string, v []byte) error {
+	if strings.HasSuffix(name, "/"+deployKeyPart) {
+		return errNotKept
+	}
+	return s.sealed.Put(ctx, name, v)
+}
+
+// A pair whose deploy key is not kept keeps nothing: no link names its hook secret.
+func TestAPairKeptInHalfLeavesNothing(t *testing.T) {
+	f := newFx(t)
+	ctx := t.Context()
+	db, err := kvdbmock.New().New(nil, "half", 0)
+	require.NoError(t, err)
+	secrets, err := keyring.New(f.n.Peer()).Secrets(noDeployKeys{newSealed(db)}, Descriptor.Name, keyring.WithGenesisFallback())
+	require.NoError(t, err)
+	t.Cleanup(func() { secrets.Close() })
+	l := links{secrets}
+
+	err = rpctest.Sent(t, func() error { return l.Keep(ctx, "QmShop", shopRepo, "one", []byte("hook"), "deploy") })
+	require.ErrorIs(t, err, errNotKept)
+	names, err := secrets.List(ctx, linksPrefix)
+	require.NoError(t, err)
+	require.Empty(t, names, "a hook secret was kept for a pair no link can name")
+}
+
 // The cloud's services read a link's credentials through the client, from the auth
 // beside them or over p2p: the pair it serves with, and a relink's by its id while
 // forge has yet to prove it. Proven, the relink's pair serves, the hook secret it
@@ -91,17 +127,19 @@ func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
 	require.NoError(t, err)
 	p, err := f.s.orgs.CreateProject(ctx, "u1", "acme", "", "shop")
 	require.NoError(t, err)
-	_, err = f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-1"), "deploy-1")
+	_, err = rpctest.Again(t, func() (orgs.Link, error) {
+		return f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-1"), "deploy-1")
+	})
 	require.NoError(t, err)
 
 	beside := authclient.New(f.n).Links()
 	t.Cleanup(func() { beside.Close() })
-	got, err := beside.DeployKey(ctx, p.ID, "GitHub.com/Acme/Shop")
+	got, err := rpctest.Again(t, func() (string, error) { return beside.DeployKey(ctx, p.ID, "GitHub.com/Acme/Shop") })
 	require.NoError(t, err)
 	assert.Equal(t, "deploy-1", got)
-	_, err = beside.DeployKey(ctx, p.ID, "github.com/acme/other")
+	_, err = rpctest.Again(t, func() (string, error) { return beside.DeployKey(ctx, p.ID, "github.com/acme/other") })
 	require.ErrorIs(t, err, ErrNoCredentials)
-	_, err = beside.HookSecret(ctx, p.ID, "github.com/acme/other")
+	_, err = rpctest.Again(t, func() (*authv1.LinkHookSecret, error) { return beside.HookSecret(ctx, p.ID, "github.com/acme/other") })
 	require.ErrorIs(t, err, ErrNoCredentials)
 
 	// A node running no auth reads them from one discovery names.
@@ -109,49 +147,59 @@ func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
 	servicetest.Meet(t, f.mn, n, f.n, Protocol)
 	far := authclient.New(n).Links()
 	t.Cleanup(func() { far.Close() })
-	hook, err := far.HookSecret(ctx, p.ID, shopRepo)
+	hookSecret := func() (*authv1.LinkHookSecret, error) {
+		return rpctest.Again(t, func() (*authv1.LinkHookSecret, error) { return far.HookSecret(ctx, p.ID, shopRepo) })
+	}
+	deployKey := func() (string, error) {
+		return rpctest.Again(t, func() (string, error) { return far.DeployKey(ctx, p.ID, shopRepo) })
+	}
+	hook, err := hookSecret()
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-1"), hook.GetSecret())
 	assert.Empty(t, hook.GetPrevious())
 
-	require.NoError(t, beside.Prove(ctx, p.ID, shopRepo))
-	relinked, err := f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	require.NoError(t, rpctest.Sent(t, func() error { return beside.Prove(ctx, p.ID, shopRepo) }))
+	relinked, err := rpctest.Again(t, func() (orgs.Link, error) {
+		return f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook-2"), "deploy-2")
+	})
 	require.NoError(t, err)
 	require.NotEmpty(t, relinked.Relink)
-	hook, err = far.HookSecret(ctx, p.ID, shopRepo)
+	hook, err = hookSecret()
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-1"), hook.GetSecret(), "the link stopped serving with its pair before forge proved the relink")
-	got, err = far.DeployKey(ctx, p.ID, shopRepo)
+	got, err = deployKey()
 	require.NoError(t, err)
 	assert.Equal(t, "deploy-1", got)
-	hook, err = far.RelinkHookSecret(ctx, p.ID, shopRepo, relinked.Relink)
+	hook, err = rpctest.Again(t, func() (*authv1.LinkHookSecret, error) {
+		return far.RelinkHookSecret(ctx, p.ID, shopRepo, relinked.Relink)
+	})
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-2"), hook.GetSecret())
-	got, err = far.RelinkDeployKey(ctx, p.ID, shopRepo, relinked.Relink)
+	got, err = rpctest.Again(t, func() (string, error) { return far.RelinkDeployKey(ctx, p.ID, shopRepo, relinked.Relink) })
 	require.NoError(t, err)
 	assert.Equal(t, "deploy-2", got)
-	_, err = far.RelinkDeployKey(ctx, p.ID, shopRepo, "not-a-relink")
+	_, err = rpctest.Again(t, func() (string, error) { return far.RelinkDeployKey(ctx, p.ID, shopRepo, "not-a-relink") })
 	require.ErrorIs(t, err, ErrNoCredentials)
 
-	require.NoError(t, far.ProveRelink(ctx, p.ID, shopRepo, relinked.Relink))
-	hook, err = far.HookSecret(ctx, p.ID, shopRepo)
+	require.NoError(t, rpctest.Sent(t, func() error { return far.ProveRelink(ctx, p.ID, shopRepo, relinked.Relink) }))
+	hook, err = hookSecret()
 	require.NoError(t, err)
 	assert.Equal(t, []byte("hook-2"), hook.GetSecret())
 	assert.Equal(t, []byte("hook-1"), hook.GetPrevious(), "the hook secret replaced went with it")
 	assert.NotZero(t, hook.GetReplacedAt())
-	got, err = far.DeployKey(ctx, p.ID, shopRepo)
+	got, err = deployKey()
 	require.NoError(t, err)
 	assert.Equal(t, "deploy-2", got)
 	names, err := f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
 	assert.Len(t, names, 4, "the pair replaced is not kept whole: %v", names)
 	assert.Contains(t, names, credentialName(p.ID, shopRepo, relinked.Credentials, deployKeyPart), "the deploy key replaced went")
-	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(far.ProveRelink(ctx, p.ID, shopRepo, "not-a-relink")))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(rpctest.Sent(t, func() error { return far.ProveRelink(ctx, p.ID, shopRepo, "not-a-relink") })))
 
 	require.NoError(t, f.s.orgs.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
-	_, err = far.HookSecret(ctx, p.ID, shopRepo)
+	_, err = hookSecret()
 	require.ErrorIs(t, err, ErrNoCredentials)
-	_, err = far.DeployKey(ctx, p.ID, shopRepo)
+	_, err = deployKey()
 	require.ErrorIs(t, err, ErrNoCredentials)
 	names, err = f.s.secrets.List(ctx, linksPrefix)
 	require.NoError(t, err)
@@ -167,7 +215,9 @@ func TestADeployKeyCarriesNoHookSecret(t *testing.T) {
 	require.NoError(t, err)
 	p, err := f.s.orgs.CreateProject(ctx, "u1", "acme", "", "shop")
 	require.NoError(t, err)
-	_, err = f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("forge's alone"), "deploy")
+	_, err = rpctest.Again(t, func() (orgs.Link, error) {
+		return f.s.orgs.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("forge's alone"), "deploy")
+	})
 	require.NoError(t, err)
 	api := f.s.Orgs().Links()
 	res, err := api.DeployKey(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: shopRepo}))
@@ -190,29 +240,32 @@ func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
 
 	links := authclient.New(f.n).Links()
 	t.Cleanup(func() { links.Close() })
-	ls, err := links.Linked(ctx, p.ID, "")
+	linked := func(project, repository string) ([]*authv1.RepositoryLink, error) {
+		return rpctest.Again(t, func() ([]*authv1.RepositoryLink, error) { return links.Linked(ctx, project, repository) })
+	}
+	ls, err := linked(p.ID, "")
 	require.NoError(t, err)
 	require.Len(t, ls, 1)
 	assert.True(t, ls[0].GetMain())
 	assert.Zero(t, ls[0].GetProvenUnix(), "a link is pending until forge proves it")
 
-	require.NoError(t, links.Prove(ctx, p.ID, "GitHub.com/Acme/Shop"))
-	ls, err = links.Linked(ctx, "", shopRepo)
+	require.NoError(t, rpctest.Sent(t, func() error { return links.Prove(ctx, p.ID, "GitHub.com/Acme/Shop") }))
+	ls, err = linked("", shopRepo)
 	require.NoError(t, err)
 	require.Len(t, ls, 1)
 	assert.NotZero(t, ls[0].GetProvenUnix())
-	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(links.Prove(ctx, p.ID, "github.com/acme/other")))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(rpctest.Sent(t, func() error { return links.Prove(ctx, p.ID, "github.com/acme/other") })))
 
-	require.NoError(t, links.KeyRead(ctx, p.ID, shopRepo, true))
-	ls, err = links.Linked(ctx, p.ID, shopRepo)
+	require.NoError(t, rpctest.Sent(t, func() error { return links.KeyRead(ctx, p.ID, shopRepo, true) }))
+	ls, err = linked(p.ID, shopRepo)
 	require.NoError(t, err)
 	assert.NotZero(t, ls[0].GetKeyRefusedUnix(), "forge found the key refused")
-	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(links.KeyRead(ctx, p.ID, "github.com/acme/other", true)))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(rpctest.Sent(t, func() error { return links.KeyRead(ctx, p.ID, "github.com/acme/other", true) })))
 
-	role, err := links.Role(ctx, p.ID, "u1")
+	role, err := rpctest.Again(t, func() (authclient.Role, error) { return links.Role(ctx, p.ID, "u1") })
 	require.NoError(t, err)
 	assert.Equal(t, orgs.Owner, role)
-	_, err = links.Role(ctx, p.ID, "u2")
+	_, err = rpctest.Again(t, func() (authclient.Role, error) { return links.Role(ctx, p.ID, "u2") })
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no role is no project")
 }
 

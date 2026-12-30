@@ -68,39 +68,49 @@ type once struct{}
 
 func (once) Again(error) bool { return false }
 
-// ask is msg asked of each cm node found until one answers it. A node whose answer
-// was lost may have run the call, so the next is asked only where again says.
+// ask is msg asked of each cm node found until one answers it, waiting for a cm node
+// to reach as untilReached does. A node whose answer was lost may have run the call,
+// so the next is asked only where again says.
 func ask[C, Req, Res any](
 	ctx context.Context, c *conns, msg *Req,
 	client func(connect.HTTPClient, string, ...connect.ClientOption) C,
 	call func(C, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
 	refused refusals, again rpc.Repeatable,
 ) (*Res, error) {
-	targets := found(c.node)
-	if len(targets) == 0 {
-		return nil, ErrNoPeers
-	}
-	var errs []error
-	for _, p := range targets {
-		conn, err := c.to(p)
-		if err == nil {
-			var res *connect.Response[Res]
-			if res, err = call(client(conn.HTTP(), conn.URL(), codec.Option()), ctx, connect.NewRequest(msg)); err == nil {
-				return res.Msg, nil
-			}
-			switch connect.CodeOf(err) {
-			case connect.CodeInvalidArgument:
-				return nil, fmt.Errorf("%w: %s", refused.invalid, messageOf(err))
-			case connect.CodeNotFound:
-				return nil, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
-			}
-			if rpc.Lost(err) && !again.Again(err) {
-				return nil, fmt.Errorf("%s: %w", p, err)
-			}
+	var answer *Res
+	err := untilReached(ctx, c.node, func() (bool, error) {
+		targets := found(c.node)
+		if len(targets) == 0 {
+			return false, ErrNoPeers
 		}
-		errs = append(errs, fmt.Errorf("%s: %w", p, err))
-	}
-	return nil, errors.Join(errs...)
+		var (
+			errs    []error
+			reached bool
+		)
+		for _, p := range targets {
+			conn, err := c.to(p)
+			if err == nil {
+				var res *connect.Response[Res]
+				if res, err = call(client(conn.HTTP(), conn.URL(), codec.Option()), ctx, connect.NewRequest(msg)); err == nil {
+					answer = res.Msg
+					return true, nil
+				}
+				switch connect.CodeOf(err) {
+				case connect.CodeInvalidArgument:
+					return true, fmt.Errorf("%w: %s", refused.invalid, messageOf(err))
+				case connect.CodeNotFound:
+					return true, fmt.Errorf("%w: %s", refused.missing, messageOf(err))
+				}
+				if rpc.Lost(err) && !again.Again(err) {
+					return true, fmt.Errorf("%s: %w", p, err)
+				}
+			}
+			reached = reached || !rpc.Unreached(err)
+			errs = append(errs, fmt.Errorf("%s: %w", p, err))
+		}
+		return reached, errors.Join(errs...)
+	})
+	return answer, err
 }
 
 // read is ask for a call that changes nothing, asked again while no node answered it,

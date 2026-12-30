@@ -8,6 +8,7 @@ import (
 	"github.com/samyfodil/musql/boost"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	cmclient "github.com/taubyte/tau/services/cm/client"
 )
@@ -63,20 +64,27 @@ func TestADeploymentKeepsTheDomainItWasGiven(t *testing.T) {
 	g := f.generated(t)
 	ctx := t.Context()
 	prod := &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}
+	assign := func(d *cmv1.DeploymentRef) (*cmv1.GeneratedDomain, error) {
+		return rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(ctx, d) })
+	}
 
-	_, err := g.Get(ctx, prod)
+	_, err := rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Get(ctx, prod) })
 	require.ErrorIs(t, err, cmclient.ErrNotAssigned, "a domain before any was assigned")
 
-	first, err := g.Assign(ctx, prod)
+	first, err := assign(prod)
 	require.NoError(t, err)
 	require.Regexp(t, aLabel, first.GetLabel())
 	require.Equal(t, first.GetLabel()+"."+zone, first.GetFqdn())
 
 	for _, s := range f.nodes {
-		again, err := generatedHandler{s}.Assign(ctx, connect.NewRequest(prod))
+		again, err := rpctest.Again(t, func() (*connect.Response[cmv1.GeneratedDomain], error) {
+			return generatedHandler{s}.Assign(ctx, connect.NewRequest(prod))
+		})
 		require.NoError(t, err)
 		require.Equal(t, first.GetLabel(), again.Msg.GetLabel(), "a second ask drew another label")
-		read, err := generatedHandler{s}.Get(ctx, connect.NewRequest(prod))
+		read, err := rpctest.Again(t, func() (*connect.Response[cmv1.GeneratedDomain], error) {
+			return generatedHandler{s}.Get(ctx, connect.NewRequest(prod))
+		})
 		require.NoError(t, err)
 		require.Equal(t, first.GetFqdn(), read.Msg.GetFqdn())
 	}
@@ -87,7 +95,7 @@ func TestADeploymentKeepsTheDomainItWasGiven(t *testing.T) {
 		{Project: projectID, Environment: "prod", Shadow: "canary"},
 		{Project: otherID, Environment: "prod"},
 	} {
-		got, err := g.Assign(ctx, d)
+		got, err := assign(d)
 		require.NoError(t, err)
 		require.NotContains(t, labels, got.GetLabel(), "two deployments share a label")
 		labels[got.GetLabel()] = d.String()
@@ -101,20 +109,27 @@ func TestAProxyKeepsTheSrvIDItWasGiven(t *testing.T) {
 	g := f.srv(t)
 	ctx := t.Context()
 	prod := &cmv1.ResourceRef{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}, Resource: proxyID}
+	assign := func(r *cmv1.ResourceRef) (*cmv1.SrvName, error) {
+		return rpctest.Again(t, func() (*cmv1.SrvName, error) { return g.Assign(ctx, r) })
+	}
 
-	_, err := g.Get(ctx, prod)
+	_, err := rpctest.Again(t, func() (*cmv1.SrvName, error) { return g.Get(ctx, prod) })
 	require.ErrorIs(t, err, cmclient.ErrNotAssigned, "an id before any was assigned")
 
-	first, err := g.Assign(ctx, prod)
+	first, err := assign(prod)
 	require.NoError(t, err)
 	require.Regexp(t, aLabel, first.GetId())
 	require.Empty(t, first.GetFqdn(), "a cm told no services zone names no SRV name")
 
 	for _, s := range f.nodes {
-		again, err := srvHandler{s}.Assign(ctx, connect.NewRequest(prod))
+		again, err := rpctest.Again(t, func() (*connect.Response[cmv1.SrvName], error) {
+			return srvHandler{s}.Assign(ctx, connect.NewRequest(prod))
+		})
 		require.NoError(t, err)
 		require.Equal(t, first.GetId(), again.Msg.GetId(), "a second ask drew another id")
-		read, err := srvHandler{s}.Get(ctx, connect.NewRequest(prod))
+		read, err := rpctest.Again(t, func() (*connect.Response[cmv1.SrvName], error) {
+			return srvHandler{s}.Get(ctx, connect.NewRequest(prod))
+		})
 		require.NoError(t, err)
 		require.Equal(t, first.GetId(), read.Msg.GetId())
 	}
@@ -125,7 +140,7 @@ func TestAProxyKeepsTheSrvIDItWasGiven(t *testing.T) {
 		{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "prod", Shadow: "canary"}, Resource: proxyID},
 		{Deployment: &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}, Resource: otherID},
 	} {
-		got, err := g.Assign(ctx, r)
+		got, err := assign(r)
 		require.NoError(t, err)
 		require.NotContains(t, ids, got.GetId(), "two proxies share an id")
 		ids[got.GetId()] = r.String()
@@ -174,18 +189,21 @@ func TestWhatADeploymentRefuses(t *testing.T) {
 		{Project: projectID},
 		{Environment: "prod"},
 	} {
-		_, err := g.Assign(t.Context(), d)
+		_, err := rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Assign(t.Context(), d) })
 		require.ErrorIs(t, err, cmclient.ErrBadDeployment, d.String())
-		_, err = g.Get(t.Context(), d)
+		_, err = rpctest.Again(t, func() (*cmv1.GeneratedDomain, error) { return g.Get(t.Context(), d) })
 		require.ErrorIs(t, err, cmclient.ErrBadDeployment, d.String())
-		_, err = srv.Assign(t.Context(), &cmv1.ResourceRef{Deployment: d, Resource: proxyID})
+		_, err = rpctest.Again(t, func() (*cmv1.SrvName, error) {
+			return srv.Assign(t.Context(), &cmv1.ResourceRef{Deployment: d, Resource: proxyID})
+		})
 		require.ErrorIs(t, err, cmclient.ErrBadDeployment, d.String())
 	}
 	prod := &cmv1.DeploymentRef{Project: projectID, Environment: "prod"}
 	for _, resource := range []string{"", "raw", "00000000-0000-0000-0000-000000000000"} {
-		_, err := srv.Assign(t.Context(), &cmv1.ResourceRef{Deployment: prod, Resource: resource})
+		r := &cmv1.ResourceRef{Deployment: prod, Resource: resource}
+		_, err := rpctest.Again(t, func() (*cmv1.SrvName, error) { return srv.Assign(t.Context(), r) })
 		require.ErrorIs(t, err, cmclient.ErrBadDeployment, resource)
-		_, err = srv.Get(t.Context(), &cmv1.ResourceRef{Deployment: prod, Resource: resource})
+		_, err = rpctest.Again(t, func() (*cmv1.SrvName, error) { return srv.Get(t.Context(), r) })
 		require.ErrorIs(t, err, cmclient.ErrBadDeployment, resource)
 	}
 }
@@ -231,14 +249,18 @@ func TestAFollowerHandsAnAssignToTheLeader(t *testing.T) {
 	_, err := follower.draw(t.Context(), generatedLabels, generatedKey(projectID, "prod", ""))
 	require.ErrorIs(t, err, errNotLeader)
 
-	res, err := generatedHandler{follower}.Assign(t.Context(), connect.NewRequest(ref))
+	res, err := rpctest.Again(t, func() (*connect.Response[cmv1.GeneratedDomain], error) {
+		return generatedHandler{follower}.Assign(t.Context(), connect.NewRequest(ref))
+	})
 	require.NoError(t, err)
 	held, err := f.nodes[0].labelOf(t.Context(), generatedLabels, generatedKey(projectID, "prod", ""))
 	require.NoError(t, err)
 	require.Equal(t, held, res.Msg.GetLabel())
 
 	proxy := &cmv1.ResourceRef{Deployment: ref, Resource: proxyID}
-	srv, err := srvHandler{follower}.Assign(t.Context(), connect.NewRequest(proxy))
+	srv, err := rpctest.Again(t, func() (*connect.Response[cmv1.SrvName], error) {
+		return srvHandler{follower}.Assign(t.Context(), connect.NewRequest(proxy))
+	})
 	require.NoError(t, err)
 	held, err = f.nodes[0].labelOf(t.Context(), srvIDs, []any{projectID, "prod", "", proxyID})
 	require.NoError(t, err)

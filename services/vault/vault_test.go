@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -30,7 +31,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 
 	// A client reads through whichever vault node its session is on, so it reads its
 	// own write once the write has reached that node.
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "stripe", []byte("sk_live_123")))
+	require.NoError(t, set(t, writer, "shop", "prod", "stripe", "sk_live_123"))
 	require.Eventually(t, func() bool {
 		got, err := writer.Secret(ctx, "shop", "prod", "stripe")
 		return err == nil && string(got) == "sk_live_123"
@@ -44,15 +45,17 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	}, 30*time.Second, 50*time.Millisecond, "the second vault node never served the secret")
 
 	// What the vault keeps is sealed under the project environment's key: on this
-	// node once the write, made through whichever node answered, has reached it.
-	var keys []string
-	var err error
+	// node once the write, made through whichever node answered, has reached it. A
+	// write sent again is an entry of its own, which prunes the one before.
+	var raw []byte
 	require.Eventually(t, func() bool {
-		keys, err = c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
-		return err == nil && len(keys) == 1
+		keys, err := c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
+		if err != nil || len(keys) != 1 {
+			return false
+		}
+		raw, err = c.vaults[0].db.Get(ctx, keys[0])
+		return err == nil
 	}, 30*time.Second, 50*time.Millisecond)
-	raw, err := c.vaults[0].db.Get(ctx, keys[0])
-	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "sk_live_123")
 	sealed := new(keyringv1.Sealed)
 	require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
@@ -61,8 +64,8 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 
 	// Whichever vault node answers, once the writes have reached it: the vault's
 	// database is replicated, not a single order.
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "db", []byte("user:pass")))
-	require.NoError(t, writer.Set(ctx, "shop", "dev", "db", []byte("dev")))
+	require.NoError(t, set(t, writer, "shop", "prod", "db", "user:pass"))
+	require.NoError(t, set(t, writer, "shop", "dev", "db", "dev"))
 	listed := func(want ...string) func() bool {
 		return func() bool {
 			names, err := writer.List(ctx, "shop", "prod")
@@ -71,7 +74,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	}
 	require.Eventually(t, listed("db", "stripe"), 30*time.Second, 50*time.Millisecond)
 
-	require.NoError(t, writer.Delete(ctx, "shop", "prod", "stripe"))
+	require.NoError(t, unset(t, writer, "shop", "prod", "stripe"))
 	require.Eventually(t, listed("db"), 30*time.Second, 50*time.Millisecond)
 	require.Eventually(t, func() bool {
 		_, err := c.client().Secret(ctx, "shop", "prod", "stripe")
@@ -84,41 +87,59 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 	reader, writer := c.client(), c.client()
 	ctx := t.Context()
 
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v1")))
-	require.Eventually(t, func() bool { return reader.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
-	got, err := reader.Secret(ctx, "shop", "prod", "token")
-	require.NoError(t, err)
-	require.Equal(t, "v1", string(got))
-	require.Equal(t, 1, reader.Cached(), "a secret read under a session was not cached")
+	require.NoError(t, set(t, writer, "shop", "prod", "token", "v1"))
+	// What a reader holds is bound to its session, which a fault can end: the read
+	// is made again until one ran with the network intact.
+	for {
+		require.Eventually(t, func() bool { return reader.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+		before := c.faults()
+		got, err := secret(t, reader, "shop", "prod", "token")
+		require.NoError(t, err)
+		require.Equal(t, "v1", got)
+		cached := reader.Cached()
+		if c.faults() == before {
+			require.Equal(t, 1, cached, "a secret read under a session was not cached")
+			break
+		}
+	}
 
 	// Set again elsewhere, the vault tells the reader, which reads it afresh.
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v2")))
+	require.NoError(t, set(t, writer, "shop", "prod", "token", "v2"))
 	require.Eventually(t, func() bool {
 		got, err := reader.Secret(ctx, "shop", "prod", "token")
 		return err == nil && string(got) == "v2"
 	}, 30*time.Second, 50*time.Millisecond, "the reader kept a secret that changed")
 
 	// Deleted, likewise.
-	require.NoError(t, writer.Delete(ctx, "shop", "prod", "token"))
+	require.NoError(t, unset(t, writer, "shop", "prod", "token"))
 	require.Eventually(t, func() bool {
 		_, err := reader.Secret(ctx, "shop", "prod", "token")
-		return err != nil
+		return errors.Is(err, vaultclient.ErrNotSet)
 	}, 30*time.Second, 50*time.Millisecond, "the reader kept a deleted secret")
 
-	// A resource that ends forgets what it read.
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "other", []byte("x")))
-	_, err = reader.Secret(ctx, "shop", "prod", "other")
-	require.NoError(t, err)
-	cached := reader.Cached()
-	reader.Forget("shop", "prod", "other")
-	assert.Equal(t, cached-1, reader.Cached(), "a forgotten secret stayed")
+	// A resource that ends forgets what it read: what it holds is counted while the
+	// network leaves its session be.
+	require.NoError(t, set(t, writer, "shop", "prod", "other", "x"))
+	for {
+		before := c.faults()
+		_, err := secret(t, reader, "shop", "prod", "other")
+		require.NoError(t, err)
+		cached := reader.Cached()
+		reader.Forget("shop", "prod", "other")
+		left := reader.Cached()
+		if c.faults() == before {
+			assert.Equal(t, cached-1, left, "a forgotten secret stayed")
+			break
+		}
+		assert.LessOrEqual(t, left, cached, "forgetting a secret held more")
+	}
 }
 
 func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
 	c := newCloud(t, 1, withBeat(50*time.Millisecond))
 	reader := c.client()
 	ctx := t.Context()
-	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
+	require.NoError(t, set(t, c.beside(0), "shop", "prod", "token", "v"))
 	require.Eventually(t, func() bool {
 		_, err := reader.Secret(ctx, "shop", "prod", "token")
 		return err == nil && reader.Watched() == 1
@@ -134,14 +155,14 @@ func TestAClientOnAVaultsNodeReachesIt(t *testing.T) {
 	c := newCloud(t, 1)
 	local := c.beside(0)
 	ctx := t.Context()
-	require.NoError(t, local.Set(ctx, "p", "e", "n", []byte("v")))
-	got, err := local.Secret(ctx, "p", "e", "n")
+	require.NoError(t, set(t, local, "p", "e", "n", "v"))
+	got, err := secret(t, local, "p", "e", "n")
 	require.NoError(t, err)
 	assert.Equal(t, "v", string(got))
 	assert.True(t, local.Dialled(c.nodes[0].ID()), "the vault on this node was not the one reached")
 
 	// It is told of changes as a remote reader is.
-	require.NoError(t, c.client().Set(ctx, "p", "e", "n", []byte("v2")))
+	require.NoError(t, set(t, c.client(), "p", "e", "n", "v2"))
 	require.Eventually(t, func() bool {
 		got, err := local.Secret(ctx, "p", "e", "n")
 		return err == nil && string(got) == "v2"
@@ -216,7 +237,7 @@ func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 		Config{RotateEvery: 100 * time.Millisecond, Grace: &grace})
 	cl := c.client()
 	ctx := t.Context()
-	require.NoError(t, cl.Set(ctx, "shop", "prod", "token", []byte("v")))
+	require.NoError(t, set(t, cl, "shop", "prod", "token", "v"))
 
 	sealedVersion := func() uint64 {
 		keys, err := c.vaults[0].db.List(ctx, "/shop/prod/token/")
@@ -234,7 +255,7 @@ func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 		return sealed.GetVersion()
 	}
 	require.Eventually(t, func() bool { return sealedVersion() > 1 }, 30*time.Second, 100*time.Millisecond, "the environment's key never rotated")
-	got, err := c.client().Secret(ctx, "shop", "prod", "token")
+	got, err := secret(t, c.client(), "shop", "prod", "token")
 	require.NoError(t, err)
 	assert.Equal(t, "v", string(got))
 }
@@ -242,8 +263,10 @@ func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T) {
 	c := newCloud(t, 2)
 	ctx := t.Context()
-	_, err := (&vaultHandler{c.vaults[0]}).Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}, Value: []byte("v")}))
-	require.NoError(t, err)
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, err := (&vaultHandler{c.vaults[0]}).Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}, Value: []byte("v")}))
+		return err
+	}))
 	require.Eventually(t, func() bool {
 		keys, err := c.vaults[1].db.List(ctx, "/shop/prod/token/")
 		return err == nil && len(keys) == 1
@@ -254,7 +277,7 @@ func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T)
 	}
 	cold, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, err = (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}))
+	_, err := (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a secret whose key could not be opened was answered")
 }
 
@@ -264,12 +287,17 @@ func TestAGuestReadsTheSecretItsGrantNames(t *testing.T) {
 	c := newCloud(t, 1)
 	reader := c.client()
 	ctx := t.Context()
-	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
+	require.NoError(t, set(t, c.beside(0), "shop", "prod", "token", "v"))
 
-	got, err := reader.SecretFor(ctx, invoke.Grant{Handle: specs.Handle("shop", "prod", "token")})
+	grant := func(name string) ([]byte, error) {
+		return rpctest.Again(t, func() ([]byte, error) {
+			return reader.SecretFor(ctx, invoke.Grant{Handle: specs.Handle("shop", "prod", name)})
+		})
+	}
+	got, err := grant("token")
 	require.NoError(t, err)
 	assert.Equal(t, "v", string(got))
-	_, err = reader.SecretFor(ctx, invoke.Grant{Handle: specs.Handle("shop", "prod", "absent")})
+	_, err = grant("absent")
 	require.ErrorIs(t, err, invokesecret.ErrNotSet)
 	_, err = reader.SecretFor(ctx, invoke.Grant{Handle: "not a handle"})
 	require.ErrorContains(t, err, "does not address a secret")

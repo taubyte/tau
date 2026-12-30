@@ -126,7 +126,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	f.forge.give("tok", identity("5", "eve"))
 	f.linkedAccount("eve", "tok")
 	other := f.peer()
-	elsewhere, err := (&sessionHandler{other}).Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	elsewhere, err := again(t, (&sessionHandler{other}).Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	// The cloud's secrets are off the genesis ring before late joins, so its first
 	// rotation pass has none to move, which would leave it holding the key.

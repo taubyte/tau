@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
@@ -38,7 +39,7 @@ func (f *fx) browserSignIn(provider, redirect, token, username string) (*authv1.
 func (f *fx) browserSignInAt(o *oauthServer, provider, redirect, token, username, bearer string) (*authv1.SignedIn, error) {
 	f.t.Helper()
 	v, c := binding()
-	az, err := f.sessions().Authorize(f.t.Context(), req(&authv1.AuthorizeRequest{Provider: provider, RedirectUri: redirect, BindingChallenge: c, Username: username}, ""))
+	az, err := again(f.t, f.sessions().Authorize, req(&authv1.AuthorizeRequest{Provider: provider, RedirectUri: redirect, BindingChallenge: c, Username: username}, ""))
 	require.NoError(f.t, err)
 	code, state := o.approve(az.Msg.GetUrl(), token)
 	require.Equal(f.t, az.Msg.GetState(), state)
@@ -204,7 +205,7 @@ func TestAuthorizeRefusals(t *testing.T) {
 		require.Equal(t, connect.CodeInvalidArgument, code(t, err), p)
 	}
 	// IPv6 loopback is a loopback.
-	_, err := f.sessions().Authorize(ctx, req(&authv1.AuthorizeRequest{Provider: f.forge.host, RedirectUri: "http://[::1]:4000/callback", BindingChallenge: c}, ""))
+	_, err := again(t, f.sessions().Authorize, req(&authv1.AuthorizeRequest{Provider: f.forge.host, RedirectUri: "http://[::1]:4000/callback", BindingChallenge: c}, ""))
 	require.NoError(t, err)
 }
 
@@ -318,7 +319,7 @@ func TestDeviceSignIn(t *testing.T) {
 func TestDevicePollPending(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	f.s.pollFor = 1500 * time.Millisecond
-	start, err := f.sessions().DeviceStart(t.Context(), req(&authv1.DeviceStartRequest{Provider: f.forge.host}, ""))
+	start, err := again(t, f.sessions().DeviceStart, req(&authv1.DeviceStartRequest{Provider: f.forge.host}, ""))
 	require.NoError(t, err)
 	poll, err := f.sessions().DevicePoll(t.Context(), req(&authv1.DevicePollRequest{Provider: f.forge.host, DeviceCode: start.Msg.GetDeviceCode()}, ""))
 	require.NoError(t, err)
@@ -375,7 +376,7 @@ func TestOIDCSignIn(t *testing.T) {
 		c.SignUp = SignUpOpen
 		c.OIDC = []OIDCProvider{{Name: "corp", Issuer: p.url, ClientID: "oidc-client"}}
 	})
-	require.NoError(t, f.cloud.Set(t.Context(), OIDCSecretName("corp"), []byte(p.secret)))
+	require.NoError(t, rpctest.Sent(t, func() error { return f.cloud.Set(t.Context(), OIDCSecretName("corp"), []byte(p.secret)) }))
 	p.signs(f, jwt.MapClaims{
 		"iss": p.url, "sub": "corp-sub-1", "aud": "oidc-client",
 		"email": "Erin@Corp.example", "email_verified": true, "preferred_username": "erin",

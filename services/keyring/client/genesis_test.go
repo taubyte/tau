@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
@@ -33,13 +35,16 @@ func sealedAs(t *testing.T, store client.Store, name string) *keyringv1.Sealed {
 }
 
 // leaderless closes all but the first keyring node of a cloud of three and waits for
-// the survivor to see its raft has no leader.
+// the survivor to say its raft has no leader: a node that did not answer says
+// nothing.
 func (c *cloud) leaderless() {
 	c.t.Helper()
 	require.NoError(c.t, c.rings[1].Close())
 	require.NoError(c.t, c.rings[2].Close())
-	require.Eventually(c.t, func() bool { return !c.nodes.Healthy(c.t.Context()) },
-		30*time.Second, 50*time.Millisecond, "the keyring kept a leader with one node of three")
+	require.Eventually(c.t, func() bool {
+		healthy, err := c.nodes.Health(c.t.Context())
+		return err == nil && !healthy
+	}, 30*time.Second, 50*time.Millisecond, "the keyring kept a leader with one node of three")
 }
 
 func TestTheKeyringTakesGenesisYamlOnceAndOffersTheGenesisRingLast(t *testing.T) {
@@ -47,7 +52,7 @@ func TestTheKeyringTakesGenesisYamlOnceAndOffersTheGenesisRingLast(t *testing.T)
 	_, err := os.Stat(filepath.Join(c.keyed[0].Root(), genesis.Name))
 	require.ErrorIs(t, err, os.ErrNotExist, "genesis.yaml outlived the boot that took it")
 
-	rings, err := c.nodes.Offered(t.Context())
+	rings, err := rpctest.Again(t, func() ([]*keyringv1.Ring, error) { return c.nodes.Offered(t.Context()) })
 	require.NoError(t, err)
 	require.Len(t, rings, 2)
 	assert.False(t, rings[0].GetGenesis())
@@ -67,8 +72,8 @@ func TestASecretSetWhileTheKeyringHasNoLeaderIsSealedUnderGenesisAndCounted(t *t
 	projects := c.secrets(newMemory())
 	c.leaderless()
 
-	require.NoError(t, auth.Set(ctx, "signing", "signing", []byte("ed25519")))
-	require.NoError(t, auth.Set(ctx, "signing", "pepper", []byte("salt")))
+	require.NoError(t, rpctest.Sent(t, func() error { return auth.Set(ctx, "signing", "signing", []byte("ed25519")) }))
+	require.NoError(t, rpctest.Sent(t, func() error { return auth.Set(ctx, "signing", "pepper", []byte("salt")) }))
 	require.Eventually(t, func() bool { return auth.Transient() == 2 }, 30*time.Second, 20*time.Millisecond,
 		"secrets sealed under genesis went uncounted")
 
@@ -81,7 +86,7 @@ func TestASecretSetWhileTheKeyringHasNoLeaderIsSealedUnderGenesisAndCounted(t *t
 
 	// A client with nothing hot opens them through the one node left.
 	fresh := c.as("auth", store, client.WithGenesisFallback())
-	got, err := fresh.Get(ctx, "signing")
+	got, err := rpctest.Again(t, func() ([]byte, error) { return fresh.Get(ctx, "signing") })
 	require.NoError(t, err)
 	assert.Equal(t, "ed25519", string(got))
 
@@ -102,36 +107,56 @@ func TestRotationMovesWhatGenesisSealedToARingOfTheKeyring(t *testing.T) {
 	down := newCloudFrom(t, 3, key)
 	sealer := down.as("cm", store, client.WithGenesisFallback())
 	down.leaderless()
-	require.NoError(t, sealer.Set(ctx, "domain", "domain", []byte("ec-key")))
+	require.NoError(t, rpctest.Sent(t, func() error { return sealer.Set(ctx, "domain", "domain", []byte("ec-key")) }))
 	require.Zero(t, sealedAs(t, store, "domain").GetVersion())
 
 	// A keyring whose nodes took the same genesis.yaml, with a leader and a ring.
 	up := newCloudFrom(t, 1, key)
 	s := up.as("cm", store, client.WithGenesisFallback())
-	got, err := s.Get(ctx, "domain")
+	got, err := rpctest.Again(t, func() ([]byte, error) { return s.Get(ctx, "domain") })
 	require.NoError(t, err)
 	assert.Equal(t, "ec-key", string(got))
 
-	require.NoError(t, s.Rotate(ctx))
+	require.NoError(t, rpctest.Sent(t, func() error { return s.Rotate(ctx) }))
 	assert.Zero(t, s.Transient(), "a rotation with a keyring able to keep a key left a secret on genesis")
 	moved := sealedAs(t, store, "domain")
 	assert.EqualValues(t, 1, moved.GetVersion())
 	assert.False(t, strings.HasPrefix(moved.GetRing(), "genesis-"))
 	assert.Empty(t, moved.GetGenesisR())
-	got, err = s.Get(ctx, "domain")
+	got, err = rpctest.Again(t, func() ([]byte, error) { return s.Get(ctx, "domain") })
 	require.NoError(t, err)
 	assert.Equal(t, "ec-key", string(got))
 
-	// Written again, it goes under the key the rotation stored, not genesis.
-	require.NoError(t, s.Set(ctx, "domain", "domain", []byte("ec-key-2")))
-	assert.EqualValues(t, 1, sealedAs(t, store, "domain").GetVersion())
+	// Written again, it goes under the key the rotation stored, not genesis. A write
+	// the network kept from the keyring falls back to genesis, as it should, so the
+	// write is made again until one has the keyring's answer intact.
+	for {
+		before := up.faults()
+		require.NoError(t, rpctest.Sent(t, func() error { return s.Set(ctx, "domain", "domain", []byte("ec-key-2")) }))
+		version := sealedAs(t, store, "domain").GetVersion()
+		if up.faults() == before {
+			assert.EqualValues(t, 1, version)
+			break
+		}
+		assert.Contains(t, []uint64{0, 1}, version, "a write was sealed under neither the rotation's key nor genesis")
+	}
 }
 
 func TestWithoutAGenesisRingTheFallbackFailsClosed(t *testing.T) {
 	c := newCloud(t, 3)
 	s := c.as("auth", newMemory(), client.WithGenesisFallback())
 	c.leaderless()
-	require.ErrorIs(t, s.Set(t.Context(), "signing", "signing", []byte("v")), client.ErrNoGenesis)
+	// Why the write fails is the keyring's own answer only when the network carried
+	// it intact. It fails closed either way: refused, or with a code to send again.
+	for {
+		before := c.faults()
+		err := s.Set(t.Context(), "signing", "signing", []byte("v"))
+		if c.faults() == before {
+			require.ErrorIs(t, err, client.ErrNoGenesis)
+			return
+		}
+		require.True(t, errors.Is(err, client.ErrNoGenesis) || rpctest.SendAgain(err), "a write failed with a code no caller sends again: %v", err)
+	}
 }
 
 func TestAGenesisSealedSecretNeedsANodeHoldingThatGenesisRing(t *testing.T) {
@@ -140,7 +165,7 @@ func TestAGenesisSealedSecretNeedsANodeHoldingThatGenesisRing(t *testing.T) {
 	down := newCloudFrom(t, 3, newGenesisKey(t))
 	sealer := down.as("auth", store, client.WithGenesisFallback())
 	down.leaderless()
-	require.NoError(t, sealer.Set(ctx, "signing", "signing", []byte("v")))
+	require.NoError(t, rpctest.Sent(t, func() error { return sealer.Set(ctx, "signing", "signing", []byte("v")) }))
 
 	// Another cloud, another genesis key: nothing there opens it.
 	other := newCloudFrom(t, 1, newGenesisKey(t))

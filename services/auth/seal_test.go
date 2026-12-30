@@ -6,20 +6,26 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // sealer is the sealing key k seals with now.
 func sealer(t *testing.T, k *cloudKeys) sealingKey {
 	t.Helper()
-	_, key, err := k.sealing.Current(t.Context())
+	key, err := rpctest.Again(t, func() (sealingKey, error) {
+		_, key, err := k.sealing.Current(t.Context())
+		return key, err
+	})
 	require.NoError(t, err)
 	return key
 }
 
 func sealedSession(t *testing.T, k *cloudKeys, id string) string {
 	t.Helper()
-	sealed, err := k.seal(t.Context(), sealSession, &authv1.SessionRow{Id: id, User: "u1", Expires: 2})
+	sealed, err := rpctest.Again(t, func() (string, error) {
+		return k.seal(t.Context(), sealSession, &authv1.SessionRow{Id: id, User: "u1", Expires: 2})
+	})
 	require.NoError(t, err)
 	return sealed
 }
@@ -27,7 +33,7 @@ func sealedSession(t *testing.T, k *cloudKeys, id string) string {
 func opensAs(t *testing.T, k *cloudKeys, sealed, id string) {
 	t.Helper()
 	var got authv1.SessionRow
-	require.NoError(t, k.open(t.Context(), sealSession, sealed, &got))
+	require.NoError(t, rpctest.Sent(t, func() error { return k.open(t.Context(), sealSession, sealed, &got) }))
 	require.Equal(t, id, got.GetId())
 }
 

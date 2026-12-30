@@ -30,7 +30,7 @@ func TestTheDoorServesSigningInUsersAndOrgs(t *testing.T) {
 	base := door(t, f.s)
 
 	sessions := authv1connect.NewSessionServiceClient(http.DefaultClient, base, codec.Option())
-	in, err := sessions.Login(ctx, connect.NewRequest(&authv1.LoginRequest{Name: "root", Password: f.adminP}))
+	in, err := again(t, sessions.Login, connect.NewRequest(&authv1.LoginRequest{Name: "root", Password: f.adminP}))
 	require.NoError(t, err)
 	tok := in.Msg.GetSession().GetAccessToken()
 

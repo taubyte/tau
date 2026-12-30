@@ -22,6 +22,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	forge "github.com/taubyte/tau/pkg/clients/git"
 	"github.com/taubyte/tau/pkg/clients/git/drivers"
 	"github.com/taubyte/tau/pkg/genesis"
@@ -289,8 +290,11 @@ func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	f := unstarted(t, mutate...)
 	f.startRing()
 	f.startAuth()
-	_, err := f.s.keys.Secret(t.Context(), AdminSecret)
-	require.NoError(t, err)
+	select {
+	case <-f.s.keys.genesis:
+	case <-time.After(30 * time.Second):
+		t.Fatal("auth never kept what genesis.yaml carries for it")
+	}
 	return f
 }
 
@@ -407,6 +411,13 @@ func req[T any](msg *T, bearer string) *connect.Request[T] {
 	return r
 }
 
+// again is r handled as a caller over the network has it handled: sent again while
+// the answer is one the contract says to send again. A handler reaching the keyring
+// or another node answers its failure that way.
+func again[Req, Res any](t testing.TB, handle func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error), r *connect.Request[Req]) (*connect.Response[Res], error) {
+	return rpctest.Again(t, func() (*connect.Response[Res], error) { return handle(t.Context(), r) })
+}
+
 func code(t *testing.T, err error) connect.Code {
 	t.Helper()
 	require.Error(t, err)
@@ -418,7 +429,7 @@ func code(t *testing.T, err error) connect.Code {
 // adminToken signs the built-in admin in.
 func (f *fx) adminToken() string {
 	f.t.Helper()
-	resp, err := f.sessions().Login(f.t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	resp, err := again(f.t, f.sessions().Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(f.t, err)
 	return resp.Msg.GetSession().GetAccessToken()
 }
@@ -432,12 +443,12 @@ func (f *fx) local(name string, role authv1.Role, caps ...authv1.Capability) (*a
 			pw = name + " password"
 		}
 	}
-	u, err := f.users().CreateUser(f.t.Context(), req(&authv1.CreateUserRequest{Name: name, Role: role, Capabilities: caps, Password: pw}, f.adminToken()))
+	u, err := again(f.t, f.users().CreateUser, req(&authv1.CreateUserRequest{Name: name, Role: role, Capabilities: caps, Password: pw}, f.adminToken()))
 	require.NoError(f.t, err)
 	if pw == "" {
 		return u.Msg, ""
 	}
-	resp, err := f.sessions().Login(f.t.Context(), req(&authv1.LoginRequest{Name: name, Password: pw}, ""))
+	resp, err := again(f.t, f.sessions().Login, req(&authv1.LoginRequest{Name: name, Password: pw}, ""))
 	require.NoError(f.t, err)
 	return u.Msg, resp.Msg.GetSession().GetAccessToken()
 }
@@ -452,7 +463,7 @@ func (f *fx) account(username string) (*authv1.User, string) {
 	f.t.Helper()
 	inv, err := f.users().CreateInvite(f.t.Context(), req(&authv1.CreateInviteRequest{}, f.adminToken()))
 	require.NoError(f.t, err)
-	in, err := f.sessions().SignUp(f.t.Context(), req(&authv1.SignUpRequest{Username: username, Password: username + " password", Invite: inv.Msg.GetCode()}, ""))
+	in, err := again(f.t, f.sessions().SignUp, req(&authv1.SignUpRequest{Username: username, Password: username + " password", Invite: inv.Msg.GetCode()}, ""))
 	require.NoError(f.t, err)
 	return in.Msg.GetSession().GetUser(), in.Msg.GetSession().GetAccessToken()
 }
@@ -462,7 +473,7 @@ func (f *fx) account(username string) (*authv1.User, string) {
 func (f *fx) linkedAccount(username, token string) (*authv1.User, string) {
 	f.t.Helper()
 	u, access := f.account(username)
-	_, err := f.sessions().Pasted(f.t.Context(), req(&authv1.PastedRequest{Provider: f.forge.host, Token: token}, access))
+	_, err := again(f.t, f.sessions().Pasted, req(&authv1.PastedRequest{Provider: f.forge.host, Token: token}, access))
 	require.NoError(f.t, err)
 	return u, access
 }

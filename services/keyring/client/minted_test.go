@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/services/keyring/client"
 )
 
@@ -47,9 +48,9 @@ func TestAMintedKeyIsMintedOnceAndReadByEveryNodeByItsID(t *testing.T) {
 	mine := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
 	theirs := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
 
-	id, v, err := mine.Current(ctx)
+	id, v, err := current(t, mine)
 	require.NoError(t, err)
-	again, w, err := theirs.Current(ctx)
+	again, w, err := current(t, theirs)
 	require.NoError(t, err)
 	assert.Equal(t, id, again, "a second node minted its own")
 	assert.Equal(t, v, w)
@@ -64,20 +65,40 @@ func TestAMintedKeyIsMintedOnceAndReadByEveryNodeByItsID(t *testing.T) {
 	require.NoError(t, err)
 	_, laterID, err := token{}.Parse(raw)
 	require.NoError(t, err)
-	require.NoError(t, later.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-later", clock.Now().Add(client.Recheck).UnixNano()), raw))
-	got, err := mine.Named(ctx, laterID)
+	require.NoError(t, set(t, later, "cloud", fmt.Sprintf("signing/%020d-later", clock.Now().Add(client.Recheck).UnixNano()), string(raw)))
+	got, err := named(t, mine, laterID)
 	require.NoError(t, err)
 	assert.Equal(t, hex.EncodeToString(raw), got)
 	clock.advance(client.Recheck)
-	newest, _, err := theirs.Current(ctx)
+	newest, _, err := current(t, theirs)
 	require.NoError(t, err)
 	assert.Equal(t, laterID, newest, "the newer version was not taken up")
 
-	all, err := mine.All(ctx)
+	all, err := rpctest.Again(t, func() ([]string, error) { return mine.All(ctx) })
 	require.NoError(t, err)
 	assert.Equal(t, []string{v, hex.EncodeToString(raw)}, all, "versions, oldest first")
-	_, err = mine.Named(ctx, "nobody")
+	_, err = named(t, mine, "nobody")
 	require.ErrorIs(t, err, client.ErrNoVersion)
+}
+
+// mintedNow is one answer of Current.
+type mintedNow[T any] struct {
+	id string
+	v  T
+}
+
+// current is m.Current, sent again as its callers send it.
+func current[T any](t *testing.T, m *client.Minted[T]) (string, T, error) {
+	got, err := rpctest.Again(t, func() (mintedNow[T], error) {
+		id, v, err := m.Current(t.Context())
+		return mintedNow[T]{id, v}, err
+	})
+	return got.id, got.v, err
+}
+
+// named is m.Named, sent again as its callers send it.
+func named[T any](t *testing.T, m *client.Minted[T], id string) (T, error) {
+	return rpctest.Again(t, func() (T, error) { return m.Named(t.Context(), id) })
 }
 
 func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
@@ -85,14 +106,14 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 	store := newMemory()
 	ctx := t.Context()
 	s := c.secrets(store)
-	require.NoError(t, s.Set(ctx, "cloud", "signing/00000000000000000001-bad", []byte("short")))
+	require.NoError(t, set(t, s, "cloud", "signing/00000000000000000001-bad", "short"))
 
 	m := client.NewMinted[string](s, "cloud", "signing", token{})
-	_, _, err := m.Current(ctx)
+	_, _, err := current(t, m)
 	require.ErrorContains(t, err, "not a token", "a version that does not parse, and none other, was passed over silently")
-	_, err = m.All(ctx)
+	_, err = rpctest.Again(t, func() ([]string, error) { return m.All(ctx) })
 	require.ErrorContains(t, err, "signing/00000000000000000001-bad")
-	_, err = m.Named(ctx, "nobody")
+	_, err = named(t, m, "nobody")
 	require.ErrorContains(t, err, "not a token")
 	require.NotErrorIs(t, err, client.ErrNoVersion, "a version that failed to read was said to be none")
 
@@ -109,7 +130,7 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 func TestWhatParseIsHandedIsClearedAfter(t *testing.T) {
 	c := newCloud(t, 1)
 	m := client.NewMinted[[]byte](c.secrets(newMemory()), "cloud", "kept", keeping{})
-	_, v, err := m.Current(t.Context())
+	_, v, err := current(t, m)
 	require.NoError(t, err)
 	assert.Equal(t, make([]byte, len(v)), v, "the bytes a kind kept without copying were left as they were")
 }
@@ -119,7 +140,6 @@ func TestWhatParseIsHandedIsClearedAfter(t *testing.T) {
 func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
 	c := newCloud(t, 1)
 	store := newMemory()
-	ctx := t.Context()
 	clock := newFakeClock()
 	mine := client.NewMinted[string](c.secrets(store, client.WithClock(clock)), "cloud", "signing", token{})
 	theirs := c.secrets(store, client.WithClock(clock))
@@ -130,9 +150,9 @@ func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
 	landed := make(chan error, 1)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		landed <- theirs.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-arriving", clock.Now().UnixNano()), raw)
+		landed <- set(t, theirs, "cloud", fmt.Sprintf("signing/%020d-arriving", clock.Now().UnixNano()), string(raw))
 	}()
-	got, err := mine.Named(ctx, id)
+	got, err := named(t, mine, id)
 	require.NoError(t, err, "a version on its way was refused")
 	require.Equal(t, hex.EncodeToString(raw), got)
 	require.NoError(t, <-landed)

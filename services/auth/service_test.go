@@ -48,8 +48,7 @@ func TestAuthAnswersOverItsNodesProtocol(t *testing.T) {
 	require.NoError(t, s.Start(t.Context()))
 
 	client := reach(t, mn, newNode(t, mn), n)
-	_, err = authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL()).
-		Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
+	_, err = again(t, authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL()).Admit, connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the answer came from the handler, not from a transport failure")
 }
 

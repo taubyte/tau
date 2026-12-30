@@ -32,6 +32,8 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
+	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
@@ -68,6 +70,7 @@ type fleet struct {
 	ca      *acmetest.CA
 	txt     *records
 	http01  atomic.Pointer[cmclient.Certificates]
+	dns     atomic.Pointer[reader]
 	now     time.Time
 	nowMu   sync.Mutex
 	nodesMu sync.Mutex
@@ -96,14 +99,25 @@ func (f *fleet) peers() []peer.ID {
 	return out
 }
 
+// reachFor is how long a caller that must get through waits for a cm node it cannot
+// reach yet: longer than the network's longest cut.
+const reachFor = 3 * time.Second
+
+// reaching is n, waiting for what it cannot reach yet as long as a caller that must
+// get through does.
+func reaching(n *servicetest.Instance) *servicetest.Instance {
+	rpc.SetRetry(n.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
+	return n
+}
+
 // node is a node of the test that runs no cm, once its discovery finds every cm
-// node.
+// node, waiting for one as reaching does.
 func (f *fleet) node(t *testing.T) *servicetest.Instance {
 	t.Helper()
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	n := servicetest.New(t, f.mn, cms...)
+	n := reaching(servicetest.New(t, f.mn, cms...))
 	f.nodesMu.Lock()
 	f.others = append(f.others, n)
 	f.nodesMu.Unlock()
@@ -121,10 +135,11 @@ func (f *fleet) challenges(t *testing.T) *cmclient.Challenges {
 	return f.copyOn(t, f.node(t))
 }
 
-// copyOn is n's own copy of the DNS-01 values, stamped by the fleet's clock.
+// copyOn is n's own copy of the DNS-01 values, stamped by the fleet's clock. Opening
+// one pulls the copies the cm nodes hold, a call the network may fail.
 func (f *fleet) copyOn(t *testing.T, n *servicetest.Instance) *cmclient.Challenges {
 	t.Helper()
-	c, err := cmclient.New(n).Challenges(t.Context(), issuing, f)
+	c, err := rpctest.Again(t, func() (*cmclient.Challenges, error) { return cmclient.New(n).Challenges(t.Context(), issuing, f) })
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
@@ -154,7 +169,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	f.db = database(t, f.ring, replicated{f})
 	f.ca = acmetest.Start(t, acmetest.Config{})
 
-	reader := f.challenges(t)
+	f.dns.Store(f.reader(t))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	answers := mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
@@ -171,7 +186,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 			}
 		}
 		if fqdn, ok := strings.CutPrefix(strings.TrimSuffix(q.Name, "."), "_acme-challenge."); ok && q.Qtype == mdns.TypeTXT {
-			values, _ := reader.Challenges(context.Background(), fqdn)
+			values, _ := f.dns.Load().copy.Challenges(context.Background(), fqdn)
 			for _, v := range values {
 				m.Answer = append(m.Answer, &mdns.TXT{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeTXT, Class: mdns.ClassINET, Ttl: 0}, Txt: []string{v}})
 			}
@@ -229,7 +244,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
+	in := reaching(servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...))
 	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.copyOn(t, in), WithClock(f.Now), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	if len(cms) > 0 {
@@ -248,7 +263,13 @@ func (f *fleet) add(t *testing.T) *Store {
 // client is a node that is not a cm node: it reaches the fleet's.
 func (f *fleet) client(t *testing.T, opts ...cmclient.CertificatesOption) *cmclient.Certificates {
 	t.Helper()
-	c, err := cmclient.New(f.node(t)).Certificates(f.cfg, append([]cmclient.CertificatesOption{cmclient.WithLogger(t.Logf)}, opts...)...)
+	return f.clientOn(t, f.node(t), opts...)
+}
+
+// clientOn is n's client of the fleet's cm nodes.
+func (f *fleet) clientOn(t *testing.T, n *servicetest.Instance, opts ...cmclient.CertificatesOption) *cmclient.Certificates {
+	t.Helper()
+	c, err := cmclient.New(n).Certificates(f.cfg, append([]cmclient.CertificatesOption{cmclient.WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
@@ -264,11 +285,63 @@ func (f *fleet) connect(t *testing.T) {
 	f.nodesMu.Unlock()
 	for _, cm := range cms {
 		for _, n := range others {
-			require.NoError(t, n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID())))
+			// A DIAL THE NETWORK CUT is dialled again once the cut heals.
+			var err error
+			require.True(t, within(reachFor, func() bool {
+				err = n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID()))
+				return err == nil
+			}), "a node never reached a cm node: %v", err)
 		}
 	}
 	for _, n := range others {
 		servicetest.Finds(t, n, Protocol, f.peers()...)
+	}
+	if f.dns.Load() != nil {
+		f.listens(t)
+	}
+}
+
+// reader is a copy of the DNS-01 values on a node of the test that runs no cm; the
+// fleet's dns is the one the CA's DNS lookups are answered from.
+type reader struct {
+	node *servicetest.Instance
+	copy *cmclient.Challenges
+}
+
+func (f *fleet) reader(t *testing.T) *reader {
+	t.Helper()
+	n := f.node(t)
+	return &reader{node: n, copy: f.copyOn(t, n)}
+}
+
+// listens waits until the copy the CA's DNS lookups are answered from is linked to
+// every cm node's. A copy whose first stream to another was refused is never linked
+// to it, and hears what it presents only at the next resync, a minute later: a
+// reader the network left unlinked is replaced by one on a node of its own.
+func (f *fleet) listens(t *testing.T) {
+	t.Helper()
+	topic := pkgcache.Topic(cmclient.Protocol)
+	for {
+		r := f.dns.Load()
+		f.nodesMu.Lock()
+		cms := slices.Clone(f.cms)
+		f.nodesMu.Unlock()
+		if within(10*time.Second, func() bool {
+			for _, cm := range cms {
+				if !slices.Contains(r.node.Messaging().ListPeers(topic), cm.ID()) || !slices.Contains(cm.Messaging().ListPeers(topic), r.node.ID()) {
+					return false
+				}
+			}
+			return true
+		}) {
+			return
+		}
+		var faults uint64
+		for _, cm := range cms {
+			faults += f.mn.Faulted(r.node.ID(), cm.ID())
+		}
+		require.NotZero(t, faults, "the DNS reader's copy and a cm node's never linked")
+		f.dns.Store(f.reader(t))
 	}
 }
 
@@ -344,6 +417,53 @@ func (f *fleet) kept(t *testing.T, name string) int {
 	return n
 }
 
+// obtained is what s answers an obtain of name with, asked again while the answer
+// is one its caller sends again: s reaches the keyring, and a leader, over the
+// network.
+func obtained(t *testing.T, s *Store, name string) (*kept, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (*kept, error) {
+		k, _, _, err := s.obtain(t.Context(), name)
+		return k, err
+	})
+}
+
+// faults is how many faults the network has made between the nodes of stores and the
+// keyring's. It only grows: unchanged across a step, no fault touched what the step
+// sent between them.
+func (f *fleet) faults(stores ...*Store) uint64 {
+	ids := []peer.ID{f.ring.ID()}
+	for _, s := range stores {
+		ids = append(ids, s.host.ID())
+	}
+	var n uint64
+	for i, a := range ids {
+		for _, b := range ids[i+1:] {
+			n += f.mn.Faulted(a, b)
+		}
+	}
+	return n
+}
+
+// within reports whether cond holds within d, asked every 50ms.
+func within(d time.Duration, cond func() bool) bool {
+	deadline := time.Now().Add(d)
+	for !cond() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return true
+}
+
+// secret is s's secret called name, read again while the read is one its caller
+// sends again: it is opened with the keyring's help, over the network.
+func secret(t *testing.T, s *Store, name string) ([]byte, error) {
+	t.Helper()
+	return rpctest.Again(t, func() ([]byte, error) { return s.secrets.Get(t.Context(), name) })
+}
+
 // heldRows is how many issuances a project's certificate has kept.
 func (f *fleet) heldRows(t *testing.T, project, id string) int {
 	t.Helper()
@@ -366,13 +486,16 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 		"build.tau.example.io":    "build.tau.example.io",
 		"api.shop.tau.example.io": "api.shop.tau.example.io",
 	} {
-		cert, err := c.GetCertificate(&tls.ClientHelloInfo{ServerName: strings.ToUpper(name) + "."})
+		cert, err := rpctest.Again(t, func() (*tls.Certificate, error) {
+			return c.GetCertificate(&tls.ClientHelloInfo{ServerName: strings.ToUpper(name) + "."})
+		})
 		require.NoError(t, err, name)
 		f.verify(t, *cert, name)
 		require.Equal(t, []string{served}, cert.Leaf.DNSNames)
 
 		// ANOTHER NODE IS HANDED THE SAME ONE: cm orders once.
-		again, err := f.client(t).Certificate(t.Context(), name)
+		other := f.client(t)
+		again, err := rpctest.Again(t, func() (tls.Certificate, error) { return other.Certificate(t.Context(), name) })
 		require.NoError(t, err)
 		require.Equal(t, cert.Certificate[0], again.Certificate[0])
 		require.Equal(t, 1, f.kept(t, served))
@@ -393,7 +516,7 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 
 	// ONE ACCOUNT, minted by cm, whose key answers no token by itself: nothing here
 	// was proved by HTTP-01, so no challenge is open to answer.
-	_, err = c.Challenge(t.Context(), "build.tau.example.io", "tok")
+	_, err = rpctest.Again(t, func() (string, error) { return c.Challenge(t.Context(), "build.tau.example.io", "tok") })
 	require.ErrorIs(t, err, cmclient.ErrNoAnswer)
 	accounts, err := f.nodes[1].secrets.List(t.Context(), AccountSecret+"/")
 	require.NoError(t, err)
@@ -415,13 +538,16 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 func TestWildcardsAnswerEveryServiceNameAndEachDeploymentsNames(t *testing.T) {
 	f := newFleet(t, 1, true)
 	c := f.client(t)
+	certificate := func(name string) (tls.Certificate, error) {
+		return rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), name) })
+	}
 
-	cert, err := c.Certificate(t.Context(), "dns.tau.example.io")
+	cert, err := certificate("dns.tau.example.io")
 	require.NoError(t, err)
 	require.Equal(t, []string{"*.tau.example.io"}, cert.Leaf.DNSNames)
 	f.verify(t, cert, "dns.tau.example.io")
 
-	other, err := c.Certificate(t.Context(), "build.tau.example.io")
+	other, err := certificate("build.tau.example.io")
 	require.NoError(t, err)
 	require.Equal(t, cert.Certificate[0], other.Certificate[0], "the one wildcard, not a second issuance")
 
@@ -431,7 +557,7 @@ func TestWildcardsAnswerEveryServiceNameAndEachDeploymentsNames(t *testing.T) {
 		"api.shop.tau.example.io":    "*.shop.tau.example.io",
 		"api.shop.eu.tau.example.io": "*.shop.eu.tau.example.io",
 	} {
-		generated, err := c.Certificate(t.Context(), name)
+		generated, err := certificate(name)
 		require.NoError(t, err)
 		require.Equal(t, []string{served}, generated.Leaf.DNSNames)
 		f.verify(t, generated, name)
@@ -452,7 +578,7 @@ func TestNodesAskingOneCmNodeAtOnceGetOneIssuance(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cert, err := c.Certificate(context.Background(), name)
+			cert, err := rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(context.Background(), name) })
 			assert.NoError(t, err)
 			certs[i] = cert
 		}()
@@ -469,14 +595,17 @@ func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	const name = "dup." + zone
 	a := f.client(t)
 	require.Eventually(t, func() bool { return a.Sessions() == 2 }, 30*time.Second, 20*time.Millisecond, "the client never held a session on each cm node")
-	_, err := a.Certificate(t.Context(), name)
+	_, err := rpctest.Again(t, func() (tls.Certificate, error) { return a.Certificate(t.Context(), name) })
 	require.NoError(t, err)
 
 	// THE LEADER ORDERS ANOTHER, as a renewal does.
-	ordered, err := f.nodes[0].ordered(name)
+	ordered, err := rpctest.Again(t, func() (*kept, error) { return f.nodes[0].ordered(name) })
 	require.NoError(t, err)
 	require.Equal(t, 2, f.kept(t, name))
-	newest, _, err := f.nodes[0].newestWithKey(t.Context(), name, &protocolcache.Depends{})
+	newest, err := rpctest.Again(t, func() (*kept, error) {
+		k, _, err := f.nodes[0].newestWithKey(t.Context(), name, &protocolcache.Depends{})
+		return k, err
+	})
 	require.NoError(t, err)
 	require.Equal(t, ordered.leaf.Raw, newest.leaf.Raw)
 
@@ -493,13 +622,18 @@ func TestAnIssuanceWhoseKeyIsGoneIsPassedOver(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	const name = "two-step." + zone
-	first, _, _, err := s.obtain(t.Context(), name)
+	first, err := obtained(t, s, name)
 	require.NoError(t, err)
 
 	gone := proto.Clone(first.record).(*cmv1.Issued)
 	gone.Key = &cmv1.SecretRef{Name: leafPrefix + "gone"}
 	require.NoError(t, s.keep(t.Context(), gone))
-	got, _, d, err := s.obtain(t.Context(), name)
+	var d protocolcache.Depends
+	got, err := rpctest.Again(t, func() (*kept, error) {
+		k, _, read, err := s.obtain(t.Context(), name)
+		d = read
+		return k, err
+	})
 	require.NoError(t, err)
 	require.Equal(t, first.record.GetKey().GetName(), got.record.GetKey().GetName(), "an issuance whose key is gone was handed out")
 	require.True(t, d.Covers(certificateKey(name, "x")), "a read depends on the name's issuances")
@@ -515,22 +649,29 @@ func TestAFollowerHandsWhatItWritesToTheLeader(t *testing.T) {
 
 	_, _, _, err := follower.obtain(t.Context(), name)
 	require.ErrorIs(t, err, errElsewhere, "a follower ordered")
-	res, err := handler{follower}.Obtain(t.Context(), connect.NewRequest(&cmv1.ObtainRequest{Name: name}))
+	obtain := func() (*connect.Response[cmv1.Obtained], error) {
+		return rpctest.Again(t, func() (*connect.Response[cmv1.Obtained], error) {
+			return handler{follower}.Obtain(t.Context(), connect.NewRequest(&cmv1.ObtainRequest{Name: name}))
+		})
+	}
+	res, err := obtain()
 	require.NoError(t, err)
 	require.Equal(t, 1, f.kept(t, name))
 	held, err := leader.newest(t.Context(), name)
 	require.NoError(t, err)
 	require.Equal(t, held.record.GetKey().GetName(), res.Msg.GetIssuance(), "the leader's issuance is handed on")
-	again, err := handler{follower}.Obtain(t.Context(), connect.NewRequest(&cmv1.ObtainRequest{Name: name}))
+	again, err := obtain()
 	require.NoError(t, err)
 	require.Equal(t, res.Msg.GetIssuance(), again.Msg.GetIssuance(), "kept, a follower answers itself")
 
-	require.NoError(t, follower.secrets.Set(t.Context(), leafKey, leafPrefix+"set-by-a-follower", []byte("k")))
-	got, err := leader.secrets.Get(t.Context(), leafPrefix+"set-by-a-follower")
+	require.NoError(t, rpctest.Sent(t, func() error {
+		return follower.secrets.Set(t.Context(), leafKey, leafPrefix+"set-by-a-follower", []byte("k"))
+	}))
+	got, err := secret(t, leader, leafPrefix+"set-by-a-follower")
 	require.NoError(t, err)
 	require.Equal(t, "k", string(got))
-	require.NoError(t, follower.secrets.Delete(t.Context(), leafPrefix+"set-by-a-follower"))
-	_, err = leader.secrets.Get(t.Context(), leafPrefix+"set-by-a-follower")
+	require.NoError(t, rpctest.Sent(t, func() error { return follower.secrets.Delete(t.Context(), leafPrefix+"set-by-a-follower") }))
+	_, err = secret(t, leader, leafPrefix+"set-by-a-follower")
 	require.ErrorIs(t, err, keyringclient.ErrNotFound)
 
 	// A REQUEST ALREADY SENT ON is not sent again: the leadership is moving.
@@ -570,15 +711,24 @@ func TestAFollowerHoldingADueCertificateHasTheLeaderRenewIt(t *testing.T) {
 	f := newFleet(t, 2, false)
 	leader, follower := f.nodes[0], f.nodes[1]
 	const name = "due." + zone
-	first, _, _, err := leader.obtain(t.Context(), name)
+	first, err := obtained(t, leader, name)
 	require.NoError(t, err)
 	f.advance(first.leaf.NotAfter.Sub(first.leaf.NotBefore) * 3 / 4)
-	due, _, _, err := follower.obtain(t.Context(), name)
-	require.NoError(t, err, "the held certificate answers")
-	require.Equal(t, first.leaf.Raw, due.leaf.Raw)
-	require.Eventually(t, func() bool { return f.kept(t, name) == 2 }, 30*time.Second, 50*time.Millisecond, "the leader never renewed it")
-	renewed(t, follower)
-	renewed(t, leader)
+	// A RENEWAL ASKED FOR OVER A NETWORK THAT FAILED IT is lost, and the next read of
+	// the due certificate asks again: only a renewal no fault touched must land.
+	for {
+		faults := f.faults(follower, leader)
+		due, err := obtained(t, follower, name)
+		require.NoError(t, err, "the held certificate answers")
+		require.Equal(t, first.leaf.Raw, due.leaf.Raw)
+		landed := within(30*time.Second, func() bool { return f.kept(t, name) == 2 })
+		renewed(t, follower)
+		renewed(t, leader)
+		if landed {
+			return
+		}
+		require.NotEqual(t, faults, f.faults(follower, leader), "the leader never renewed it")
+	}
 }
 
 // The certificate a node is handed is cached, bound to the name's issuances, so the
@@ -586,12 +736,22 @@ func TestAFollowerHoldingADueCertificateHasTheLeaderRenewIt(t *testing.T) {
 func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 	f := newFleet(t, 1, false)
 	const name = "told." + zone
-	c := f.client(t)
-	require.Eventually(t, func() bool { return c.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the client never held a session")
-	_, err := c.Certificate(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, 1, c.Cached(), "the answer to the order was not cached")
-	require.Equal(t, []string{name}, c.Held(), "a gateway holding it does not say so")
+	n := f.node(t)
+	c := f.clientOn(t, n)
+	// A SESSION IS AN INSTANT: only a read the network between the client and cm
+	// carried whole says the session it was bound to stayed live.
+	for {
+		require.Eventually(t, func() bool { return c.Sessions() == 1 }, 30*time.Second, 20*time.Millisecond, "the client never held a session")
+		before := f.mn.Faulted(n.ID(), f.cms[0].ID())
+		_, err := rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), name) })
+		require.NoError(t, err)
+		cached, held := c.Cached(), c.Held()
+		if f.mn.Faulted(n.ID(), f.cms[0].ID()) == before {
+			require.Equal(t, 1, cached, "the answer to the order was not cached")
+			require.Equal(t, []string{name}, held, "a gateway holding it does not say so")
+			break
+		}
+	}
 
 	f.nodes[0].Changed(certificateKey(name, "x"))
 	require.Eventually(t, func() bool { return c.Cached() == 0 }, 10*time.Second, 20*time.Millisecond,
@@ -607,7 +767,9 @@ func TestCmsSessionsAreItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	svc := cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = svc.Forget(t.Context(), connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
+	_, err = rpctest.Again(t, func() (*connect.Response[protocolcachev1.ForgetResponse], error) {
+		return svc.Forget(t.Context(), connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
+	})
 	require.NoError(t, err, "releasing on a session that is gone is nothing")
 	lone, err := cmclient.New(servicetest.New(t, f.mn)).Certificates(f.cfg)
 	require.NoError(t, err)
@@ -634,13 +796,18 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
+	certificate := func() (tls.Certificate, error) {
+		return rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), name) })
+	}
 
-	first, err := c.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: name})
+	first, err := rpctest.Again(t, func() (*tls.Certificate, error) {
+		return c.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: name})
+	})
 	require.NoError(t, err)
 
 	// DUE: the held one answers while cm orders its successor.
 	f.advance(first.Leaf.NotAfter.Sub(first.Leaf.NotBefore) * 3 / 4)
-	again, err := c.Certificate(t.Context(), name)
+	again, err := certificate()
 	require.NoError(t, err)
 	require.Equal(t, first.Certificate[0], again.Certificate[0])
 	require.Eventually(t, func() bool {
@@ -654,7 +821,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	renewed(t, s)
 	held, err := s.newest(t.Context(), name)
 	require.NoError(t, err)
-	got, err := c.Certificate(t.Context(), name)
+	got, err := certificate()
 	require.NoError(t, err)
 	require.Equal(t, held.leaf.Raw, got.Certificate[0])
 	renewed(t, s)
@@ -728,13 +895,18 @@ func TestWhatIsRefused(t *testing.T) {
 	require.ErrorContains(t, keeper{keyless}.Keep(t.Context(), "a."+zone, pemOf(t)), "keeping the key")
 	_, err = keyless.newest(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, ErrNotKept, "a chain was kept without its key")
-	err = keeper{http01}.Keep(t.Context(), "b."+zone, pemOf(t))
+	// The key is sealed with the keyring's help, over the network: a keep the network
+	// failed there is sent again.
+	keep := func(s *Store, name string) error {
+		return rpctest.Sent(t, func() error { return keeper{s}.Keep(t.Context(), name, pemOf(t)) })
+	}
+	err = keep(http01, "b."+zone)
 	require.ErrorContains(t, err, "does not name it")
 	require.ErrorContains(t, err, "recording the certificate of b."+zone+" failed after its key was stored; the key was deleted, and the next order starts clean")
 	leaves, err := http01.secrets.List(t.Context(), leafPrefix)
 	require.NoError(t, err)
 	require.Empty(t, leaves, "a chain that was not kept left its key")
-	require.NoError(t, keeper{http01}.Keep(t.Context(), "a."+zone, pemOf(t)))
+	require.NoError(t, keep(http01, "a."+zone))
 
 	// A KEY THAT CANNOT BE DELETED either is named where it is left.
 	stuck, err := Open(h, database(t, h.Peer(), nil), on, nil)
@@ -743,7 +915,7 @@ func TestWhatIsRefused(t *testing.T) {
 	require.NoError(t, stuck.secrets.Close())
 	stuck.secrets, err = keyringclient.New(h.Peer()).Secrets(undeletable{sealed{stuck}}, Name, keyringclient.WithGenesisFallback())
 	require.NoError(t, err)
-	refused := keeper{stuck}.Keep(t.Context(), "b."+zone, pemOf(t))
+	refused := keep(stuck, "b."+zone)
 	require.ErrorContains(t, refused, "does not name it")
 	require.ErrorIs(t, refused, errDown)
 	leaves, err = stuck.secrets.List(t.Context(), leafPrefix)
@@ -823,13 +995,14 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 
 	// A CHAIN WHOSE KEY CM DOES NOT HOLD is never handed out: cm orders one it can
 	// serve.
-	served, err := f.client(t).Certificate(t.Context(), name)
+	c := f.client(t)
+	served, err := rpctest.Again(t, func() (tls.Certificate, error) { return c.Certificate(t.Context(), name) })
 	require.NoError(t, err)
 	require.False(t, slices.Equal(block.Bytes, served.Certificate[0]), "a chain was handed out without its key")
 	f.verify(t, served, name)
 
 	// AN EXPIRED ISSUANCE GOES, with its key, once a newer one is kept.
-	require.NoError(t, f.nodes[0].secrets.Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))
+	require.NoError(t, rpctest.Sent(t, func() error { return f.nodes[0].secrets.Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")) }))
 	row(t, s, name, leafPrefix+"old", far, string(chain))
 	f.advance(2 * time.Hour)
 	require.NoError(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: ref}))

@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
@@ -46,17 +47,17 @@ func TestTheAdminWaitsForItsPassword(t *testing.T) {
 	require.ErrorContains(t, err, "the admin has no password")
 	requireOneLog(t, logs, zapcore.WarnLevel, "genesis.yaml gave auth no admin password", AdminSecret)
 
-	require.NoError(t, f.cloud.Set(ctx, AdminSecret, []byte("plaintext")))
+	require.NoError(t, rpctest.Sent(t, func() error { return f.cloud.Set(ctx, AdminSecret, []byte("plaintext")) }))
 	_, err = f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
 	require.ErrorContains(t, err, "is not a hash")
 	require.NotContains(t, requireOneLog(t, logs, zapcore.ErrorLevel, "is not a password hash", AdminSecret), "plaintext")
 
-	require.NoError(t, f.cloud.Set(ctx, AdminSecret, phc))
+	require.NoError(t, rpctest.Sent(t, func() error { return f.cloud.Set(ctx, AdminSecret, phc) }))
 	_, err = f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: "wrong password"}, ""))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	require.Zero(t, logs.Len())
-	_, err = f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	_, err = again(t, f.sessions().Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	require.Zero(t, logs.Len())
 
@@ -82,7 +83,7 @@ func TestBuiltinAdminLogsInAndIsNeverStored(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 
-	resp, err := f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "ROOT", Password: f.adminP}, ""))
+	resp, err := again(t, f.sessions().Login, req(&authv1.LoginRequest{Name: "ROOT", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	sess := resp.Msg.GetSession()
 	require.Equal(t, AdminID, sess.GetUser().GetId())
@@ -141,7 +142,7 @@ func TestTheAdminSignsInOnceGenesisIsKept(t *testing.T) {
 	f.startAuth()
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.sessions().Login(t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+		_, err := again(t, f.sessions().Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 		done <- err
 	}()
 	select {
@@ -401,12 +402,12 @@ func TestTokensVerifyAcrossNodes(t *testing.T) {
 	f := newFx(t)
 	tok := f.adminToken()
 	other := f.peer()
-	who, err := (&sessionHandler{other}).Whoami(t.Context(), req(&authv1.WhoamiRequest{}, tok))
+	who, err := again(t, (&sessionHandler{other}).Whoami, req(&authv1.WhoamiRequest{}, tok))
 	require.NoError(t, err)
 	require.Equal(t, AdminID, who.Msg.GetId())
 
 	// And the other node signs with the same key, the cloud's.
-	resp, err := (&sessionHandler{other}).Login(t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	resp, err := again(t, (&sessionHandler{other}).Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	k1, err := f.s.keys.Signer(t.Context())
 	require.NoError(t, err)
@@ -418,7 +419,7 @@ func TestTokensVerifyAcrossNodes(t *testing.T) {
 
 	// A token from another cloud does not verify here.
 	elsewhere := f.peer(func(c *Config) { c.Issuer = "tau:elsewhere" })
-	foreign, err := (&sessionHandler{elsewhere}).Login(t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	foreign, err := again(t, (&sessionHandler{elsewhere}).Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	_, err = f.sessions().Whoami(t.Context(), req(&authv1.WhoamiRequest{}, foreign.Msg.GetSession().GetAccessToken()))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
@@ -511,7 +512,7 @@ func TestSignUp(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	signUp := func(name, pw, email string) (*connect.Response[authv1.SignedIn], error) {
-		return f.sessions().SignUp(ctx, req(&authv1.SignUpRequest{Username: name, Password: pw, Email: email}, ""))
+		return again(t, f.sessions().SignUp, req(&authv1.SignUpRequest{Username: name, Password: pw, Email: email}, ""))
 	}
 
 	in, err := signUp("Ada", "ada password", " Ada@Example.com ")

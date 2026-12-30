@@ -59,7 +59,11 @@ func (l links) Keep(ctx context.Context, project, repository, id string, hookSec
 	if err := l.seal(ctx, credentialName(project, repository, id, hookSecretPart), &authv1.LinkHookSecret{Secret: hookSecret}); err != nil {
 		return err
 	}
-	return l.seal(ctx, credentialName(project, repository, id, deployKeyPart), &authv1.LinkDeployKey{Key: deployKey})
+	if err := l.seal(ctx, credentialName(project, repository, id, deployKeyPart), &authv1.LinkDeployKey{Key: deployKey}); err != nil {
+		// No link names a pair kept in half.
+		return errors.Join(err, l.Drop(ctx, project, repository, id))
+	}
+	return nil
 }
 
 func (l links) seal(ctx context.Context, name string, m codec.Record) error {

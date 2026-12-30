@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	controlv1 "github.com/taubyte/tau/pkg/proto/gen/tau/control/v1"
 	authclient "github.com/taubyte/tau/services/auth/client"
@@ -45,15 +46,15 @@ func TestAnAdminUploadsAProvidedCertificate(t *testing.T) {
 	h.links.Grant(testProject, testUser, authclient.Admin)
 
 	narrow, narrowKey := pair(t, "example.com")
-	_, err := h.certificates.Upload(t.Context(), as(testToken, upload(narrow, narrowKey)))
+	_, err := sent(t, h.certificates.Upload, testToken, upload(narrow, narrowKey))
 	require.Equal(t, connect.CodeInvalidArgument, codeOf(err))
 	require.ErrorContains(t, err, "does not cover *.example.com", "the caller is told what is missing")
 	_, other := pair(t, "example.com", "*.example.com")
-	_, err = h.certificates.Upload(t.Context(), as(testToken, upload(narrow, other)))
+	_, err = sent(t, h.certificates.Upload, testToken, upload(narrow, other))
 	require.Equal(t, connect.CodeInvalidArgument, codeOf(err), "a key that is not the leaf's")
 
 	chain, key := pair(t, "example.com", "*.example.com")
-	got, err := h.certificates.Upload(t.Context(), as(testToken, upload(chain, key)))
+	got, err := sent(t, h.certificates.Upload, testToken, upload(chain, key))
 	require.NoError(t, err)
 	require.Equal(t, exampleCertificate, got.Msg.GetCertificate())
 	require.Equal(t, []string{"*.example.com", "example.com"}, got.Msg.GetNames())
@@ -61,12 +62,14 @@ func TestAnAdminUploadsAProvidedCertificate(t *testing.T) {
 
 	kept := cm.New(h.in).Kept()
 	t.Cleanup(func() { kept.Close() })
-	held, err := kept.Held(t.Context(), &cmv1.CertificateRef{Project: testProject, Id: exampleCertificate}, true)
+	held, err := rpctest.Again(t, func() (*cmv1.Issued, error) {
+		return kept.Held(t.Context(), &cmv1.CertificateRef{Project: testProject, Id: exampleCertificate}, true)
+	})
 	require.NoError(t, err)
 	require.Equal(t, chain, held.GetChain())
 	require.True(t, held.GetProvided())
 
-	read, err := h.domains.Certificate(t.Context(), as(testToken, &controlv1.CertificateRef{Project: testProject, Environment: "staging", Name: "api.example.com"}))
+	read, err := sent(t, h.domains.Certificate, testToken, &controlv1.CertificateRef{Project: testProject, Environment: "staging", Name: "api.example.com"})
 	require.NoError(t, err)
 	require.Equal(t, chain, read.Msg.GetChain())
 }
@@ -78,19 +81,19 @@ func TestWhatAnUploadRefuses(t *testing.T) {
 	chain, key := pair(t, "example.com", "*.example.com")
 
 	h.links.Grant(testProject, testUser, authclient.Contributor)
-	_, err := h.certificates.Upload(t.Context(), as(testToken, upload(chain, key)))
+	_, err := sent(t, h.certificates.Upload, testToken, upload(chain, key))
 	require.Equal(t, connect.CodeNotFound, codeOf(err), "only an admin uploads")
 	_, err = h.certificates.Upload(t.Context(), as("", upload(chain, key)))
 	require.Equal(t, connect.CodeUnauthenticated, codeOf(err))
 
 	h.links.Grant(testProject, testUser, authclient.Admin)
-	_, err = h.certificates.Upload(t.Context(), as(testToken, upload(chain, key)))
+	_, err = sent(t, h.certificates.Upload, testToken, upload(chain, key))
 	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	require.ErrorContains(t, err, "environment staging orders certificate", "one environment orders it from acme")
 
 	undeclared := upload(chain, key)
 	undeclared.Certificate = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f7081bb"
-	_, err = h.certificates.Upload(t.Context(), as(testToken, undeclared))
+	_, err = sent(t, h.certificates.Upload, testToken, undeclared)
 	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	require.ErrorContains(t, err, "no environment of the project declares certificate")
 }
@@ -101,7 +104,7 @@ func TestAnUploadBeforeAnyDeploymentIsRefused(t *testing.T) {
 	h.claiming(t)
 	h.links.Grant(testProject, testUser, authclient.Admin)
 	chain, key := pair(t, "example.com", "*.example.com")
-	_, err := h.certificates.Upload(t.Context(), as(testToken, upload(chain, key)))
+	_, err := sent(t, h.certificates.Upload, testToken, upload(chain, key))
 	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	require.ErrorContains(t, err, "deploy its declaration, then upload it")
 }

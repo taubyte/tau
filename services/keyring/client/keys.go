@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,26 +31,79 @@ var (
 
 // first calls fn on the keyring's nodes in turn until one answers. An answer about
 // the request -- not found, invalid -- is the answer: another node would give it too.
-func (c *Client) first(fn func(api keyringv1connect.KeyringServiceClient) error) error {
+// While it reaches no node, none being found or none it calls reached, it asks again
+// as the node's rpc.Retry says a client waits for a service it cannot reach yet. A
+// call that reached the keyring is never repeated.
+func (c *Client) first(ctx context.Context, fn func(api keyringv1connect.KeyringServiceClient) error) error {
+	var err error
+	// Do's own error is the last attempt's, which err holds.
+	rpc.RetryOf(c.node).Do(ctx, func() error {
+		var reached bool
+		reached, err = c.once(fn)
+		if reached {
+			return nil
+		}
+		return err
+	})
+	return err
+}
+
+// once is one pass of first over the nodes found, and whether it reached any.
+func (c *Client) once(fn func(api keyringv1connect.KeyringServiceClient) error) (bool, error) {
 	known := c.Known()
 	if len(known) == 0 {
-		return ErrUnreachable
+		return false, ErrUnreachable
 	}
-	var failures []error
+	var (
+		failures []error
+		reached  bool
+	)
 	for _, id := range known {
 		api, err := c.At(id)
 		if err == nil {
 			err = fn(api)
 		}
 		if err == nil {
-			return nil
+			return true, nil
 		}
 		if code := connect.CodeOf(err); code == connect.CodeNotFound || code == connect.CodeInvalidArgument {
-			return err
+			return true, err
 		}
+		reached = reached || !rpc.Unreached(err)
 		failures = append(failures, fmt.Errorf("%s: %w", id, err))
 	}
-	return fmt.Errorf("%w: %w", ErrUnreachable, errors.Join(failures...))
+	return reached, unreachable(failures)
+}
+
+// unreachable is ErrUnreachable, with why each node asked failed.
+func unreachable(failures []error) error {
+	if len(failures) == 0 {
+		return ErrUnreachable
+	}
+	return fmt.Errorf("%w: %w", ErrUnreachable, failed(failures))
+}
+
+// failed joins why each node asked failed, those to send again first: the call
+// answers with the first one's code, and such a node may answer when it is asked
+// again, whatever the others said.
+func failed(failures []error) error {
+	slices.SortStableFunc(failures, func(a, b error) int {
+		switch {
+		case sendAgain(a) == sendAgain(b):
+			return 0
+		case sendAgain(a):
+			return -1
+		default:
+			return 1
+		}
+	})
+	return errors.Join(failures...)
+}
+
+// sendAgain is whether a call failed with what its caller sends again: it was
+// Unavailable, or it never reached the node.
+func sendAgain(err error) bool {
+	return connect.CodeOf(err) == connect.CodeUnavailable || rpc.Unreached(err)
 }
 
 // read is fn, a call that changes nothing, asked again as rpc.Reads says within the
@@ -62,7 +116,7 @@ func (c *Client) read(ctx context.Context, fn func(context.Context) error) error
 func (c *Client) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
 	var rings []*keyringv1.Ring
 	err := c.read(ctx, func(ctx context.Context) error {
-		return c.first(func(api keyringv1connect.KeyringServiceClient) error {
+		return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 			res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 			if err != nil {
 				return err
@@ -97,26 +151,33 @@ func (c *Client) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
 	var failures []error
 	for _, node := range c.Known() {
 		api, err := c.At(node)
+		if err == nil {
+			r, err = c.ringAt(ctx, api, id)
+		}
 		if err != nil {
-			failures = append(failures, err)
+			failures = append(failures, fmt.Errorf("%s: %w", node, err))
 			continue
 		}
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		c.ringsMu.Lock()
-		for _, r := range res.Msg.GetRings() {
-			c.rings[r.GetId()] = r
-		}
-		r, ok = c.rings[id]
-		c.ringsMu.Unlock()
-		if ok {
+		if r != nil {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("ring %s: %w", id, errors.Join(append(failures, ErrUnreachable)...))
+	return nil, fmt.Errorf("ring %s: %w", id, unreachable(failures))
+}
+
+// ringAt is ring id as one node offers it, nil when it offers no such ring; every
+// ring it offers is kept.
+func (c *Client) ringAt(ctx context.Context, api keyringv1connect.KeyringServiceClient, id string) (*keyringv1.Ring, error) {
+	res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
+	if err != nil {
+		return nil, err
+	}
+	c.ringsMu.Lock()
+	defer c.ringsMu.Unlock()
+	for _, r := range res.Msg.GetRings() {
+		c.rings[r.GetId()] = r
+	}
+	return c.rings[id], nil
 }
 
 // keyAAD binds a key encrypted to a ring to the key it is and the ring it is for.
@@ -171,18 +232,23 @@ func (c *Client) bestOffered(ctx context.Context, refused map[string]bool) (*key
 	if len(refused) == 0 {
 		return nil, ErrNoRing
 	}
+	var failures []error
 	for _, node := range c.Known() {
 		api, err := c.At(node)
-		if err != nil {
-			continue
+		var res *connect.Response[keyringv1.RingList]
+		if err == nil {
+			res, err = api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		}
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", node, err))
 			continue
 		}
 		if r := best(without(res.Msg.GetRings(), refused)); r != nil {
 			return r, nil
 		}
+	}
+	if len(failures) > 0 {
+		return nil, fmt.Errorf("%w: %w", ErrNoRing, unreachable(failures))
 	}
 	return nil, ErrNoRing
 }
@@ -209,7 +275,7 @@ func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyring
 		return nil, err
 	}
 	var stored *keyringv1.Stored
-	err = c.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err = c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
 		if err == nil {
 			stored = res.Msg
@@ -223,7 +289,7 @@ func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyring
 func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
 	var out *keyringv1.StoredKey
 	err := c.read(ctx, func(ctx context.Context) error {
-		return c.first(func(api keyringv1connect.KeyringServiceClient) error {
+		return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
 			if err == nil {
 				out = res.Msg
@@ -283,7 +349,7 @@ func (c *Client) openOnce(ctx context.Context, sk *keyringv1.StoredKey) ([]byte,
 		partials = append(partials, &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()})
 	}
 	if uint32(len(partials)) < ring.GetThreshold() {
-		return nil, fmt.Errorf("collected %d of %d partial decryptions of %s: %w", len(partials), ring.GetThreshold(), sk.GetRing(), errors.Join(failures...))
+		return nil, fmt.Errorf("collected %d of %d partial decryptions of %s: %w", len(partials), ring.GetThreshold(), sk.GetRing(), failed(failures))
 	}
 	return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, partials, uint(ring.GetThreshold()), keyAAD(sk.GetRef(), sk.GetRing()))
 }
@@ -358,12 +424,12 @@ func (c *Client) openGenesisOnce(ctx context.Context, sk *keyringv1.StoredKey) (
 		p := &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()}
 		return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, []*tdh.Partial{p}, 1, keyAAD(sk.GetRef(), sk.GetRing()))
 	}
-	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrUnreachable)...))
+	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), unreachable(failures))
 }
 
 // delete removes one version of ref from the keyring.
 func (c *Client) delete(ctx context.Context, ref *keyringv1.KeyRef, v uint64) error {
-	return c.first(func(api keyringv1connect.KeyringServiceClient) error {
+	return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 		_, err := api.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
 		return err
 	})
@@ -378,7 +444,7 @@ func (c *Client) healthy(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 	healthy := false
-	err := c.first(func(api keyringv1connect.KeyringServiceClient) error {
+	err := c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
 		res, err := api.Health(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		if err == nil {
 			healthy = res.Msg.GetHealthy()

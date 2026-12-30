@@ -7,7 +7,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/services/auth/token"
 	keyring "github.com/taubyte/tau/services/keyring/client"
 )
 
@@ -18,7 +20,9 @@ func mintLater[T any](t *testing.T, f *fx, name string, kind keyring.Kind[T]) {
 	raw, err := kind.Mint()
 	require.NoError(t, err)
 	at := time.Now().Add(time.Hour).UnixNano()
-	require.NoError(t, f.s.secrets.Set(t.Context(), cloudKey, fmt.Sprintf("%s/%020d-later", name, at), raw))
+	require.NoError(t, rpctest.Sent(t, func() error {
+		return f.s.secrets.Set(t.Context(), cloudKey, fmt.Sprintf("%s/%020d-later", name, at), raw)
+	}))
 }
 
 // Each of the cloud's keys is minted by the first node that needs it, and every node
@@ -26,16 +30,22 @@ func mintLater[T any](t *testing.T, f *fx, name string, kind keyring.Kind[T]) {
 func TestACloudKeyIsMintedOnceForEveryNode(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	mine, err := f.s.keys.Signer(ctx)
+	pepperOf := func(k *cloudKeys) (string, error) {
+		return rpctest.Again(t, func() (string, error) {
+			id, _, err := k.Pepper(ctx)
+			return id, err
+		})
+	}
+	mine, err := rpctest.Again(t, func() (*token.Signer, error) { return f.s.keys.Signer(ctx) })
 	require.NoError(t, err)
-	mineID, _, err := f.s.keys.Pepper(ctx)
+	mineID, err := pepperOf(f.s.keys)
 	require.NoError(t, err)
 
 	p := f.peer()
-	theirs, err := p.keys.Signer(ctx)
+	theirs, err := rpctest.Again(t, func() (*token.Signer, error) { return p.keys.Signer(ctx) })
 	require.NoError(t, err)
 	require.Equal(t, mine.KeyID(), theirs.KeyID(), "a second node minted a signing key of its own")
-	theirID, _, err := p.keys.Pepper(ctx)
+	theirID, err := pepperOf(p.keys)
 	require.NoError(t, err)
 	require.Equal(t, mineID, theirID)
 	for _, name := range []string{SigningSecret, PepperSecret} {
@@ -56,7 +66,9 @@ func TestAKeyOfTheWrongShapeIsRefused(t *testing.T) {
 		},
 	} {
 		f := newFx(t)
-		require.NoError(t, f.s.secrets.Set(t.Context(), cloudKey, name+"/00000000000000000001-bad", []byte("short")))
+		require.NoError(t, rpctest.Sent(t, func() error {
+			return f.s.secrets.Set(t.Context(), cloudKey, name+"/00000000000000000001-bad", []byte("short"))
+		}))
 		require.ErrorContains(t, use(f), name)
 	}
 }
@@ -88,7 +100,7 @@ func TestANewerSigningKeyTakesOver(t *testing.T) {
 	mintLater(t, f, SigningSecret, signing{})
 
 	p := f.peer()
-	resp, err := (&sessionHandler{p}).Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	resp, err := again(t, (&sessionHandler{p}).Login, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	after := resp.Msg.GetSession().GetAccessToken()
 	theirs, err := p.keys.Signer(ctx)
@@ -121,7 +133,7 @@ func TestANewerPepperLeavesOlderHashesSigningIn(t *testing.T) {
 		_, err = p.passwordOf(ctx, u.ID)
 		return err == nil
 	}, 30*time.Second, 20*time.Millisecond, "the node joining never held the account")
-	_, err := (&sessionHandler{p}).Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
+	_, err := again(t, (&sessionHandler{p}).Login, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
 	require.NoError(t, err)
 	id, _, err := p.keys.Pepper(ctx)
 	require.NoError(t, err)

@@ -1,7 +1,10 @@
 package keyring
 
 import (
+	"bytes"
 	"crypto/rand"
+	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -9,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
@@ -27,10 +31,23 @@ func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
 	require.EqualValues(t, 2, ring.GetThreshold())
 
 	key := newKey(t)
-	stored := storeKey(t, c.follower(), ref("cm", "domain"), ring, key)
+	// Stored says what one store did only when the network carried it intact: a send
+	// it faulted may have stored the key, and the send after answers with that.
+	var (
+		r      *keyringv1.KeyRef
+		stored *keyringv1.Stored
+	)
+	for run := 0; ; run++ {
+		r = ref("cm", "domain", strconv.Itoa(run))
+		before := c.faults()
+		stored = storeKey(t, c.follower(), r, ring, key)
+		require.EqualValues(t, 1, stored.GetNewest().GetVersion())
+		require.Equal(t, ring.GetId(), stored.GetNewest().GetRing())
+		if c.faults() == before {
+			break
+		}
+	}
 	require.True(t, stored.GetStored())
-	require.EqualValues(t, 1, stored.GetNewest().GetVersion())
-	assert.Equal(t, ring.GetId(), stored.GetNewest().GetRing())
 
 	var got []byte
 	require.Eventually(t, func() bool {
@@ -40,16 +57,21 @@ func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond)
 	assert.Equal(t, key, got)
 
-	// The storage holds the key encrypted, never in the clear.
-	raw, held, err := c.leader().storage.Get(versionPath(ref("cm", "domain"), 1))
-	require.NoError(t, err)
-	require.True(t, held)
+	// The storage holds the key encrypted, never in the clear, once the leader of the
+	// moment has applied it.
+	var raw []byte
+	require.Eventually(t, func() bool {
+		var held bool
+		var err error
+		raw, held, err = c.leader().storage.Get(versionPath(r, 1))
+		return err == nil && held
+	}, 10*time.Second, 20*time.Millisecond)
 	assert.NotContains(t, string(raw), string(key))
 
 	// One peer's partial is not enough.
 	c.stop(2)
 	c.stop(1)
-	_, err = openKey(t.Context(), c, stored.GetNewest(), ring)
+	_, err := openKey(t.Context(), c, stored.GetNewest(), ring)
 	require.Error(t, err, "a key opened below its ring's threshold")
 }
 
@@ -58,19 +80,28 @@ func TestAStoreInsideTheMinimumIntervalAnswersWithTheNewest(t *testing.T) {
 	c := newCluster(t, 2, WithMinInterval(time.Minute), withClock(clock))
 	ring := c.awaitRing()
 
-	first := storeKey(t, c.leader(), ref("auth", "signing"), ring, newKey(t))
-	require.True(t, first.GetStored())
+	// Stored says what one store did only when the network carried it intact.
+	for run := 0; ; run++ {
+		r := ref("auth", "signing", strconv.Itoa(run))
+		before := c.faults()
+		first := storeKey(t, c.leader(), r, ring, newKey(t))
+		require.EqualValues(t, 1, first.GetNewest().GetVersion())
 
-	// Two nodes minting at once end with one key: the later gets the first back.
-	second := storeKey(t, c.follower(), ref("auth", "signing"), ring, newKey(t))
-	assert.False(t, second.GetStored())
-	assert.EqualValues(t, 1, second.GetNewest().GetVersion())
-	assert.Equal(t, first.GetNewest().GetEncrypted(), second.GetNewest().GetEncrypted())
+		// Two nodes minting at once end with one key: the later gets the first back.
+		second := storeKey(t, c.follower(), r, ring, newKey(t))
+		assert.False(t, second.GetStored())
+		assert.EqualValues(t, 1, second.GetNewest().GetVersion())
+		assert.Equal(t, first.GetNewest().GetEncrypted(), second.GetNewest().GetEncrypted())
 
-	clock.advance(time.Minute)
-	third := storeKey(t, c.follower(), ref("auth", "signing"), ring, newKey(t))
-	assert.True(t, third.GetStored())
-	assert.EqualValues(t, 2, third.GetNewest().GetVersion())
+		clock.advance(time.Minute)
+		third := storeKey(t, c.follower(), r, ring, newKey(t))
+		assert.EqualValues(t, 2, third.GetNewest().GetVersion())
+		if c.faults() == before {
+			assert.True(t, first.GetStored())
+			assert.True(t, third.GetStored())
+			return
+		}
+	}
 }
 
 func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
@@ -127,38 +158,57 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	key := newKey(t)
 	public, err := publicOf(ring)
 	require.NoError(t, err)
-	w, err := tdh.Wrap(public, key, aad(ref("cm", "acme"), ring.GetId()))
-	require.NoError(t, err)
-	var stored *keyringv1.Stored
-	require.Eventually(t, func() bool {
-		res, err := (&keyringHandler{c.follower()}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
-		if connect.CodeOf(err) == connect.CodeUnavailable {
-			return false
-		}
+	// Stored says what one write did only when the network carried it intact: a send
+	// it faulted may have stored the key, and the send after answers with that.
+	var (
+		r      *keyringv1.KeyRef
+		stored *keyringv1.Stored
+	)
+	for run := 0; ; run++ {
+		r = ref("cm", "acme", strconv.Itoa(run))
+		w, err := tdh.Wrap(public, key, aad(r, ring.GetId()))
 		require.NoError(t, err)
+		before := c.faults()
+		res, err := rpctest.Again(t, func() (*connect.Response[keyringv1.Stored], error) {
+			return (&keyringHandler{c.follower()}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+		})
+		require.NoError(t, err, "a write off the leader was never made")
 		stored = res.Msg
-		return true
-	}, 30*time.Second, 100*time.Millisecond, "a write off the leader was never made")
-	require.True(t, stored.GetStored())
-	k, err := version(c.leader().storage, ref("cm", "acme"), 0)
-	require.NoError(t, err)
-	assert.Equal(t, stored.GetNewest().GetEncrypted(), k.GetEncrypted())
-
-	require.Eventually(t, func() bool {
-		_, err := (&keyringHandler{c.follower()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("cm", "acme")}))
-		if connect.CodeOf(err) == connect.CodeUnavailable {
-			return false
+		require.EqualValues(t, 1, stored.GetNewest().GetVersion())
+		if c.faults() == before {
+			break
 		}
-		require.NoError(t, err)
-		return true
-	}, 30*time.Second, 100*time.Millisecond, "a delete off the leader was never made")
-	_, err = version(c.leader().storage, ref("cm", "acme"), 0)
-	require.ErrorIs(t, err, ErrNotFound)
+	}
+	require.True(t, stored.GetStored())
+	require.Eventually(t, func() bool {
+		k, err := version(c.leader().storage, r, 0)
+		return err == nil && bytes.Equal(stored.GetNewest().GetEncrypted(), k.GetEncrypted())
+	}, 10*time.Second, 20*time.Millisecond, "the leader of the moment never held the write")
 
-	// A write already sent on once is refused rather than chasing leadership.
-	sent := connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, err := (&keyringHandler{c.follower()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
+		return err
+	}), "a delete off the leader was never made")
+	require.Eventually(t, func() bool {
+		_, err := version(c.leader().storage, r, 0)
+		return errors.Is(err, ErrNotFound)
+	}, 10*time.Second, 20*time.Millisecond, "the leader of the moment still held a deleted key")
+
+	// A write already sent on once is refused rather than chasing leadership, by a
+	// node that does not lead: run until the node led at no point of the step.
+	sent := connect.NewRequest(&keyringv1.StoreRequest{Ref: r, Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})
 	sent.Header().Set(sentHeader, "1")
-	_, err = (&keyringHandler{c.follower()}).Store(t.Context(), sent)
+	for {
+		s := c.follower()
+		before, leads := leadership(s)
+		if leads {
+			continue
+		}
+		_, err = (&keyringHandler{s}).Store(t.Context(), sent)
+		if after, _ := leadership(s); after == before {
+			break
+		}
+	}
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -284,8 +334,10 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 	_, err := ring(c.leader().storage, first.GetId())
 	require.NoError(t, err, "a ring a key is encrypted to was retired")
 
-	_, err = (&keyringHandler{c.leader()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: stored.GetNewest().GetRef()}))
-	require.NoError(t, err)
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, err := (&keyringHandler{c.leader()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: stored.GetNewest().GetRef()}))
+		return err
+	}))
 	require.Eventually(t, func() bool {
 		gone, err := retired(c.leader().storage, first.GetId())
 		if err != nil || !gone {
@@ -307,7 +359,10 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 	require.NoError(t, err)
 	w, err := tdh.Wrap(public, newKey(t), aad(ref("late"), first.GetId()))
 	require.NoError(t, err)
-	_, err = (&keyringHandler{c.leader()}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("late"), Ring: first.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	err = rpctest.Sent(t, func() error {
+		_, err := (&keyringHandler{c.leader()}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("late"), Ring: first.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+		return err
+	})
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 

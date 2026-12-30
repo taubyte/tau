@@ -18,6 +18,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
@@ -194,17 +195,46 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	following := openOrgs(t)
 	c := serveHTTP(t, NewServer(following, bearer{}, leadingFrom(follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host())))
 
-	g, err := c.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
-	require.NoError(t, err)
-	require.Equal(t, "acme", g.Msg.GetName())
-	gs, err := leading.Orgs(ctx, "u1")
-	require.NoError(t, err)
-	require.Len(t, gs, 2, "the write did not land on the leader")
-	gs, err = following.Orgs(ctx, "u1")
-	require.NoError(t, err)
-	require.Empty(t, gs, "the write landed where it was refused")
+	// The write is made on the leader once, which a run whose answer the network may
+	// have lost cannot show: such a run is checked for what it may show, and the
+	// write made again under another name until a run is carried whole.
+	for run := 0; ; run++ {
+		name := "acme"
+		if run > 0 {
+			name = fmt.Sprintf("acme-%d", run)
+		}
+		faulted := mn.Faulted(a.ID(), b.ID())
+		g, err := c.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: name}))
+		intact := mn.Faulted(a.ID(), b.ID()) == faulted
+		if err == nil || intact {
+			require.NoError(t, err)
+			require.Equal(t, name, g.Msg.GetName())
+		} else {
+			require.True(t, rpctest.SendAgain(err), "a write the network failed answered %v", err)
+		}
+		gs, err := leading.Orgs(ctx, "u1")
+		require.NoError(t, err)
+		made := 0
+		for _, g := range gs {
+			if g.Name == name {
+				made++
+			}
+		}
+		require.LessOrEqual(t, made, 1, "the write was made twice")
+		gs, err = following.Orgs(ctx, "u1")
+		require.NoError(t, err)
+		require.Empty(t, gs, "the write landed where it was refused")
+		if g != nil {
+			require.Equal(t, 1, made, "the write did not land on the leader")
+		}
+		if intact {
+			break
+		}
+	}
 
-	_, err = c.CreateOrg(ctx, as("", &authv1.CreateOrgRequest{Name: "anon"}))
+	_, err = rpctest.Again(t, func() (*connect.Response[authv1.Org], error) {
+		return c.CreateOrg(ctx, as("", &authv1.CreateOrgRequest{Name: "anon"}))
+	})
 	require.Equal(t, connect.CodeUnauthenticated, code(err), "the leader made a write with no caller")
 
 	sent := as("u1", &authv1.CreateOrgRequest{Name: "again"})
@@ -249,10 +279,14 @@ func TestALinkWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	t.Cleanup(fsrv.Close)
 	c := authv1connect.NewLinkServiceClient(fsrv.Client(), fsrv.URL, codec.Option())
 
-	proven, err := c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "github.com/acme/shop"}))
+	proven, err := rpctest.Again(t, func() (*connect.Response[authv1.RepositoryLink], error) {
+		return c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "github.com/acme/shop"}))
+	})
 	require.NoError(t, err)
 	require.NotZero(t, proven.Msg.GetProvenUnix())
-	read, err := c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "github.com/acme/shop", Refused: true}))
+	read, err := rpctest.Again(t, func() (*connect.Response[authv1.RepositoryLink], error) {
+		return c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "github.com/acme/shop", Refused: true}))
+	})
 	require.NoError(t, err)
 	require.NotZero(t, read.Msg.GetKeyRefusedUnix())
 	ls, err := leading.LinksOf(ctx, p.ID, "github.com/acme/shop")
