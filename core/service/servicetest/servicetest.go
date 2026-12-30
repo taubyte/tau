@@ -64,6 +64,19 @@ func New(t testing.TB, mn *taupeer.Mocknet, others ...*Instance) *Instance {
 	return in
 }
 
+// ReachFor is how long a caller that must get through waits for a service it cannot
+// reach yet, as a node's own budget does: past the longest cut a fault profile makes
+// and the interval discovery doubts a node whose connection was lost, so a partition
+// that heals is waited out rather than answered as no node known.
+const ReachFor = 3 * time.Second
+
+// Reaching is node, every client on it waiting ReachFor for what it cannot reach yet
+// in place of the moment an instance waits.
+func Reaching[N rpc.Keeper](node N) N {
+	rpc.SetRetry(node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: ReachFor})
+	return node
+}
+
 // Finds waits until from's discovery finds each of at serving id.
 func Finds(t testing.TB, from taupeer.Node, id protocol.ID, at ...libp2ppeer.ID) {
 	t.Helper()

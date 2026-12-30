@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -14,7 +13,6 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -75,15 +73,10 @@ func served(t *testing.T, l *Links, ids *Identities) (*client.Client, between) {
 	}
 	require.Equal(t, service.Auth, n.Descriptor().Name)
 	auth.Start(t, service.Auth, n)
-	in := servicetest.New(t, mn, auth)
-	rpc.SetRetry(in.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
+	in := servicetest.Reaching(servicetest.New(t, mn, auth))
 	servicetest.Finds(t, in, client.Protocol, auth.ID())
 	return client.New(in), between{mn: mn, in: in.ID(), auth: auth.ID()}
 }
-
-// reachFor is how long a caller that must get through waits for an auth node it
-// cannot reach yet: longer than the network's longest cut.
-const reachFor = 3 * time.Second
 
 // sending is links called as the cloud's services call them: an answer the contract
 // says to send again is sent again.

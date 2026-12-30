@@ -36,20 +36,9 @@ func newNode(t *testing.T, mn *peer.Mocknet, cm ...*cmmock.CM) *servicetest.Inst
 // beside is a node running no cm, once its discovery finds far's.
 func beside(t *testing.T, mn *peer.Mocknet, far *servicetest.Instance) *servicetest.Instance {
 	t.Helper()
-	near := reaching(servicetest.New(t, mn, far))
+	near := servicetest.Reaching(servicetest.New(t, mn, far))
 	servicetest.Finds(t, near, client.Protocol, far.ID())
 	return near
-}
-
-// reachFor is how long a caller that must get through waits for a cm node it cannot
-// reach yet: longer than the network's longest cut.
-const reachFor = 3 * time.Second
-
-// reaching is n, waiting for what it cannot reach yet as long as a caller that must
-// get through does.
-func reaching(n *servicetest.Instance) *servicetest.Instance {
-	rpc.SetRetry(n.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
-	return n
 }
 
 // unfound is cm as a client reaches it on a node of its own that finds no cm yet,

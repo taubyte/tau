@@ -51,7 +51,7 @@ func served(t *testing.T) cloud {
 	dns := cmtest.ServeZone(t)
 	at := servicetest.New(t, mn, ring)
 	cmtest.Serve(t, at, client.HostConfig{CloudFqdn: cloudZone, CM: client.Config{Resolver: dns.Addr}})
-	n := reaching(servicetest.New(t, mn, at))
+	n := servicetest.Reaching(servicetest.New(t, mn, at))
 	servicetest.Finds(t, n, client.Protocol, at.ID())
 	return cloud{mn: mn, cm: at, node: n, dns: dns}
 }

@@ -23,7 +23,6 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/containers/gc"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -217,12 +216,6 @@ func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node
 	return n, n.host.Peer().Host(), factory
 }
 
-// reachFor is how long the worker's clients wait for a service they reach, as a
-// node's own budget does: past the longest cut a fault profile makes and the
-// interval discovery doubts a node whose connection was lost, so a partition that
-// heals is waited out rather than answered as no node known.
-const reachFor = 3 * time.Second
-
 // startNode is makeNode, saying why the worker would not start.
 func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, *memFactory, error) {
 	t.Helper()
@@ -240,7 +233,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		Node: p, root: cfg.Root, now: o.now, cfg: cfg,
 		Served: &service.Served{},
 	}
-	rpc.SetRetry(p, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
+	servicetest.Reaching(p)
 	h.provide("", databases{o.factory})
 	n := &node{host: h, net: mn, cloud: []libp2ppeer.ID{p.ID()}}
 	var cloud []*servicetest.Instance

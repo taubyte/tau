@@ -99,17 +99,6 @@ func (f *fleet) peers() []peer.ID {
 	return out
 }
 
-// reachFor is how long a caller that must get through waits for a cm node it cannot
-// reach yet: longer than the network's longest cut.
-const reachFor = 3 * time.Second
-
-// reaching is n, waiting for what it cannot reach yet as long as a caller that must
-// get through does.
-func reaching(n *servicetest.Instance) *servicetest.Instance {
-	rpc.SetRetry(n.Node, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
-	return n
-}
-
 // node is a node of the test that runs no cm, once its discovery finds every cm
 // node, waiting for one as reaching does.
 func (f *fleet) node(t *testing.T) *servicetest.Instance {
@@ -117,7 +106,7 @@ func (f *fleet) node(t *testing.T) *servicetest.Instance {
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	n := reaching(servicetest.New(t, f.mn, cms...))
+	n := servicetest.Reaching(servicetest.New(t, f.mn, cms...))
 	f.nodesMu.Lock()
 	f.others = append(f.others, n)
 	f.nodesMu.Unlock()
@@ -244,7 +233,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	in := reaching(servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...))
+	in := servicetest.Reaching(servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...))
 	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.copyOn(t, in), WithClock(f.Now), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	if len(cms) > 0 {
@@ -287,7 +276,7 @@ func (f *fleet) connect(t *testing.T) {
 		for _, n := range others {
 			// A DIAL THE NETWORK CUT is dialled again once the cut heals.
 			var err error
-			require.True(t, within(reachFor, func() bool {
+			require.True(t, within(servicetest.ReachFor, func() bool {
 				err = n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID()))
 				return err == nil
 			}), "a node never reached a cm node: %v", err)
