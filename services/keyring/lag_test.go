@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,6 +12,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/core/service"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
@@ -66,6 +68,14 @@ func TestAPeerThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 	require.NoError(t, err, "a peer that had not applied a key yet said it was not there")
 	assert.Equal(t, stored.GetNewest().GetR(), got.Msg.GetR())
 
+	// A copy named is the copy read from the leader, and no other is.
+	named := &keyringv1.KeyRequest{Ref: k, Version: 1, Copy: stored.GetNewest().GetCopy()}
+	got, err = (&keyringHandler{lag}).Key(ctx, connect.NewRequest(named))
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(stored.GetNewest(), got.Msg))
+	_, err = (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1, Copy: strings.Repeat("0", 2*copyBytes)}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
 	// A read another node already sent goes no further.
 	sent := connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1})
 	sent.Header().Set(sentHeader, "1")
@@ -84,6 +94,8 @@ func TestAPeerThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, lag.local.Put(ctx, ring.GetId(), secretsharing.Share{ID: id, Value: tdh.Group.RandomNonZeroScalar(rand.Reader)}))
 	_, err = lag.partial(ctx, &keyringv1.KeyRequest{Ref: k, Version: 1})
+	require.NoError(t, err)
+	_, err = lag.partial(ctx, named)
 	require.NoError(t, err)
 
 	// Without a leader, a peer answers with what it holds.

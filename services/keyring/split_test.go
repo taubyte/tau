@@ -58,11 +58,10 @@ func keyOn(t *testing.T, s *server, req *keyringv1.KeyRequest) (*keyringv1.Store
 	return got, err
 }
 
-// holds is whether s holds k as it was acknowledged, asked for by all that names
-// it: its key, version and copy.
-func holds(t *testing.T, s *server, k *keyringv1.StoredKey) bool {
-	t.Helper()
-	held, err := keyOn(t, s, &keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()})
+// holds is whether s keeps k itself, as it was acknowledged, found by all that
+// names it: its key, version and copy. No other node is asked.
+func holds(s *server, k *keyringv1.StoredKey) bool {
+	held, err := version(s.storage, k.GetRef(), k.GetVersion(), k.GetCopy())
 	return err == nil && proto.Equal(held, k)
 }
 
@@ -72,11 +71,12 @@ func holds(t *testing.T, s *server, k *keyringv1.StoredKey) bool {
 type shelves struct {
 	mu     sync.Mutex
 	kept   []map[string][]byte
+	listed []int
 	merged bool
 }
 
 func newShelves(sides int) *shelves {
-	s := &shelves{kept: make([]map[string][]byte, sides)}
+	s := &shelves{kept: make([]map[string][]byte, sides), listed: make([]int, sides)}
 	for i := range s.kept {
 		s.kept[i] = map[string][]byte{}
 	}
@@ -143,9 +143,18 @@ func (s shelf) Delete(_ context.Context, name string) error {
 	return nil
 }
 
+// listed is how many times the side listed its shelf. A rotation pass lists
+// what it moves before moving any of it.
+func (s shelf) listed() int {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	return s.all.listed[s.side]
+}
+
 func (s shelf) List(_ context.Context, prefix string) ([]string, error) {
 	s.all.mu.Lock()
 	defer s.all.mu.Unlock()
+	s.all.listed[s.side]++
 	var out []string
 	for name := range s.kept() {
 		if strings.HasPrefix(name, prefix) {
@@ -232,6 +241,9 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, members, 1, "side %d is not a group of its own", i)
 		side.secrets = serve(t, c.nodes[i], shelf{store, i}, owner, opts...)
+		// The pass a client runs at once has found the shelf empty, so has nothing
+		// to move; the next is an hour off.
+		require.Eventually(t, func() bool { return shelf{store, i}.listed() > 0 }, 10*time.Second, 10*time.Millisecond)
 		for n := range 3 {
 			name, value := fmt.Sprintf("side-%d/before-%d", i, n), fmt.Appendf(nil, "side %d's secret %d", i, n)
 			require.NoError(t, side.secrets.Set(t.Context(), key, name, value))
@@ -265,14 +277,14 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 		}
 		assert.True(t, proto.Equal(newest, k), "node %d names another copy newest", j)
 		for i, side := range sides {
-			assert.True(t, holds(t, s, side.acked), "node %d no longer holds the key side %d's keyring acknowledged, encrypted to ring %s", j, i, side.ring.GetId())
+			assert.True(t, holds(s, side.acked), "node %d no longer holds the key side %d's keyring acknowledged, encrypted to ring %s", j, i, side.ring.GetId())
 			gone, err := retired(s.storage, side.ring.GetId())
 			require.NoError(t, err)
 			assert.False(t, gone, "node %d: side %d's ring %s retired while a key side %d acknowledged is encrypted to it", j, i, side.ring.GetId(), i)
 		}
 	}
 
-	// Each side seals more under the key it holds in memory.
+	// Each side seals more after the heal, under the copy every node names newest.
 	for i, side := range sides {
 		for n := range 2 {
 			name, value := fmt.Sprintf("side-%d/after-%d", i, n), fmt.Appendf(nil, "side %d's later secret %d", i, n)

@@ -3,6 +3,7 @@ package keyring
 import (
 	"cmp"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -137,10 +138,11 @@ func copyPath(ref *keyringv1.KeyRef, version uint64, copyID string) string {
 // same copy, wherever they were stored.
 func copyOf(ring string, r, encrypted []byte) string {
 	h := sha256.New()
-	h.Write([]byte("tau/keyring/copy/v1\x00" + ring + "\x00"))
-	h.Write(r)
-	h.Write([]byte{0})
-	h.Write(encrypted)
+	h.Write([]byte("tau/keyring/copy/v1"))
+	for _, part := range [][]byte{[]byte(ring), r, encrypted} {
+		h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
+		h.Write(part)
+	}
 	return hex.EncodeToString(h.Sum(nil)[:copyBytes])
 }
 

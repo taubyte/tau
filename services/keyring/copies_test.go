@@ -156,6 +156,12 @@ func TestCopiesOfOneVersionAreOrderedTheSameEverywhere(t *testing.T) {
 		assert.ErrorIs(t, err, ErrInvalidRef, "version %d copy %q", bad.v, bad.copyID)
 	}
 
+	// A copy id is what was stored, each part of it whole.
+	assert.Equal(t, copyOf("a", []byte("bc"), []byte("d")), copyOf("a", []byte("bc"), []byte("d")))
+	assert.NotEqual(t, copyOf("a", []byte("bc"), []byte("d")), copyOf("ab", []byte("c"), []byte("d")))
+	assert.NotEqual(t, copyOf("a", []byte("b"), []byte("cd")), copyOf("a", []byte("bc"), []byte("d")))
+	assert.True(t, validCopy(copyOf("a", nil, nil)))
+
 	// A key named below this one holds none of its copies.
 	below := ref("k", "00000000000000000001")
 	copyAt(t, s, below, 1, first, 99)
@@ -175,7 +181,7 @@ func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 	srv.maxVersions = 2
 	r := ref("k")
 	first, second := aRing(t, s, "a"), aRing(t, s, "b")
-	old := copyAt(t, s, r, 1, first, 1)
+	old := []*keyringv1.StoredKey{copyAt(t, s, r, 1, first, 1), copyAt(t, s, r, 1, second, 1)}
 	kept := []*keyringv1.StoredKey{copyAt(t, s, r, 2, first, 2), copyAt(t, s, r, 2, second, 2)}
 
 	w := wrapped(t, second.GetPublic(), r, second.GetId())
@@ -193,8 +199,10 @@ func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, proto.Equal(k, got), "a copy of a version kept went")
 	}
-	_, err = version(s, r, 1, old.GetCopy())
-	assert.ErrorIs(t, err, ErrNotFound, "the oldest version stayed past maxVersions")
+	for _, k := range old {
+		_, err = version(s, r, 1, k.GetCopy())
+		assert.ErrorIs(t, err, ErrNotFound, "a copy of the oldest version stayed past maxVersions")
+	}
 	got, err := version(s, r, 0, "")
 	require.NoError(t, err)
 	assert.True(t, proto.Equal(stored.GetNewest(), got))
