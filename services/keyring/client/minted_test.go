@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -123,6 +125,58 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 	t.Cleanup(func() { broken.Close() })
 	_, _, err = client.NewMinted[string](broken, "cloud", "signing", token{}).Current(ctx)
 	require.Error(t, err)
+}
+
+// unavailable is a store a read of one name is answered Unavailable from, the
+// times it is told to.
+type unavailable struct {
+	*memory
+	mu    sync.Mutex
+	name  string
+	times int
+}
+
+func (u *unavailable) Get(ctx context.Context, name string) ([]byte, error) {
+	u.mu.Lock()
+	failing := name == u.name && u.times > 0
+	if failing {
+		u.times--
+	}
+	u.mu.Unlock()
+	if failing {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the store is out"))
+	}
+	return u.memory.Get(ctx, name)
+}
+
+// A newer version the network kept from being read is no reason to trust the older
+// for the rest of the interval: the next Current lists the versions again.
+func TestANewerVersionTheNetworkFailedIsReadAgainAtTheNextCurrent(t *testing.T) {
+	c := newCloud(t, 1)
+	store := &unavailable{memory: newMemory()}
+	clock := newFakeClock()
+	s := c.secrets(store, client.WithClock(clock))
+	m := client.NewMinted[string](s, "cloud", "signing", token{})
+	first, _, err := current(t, m)
+	require.NoError(t, err)
+
+	raw, err := token{}.Mint()
+	require.NoError(t, err)
+	_, newer, err := token{}.Parse(raw)
+	require.NoError(t, err)
+	name := fmt.Sprintf("signing/%020d-newer", clock.Now().Add(time.Second).UnixNano())
+	require.NoError(t, set(t, c.secrets(store.memory, client.WithClock(clock)), "cloud", name, string(raw)))
+	store.mu.Lock()
+	store.name, store.times = name, 1
+	store.mu.Unlock()
+
+	clock.advance(client.Recheck)
+	id, _, err := current(t, m)
+	require.NoError(t, err)
+	require.Equal(t, first, id, "the version read while the newer one failed")
+	id, _, err = current(t, m)
+	require.NoError(t, err)
+	require.Equal(t, newer, id, "the older version was trusted after the newer one failed to read")
 }
 
 // What Parse is handed is cleared once it returns, so a kind keeping bytes keeps

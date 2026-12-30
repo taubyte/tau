@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // Kind is a key a service makes for itself: how a new one is made, and how a kept
@@ -148,7 +150,9 @@ func (m *Minted[T]) All(ctx context.Context) ([]T, error) {
 }
 
 // load lists the versions kept, opening those not opened before, and takes the
-// last in byte order as the newest. m.mu is held.
+// last in byte order as the newest. What it read is trusted until recheck only when
+// no version failed to read for a failure to send again: one that may open the
+// next time is asked for at the next call. m.mu is held.
 func (m *Minted[T]) load(ctx context.Context) error {
 	names, err := m.secrets.List(ctx, m.name+"/")
 	if err != nil {
@@ -156,12 +160,14 @@ func (m *Minted[T]) load(ctx context.Context) error {
 	}
 	slices.Sort(names)
 	var failures []error
+	again := false
 	ids := make([]string, 0, len(names))
 	for _, name := range names {
 		id, ok := m.seen[name]
 		if !ok {
 			if id, err = m.open(ctx, name); err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", name, err))
+				again = again || rpc.Reads{}.Again(err)
 				continue
 			}
 		}
@@ -171,7 +177,9 @@ func (m *Minted[T]) load(ctx context.Context) error {
 	if len(ids) > 0 {
 		m.newest = ids[len(ids)-1]
 	}
-	m.read = m.secrets.clock.Now()
+	if !again {
+		m.read = m.secrets.clock.Now()
+	}
 	return errors.Join(failures...)
 }
 
