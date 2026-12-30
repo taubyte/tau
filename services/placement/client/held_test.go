@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1/heldv1connect"
@@ -74,19 +75,28 @@ func TestANodesServiceReleasesWhatTheCollectorAsks(t *testing.T) {
 	t.Cleanup(conn.Close)
 	h := heldv1connect.NewHeldServiceClient(conn.HTTP(), conn.URL(), codec.Option())
 
-	held, err := h.Placements(ctx, connect.NewRequest(&heldv1.PlacementsRequest{Service: "worker"}))
+	placed := func(service string) (*connect.Response[heldv1.PlacementsResponse], error) {
+		return rpctest.Again(t, func() (*connect.Response[heldv1.PlacementsResponse], error) {
+			return h.Placements(ctx, connect.NewRequest(&heldv1.PlacementsRequest{Service: service}))
+		})
+	}
+	held, err := placed("worker")
 	require.NoError(t, err)
 	require.Len(t, held.Msg.GetPlacements(), 2)
 	require.Equal(t, uint32(8080), held.Msg.GetPlacements()[0].GetPort())
 	require.Equal(t, "http", held.Msg.GetPlacements()[0].GetProtocol())
-	_, err = h.Placements(ctx, connect.NewRequest(&heldv1.PlacementsRequest{Service: "proxy"}))
+	_, err = placed("proxy")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	res, err := h.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: "worker", Resource: "surplus"}))
+	res, err := rpctest.Again(t, func() (*connect.Response[heldv1.ReleaseResponse], error) {
+		return h.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: "worker", Resource: "surplus"}))
+	})
 	require.NoError(t, err)
 	require.Len(t, res.Msg.GetPlacements(), 1, "the answer is not what the node holds after")
 	require.Equal(t, "kept", res.Msg.GetPlacements()[0].GetResource())
 
+	// A release the node refuses as Unavailable answers as one the network broke, so
+	// each refusal is read of a call the network carried whole.
 	for _, tc := range []unreleased{
 		{"worker", "", connect.CodeInvalidArgument},
 		{"proxy", "r", connect.CodeNotFound},
@@ -94,7 +104,14 @@ func TestANodesServiceReleasesWhatTheCollectorAsks(t *testing.T) {
 		{"worker", "kept", connect.CodeFailedPrecondition},
 		{"worker", "broken", connect.CodeUnavailable},
 	} {
-		_, err := h.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: tc.service, Resource: tc.resource}))
-		require.Equal(t, tc.code, connect.CodeOf(err), "%s releasing %q: %v", tc.service, tc.resource, err)
+		for {
+			faulted := mn.Faulted(gc.ID(), at.ID())
+			_, err := h.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: tc.service, Resource: tc.resource}))
+			if mn.Faulted(gc.ID(), at.ID()) == faulted {
+				require.Equal(t, tc.code, connect.CodeOf(err), "%s releasing %q: %v", tc.service, tc.resource, err)
+				break
+			}
+			require.True(t, rpctest.SendAgain(err) || connect.CodeOf(err) == tc.code, "%s releasing %q: %v", tc.service, tc.resource, err)
+		}
 	}
 }

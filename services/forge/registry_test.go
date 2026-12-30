@@ -25,83 +25,89 @@ const commit = "1111111111111111111111111111111111111111"
 
 func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 	for _, shape := range []fake.Shape{fake.GitHubLike, fake.GitLabLike, fake.GiteaLike, fake.BitbucketLike} {
-		t.Run(shape.Host, func(t *testing.T) {
-			f := fake.New(shape)
-			reg, err := f.Registry(githost.Policy{})
-			require.NoError(t, err)
+		t.Run(shape.Host, func(t *testing.T) { untilIntact(t, with(Config{}), deliveredFrom(shape)) })
+	}
+}
 
-			secret, err := githost.NewSecret()
-			require.NoError(t, err)
-			sig, ok := f.Driver().(githost.Signatures)
-			require.True(t, ok)
-			key := f.Keys().Writable
-			hook := githost.Hook{Key: key, Handle: "7", Scheme: sig.Scheme(), Secret: secret}
-			adminSecret, err := githost.NewSecret()
-			require.NoError(t, err)
-			adminHook := githost.Hook{Key: f.Keys().Admin, Handle: "8", Scheme: sig.Scheme(), Secret: adminSecret}
+// deliveredFrom is every delivery a git host of shape makes, through the door.
+func deliveredFrom(shape fake.Shape) func(t *testing.T, h *harness, faulted func() bool) {
+	return func(t *testing.T, h *harness, faulted func() bool) {
+		f := fake.New(shape)
+		reg, err := f.Registry(githost.Policy{})
+		require.NoError(t, err)
 
-			h := newHarness(t, Config{})
-			// TWO REPOSITORIES, each under its own secret, the pushed one second, so
-			// the delivery is verified by trying them in turn.
-			h.links.Unlink(testProject, testRepoKey)
-			h.links.Link(testProject, f.Keys().Admin.String(), key.String())
-			keep(h.links, testProject, f.Keys().Admin.String(), string(adminSecret.Expose()))
-			keep(h.links, testProject, key.String(), string(secret.Expose()))
-			h.door.deliveries = registry{reg}
+		secret, err := githost.NewSecret()
+		require.NoError(t, err)
+		sig, ok := f.Driver().(githost.Signatures)
+		require.True(t, ok)
+		key := f.Keys().Writable
+		hook := githost.Hook{Key: key, Handle: "7", Scheme: sig.Scheme(), Secret: secret}
+		adminSecret, err := githost.NewSecret()
+		require.NoError(t, err)
+		adminHook := githost.Hook{Key: f.Keys().Admin, Handle: "8", Scheme: sig.Scheme(), Secret: adminSecret}
 
-			post := func(d githost.Delivery, tamper bool) *httptest.ResponseRecorder {
-				body := d.Body
-				if tamper {
-					body = bytes.Replace(body, []byte(commit), []byte(strings.Repeat("2", 40)), 1)
-				}
-				r := httptest.NewRequest(http.MethodPost, "/hook/"+testProject, bytes.NewReader(body))
-				r.Header = d.Header.Clone()
-				r.Header.Set("Content-Type", "application/json")
-				return h.do(t, r)
+		// TWO REPOSITORIES, each under its own secret, the pushed one second, so
+		// the delivery is verified by trying them in turn.
+		h.links.Unlink(testProject, testRepoKey)
+		h.links.Link(testProject, f.Keys().Admin.String(), key.String())
+		keep(h.links, testProject, f.Keys().Admin.String(), string(adminSecret.Expose()))
+		keep(h.links, testProject, key.String(), string(secret.Expose()))
+		h.door.deliveries = registry{reg}
+
+		post := func(d githost.Delivery, tamper bool) *httptest.ResponseRecorder {
+			body := d.Body
+			if tamper {
+				body = bytes.Replace(body, []byte(commit), []byte(strings.Repeat("2", 40)), 1)
 			}
+			r := httptest.NewRequest(http.MethodPost, "/hook/"+testProject, bytes.NewReader(body))
+			r.Header = d.Header.Clone()
+			r.Header.Set("Content-Type", "application/json")
+			return h.answer(t, r)
+		}
 
-			// a genuine push is queued, for the hook's own repository
-			push, err := f.Delivery(hook, "refs/heads/main", commit)
-			require.NoError(t, err)
-			require.Equal(t, http.StatusAccepted, post(push, false).Code)
-			require.Equal(t, []plmtest.Push{{Repository: key.String(), Ref: "refs/heads/main", Commit: commit}}, h.pushed())
+		// a genuine push is queued, for the hook's own repository
+		push, err := f.Delivery(hook, "refs/heads/main", commit)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, post(push, false).Code)
+		pushed := plmtest.Push{Repository: key.String(), Ref: "refs/heads/main", Commit: commit}
+		h.handed(t, faulted, pushed)
 
-			// the same bytes changed after signing do not verify
-			require.Equal(t, http.StatusNotFound, post(push, true).Code)
+		// the same bytes changed after signing do not verify
+		require.Equal(t, http.StatusNotFound, post(push, true).Code)
 
-			// a genuine signature speaking for another repository does not verify
-			other, err := repokey.Parse("https://" + shape.Host + "/someone/else")
-			require.NoError(t, err)
-			foreign, err := f.DeliveryFor(hook, other, "refs/heads/main", commit)
-			require.NoError(t, err)
-			require.Equal(t, http.StatusNotFound, post(foreign, false).Code)
+		// a genuine signature speaking for another repository does not verify
+		other, err := repokey.Parse("https://" + shape.Host + "/someone/else")
+		require.NoError(t, err)
+		foreign, err := f.DeliveryFor(hook, other, "refs/heads/main", commit)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNotFound, post(foreign, false).Code)
 
-			// one repository's secret does not sign a push to its sibling
-			crossed, err := f.DeliveryFor(adminHook, key, "refs/heads/main", commit)
-			require.NoError(t, err)
-			require.Equal(t, http.StatusNotFound, post(crossed, false).Code)
+		// one repository's secret does not sign a push to its sibling
+		crossed, err := f.DeliveryFor(adminHook, key, "refs/heads/main", commit)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNotFound, post(crossed, false).Code)
 
-			// the sibling's own push verifies under its own secret
-			sibling, err := f.Delivery(adminHook, "refs/heads/main", commit)
-			require.NoError(t, err)
-			require.Equal(t, http.StatusAccepted, post(sibling, false).Code)
+		// the sibling's own push verifies under its own secret
+		sibling, err := f.Delivery(adminHook, "refs/heads/main", commit)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, post(sibling, false).Code)
 
-			// a genuine ping is accepted and costs no build
-			ping, err := f.NonPushDelivery(hook)
-			require.NoError(t, err)
-			w := post(ping, false)
-			require.Equal(t, http.StatusAccepted, w.Code)
-			require.Equal(t, "not a push event", w.Header().Get("X-Build-Ignored"))
+		// a genuine ping is accepted and costs no build
+		ping, err := f.NonPushDelivery(hook)
+		require.NoError(t, err)
+		w := post(ping, false)
+		require.Equal(t, http.StatusAccepted, w.Code)
+		require.Equal(t, "not a push event", w.Header().Get("X-Build-Ignored"))
 
-			// a genuine deletion is accepted and costs no build
-			gone, err := f.Delivery(hook, "refs/heads/main", strings.Repeat("0", 40))
-			require.NoError(t, err)
-			w = post(gone, false)
-			require.Equal(t, http.StatusAccepted, w.Code)
-			require.Equal(t, "ref deleted", w.Header().Get("X-Build-Ignored"))
+		// a genuine deletion is accepted and costs no build
+		gone, err := f.Delivery(hook, "refs/heads/main", strings.Repeat("0", 40))
+		require.NoError(t, err)
+		w = post(gone, false)
+		require.Equal(t, http.StatusAccepted, w.Code)
+		require.Equal(t, "ref deleted", w.Header().Get("X-Build-Ignored"))
 
-			require.Len(t, h.pushed(), 2, "only the two genuine pushes were queued")
-		})
+		// only the two genuine pushes were queued
+		h.handed(t, faulted, pushed, plmtest.Push{Repository: f.Keys().Admin.String(), Ref: "refs/heads/main", Commit: commit})
 	}
 }
 

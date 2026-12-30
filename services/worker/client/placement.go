@@ -86,8 +86,36 @@ func New(n taupeer.Node) (*Client, error) {
 // found is every worker discovery finds, this node first when it runs one.
 func (w *Client) found() []libp2ppeer.ID { return discovery.Find(w.n, Protocol).Known() }
 
+// A CALL MADE WHILE NO WORKER IS FOUND WAITS FOR ONE, by the node's retry, as every
+// client on the node waits for a service it cannot reach yet: before discovery has
+// found a worker, or while a fault hides them all.
+func (w *Client) awaited(ctx context.Context) []libp2ppeer.ID {
+	var found []libp2ppeer.ID
+	rpc.RetryOf(w.n).Do(ctx, func() error {
+		if found = w.found(); len(found) == 0 {
+			return ErrNoneReady
+		}
+		return nil
+	})
+	return found
+}
+
+// ready is candidates, waited for as awaited waits.
+func (w *Client) ready(ctx context.Context, at Callee, dst []libp2ppeer.ID) []libp2ppeer.ID {
+	start := len(dst)
+	rpc.RetryOf(w.n).Do(ctx, func() error {
+		if dst = w.candidates(ctx, at, dst[:start]); len(dst) == start {
+			return ErrNoneReady
+		}
+		return nil
+	})
+	return dst
+}
+
 // Crons is every cron in the deployments placed in this region, as the first worker
-// that answers lists them, asked again when the last answer was lost.
+// that answers lists them, asked again when the last answer was lost. When none
+// answers, the error carries why each did not, so a caller sees that a worker it
+// could not reach is worth asking again.
 func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
 	var out []Schedule
 	err := rpc.RetryOf(w.n).Repeat(ctx, rpc.LostReads{}, func(ctx context.Context) error {
@@ -99,21 +127,24 @@ func (w *Client) Crons(ctx context.Context) ([]Schedule, error) {
 }
 
 func (w *Client) crons(ctx context.Context) ([]Schedule, error) {
-	found := w.found()
-	last := ErrNoneReady
+	found := w.awaited(ctx)
+	if len(found) == 0 {
+		return nil, ErrNoneReady
+	}
+	var failed []error
 	for _, id := range found {
 		c, err := w.nodeFor(id)
 		if err != nil {
-			last = err
+			failed = append(failed, err)
 			continue
 		}
 		crons, err := c.Crons(ctx)
 		if err == nil {
 			return crons, nil
 		}
-		last = err
+		failed = append(failed, err)
 	}
-	return nil, last
+	return nil, errors.Join(failed...)
 }
 
 // Invoke runs one request on whichever node should take it.
@@ -244,12 +275,12 @@ func (w *Client) Lookup(ctx context.Context, at Callee, q invoke.Question) (*inv
 // help nobody.
 func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, error) {
 	var held [16]libp2ppeer.ID
-	candidates := w.candidates(ctx, at, held[:0])
+	candidates := w.ready(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return nil, ErrNoneReady
 	}
 
-	var last error
+	var failed []error
 	for _, peer := range candidates {
 		conn, err := dialWorkload(ctx, w.n, peer, at.Address, port)
 		if err == nil {
@@ -263,30 +294,27 @@ func (w *Client) Conn(ctx context.Context, at Callee, port string) (net.Conn, er
 		if !errors.Is(err, errNotReached) && !errors.Is(err, ErrUnreachableNode) {
 			return nil, err
 		}
-		last = err
+		failed = append(failed, err)
 	}
-
-	if last == nil {
-		last = ErrNoneReady
-	}
-	return nil, fmt.Errorf("placement: no worker took a connection for %s/%s: %w", at.Kind, at.Name, last)
+	return nil, fmt.Errorf("placement: no worker took a connection for %s/%s: %w", at.Kind, at.Name, errors.Join(failed...))
 }
 
 // somewhere runs call against the warmest node that will take this address,
 // trying the next one only when a node could not be REACHED or had no room, until
-// every candidate has been asked.
+// every candidate has been asked. When none took it, the error carries why each did
+// not: none ran it, and one that could not be reached is worth asking again.
 func (w *Client) somewhere(ctx context.Context, at Callee, call func(*node) error) error {
 	var held [16]libp2ppeer.ID
-	candidates := w.candidates(ctx, at, held[:0])
+	candidates := w.ready(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return ErrNoneReady
 	}
 
-	var last error
+	var failed []error
 	for _, peer := range candidates {
 		c, err := w.nodeFor(peer)
 		if err != nil {
-			last = err
+			failed = append(failed, err)
 			continue
 		}
 
@@ -299,14 +327,10 @@ func (w *Client) somewhere(ctx context.Context, at Callee, call func(*node) erro
 			if !unreachable(err) {
 				return err
 			}
-			last = err
+			failed = append(failed, err)
 		}
 	}
-
-	if last == nil {
-		last = ErrNoneReady
-	}
-	return fmt.Errorf("placement: no worker took %s/%s: %w", at.Kind, at.Name, last)
+	return fmt.Errorf("placement: no worker took %s/%s: %w", at.Kind, at.Name, errors.Join(failed...))
 }
 
 // candidates appends to dst the peers that could take this, as placement advises

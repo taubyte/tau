@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
@@ -187,12 +188,12 @@ func TestAHandOnNamingNothingIsRefusedByTheTier(t *testing.T) {
 // Only the status crosses the wire, and it is one several refusals share, so the
 // caller far off is told by the sentence.
 func TestAStartNamingARunIsRefused(t *testing.T) {
-	client, h := wired(t)
+	client, _, h := wiredFrom(t, newNetwork(t))
 	named := primitivesclient.Sending{ID: "order-1", Run: 3, Start: true}
 
 	require.ErrorIs(t, h.Local().enqueue(t.Context(), grantFor(jobsID), named), ErrStartWithRun)
 
-	err := client.Enqueue(t.Context(), grantFor(jobsID), named)
+	err := rpctest.Sent(t, func() error { return client.Enqueue(t.Context(), grantFor(jobsID), named) })
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	require.ErrorContains(t, err, ErrStartWithRun.Error())
 	require.Zero(t, outstanding(t, h.Local(), grantFor(jobsID)), "a refused start queued its item")

@@ -13,7 +13,9 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
@@ -404,14 +406,54 @@ func TestAWindowNothingCouldCommitIsNotSpent(t *testing.T) {
 	require.Never(t, func() bool { return len(fired.seen()) > 1 }, time.Second, 50*time.Millisecond)
 }
 
+// A WINDOW WHOSE SCHEDULES NO WORKER LISTED IS NOT SPENT: nothing read says which
+// crons owe the minute, so the next turn hands it out again rather than passing it
+// over as though no cron did.
+func TestAWindowWhoseSchedulesWereNotListedIsNotSpent(t *testing.T) {
+	held := &listing{schedules: []Schedule{nightly("0 3 * * *")}}
+	fired := &fires{status: 200}
+	n := newNetwork(t)
+	n.working(t, held, fired)
+	h := startingIn(t, n, newCluster())
+	h.turn(t, at(2, 30))
+
+	held.fail(errors.New("manifests is out"))
+	h.turn(t, at(3, 0))
+	require.Empty(t, fired.seen())
+	require.Equal(t, at(2, 30), h.tasked(), "a window whose schedules were never read was handed out")
+
+	held.fail(nil)
+	h.turn(t, at(3, 0).Add(30*time.Second))
+	require.Eventually(t, func() bool { return len(fired.seen()) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, []string{"2026-09-05T03:00:00Z"}, fired.seen()[0].Headers[headerFiredAt])
+	require.Equal(t, at(3, 0), h.tasked())
+}
+
 func TestTheWindowLeavesTheLeaderThroughTheTaskingItWasGiven(t *testing.T) {
 	sent, h, fired := tasking(t, nightly("0 3 * * *"))
 
 	h.turn(t, at(2, 30))
 	require.Empty(t, sent.seen(), "the first turn a leader takes tasks nobody")
 
-	h.turn(t, at(3, 0))
-	require.Equal(t, [][2]time.Time{{at(2, 30), at(3, 0)}}, sent.seen())
+	// A turn the network faulted may not have handed the window over, or lost the
+	// answer to one it did, and leaves the window owed: the next turn hands the same
+	// window again. One the network carried intact hands it over, once.
+	window := [2]time.Time{at(2, 30), at(3, 0)}
+	for {
+		before, handed, owed := sent.faults(h), len(sent.seen()), h.tasked().Before(at(3, 0))
+		h.turn(t, at(3, 0))
+		for _, w := range sent.seen() {
+			require.Equal(t, window, w, "a window other than the one owed was handed out")
+		}
+		if sent.faults(h) != before {
+			continue
+		}
+		require.Equal(t, at(3, 0), h.tasked())
+		if owed {
+			require.Len(t, sent.seen(), handed+1)
+		}
+		break
+	}
 
 	// AND THIS NODE GENERATED NOTHING. The window went somewhere; a leader that
 	// also quietly did the work would be two nodes owed the same minute.
@@ -422,18 +464,33 @@ func TestAWindowTheTaskedNodeWouldNotTakeIsNotSpent(t *testing.T) {
 	sent, h, _ := tasking(t, nightly("0 3 * * *"))
 	h.turn(t, at(2, 30))
 
+	// Each turn is read off one the network carried intact, which hands the window
+	// once if it was still owed. One the network faulted may leave it owed, as a
+	// refusal does, or have handed it over already.
+	turned := func(now time.Time, window [2]time.Time) {
+		for {
+			before, handed, owed := sent.faults(h), len(sent.seen()), h.tasked().Before(now)
+			h.turn(t, now)
+			for _, w := range sent.seen()[handed:] {
+				require.Equal(t, window, w, "a window other than the one owed was handed out")
+			}
+			if sent.faults(h) == before {
+				if owed {
+					require.Len(t, sent.seen(), handed+1, "the owed window was not handed out once")
+				}
+				return
+			}
+		}
+	}
+
 	sent.refuse(errors.New("that node has gone"))
-	h.turn(t, at(3, 0))
+	turned(at(3, 0), [2]time.Time{at(2, 30), at(3, 0)})
 	require.Equal(t, at(2, 30), h.tasked(), "a window nobody took was recorded as handed out")
 
 	// AND THE NEXT TURN HANDS OUT THE SAME WINDOW, WIDENED — which is why a
 	// missed minute is caught up once rather than replayed.
 	sent.refuse(nil)
-	h.turn(t, at(3, 1))
-	require.Equal(t, [][2]time.Time{
-		{at(2, 30), at(3, 0)},
-		{at(2, 30), at(3, 1)},
-	}, sent.seen())
+	turned(at(3, 1), [2]time.Time{at(2, 30), at(3, 1)})
 	require.Equal(t, at(3, 1), h.tasked())
 }
 
@@ -442,7 +499,7 @@ func TestATaskingThatLandsWhereItCannotCommitIsSentToTheNodeThatCan(t *testing.T
 	h.clock.set(at(3, 0))
 	h.cluster.stepDown()
 
-	err := h.Local().CronTask(t.Context(), at(2, 59), at(3, 0))
+	err := h.Answers().CronTask(t.Context(), at(2, 59), at(3, 0))
 	require.Error(t, err, "a node that may not write took the window anyway")
 	require.ErrorContains(t, err, elsewhere.String(),
 		"the refusal does not say which node the window went to")
@@ -475,7 +532,7 @@ func TestAnUnreadableHopCountIsReadAsTheCeiling(t *testing.T) {
 
 func TestAWindowHandedToANodeThatRunsNoClockIsRefusedByName(t *testing.T) {
 	h := starting(t)
-	require.ErrorIs(t, h.Local().CronTask(t.Context(), at(2, 59), at(3, 0)), ErrNoClock)
+	require.ErrorIs(t, h.Answers().CronTask(t.Context(), at(2, 59), at(3, 0)), ErrNoClock)
 }
 
 func TestAFireThatFailsIsDeliveredAgain(t *testing.T) {
@@ -695,7 +752,9 @@ func TestACronThatStartsAWorkflowSendsFromTheDelivery(t *testing.T) {
 	// THE RUN LANDS IN THE WORKFLOW'S OWN FIRST STEP'S QUEUE, under an id that
 	// is the cron and the SLOT — so a fire this queue delivered twice is still
 	// one run.
-	declared, err := h.server.declared(t.Context(), address{project: projectID, environment: "prod", id: jobsID}, queueType)
+	declared, err := rpctest.Again(t, func() (declared, error) {
+		return h.server.declared(t.Context(), address{project: projectID, environment: "prod", id: jobsID}, queueType)
+	})
 	require.NoError(t, err)
 	opened, err := h.server.work.open(declared)
 	require.NoError(t, err)
@@ -795,12 +854,20 @@ func idle(t *testing.T, h *harness, s Schedule) bool {
 type listing struct {
 	mu        sync.Mutex
 	schedules []Schedule
+	err       error
 }
 
-func (l *listing) of(context.Context) []Schedule {
+func (l *listing) of(context.Context) ([]Schedule, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return append([]Schedule(nil), l.schedules...)
+	return append([]Schedule(nil), l.schedules...), l.err
+}
+
+// fail makes the listing answer err, or answer again once err is nil.
+func (l *listing) fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
 }
 
 // taskings is another primitives node the leader hands a window to: every window it
@@ -811,15 +878,22 @@ type taskings struct {
 	mu      sync.Mutex
 	handed  [][2]time.Time
 	refusal error
+
+	n  *network
+	at *servicetest.Instance
 }
+
+// faults is how many faults the network has made between h's node and the tasked
+// one. It only grows.
+func (k *taskings) faults(h *harness) uint64 { return k.n.mn.Faulted(h.in.ID(), k.at.ID()) }
 
 // servingTaskings is a taskings on an instance of its own on n.
 func servingTaskings(t *testing.T, n *network) *taskings {
 	t.Helper()
-	k := &taskings{}
+	k := &taskings{n: n, at: n.instance(t)}
 	mux := http.NewServeMux()
 	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(k, codec.Option()))
-	srv, err := rpc.Listen(t.Context(), n.instance(t).Host(), Protocol, mux)
+	srv, err := rpc.Listen(t.Context(), k.at.Host(), Protocol, mux)
 	require.NoError(t, err)
 	t.Cleanup(func() { srv.Close() })
 	return k
@@ -926,8 +1000,12 @@ type firing struct {
 var errNotHere = errors.New("this worker runs only what a cron fires")
 
 func (f *firing) Crons(ctx context.Context) ([]worker.Schedule, error) {
+	held, err := f.held.of(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []worker.Schedule
-	for _, s := range f.held.of(ctx) {
+	for _, s := range held {
 		var fires []worker.Callee
 		for _, at := range s.Fires {
 			fires = append(fires, worker.Callee{

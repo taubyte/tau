@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
@@ -386,13 +388,27 @@ func (s *server) discard(ctx context.Context, r builderclient.Builder, which *bu
 
 // seal ends a run's log at its builder, its last event the status its job was left
 // in. It is bounded by PublishTimeout off a context the run's cancellation cannot
-// reach. A store that would not take the log costs the log, never the job; a log
-// the builder could not hand over whole is an error, and named by nothing.
+// reach, and sent again while the network loses it: a builder answers a seal sent
+// again with what the first one did. A store that would not take the log costs the
+// log, never the job; a log the builder could not hand over whole is an error, and
+// named by nothing.
 func (s *server) seal(ctx context.Context, r builderclient.Builder, sealing *builderv1.Sealing) (*builderv1.Sealed, error) {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.PublishTimeout)
 	defer stop()
-	sealed, err := r.Seal(ctx, sealing)
-	if err != nil {
+	var (
+		sealed  *builderv1.Sealed
+		refused error
+	)
+	err := s.again.Do(ctx, func() error {
+		var err error
+		sealed, err = r.Seal(ctx, sealing)
+		if connect.CodeOf(err) == connect.CodeUnavailable || rpc.Unreached(err) {
+			return err
+		}
+		refused = err
+		return nil
+	})
+	if err := errors.Join(err, refused); err != nil {
 		return &builderv1.Sealed{}, err
 	}
 	return sealed, nil

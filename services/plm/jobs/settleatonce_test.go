@@ -56,6 +56,11 @@ func TestTwoNodesWithdrawAnEndedJobsItemOnce(t *testing.T) {
 		s.start("B reconciles", func(context.Context) { bErr = b.reconcile() })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, aErr)
+			requireAnswered(t, bErr)
+			return
+		}
 		require.NoError(t, aErr)
 		require.NoError(t, bErr)
 		requireSettledCancelled(t, h, id)
@@ -97,6 +102,11 @@ func TestAnEndedJobsItemIsSettledOnceByAPassAndARedelivery(t *testing.T) {
 		})
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, passErr)
+			requireAnswered(t, ranErr)
+			return
+		}
 		require.NoError(t, passErr)
 		require.NoError(t, ranErr)
 		requireSettledCancelled(t, h, id)
@@ -125,6 +135,16 @@ func TestAReopenRacingAPassKeepsItsItem(t *testing.T) {
 		s.start("B reconciles", func(context.Context) { passErr = b.reconcile() })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, retryErr)
+			requireAnswered(t, passErr)
+			if retryErr == nil {
+				require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
+				ready, claimed := depthOf(t, h.work)
+				require.Equal(t, 1, ready+claimed, "a job a caller was told is queued must have an item")
+			}
+			return
+		}
 		require.NoError(t, retryErr)
 		require.NoError(t, passErr)
 		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
@@ -157,6 +177,11 @@ func TestATurnedAwayRunsDeliveryIsSettledOnceBesideAPass(t *testing.T) {
 		s.start("B reconciles", func(context.Context) { passErr = b.reconcile() })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, settleErr)
+			requireAnswered(t, passErr)
+			return
+		}
 		require.NoError(t, settleErr)
 		require.NoError(t, passErr)
 		requireSettledCancelled(t, h, id)

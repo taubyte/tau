@@ -24,10 +24,8 @@ func missed(t *testing.T, c *cluster, i int, at Address, v Version) {
 func TestAReadSeesAWriteItsCopyMissed(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
-	first, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("first"))
-	require.NoError(t, err)
-	second, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("second"))
-	require.NoError(t, err)
+	first := c.put(t, 0, at, "page", "first", Object{})
+	second := c.put(t, 0, at, "page", "second", Object{})
 	missed(t, c, 2, at, second)
 
 	behind := c.client(t, 2, 2)
@@ -48,16 +46,13 @@ func TestAReadSeesAWriteItsCopyMissed(t *testing.T) {
 func TestADeleteACopyMissedStaysDeleted(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
-	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
-	require.NoError(t, err)
-	_, err = c.client(t, 0, 0).Put(t.Context(), at, "kept", Object{}, strings.NewReader("kept"))
-	require.NoError(t, err)
-	tomb, err := c.client(t, 0, 0).Delete(t.Context(), at, "page")
-	require.NoError(t, err)
+	c.put(t, 0, at, "page", "the page", Object{})
+	c.put(t, 0, at, "kept", "kept", Object{})
+	tomb := c.deleted(t, 0, at, "page")
 	missed(t, c, 2, at, tomb)
 
 	behind := c.client(t, 2, 2)
-	_, err = behind.Current(t.Context(), at, "page")
+	_, err := behind.Current(t.Context(), at, "page")
 	require.ErrorIs(t, err, ErrNotFound, "a copy that missed the delete brought the version back")
 	listed, err := behind.List(t.Context(), at, "", "", 0)
 	require.NoError(t, err)
@@ -69,18 +64,18 @@ func TestADeleteACopyMissedStaysDeleted(t *testing.T) {
 func TestAReadNeedsEnoughCopies(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
-	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
-	require.NoError(t, err)
+	c.put(t, 0, at, "page", "the page", Object{})
 
 	c.down(t, 0, 2)
-	_, err = c.client(t, 2, 2).Current(t.Context(), at, "page")
+	_, err := c.client(t, 2, 2).Current(t.Context(), at, "page")
 	require.NoError(t, err, "one copy of three down stopped a read")
 
+	// The read that must fail is sent once: what it answers is the assertion.
 	c.down(t, 1, 2)
-	_, err = c.client(t, 2, 2).Current(t.Context(), at, "page")
+	_, err = c.remote(t, 2, 2).Current(t.Context(), at, "page")
 	require.Error(t, err, "a read answered from one copy of three")
 	require.NotErrorIs(t, err, ErrNotFound)
-	_, err = c.client(t, 2, 2).List(t.Context(), at, "", "", 0)
+	_, err = c.remote(t, 2, 2).List(t.Context(), at, "", "", 0)
 	require.Error(t, err)
 }
 
@@ -121,9 +116,7 @@ func TestAListingPagesAcrossCopies(t *testing.T) {
 	c := newCluster(t, 3, fixedCatalog{at})
 	var written []Version
 	for i := range 7 {
-		v, err := c.client(t, 0, 0).Put(t.Context(), at, fmt.Sprintf("n%d", i), Object{}, strings.NewReader(fmt.Sprint(i)))
-		require.NoError(t, err)
-		written = append(written, v)
+		written = append(written, c.put(t, 0, at, fmt.Sprintf("n%d", i), fmt.Sprint(i), Object{}))
 	}
 	missed(t, c, 2, at, written[3])
 
@@ -183,16 +176,13 @@ func TestAListingSkipsNoNameOneCopyMissed(t *testing.T) {
 	c := newCluster(t, 3, fixedCatalog{at})
 	put := func(name string) Version {
 		t.Helper()
-		v, err := c.client(t, 0, 0).Put(t.Context(), at, name, Object{}, strings.NewReader(name))
-		require.NoError(t, err)
-		return v
+		return c.put(t, 0, at, name, name, Object{})
 	}
 	put("a")
 	b, bb := put("b"), put("bb")
 	put("c")
 	put("d")
-	_, err := c.client(t, 0, 0).Delete(t.Context(), at, "a")
-	require.NoError(t, err)
+	c.deleted(t, 0, at, "a")
 	missed(t, c, 2, at, b)
 	missed(t, c, 2, at, bb)
 

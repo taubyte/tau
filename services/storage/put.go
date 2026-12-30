@@ -282,10 +282,12 @@ func (s *server) askHold(ctx context.Context, holder string, root cid.Cid, a Add
 	if err != nil {
 		return err
 	}
-	_, err = svc.Hold(ctx, connect.NewRequest(&storagev1.HoldRequest{
-		RootCid: root.String(), From: s.self, At: client.WireAddress(a), Name: []byte(name), Stamp: stamp,
-	}))
-	return err
+	return s.again(ctx, func() error {
+		_, err := svc.Hold(ctx, connect.NewRequest(&storagev1.HoldRequest{
+			RootCid: root.String(), From: s.self, At: client.WireAddress(a), Name: []byte(name), Stamp: stamp,
+		}))
+		return err
+	})
 }
 
 func (s *server) askAppend(ctx context.Context, holder string, a Address, name string, stamp uint64, rec VersionRecord) error {
@@ -293,8 +295,10 @@ func (s *server) askAppend(ctx context.Context, holder string, a Address, name s
 	if err != nil {
 		return err
 	}
-	_, err = svc.Append(ctx, connect.NewRequest(&storagev1.AppendRequest{
-		At: client.WireAddress(a), Name: []byte(name), Stamp: stamp, Record: wireRecord(rec),
-	}))
-	return err
+	return s.again(ctx, func() error {
+		_, err := svc.Append(ctx, connect.NewRequest(&storagev1.AppendRequest{
+			At: client.WireAddress(a), Name: []byte(name), Stamp: stamp, Record: wireRecord(rec),
+		}))
+		return err
+	})
 }

@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
@@ -28,11 +29,23 @@ func target(kind, name string, scope ...string) *workerv1.Target {
 
 func invokeOver(t *testing.T, h *harness, tgt *workerv1.Target) *workerv1.InvokeResponse {
 	t.Helper()
-	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
-		Target: tgt, Method: "GET", Path: "/orders",
-	}))
+	res, err := invokedOver(t, h, &workerv1.InvokeRequest{Target: tgt, Method: "GET", Path: "/orders"})
 	require.NoError(t, err)
 	return res.Msg
+}
+
+// invokedOver is req sent to the worker as its callers send it: again while the
+// answer is one to send again.
+func invokedOver(t *testing.T, h *harness, req *workerv1.InvokeRequest) (*connect.Response[workerv1.InvokeResponse], error) {
+	return rpctest.Again(t, func() (*connect.Response[workerv1.InvokeResponse], error) {
+		return h.Client.Invoke(t.Context(), connect.NewRequest(req))
+	})
+}
+
+// invoked is a call through the worker's client, sent again while its answer is
+// one to send again.
+func invoked(t *testing.T, c *worker.Client, at worker.Callee, req *invoke.Request) (*invoke.Response, error) {
+	return rpctest.Again(t, func() (*invoke.Response, error) { return c.Invoke(t.Context(), at, req) })
 }
 
 func TestTheWholeChain(t *testing.T) {
@@ -87,18 +100,16 @@ func TestATargetNamesWhereItsResourceLives(t *testing.T) {
 	require.Len(t, h.Runtime.specs(), 2, "no third cold start: the third call found the api's instance warm")
 
 	// The root's api is not looked for outward from a scope it is not in.
-	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
+	_, err := invokedOver(t, h, &workerv1.InvokeRequest{
 		Target: target("service", "api", "shop", "local"), Method: "GET", Path: "/orders",
-	}))
+	})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
 func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 	h := newBareHarness(t)
 
-	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
-		Target: target("service", "worker-pool"),
-	}))
+	_, err := invokedOver(t, h, &workerv1.InvokeRequest{Target: target("service", "worker-pool")})
 	require.Error(t, err)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 	require.Contains(t, connect.CodeOf(err).String()+err.Error(), "worker-pool")
@@ -226,7 +237,7 @@ func TestWhatIsMissingSaysWhichKindOfMissing(t *testing.T) {
 		{"a kind nothing runs", &workerv1.InvokeRequest{Target: target("cache", "orders")}, connect.CodeFailedPrecondition},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := h.Client.Invoke(t.Context(), connect.NewRequest(c.req))
+			_, err := invokedOver(t, h, c.req)
 			require.Error(t, err)
 			require.Equal(t, c.want, connect.CodeOf(err))
 		})
@@ -255,14 +266,14 @@ func TestTheClientIsTheSameWorker(t *testing.T) {
 	c := newWorkerClient(t, h)
 
 	api := worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "api"}}
-	res, err := c.Invoke(t.Context(), api, &invoke.Request{Method: "GET", Path: "/orders"})
+	res, err := invoked(t, c, api, &invoke.Request{Method: "GET", Path: "/orders"})
 	require.NoError(t, err)
 	require.Equal(t, 200, res.Status)
 	require.Equal(t, []string{"/orders"}, res.Headers["X-Path"])
 
 	// A nil request is one with nothing in it rather than a panic: a queue
 	// delivery and a channel dial both carry no method and no path.
-	_, err = c.Invoke(t.Context(), api, nil)
+	_, err = invoked(t, c, api, nil)
 	require.NoError(t, err)
 }
 
@@ -280,7 +291,7 @@ func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	_, called := spec.Settings[specs.WorkloadBlockKeyExecutionCall]
 	require.False(t, called, "a module's default export is its tier's to know")
 
-	_, err = newWorkerClient(t, h).Invoke(t.Context(), worker.Callee{Address: greet}, &invoke.Request{Method: "GET", Path: "/"})
+	_, err = invoked(t, newWorkerClient(t, h), worker.Callee{Address: greet}, &invoke.Request{Method: "GET", Path: "/"})
 	require.ErrorIs(t, err, invoke.ErrNoRuntime)
 	require.ErrorContains(t, err, `"warp"`)
 	require.Empty(t, h.Runtime.specs(), "nothing was started on another tier")
@@ -294,21 +305,21 @@ func TestEverySentinelSurvivesTheWireToTheClient(t *testing.T) {
 		return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: kind, Name: name}}
 	}
 
-	_, err := c.Invoke(t.Context(), worker.Callee{}, nil)
+	_, err := invoked(t, c, worker.Callee{}, nil)
 	require.ErrorIs(t, err, ErrNoTarget)
 
-	_, err = c.Invoke(t.Context(), at("service", "nope"), nil)
+	_, err = invoked(t, c, at("service", "nope"), nil)
 	require.ErrorIs(t, err, specs.ErrNotFound)
 
-	_, err = c.Invoke(t.Context(), worker.Callee{Address: specs.Address{
+	_, err = invoked(t, c, worker.Callee{Address: specs.Address{
 		Project: "shop", Environment: "staging", Kind: "service", Name: "api",
 	}}, nil)
 	require.ErrorIs(t, err, manifests.ErrNotPublished)
 
-	_, err = c.Invoke(t.Context(), at("cache", "orders"), nil)
+	_, err = invoked(t, c, at("cache", "orders"), nil)
 	require.ErrorIs(t, err, ErrNoRuntime)
 
-	_, err = c.Invoke(t.Context(), at("service", "worker-pool"), nil)
+	_, err = invoked(t, c, at("service", "worker-pool"), nil)
 	require.ErrorIs(t, err, ErrNoArtifact)
 }
 
@@ -317,7 +328,7 @@ func TestAWebsiteIsServedAtItsGatewayAndNeverRun(t *testing.T) {
 
 	// What a website is is the gateway it compiled into, which reads its package's
 	// files; nothing runs one, so asking the worker to is refused by name.
-	_, err := newWorkerClient(t, h).Invoke(t.Context(),
+	_, err := invoked(t, newWorkerClient(t, h),
 		worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: "website", Name: "storefront"}},
 		&invoke.Request{Method: "GET", Path: "/"})
 	require.ErrorIs(t, err, ErrNoRuntime)

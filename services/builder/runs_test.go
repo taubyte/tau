@@ -15,6 +15,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
@@ -355,8 +356,11 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, statuses,
 		"the log opens with the claim and ends with how the job was settled")
 
-	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a log is sealed once")
+	again, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
+	require.NoError(t, err)
+	require.True(t, proto.Equal(sealed, again), "a seal sent again, its answer lost, is told what the first was")
+	_, statuses = store.log(t, again.GetLog())
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, statuses, "a log is sealed once")
 }
 
 func TestASealedLogIsFollowedWholeUntilItIsLetGo(t *testing.T) {

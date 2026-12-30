@@ -93,6 +93,13 @@ func TestTheDropDecisionAndItsAckAreOneSection(t *testing.T) {
 		s.start("retry", func(context.Context) { retryErr = h.retry(id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, ranErr)
+			requireAnswered(t, retryErr)
+			require.Empty(t, watch.outside(),
+				"the ack carries out what the drop decision read, and must be made inside the section that read it")
+			return
+		}
 		require.NoError(t, ranErr)
 		require.NoError(t, retryErr, "the caller was told its retry was accepted")
 		require.Empty(t, watch.outside(),

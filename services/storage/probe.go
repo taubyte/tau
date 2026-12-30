@@ -96,7 +96,11 @@ func (s *server) prove(ctx context.Context, holder string, root cid.Cid) (bool, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeWait)
 	defer cancel()
-	res, err := svc.Probe(ctx, connect.NewRequest(&storagev1.ProbeRequest{RootCid: root.String(), Nonce: nonce}))
+	var res *connect.Response[storagev1.ProbeResponse]
+	err = s.again(ctx, func() error {
+		res, err = svc.Probe(ctx, connect.NewRequest(&storagev1.ProbeRequest{RootCid: root.String(), Nonce: nonce}))
+		return err
+	})
 	switch {
 	case connect.CodeOf(err) == connect.CodeNotFound:
 		return false, nil

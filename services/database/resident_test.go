@@ -32,6 +32,28 @@ type accounting struct {
 	// group is led somewhere else or has not formed. Nil is an engine that
 	// answers normally.
 	answers error
+
+	// watching is told of every write a connection takes.
+	watching putting
+}
+
+// putting is a test's eye on the writes an engine takes.
+type putting interface{ put() }
+
+// watch has w told of every later write.
+func (a *accounting) watch(w putting) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.watching = w
+}
+
+func (a *accounting) wrote() {
+	a.mu.Lock()
+	w := a.watching
+	a.mu.Unlock()
+	if w != nil {
+		w.put()
+	}
 }
 
 // accounted is one of its connections: a real kv over a map, because
@@ -73,8 +95,9 @@ func (c *accounted) Put(_ context.Context, key string, value []byte) error {
 		return err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.rows[key] = value
+	c.mu.Unlock()
+	c.e.wrote()
 	return nil
 }
 

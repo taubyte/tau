@@ -11,7 +11,7 @@ import (
 )
 
 func TestALogAppendsAndReadsForward(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
@@ -39,7 +39,7 @@ func TestALogAppendsAndReadsForward(t *testing.T) {
 }
 
 func TestTwoLogsDoNotSeeEachOther(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	// One id in two logs is two appends: an id is the log's own.
@@ -61,12 +61,12 @@ func TestAnAppendOffTheLeaderIsRefusedAndNamesWhoMayWrite(t *testing.T) {
 	h := starting(t)
 	ctx := t.Context()
 
-	_, err := h.Local().Append(ctx, grantFor(auditID), "before", []byte("before"))
+	_, err := h.Guest().Append(ctx, grantFor(auditID), "before", []byte("before"))
 	require.NoError(t, err)
 
 	h.cluster.stepDown()
 
-	_, err = h.Local().Append(ctx, grantFor(auditID), "after", []byte("after"))
+	_, err = h.Answers().Append(ctx, grantFor(auditID), "after", []byte("after"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable,
 		"a guest must be told to retry, not that the log is gone")
 
@@ -77,13 +77,13 @@ func TestAnAppendOffTheLeaderIsRefusedAndNamesWhoMayWrite(t *testing.T) {
 	// READING IS NOT WRITING. A follower's state is what the cluster committed,
 	// so a reader is served from it — which is what keeps one node's leadership
 	// from being an outage for everybody else.
-	read, err := h.Local().Read(ctx, grantFor(auditID), "", 0)
+	read, err := h.Guest().Read(ctx, grantFor(auditID), "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"before"}, payloads(read))
 }
 
 func TestARecordLargerThanTheCeilingIsRefusedBeforeItIsWritten(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	_, err := tier.Append(ctx, grantFor(auditID), "large", make([]byte, MaxRecord+1))
@@ -95,7 +95,7 @@ func TestARecordLargerThanTheCeilingIsRefusedBeforeItIsWritten(t *testing.T) {
 }
 
 func TestACursorThisLogNeverIssuedIsItsOwnArm(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 
 	_, err := tier.Read(t.Context(), grantFor(auditID), "not-a-cursor!", 0)
 	require.ErrorIs(t, err, wasmtier.ErrBadCursor)
@@ -103,7 +103,7 @@ func TestACursorThisLogNeverIssuedIsItsOwnArm(t *testing.T) {
 
 func TestAReaderBehindTheFloorIsToldSoRatherThanHandedNothing(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
@@ -116,7 +116,7 @@ func TestAReaderBehindTheFloorIsToldSoRatherThanHandedNothing(t *testing.T) {
 
 	// `traces` keeps an hour, and two have passed.
 	h.clock.advance(2 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	_, err = tier.Read(ctx, traces, first[0].Cursor, 0)
 	require.ErrorIs(t, err, wasmtier.ErrBadCursor)
@@ -128,11 +128,11 @@ func TestAnAppendThatWasNeverPublishedTakesItsRecordBackWithIt(t *testing.T) {
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, "published", []byte("published"))
+	_, err := h.Guest().Append(ctx, audit, "published", []byte("published"))
 	require.NoError(t, err)
 
 	cluster.refuseWrites(true)
-	_, err = h.Local().Append(ctx, audit, "never", []byte("never published"))
+	_, err = h.Answers().Append(ctx, audit, "never", []byte("never published"))
 	require.Error(t, err, "a record whose head never moved is not an appended record")
 	cluster.refuseWrites(false)
 
@@ -141,7 +141,7 @@ func TestAnAppendThatWasNeverPublishedTakesItsRecordBackWithIt(t *testing.T) {
 
 	// AND THE LOG IS STILL THE LOG. The refused append neither published a
 	// position nor took the one before it with it.
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Guest().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"published"}, payloads(read))
 }
@@ -152,25 +152,25 @@ func TestAStoreThatCannotAnswerIsNotAReaderThatIsCaughtUp(t *testing.T) {
 	audit := grantFor(auditID)
 
 	for _, line := range []string{"created", "paid"} {
-		_, err := h.Local().Append(ctx, audit, line, []byte(line))
+		_, err := h.Guest().Append(ctx, audit, line, []byte(line))
 		require.NoError(t, err)
 	}
 
 	h.stores.sicken(true)
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Guest().Read(ctx, audit, "", 0)
 	require.Error(t, err, "a store that cannot answer must not answer \"nothing more\"")
 	require.Empty(t, read)
 
 	// AND IT IS NOT A FACT ABOUT THE LOG. The store recovers and the records are
 	// where they were.
 	h.stores.sicken(false)
-	read, err = h.Local().Read(ctx, audit, "", 0)
+	read, err = h.Guest().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"created", "paid"}, payloads(read))
 }
 
 func TestACursorPastTheLastPositionALogCanHoldIsRefused(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 
 	_, err := tier.Read(t.Context(), grantFor(auditID), encodeCursor(math.MaxUint64), 0)
 	require.ErrorIs(t, err, wasmtier.ErrBadCursor)

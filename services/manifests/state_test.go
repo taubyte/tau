@@ -117,6 +117,34 @@ func TestProjectsAreIndependent(t *testing.T) {
 	require.Equal(t, []byte("shop"), got)
 }
 
+// A PUBLISH SENT AGAIN by a caller that lost its answer is the publish made, not a
+// stale one: only the very publication the environment holds is.
+func TestAPublishSentAgainIsTheOneMade(t *testing.T) {
+	r, _ := newRegister(t)
+	p := client.Publication{Project: "shop", Environment: "prod", Revision: 7, Compiled: []byte("current"),
+		Hosts: []string{"shop.example.com"}, Builds: map[string]string{"fn": "aaaa"},
+		Views: []client.View{{Destination: "region-1", Compiled: []byte("current region-1"), Hosts: []string{"shop.example.com"}}}}
+	id, err := r.Publish(ctx, p)
+	require.NoError(t, err)
+
+	again, err := r.Publish(ctx, p)
+	require.NoError(t, err)
+	require.Equal(t, id, again)
+
+	other := p
+	other.Hosts = []string{"shop.example.com", "www.shop.example.com"}
+	_, err = r.Publish(ctx, other)
+	require.ErrorIs(t, err, client.ErrStaleRevision, "other names at the same revision are not the publish made")
+	other = p
+	other.Builds = map[string]string{"fn": "bbbb"}
+	_, err = r.Publish(ctx, other)
+	require.ErrorIs(t, err, client.ErrStaleRevision, "other builds at the same revision are not the publish made")
+	other = p
+	other.Views = []client.View{{Destination: "region-2", Compiled: []byte("current region-2")}}
+	_, err = r.Publish(ctx, other)
+	require.ErrorIs(t, err, client.ErrStaleRevision, "other views at the same revision are not the publish made")
+}
+
 func TestALateArrivalCannotRollAnEnvironmentBack(t *testing.T) {
 	r, _ := newRegister(t)
 

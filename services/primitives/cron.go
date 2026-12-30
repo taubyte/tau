@@ -16,6 +16,7 @@ import (
 	"github.com/robfig/cron/v3"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/queue"
@@ -115,9 +116,10 @@ func (s Schedule) owes() bool { return len(s.Fires)+len(s.Starts) > 0 }
 
 // Workloads is what the clock fires through: which schedules exist, and running what
 // a fire names through placement, so fires spread across the workers instead of
-// running on the leader.
+// running on the leader. A listing no worker answered is an error, never an empty
+// one: a window whose schedules were not read is not spent.
 type Workloads interface {
-	Schedules(ctx context.Context) []Schedule
+	Schedules(ctx context.Context) ([]Schedule, error)
 	Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error)
 }
 
@@ -252,13 +254,10 @@ func (c *crons) assign(ctx context.Context, since, upto time.Time) error {
 	return c.service.task(tasking, since, upto)
 }
 
-// task hands the window from since to upto to the node placement advises.
+// task hands the window from since to upto to the node placement advises, and again
+// to whichever node answers while a tasking reaches none.
 func (s *server) task(ctx context.Context, since, upto time.Time) error {
-	to, err := s.tasking.Now(ctx)
-	if err != nil {
-		return err
-	}
-	return to.CronTask(ctx, since, upto)
+	return s.tasking.Do(ctx, func(to Clocks) error { return to.CronTask(ctx, since, upto) })
 }
 
 // accept is the one door for a tasking, local and remote. The barrier is here: a
@@ -351,7 +350,11 @@ func (c *crons) generate(ctx context.Context, cluster raft.Cluster, since, upto 
 	if !ok {
 		return ErrNoClock
 	}
-	for _, schedule := range workers.Schedules(ctx) {
+	schedules, err := workers.Schedules(ctx)
+	if err != nil {
+		return fmt.Errorf("cron: listing the schedules: %w", err)
+	}
+	for _, schedule := range schedules {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -650,8 +653,12 @@ func (c *crons) begin(ctx context.Context, fire *primitivesv1.CronFire, start *p
 	}
 	slot := time.Unix(fire.GetSlot(), 0).UTC()
 
+	// The id makes a start sent twice one run, so one the network failed is sent again.
 	run := Sending{ID: startRunID(fire.GetCron(), slot), Horizon: horizon, Start: true}
-	if err := c.service.Local().enqueue(ctx, grant, run); err != nil {
+	err := rpc.Retry{}.Repeat(ctx, client.Writes{}, func(ctx context.Context) error {
+		return c.service.Local().enqueue(ctx, grant, run)
+	})
+	if err != nil {
 		logger.Warnf("cron: %s starting %s: %s", fire.GetCron(), start.GetLabel(), err)
 		return false
 	}

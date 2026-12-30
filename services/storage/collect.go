@@ -184,9 +184,13 @@ func (s *server) standingOn(ctx context.Context, holder string, r Reference) (st
 	if err != nil {
 		return standing{}, err
 	}
-	res, err := svc.Superseded(ctx, connect.NewRequest(&storagev1.SupersededRequest{
-		At: client.WireAddress(r.Address), Name: []byte(r.Name), Stamp: r.Stamp, RootCid: r.Root.String(),
-	}))
+	var res *connect.Response[storagev1.SupersededResponse]
+	err = s.again(ctx, func() error {
+		res, err = svc.Superseded(ctx, connect.NewRequest(&storagev1.SupersededRequest{
+			At: client.WireAddress(r.Address), Name: []byte(r.Name), Stamp: r.Stamp, RootCid: r.Root.String(),
+		}))
+		return err
+	})
 	if err != nil {
 		return standing{}, err
 	}

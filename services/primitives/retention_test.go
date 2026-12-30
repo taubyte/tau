@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 )
 
 // Every case runs the pass without touching the resource first: quiet resources are
@@ -13,7 +15,7 @@ import (
 
 func TestRetentionEndsRecordsOnALogNobodyIsAppendingTo(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
@@ -25,7 +27,7 @@ func TestRetentionEndsRecordsOnALogNobodyIsAppendingTo(t *testing.T) {
 	// `traces` keeps an hour. Nothing appends again, which under the old rule
 	// meant nothing ever expired.
 	h.clock.advance(2 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	read, err := tier.Read(ctx, traces, "", 0)
 	require.NoError(t, err)
@@ -35,7 +37,7 @@ func TestRetentionEndsRecordsOnALogNobodyIsAppendingTo(t *testing.T) {
 
 func TestTheNewestRecordSurvivesEveryBudget(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
@@ -43,7 +45,7 @@ func TestTheNewestRecordSurvivesEveryBudget(t *testing.T) {
 	require.NoError(t, err)
 
 	h.clock.advance(100 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	read, err := tier.Read(ctx, traces, "", 0)
 	require.NoError(t, err)
@@ -52,7 +54,7 @@ func TestTheNewestRecordSurvivesEveryBudget(t *testing.T) {
 
 func TestALogThatDeclaredNoRetentionKeepsEverything(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
@@ -62,7 +64,7 @@ func TestALogThatDeclaredNoRetentionKeepsEverything(t *testing.T) {
 	}
 
 	h.clock.advance(10000 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	read, err := tier.Read(ctx, audit, "", 0)
 	require.NoError(t, err)
@@ -71,7 +73,7 @@ func TestALogThatDeclaredNoRetentionKeepsEverything(t *testing.T) {
 
 func TestRetentionRunsOnlyOnTheNodeThatMayWrite(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
@@ -92,7 +94,7 @@ func TestRetentionRunsOnlyOnTheNodeThatMayWrite(t *testing.T) {
 
 func TestAnItemThatGivesUpReachesTheDeadLetterWithNobodyClaiming(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	fragile := grantFor(deadID)
 
@@ -105,7 +107,7 @@ func TestAnItemThatGivesUpReachesTheDeadLetterWithNobodyClaiming(t *testing.T) {
 	// claim expires the item has nowhere left to go but the dead letter — and
 	// nothing claims again.
 	h.clock.advance(time.Minute)
-	h.cycle(ctx)
+	h.pass(t)
 
 	depth, err := tier.Depth(ctx, fragile)
 	require.NoError(t, err)
@@ -115,7 +117,7 @@ func TestAnItemThatGivesUpReachesTheDeadLetterWithNobodyClaiming(t *testing.T) {
 
 func TestTheDeadLetterIsBounded(t *testing.T) {
 	h := starting(t, withDeadLetterRetention(24*time.Hour, 0))
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	fragile := grantFor(deadID)
 
@@ -124,7 +126,7 @@ func TestTheDeadLetterIsBounded(t *testing.T) {
 	require.NoError(t, err)
 
 	h.clock.advance(time.Minute)
-	h.cycle(ctx)
+	h.pass(t)
 
 	depth, err := tier.Depth(ctx, fragile)
 	require.NoError(t, err)
@@ -132,7 +134,7 @@ func TestTheDeadLetterIsBounded(t *testing.T) {
 
 	// A DAY LATER NOTHING HAS DRAINED IT, because nothing ever can.
 	h.clock.advance(25 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	depth, err = tier.Depth(ctx, fragile)
 	require.NoError(t, err)
@@ -141,14 +143,14 @@ func TestTheDeadLetterIsBounded(t *testing.T) {
 
 func TestALiveItemIsNotExpiredWithTheDeadOnes(t *testing.T) {
 	h := starting(t, withDeadLetterRetention(time.Hour, 0))
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	jobs := grantFor(jobsID)
 
 	require.NoError(t, tier.Send(ctx, jobs, "job-1", []byte("slow")))
 
 	h.clock.advance(100 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	depth, err := tier.Depth(ctx, jobs)
 	require.NoError(t, err)
@@ -158,7 +160,7 @@ func TestALiveItemIsNotExpiredWithTheDeadOnes(t *testing.T) {
 func TestARefusedDropLeavesTheLogReadable(t *testing.T) {
 	cluster := &brittle{fakeCluster: newCluster()}
 	h := startingOn(t, cluster)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 
@@ -183,7 +185,7 @@ func TestARefusedDropLeavesTheLogReadable(t *testing.T) {
 
 	// AND THE NEXT PASS IS THE WHOLE OF THE RECOVERY. The service runs the same
 	// pass over the same replicated state, which is what leader-only buys it.
-	h.cycle(ctx)
+	h.pass(t)
 
 	read, err = tier.Read(ctx, traces, "", 0)
 	require.NoError(t, err)
@@ -192,7 +194,7 @@ func TestARefusedDropLeavesTheLogReadable(t *testing.T) {
 
 func TestEveryPlaceTheLifecyclePassWalksResolvesBackToItsDeclaration(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 
 	_, err := tier.Append(ctx, grantFor(tracesID), "record", []byte("a record"))
@@ -209,7 +211,7 @@ func TestEveryPlaceTheLifecyclePassWalksResolvesBackToItsDeclaration(t *testing.
 	places := append(logs, queues...)
 	require.Len(t, places, 2, "the pass must see the log and the queue it was just given")
 	for _, spec := range places {
-		_, err := h.declared(ctx, spec.at(), spec.Type)
+		_, err := rpctest.Again(t, func() (declared, error) { return h.declared(ctx, spec.at(), spec.Type) })
 		require.NoError(t, err, "%s is a place the pass walks and cannot resolve", spec.Prefix())
 	}
 }
@@ -221,10 +223,10 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 	for _, line := range []string{"one", "two", "three"} {
-		_, err := h.Local().Append(ctx, traces, line, []byte(line))
+		_, err := h.Guest().Append(ctx, traces, line, []byte(line))
 		require.NoError(t, err)
 	}
-	require.NoError(t, h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
+	require.NoError(t, h.Guest().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
 
 	nothing := compiledFrom(t, map[string]string{"/project.yaml": projectYAML})
 	// No manifests on its network, then one whose project declares nothing.
@@ -234,10 +236,10 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 		other.cycle(ctx)
 	}
 
-	read, err := h.Local().Read(ctx, traces, "", 0)
+	read, err := h.Guest().Read(ctx, traces, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"one", "two", "three"}, payloads(read))
-	depth, err := h.Local().Depth(ctx, grantFor(jobsID))
+	depth, err := h.Guest().Depth(ctx, grantFor(jobsID))
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready)
 }
@@ -250,16 +252,16 @@ func TestRetentionRunsOnlyWhereItMayAndWhatItCanRead(t *testing.T) {
 	appended := func(t *testing.T) *harness {
 		h := starting(t)
 		for _, line := range []string{"one", "two", "three"} {
-			_, err := h.Local().Append(ctx, traces, line, []byte(line))
+			_, err := h.Guest().Append(ctx, traces, line, []byte(line))
 			require.NoError(t, err)
 		}
-		require.NoError(t, h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
+		require.NoError(t, h.Guest().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
 		h.clock.advance(2 * time.Hour)
 		return h
 	}
 	kept := func(t *testing.T, h *harness) {
 		t.Helper()
-		read, err := h.Local().Read(ctx, traces, "", 0)
+		read, err := h.Guest().Read(ctx, traces, "", 0)
 		require.NoError(t, err)
 		require.Equal(t, []string{"one", "two", "three"}, payloads(read))
 	}

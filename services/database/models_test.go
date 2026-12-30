@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
@@ -140,18 +141,89 @@ func (s secretsDouble) Secret(context.Context, string, string, string) (string, 
 	return s.value, nil
 }
 
+// models is the sql, document and vector models as a worker reaches them, each call
+// sent again while it answers Unavailable or never reached the service.
+type models struct {
+	t       testing.TB
+	reached *dbclient.Client
+	mn      *peer.Mocknet
+	caller  peer.Node
+	served  *server
+}
+
+func (m models) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
+	return again(m.t, wired{}, func() (wasmtier.Rows, error) { return m.reached.Query(ctx, grant, statement, args) })
+}
+
+func (m models) Exec(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Outcome, error) {
+	return again(m.t, wired{}, func() (wasmtier.Outcome, error) { return m.reached.Exec(ctx, grant, statement, args) })
+}
+
+func (m models) OpenDocuments(ctx context.Context, grant invoke.Grant) (wasmtier.Documents, error) {
+	docs, err := m.reached.OpenDocuments(ctx, grant)
+	if err != nil {
+		return nil, err
+	}
+	return documents{t: m.t, docs: docs}, nil
+}
+
+func (m models) OpenVectors(ctx context.Context, grant invoke.Grant) (wasmtier.Vectors, error) {
+	vectors, err := m.reached.OpenVectors(ctx, grant)
+	if err != nil {
+		return nil, err
+	}
+	return vectorsOf{t: m.t, vectors: vectors}, nil
+}
+
+type documents struct {
+	t    testing.TB
+	docs wasmtier.Documents
+}
+
+func (d documents) Get(ctx context.Context, id string) ([]byte, error) {
+	return again(d.t, wired{}, func() ([]byte, error) { return d.docs.Get(ctx, id) })
+}
+
+func (d documents) Put(ctx context.Context, id string, doc []byte) error {
+	return sent(d.t, wired{}, func() error { return d.docs.Put(ctx, id, doc) })
+}
+
+func (d documents) Delete(ctx context.Context, id string) error {
+	return sent(d.t, wired{}, func() error { return d.docs.Delete(ctx, id) })
+}
+
+func (d documents) Find(ctx context.Context, filter []byte) ([]byte, error) {
+	return again(d.t, wired{}, func() ([]byte, error) { return d.docs.Find(ctx, filter) })
+}
+
+type vectorsOf struct {
+	t       testing.TB
+	vectors wasmtier.Vectors
+}
+
+func (v vectorsOf) Search(ctx context.Context, query []float32, k int) ([]wasmtier.Match, error) {
+	return again(v.t, wired{}, func() ([]wasmtier.Match, error) { return v.vectors.Search(ctx, query, k) })
+}
+
+func (v vectorsOf) Upsert(ctx context.Context, id string, embedding []float32, meta []byte) error {
+	return sent(v.t, wired{}, func() error { return v.vectors.Upsert(ctx, id, embedding, meta) })
+}
+
+func (v vectorsOf) Delete(ctx context.Context, id string) error {
+	return sent(v.t, wired{}, func() error { return v.vectors.Delete(ctx, id) })
+}
+
 // reachedModels is the service serving tau's own engines and a postgres double, and a
 // worker reaching it over discovery.
-func reachedModels(t *testing.T, secrets Secrets) (*dbclient.Client, *postgresDouble) {
+func reachedModels(t *testing.T, secrets Secrets) (models, *postgresDouble) {
 	t.Helper()
 	postgres := &postgresDouble{}
-	reached, _, _ := reachedVia(t, secrets, postgres, rpc.Retry{For: 50 * time.Millisecond})
-	return reached, postgres
+	return reachedVia(t, secrets, postgres, rpc.Retry{}), postgres
 }
 
 // reachedVia is reachedModels with postgres as the engine the sql database is on, and
-// the caller waiting as retry says; it answers the service and the caller's node too.
-func reachedVia(t *testing.T, secrets Secrets, postgres model.Engine, retry rpc.Retry) (*dbclient.Client, *server, peer.Node) {
+// the caller waiting as retry says.
+func reachedVia(t *testing.T, secrets Secrets, postgres model.Engine, retry rpc.Retry) models {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -170,7 +242,7 @@ func reachedVia(t *testing.T, secrets Secrets, postgres model.Engine, retry rpc.
 	servicetest.Meet(t, mn, p, s.node, dbclient.Protocol)
 	reached := dbclient.New(p)
 	t.Cleanup(func() { reached.Close() })
-	return reached, s, p
+	return models{t: t, reached: reached, mn: mn, caller: p, served: s}
 }
 
 func grantOf(id string) invoke.Grant {
@@ -224,8 +296,18 @@ func TestADeclaredCredentialNeedsItsSecret(t *testing.T) {
 	require.Equal(t, "", postgres.last().Credentials.Username)
 	require.Equal(t, "only-a-password", postgres.last().Credentials.Password)
 
+	// A SECRET THE VAULT COULD NOT READ IS A RETRY, which is the code a fault answers
+	// with too, so only a run the network carried intact says which it was.
 	unset, _ := reachedModels(t, secretsDouble{})
-	_, err = unset.Exec(ctx, grantOf(sqlID), "insert", nil)
+	for range attempts(t) {
+		faults := faultsOf(unset.mn, unset.caller, unset.served.node)
+		seeing(t, unset.served)
+		_, err = unset.reached.Exec(ctx, grantOf(sqlID), "insert", nil)
+		require.True(t, rpctest.SendAgain(err), "%v", err)
+		if faults.none() {
+			break
+		}
+	}
 	require.ErrorContains(t, err, "credentials")
 
 	novault, _ := reachedModels(t, nil)

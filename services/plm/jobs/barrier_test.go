@@ -38,14 +38,23 @@ func TestWhatTheSectionsBarriersCost(t *testing.T) {
 	// its log). The log handoff to the asset store sits between the last two, outside
 	// jobLock, after the record, so the log ends with what the run left the job as.
 	t.Run("a cycle that claims, runs and settles a job", func(t *testing.T) {
-		h := newHarness(t)
-		id := h.planned(t, testRef, testCommit)
+		intact(t, func(t *testing.T) bool {
+			h := newHarness(t)
+			id := h.planned(t, testRef, testCommit)
 
-		n := spent(h, func() { require.True(t, h.mustStep(t)) })
-		t.Logf("barriers=%d", n)
-		require.Equal(t, int64(8), n,
-			"the three above, plus begin's lead(), settle's three lead()s and settle's ack")
-		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+			var carried bool
+			n := spent(h, func() { carried = h.carried(func() { require.True(t, h.mustStep(t)) }) })
+			t.Logf("barriers=%d", n)
+			if !carried {
+				require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusClaimed}, h.status(t, id),
+					"a run the network lost leaves its job claimed")
+				return false
+			}
+			require.Equal(t, int64(8), n,
+				"the three above, plus begin's lead(), settle's three lead()s and settle's ack")
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+			return true
+		})
 	})
 
 	// The dead-letter drain's own section costs one more, on a path that only
@@ -167,7 +176,7 @@ func TestAHeldFollowTakesNoBarrierWhileItWaits(t *testing.T) {
 			go func() {
 				following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 			}()
-			out.waitStatus(plmv1.JobStatus_JobStatusOpen)
+			out.waitStatus(plmv1.JobStatus_JobStatusOpen, nil)
 			time.Sleep(wait)
 			require.NoError(t, h.cancel(id))
 			<-following

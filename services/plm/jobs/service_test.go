@@ -140,25 +140,38 @@ func TestServerOptionsReachTheListener(t *testing.T) {
 	require.True(t, configured, "a ServerOption given to New must reach rpc.Listen")
 }
 
+// A run the network lost before it began is abandoned all the same, and is run
+// again until one is in flight when the node closes.
 func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
+	intact(t, closeAbandonsTheRunInFlightRatherThanFailingTheJob)
+}
+
+func closeAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) bool {
 	h := newHarnessCfg(t, func(c *Config) {
 		c.ClaimInterval = time.Millisecond
 	})
 	id := h.planned(t, testRef, testCommit)
+	faults := h.net.faulted()
 
-	started := make(chan struct{})
+	started := make(chan struct{}, 1)
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, _ builderclient.Output) error {
-		close(started)
+		started <- struct{}{}
 		<-ctx.Done()
 		return ctx.Err()
 	}
 
 	require.NoError(t, h.serve(t.Context()))
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the claim loop never ran the job")
-	}
+	inFlight := false
+	require.Eventually(t, func() bool {
+		select {
+		case <-started:
+			inFlight = true
+			return true
+		default:
+		}
+		rec, found, err := h.readRecord(id)
+		return err == nil && found && rec.status() == plmv1.JobStatus_JobStatusClaimed && faults != h.net.faulted()
+	}, 5*time.Second, time.Millisecond, "the claim loop never ran the job")
 	require.NoError(t, h.Close())
 
 	rec := h.mustRecord(t, id)
@@ -176,6 +189,7 @@ func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, id, d.ID)
 	require.Equal(t, uint32(2), d.Attempt, "the interrupted delivery cost an attempt")
+	return inFlight
 }
 
 // A RUN WHOSE ANSWER IS IN HAND WHEN THE NODE SHUTS DOWN IS STILL SETTLED. A builder
@@ -184,6 +198,10 @@ func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
 // the answer, while the job is settled. The builder arms it: the loop's context is
 // cancelled at the next write to the job records, which is the settle's first.
 func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
+	intact(t, aRunThatFinishedDuringAShutdownIsStillSettled)
+}
+
+func aRunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -197,9 +215,17 @@ func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 		return nil
 	}
 
-	worked, err := h.step(ctx)
-	require.NoError(t, err)
+	var worked bool
+	carried := h.carried(func() {
+		var err error
+		worked, err = h.step(ctx)
+		require.NoError(t, err)
+	})
 	require.True(t, worked)
+	if !carried && !shutdown.Load() {
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "a run lost to its builder leaves its job claimed")
+		return false
+	}
 	require.True(t, shutdown.Load(), "the shutdown never landed")
 	require.ErrorIs(t, context.Cause(ctx), errShuttingDown)
 
@@ -209,4 +235,5 @@ func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 	ready, claimed := depthOf(t, h.work)
 	require.Equal(t, 0, ready)
 	require.Equal(t, 0, claimed, "a finished run is acknowledged even on the way out")
+	return true
 }

@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
@@ -31,12 +32,12 @@ func TestAFailedBuildKeepsWhatItPrintedBeforeItFailed(t *testing.T) {
 		fmt.Fprint(out, "undefined: Frobnicate\n")
 		return errors.New("compile error")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "compile error")
-	require.Equal(t, "undefined: Frobnicate\nerror: compile error\n", h.assets.content(t, rec.Logs[stamp(1)]),
+	require.Equal(t, "undefined: Frobnicate\nerror: compile error\n", h.assets.content(t, rec.Logs[stamp(int64(rec.Attempt))]),
 		"what it printed, then why it failed: the record carries no reason anybody can read")
 	h.letGo(t)
 }
@@ -49,32 +50,40 @@ func TestAPanickingBuildKeepsWhatItPrinted(t *testing.T) {
 		fmt.Fprint(out, "step 3 of 4\n")
 		panic("nil map write")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "panicked")
-	require.Equal(t, "step 3 of 4\nerror: builder panicked: nil map write\n", h.assets.content(t, rec.Logs[stamp(1)]))
+	require.Equal(t, "step 3 of 4\nerror: builder panicked: nil map write\n", h.assets.content(t, rec.Logs[stamp(int64(rec.Attempt))]))
 }
 
+// A run the network lost after its cancel landed is abandoned, and nothing names what
+// an abandoned run wrote: its log is checked only of a run the network carried.
 func TestACancelledBuildStillGetsItsLog(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
-		fmt.Fprint(out, "installing dependencies\n")
-		require.NoError(t, h.cancel(w.JobID))
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	require.True(t, h.mustStep(t))
+		h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
+			fmt.Fprint(out, "installing dependencies\n")
+			require.NoError(t, h.cancel(w.JobID))
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		carried := h.carried(func() { h.ran(t, id) })
 
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status(),
-		"the run's outcome must not overwrite the cancel")
-	require.Equal(t, "cancelled", rec.Reason)
-	require.Equal(t, "installing dependencies\nerror: context canceled\n", h.assets.content(t, rec.Logs[stamp(1)]),
-		"and the log of the run that was cancelled is on the record")
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status(),
+			"the run's outcome must not overwrite the cancel")
+		require.Equal(t, "cancelled", rec.Reason)
+		if !carried {
+			return false
+		}
+		require.Equal(t, "installing dependencies\nerror: context canceled\n", h.assets.content(t, rec.Logs[stamp(1)]),
+			"and the log of the run that was cancelled is on the record")
+		return true
+	})
 }
 
 func TestAnAbandonedRunKeepsNothing(t *testing.T) {
@@ -100,19 +109,26 @@ func TestAnAbandonedRunKeepsNothing(t *testing.T) {
 }
 
 func TestABuilderThatTurnsTheRunDownCostsTheRun(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, os.RemoveAll(h.logDir))
-	require.NoError(t, os.WriteFile(h.logDir, nil, 0o600), "a file where the builder's log directory goes")
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		require.NoError(t, os.RemoveAll(h.logDir))
+		require.NoError(t, os.WriteFile(h.logDir, nil, 0o600), "a file where the builder's log directory goes")
 
-	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
-		t.Error("the run must not start without somewhere to write its log")
-		return nil
-	}
-	err := h.runNext(t)
-	require.ErrorIs(t, err, errBuilderLost)
-	require.ErrorContains(t, err, "log directory")
-	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "the job is handed on, not failed")
+		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
+			t.Error("the run must not start without somewhere to write its log")
+			return nil
+		}
+		var err error
+		carried := h.carried(func() { err = h.runNext(t) })
+		require.ErrorIs(t, err, errBuilderLost)
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "the job is handed on, not failed")
+		if !carried {
+			return false
+		}
+		require.ErrorContains(t, err, "log directory")
+		return true
+	})
 }
 
 func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
@@ -125,7 +141,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 		assetErr = out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 		return nil
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(assetErr),
 		"a build is told there is nowhere to put an artifact rather than told it worked")
@@ -137,38 +153,55 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 	h.letGo(t)
 }
 
+// The run takes the store down, so a run the network lost is not run again here.
 func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
-	h := newHarness(t)
-	h.runs(t, testProject, testEnvironment)
-	id := h.planned(t, testRef, testCommit)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		h.runs(t, testProject, testEnvironment)
+		id := h.planned(t, testRef, testCommit)
 
-	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
-		require.NoError(t, out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact")))
-		fmt.Fprint(out, "built\n")
-		h.assets.fail(errors.New("storage is down"))
-		return nil
-	}
-	require.True(t, h.mustStep(t))
+		h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
+			require.NoError(t, out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact")))
+			fmt.Fprint(out, "built\n")
+			h.assets.fail(errors.New("storage is down"))
+			return nil
+		}
+		if !h.carried(func() { require.True(t, h.mustStep(t)) }) {
+			require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusClaimed}, h.status(t, id),
+				"a run the network lost leaves its job claimed")
+			return false
+		}
 
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
-	require.Empty(t, rec.Logs, "the log had nowhere to go")
-	require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, rec.Assets,
-		"and what DID reach the store is still named by the record")
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
+		require.Empty(t, rec.Logs, "the log had nowhere to go")
+		require.Equal(t, map[string]string{"prod/" + homeID: assetCID([]byte("the artifact"))}, rec.Assets,
+			"and what DID reach the store is still named by the record")
+		return true
+	})
 }
 
 func TestASealThatOutlastsItsDeadlineCostsTheLogAndNotTheJob(t *testing.T) {
-	h := newHarnessCfg(t, func(c *Config) {
-		c.PublishTimeout = 10 * time.Millisecond
-	})
-	id := h.planned(t, testRef, testCommit)
-	h.unbuilt(t)
-	h.serving(t, slowSeal{Builder: h.onBuilder})
+	intact(t, func(t *testing.T) bool {
+		h := newHarnessCfg(t, func(c *Config) {
+			c.PublishTimeout = 10 * time.Millisecond
+		})
+		id := h.planned(t, testRef, testCommit)
+		h.unbuilt(t)
+		h.serving(t, slowSeal{Builder: h.onBuilder})
 
-	require.ErrorContains(t, h.runNext(t), "sealing its log")
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
-	require.Empty(t, rec.Logs)
+		var err error
+		if !h.carried(func() { err = h.runNext(t) }) {
+			require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusClaimed}, h.status(t, id),
+				"a run the network lost leaves its job claimed")
+			return false
+		}
+		require.ErrorContains(t, err, "sealing its log")
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
+		require.Empty(t, rec.Logs)
+		return true
+	})
 }
 
 // slowSeal is a builder whose seal answers only once the caller gives up.
@@ -180,25 +213,34 @@ func (slowSeal) Seal(ctx context.Context, _ *builderv1.Sealing) (*builderv1.Seal
 }
 
 func TestALogTheBuilderCannotHandOverWholeIsNamedByNothing(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	// The plan's log let go, so the build's is the one file there.
-	h.letGo(t)
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		// The plan's log let go, so the build's is the one file there.
+		h.letGo(t)
 
-	h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
-		files, err := filepath.Glob(filepath.Join(h.logDir, "*.log"))
-		if err != nil || len(files) != 1 {
-			return errors.New("no log file")
+		h.builder.run = func(context.Context, builderclient.Work, builderclient.Output) error {
+			files, err := filepath.Glob(filepath.Join(h.logDir, "*.log"))
+			if err != nil || len(files) != 1 {
+				return errors.New("no log file")
+			}
+			// Not the builder's doing: the file is shortened under the builderclient.
+			return os.Truncate(files[0], 0)
 		}
-		// Not the builder's doing: the file is shortened under the builderclient.
-		return os.Truncate(files[0], 0)
-	}
-	require.ErrorContains(t, h.runNext(t), "sealing its log")
+		var err error
+		if !h.carried(func() { err = h.runNext(t) }) {
+			require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusClaimed}, h.status(t, id),
+				"a run the network lost leaves its job claimed")
+			return false
+		}
+		require.ErrorContains(t, err, "sealing its log")
 
-	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(),
-		"the job settled before its log was kept, and does not hang on it")
-	require.Empty(t, rec.Logs, "and nothing names a short log")
+		rec := h.mustRecord(t, id)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(),
+			"the job settled before its log was kept, and does not hang on it")
+		require.Empty(t, rec.Logs, "and nothing names a short log")
+		return true
+	})
 }
 
 func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
@@ -209,7 +251,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		return out.Asset(ctx, homeID, registry.Limits{}, strings.NewReader("the artifact"))
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
@@ -243,15 +285,19 @@ func TestNothingIsLeftOnTheBuilderAfterARun(t *testing.T) {
 			func(context.Context, builderclient.Work, builderclient.Output) error { panic("nil map write") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h.planned(t, testRef, tc.commit)
+			id := h.planned(t, testRef, tc.commit)
 			h.builder.run = tc.run
-			require.True(t, h.mustStep(t))
+			h.ran(t, id)
 			h.letGo(t)
 		})
 	}
 }
 
 func TestSettleKeepsNothingForARecordThatIsGone(t *testing.T) {
+	intact(t, settleKeepsNothingForARecordThatIsGone)
+}
+
+func settleKeepsNothingForARecordThatIsGone(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -260,7 +306,14 @@ func TestSettleKeepsNothingForARecordThatIsGone(t *testing.T) {
 		h.records.erase(t, id)
 		return nil
 	}
-	require.True(t, h.mustStep(t))
+	if !h.carried(func() { require.True(t, h.mustStep(t)) }) {
+		// A run the network lost before it began leaves its job claimed, and one lost
+		// after has erased it.
+		rec, found, err := h.readRecord(id)
+		require.NoError(t, err)
+		require.True(t, !found || rec.status() == plmv1.JobStatus_JobStatusClaimed, "a run the network lost leaves its job claimed")
+		return false
+	}
 
 	_, found, err := h.readRecord(id)
 	require.NoError(t, err)
@@ -271,6 +324,7 @@ func TestSettleKeepsNothingForARecordThatIsGone(t *testing.T) {
 	require.Zero(t, claimed, "the delivery is still acknowledged")
 	require.Zero(t, h.assets.count(), "there is no record to name a log, so the log is not kept")
 	h.letGo(t)
+	return true
 }
 
 // ranOnTheBuilder is a run of id at attempt, ended on the harness's builder and left
@@ -345,6 +399,10 @@ func TestRecordingALogOnACancelledJobMovesNothingElse(t *testing.T) {
 }
 
 func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
+	intact(t, aSlowAssetStoreDoesNotStallEveryOtherJobOnTheNode)
+}
+
+func aSlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) bool {
 	const elsewhere = "github.com/acme/unrelated"
 
 	h := newHarness(t)
@@ -361,14 +419,19 @@ func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
 		return nil
 	}
 
+	faults := h.net.faulted()
 	settled := make(chan error, 1)
 	go func() { _, err := h.step(context.Background()); settled <- err }()
-	<-storing
+	select {
+	case <-storing:
+	case err := <-settled:
+		return lostBefore(t, h, id, faults, err)
+	}
 
 	enqueued := make(chan error, 1)
 	go func() {
-		_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
-			RepositoryKey: elsewhere, Ref: testRef, CommitSha: testCommit,
+		_, err := rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) {
+			return h.enqueue(context.Background(), &plmv1.PushEvent{RepositoryKey: elsewhere, Ref: testRef, CommitSha: testCommit})
 		})
 		enqueued <- err
 	}()
@@ -384,9 +447,14 @@ func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
 	close(release)
 	require.NoError(t, <-settled)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+	return true
 }
 
 func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
+	intact(t, aLogCanReachTheStoreAndNoCidReachAnyJob)
+}
+
+func aLogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -398,7 +466,13 @@ func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
 	}
 	orphaned := assetCID([]byte("attempt 1 printed this\n"))
 
-	err := h.runNext(t)
+	var err error
+	if !h.carried(func() { err = h.runNext(t) }) && h.assets.objects() == 0 {
+		h.store.stepUp()
+		require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusClaimed}, h.status(t, id),
+			"a run the network lost leaves its job claimed")
+		return false
+	}
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 
 	h.store.stepUp()
@@ -415,9 +489,14 @@ func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
 	ready, claimed := depthOf(t, h.work)
 	require.Zero(t, ready)
 	require.Zero(t, claimed, "the ack landed, so there is no delivery left either")
+	return true
 }
 
 func TestAJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) {
+	intact(t, aJobReopenedWhileItsLogWasStoredKeepsThatLog)
+}
+
+func aJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -431,9 +510,14 @@ func TestAJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) {
 		return nil
 	}
 
+	faults := h.net.faulted()
 	stepped := make(chan error, 1)
 	go func() { _, err := h.step(context.Background()); stepped <- err }()
-	<-storing
+	select {
+	case <-storing:
+	case err := <-stepped:
+		return lostBefore(t, h, id, faults, err)
+	}
 
 	// THE JOB SETTLED BEFORE ITS LOG WENT, so a cancel is too late and a retry is
 	// not: it takes jobLock, which the seal is not holding.
@@ -452,9 +536,14 @@ func TestAJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) {
 
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 1, ready, "the retry's item is there, and the requeue deduplicated against it")
+	return true
 }
 
 func TestARecordThatWentWhileItsLogWasStoredIsNotWrittenBack(t *testing.T) {
+	intact(t, aRecordThatWentWhileItsLogWasStoredIsNotWrittenBack)
+}
+
+func aRecordThatWentWhileItsLogWasStoredIsNotWrittenBack(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -467,9 +556,14 @@ func TestARecordThatWentWhileItsLogWasStoredIsNotWrittenBack(t *testing.T) {
 		return nil
 	}
 
+	faults := h.net.faulted()
 	stepped := make(chan error, 1)
 	go func() { _, err := h.step(context.Background()); stepped <- err }()
-	<-storing
+	select {
+	case <-storing:
+	case err := <-stepped:
+		return lostBefore(t, h, id, faults, err)
+	}
 
 	h.records.erase(t, id)
 	close(release)
@@ -479,9 +573,14 @@ func TestARecordThatWentWhileItsLogWasStoredIsNotWrittenBack(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, found, "a record nobody put back is a record that stayed gone")
 	require.Equal(t, 1, h.assets.objects(), "and the log the store already took stays with it")
+	return true
 }
 
 func TestAReopenedJobsLogReportsAStoreThatRefusedIt(t *testing.T) {
+	intact(t, aReopenedJobsLogReportsAStoreThatRefusedIt)
+}
+
+func aReopenedJobsLogReportsAStoreThatRefusedIt(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -494,9 +593,15 @@ func TestAReopenedJobsLogReportsAStoreThatRefusedIt(t *testing.T) {
 		return nil
 	}
 
+	faults := h.net.faulted()
 	stepped := make(chan error, 1)
 	go func() { stepped <- h.runNext(t) }()
-	<-storing
+	select {
+	case <-storing:
+	case err := <-stepped:
+		require.ErrorIs(t, err, errBuilderLost)
+		return lostBefore(t, h, id, faults, nil)
+	}
 
 	require.NoError(t, h.retry(id))
 	h.records.failBatches(errors.New("the log is written and the store said no"))
@@ -505,4 +610,5 @@ func TestAReopenedJobsLogReportsAStoreThatRefusedIt(t *testing.T) {
 	err := <-stepped
 	require.ErrorContains(t, err, "the store said no")
 	require.ErrorContains(t, err, "recording the output of")
+	return true
 }

@@ -39,7 +39,7 @@ func TestEveryDeclarationPathNamesAnAttribute(t *testing.T) {
 // resource.
 
 func TestAResourceThisDeploymentDoesNotDeclareIsNotSilentlyAnEmptyOne(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 	nobody := grantFor("QmNoSuchResourceIdAnywhereInThisProject00000000")
 
@@ -59,14 +59,14 @@ func TestAResourceThisDeploymentDoesNotDeclareIsNotSilentlyAnEmptyOne(t *testing
 }
 
 func TestAnIdThatNamesSomethingElseSaysSo(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 
 	err := tier.Send(t.Context(), grantFor(sessionID), "job-1", []byte("work"))
 	require.ErrorIs(t, err, ErrNotASync)
 }
 
 func TestAQueueReachedAsALogIsTheCallersMistake(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	_, err := tier.Append(ctx, grantFor(jobsID), "jobs", []byte("not a record"))
@@ -77,7 +77,7 @@ func TestAQueueReachedAsALogIsTheCallersMistake(t *testing.T) {
 }
 
 func TestAConsensusThisServiceDoesNotKeepIsRefusedByName(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	_, err := tier.Append(ctx, grantFor(gossipID), "gossip", []byte("record"))
@@ -94,7 +94,7 @@ func TestAConsensusThisServiceDoesNotKeepIsRefusedByName(t *testing.T) {
 }
 
 func TestAMalformedHandleIsRefusedAtTheDoor(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 
 	for _, handle := range []string{"", "shop", "shop/prod/id/instance/extra"} {
 		err := tier.Send(t.Context(), invoke.Grant{Handle: handle}, "job-1", []byte("work"))
@@ -118,15 +118,15 @@ func TestTheServiceReadsTheDeclarationAndNotTheGrant(t *testing.T) {
 		"queue/consensus":          "crdt",
 	}
 
-	require.NoError(t, h.Local().Send(ctx, lying, "job-1", []byte("resize")))
-	claimed, err := h.Local().Claim(ctx, lying, 1)
+	require.NoError(t, h.Guest().Send(ctx, lying, "job-1", []byte("resize")))
+	claimed, err := h.Guest().Claim(ctx, lying, 1)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
 
 	// The declaration says a minute, so a second later the claim still holds —
 	// which the grant's "1ns" would have ended.
 	h.clock.advance(time.Second)
-	again, err := h.Local().Claim(ctx, lying, 1)
+	again, err := h.Guest().Claim(ctx, lying, 1)
 	require.NoError(t, err)
 	require.Empty(t, again, "the caller's settings must not have shortened the queue's timeout")
 }
@@ -157,7 +157,7 @@ func TestAnInstanceIsRefusedUntilTheVocabularyCanDeclareOne(t *testing.T) {
 
 	// AND THE RESOURCE ITSELF IS UNTOUCHED. A refusal that had already written
 	// somewhere would be the keyspace this one exists to prevent.
-	read, err := h.Local().Read(ctx, grantFor(tracesID), "", 0)
+	read, err := h.Guest().Read(ctx, grantFor(tracesID), "", 0)
 	require.NoError(t, err)
 	require.Empty(t, read)
 }

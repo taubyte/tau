@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ipfs/go-cid"
+	ds "github.com/ipfs/go-datastore"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	mh "github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,8 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	cm "github.com/taubyte/tau/services/cm/client"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/storage/client"
@@ -316,6 +319,7 @@ func apart(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	for i := range nodes {
 		nodes[i] = mn.Mock(t.Context())
 		t.Cleanup(nodes[i].Close)
+		rpc.SetRetry(nodes[i], rpc.Retry{For: cutWait})
 		c.ids = append(c.ids, nodes[i].ID())
 	}
 	c.peers = nodes
@@ -413,9 +417,20 @@ func (c *cluster) node(id string) *server {
 	return nil
 }
 
-// client is node from asking node to; a node never dials itself, so asking itself is
-// the caller asking it.
-func (c *cluster) client(t *testing.T, from, to int) *client.Remote {
+// cutWait is how long a storage node in these tests sends an ask of another again:
+// past the longest a test network cuts a pair apart.
+const cutWait = 2 * time.Second
+
+// client is node from asking node to as a caller does, sending again what the
+// contract says to send again.
+func (c *cluster) client(t *testing.T, from, to int) caller {
+	t.Helper()
+	return caller{t: t, remote: c.remote(t, from, to)}
+}
+
+// remote is node from asking node to, each call sent once; a node never dials itself,
+// so asking itself is the caller asking it.
+func (c *cluster) remote(t *testing.T, from, to int) *client.Remote {
 	t.Helper()
 	at := c.caller
 	if from != to {
@@ -425,6 +440,129 @@ func (c *cluster) client(t *testing.T, from, to int) *client.Remote {
 	require.NoError(t, err)
 	t.Cleanup(func() { cl.Close() })
 	return cl
+}
+
+// answered is call's first answer the service gave: it is sent again while the
+// contract says to, Unavailable or never reached, but for ErrUnderHeld, the one
+// Unavailable the service answers itself, which is a test's to assert.
+func answered[T any](t testing.TB, call func() (T, error)) (T, error) {
+	var (
+		v   T
+		err error
+	)
+	rpc.Retry{}.Do(t.Context(), func() error {
+		if v, err = call(); rpctest.SendAgain(err) && !errors.Is(err, ErrUnderHeld) {
+			return err
+		}
+		return nil
+	})
+	return v, err
+}
+
+// caller is one storage node as a caller reaches it over the wire, every call
+// answered.
+type caller struct {
+	t      testing.TB
+	remote *client.Remote
+}
+
+var _ Store = caller{}
+
+func (c caller) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error) {
+	body, err := io.ReadAll(content)
+	if err != nil {
+		return Version{}, err
+	}
+	return answered(c.t, func() (Version, error) { return c.remote.Put(ctx, at, name, o, bytes.NewReader(body)) })
+}
+
+func (c caller) Current(ctx context.Context, at Address, name string) (Version, error) {
+	return answered(c.t, func() (Version, error) { return c.remote.Current(ctx, at, name) })
+}
+
+func (c caller) Versions(ctx context.Context, at Address, name string, limit int) ([]Version, error) {
+	return answered(c.t, func() ([]Version, error) { return c.remote.Versions(ctx, at, name, limit) })
+}
+
+func (c caller) List(ctx context.Context, at Address, prefix, after string, limit int) ([]Version, error) {
+	return answered(c.t, func() ([]Version, error) { return c.remote.List(ctx, at, prefix, after, limit) })
+}
+
+func (c caller) Delete(ctx context.Context, at Address, name string) (Version, error) {
+	return answered(c.t, func() (Version, error) { return c.remote.Delete(ctx, at, name) })
+}
+
+func (c caller) Size(ctx context.Context, at Address) (uint64, error) {
+	return answered(c.t, func() (uint64, error) { return c.remote.Size(ctx, at) })
+}
+
+// Read is every byte under root, read again from the start while the stream carrying
+// them failed as the contract says to send again.
+func (c caller) Read(ctx context.Context, root string) (io.ReadCloser, error) {
+	body, err := answered(c.t, func() ([]byte, error) {
+		r, err := c.remote.Read(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		return io.ReadAll(r)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(bytes.NewReader(body)), nil
+}
+
+// put writes content as the next version of name through node from, and waits until
+// every holder has it.
+func (c *cluster) put(t *testing.T, from int, at Address, name, content string, o Object) Version {
+	t.Helper()
+	v, err := c.client(t, from, from).Put(t.Context(), at, name, o, strings.NewReader(content))
+	require.NoError(t, err)
+	c.settled(t, at, v)
+	return v
+}
+
+// deleted deletes name through node from, and waits until every holder of its index
+// has the tombstone.
+func (c *cluster) deleted(t *testing.T, from int, at Address, name string) Version {
+	t.Helper()
+	v, err := c.client(t, from, from).Delete(t.Context(), at, name)
+	require.NoError(t, err)
+	c.settled(t, at, v)
+	return v
+}
+
+// settled waits until every holder placement names has v: its row in each copy of
+// the index, and its bytes, kept durably with a record of what for. A write returns
+// once as many as the cloud promises have it, and the rest take it as their asks land.
+func (c *cluster) settled(t *testing.T, at Address, v Version) {
+	t.Helper()
+	replicas := cm.Defaults().StorageReplicas
+	shard, err := shardOf(at.Bucket())
+	require.NoError(t, err)
+	key, err := versionKey(at, v.Name, v.Stamp, v.Writer)
+	require.NoError(t, err)
+	for _, h := range indexHolders(shard, c.nodes[0].placement(), replicas) {
+		copyOf := shardOn(t, c, slices.Index(c.ids, peerOf(t, h)), at)
+		require.Eventually(t, func() bool {
+			has, err := copyOf.Has(t.Context(), ds.RawKey(key))
+			return err == nil && has
+		}, 10*time.Second, 10*time.Millisecond, "%s holds %s's index and never had the row", h, at)
+	}
+	if v.Record.Tombstone {
+		return
+	}
+	root, err := cid.Decode(v.Record.RootCID)
+	require.NoError(t, err)
+	holders, err := blockHolders(root.String(), c.nodes[0].placement(), replicas)
+	require.NoError(t, err)
+	for _, h := range holders {
+		require.Eventually(t, func() bool {
+			refs, err := c.node(h).local.ReferencesTo(t.Context(), root)
+			return err == nil && len(refs) > 0 && c.swarm.holdsDurably(peerOf(t, h), root)
+		}, 10*time.Second, 10*time.Millisecond, "%s is a holder of %s and never kept it", h, root)
+	}
 }
 
 // lone is a node on a network of its own.

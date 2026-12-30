@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"connectrpc.com/connect"
-
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -124,7 +122,7 @@ func TestTheTierIsThePackages(t *testing.T) {
 func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 	h := newHarness(t)
 
-	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
+	res, err := invokedOver(t, h, &workerv1.InvokeRequest{
 		Target: target("service", "api"),
 		Method: "POST",
 		Path:   "/checkout",
@@ -132,7 +130,7 @@ func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 			"Accept": {Values: []string{"application/json", "text/plain"}},
 		},
 		Body: []byte("an order"),
-	}))
+	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"/checkout"}, res.Msg.GetHeaders()["X-Path"].GetValues())
 }

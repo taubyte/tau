@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/host"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/containers/gc"
@@ -121,6 +124,74 @@ type node struct {
 	*Service
 	host      *testHost
 	manifests *manifeststest.Register
+
+	net *peer.Mocknet
+	// cloud is every node of the test's cloud, the worker's first.
+	cloud []libp2ppeer.ID
+}
+
+// faults is how many faults the network has made between any two of the cloud's
+// nodes. It only grows.
+func (n *node) faults() uint64 {
+	var made uint64
+	for i, a := range n.cloud {
+		for _, b := range n.cloud[i+1:] {
+			made += n.net.Faulted(a, b)
+		}
+	}
+	return made
+}
+
+// joins counts a node a test started beside the cloud as one of it.
+func (n *node) joins(id libp2ppeer.ID) { n.cloud = append(n.cloud, id) }
+
+// span is the network between the cloud's nodes from when it was read: a step whose
+// exact outcome needs every call between them carried intact reads one before the
+// step and asks it after.
+type span struct {
+	n    *node
+	from uint64
+}
+
+func (n *node) span() span { return span{n: n, from: n.faults()} }
+
+// intact reports whether the network has made no fault between the cloud's nodes
+// since the span was read.
+func (s span) intact() bool { return s.n.faults() == s.from }
+
+// maxRuns is how many runs of a step untilIntact makes before it fails.
+const maxRuns = 20
+
+// untilIntact runs a test's step until a run is carried intact, each run a subtest
+// with a network and a cloud of its own, so each draws its own faults. A run asserts
+// what its contract promises whatever the network did, and reports whether its span
+// was intact; an intact run has also asserted what needs the network to have carried
+// every call.
+func untilIntact(t *testing.T, run func(t *testing.T, mn *peer.Mocknet) bool) {
+	t.Helper()
+	for i := 1; i <= maxRuns; i++ {
+		var intact bool
+		if !t.Run("run "+strconv.Itoa(i), func(t *testing.T) { intact = run(t, peertest.Net(t)) }) || intact {
+			return
+		}
+	}
+	t.Fatalf("none of %d runs was carried intact", maxRuns)
+}
+
+// readIntact is read's answer off a read the network carried intact between the
+// cloud's nodes, read again while one is not.
+func readIntact[T any](t *testing.T, n *node, read func() T) T {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		s := n.span()
+		v := read()
+		if s.intact() {
+			return v
+		}
+	}
+	t.Fatal("no read was carried intact")
+	var none T
+	return none
 }
 
 // Manifests is the manifests the worker reads, as a build publishes to it.
@@ -146,6 +217,12 @@ func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node
 	return n, n.host.Peer().Host(), factory
 }
 
+// reachFor is how long the worker's clients wait for a service they reach, as a
+// node's own budget does: past the longest cut a fault profile makes and the
+// interval discovery doubts a node whose connection was lost, so a partition that
+// heals is waited out rather than answered as no node known.
+const reachFor = 3 * time.Second
+
 // startNode is makeNode, saying why the worker would not start.
 func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, *memFactory, error) {
 	t.Helper()
@@ -163,12 +240,13 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		Node: p, root: cfg.Root, now: o.now, cfg: cfg,
 		Served: &service.Served{},
 	}
-	rpc.SetRetry(p, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond})
+	rpc.SetRetry(p, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: reachFor})
 	h.provide("", databases{o.factory})
-	n := &node{host: h}
+	n := &node{host: h, net: mn, cloud: []libp2ppeer.ID{p.ID()}}
 	var cloud []*servicetest.Instance
 	if cfg.runs(Manifests) {
 		in := servicetest.New(t, mn)
+		n.joins(in.ID())
 		n.manifests = manifeststest.Serve(t, in)
 		servicetest.Meet(t, mn, p, in.Node, manifests.Protocol)
 		cloud = append(cloud, in)
@@ -176,11 +254,13 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	var ring *servicetest.Instance
 	if cfg.runs(Keyring) {
 		ring = servicetest.New(t, mn, cloud...)
+		n.joins(ring.ID())
 		keyringtest.Serve(t, ring).Ringed(t)
 		cloud = append(cloud, ring)
 	}
 	if cfg.runs(Vault) {
 		in := servicetest.New(t, mn, cloud...)
+		n.joins(in.ID())
 		if ring != nil {
 			servicetest.Finds(t, in, keyring.Protocol, ring.ID())
 		}
@@ -190,6 +270,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	}
 	if cfg.runs(Primitives) {
 		in := servicetest.New(t, mn, cloud...)
+		n.joins(in.ID())
 		if n.manifests != nil {
 			servicetest.Finds(t, in, manifests.Protocol, cloud[0].ID())
 		}
@@ -199,6 +280,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if cfg.runs(Registry) {
 		// The registry reads the region's settings from a cm beside it.
 		in := servicetest.New(t, mn, cloud...)
+		n.joins(in.ID())
 		in.Start(t, service.CM, cmmock.New(cm.Defaults()).On(in.For(t, service.CM)))
 		registrytest.Serve(t, in)
 		servicetest.Meet(t, mn, p, in.Node, registry.Protocol)

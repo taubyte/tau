@@ -86,14 +86,14 @@ func (c losingConn) Exec(context.Context, string, ...any) (model.Outcome, error)
 func TestAnExecThatLostItsAnswerRunsOnce(t *testing.T) {
 	ctx := t.Context()
 	db := &losing{}
-	reached, s, caller := reachedVia(t, secretsDouble{value: "app:hunter2"}, db,
+	m := reachedVia(t, secretsDouble{value: "app:hunter2"}, db,
 		rpc.Retry{First: 10 * time.Millisecond, For: 30 * time.Second})
-	db.by(closedConn{node: s.node, caller: caller.ID()})
+	db.by(closedConn{node: m.served.node, caller: m.caller.ID()})
 
 	var outcome wasmtier.Outcome
 	var err error
 	for range 3 {
-		outcome, err = reached.Exec(ctx, grantOf(sqlID), "insert into t values (1)", nil)
+		outcome, err = m.reached.Exec(ctx, grantOf(sqlID), "insert into t values (1)", nil)
 		if err == nil || errors.Is(err, wasmtier.ErrStatementFailed) {
 			break
 		}
@@ -110,9 +110,9 @@ func TestAnExecThatLostItsAnswerRunsOnce(t *testing.T) {
 func TestAnExecWhoseAnswerBrokeOnItsWayBackRunsOnce(t *testing.T) {
 	ctx := t.Context()
 	db := &losing{}
-	_, _, caller := reachedVia(t, secretsDouble{value: "app:hunter2"}, db,
+	m := reachedVia(t, secretsDouble{value: "app:hunter2"}, db,
 		rpc.Retry{First: 10 * time.Millisecond, For: 30 * time.Second})
-	lossy, answers := rpctest.LoseOn(caller, dbclient.Protocol)
+	lossy, answers := rpctest.LoseOn(m.caller, dbclient.Protocol)
 	db.by(brokenAnswer{answers})
 	reached := dbclient.New(lossy)
 	t.Cleanup(func() { reached.Close() })
@@ -128,7 +128,7 @@ func TestAnExecWhoseAnswerBrokeOnItsWayBackRunsOnce(t *testing.T) {
 func TestAnExecWithNoIdRunsEachTime(t *testing.T) {
 	ctx := t.Context()
 	db := &losing{runs: 1}
-	_, s, _ := reachedVia(t, secretsDouble{value: "app:hunter2"}, db, rpc.Retry{})
+	s := reachedVia(t, secretsDouble{value: "app:hunter2"}, db, rpc.Retry{}).served
 	at := addressOf(ref(sqlID))
 
 	for range 2 {

@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
@@ -71,7 +72,9 @@ func newCluster(t *testing.T, n int) *cluster {
 
 func (c *cluster) replica(t *testing.T, i int, name string) *Replicated {
 	t.Helper()
-	r, err := Replicate(t.Context(), Replica{Name: name, Self: c.nodes[i].ID().String(), Links: c.links[i], Clock: wallClock{}, Resync: time.Hour})
+	r, err := rpctest.Again(t, func() (*Replicated, error) {
+		return Replicate(t.Context(), Replica{Name: name, Self: c.nodes[i].ID().String(), Links: c.links[i], Clock: wallClock{}, Resync: time.Hour})
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	c.copies[i].Hold(r)
@@ -133,20 +136,31 @@ func TestACopyIsAskedOfTheNodesHoldingIt(t *testing.T) {
 	require.NoError(t, a.Put(ctx, "k", []byte("v")))
 
 	// A node that holds no copy says so, and is no error.
-	ws, err := c.links[1].Pull(ctx, "nobody holds this")
+	ws, err := rpctest.Again(t, func() ([]*cachev1.Write, error) { return c.links[1].Pull(ctx, "nobody holds this") })
 	require.NoError(t, err)
 	require.Empty(t, ws)
 	conn, err := rpc.NewClient(c.nodes[1].Host(), c.nodes[0].ID(), testProtocol)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
-	stream, err := cachev1connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev1.CopyRequest{Cache: "nobody holds this"}))
-	require.NoError(t, err)
-	require.False(t, stream.Receive())
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(stream.Err()))
+	copies := cachev1connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	sent := 0
+	err = rpctest.Sent(t, func() error {
+		stream, err := copies.Copy(ctx, connect.NewRequest(&cachev1.CopyRequest{Cache: "nobody holds this"}))
+		if err != nil {
+			return err
+		}
+		defer stream.Close()
+		for stream.Receive() {
+			sent++
+		}
+		return stream.Err()
+	})
+	require.Zero(t, sent, "a node that holds no copy sent one")
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	// Released, it answers for it no more.
 	c.copies[0].Release("keys")
-	ws, err = c.links[1].Pull(ctx, "keys")
+	ws, err = rpctest.Again(t, func() ([]*cachev1.Write, error) { return c.links[1].Pull(ctx, "keys") })
 	require.NoError(t, err)
 	require.Empty(t, ws)
 

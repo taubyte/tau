@@ -22,7 +22,7 @@ func TestCORSOnlyForConfiguredOrigins(t *testing.T) {
 
 	r := authed(http.MethodGet, "/job/"+testJobID, testToken)
 	r.Header.Set("Origin", "https://console.example")
-	w = h.do(t, r)
+	w = h.answer(t, r)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "https://console.example", w.Header().Get("Access-Control-Allow-Origin"))
 

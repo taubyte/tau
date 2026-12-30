@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/host"
+	libp2pnetwork "github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
@@ -30,6 +31,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
@@ -772,12 +774,27 @@ func (f *fakeBuilder) seen() []builderclient.Work {
 type network struct {
 	mn    *taupeer.Mocknet
 	nodes []*servicetest.Instance
+	// made is every node ever on n, gone or not.
+	made []peer.ID
 
 	// manifests is the instance manifests runs on, once it does.
 	manifests *servicetest.Instance
 }
 
 func newNetwork(t testing.TB) *network { return &network{mn: peertest.Net(t)} }
+
+// faulted is how many faults the network has made between any two of n's nodes. It
+// only grows, so an unchanged count across a step proves the network carried every
+// stream of the step intact.
+func (n *network) faulted() uint64 {
+	var sum uint64
+	for i, a := range n.made {
+		for _, b := range n.made[i+1:] {
+			sum += n.mn.Faulted(a, b)
+		}
+	}
+	return sum
+}
 
 // gone is in no longer on n: an instance made after it is not connected to it.
 func (n *network) gone(in *servicetest.Instance) {
@@ -789,6 +806,7 @@ func (n *network) instance(t testing.TB) *servicetest.Instance {
 	t.Helper()
 	in := servicetest.New(t, n.mn, n.nodes...)
 	n.nodes = append(n.nodes, in)
+	n.made = append(n.made, in.ID())
 	return in
 }
 
@@ -846,6 +864,8 @@ func (n *network) published(t testing.TB, in *servicetest.Instance) *manifests.R
 // interfaces. Nothing binds a port and nothing needs a cloud.
 type harness struct {
 	*server
+	// t is the test the harness was made for.
+	t       testing.TB
 	store   *fakeStore
 	records *fakeRecords
 	repos   *repositories
@@ -887,9 +907,23 @@ type stamped struct{ c *testClock }
 
 func (s stamped) Now() time.Time { return s.c.now() }
 
-// cancel is a caller cancelling the job id.
+// cancel is a caller cancelling the job id, sending it again while the answer says
+// to: a claimed job's cancel asks its builder, over the network.
 func (h *harness) cancel(id string) error {
-	return h.server.cancel(context.Background(), id)
+	return rpctest.Sent(h.t, func() error { return h.server.cancel(context.Background(), id) })
+}
+
+// handed is the work the last run of job id was handed.
+func (h *harness) handed(t testing.TB, id string) builderclient.Work {
+	t.Helper()
+	work := h.builder.seen()
+	for i := len(work) - 1; i >= 0; i-- {
+		if work[i].JobID == id {
+			return work[i]
+		}
+	}
+	t.Fatalf("job %s was never run", id)
+	return builderclient.Work{}
 }
 
 // step is one claim cycle, returned once what it handed out has run: a run is on
@@ -983,6 +1017,7 @@ func newRig(t testing.TB, n *network, clock *testClock, keep buildertest.Assets)
 	// for a node, wrong for a test that must not see another test's leftovers.
 	logDir := t.TempDir()
 	on := n.instance(t)
+	rpc.SetRetry(on, cutOutlasted)
 	n.finding(t, on, manifests.Protocol)
 	runs := buildertest.Runs(t, on, build, keep, stamped{clock}, buildertest.Logs{Dir: logDir, KeepSealed: keptSealed})
 	return rig{build: build, runs: runs, on: on, logDir: logDir}
@@ -1034,7 +1069,7 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 
 	assets, _ := keep.(*fakeAssets)
 	return &harness{
-		server: s, store: store, records: records, repos: repos, manifests: n.published(t, in),
+		server: s, t: t, store: store, records: records, repos: repos, manifests: n.published(t, in),
 		builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir, clock: clock, host: in.Host(), net: n, in: in, building: on.listening,
 	}
 }
@@ -1053,7 +1088,7 @@ func (h *harness) built(project, environment, resource string) (string, error) {
 // cid the registry keeps under the project, the environment, the resource and that
 // commit.
 func (h *harness) pinned(project, environment, resource string) (commit, cid string, err error) {
-	p, err := h.manifests.Resolve(context.Background(), project, environment)
+	p, err := rpctest.Again(h.t, func() (manifests.Pointer, error) { return h.manifests.Resolve(h.t.Context(), project, environment) })
 	if errors.Is(err, manifests.ErrNotPublished) {
 		return "", "", fmt.Errorf("%w: %s/%s is not published", errNotBuilt, project, environment)
 	}
@@ -1078,11 +1113,29 @@ func (h *harness) pinned(project, environment, resource string) (commit, cid str
 func (h *harness) runs(t testing.TB, project string, environments ...string) {
 	t.Helper()
 	for _, environment := range environments {
-		_, err := h.manifests.Publish(t.Context(), manifests.Publication{
+		publish(t, h.manifests, manifests.Publication{
 			Project: project, Environment: environment, Revision: 1, Compiled: []byte(project + "/" + environment),
 		})
-		require.NoError(t, err)
 	}
+}
+
+// publish is p published to table, sent again while the answer says to. A resend
+// whose first sending landed is refused as stale, and what runs then is p itself.
+func publish(t testing.TB, table manifests.Table, p manifests.Publication) {
+	t.Helper()
+	sent := 0
+	_, err := rpctest.Again(t, func() (manifests.ObjectID, error) {
+		sent++
+		return table.Publish(t.Context(), p)
+	})
+	if sent > 1 && errors.Is(err, manifests.ErrStaleRevision) {
+		runs, err := rpctest.Again(t, func() (manifests.Pointer, error) { return table.Resolve(t.Context(), p.Project, p.Environment) })
+		require.NoError(t, err)
+		require.Equal(t, manifests.IDOf(p.Compiled), runs.Object, "a stale resend is the publish that landed")
+		require.Equal(t, p.Revision, runs.Revision)
+		return
+	}
+	require.NoError(t, err)
 }
 
 // enqueueOne is a push its repository's one project is queued, and that job's id.
@@ -1097,9 +1150,16 @@ func (h *harness) enqueueOne(ctx context.Context, push *plmv1.PushEvent) (string
 	return jobs[0].GetId(), nil
 }
 
+// delivered is push enqueued, sent again while the answer says to, as a forge sends a
+// delivery again: the one place Enqueue waits on another node is its ask of auth.
+func (h *harness) delivered(t testing.TB, push *plmv1.PushEvent) (string, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (string, error) { return h.enqueueOne(t.Context(), push) })
+}
+
 func (h *harness) push(t testing.TB, ref, commit string) string {
 	t.Helper()
-	id, err := h.enqueueOne(t.Context(), &plmv1.PushEvent{
+	id, err := h.delivered(t, &plmv1.PushEvent{
 		RepositoryKey: testRepo,
 		Ref:           ref,
 		CommitSha:     commit,
@@ -1113,7 +1173,7 @@ func (h *harness) push(t testing.TB, ref, commit string) string {
 func (h *harness) planned(t testing.TB, ref, commit string) string {
 	t.Helper()
 	plan := h.push(t, ref, commit)
-	require.True(t, h.mustStep(t), "the plan ran")
+	h.ran(t, plan)
 	children := h.mustRecord(t, plan).Children
 	require.Len(t, children, 1, "a push feeding one environment is one job")
 	return children[0]
@@ -1122,23 +1182,161 @@ func (h *harness) planned(t testing.TB, ref, commit string) string {
 // plannedEach is several pushes whose plans have all run, each an environment job
 // queued in push order. The plans are pushed first and the clock moved past them, so
 // every plan is claimed before any job it enqueues.
+//
+// A plan run the network lost lapses behind the jobs the others queued, so its
+// pushes cannot end in that order: every job they made is run out, and the pushes
+// are made again at another commit, until a round of them plans intact.
 func (h *harness) plannedEach(t testing.TB, refs ...string) []string {
 	t.Helper()
-	plans := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		plans = append(plans, h.push(t, ref, testCommit))
+	for round := uint64(0); ; round++ {
+		commit := testCommit
+		if round > 0 {
+			commit = fmt.Sprintf("%040x", round)
+		}
+		faults := h.net.faulted()
+		plans := make([]string, 0, len(refs))
+		for _, ref := range refs {
+			plans = append(plans, h.push(t, ref, commit))
+		}
+		h.clock.advance(time.Second)
+		for range plans {
+			for !h.mustStep(t) {
+				require.True(t, h.reaching(t), "a plan ran")
+			}
+		}
+		lost := slices.ContainsFunc(plans, func(plan string) bool { return !h.mustRecord(t, plan).terminal() })
+		if !lost {
+			out := make([]string, 0, len(plans))
+			for _, plan := range plans {
+				children := h.mustRecord(t, plan).Children
+				require.Len(t, children, 1, "a push feeding one environment is one job")
+				out = append(out, children[0])
+			}
+			return out
+		}
+		require.NotEqual(t, faults, h.net.faulted(), "a plan did not settle on a network that carried its run intact")
+		for _, plan := range plans {
+			require.Contains(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, h.status(t, plan),
+				"a plan run the network lost leaves its job claimed")
+		}
+		h.drained(t)
 	}
-	h.clock.advance(time.Second)
-	for range plans {
-		require.True(t, h.mustStep(t), "a plan ran")
+}
+
+// drained steps until the queue holds nothing, a claim a lost run left lapsing.
+func (h *harness) drained(t testing.TB) {
+	t.Helper()
+	faults := h.net.faulted()
+	for {
+		ready, claimed := depthOf(t, h.work)
+		if ready+claimed == 0 {
+			return
+		}
+		if !h.mustStep(t) && !h.reaching(t) {
+			require.NotEqual(t, faults, h.net.faulted(), "a job is left claimed on a network that carried its runs intact")
+			h.lapsed(t)
+		}
 	}
-	out := make([]string, 0, len(plans))
-	for _, plan := range plans {
-		children := h.mustRecord(t, plan).Children
-		require.Len(t, children, 1, "a push feeding one environment is one job")
-		out = append(out, children[0])
+}
+
+// reaching returns once the node finds its builder, and is whether it had to wait. A
+// fault that takes the builder's connection down leaves the node finding no builder
+// until discovery finds it again, and a step hands out nothing until then.
+func (h *harness) reaching(t testing.TB) bool {
+	t.Helper()
+	finds := func() bool { return slices.Contains(h.builders.Peers(), h.builderID) }
+	if finds() {
+		return false
 	}
-	return out
+	require.NotZero(t, h.net.faulted(), "a node on a network that never faulted finds its builder")
+	require.Eventually(t, finds, 10*time.Second, 10*time.Millisecond, "the node never found its builder again")
+	return true
+}
+
+// ran steps until every job of ids has settled, the next job handed out each step.
+// Steps the network carried intact settle them. One it faulted may have lost a run
+// to its builder, which costs the run and not the job: the job stays claimed until
+// its claim lapses, and the queue hands it out again.
+func (h *harness) ran(t testing.TB, ids ...string) {
+	t.Helper()
+	faults := h.net.faulted()
+	for {
+		worked := h.mustStep(t)
+		open := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return h.mustRecord(t, id).terminal() })
+		if len(open) == 0 {
+			return
+		}
+		if worked || h.reaching(t) {
+			continue
+		}
+		require.NotEqual(t, faults, h.net.faulted(), "%v did not settle on a network that carried their runs intact: %v",
+			open, h.mustRecord(t, open[0]).status())
+		for _, id := range open {
+			require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "a run lost to its builder leaves job %s claimed", id)
+		}
+		h.lapsed(t)
+	}
+}
+
+// intact runs scenario until the network carries a run of it intact, each run a
+// subtest with a network of its own, whose faults are drawn afresh. scenario checks
+// its run either way, what the contract promises under faults when the network
+// faulted it, and says whether it carried the run intact.
+func intact(t *testing.T, scenario func(t *testing.T) bool) {
+	t.Helper()
+	for run := 1; ; run++ {
+		carried := false
+		if !t.Run(fmt.Sprintf("run %d", run), func(t *testing.T) { carried = scenario(t) }) || carried {
+			return
+		}
+	}
+}
+
+// carried is whether the network carried step intact: whether it made no fault
+// between any two of the harness's nodes while step ran.
+func (h *harness) carried(step func()) bool {
+	faults := h.net.faulted()
+	step()
+	return faults == h.net.faulted()
+}
+
+// lapse moves the clock past every claim's lease, as a lost run waits for its claim
+// to lapse.
+func (h *harness) lapse() {
+	h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
+}
+
+// lapsed is the claim of a run the network lost lapsed, once the network joins the
+// node and its builder again. A claim lapses after VisibilityTimeout, longer than any
+// cut the network makes lasts, but the test's clock jumps it while a cut runs on the
+// network's own: a job handed out again at once would spend its attempts on the cut.
+func (h *harness) lapsed(t testing.TB) {
+	t.Helper()
+	require.Eventually(t, func() bool { return h.host.Network().Connectedness(h.builderID) == libp2pnetwork.Connected },
+		10*time.Second, 10*time.Millisecond, "the network never joined the node and its builder again")
+	h.lapse()
+}
+
+// whole waits until the network has joined the node and its builder and the node
+// finds it: a cut made before then no longer holds a run up, so what the network does
+// from here is what its fault count says.
+func (h *harness) whole(t testing.TB) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return h.host.Network().Connectedness(h.builderID) == libp2pnetwork.Connected && slices.Contains(h.builders.Peers(), h.builderID)
+	}, 10*time.Second, 10*time.Millisecond, "the network never joined the node and its builder")
+}
+
+// cutOutlasted is how the builder's clients wait for what they call: long enough to
+// outlast any cut the network makes, as a node's own clients wait, so a run is not
+// failed for a call a cut held up.
+var cutOutlasted = rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 3 * time.Second}
+
+// rebuilt is what a faulted network leaves of a job whose run builds: a run the
+// network lost is run again until it builds.
+func (h *harness) rebuilt(t testing.TB, id string) {
+	t.Helper()
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "a run the network lost is run again: %s", h.mustRecord(t, id).Reason)
 }
 
 // terminal is the retention rows of one job: its plan has rows of its own.
@@ -1228,8 +1426,10 @@ func (h *harness) deadLetter(t testing.TB) *queue.Queue {
 // removed when the log has been handed to the asset store, so a test that
 // finishes a build and finds one has found a leak.
 // keptSealed is how long the harness's builder still holds a sealed log: long enough
-// to be real, short enough that a test sees it let go.
-const keptSealed = 10 * time.Millisecond
+// that a seal sent again, its answer lost, still finds it, as a builder's
+// DefaultKeepSealed outlasts plm's PublishTimeout, and short enough that a test sees
+// it let go.
+const keptSealed = 4 * rpc.DefaultRetryFirst
 
 // letGo returns once the builder holds no log of a run: a sealed one is let go after
 // keptSealed, and from then a follow of an ended run is the record's to answer.

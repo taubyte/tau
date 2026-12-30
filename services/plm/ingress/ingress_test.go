@@ -32,7 +32,7 @@ func TestAPathValueCannotBeOverriddenFromAnywhereElse(t *testing.T) {
 
 			r := authed(http.MethodGet, "/job/"+testJobID, testToken)
 			tc.mangle(r)
-			h.do(t, r)
+			h.answer(t, r)
 
 			require.Equal(t, []string{testJobID}, asked)
 		})

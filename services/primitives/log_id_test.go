@@ -183,7 +183,7 @@ func auditSpec() Spec {
 }
 
 func TestAnAppendRepeatedWithItsIDIsStoredOnce(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Answers()
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
@@ -203,7 +203,7 @@ func TestAnAppendRepeatedWithItsIDIsStoredOnce(t *testing.T) {
 }
 
 func TestAnAppendWithNoIDIsRefused(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Answers()
 
 	_, err := tier.Append(t.Context(), grantFor(auditID), " ", []byte("anonymous"))
 	require.ErrorIs(t, err, ErrNoRecordID)
@@ -215,19 +215,19 @@ func TestAnAppendThatLandsUnderTheNextLeaderIsFoundByItsRetry(t *testing.T) {
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	_, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 
 	cluster.setFaults(&script{left: []fault{landsLate}})
-	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
+	_, err = h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorIs(t, err, ErrUncertain)
 
 	// The retry reaches the node leading now, which never saw the first attempt.
-	cursor, err := replica(t, h).Local().Append(ctx, audit, "b", []byte("b"))
+	cursor, err := replica(t, h).Answers().Append(ctx, audit, "b", []byte("b"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(1), cursor, "the retry answers where the first attempt landed")
 
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Answers().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a", "b"}, payloads(read), "the record is there once, and readable")
 	require.Equal(t, cursor, read[1].Cursor)
@@ -239,15 +239,15 @@ func TestAnAppendTheNextLeaderNeverHadIsAppendedByItsRetry(t *testing.T) {
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	_, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.ErrorIs(t, err, ErrUncertain)
 
 	h.clock.advance(time.Second)
-	cursor, err := replica(t, h).Local().Append(ctx, audit, "a", []byte("a"))
+	cursor, err := replica(t, h).Answers().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(0), cursor)
 
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Answers().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a"}, payloads(read))
 
@@ -262,24 +262,24 @@ func TestAnUnconfirmedAppendOnTheSameLeaderIsSettledBeforeTheNextOne(t *testing.
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	_, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 
 	cluster.setFaults(&script{left: []fault{slow}})
-	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
+	_, err = h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorIs(t, err, ErrUncertain)
 
 	// A barrier would read the head before "b" commits, and "c" would take its
 	// position and overwrite it when both commit.
-	c, err := h.Local().Append(ctx, audit, "c", []byte("c"))
+	c, err := h.Answers().Append(ctx, audit, "c", []byte("c"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(2), c)
 
-	b, err := h.Local().Append(ctx, audit, "b", []byte("b"))
+	b, err := h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(1), b, "the retry finds the append that committed behind the settle")
 
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Answers().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a", "b", "c"}, payloads(read))
 }
@@ -290,25 +290,25 @@ func TestASettleThatCannotCommitIsARetry(t *testing.T) {
 	ctx := t.Context()
 	audit := grantFor(auditID)
 
-	_, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	_, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.ErrorIs(t, err, ErrUncertain)
 
 	// The settle itself is not confirmed, so nothing is appended and the next
 	// attempt settles again.
-	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
+	_, err = h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorContains(t, err, "settling the log")
 	require.ErrorIs(t, err, ErrUncertain)
 	require.True(t, primitivesclient.Writes{}.Again(err), "in this process as on the wire, it is a retry")
 
 	cluster.setFaults(&script{left: []fault{refused}})
-	_, err = h.Local().Append(ctx, audit, "b", []byte("b"))
+	_, err = h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable, "a settle refused names who may write")
 
-	cursor, err := h.Local().Append(ctx, audit, "b", []byte("b"))
+	cursor, err := h.Answers().Append(ctx, audit, "b", []byte("b"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(1), cursor)
 
-	read, err := h.Local().Read(ctx, audit, "", 0)
+	read, err := h.Answers().Read(ctx, audit, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, []string{"a", "b"}, payloads(read))
 }
@@ -333,14 +333,14 @@ func TestAnIDAnswersOnlyWhileItsRecordHoldsThePosition(t *testing.T) {
 	audit := grantFor(auditID)
 	prefix := auditSpec().Prefix()
 
-	_, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	_, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 
 	// The position names another id, and an id key that is not a position names
 	// nothing: either way the id is not held, and its append lands again.
 	name, _ := occupantOf(mustGet(t, h.cluster, atKey(prefix, 0)))
 	require.NoError(t, h.cluster.Set(atKey(prefix, 0), occupant(name, "z"), time.Second))
-	again, err := h.Local().Append(ctx, audit, "a", []byte("a"))
+	again, err := h.Answers().Append(ctx, audit, "a", []byte("a"))
 	require.NoError(t, err)
 	require.Equal(t, encodeCursor(1), again)
 
@@ -365,7 +365,7 @@ func TestAnIDIsKeyedAsOneFixedSegment(t *testing.T) {
 
 func TestRetentionForgetsTheIDsOfWhatItDrops(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Answers()
 	ctx := t.Context()
 	traces := grantFor(tracesID)
 	prefix := Spec{Project: projectID, Environment: "prod", Type: logType, Name: tracesID}.Prefix()
@@ -375,7 +375,7 @@ func TestRetentionForgetsTheIDsOfWhatItDrops(t *testing.T) {
 		require.NoError(t, err)
 	}
 	h.clock.advance(2 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 
 	ids, err := h.cluster.Keys(prefix + "/ids/")
 	require.NoError(t, err)
@@ -423,14 +423,14 @@ func TestEveryAcknowledgedAppendIsInTheLogOnce(t *testing.T) {
 			}
 
 			cluster.setFaults(&script{})
-			_, err := at.Local().Append(ctx, audit, "last", []byte("last"))
+			_, err := at.Answers().Append(ctx, audit, "last", []byte("last"))
 			require.NoError(t, err)
 
 			head, err := headOf(cluster, auditSpec().Prefix())
 			require.NoError(t, err)
 			var log []wasmtier.Record
 			for after := ""; ; {
-				page, err := first.Local().Read(ctx, audit, after, 0)
+				page, err := first.Answers().Read(ctx, audit, after, 0)
 				require.NoError(t, err)
 				log = append(log, page...)
 				if len(page) < maxPage {

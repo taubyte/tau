@@ -19,7 +19,6 @@ import (
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
 // pending is testProject's link as auth keeps it while forge has yet to prove it.
@@ -31,38 +30,41 @@ func pending(h *harness) {
 // A LINK IS PROVEN BY ITS HOOK'S PING AND A READ WITH ITS DEPLOY KEY, and the hook
 // is asked again, so the next delivery reads it proven and reads nothing.
 func TestAPingProvesAPendingLink(t *testing.T) {
-	h := newHarness(t, Config{})
-	pending(h)
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		pending(h)
 
-	w := h.do(t, webhookRequest(ping()))
+		w := h.answer(t, webhookRequest(ping()))
 
-	require.Equal(t, http.StatusAccepted, w.Code)
-	require.Equal(t, "not a push event", w.Header().Get("X-Build-Ignored"))
-	require.True(t, h.links.Proven(testProject, testRepoKey))
-	require.Equal(t, []string{testRepoKey + " " + testKey}, h.reader.reads())
-	require.Empty(t, h.pushed())
+		require.Equal(t, http.StatusAccepted, w.Code)
+		require.Equal(t, "not a push event", w.Header().Get("X-Build-Ignored"))
+		require.True(t, h.links.Proven(testProject, testRepoKey))
+		readOnce(t, h, faulted, testKey)
+		require.Empty(t, h.pushed())
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 2, h.lookups(), "the proven link was read again")
-	require.Len(t, h.reader.reads(), 1, "and a proven link is not read")
-	require.Len(t, h.pushed(), 1)
+		read := len(h.reader.reads())
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		h.lookedUp(t, faulted, 2, "the proven link was read again")
+		require.Len(t, h.reader.reads(), read, "and a proven link is not read")
+		h.handed(t, faulted, mainPush)
+	})
 }
 
 // THE FIRST PUSH PROVES A LINK WHOSE PING WAS MISSED, and is then handed to plm.
 func TestThePushOfALinkWhosePingWasMissedProvesIt(t *testing.T) {
-	h := newHarness(t, Config{})
-	pending(h)
+	untilIntact(t, with(Config{}), func(t *testing.T, h *harness, faulted func() bool) {
+		pending(h)
 
-	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.True(t, h.links.Proven(testProject, testRepoKey))
-	require.Equal(t, []plmtest.Push{{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}}, h.pushed())
+		require.Equal(t, http.StatusAccepted, h.answer(t, webhookRequest(webhookOpts{})).Code)
+		require.True(t, h.links.Proven(testProject, testRepoKey))
+		h.handed(t, faulted, mainPush)
+	})
 }
 
 func TestALinkIsNotProvenByWhatItsHookDidNotSign(t *testing.T) {
 	h := newHarness(t, Config{})
 	pending(h)
 
-	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged", body: pushBody("", "")})).Code)
+	require.Equal(t, http.StatusNotFound, h.answer(t, webhookRequest(webhookOpts{signature: "forged", body: pushBody("", "")})).Code)
 	require.False(t, h.links.Proven(testProject, testRepoKey))
 	require.Empty(t, h.reader.reads(), "nothing is read for a delivery that proved nothing")
 }
@@ -90,7 +92,11 @@ func TestALinkWhoseDeployKeyDoesNotReadIsNotProven(t *testing.T) {
 			pending(h)
 			tc.arrange(h)
 
-			w := h.do(t, webhookRequest(webhookOpts{}))
+			send := h.answer
+			if tc.status == http.StatusServiceUnavailable {
+				send = h.do
+			}
+			w := send(t, webhookRequest(webhookOpts{}))
 
 			require.Equal(t, tc.status, w.Code, bodyOf(t, w))
 			require.False(t, h.links.Proven(testProject, testRepoKey))
@@ -109,7 +115,11 @@ func TestAProofAuthDoesNotKeepIsNoProof(t *testing.T) {
 		pending(h)
 		h.links.FailOn(authmock.AskProve, err)
 
-		require.Equal(t, status, h.do(t, webhookRequest(ping())).Code, err.Error())
+		send := h.answer
+		if status == http.StatusServiceUnavailable {
+			send = h.do
+		}
+		require.Equal(t, status, send(t, webhookRequest(ping())).Code, err.Error())
 		require.Empty(t, h.pushed())
 	}
 }
@@ -120,7 +130,7 @@ func TestARepositoryNoKeyNamesIsNotRead(t *testing.T) {
 	h.links.Pending(testProject, "not a key")
 	keep(h.links, testProject, "not a key", testSecret)
 
-	require.Equal(t, http.StatusInternalServerError, h.do(t, webhookRequest(ping())).Code)
+	require.Equal(t, http.StatusInternalServerError, h.answer(t, webhookRequest(ping())).Code)
 	require.Empty(t, h.reader.reads())
 }
 

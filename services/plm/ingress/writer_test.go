@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
@@ -45,8 +46,14 @@ func TestAListStopsWhenTheCallerGoesAway(t *testing.T) {
 				return nil
 			}
 
-			w := &breakingWriter{ResponseRecorder: httptest.NewRecorder(), after: after}
-			h.Handler().ServeHTTP(w, authed(http.MethodGet, "/jobs/"+testProject, testToken))
+			rpc.Retry{}.Do(t.Context(), func() error {
+				w := &breakingWriter{ResponseRecorder: httptest.NewRecorder(), after: after}
+				h.Handler().ServeHTTP(w, authed(http.MethodGet, "/jobs/"+testProject, testToken))
+				if w.Code == http.StatusServiceUnavailable {
+					return errComeBack
+				}
+				return nil
+			})
 
 			require.Less(t, emitted, 4, "the listing stopped rather than running to the end")
 			require.Contains(t, h.logs.joined(), "connection reset")
@@ -60,7 +67,7 @@ func TestAJobThatCannotBeEncodedIsNotHalfWritten(t *testing.T) {
 		return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, Ref: "refs/heads/\xff", ProjectId: testProject}, nil
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 
 	require.Equal(t, http.StatusBadGateway, w.Code)
 	require.NotContains(t, bodyOf(t, w), "refs/heads")

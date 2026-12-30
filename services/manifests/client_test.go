@@ -10,7 +10,7 @@ import (
 
 func TestTheClientIsTheSameRegister(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	id, err := c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 64MB")})
 	require.NoError(t, err)
@@ -27,7 +27,7 @@ func TestTheClientIsTheSameRegister(t *testing.T) {
 
 func TestEverySentinelSurvivesTheWire(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	_, err := c.Resolve(t.Context(), "shop", "prod")
 	require.ErrorIs(t, err, client.ErrNotPublished)
@@ -59,7 +59,7 @@ func TestEverySentinelSurvivesTheWire(t *testing.T) {
 func TestACorruptedPointerReachesTheClientAsOne(t *testing.T) {
 	store := NewMemStore()
 	h := newHarness(t, store)
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	require.NoError(t, store.Put(t.Context(), pointersOf("shop", "prod")+"garbage", nil))
 
@@ -85,7 +85,7 @@ func TestANodeWithNoIDIsRefused(t *testing.T) {
 
 func TestTheHostTableIsTheSameThroughTheClient(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	_, err := c.Publish(t.Context(), client.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
@@ -110,7 +110,7 @@ func TestTheHostTableIsTheSameThroughTheClient(t *testing.T) {
 
 func TestViewsCrossTheWire(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	_, err := c.Publish(t.Context(), client.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
 		Views: []client.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: "region-2", Compiled: []byte("{}")}}})
@@ -151,7 +151,7 @@ func TestViewsCrossTheWire(t *testing.T) {
 
 func TestTheManifestCrossesTheWire(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	_, _, err := c.Manifest(t.Context(), "shop", "prod")
 	require.ErrorIs(t, err, client.ErrNotPublished)
@@ -181,7 +181,7 @@ func TestTheManifestCrossesTheWire(t *testing.T) {
 // rollback can go back to. The newest is the current one.
 func TestTheRevisionsKeptCrossTheWire(t *testing.T) {
 	h := newHarness(t, NewMemStore())
-	c := newClient(t, h)
+	c := newSending(t, h)
 
 	_, err := c.Revisions(t.Context(), "shop", "prod")
 	require.ErrorIs(t, err, client.ErrNotPublished)
@@ -219,7 +219,7 @@ func TestTheRegisterIsDialledAsItsReader(t *testing.T) {
 		Views: []client.View{{Destination: "region-1", Compiled: []byte("v1 region-1")}}})
 	require.NoError(t, err)
 
-	f := newClient(t, h)
+	f := newSending(t, h)
 	p, err := f.ResolveView(t.Context(), "shop", "prod", "region-1")
 	require.NoError(t, err)
 	doc, err := f.Object(t.Context(), p.Object)

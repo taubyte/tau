@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	primitivesService "github.com/taubyte/tau/services/primitives/client"
@@ -72,36 +74,71 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 	return n, &dispatcher{node: n.Service}
 }
 
+// A step's failure is the queue's business, so a step the network failed returns
+// the network's error and the queue delivers the item again. What one step did is
+// read off a step the network carried intact, each run in a cloud of its own.
+
+// failedByTheNetwork requires a step that failed on a faulted network to have failed
+// for the network's reason, one its caller sends again.
+func failedByTheNetwork(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		require.True(t, rpctest.SendAgain(err), "a step the network failed answered what no caller sends again: %s", err)
+	}
+}
+
 func TestAStepInvokesThenSends(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := stepping(t, mn, answers)
 
-	require.NoError(t, d.runStep(t.Context(), stepConsumer(true), delivery("order-1", []byte("an order"))))
+		s := n.span()
+		err := d.runStep(t.Context(), stepConsumer(true), delivery("order-1", []byte("an order")))
+		intact := s.intact()
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), 1, "one delivery ran the step's function twice")
+		ready, _ := depthOf(t, n, "shop/prod/"+chargeID)
+		require.LessOrEqual(t, ready, 1, "one step handed its run on twice")
+		if !intact {
+			failedByTheNetwork(t, err)
+			return false
+		}
 
-	seen := answers.seen()
-	require.Len(t, seen, 1)
-	require.Equal(t, "an order", string(seen[0].Body), "the item is what the function is given")
-	require.Equal(t, []string{"checkout-reserve"}, seen[0].Headers[headerStep])
-	require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempts])
+		require.NoError(t, err)
+		require.Len(t, seen, 1)
+		require.Equal(t, "an order", string(seen[0].Body), "the item is what the function is given")
+		require.Equal(t, []string{"checkout-reserve"}, seen[0].Headers[headerStep])
+		require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempts])
 
-	// AND WHAT CAME BACK IS IN THE NEXT STEP'S QUEUE.
-	ready, _, ok := n.QueueDepth("shop/prod/" + chargeID)
-	require.True(t, ok)
-	require.Equal(t, 1, ready)
+		// AND WHAT CAME BACK IS IN THE NEXT STEP'S QUEUE.
+		require.Equal(t, 1, ready)
+		return true
+	})
 }
 
 func TestTheRunKeepsItsIdAcrossSteps(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := stepping(t, mn, answers)
 
-	consumer := stepConsumer(true)
-	require.NoError(t, d.runStep(t.Context(), consumer, delivery("order-1", []byte("x"))))
-	require.NoError(t, d.runStep(t.Context(), consumer, delivery("order-1", []byte("x"))))
+		consumer := stepConsumer(true)
+		s := n.span()
+		first := d.runStep(t.Context(), consumer, delivery("order-1", []byte("x")))
+		second := d.runStep(t.Context(), consumer, delivery("order-1", []byte("x")))
+		intact := s.intact()
+		ready, _ := depthOf(t, n, "shop/prod/"+chargeID)
+		require.LessOrEqual(t, ready, 1, "a redelivered step queued the same work twice")
+		if !intact {
+			failedByTheNetwork(t, first)
+			failedByTheNetwork(t, second)
+			return false
+		}
 
-	ready, _, _ := n.QueueDepth("shop/prod/" + chargeID)
-	require.Equal(t, 1, ready, "a redelivered step queued the same work twice")
+		require.NoError(t, first)
+		require.NoError(t, second)
+		require.Equal(t, 1, ready, "a redelivered step queued the same work twice")
+		return true
+	})
 }
 
 // claimOne is the one item the queue to hands out now.
@@ -158,25 +195,46 @@ func TestAStepHandsItsRunOn(t *testing.T) {
 }
 
 func TestTheLastStepEndsTheRun(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	_, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := stepping(t, mn, answers)
 
-	require.NoError(t, d.runStep(t.Context(), stepConsumer(false), delivery("order-1", []byte("x"))))
-	require.Len(t, answers.seen(), 1)
+		s := n.span()
+		err := d.runStep(t.Context(), stepConsumer(false), delivery("order-1", []byte("x")))
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), 1, "one delivery ran the step's function twice")
+		if !s.intact() {
+			failedByTheNetwork(t, err)
+			return false
+		}
+
+		require.NoError(t, err)
+		require.Len(t, seen, 1)
+		return true
+	})
 }
 
 func TestAFailedStepIsTheQueuesBusiness(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 500}
-	n, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 500}
+		n, d := stepping(t, mn, answers)
 
-	err := d.runStep(t.Context(), stepConsumer(true), delivery("order-1", []byte("x")))
-	require.Error(t, err)
-	require.ErrorContains(t, err, "answered 500")
+		s := n.span()
+		err := d.runStep(t.Context(), stepConsumer(true), delivery("order-1", []byte("x")))
+		intact := s.intact()
+		require.Error(t, err)
+		ready, claimed := depthOf(t, n, "shop/prod/"+chargeID)
+		require.Zero(t, ready+claimed, "nothing was handed on")
+		if !intact {
+			if !strings.Contains(err.Error(), "answered 500") {
+				failedByTheNetwork(t, err)
+			}
+			return false
+		}
 
-	ready, claimed, _ := n.QueueDepth("shop/prod/" + chargeID)
-	require.Zero(t, ready+claimed, "nothing was handed on")
+		require.ErrorContains(t, err, "answered 500")
+		return true
+	})
 }
 
 func TestAStepWhoseFunctionCannotRunFails(t *testing.T) {
@@ -188,21 +246,34 @@ func TestAStepWhoseFunctionCannotRunFails(t *testing.T) {
 }
 
 func TestAWaitOnlyStepHandsTheItemOn(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := stepping(t, mn, answers)
 
-	consumer := stepConsumer(true)
-	consumer.Invokes = nil
+		consumer := stepConsumer(true)
+		consumer.Invokes = nil
 
-	require.NoError(t, d.runStep(t.Context(), consumer, delivery("order-1", []byte("carried"))))
-	require.Empty(t, answers.seen(), "a step that waits invokes nothing")
+		s := n.span()
+		err := d.runStep(t.Context(), consumer, delivery("order-1", []byte("carried")))
+		require.Empty(t, answers.seen(), "a step that waits invokes nothing")
 
-	// AND WHAT IT CARRIES IS UNCHANGED: the run's state is the message.
-	claimed, err := n.syncs.Claim(t.Context(), consumer.Sends[0], 1)
-	require.NoError(t, err)
-	require.Len(t, claimed, 1)
-	require.Equal(t, "carried", string(claimed[0].Data))
+		// AND WHAT IT CARRIES IS UNCHANGED: the run's state is the message.
+		claimed, claimErr := n.syncs.Claim(t.Context(), consumer.Sends[0], 1)
+		require.LessOrEqual(t, len(claimed), 1, "one step handed its run on twice")
+		for _, item := range claimed {
+			require.Equal(t, "carried", string(item.Data))
+		}
+		if !s.intact() {
+			failedByTheNetwork(t, err)
+			failedByTheNetwork(t, claimErr)
+			return false
+		}
+
+		require.NoError(t, err)
+		require.NoError(t, claimErr)
+		require.Len(t, claimed, 1)
+		return true
+	})
 }
 
 func TestADriverWithNoTargetAndNoNextFails(t *testing.T) {
@@ -217,26 +288,43 @@ func TestADriverWithNoTargetAndNoNextFails(t *testing.T) {
 }
 
 func TestTheDispatcherRunsTheStepBuiltin(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, d := stepping(t, mn, answers)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		answers := &answering{name: "wasm", status: 200}
+		n, d := stepping(t, mn, answers)
 
-	consumer := stepConsumer(true)
-	require.NoError(t, n.syncs.Send(t.Context(), consumer.Queue, "order-1", []byte("an order")))
+		consumer := stepConsumer(true)
+		require.NoError(t, rpctest.Sent(t, func() error {
+			return n.syncs.Send(t.Context(), consumer.Queue, "order-1", []byte("an order"))
+		}))
 
-	claimed, err := n.syncs.Claim(t.Context(), consumer.Queue, 1)
-	require.NoError(t, err)
-	require.Len(t, claimed, 1)
-	d.deliver(t.Context(), consumer, n.syncs, claimed[0])
+		s := n.span()
+		claimed, err := n.syncs.Claim(t.Context(), consumer.Queue, 1)
+		require.LessOrEqual(t, len(claimed), 1)
+		for _, item := range claimed {
+			d.deliver(t.Context(), consumer, n.syncs, item)
+		}
 
-	// The step's own function ran, and the driver was never started as a
-	// workload: `checkout-reserve` is not a name the tier was asked for.
-	seen := answers.seen()
-	require.Len(t, seen, 1)
-	require.Equal(t, []string{"checkout-reserve"}, seen[0].Headers[headerStep])
+		// The step's own function ran, and the driver was never started as a
+		// workload: `checkout-reserve` is not a name the tier was asked for.
+		seen := answers.seen()
+		require.LessOrEqual(t, len(seen), len(claimed), "the step ran what was not claimed")
+		for _, req := range seen {
+			require.Equal(t, []string{"checkout-reserve"}, req.Headers[headerStep])
+		}
+		if !s.intact() {
+			failedByTheNetwork(t, err)
+			return false
+		}
 
-	depth, err := n.syncs.Depth(t.Context(), consumer.Queue)
-	require.NoError(t, err)
-	require.Zero(t, depth.Ready)
-	require.Zero(t, depth.Claimed, "the delivery was acknowledged")
+		require.NoError(t, err)
+		require.Len(t, claimed, 1)
+		require.Len(t, seen, 1)
+		depth, err := rpctest.Again(t, func() (primitivesService.Depth, error) {
+			return n.syncs.Depth(t.Context(), consumer.Queue)
+		})
+		require.NoError(t, err)
+		require.Zero(t, depth.Ready)
+		require.Zero(t, depth.Claimed, "the delivery was acknowledged")
+		return true
+	})
 }

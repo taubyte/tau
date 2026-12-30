@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement/client"
@@ -103,21 +104,39 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 	n := newNetwork(t)
 	taken := &atomic.Bool{}
 	ran := &fires{status: 200}
+	var workers []*servicetest.Instance
 	for range 2 {
-		workertest.Serve(t, n.instance(t), &filling{firing: firing{held: &listing{}, fired: ran}, taken: taken})
+		in := n.instance(t)
+		workertest.Serve(t, in, &filling{firing: firing{held: &listing{}, fired: ran}, taken: taken})
+		workers = append(workers, in)
 	}
 	in := n.instance(t)
 	w := workersAt(t, in)
-	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	faults := func() uint64 { return n.mn.Faulted(in.ID(), workers[0].ID()) + n.mn.Faulted(in.ID(), workers[1].ID()) }
 
-	for i := range 4 {
+	// A fire the network carried intact is the case; one it faulted ran at most once,
+	// and is fired again. Each begins once both workers are found: a fault before it
+	// may leave one doubted for a while, and a fire begun without it reads as intact.
+	for intact := 0; intact < 4; {
+		require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 		taken.Store(false)
+		before, runs := faults(), len(ran.seen())
 		res, err := w.Fire(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "nightly"}, &invoke.Request{})
-		require.NoError(t, err, "fire %d", i)
+		if faults() != before {
+			require.LessOrEqual(t, len(ran.seen()), runs+1, "a faulted fire ran twice")
+			if err == nil {
+				require.Equal(t, 200, res.Status)
+			} else {
+				require.True(t, rpctest.SendAgain(err), "a faulted fire answered what no caller sends again: %s", err)
+			}
+			continue
+		}
+		require.NoError(t, err, "fire %d", intact)
 		require.Equal(t, 200, res.Status)
-		require.True(t, taken.Load(), "fire %d reached a full worker first", i)
+		require.True(t, taken.Load(), "fire %d reached a full worker first", intact)
+		require.Len(t, ran.seen(), runs+1, "fire %d ran once, on the worker with room", intact)
+		intact++
 	}
-	require.Len(t, ran.seen(), 4, "every fire ran once, on the worker with room")
 }
 
 // A FIRE GOES TO THE WORKER HOLDING AN INSTANCE OF ITS TARGET, named to placement by
@@ -125,7 +144,8 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 // worker, which would have to start one.
 func TestAFireGoesToAWorkerWithItsTargetHot(t *testing.T) {
 	n := newNetwork(t)
-	advice := placementtest.Serve(t, n.instance(t))
+	placedAt := n.instance(t)
+	advice := placementtest.Serve(t, placedAt)
 	s := nightly("0 3 * * *")
 	s.Fires[0].Handle = specs.Handle(projectID, "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")
 	held := &listing{schedules: []Schedule{s}}
@@ -142,9 +162,27 @@ func TestAFireGoesToAWorkerWithItsTargetHot(t *testing.T) {
 
 	h := startingIn(t, n, newCluster())
 	h.turn(t, at(2, 30))
-	h.turn(t, at(3, 0))
-	require.Eventually(t, func() bool { return len(hot.seen()) == 1 }, 5*time.Second, 10*time.Millisecond)
-	require.Empty(t, cold.seen(), "the deployment's top worker was asked, though it holds no instance")
+	faults := func() uint64 {
+		var sum uint64
+		for _, o := range []*servicetest.Instance{placedAt, coldAt, hotAt} {
+			sum += n.mn.Faulted(h.in.ID(), o.ID())
+		}
+		return sum
+	}
+
+	// A turn the network carried intact is the case. One it faulted fired once, on one
+	// worker or the other, and the next day's turn is the case again.
+	for day := time.Duration(0); ; day += 24 * time.Hour {
+		before, hots, colds := faults(), len(hot.seen()), len(cold.seen())
+		h.turn(t, at(3, 0).Add(day))
+		require.Eventually(t, func() bool { return len(hot.seen())+len(cold.seen()) == hots+colds+1 && idle(t, h, s) },
+			5*time.Second, 10*time.Millisecond)
+		if faults() == before {
+			require.Len(t, hot.seen(), hots+1)
+			require.Len(t, cold.seen(), colds, "the deployment's top worker was asked, though it holds no instance")
+			break
+		}
+	}
 	require.Contains(t, advice.Asked(), s.Fires[0].Handle)
 }
 
@@ -157,13 +195,55 @@ func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {
 	return &workersOn{node: in.Node, placed: placed}
 }
 
+// fireAnswer is what one fire answered.
+type fireAnswer struct {
+	res *invoke.Response
+	err error
+}
+
+// A FIRE MADE WHILE DISCOVERY FINDS NO WORKER RAN NOWHERE, so it is sent again until
+// a worker takes it, rather than put off as one a worker refused.
+func TestAFireMadeWhileNoWorkerIsFoundWaitsForOne(t *testing.T) {
+	for {
+		n := newNetwork(t)
+		in := n.instance(t)
+		w := workersAt(t, in)
+		require.False(t, w.found())
+
+		answered := make(chan fireAnswer, 1)
+		go func() {
+			res, err := w.Fire(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "nightly"}, &invoke.Request{})
+			answered <- fireAnswer{res, err}
+		}()
+		time.Sleep(300 * time.Millisecond)
+		ran := &fires{status: 200}
+		at := n.instance(t)
+		workertest.Serve(t, at, &firing{held: &listing{}, fired: ran})
+		got := <-answered
+		require.LessOrEqual(t, len(ran.seen()), 1, "a fire ran twice")
+		if n.mn.Faulted(in.ID(), at.ID()) != 0 {
+			continue
+		}
+		require.NoError(t, got.err, "a fire made before any worker was found was not sent again")
+		require.Equal(t, 200, got.res.Status)
+		require.Len(t, ran.seen(), 1)
+		return
+	}
+}
+
 // A worker that cannot list crons is passed over for one that can, and no worker is
-// no crons at all.
+// no listing at all rather than an empty one.
 func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	n := newNetwork(t)
 	alone := workersAt(t, n.instance(t))
 	require.False(t, alone.found())
-	require.Nil(t, alone.Schedules(t.Context()))
+	// A listing that reaches no worker is asked again for as long as its caller
+	// waits, so this caller waits a moment.
+	waiting, stop := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer stop()
+	none, err := alone.Schedules(waiting)
+	require.ErrorIs(t, err, worker.ErrNoneReady)
+	require.Nil(t, none)
 
 	workertest.Serve(t, n.instance(t), &deaf{firing{held: &listing{}, fired: &fires{}}})
 	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
@@ -171,7 +251,8 @@ func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	w := workersAt(t, in)
 	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	require.True(t, w.found())
-	got := w.Schedules(t.Context())
+	got, err := w.Schedules(t.Context())
+	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, nightly("0 3 * * *").Handle, got[0].Handle)
 }

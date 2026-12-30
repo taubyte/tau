@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	builderclient "github.com/taubyte/tau/services/builder/client"
 	registry "github.com/taubyte/tau/services/registry/client"
@@ -79,35 +81,59 @@ func livePopulation(t *testing.T, seed uint64) {
 		require.NoError(t, err)
 		require.Empty(t, violations, "the kernel refuses what runs, %s", when)
 	}
+	// drained steps until nothing is left to run, observing after each step, and is
+	// how many steps worked and whether the network carried every run. A run it lost
+	// leaves its job claimed until the claim lapses, and is run again. The count
+	// starts once the network is whole: a cut made before it would hold a run up
+	// without a fault of its own.
+	drained := func(when string) (int, bool) {
+		t.Helper()
+		h.whole(t)
+		faults := h.net.faulted()
+		steps := 0
+		for {
+			for h.mustStep(t) {
+				steps++
+				observe(fmt.Sprintf("%s, step %d", when, steps))
+			}
+			if _, claimed := depthOf(t, h.work); claimed == 0 {
+				return steps, faults == h.net.faulted()
+			}
+			require.NotEqual(t, faults, h.net.faulted(), "%s: a job is left claimed on a network that carried its runs intact", when)
+			h.lapsed(t)
+		}
+	}
 	push := func(n int) {
 		t.Helper()
 		h.clock.advance(time.Second)
-		queued, err := h.enqueue(t.Context(), &plmv1.PushEvent{
-			RepositoryKey: testRepo, Ref: testRef, CommitSha: fmt.Sprintf("%040x", seed<<32|uint64(n)),
+		queued, err := rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) {
+			return h.enqueue(t.Context(), &plmv1.PushEvent{
+				RepositoryKey: testRepo, Ref: testRef, CommitSha: fmt.Sprintf("%040x", seed<<32|uint64(n)),
+			})
 		})
 		require.NoError(t, err)
 		require.Len(t, queued, 2)
 		k.pushed([]string{testProject, secondProject}, queued)
-		steps := 0
-		for h.mustStep(t) {
-			steps++
-			observe(fmt.Sprintf("push %d, step %d", n, steps))
+		if steps, carried := drained(fmt.Sprintf("push %d", n)); carried {
+			require.Equal(t, 2+2*len(liveEnvironments), steps, "each project's plan, then a build of each environment")
 		}
-		require.Equal(t, 2+2*len(liveEnvironments), steps, "each project's plan, then a build of each environment")
 
 		// Each retry settles at an instant of its own, so no two successes of one
-		// resource share one.
-		retried := failed
+		// resource share one. A run that failed and that the network lost was run
+		// again, and the job is what that run left it.
+		var retried []string
+		for _, id := range failed {
+			if !slices.Contains(retried, id) && h.status(t, id) == plmv1.JobStatus_JobStatusFailed {
+				retried = append(retried, id)
+			}
+		}
 		failed = nil
 		for _, id := range retried {
 			h.clock.advance(time.Second)
 			require.NoError(t, h.retry(id))
-			steps = 0
-			for h.mustStep(t) {
-				steps++
-				observe(fmt.Sprintf("push %d, retry of %s", n, id))
+			if steps, carried := drained(fmt.Sprintf("push %d, retry of %s", n, id)); carried {
+				require.Equal(t, 1, steps, "the retried job's next attempt")
 			}
-			require.Equal(t, 1, steps, "the retried job's next attempt")
 			retries++
 		}
 	}
@@ -143,10 +169,12 @@ func TestTheLiveKernelPassesAJobFailedAfterItsRunReturned(t *testing.T) {
 		k.failedAfterReturn(w)
 		return []string{""}, nil
 	}
-	queued, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	queued, err := rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) {
+		return h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	})
 	require.NoError(t, err)
 	k.pushed([]string{testProject}, queued)
-	require.True(t, h.mustStep(t))
+	h.ran(t, queued[0].GetId())
 	job, err := h.job(queued[0].GetId())
 	require.NoError(t, err)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, job.GetStatus())
@@ -169,10 +197,11 @@ func TestTheLiveKernelRefusesAnotherProjectsBuildInTheRegistry(t *testing.T) {
 	h.builder.run = func(ctx context.Context, w builderclient.Work, out builderclient.Output) error {
 		return k.returned(w, out.Asset(ctx, resource, registry.Limits{}, strings.NewReader(k.built(w, resource))))
 	}
-	_, err := h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	_, err := rpctest.Again(t, func() ([]*plmv1.QueuedJob, error) {
+		return h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
+	})
 	require.NoError(t, err)
-	for h.mustStep(t) {
-	}
+	h.drained(t)
 	violations, err := k.observe(t.Context(), harnessView{h})
 	require.NoError(t, err)
 	require.Empty(t, violations)

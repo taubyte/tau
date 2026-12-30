@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -120,35 +124,62 @@ func fn(name string) worker.Callee {
 	return worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: name}}
 }
 
-func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
-	_, c := worldsHarness(t)
+// transformed and looked are calls through the worker's client as its callers
+// make them: sent again while the answer is one to send again.
+func transformed(t *testing.T, c *worker.Client, at worker.Callee, req *invoke.Request) (*invoke.Outcome, error) {
+	return rpctest.Again(t, func() (*invoke.Outcome, error) { return c.Transform(t.Context(), at, req) })
+}
 
-	out, err := c.Transform(t.Context(), fn("redact"), &invoke.Request{
+func looked(t *testing.T, c *worker.Client, at worker.Callee, q invoke.Question) (*invoke.Resolution, error) {
+	return rpctest.Again(t, func() (*invoke.Resolution, error) { return c.Lookup(t.Context(), at, q) })
+}
+
+// intactly is call as a run the network carried intact between from and the worker
+// answered it. A workload's own failure crosses the wire as Unavailable, as a fault
+// does, so it is told apart by the run rather than sent again.
+func intactly[T any](t *testing.T, h *harness, from peer.Node, call func() (T, error)) (T, error) {
+	t.Helper()
+	for {
+		before := h.mn.Faulted(from.ID(), h.ServerHost.ID())
+		v, err := call()
+		if h.mn.Faulted(from.ID(), h.ServerHost.ID()) == before {
+			return v, err
+		}
+	}
+}
+
+func TestATransformerForwardsOrAnswersOverTheWire(t *testing.T) {
+	h, c := worldsHarness(t)
+
+	out, err := transformed(t, c, fn("redact"), &invoke.Request{
 		Method: "POST", Path: "/orders", Headers: map[string][]string{"X-Trace": {"abc"}}, Body: []byte("order"),
 	})
 	require.NoError(t, err)
 	require.Nil(t, out.Answer)
 	require.Equal(t, &invoke.Request{Method: "POST", Path: "/orders/shaped", Headers: map[string][]string{"X-Trace": {"abc"}}, Body: []byte("order")}, out.Forward)
 
-	out, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Method: "GET", Path: "/answer", Body: []byte("no")})
+	out, err = transformed(t, c, fn("redact"), &invoke.Request{Method: "GET", Path: "/answer", Body: []byte("no")})
 	require.NoError(t, err)
 	require.Nil(t, out.Forward)
 	require.Equal(t, 418, out.Answer.Status)
 	require.Equal(t, []string{"GET"}, out.Answer.Headers["X-Seen"])
 	require.Equal(t, []byte("no"), out.Answer.Body)
 
-	_, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/neither"})
+	_, err = transformed(t, c, fn("redact"), &invoke.Request{Path: "/neither"})
 	require.ErrorIs(t, err, ErrNoOutcome, "neither arm is a malformed answer, not a default")
 
-	_, err = c.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/fail"})
+	tc, from := newWorkerClientFrom(t, h, h.ServerHost)
+	_, err = intactly(t, h, from, func() (*invoke.Outcome, error) {
+		return tc.Transform(t.Context(), fn("redact"), &invoke.Request{Path: "/fail"})
+	})
 	require.ErrorContains(t, err, "the transformer trapped")
 	require.ErrorIs(t, err, invoke.ErrRan, "a transformer that trapped ran, and says so over the wire")
 
-	_, err = c.Transform(t.Context(), fn("plain"), nil)
+	_, err = transformed(t, c, fn("plain"), nil)
 	require.ErrorIs(t, err, ErrNoTarget, "a handler named as a transformer is refused at the resolve")
 	require.ErrorContains(t, err, `plain implements "handler" rather than a transformer`)
 
-	_, err = c.Transform(t.Context(), fn("nope"), nil)
+	_, err = transformed(t, c, fn("nope"), nil)
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
@@ -245,32 +276,35 @@ func TestAProxyAuthorizerDecidesOverTheWire(t *testing.T) {
 }
 
 func TestADnsResolverAnswersOverTheWire(t *testing.T) {
-	_, c := worldsHarness(t)
+	h, c := worldsHarness(t)
 
-	out, err := c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	out, err := looked(t, c, fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{Exists: true, Records: []string{"geo.example.com. 60 IN A 203.0.113.9", "asked wasm"}}, out,
 		"the question crossed the wire and the spec's own tier answered it")
 
-	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "absent.", Type: "A"})
+	out, err = looked(t, c, fn("zoner"), invoke.Question{Name: "absent.", Type: "A"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{}, out, "absent is an answer")
 
-	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "empty.", Type: "MX"})
+	out, err = looked(t, c, fn("zoner"), invoke.Question{Name: "empty.", Type: "MX"})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Resolution{Exists: true}, out)
 
-	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
+	_, err = looked(t, c, fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
 	require.ErrorIs(t, err, ErrNoOutcome, "no answer is a malformed one, never an absence")
 
-	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	lc, from := newWorkerClientFrom(t, h, h.ServerHost)
+	_, err = intactly(t, h, from, func() (*invoke.Resolution, error) {
+		return lc.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	})
 	require.ErrorContains(t, err, "the resolver trapped")
 
-	_, err = c.Lookup(t.Context(), fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	_, err = looked(t, c, fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
 	require.ErrorIs(t, err, ErrNoTarget)
 	require.ErrorContains(t, err, `picker implements "proxy-router" rather than a dns resolver`)
 
-	_, err = c.Lookup(t.Context(), fn("nope"), invoke.Question{})
+	_, err = looked(t, c, fn("nope"), invoke.Question{})
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
@@ -279,15 +313,32 @@ func TestADnsResolverAnswersOverTheWire(t *testing.T) {
 // unless its path is /private.
 type guarded struct {
 	*Service
+	mu        sync.Mutex
 	instances []string
 }
 
 func (g *guarded) AdmitInstance(_ context.Context, handle string, settings map[string]string, instance string) error {
+	g.mu.Lock()
 	g.instances = append(g.instances, handle+"/"+instance+"/"+settings["validator"])
+	g.mu.Unlock()
 	if instance == "intruder" {
 		return errors.New("not admitted")
 	}
 	return nil
+}
+
+// admitted is every instance asked about since the first `since` asks.
+func (g *guarded) admitted(since int) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.instances[since:])
+}
+
+// asked is how many instances have been asked about.
+func (g *guarded) asked() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.instances)
 }
 
 func (g *guarded) AdmitRequest(_ context.Context, at Target, req *invoke.Request) (*invoke.Admission, error) {
@@ -307,24 +358,42 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 	serving, err := Serve(t.Context(), server, g)
 	require.NoError(t, err)
 	t.Cleanup(func() { serving.Close() })
-	c := newWorkerClientTo(t, h, server)
+	c, from := newWorkerClientFrom(t, h, server)
 
-	require.NoError(t, c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42"))
-	require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"))
-	require.Equal(t, []string{"shop/prod/chat/room-42/door", "shop/prod/chat/intruder/"}, g.instances, "the handle, settings and instance crossed the wire")
+	// What crossed the wire is read off a pair of asks the network carried intact. A
+	// faulted ask may not have arrived, or arrived twice, sent again.
+	for {
+		before, since := h.mn.Faulted(from.ID(), server.ID()), g.asked()
+		admitted := c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42")
+		require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"), "an intruder was admitted")
+		if h.mn.Faulted(from.ID(), server.ID()) != before {
+			continue
+		}
+		require.NoError(t, admitted)
+		require.Equal(t, []string{"shop/prod/chat/room-42/door", "shop/prod/chat/intruder/"}, g.admitted(since), "the handle, settings and instance crossed the wire")
+		break
+	}
 
-	out, err := c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/orders", Headers: map[string][]string{"X-Who": {"ada"}}})
+	out, err := rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/orders", Headers: map[string][]string{"X-Who": {"ada"}}})
+	})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Admission{Granted: []string{"read:ada"}}, out)
-	out, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/private"})
+	out, err = rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/private"})
+	})
 	require.NoError(t, err)
 	require.Equal(t, &invoke.Admission{Denied: "not for door"}, out, "a denial is an answer, not an error")
-	_, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/neither"})
+	_, err = rpctest.Again(t, func() (*invoke.Admission, error) {
+		return c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/neither"})
+	})
 	require.ErrorIs(t, err, ErrNoOutcome)
 
 	// An engine on its own answers no admission.
-	require.ErrorIs(t, plain.AdmitInstance(t.Context(), "shop/prod/chat", nil, "room-42"), ErrNoAdmission)
-	_, err = plain.AdmitRequest(t.Context(), fn("door"), nil)
+	require.ErrorIs(t, rpctest.Sent(t, func() error {
+		return plain.AdmitInstance(t.Context(), "shop/prod/chat", nil, "room-42")
+	}), ErrNoAdmission)
+	_, err = rpctest.Again(t, func() (*invoke.Admission, error) { return plain.AdmitRequest(t.Context(), fn("door"), nil) })
 	require.ErrorIs(t, err, ErrNoAdmission)
 
 	_, err = (&handler{s: g}).AdmitRequest(t.Context(), connect.NewRequest(&workerv1.AdmitRequestRequest{}))
@@ -362,18 +431,28 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 		serving, err := Serve(t.Context(), server, l)
 		require.NoError(t, err)
 		t.Cleanup(func() { serving.Close() })
-		c := newWorkerClientTo(t, h, server)
+		c, from := newWorkerClientFrom(t, h, server)
 
-		got, err := c.Crons(t.Context())
-		if l.err != nil {
-			require.ErrorContains(t, err, "manifests is out")
+		if l.err == nil {
+			got, err := rpctest.Again(t, func() ([]Schedule, error) { return c.Crons(t.Context()) })
+			require.NoError(t, err)
+			require.Equal(t, []Schedule{every}, got)
 			continue
 		}
-		require.NoError(t, err)
-		require.Equal(t, []Schedule{every}, got)
+		// The worker's failure is one to ask again, as a fault is, so it is read off a
+		// listing the network carried intact.
+		for {
+			before := h.mn.Faulted(from.ID(), server.ID())
+			_, err := c.Crons(t.Context())
+			require.Error(t, err, "a worker that cannot list crons listed them")
+			if h.mn.Faulted(from.ID(), server.ID()) == before {
+				require.ErrorContains(t, err, "manifests is out")
+				break
+			}
+		}
 	}
 
-	_, err := plain.Crons(t.Context())
+	_, err := rpctest.Again(t, func() ([]Schedule, error) { return plain.Crons(t.Context()) })
 	require.ErrorIs(t, err, ErrNoCrons, "an engine on its own lists no crons")
 }
 
@@ -405,7 +484,9 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		c := newWorkerClientTo(t, h, server)
 
 		at := worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}}
-		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
+		got, err := rpctest.Again(t, func() (*invoke.Response, error) {
+			return c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
+		})
 		if s.err != nil {
 			require.ErrorIs(t, err, ErrNoArtifact, "an unbuilt package is a deployment missing a piece, on every node")
 			continue
@@ -416,7 +497,9 @@ func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
 		require.Equal(t, "GET /orders/42 "+site.ModeSPA+" home.html 404.html", string(got.Body))
 	}
 
-	_, err := plain.Files(t.Context(), worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}}, site.Serving{}, http.MethodGet, "/")
+	_, err := rpctest.Again(t, func() (*invoke.Response, error) {
+		return plain.Files(t.Context(), worker.Callee{Address: specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}}, site.Serving{}, http.MethodGet, "/")
+	})
 	require.ErrorIs(t, err, ErrNoFiles, "an engine on its own serves no files")
 
 	handler := &handler{s: serving{Service: h.Worker}}

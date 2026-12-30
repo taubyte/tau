@@ -37,7 +37,7 @@ func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 			t.Run(r.name+"/"+role.String(), func(t *testing.T) {
 				h := newHarness(t, Config{})
 				h.links.Grant(testProject, testUser, role)
-				w := h.do(t, authed(r.method, r.path, testToken))
+				w := h.answer(t, authed(r.method, r.path, testToken))
 				if role >= r.want {
 					require.Less(t, w.Code, 300, bodyOf(t, w))
 				} else {
@@ -56,7 +56,7 @@ func TestACallerWhoProvedNothingLearnsNothing(t *testing.T) {
 			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
 
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "")).Code)
-			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "not-a-tau-token")).Code)
+			require.Equal(t, http.StatusUnauthorized, h.answer(t, authed(r.method, r.path, "not-a-tau-token")).Code)
 			require.False(t, reached)
 			require.Empty(t, h.links.RolesAsked())
 		})
@@ -87,6 +87,7 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 		{"unauthenticated", connect.NewError(connect.CodeUnauthenticated, errors.New("revoked")), "", http.StatusUnauthorized},
 		{"no user", nil, "", http.StatusUnauthorized},
 		{"auth is down", errors.New("dial"), "", http.StatusBadGateway},
+		{"auth's answer was lost", connect.NewError(connect.CodeUnavailable, errors.New("dial")), "", http.StatusServiceUnavailable},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
@@ -94,36 +95,56 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 				h.ids.Fail(c.err)
 			}
 			h.ids.Issue(testToken, c.user)
-			w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+			send := h.answer
+			if c.want == http.StatusServiceUnavailable {
+				send = h.do
+			}
+			w := send(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 			require.Equal(t, c.want, w.Code)
 			require.NotContains(t, bodyOf(t, w), "dial")
 		})
 	}
 }
 
+// rolesAsked asserts auth was asked want's roles: exactly, on a run the network
+// carried intact; on a faulted one, a call sent again or one whose answer was lost
+// asks a role again, so want's and only want's.
+func rolesAsked(t *testing.T, h *harness, want []string, faulted func() bool) {
+	t.Helper()
+	got := h.links.RolesAsked()
+	if faulted() {
+		require.Subset(t, got, want)
+		require.Subset(t, want, got)
+		return
+	}
+	require.Equal(t, want, got)
+}
+
 func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.links.Grant(testProject, testUser, auth.Viewer)
-	require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-	require.Equal(t, []string{testProject + " " + testUser}, h.links.RolesAsked())
+	untilIntact(t, func(t *testing.T) *harness { return newHarness(t, Config{}) }, func(t *testing.T, h *harness, faulted func() bool) {
+		h.links.Grant(testProject, testUser, auth.Viewer)
+		require.Equal(t, http.StatusOK, h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
+		rolesAsked(t, h, []string{testProject + " " + testUser}, faulted)
+	})
 }
 
 // A JOB IS ITS PROJECT'S, not its repository's: a repository two projects share is a
 // job for each, and a viewer of one reads none of the other's.
 func TestAJobIsAuthorizedOnItsOwnProjectNotItsRepositorys(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.links.Link(otherProject, testRepoKey)
-	h.links.Grant(testProject, testUser, auth.Viewer)
-	h.jobs.get = func(id string) (*plmv1.Job, error) {
-		return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, ProjectId: otherProject}, nil
-	}
-	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-	require.Equal(t, []string{otherProject + " " + testUser}, h.links.RolesAsked())
+	untilIntact(t, func(t *testing.T) *harness { return newHarness(t, Config{}) }, func(t *testing.T, h *harness, faulted func() bool) {
+		h.links.Link(otherProject, testRepoKey)
+		h.links.Grant(testProject, testUser, auth.Viewer)
+		h.jobs.get = func(id string) (*plmv1.Job, error) {
+			return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, ProjectId: otherProject}, nil
+		}
+		require.Equal(t, http.StatusNotFound, h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
+		rolesAsked(t, h, []string{otherProject + " " + testUser}, faulted)
 
-	h.jobs.get = func(id string) (*plmv1.Job, error) {
-		return &plmv1.Job{Id: id, RepositoryKey: "github.com/acme/orphan"}, nil
-	}
-	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code, "a job of no project is nobody's")
+		h.jobs.get = func(id string) (*plmv1.Job, error) {
+			return &plmv1.Job{Id: id, RepositoryKey: "github.com/acme/orphan"}, nil
+		}
+		require.Equal(t, http.StatusNotFound, h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code, "a job of no project is nobody's")
+	})
 }
 
 func TestARoleThatCannotBeReadIsNeverADenial(t *testing.T) {
@@ -135,7 +156,7 @@ func TestARoleThatCannotBeReadIsNeverADenial(t *testing.T) {
 
 func TestAnUnknownProjectIsTheSameAnswerAsADeniedOne(t *testing.T) {
 	h := newHarness(t, Config{})
-	w := h.do(t, authed(http.MethodGet, "/jobs/nobody", testToken))
+	w := h.answer(t, authed(http.MethodGet, "/jobs/nobody", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 
@@ -145,6 +166,6 @@ func TestABackendPermissionDenialDoesNotConfirmExistence(t *testing.T) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("peer may not read"))
 	}
 
-	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	w := h.answer(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 }

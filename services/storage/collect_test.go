@@ -16,12 +16,11 @@ import (
 	"github.com/taubyte/tau/services/storage/client"
 )
 
-// putOn writes content as the next version of name through node 0 and returns its
-// root.
+// putOn writes content as the next version of name through node 0, waits until every
+// holder has it, and returns its root.
 func putOn(t *testing.T, c *cluster, at Address, name, content string, o Object) cid.Cid {
 	t.Helper()
-	v, err := c.client(t, 0, 0).Put(t.Context(), at, name, o, strings.NewReader(content))
-	require.NoError(t, err)
+	v := c.put(t, 0, at, name, content, o)
 	root, err := cid.Decode(v.Record.RootCID)
 	require.NoError(t, err)
 	return root

@@ -13,6 +13,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	builderclient "github.com/taubyte/tau/services/builder/client"
@@ -79,7 +80,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 
 	return &wireHarness{
 		harness: &harness{
-			server: s, store: store, records: records, repos: repos, manifests: n.published(t, in), clock: clock, host: in.Host(), net: n, in: in,
+			server: s, t: t, store: store, records: records, repos: repos, manifests: n.published(t, in), clock: clock, host: in.Host(), net: n, in: in,
 			builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir,
 		},
 		authorizer: authorizer,
@@ -89,37 +90,74 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	}
 }
 
-func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
-	h := newWireHarness(t)
+// listed is the ids a List of project streams, the call sent again while its answer
+// says to.
+func (h *wireHarness) listed(t *testing.T, project string) ([]string, error) {
+	return rpctest.Again(t, func() ([]string, error) {
+		stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: project}))
+		if err != nil {
+			return nil, err
+		}
+		defer stream.Close()
+		var listed []string
+		for stream.Receive() {
+			listed = append(listed, stream.Msg().GetId())
+		}
+		return listed, stream.Err()
+	})
+}
 
-	ref, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-	}))
+// A retry sent again, the answer to the first lost after it reopened the job, finds
+// the job open and refuses it as not finished: the job is reopened once either way.
+func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
+	intact(t, everyRPCOverTheWireAuthorizesOnTheCallingPeer)
+}
+
+func everyRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) bool {
+	h := newWireHarness(t)
+	faults := h.net.faulted()
+
+	ref, err := rpctest.Again(t, func() (*connect.Response[plmv1.Queued], error) {
+		return h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
+			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+		}))
+	})
 	require.NoError(t, err)
 	require.Len(t, ref.Msg.GetJobs(), 1)
 	id := ref.Msg.GetJobs()[0].GetId()
 	require.Equal(t, testProject, ref.Msg.GetJobs()[0].GetProjectId())
 	require.NoError(t, requireJobID(id))
 
-	job, err := h.Jobs.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
+	job, err := rpctest.Again(t, func() (*connect.Response[plmv1.Job], error) {
+		return h.Jobs.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
+	})
 	require.NoError(t, err)
 	require.Equal(t, testRepo, job.Msg.GetRepositoryKey())
 
-	stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: testProject}))
+	listed, err := h.listed(t, testProject)
 	require.NoError(t, err)
-	var listed []string
-	for stream.Receive() {
-		listed = append(listed, stream.Msg().GetId())
-	}
-	require.NoError(t, stream.Err())
-	require.NoError(t, stream.Close())
 	require.Equal(t, []string{id}, listed)
 
-	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
-	require.NoError(t, err)
+	require.NoError(t, rpctest.Sent(t, func() error {
+		_, err := h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
+		return err
+	}))
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 
-	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
+	err = rpctest.Sent(t, func() error {
+		_, err := h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
+		return err
+	})
+	if faults != h.net.faulted() {
+		if err != nil {
+			require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		}
+		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
+		for _, seen := range h.authorizer.seen {
+			require.Equal(t, h.caller.ID(), seen, "the handler must authorize on the calling host's own peer id")
+		}
+		return false
+	}
 	require.NoError(t, err)
 	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 
@@ -130,6 +168,7 @@ func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 			"the handler must authorize on the calling host's own peer id")
 	}
 	require.NotEqual(t, h.host.ID(), h.caller.ID())
+	return true
 }
 
 func TestADeniedCallerIsRefusedOnEveryRPC(t *testing.T) {
@@ -162,7 +201,8 @@ func TestADeniedCallerIsRefusedOnEveryRPC(t *testing.T) {
 			id := h.planned(t, testRef, testCommit)
 
 			h.authorizer.deny, h.authorizer.denyOn = tc.act, true
-			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(tc.call(h, id)))
+			err := rpctest.Sent(t, func() error { return tc.call(h, id) })
+			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 		})
 	}
 
@@ -171,38 +211,60 @@ func TestADeniedCallerIsRefusedOnEveryRPC(t *testing.T) {
 		h.planned(t, testRef, testCommit)
 		h.authorizer.deny, h.authorizer.denyOn = ActRead, true
 
-		stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: "p"}))
-		require.NoError(t, err)
-		require.False(t, stream.Receive())
-		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(stream.Err()))
+		listed, err := h.listed(t, "p")
+		require.Empty(t, listed)
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	})
 }
 
+// The follower's Unavailable is the service's own answer only on a call the network
+// carried intact: a call the network had a hand in is sent again until one is.
 func TestAFollowerAnswersUnavailableOverTheWire(t *testing.T) {
 	h := newWireHarness(t)
 	h.store.stepDown()
 
-	_, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
-		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
-	}))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	for {
+		faults := h.net.faulted()
+		_, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
+			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
+		}))
+		if faults != h.net.faulted() && rpctest.SendAgain(err) {
+			continue
+		}
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+		return
+	}
 }
 
 func TestAnUnknownJobIsNotFoundOverEveryJobRPC(t *testing.T) {
 	h := newWireHarness(t)
-	ref := connect.NewRequest(&plmv1.JobRef{Id: unknownJobID})
 
-	_, err := h.Jobs.Get(t.Context(), ref)
+	err := rpctest.Sent(t, func() error {
+		_, err := h.Jobs.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
+		return err
+	})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
+	err = rpctest.Sent(t, func() error {
+		_, err := h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
+		return err
+	})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
+	err = rpctest.Sent(t, func() error {
+		_, err := h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
+		return err
+	})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
+// A follow is checked event by event only on a network that carried the run and the
+// follow intact: one the network had a hand in is run again.
 func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {
+	intact(t, aSnapshotEndsOverTheWireWhileAFollowStaysOpen)
+}
+
+func aSnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) bool {
 	h := newWireHarness(t)
 	started, lines := make(chan struct{}), make(chan string)
 	h.builder.mu.Lock()
@@ -227,9 +289,17 @@ func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {
 	t.Cleanup(finish)
 
 	id := h.planned(t, testRef, testCommit)
-	go h.step(context.WithoutCancel(t.Context()))
+	faults := h.net.faulted()
+	stepped := make(chan struct{})
+	go func() {
+		defer close(stepped)
+		h.step(context.WithoutCancel(t.Context()))
+	}()
 	select {
 	case <-started:
+	case <-stepped:
+		require.NotEqual(t, faults, h.net.faulted(), "a run the network carried starts its build")
+		return false
 	case <-time.After(10 * time.Second):
 		t.Fatal("the build never started")
 	}
@@ -237,31 +307,79 @@ func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	snapshot, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}))
-	require.NoError(t, err)
-	var soFar []*plmv1.Job_Event
-	for snapshot.Receive() {
-		soFar = append(soFar, snapshot.Msg())
+	soFar, err := rpctest.Again(t, func() ([]*plmv1.Job_Event, error) {
+		snapshot, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}))
+		if err != nil {
+			return nil, err
+		}
+		defer snapshot.Close()
+		var soFar []*plmv1.Job_Event
+		for snapshot.Receive() {
+			soFar = append(soFar, snapshot.Msg())
+		}
+		return soFar, snapshot.Err()
+	})
+	require.NoError(t, err, "a snapshot that waited for the build would have run into the deadline")
+	// A run the network lost after it started leaves the job claimed with no log on
+	// its builder: what is so far is that the job waits for its next run.
+	if len(soFar) == 1 && waitsForARun(soFar[0]) && faults != h.net.faulted() {
+		return false
 	}
-	require.NoError(t, snapshot.Err(), "a snapshot that waited for the build would have run into the deadline")
 	require.Equal(t, "cloning\n", messagesOf(soFar))
 
 	follow, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1}))
+	if faults != h.net.faulted() && rpctest.SendAgain(err) {
+		return false
+	}
 	require.NoError(t, err)
 	defer follow.Close()
+	// next is the follow's next event, or nil where the network cut it short.
 	next := func() *plmv1.Job_Event {
 		t.Helper()
-		require.True(t, follow.Receive(), "%v", follow.Err())
-		return follow.Msg()
+		if follow.Receive() {
+			return follow.Msg()
+		}
+		require.True(t, rpctest.SendAgain(follow.Err()), "%v", follow.Err())
+		require.NotEqual(t, faults, h.net.faulted(), "only the network cuts a follow short")
+		return nil
 	}
-	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, next().GetStatus())
-	require.Equal(t, "cloning", next().GetMessage())
+	ev := next()
+	if ev == nil {
+		return false
+	}
+	// The same, and the follow waits for the run after the claim lapses.
+	if waitsForARun(ev) && faults != h.net.faulted() {
+		return false
+	}
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, ev.GetStatus())
+	if ev = next(); ev == nil {
+		return false
+	}
+	require.Equal(t, "cloning", ev.GetMessage())
 
 	lines <- "compiling\n"
-	require.Equal(t, "compiling", next().GetMessage())
+	if ev = next(); ev == nil {
+		return false
+	}
+	require.Equal(t, "compiling", ev.GetMessage())
 
 	finish()
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, next().GetStatus(), "the last event is how the run left the job")
+	if ev = next(); ev == nil {
+		return false
+	}
+	<-stepped
+	if faults != h.net.faulted() {
+		return false
+	}
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, ev.GetStatus(), "the last event is how the run left the job")
 	require.False(t, follow.Receive())
 	require.NoError(t, follow.Err(), "the build ending is the end of the follow, not a failure of it")
+	return true
+}
+
+// waitsForARun is a follow's event that the job is open: no run of it is on a
+// builder.
+func waitsForARun(ev *plmv1.Job_Event) bool {
+	status, ok := ev.GetKind().(*plmv1.Job_Event_Status)
+	return ok && status.Status == plmv1.JobStatus_JobStatusOpen
 }

@@ -1,5 +1,7 @@
 // Package rpctest loses a call's answer on its way back, the way a stream that breaks
-// after a service answered loses it, for a test to show what its callers do then.
+// after a service answered loses it, for a test to show what its callers do then. It
+// is also how a test calls a service as its callers do: what the contract says to
+// send again, it sends again, and nothing else.
 package rpctest
 
 import (

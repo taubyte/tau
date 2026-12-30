@@ -9,6 +9,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
@@ -56,14 +57,22 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 	return n
 }
 
+// send is a send through the node, sent again while the network failed it: an item is
+// stored once under its id.
+func send(t *testing.T, n *node, grant invoke.Grant, id string, data []byte) error {
+	t.Helper()
+	return rpctest.Sent(t, func() error { return n.syncs.Send(t.Context(), grant, id, data) })
+}
+
 func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 	mn := peertest.Net(t)
 	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	jobs := handleOf(primJobsID)
 
-	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
+	require.NoError(t, send(t, n, jobs, "order-1", []byte("ship it")))
 
-	depth, err := n.Primitives(t).Depth(t.Context(), jobs)
+	primitives := n.Primitives(t)
+	depth, err := rpctest.Again(t, func() (primitivesService.Depth, error) { return primitives.Depth(t.Context(), jobs) })
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready, "the service does not hold the item")
 }
@@ -73,10 +82,9 @@ func TestQueueDepthAnswersFromTheService(t *testing.T) {
 	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	jobs := handleOf(primJobsID)
 
-	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
+	require.NoError(t, send(t, n, jobs, "order-1", []byte("ship it")))
 
-	ready, claimed, ok := n.QueueDepth(jobs.Handle)
-	require.True(t, ok)
+	ready, claimed := depthOf(t, n, jobs.Handle)
 	require.Equal(t, 1, ready)
 	require.Zero(t, claimed)
 }
@@ -87,7 +95,7 @@ func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 
 	// A REFUSAL CROSSES THE WIRE AS ITS ARM, the one a caller acts on, wherever the
 	// service runs: two refusals share its status, so neither name survives it.
-	err := n.syncs.Send(t.Context(), handleOf("QmNothingDeclaresThis"), "1", []byte("x"))
+	err := send(t, n, handleOf("QmNothingDeclaresThis"), "1", []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.ErrorContains(t, err, primitivesService.ErrNotDeclared.Error())
 }
@@ -104,7 +112,8 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	_, err = n.syncs.Append(t.Context(), audit, "second", []byte("second"))
 	require.NoError(t, err)
 
-	read, err := n.Primitives(t).Read(t.Context(), audit, "", 10)
+	primitives := n.Primitives(t)
+	read, err := rpctest.Again(t, func() ([]wasmtier.Record, error) { return primitives.Read(t.Context(), audit, "", 10) })
 	require.NoError(t, err)
 	require.Len(t, read, 2)
 	require.Equal(t, "first", string(read[0].Data))
@@ -132,7 +141,7 @@ func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 
-	crons, err := c.Crons(t.Context())
+	crons, err := rpctest.Again(t, func() ([]client.Schedule, error) { return c.Crons(t.Context()) })
 	require.NoError(t, err)
 	require.Empty(t, crons, "nothing deployed, nothing scheduled")
 

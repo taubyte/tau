@@ -147,9 +147,9 @@ func (s *Service) followLog(ctx context.Context, jobID string, run int32, from i
 }
 
 // unread is a failure to read what a job's record names from storage: storage out of
-// reach, or the store's own failure, never the caller's.
+// reach or the read lost, or the store's own failure, never the caller's.
 func unread(err error) error {
-	if outOfReach(err) {
+	if unanswered(err) {
 		return errOutOfReach
 	}
 	return errUpstream

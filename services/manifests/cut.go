@@ -168,16 +168,14 @@ func decodeManifest(b []byte) (client.Manifest, error) {
 	return m, nil
 }
 
-// publishViews writes a revision's views and its manifest, and indexes both. The whole
-// object is already stored. It runs before the pointer moves, so a pointer always has a
-// manifest behind it.
-func (r *State) publishViews(ctx context.Context, p client.Publication, object client.ObjectID) error {
+// manifestOf is the manifest publishing p makes, object its whole compiled project.
+func manifestOf(p client.Publication, object client.ObjectID) (client.Manifest, error) {
 	m := client.Manifest{Project: p.Project, Environment: p.Environment, Revision: p.Revision, Object: object,
 		Whole: p.Views == nil, Views: map[string]client.ObjectID{}, Hosts: map[string][]string{}, Builds: p.Builds}
 	if m.Whole {
 		hosts, err := canonicalHosts(p.Hosts)
 		if err != nil {
-			return err
+			return client.Manifest{}, err
 		}
 		if len(hosts) > 0 {
 			m.Hosts[""] = hosts
@@ -185,25 +183,37 @@ func (r *State) publishViews(ctx context.Context, p client.Publication, object c
 	}
 	for _, v := range p.Views {
 		if err := checkName(v.Destination, client.ErrNoDestination); err != nil {
-			return err
+			return client.Manifest{}, err
 		}
 		if len(v.Compiled) == 0 {
-			return fmt.Errorf("%w: the view for %s", client.ErrEmptyObject, v.Destination)
+			return client.Manifest{}, fmt.Errorf("%w: the view for %s", client.ErrEmptyObject, v.Destination)
 		}
 		if _, dup := m.Views[v.Destination]; dup {
-			return fmt.Errorf("manifests: two views for %s", v.Destination)
+			return client.Manifest{}, fmt.Errorf("manifests: two views for %s", v.Destination)
 		}
-		id := client.IDOf(v.Compiled)
-		if err := r.store.Put(ctx, objectKey(id), v.Compiled); err != nil {
-			return fmt.Errorf("manifests: storing the view for %s: %w", v.Destination, err)
-		}
-		m.Views[v.Destination] = id
+		m.Views[v.Destination] = client.IDOf(v.Compiled)
 		hosts, err := canonicalHosts(v.Hosts)
 		if err != nil {
-			return err
+			return client.Manifest{}, err
 		}
 		if len(hosts) > 0 {
 			m.Hosts[v.Destination] = hosts
+		}
+	}
+	return m, nil
+}
+
+// publishViews writes a revision's views and its manifest, and indexes both. The whole
+// object is already stored. It runs before the pointer moves, so a pointer always has a
+// manifest behind it.
+func (r *State) publishViews(ctx context.Context, p client.Publication, object client.ObjectID) error {
+	m, err := manifestOf(p, object)
+	if err != nil {
+		return err
+	}
+	for _, v := range p.Views {
+		if err := r.store.Put(ctx, objectKey(m.Views[v.Destination]), v.Compiled); err != nil {
+			return fmt.Errorf("manifests: storing the view for %s: %w", v.Destination, err)
 		}
 	}
 

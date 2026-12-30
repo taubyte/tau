@@ -10,12 +10,13 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitivesclient "github.com/taubyte/tau/services/primitives/client"
 )
 
 func TestAQueueDeliversAnItemToExactlyOneConsumer(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 	jobs := grantFor(jobsID)
 
@@ -49,7 +50,7 @@ func TestAQueueDeliversAnItemToExactlyOneConsumer(t *testing.T) {
 }
 
 func TestARepeatedSendIsNotASecondCopyOfTheWork(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 	jobs := grantFor(jobsID)
 
@@ -62,13 +63,13 @@ func TestARepeatedSendIsNotASecondCopyOfTheWork(t *testing.T) {
 }
 
 func TestASendWithNoIdIsRefused(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 
 	require.ErrorIs(t, tier.Send(t.Context(), grantFor(jobsID), "  ", []byte("work")), ErrNoItemID)
 }
 
 func TestAnItemLargerThanTheCeilingIsRefused(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	err := tier.Send(ctx, grantFor(jobsID), "big", make([]byte, MaxItem+1))
@@ -85,7 +86,7 @@ func TestASendOffTheLeaderIsRefusedAndNamesWhoMayWrite(t *testing.T) {
 
 	h.cluster.stepDown()
 
-	err := h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("resize"))
+	err := h.Answers().Send(ctx, grantFor(jobsID), "job-1", []byte("resize"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 
 	var elsewhere NotLeading
@@ -98,16 +99,16 @@ func TestAClaimOffTheLeaderConsumesNothing(t *testing.T) {
 	ctx := t.Context()
 	jobs := grantFor(jobsID)
 
-	require.NoError(t, h.Local().Send(ctx, jobs, "job-1", []byte("resize")))
+	require.NoError(t, h.Guest().Send(ctx, jobs, "job-1", []byte("resize")))
 	h.cluster.stepDown()
 
-	_, err := h.Local().Claim(ctx, jobs, 1)
+	_, err := h.Answers().Claim(ctx, jobs, 1)
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 }
 
 func TestASettleWhoseClaimIsGoneIsRefusedAndNotAppliedSilently(t *testing.T) {
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	ctx := t.Context()
 	jobs := grantFor(jobsID)
 
@@ -133,7 +134,7 @@ func TestASettleWhoseClaimIsGoneIsRefusedAndNotAppliedSilently(t *testing.T) {
 }
 
 func TestTwoQueuesDoNotSeeEachOther(t *testing.T) {
-	tier := starting(t).Local()
+	tier := starting(t).Guest()
 	ctx := t.Context()
 
 	require.NoError(t, tier.Send(ctx, grantFor(jobsID), "job-1", []byte("resize")))
@@ -153,26 +154,41 @@ func TestTwoQueuesDoNotSeeEachOther(t *testing.T) {
 func TestAQueueIsBoundedBySizeAndAge(t *testing.T) {
 	ctx := t.Context()
 	h := starting(t)
-	tier := h.Local()
+	tier := h.Guest()
 	bounded := grantFor(boundedID)
 
 	require.NoError(t, tier.Send(ctx, bounded, "1", []byte("12345")))
-	err := tier.Send(ctx, bounded, "2", []byte("12345"))
+	err := h.Answers().Send(ctx, bounded, "2", []byte("12345"))
 	require.ErrorIs(t, err, ErrQueueFull)
 	require.ErrorContains(t, err, "declared size")
 	depth, err := tier.Depth(ctx, bounded)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready, "a refused send adds nothing")
 
-	client, _ := wired(t)
-	require.NoError(t, client.Send(ctx, bounded, "1", []byte("12345")))
-	err = client.Send(ctx, bounded, "2", []byte("12345"))
-	require.Error(t, err)
+	n := newNetwork(t)
+	remote, from, server := wiredFrom(t, n)
+	require.NoError(t, guestOf(t, remote).Send(ctx, bounded, "1", []byte("12345")))
+
+	// A full queue answers what a fault does, to send again later, so the refusal is
+	// read off a send the network carried intact, to the service and from it to
+	// manifests. A faulted one is still refused, never taken.
+	faults := func() uint64 {
+		return n.mn.Faulted(from.ID(), server.in.ID()) + n.mn.Faulted(server.in.ID(), n.manifests.ID())
+	}
+	for {
+		before := faults()
+		err = remote.Send(ctx, bounded, "2", []byte("12345"))
+		require.Error(t, err, "a send past the declared size was taken")
+		if faults() == before {
+			break
+		}
+		require.True(t, rpctest.SendAgain(err), "a faulted send answered what no caller sends again: %s", err)
+	}
 	require.ErrorContains(t, err, "declared size", "the wire carries the reason")
 
 	// PAST ITS AGE, unclaimed, it is dead-lettered rather than forgotten.
 	h.clock.advance(2 * time.Hour)
-	h.cycle(ctx)
+	h.pass(t)
 	depth, err = tier.Depth(ctx, bounded)
 	require.NoError(t, err)
 	require.Zero(t, depth.Ready)
@@ -194,23 +210,21 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	ctx := t.Context()
 	jobs, audit := grantFor(jobsID), grantFor(auditID)
 
-	require.NoError(t, follower.Local().Send(ctx, jobs, "job-1", []byte("resize")))
-	depth, err := writer.Local().Depth(ctx, jobs)
+	require.NoError(t, follower.Guest().Send(ctx, jobs, "job-1", []byte("resize")))
+	depth, err := writer.Guest().Depth(ctx, jobs)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, depth.Ready, "the send landed on the writer")
 
-	claimed, err := follower.Local().Claim(ctx, jobs, 1)
-	require.NoError(t, err)
-	require.Len(t, claimed, 1)
-	require.NoError(t, follower.Local().Settle(ctx, jobs, claimed[0], true))
-	depth, err = writer.Local().Depth(ctx, jobs)
+	forwarded := hop{n: n, via: follower.Guest(), from: follower.host.ID(), to: writer.host.ID()}
+	forwarded.settle(t, jobs, forwarded.claim(t, writer, jobs, 1, time.Minute))
+	depth, err = writer.Guest().Depth(ctx, jobs)
 	require.NoError(t, err)
 	require.EqualValues(t, 0, depth.Ready+depth.Claimed, "the claim and its settle were the writer's")
 
-	cursor, err := follower.Local().Append(ctx, audit, "crosses", []byte("crosses"))
+	cursor, err := follower.Guest().Append(ctx, audit, "crosses", []byte("crosses"))
 	require.NoError(t, err)
 	require.NotEmpty(t, cursor)
-	read, err := writer.Local().Read(ctx, audit, "", 10)
+	read, err := writer.Guest().Read(ctx, audit, "", 10)
 	require.NoError(t, err)
 	require.Len(t, read, 1)
 	require.Equal(t, cursor, read[0].Cursor)
@@ -219,14 +233,14 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 	client, err := primitivesclient.New(writer.in).At(follower.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
-	require.NoError(t, client.Send(ctx, jobs, "job-2", []byte("crop")))
-	depth, err = writer.Local().Depth(ctx, jobs)
+	require.NoError(t, guestOf(t, client).Send(ctx, jobs, "job-2", []byte("crop")))
+	depth, err = writer.Guest().Depth(ctx, jobs)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, depth.Ready)
 
 	// AND A WRITE THAT HAS COME AS FAR AS IT MAY is refused where it lands.
 	far := hopsIn(ctx, http.Header{primitivesclient.HopHeader: []string{strconv.Itoa(maxHops)}})
-	err = follower.Local().Send(far, jobs, "job-3", []byte("crop"))
+	err = follower.Answers().Send(far, jobs, "job-3", []byte("crop"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	var named NotLeading
 	require.ErrorAs(t, err, &named)
@@ -241,7 +255,7 @@ func TestAWriteWhoseLeaderCannotBeReachedKeepsTheRefusal(t *testing.T) {
 	follower := startingIn(t, newNetwork(t), follows)
 	follows.follow(absent.ID())
 
-	err := follower.Local().Send(t.Context(), grantFor(jobsID), "job-1", []byte("resize"))
+	err := follower.Answers().Send(t.Context(), grantFor(jobsID), "job-1", []byte("resize"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	var named NotLeading
 	require.ErrorAs(t, err, &named)

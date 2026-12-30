@@ -30,7 +30,7 @@ func TestABuilderQueuesABuildByHand(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.building()
 
-	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	w := h.answer(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 
 	var got queued
@@ -46,7 +46,7 @@ func TestABuildByHandOfASharedRepositoryIsQueuedForItsProjectAlone(t *testing.T)
 	h.building()
 	h.links.Link(otherProject, testRepoKey)
 
-	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	w := h.answer(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 	require.Equal(t, []enqueued{{testProject, testRepoKey, "refs/heads/main", testSHA}}, h.jobs.enqueues())
 
@@ -55,7 +55,7 @@ func TestABuildByHandOfASharedRepositoryIsQueuedForItsProjectAlone(t *testing.T)
 	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 		return []*plmv1.QueuedJob{{Id: testJobID, ProjectId: otherProject}}, nil
 	}
-	w = h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	w = h.answer(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusBadGateway, w.Code, w.Body.String())
 }
 
@@ -124,7 +124,11 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 			if c.project != "" {
 				project = c.project
 			}
-			w := h.do(t, manualBuild(token, project, c.body))
+			send := h.answer
+			if c.status == http.StatusServiceUnavailable {
+				send = h.do
+			}
+			w := send(t, manualBuild(token, project, c.body))
 			require.Equal(t, c.status, w.Code, w.Body.String())
 			require.Contains(t, w.Body.String(), c.says)
 			require.Empty(t, h.jobs.enqueues())
@@ -140,7 +144,7 @@ func TestAManualBuildOutsideTheTenancy(t *testing.T) {
 	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(testRepoKey+" is outside this cloud's tenancy; it serves github.com/someone-else"))
 	}
-	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	w := h.answer(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusConflict, w.Code)
 	require.Contains(t, w.Body.String(), "outside this cloud's tenancy")
 }
@@ -151,7 +155,7 @@ func TestAManualBuildTheBackendRefuses(t *testing.T) {
 	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("github.com/acme/pay does not hold refs/heads/main at 1111"))
 	}
-	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	w := h.answer(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusConflict, w.Code)
 	require.Contains(t, w.Body.String(), "does not hold refs/heads/main")
 
@@ -171,7 +175,7 @@ func TestACloudTakesNoUpload(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Empty(t, h.jobs.enqueues())
 
-	w = h.do(t, authed(http.MethodGet, "/cloud", "tok-x"))
+	w = h.answer(t, authed(http.MethodGet, "/cloud", "tok-x"))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.NotContains(t, w.Body.String(), "uploads")
 }

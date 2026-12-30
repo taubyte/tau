@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	heldv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
@@ -63,9 +66,16 @@ func (r *refusing) asks() []string {
 }
 
 // servePlacement runs p as placement on a node of its own, which n's worker finds.
+// permission is placement's answer to a provision.
+type permission struct {
+	allowed bool
+	reason  string
+}
+
 func servePlacement(t *testing.T, mn *taupeer.Mocknet, n *node, p placementv1connect.PlacementServiceHandler) {
 	t.Helper()
 	in := servicetest.New(t, mn)
+	n.joins(in.ID())
 	mux := http.NewServeMux()
 	mux.Handle(placementv1connect.NewPlacementServiceHandler(p, codec.Option()))
 	srv, err := rpc.Listen(t.Context(), in.Host(), placements.Protocol, mux)
@@ -91,15 +101,20 @@ func TestAColdWorkerServesAFunctionWithoutAskingPlacement(t *testing.T) {
 			p := &refusing{}
 			if reachable {
 				servePlacement(t, mn, n, p)
-				allowed, reason, err := n.placement.Provision(t.Context(), engine.Descriptor.Name, deployment)
+				answer, err := rpctest.Again(t, func() (permission, error) {
+					allowed, reason, err := n.placement.Provision(t.Context(), engine.Descriptor.Name, deployment)
+					return permission{allowed: allowed, reason: reason}, err
+				})
 				require.NoError(t, err, "the worker does not reach the placement that refuses")
-				require.False(t, allowed)
-				require.Equal(t, "no room", reason)
+				require.False(t, answer.allowed)
+				require.Equal(t, "no room", answer.reason)
 			}
 			before := p.asks()
 			require.Empty(t, n.Worker().Placements(), "the worker is not cold")
 
-			res, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+			res, err := rpctest.Again(t, func() (*invoke.Response, error) {
+				return n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
+			})
 			require.NoError(t, err)
 			require.Equal(t, 200, res.Status)
 			require.Len(t, answers.seen(), 1)
@@ -137,60 +152,82 @@ func statelessBeside(t testing.TB) []byte {
 // it, is refused. Placement's collector, asking the node over its held protocol, has
 // the stateless one let go and the next report leave it out; the stateful one is
 // kept.
+//
+// How often placement was asked about the stateful one is read off a first instance
+// the network carried intact: one it failed is asked again, and one placement could
+// not answer in time starts without its grant.
 func TestAStatelessServiceStartsUnaskedAndIsReleasedWhenPlacementAsks(t *testing.T) {
-	ctx := t.Context()
-	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, withoutTiers(), WithRuntimes(listening{}), prebuilt())
-	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: statelessBeside(t)})
-	p := &refusing{}
-	servePlacement(t, mn, n, p)
-	api := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "api"}
-	db := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "db"}
-	apiHandle, dbHandle := specs.Handle("shop", "prod", statelessID), specs.Handle("shop", "prod", statefulID)
+	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
+		ctx := t.Context()
+		n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, withoutTiers(), WithRuntimes(listening{}), prebuilt())
+		n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: statelessBeside(t)})
+		p := &refusing{}
+		servePlacement(t, mn, n, p)
+		api := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "api"}
+		db := specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "db"}
+		apiHandle, dbHandle := specs.Handle("shop", "prod", statelessID), specs.Handle("shop", "prod", statefulID)
 
-	spec, err := n.Worker().Resolve(ctx, api)
-	require.NoError(t, err)
-	require.True(t, spec.Stateless, "a service mounting nothing was read as stateful")
-	stands := map[string]bool{}
-	for _, s := range n.Worker().Services(ctx) {
-		stands[s.Target.Name] = s.Stateless
-	}
-	require.Equal(t, map[string]bool{"api": true, "db": false}, stands, "what the standing loop reads of each service")
-	conn, err := n.Worker().Conn(ctx, api, "http")
-	require.NoError(t, err)
-	require.NoError(t, conn.Close())
-	require.Empty(t, p.asks(), "a stateless service asked placement before it started")
+		spec, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(ctx, api) })
+		require.NoError(t, err)
+		require.True(t, spec.Stateless, "a service mounting nothing was read as stateful")
+		stands := map[string]bool{}
+		for _, s := range readIntact(t, n, func() []engine.Scaled { return n.Worker().Services(ctx) }) {
+			stands[s.Target.Name] = s.Stateless
+		}
+		require.Equal(t, map[string]bool{"api": true, "db": false}, stands, "what the standing loop reads of each service")
+		conn, err := rpctest.Again(t, func() (net.Conn, error) { return n.Worker().Conn(ctx, api, "http") })
+		require.NoError(t, err)
+		require.NoError(t, conn.Close())
+		require.Empty(t, p.asks(), "a stateless service asked placement before it started")
 
-	_, err = n.Worker().Conn(ctx, db, "http")
-	require.ErrorIs(t, err, ErrRefused, "a stateful service started without placement's grant")
-	require.Equal(t, []string{"worker " + dbHandle}, p.asks())
-	stateful, err := n.Worker().Resolve(ctx, db)
-	require.NoError(t, err)
-	require.False(t, stateful.Stateless, "a service mounting a volume was read as stateless")
-	require.NoError(t, n.pool.Stand(ctx, stateful))
-	require.Contains(t, n.running.held(), apiHandle)
-	require.Contains(t, n.running.held(), dbHandle)
+		s := n.span()
+		_, err = n.Worker().Conn(ctx, db, "http")
+		for _, asked := range p.asks() {
+			require.Equal(t, "worker "+dbHandle, asked)
+		}
+		if !s.intact() {
+			if err != nil && !errors.Is(err, ErrRefused) {
+				require.True(t, rpctest.SendAgain(err), "a first instance the network failed answered what no caller sends again: %s", err)
+			}
+			return false
+		}
+		require.ErrorIs(t, err, ErrRefused, "a stateful service started without placement's grant")
+		require.Equal(t, []string{"worker " + dbHandle}, p.asks())
 
-	gc := servicetest.New(t, mn)
-	servicetest.Meet(t, mn, gc.Node, n.host.Node, placements.HeldProtocol)
-	rc, err := rpc.NewClient(gc.Host(), n.host.ID(), placements.HeldProtocol)
-	require.NoError(t, err)
-	t.Cleanup(rc.Close)
-	held := heldv1connect.NewHeldServiceClient(rc.HTTP(), rc.URL(), codec.Option())
+		stateful, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(ctx, db) })
+		require.NoError(t, err)
+		require.False(t, stateful.Stateless, "a service mounting a volume was read as stateless")
+		require.NoError(t, n.pool.Stand(ctx, stateful))
+		require.Contains(t, n.running.held(), apiHandle)
+		require.Contains(t, n.running.held(), dbHandle)
 
-	res, err := held.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: engine.Descriptor.Name, Resource: apiHandle}))
-	require.NoError(t, err)
-	var after []string
-	for _, pl := range res.Msg.GetPlacements() {
-		after = append(after, pl.GetResource())
-	}
-	require.NotContains(t, after, apiHandle, "the answer still names what was released")
-	require.Contains(t, after, dbHandle)
-	require.Zero(t, n.pool.Warm(spec), "the stateless service's instance was kept")
+		gc := servicetest.New(t, mn)
+		servicetest.Meet(t, mn, gc.Node, n.host.Node, placements.HeldProtocol)
+		rc, err := rpc.NewClient(gc.Host(), n.host.ID(), placements.HeldProtocol)
+		require.NoError(t, err)
+		t.Cleanup(rc.Close)
+		held := heldv1connect.NewHeldServiceClient(rc.HTTP(), rc.URL(), codec.Option())
+		release := func(resource string) (*connect.Response[heldv1.ReleaseResponse], error) {
+			return rpctest.Again(t, func() (*connect.Response[heldv1.ReleaseResponse], error) {
+				return held.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: engine.Descriptor.Name, Resource: resource}))
+			})
+		}
 
-	_, err = held.Release(ctx, connect.NewRequest(&heldv1.ReleaseRequest{Service: engine.Descriptor.Name, Resource: dbHandle}))
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a stateful service was released: %v", err)
-	require.Equal(t, 1, n.pool.Warm(stateful))
+		res, err := release(apiHandle)
+		require.NoError(t, err)
+		var after []string
+		for _, pl := range res.Msg.GetPlacements() {
+			after = append(after, pl.GetResource())
+		}
+		require.NotContains(t, after, apiHandle, "the answer still names what was released")
+		require.Contains(t, after, dbHandle)
+		require.Zero(t, n.pool.Warm(spec), "the stateless service's instance was kept")
+
+		_, err = release(dbHandle)
+		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a stateful service was released: %v", err)
+		require.Equal(t, 1, n.pool.Warm(stateful))
+		return true
+	})
 }
 
 // The worker tells placement its room and the deployments it holds, none until a
@@ -214,7 +251,9 @@ func TestTheWorkerReportsAFunctionItHoldsAnInstanceOf(t *testing.T) {
 		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
 	n.Manifests().Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t)})
 
-	_, err := n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{})
+	_, err := rpctest.Again(t, func() (*invoke.Response, error) {
+		return n.Worker().Invoke(t.Context(), workerTarget(), &invoke.Request{})
+	})
 	require.NoError(t, err)
 
 	var reported []string

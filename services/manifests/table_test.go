@@ -7,6 +7,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/services/manifests/client"
 )
 
@@ -36,24 +37,30 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 
 	table := client.New(from).Table()
 	t.Cleanup(func() { table.Close() })
-	envs, err := table.Environments(ctx, "shop")
+	envs, err := rpctest.Again(t, func() ([]string, error) { return table.Environments(ctx, "shop") })
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod"}, envs)
-	_, err = table.Resolve(ctx, "QmNobody", "prod")
+	_, err = rpctest.Again(t, func() (client.Pointer, error) { return table.Resolve(ctx, "QmNobody", "prod") })
 	require.ErrorIs(t, err, client.ErrNotPublished)
 
 	// A DEPLOY PUBLISHES THROUGH IT, and reads back what it published.
-	id, err := table.Publish(ctx, client.Publication{Project: "shop", Environment: "preview", Revision: 1, Compiled: []byte("preview")})
+	id, err := rpctest.Again(t, func() (client.ObjectID, error) {
+		return table.Publish(ctx, client.Publication{Project: "shop", Environment: "preview", Revision: 1, Compiled: []byte("preview")})
+	})
 	require.NoError(t, err)
-	m, current, err := table.Manifest(ctx, "shop", "preview")
+	r, err := rpctest.Again(t, func() (client.Revision, error) {
+		m, id, err := table.Manifest(ctx, "shop", "preview")
+		return client.Revision{Manifest: m, ID: id}, err
+	})
 	require.NoError(t, err)
+	m, current := r.Manifest, r.ID
 	require.Equal(t, client.IDOf([]byte("preview")), id)
 	require.Equal(t, id, m.Object)
 	require.NotEmpty(t, current)
 	require.Equal(t, uint64(1), m.Revision)
-	pointer, err := table.Resolve(ctx, "shop", "preview")
+	pointer, err := rpctest.Again(t, func() (client.Pointer, error) { return table.Resolve(ctx, "shop", "preview") })
 	require.NoError(t, err)
-	compiled, err := table.Object(ctx, pointer.Object)
+	compiled, err := rpctest.Again(t, func() ([]byte, error) { return table.Object(ctx, pointer.Object) })
 	require.NoError(t, err)
 	require.Equal(t, []byte("preview"), compiled)
 }

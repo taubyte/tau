@@ -305,25 +305,69 @@ func (s *server) forward(ctx context.Context, root cid.Cid, stream *connect.Serv
 			rest = append(rest, id)
 		}
 	}
-	var errs []error
-	for _, id := range append(live, rest...) {
-		remote, err := s.reach.At(id)
-		if err != nil {
-			errs = append(errs, err)
-			continue
+	// A HOLDER THE READ DID NOT REACH, or whose answer was lost, may hold it still: it
+	// is asked again, as a client asks a service it cannot reach yet, until the node's
+	// retry runs out.
+	var (
+		answered, again []error
+		served          bool
+		sent            error
+	)
+	pending := append(live, rest...)
+	rpc.RetryOf(s.h.Peer()).Do(ctx, func() error {
+		var unanswered []libp2ppeer.ID
+		again = nil
+		for _, id := range pending {
+			r, err := s.here(ctx, id, root)
+			if err == nil {
+				served, sent = true, send(stream, r)
+				r.Close()
+				return nil
+			}
+			if connect.CodeOf(err) == connect.CodeUnavailable || rpc.Unreached(err) {
+				unanswered, again = append(unanswered, id), append(again, err)
+			} else {
+				answered = append(answered, err)
+			}
 		}
-		r, err := remote.Here(ctx, root.String())
-		if err != nil {
-			remote.Close()
-			errs = append(errs, err)
-			continue
+		pending = unanswered
+		if len(pending) == 0 {
+			return nil
 		}
-		err = send(stream, r)
-		r.Close()
-		remote.Close()
-		return err
+		return errors.Join(again...)
+	})
+	if served {
+		return sent
 	}
-	return connect.NewError(connect.CodeNotFound, errors.Join(append([]error{fmt.Errorf("%w: no node holds %s", client.ErrNotFound, root)}, errs...)...))
+	errs := append([]error{fmt.Errorf("%w: no node holds %s", client.ErrNotFound, root)}, answered...)
+	return connect.NewError(connect.CodeNotFound, errors.Join(append(errs, again...)...))
+}
+
+// here is what the node at id holds itself of root, read through a stream of its own
+// that closes with the reader.
+func (s *server) here(ctx context.Context, id libp2ppeer.ID, root cid.Cid) (io.ReadCloser, error) {
+	remote, err := s.reach.At(id)
+	if err != nil {
+		return nil, err
+	}
+	r, err := remote.Here(ctx, root.String())
+	if err != nil {
+		remote.Close()
+		return nil, err
+	}
+	return heldThere{ReadCloser: r, remote: remote}, nil
+}
+
+// heldThere is a read of a holder's own copy, and the stream it came on.
+type heldThere struct {
+	io.ReadCloser
+	remote *client.Remote
+}
+
+func (h heldThere) Close() error {
+	err := h.ReadCloser.Close()
+	h.remote.Close()
+	return err
 }
 
 // send streams r in chunks.

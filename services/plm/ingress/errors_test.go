@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
 )
 
 func TestTranslateIsTheWholeCodeTable(t *testing.T) {
@@ -65,6 +67,12 @@ func TestNoAnswerEchoesTheCallersInput(t *testing.T) {
 	require.NotContains(t, w.Body.String(), "script")
 	require.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
 	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+}
+
+func TestALostReadIsToBeSentAgainAndAFailedOneIsTheStores(t *testing.T) {
+	require.Same(t, errOutOfReach, unread(connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))))
+	require.Same(t, errOutOfReach, unread(fmt.Errorf("storage: %w", service.ErrNoneRuns)))
+	require.Same(t, errUpstream, unread(connect.NewError(connect.CodeNotFound, errors.New("no such cid"))))
 }
 
 func TestAnHTTPErrorSaysWhatItIs(t *testing.T) {

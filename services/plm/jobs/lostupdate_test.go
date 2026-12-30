@@ -174,6 +174,11 @@ func TestACancelIsNotLostToTheClaimThatOverlapsIt(t *testing.T) {
 		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, ranErr, errTurnedAway)
+			requireCancelUnderFaults(t, h, s, id, cancelErr)
+			return
+		}
 		requireCancelOutcome(t, h, s, id, cancelErr)
 		switch {
 		case ranErr != nil:
@@ -228,6 +233,11 @@ func TestACancelIsNotLostToTheSettleThatOverlapsIt(t *testing.T) {
 		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, settleErr)
+			requireCancelUnderFaults(t, h, s, id, cancelErr)
+			return
+		}
 		require.NoError(t, settleErr)
 		requireCancelKept(t, h, id, cancelErr)
 		requireNoWork(t, h)
@@ -258,6 +268,11 @@ func TestACancelIsNotLostToTheDeadLetterDrainThatOverlapsIt(t *testing.T) {
 		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, drainErr)
+			requireCancelUnderFaults(t, h, s, id, cancelErr)
+			return
+		}
 		require.NoError(t, drainErr)
 		require.True(t, drained)
 		requireCancelKept(t, h, id, cancelErr)
@@ -354,6 +369,14 @@ func TestAWithdrawnItemIsNotPutBackByTheDeliveryThatOverlapsIt(t *testing.T) {
 		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, deliveryErr)
+			requireCancelUnderFaults(t, h, s, id, cancelErr)
+			if cancelErr == nil {
+				requireNoWork(t, h)
+			}
+			return
+		}
 		require.NoError(t, deliveryErr)
 		require.NoError(t, cancelErr)
 		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
@@ -381,6 +404,19 @@ func TestANewJobIsNotLeftWithAnItemByTheCancelThatOverlapsItsCreation(t *testing
 		s.start("cancel", func(ctx context.Context) { cancelErr = h.server.cancel(ctx, id) })
 		s.drive(t)
 
+		if !s.carried() {
+			requireAnswered(t, pushErr)
+			if pushErr == nil {
+				require.Equal(t, id, pushed)
+			}
+			if connect.CodeOf(cancelErr) != connect.CodeNotFound {
+				requireCancelUnderFaults(t, h, s, id, cancelErr)
+			}
+			if cancelErr == nil {
+				requireNoWork(t, h)
+			}
+			return
+		}
 		require.NoError(t, pushErr)
 		require.Equal(t, id, pushed)
 		if connect.CodeOf(cancelErr) == connect.CodeNotFound {

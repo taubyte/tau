@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -21,6 +22,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	projectv1 "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -248,16 +250,6 @@ func (c *cloud) leader() *server {
 	return nil
 }
 
-// follower is a placement node not leading the group.
-func (c *cloud) follower() *server {
-	for _, p := range c.places {
-		if !p.db.Group().IsLeader() {
-			return p
-		}
-	}
-	return nil
-}
-
 // term is the raft term of placement's group on the node at i, as the group answers
 // from on raft's own protocol, and whether it answered.
 func (c *cloud) term(from *servicetest.Instance, i int) (uint64, bool) {
@@ -332,11 +324,55 @@ func (c *cloud) ledByAnother(from *servicetest.Instance, i int, term uint64) boo
 	return false
 }
 
-// outside is a node running nothing, reaching placement by discovery.
-func (c *cloud) outside() (*client.Client, *servicetest.Instance) {
+// outside is a node running nothing, reaching placement by discovery. It waits for
+// placement as a node does: a dropped connection makes its discovery doubt a node for
+// longer than the moment a test node is given.
+func (c *cloud) outside() (resent, *servicetest.Instance) {
 	c.t.Helper()
 	in := servicetest.New(c.t, c.mn, c.nodes...)
+	rpc.SetRetry(in, rpc.Retry{})
 	cl := client.New(in.Node)
 	c.t.Cleanup(func() { cl.Close() })
-	return cl, in
+	return resent{Client: cl, t: c.t}, in
+}
+
+// resent is placement's client as a caller calls it: each call is sent again while
+// what it answered is one to send again.
+type resent struct {
+	*client.Client
+	t testing.TB
+}
+
+func (r resent) Update(ctx context.Context, service string, rep client.Report) error {
+	return rpctest.Sent(r.t, func() error { return r.Client.Update(ctx, service, rep) })
+}
+
+func (r resent) Advise(ctx context.Context, service, resource string) ([]client.Candidate, error) {
+	return rpctest.Again(r.t, func() ([]client.Candidate, error) { return r.Client.Advise(ctx, service, resource) })
+}
+
+func (r resent) Carried(ctx context.Context, service, resource string) ([]client.Candidate, error) {
+	return rpctest.Again(r.t, func() ([]client.Candidate, error) { return r.Client.Carried(ctx, service, resource) })
+}
+
+func (r resent) Carrying(ctx context.Context, service, resource string, self libp2ppeer.ID) (bool, error) {
+	return rpctest.Again(r.t, func() (bool, error) { return r.Client.Carrying(ctx, service, resource, self) })
+}
+
+func (r resent) Listeners(ctx context.Context) ([]client.Listener, error) {
+	return rpctest.Again(r.t, func() ([]client.Listener, error) { return r.Client.Listeners(ctx) })
+}
+
+// provisioned is what Provision answers.
+type provisioned struct {
+	allowed bool
+	reason  string
+}
+
+func (r resent) Provision(ctx context.Context, service, resource string) (bool, string, error) {
+	p, err := rpctest.Again(r.t, func() (provisioned, error) {
+		ok, reason, err := r.Client.Provision(ctx, service, resource)
+		return provisioned{ok, reason}, err
+	})
+	return p.allowed, p.reason, err
 }

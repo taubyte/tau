@@ -17,6 +17,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/builder/buildertest"
@@ -30,6 +31,8 @@ type collector struct {
 	events  []*plmv1.Job_Event
 	fail    error
 	changed chan struct{}
+	// over is the follow sending here having returned.
+	over bool
 }
 
 func (c *collector) send(ev *plmv1.Job_Event) error {
@@ -39,40 +42,84 @@ func (c *collector) send(ev *plmv1.Job_Event) error {
 		return c.fail
 	}
 	c.events = append(c.events, proto.Clone(ev).(*plmv1.Job_Event))
+	c.ring()
+	return nil
+}
+
+// ring wakes a wait. Called holding mu.
+func (c *collector) ring() {
 	if c.changed != nil {
 		close(c.changed)
 		c.changed = nil
 	}
-	return nil
 }
 
-// waitFor blocks until what the collector holds satisfies ok. The test's own
-// deadline is the only bound: a follow that never delivers is the failure.
-func (c *collector) waitFor(ok func(*collector) bool) {
+// end is the follow sending here having returned, which ends every wait on it.
+func (c *collector) end() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.over = true
+	c.ring()
+}
+
+// waitFor blocks until what the collector holds satisfies ok, and is false if the
+// follow sending here ends first, or lost closes: the run it reads was lost. The
+// test's own deadline is the only other bound: a follow that never delivers is the
+// failure.
+func (c *collector) waitFor(ok func(*collector) bool, lost <-chan struct{}) bool {
 	for {
 		c.mu.Lock()
 		if ok(c.locked()) {
 			c.mu.Unlock()
-			return
+			return true
+		}
+		if c.over {
+			c.mu.Unlock()
+			return false
 		}
 		if c.changed == nil {
 			c.changed = make(chan struct{})
 		}
 		changed := c.changed
 		c.mu.Unlock()
-		<-changed
+		select {
+		case <-changed:
+		case <-lost:
+			return false
+		}
 	}
 }
 
 // locked is the collector as ok reads it, under its lock.
 func (c *collector) locked() *collector { return &collector{events: c.events} }
 
-func (c *collector) waitText(want string) {
-	c.waitFor(func(c *collector) bool { return c.textLocked() == want })
+func (c *collector) waitText(want string, lost <-chan struct{}) bool {
+	return c.waitFor(func(c *collector) bool { return c.textLocked() == want }, lost)
 }
 
-func (c *collector) waitStatus(want plmv1.JobStatus) {
-	c.waitFor(func(c *collector) bool { return slices.Contains(c.statusesLocked(), want) })
+func (c *collector) waitStatus(want plmv1.JobStatus, lost <-chan struct{}) bool {
+	return c.waitFor(func(c *collector) bool { return slices.Contains(c.statusesLocked(), want) }, lost)
+}
+
+// followed is a follow as its caller makes it: one the network cut short is sent
+// again, from the offset of the last event it got.
+func (h *harness) followed(ctx context.Context, req *plmv1.FollowRequest, out *collector) error {
+	return rpctest.Sent(h.t, func() error {
+		again := proto.Clone(req).(*plmv1.FollowRequest)
+		again.Offset = max(again.GetOffset(), out.last())
+		return h.follow(ctx, again, out.send)
+	})
+}
+
+// following is followed in the background, its answer on the channel and the
+// collector ended once it returns.
+func (h *harness) following(ctx context.Context, req *plmv1.FollowRequest, out *collector) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		done <- h.followed(ctx, req, out)
+		out.end()
+	}()
+	return done
 }
 
 // text is the messages, each a line.
@@ -134,20 +181,59 @@ type heldBuild struct {
 	lines chan string
 	once  sync.Once
 	ended chan error
+	// over closes once the step running the build has returned, which while the
+	// build is held is the network having lost its run.
+	over chan struct{}
+	// faults is what the network had made when the build was handed out.
+	faults uint64
 }
 
 func (b *heldBuild) say(line string) { b.lines <- line }
 
 func (b *heldBuild) finish() { b.once.Do(func() { close(b.lines) }) }
 
-// hold starts the pushed job's plm and returns once it has printed first.
-func hold(t *testing.T, h *harness, first string) *heldBuild {
+// settled finishes the build and is whether its run settled job id. A run the
+// network lost leaves the job claimed.
+func (b *heldBuild) settled(t *testing.T, h *harness, id string) bool {
 	t.Helper()
-	b := &heldBuild{lines: make(chan string), ended: make(chan error, 1)}
-	started := make(chan struct{})
+	b.finish()
+	require.NoError(t, <-b.ended)
+	rec := h.mustRecord(t, id)
+	if rec.terminal() {
+		return true
+	}
+	require.NotEqual(t, b.faults, h.net.faulted(), "the run of job %s was lost on a network that carried it intact", id)
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(), "a run lost to its builder leaves job %s claimed", id)
+	return false
+}
+
+// carried is whether the network has made no fault since the build was handed out.
+func (b *heldBuild) carried(h *harness) bool { return b.faults == h.net.faulted() }
+
+// ctx ends once the run's step has returned: a follow waiting on a run the network
+// lost would otherwise wait for its claim to lapse.
+func (b *heldBuild) ctx(t *testing.T) context.Context {
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	go func() {
+		select {
+		case <-b.over:
+		case <-ctx.Done():
+		}
+		stop()
+	}()
+	return ctx
+}
+
+// hold starts job id's run and returns once it has printed first. It is false when
+// the network lost the run before it began.
+func hold(t *testing.T, h *harness, id, first string) (*heldBuild, bool) {
+	t.Helper()
+	b := &heldBuild{lines: make(chan string), ended: make(chan error, 1), over: make(chan struct{}), faults: h.net.faulted()}
+	started := make(chan struct{}, 1)
 	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, first)
-		close(started)
+		started <- struct{}{}
 		for line := range b.lines {
 			fmt.Fprint(out, line)
 		}
@@ -156,10 +242,16 @@ func hold(t *testing.T, h *harness, first string) *heldBuild {
 	go func() {
 		_, err := h.step(context.WithoutCancel(t.Context()))
 		b.ended <- err
+		close(b.over)
 	}()
 	t.Cleanup(b.finish)
-	<-started
-	return b
+	select {
+	case <-started:
+		return b, true
+	case <-b.over:
+		require.False(t, b.settled(t, h, id), "a build held is not settled before it starts")
+		return b, false
+	}
 }
 
 // snapshotOf is what id's log holds from `from`. It must come back while the
@@ -167,56 +259,78 @@ func hold(t *testing.T, h *harness, first string) *heldBuild {
 func snapshotOf(t *testing.T, h *harness, id string, from int64) *collector {
 	t.Helper()
 	var out collector
-	require.NoError(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: from, Snapshot: true}, out.send))
+	require.NoError(t, h.followed(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: from, Snapshot: true}, &out))
 	return &out
 }
 
-// ask is one read of jobID's log at that run and offset, and what it got.
+// ask is one read of jobID's log at that run and offset, sent again as its caller
+// would, and what it got.
 func ask(t *testing.T, h *harness, jobID string, attempt int32, from int64, snapshot bool) (string, error) {
 	t.Helper()
 	var out collector
-	err := h.follow(t.Context(), &plmv1.FollowRequest{JobId: jobID, Attempt: attempt, Offset: from, Snapshot: snapshot}, out.send)
+	err := h.followed(t.Context(), &plmv1.FollowRequest{JobId: jobID, Attempt: attempt, Offset: from, Snapshot: snapshot}, &out)
 	return out.text(), err
 }
 
 func TestAFollowIsProxiedToTheBuilderWritingTheLog(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "cloning\n")
-	require.Equal(t, h.builderID.String(), h.mustRecord(t, id).Builder, "the record names where the run is")
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "cloning\n")
+		if !ok {
+			return false
+		}
+		require.Equal(t, h.builderID.String(), h.mustRecord(t, id).Builder, "the record names where the run is")
 
-	var out collector
-	done := make(chan error, 1)
-	go func() {
-		done <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
-	}()
-	out.waitText("cloning\n")
-	b.say("compiling\n")
-	out.waitText("cloning\ncompiling\n")
+		var out collector
+		done := h.following(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, &out)
+		if !out.waitText("cloning\n", b.over) {
+			require.False(t, b.settled(t, h, id), "the follow ended while its run went on")
+			return false
+		}
+		b.say("compiling\n")
+		if !out.waitText("cloning\ncompiling\n", b.over) {
+			require.False(t, b.settled(t, h, id), "the follow ended while its run went on")
+			return false
+		}
 
-	b.finish()
-	require.NoError(t, <-b.ended)
-	require.NoError(t, <-done, "the run sealed is a complete answer")
-	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, out.statuses())
+		if !b.settled(t, h, id) {
+			return false
+		}
+		require.NoError(t, <-done, "the run sealed is a complete answer")
+		require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, out.statuses())
 
-	var whole collector
-	stored := h.assets.events(t, h.mustRecord(t, id).Logs[stamp(1)])
-	for _, ev := range stored {
-		whole.send(ev)
-	}
-	require.Equal(t, whole.last(), out.last(), "the offset a resuming client sends back is carried per event")
+		var whole collector
+		stored := h.assets.events(t, h.mustRecord(t, id).Logs[stamp(1)])
+		for _, ev := range stored {
+			whole.send(ev)
+		}
+		require.Equal(t, whole.last(), out.last(), "the offset a resuming client sends back is carried per event")
+		return true
+	})
 }
 
 func TestFollowResumesAtAnOffset(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "first\nsecond\n")
-	defer b.finish()
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "first\nsecond\n")
+		if !ok {
+			return false
+		}
+		defer b.finish()
 
-	whole := snapshotOf(t, h, id, 0)
-	require.Equal(t, "first\nsecond\n", whole.text())
-	require.Equal(t, "second\n", snapshotOf(t, h, id, whole.after(1)).text())
-	require.Empty(t, snapshotOf(t, h, id, whole.last()).text(), "nothing has been written past that offset yet")
+		whole := snapshotOf(t, h, id, 0)
+		rest := snapshotOf(t, h, id, whole.after(1))
+		past := snapshotOf(t, h, id, whole.last())
+		if !b.carried(h) {
+			return false
+		}
+		require.Equal(t, "first\nsecond\n", whole.text())
+		require.Equal(t, "second\n", rest.text())
+		require.Empty(t, past.text(), "nothing has been written past that offset yet")
+		return true
+	})
 }
 
 func TestFollowRefusesABadRequestByName(t *testing.T) {
@@ -238,40 +352,74 @@ func TestFollowRefusesABadRequestByName(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no such job")
 
 	// An offset past the end of a log being written is the caller's arithmetic.
-	b := hold(t, h, "cloning\n")
-	defer b.finish()
-	err = h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: 4096}, (&collector{}).send)
-	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "cloning\n")
+		if !ok {
+			return false
+		}
+		defer b.finish()
+		err := h.followed(b.ctx(t), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: 4096}, &collector{})
+		if !b.carried(h) {
+			return false
+		}
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		return true
+	})
 }
 
 func TestFollowEndsWhenTheViewerGoesAway(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "started\n")
-	defer b.finish()
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "started\n")
+		if !ok {
+			return false
+		}
+		defer b.finish()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	var out collector
-	done := make(chan error, 1)
-	go func() { done <- h.follow(ctx, &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send) }()
-	out.waitText("started\n")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		var out collector
+		done := h.following(ctx, &plmv1.FollowRequest{JobId: id, Attempt: 1}, &out)
+		if !out.waitText("started\n", b.over) {
+			require.False(t, b.settled(t, h, id), "the follow ended while its run went on")
+			return false
+		}
 
-	cancel()
-	b.say("still going\n")
-	require.NoError(t, <-done, "a viewer hanging up is not a failure of the build")
+		cancel()
+		b.say("still going\n")
+		require.NoError(t, <-done, "a viewer hanging up is not a failure of the build")
+		return true
+	})
 }
 
 func TestFollowStopsWhenItCannotSend(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "output\n")
-	defer b.finish()
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "output\n")
+		if !ok {
+			return false
+		}
+		defer b.finish()
 
-	broken := &collector{fail: errors.New("client went away")}
-	require.ErrorContains(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, broken.send), "client went away")
+		broken := &collector{fail: errors.New("client went away")}
+		err := h.followed(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, broken)
+		if !b.carried(h) {
+			return false
+		}
+		require.ErrorContains(t, err, "client went away")
+		return true
+	})
 }
 
 func TestAFollowOfARunToComeSaysTheJobIsQueuedAndWaits(t *testing.T) {
+	intact(t, aFollowOfARunToComeSaysTheJobIsQueuedAndWaits)
+}
+
+func aFollowOfARunToComeSaysTheJobIsQueuedAndWaits(t *testing.T) bool {
 	h := newHarnessCfg(t, func(c *Config) { c.RecordReadInterval = time.Millisecond })
 	id := h.planned(t, testRef, testCommit)
 
@@ -280,20 +428,25 @@ func TestAFollowOfARunToComeSaysTheJobIsQueuedAndWaits(t *testing.T) {
 	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusOpen}, snap.statuses(), "a snapshot of a run to come is the job queued")
 
 	var out collector
-	following := make(chan error, 1)
-	go func() {
-		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
-	}()
-	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
+	following := h.following(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, &out)
+	require.True(t, out.waitStatus(plmv1.JobStatus_JobStatusOpen, nil), "the follow ended before it said the job is queued")
 
-	b := hold(t, h, "cloning\n")
-	out.waitText("cloning\n")
-	b.finish()
-	require.NoError(t, <-b.ended)
+	b, ok := hold(t, h, id, "cloning\n")
+	if !ok {
+		return false
+	}
+	if !out.waitText("cloning\n", b.over) {
+		require.False(t, b.settled(t, h, id), "the follow ended while its run went on")
+		return false
+	}
+	if !b.settled(t, h, id) {
+		return false
+	}
 	require.NoError(t, <-following)
 	require.Equal(t, []plmv1.JobStatus{
 		plmv1.JobStatus_JobStatusOpen, plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess,
 	}, out.statuses())
+	return true
 }
 
 func TestAWaitingFollowEndsWithAJobCancelledBeforeItRan(t *testing.T) {
@@ -305,7 +458,7 @@ func TestAWaitingFollowEndsWithAJobCancelledBeforeItRan(t *testing.T) {
 	go func() {
 		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 	}()
-	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
+	out.waitStatus(plmv1.JobStatus_JobStatusOpen, nil)
 
 	require.NoError(t, h.cancel(id))
 	err := <-following
@@ -320,16 +473,25 @@ func TestAWaitingFollowEndsWithAJobCancelledBeforeItRan(t *testing.T) {
 }
 
 func TestAnyNodeHoldingTheRecordAnswersAFollow(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "cloning\n")
-	defer b.finish()
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "cloning\n")
+		if !ok {
+			return false
+		}
+		defer b.finish()
 
-	h.store.stepDown()
-	got, err := ask(t, h, id, 1, 0, true)
-	require.NoError(t, err, "a follower reads the record from its own replica and proxies as the leader would")
-	require.Equal(t, "cloning\n", got)
-	h.store.stepUp()
+		h.store.stepDown()
+		got, err := ask(t, h, id, 1, 0, true)
+		require.NoError(t, err, "a follower reads the record from its own replica and proxies as the leader would")
+		h.store.stepUp()
+		if !b.carried(h) {
+			return false
+		}
+		require.Equal(t, "cloning\n", got)
+		return true
+	})
 }
 
 func TestAFollowOfABuilderThatCannotBeReachedIsUnavailable(t *testing.T) {
@@ -389,33 +551,49 @@ func TestABuilderThatFailsAFollowIsSaidSo(t *testing.T) {
 		buildertest.Serve(t, in, tc.builder)
 		id := in.ID()
 		require.Eventually(t, func() bool { return slices.Contains(h.builders.Peers(), id) }, 10*time.Second, 10*time.Millisecond)
-		var out collector
-		err := h.proxy(t.Context(), id.String(), &plmv1.FollowRequest{JobId: jobIDOf(t, testCommit), Attempt: 1}, out.send)
+		follow := func() error {
+			return h.proxy(t.Context(), id.String(), &plmv1.FollowRequest{JobId: jobIDOf(t, testCommit), Attempt: 1}, (&collector{}).send)
+		}
+		err := follow()
+		if tc.code != connect.CodeUnavailable {
+			// What the builder says by name, the network may lose first.
+			err = rpctest.Sent(t, follow)
+		}
 		require.Equal(t, tc.code, connect.CodeOf(err), name)
 	}
 }
 
 func TestAnEndedRunIsTheRecordsToSay(t *testing.T) {
-	h := newHarness(t)
-	id := h.planned(t, testRef, testCommit)
-	b := hold(t, h, "cloning\n")
-	b.finish()
-	require.NoError(t, <-b.ended)
-	h.letGo(t)
-	for _, snapshot := range []bool{false, true} {
-		_, err := ask(t, h, id, 1, 0, snapshot)
-		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "ended, snapshot=%v", snapshot)
-		require.ErrorContains(t, err, plmv1.JobStatus_JobStatusSuccess.String())
-	}
-	_, err := ask(t, h, id, 2, 0, false)
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a finished job has no next run to wait for")
+	intact(t, func(t *testing.T) bool {
+		h := newHarness(t)
+		id := h.planned(t, testRef, testCommit)
+		b, ok := hold(t, h, id, "cloning\n")
+		if !ok || !b.settled(t, h, id) {
+			return false
+		}
+		h.letGo(t)
+		for _, snapshot := range []bool{false, true} {
+			_, err := ask(t, h, id, 1, 0, snapshot)
+			require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "ended, snapshot=%v", snapshot)
+			require.ErrorContains(t, err, plmv1.JobStatus_JobStatusSuccess.String())
+		}
+		_, err := ask(t, h, id, 2, 0, false)
+		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a finished job has no next run to wait for")
 
-	h.records.garble(t, id)
-	_, err = ask(t, h, id, 1, 0, false)
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a record this node cannot read")
+		h.records.garble(t, id)
+		err = h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a record this node cannot read")
+		return true
+	})
 }
 
 func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
+	intact(t, aResumeIsNeverAnotherRunsLog)
+}
+
+// aResumeIsNeverAnotherRunsLog needs the first run to be the job's first attempt:
+// a run the network lost costs an attempt.
+func aResumeIsNeverAnotherRunsLog(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
@@ -423,25 +601,35 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 		fmt.Fprint(out, "first run, line one\nfirst run, line two\n")
 		return errors.New("the node went away")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
+	if h.mustRecord(t, id).Attempt != 1 {
+		return false
+	}
 	first := h.assets.events(t, h.mustRecord(t, id).Logs[stamp(1)])
 	read := first[1].GetOffset()
 
 	require.NoError(t, h.retry(id))
-	b := hold(t, h, "second run, line one\nsecond run, line two\n")
+	b, ok := hold(t, h, id, "second run, line one\nsecond run, line two\n")
+	if !ok {
+		return false
+	}
 	defer b.finish()
 	require.Equal(t, uint32(2), h.mustRecord(t, id).Attempt)
 
 	for _, snapshot := range []bool{false, true} {
 		var out collector
-		err := h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: read, Snapshot: snapshot}, out.send)
+		err := h.followed(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: read, Snapshot: snapshot}, &out)
 		require.Empty(t, out.text(), "snapshot=%v: the second run's events are not the rest of the first run's log", snapshot)
 		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "snapshot=%v", snapshot)
 	}
 
 	got, err := ask(t, h, id, 2, 0, true)
 	require.NoError(t, err)
+	if !b.carried(h) {
+		return false
+	}
 	require.Equal(t, "second run, line one\nsecond run, line two\n", got)
+	return true
 }
 
 func TestARunWhoseBuilderHasNotOpenedItsLogIsWaitedFor(t *testing.T) {
@@ -452,15 +640,12 @@ func TestARunWhoseBuilderHasNotOpenedItsLogIsWaitedFor(t *testing.T) {
 	h.plantRecord(t, rec)
 
 	var out collector
-	following := make(chan error, 1)
-	go func() {
-		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
-	}()
-	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
+	following := h.following(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, &out)
+	require.True(t, out.waitStatus(plmv1.JobStatus_JobStatusOpen, nil), "the follow ended before it said the job is queued")
 
 	_, err := h.onBuilder.Build(t.Context(), builderclient.Work{JobID: id, Attempt: 1, Environment: testEnvironment, ProjectID: "shop"})
 	require.NoError(t, err)
-	out.waitStatus(plmv1.JobStatus_JobStatusClaimed)
+	require.True(t, out.waitStatus(plmv1.JobStatus_JobStatusClaimed, nil), "the follow ended before it read the run's claim")
 	_, err = h.onBuilder.Seal(t.Context(), &builderv1.Sealing{Run: &builderv1.Run{JobId: id, Attempt: 1}, Status: plmv1.JobStatus_JobStatusSuccess})
 	require.NoError(t, err)
 	require.NoError(t, <-following)
@@ -480,7 +665,21 @@ func storing(t *testing.T, h *harness) (reached chan struct{}, release func()) {
 	return reached, release
 }
 
+// lostBefore is a step that returned before what it was waited on: the network lost
+// its run, which leaves job id claimed.
+func lostBefore(t *testing.T, h *harness, id string, faults uint64, err error) bool {
+	t.Helper()
+	require.NoError(t, err)
+	require.NotEqual(t, faults, h.net.faulted(), "the run of job %s was lost on a network that carried it intact", id)
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "a run lost to its builder leaves job %s claimed", id)
+	return false
+}
+
 func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
+	intact(t, aLogIsWholeWhileItIsHandedToTheStore)
+}
+
+func aLogIsWholeWhileItIsHandedToTheStore(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
@@ -488,17 +687,22 @@ func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
 		return nil
 	}
 	reached, release := storing(t, h)
+	faults := h.net.faulted()
 	done := make(chan error, 1)
 	go func() {
 		_, err := h.step(context.WithoutCancel(t.Context()))
 		done <- err
 	}()
-	<-reached
+	select {
+	case <-reached:
+	case err := <-done:
+		return lostBefore(t, h, id, faults, err)
+	}
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "the record settles before its log is stored")
 
 	for _, snapshot := range []bool{true, false} {
 		var out collector
-		require.NoError(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: snapshot}, out.send), "snapshot=%v", snapshot)
+		require.NoError(t, h.followed(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: snapshot}, &out), "snapshot=%v", snapshot)
 		require.Equal(t, "cloning\ncompiling\n", out.text(), "snapshot=%v", snapshot)
 		require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, out.statuses())
 	}
@@ -510,34 +714,57 @@ func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
 	h.letGo(t)
 	_, err := ask(t, h, id, 1, 0, true)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "stored and named, and let go by the builder")
+	return true
 }
 
 func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
+	intact(t, aCancelledRunsLogIsFollowedUntilItIsStored)
+}
+
+// aCancelledRunsLogIsFollowedUntilItIsStored needs the runs to be the job's first two
+// attempts: a run the network lost costs an attempt.
+func aCancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) bool {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 	h.builder.run = func(_ context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "the first run\n")
 		return errors.New("flaky")
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
+	if h.mustRecord(t, id).Attempt != 1 {
+		return false
+	}
 	require.NoError(t, h.retry(id))
 
-	started := make(chan struct{})
+	started := make(chan struct{}, 1)
 	h.builder.run = func(ctx context.Context, _ builderclient.Work, out builderclient.Output) error {
 		fmt.Fprint(out, "the second run\n")
-		close(started)
+		started <- struct{}{}
 		<-ctx.Done()
 		return ctx.Err()
 	}
 	reached, release := storing(t, h)
+	faults := h.net.faulted()
 	done := make(chan error, 1)
 	go func() {
 		_, err := h.step(context.WithoutCancel(t.Context()))
 		done <- err
 	}()
-	<-started
+	select {
+	case <-started:
+	case err := <-done:
+		return lostBefore(t, h, id, faults, err)
+	}
 	require.NoError(t, h.cancel(id))
-	<-reached
+	select {
+	case <-reached:
+	case err := <-done:
+		// The run was lost, and the cancel ended the job: its log is nobody's to store.
+		require.NoError(t, err)
+		require.NotEqual(t, faults, h.net.faulted(), "the run was lost on a network that carried it intact")
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
+		return false
+	}
 
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status())
@@ -560,4 +787,5 @@ func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
 	h.letGo(t)
 	_, err := ask(t, h, id, 2, 0, false)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	return true
 }

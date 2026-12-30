@@ -10,6 +10,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/placement/placementtest"
 )
@@ -32,7 +33,11 @@ func TestADoorReportsTheRequestsItIsAnswering(t *testing.T) {
 	at := servicetest.New(t, mn)
 	p := placementtest.Serve(t, at)
 	routes := held{in: make(chan struct{}), out: make(chan struct{})}
-	door := placements.New(servicetest.New(t, mn, at)).Door("control", routes)
+	// The door's node waits for placement as a node does: a dropped connection makes
+	// its discovery doubt placement for longer than the moment a test node is given.
+	in := servicetest.New(t, mn, at)
+	rpc.SetRetry(in, rpc.Retry{})
+	door := placements.New(in).Door("control", routes)
 
 	require.Eventually(t, func() bool { return len(p.Updates("control")) > 0 }, 10*time.Second, 10*time.Millisecond, "the door never reported")
 	first := p.Updates("control")[0]

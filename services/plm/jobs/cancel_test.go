@@ -27,7 +27,7 @@ func TestACancelWhileTheRunIsInACriticalZoneIsRefused(t *testing.T) {
 			return nil
 		})
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(refused))
 	require.ErrorContains(t, refused, "job "+id+" cannot be cancelled")
 	require.ErrorContains(t, refused, "is pinning")
@@ -44,7 +44,7 @@ func TestARunItsBuilderStoppedSettlesCancelled(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 	require.Equal(t, "cancelled", h.mustRecord(t, id).Reason)
 	require.NoError(t, h.cancel(id))
@@ -59,16 +59,19 @@ func TestAPlanItsBuilderStoppedQueuesNothing(t *testing.T) {
 		<-ctx.Done()
 		return []string{testEnvironment}, nil
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, plan)
 	rec := h.mustRecord(t, plan)
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status())
 	require.Empty(t, rec.Children)
 }
 
-// claimedAt is a job claimed by the builder at, its claim lasting until until.
-func (h *harness) claimedAt(t *testing.T, at string, until time.Time) string {
+// claimedAt is a job claimed by the builder at, its claim lasting for lasting from
+// once the job is planned: a plan run the network lost moves the clock past its
+// lapsed claim.
+func (h *harness) claimedAt(t *testing.T, at string, lasting time.Duration) string {
 	t.Helper()
 	rec := h.mustRecord(t, h.planned(t, testRef, testCommit))
+	until := h.clock.now().Add(lasting)
 	rec.Status, rec.Attempt = int32(plmv1.JobStatus_JobStatusClaimed), 1
 	rec.Holder, rec.Builder, rec.ClaimedUntil = h.host.ID().String(), at, until.UnixNano()
 	h.plantRecord(t, rec)
@@ -84,16 +87,15 @@ func TestACancelWaitsOutABuilderOutOfReach(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			until := h.clock.now().Add(time.Minute)
-			id := h.claimedAt(t, at(t, h), until)
+			id := h.claimedAt(t, at(t, h), time.Minute)
 
-			err := h.cancel(id)
+			err := h.server.cancel(t.Context(), id)
 			require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 			require.ErrorContains(t, err, "its builder did not answer the cancel")
 			require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
 
 			h.clock.advance(time.Minute + builderclient.CriticalWithin)
-			require.Error(t, h.cancel(id), "a zone may still be ending")
+			require.Error(t, h.server.cancel(t.Context(), id), "a zone may still be ending")
 			h.clock.advance(time.Second)
 			require.NoError(t, h.cancel(id))
 			require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
@@ -139,9 +141,9 @@ func TestACancelAsksAgainForAJobClaimedAgain(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			id := h.claimedAt(t, h.builderID.String(), h.clock.now().Add(time.Minute))
+			id := h.claimedAt(t, h.builderID.String(), time.Minute)
 			h.server.builders = &reclaiming{Builders: h.server.builders, h: h, t: t, times: tc.times}
-			err := h.cancel(id)
+			err := h.server.cancel(t.Context(), id)
 			if tc.cancelled {
 				require.NoError(t, err)
 				require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
@@ -163,7 +165,7 @@ func TestARunPastItsDeadlineFailsAndIsNotCancelled(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	require.True(t, h.mustStep(t))
+	h.ran(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, id))
 	require.Contains(t, h.mustRecord(t, id).Reason, context.DeadlineExceeded.Error())
 }

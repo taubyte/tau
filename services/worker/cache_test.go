@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/services/worker/cache"
@@ -41,24 +42,24 @@ func TestOneVaultServesTheWorkerAndTheTier(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Keyring, Vault}})
 	ctx := t.Context()
 
-	require.NoError(t, n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("sk_live")))
+	require.NoError(t, rpctest.Sent(t, func() error { return n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("sk_live")) }))
 
 	grant := invoke.Grant{
 		Kind: "secret", Label: "stripe", Handle: "shop/prod/QmStripe", Ops: []string{"get"},
 	}
 
-	value, err := n.vault.SecretFor(ctx, grant)
+	value, err := rpctest.Again(t, func() ([]byte, error) { return n.vault.SecretFor(ctx, grant) })
 	require.NoError(t, err)
 	require.Equal(t, "sk_live", string(value))
 
 	// The worker's own path reads the same row.
-	same, err := n.vault.Secret(ctx, "shop", "prod", "QmStripe")
+	same, err := rpctest.Again(t, func() (string, error) { return n.vault.Secret(ctx, "shop", "prod", "QmStripe") })
 	require.NoError(t, err)
 	require.Equal(t, "sk_live", same)
 
 	// AND A ROTATION IS SEEN, once the vault tells the cache it changed, which is the
 	// whole reason the tier reads per call.
-	require.NoError(t, n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("rotated")))
+	require.NoError(t, rpctest.Sent(t, func() error { return n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("rotated")) }))
 	require.Eventually(t, func() bool {
 		value, err := n.vault.SecretFor(ctx, grant)
 		return err == nil && string(value) == "rotated"
@@ -69,8 +70,10 @@ func TestAnUnsetSecretIsTheTiersArm(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Keyring, Vault}})
 
-	_, err := n.vault.SecretFor(t.Context(), invoke.Grant{
-		Kind: "secret", Label: "stripe", Handle: "shop/prod/QmNeverSet", Ops: []string{"get"},
+	_, err := rpctest.Again(t, func() ([]byte, error) {
+		return n.vault.SecretFor(t.Context(), invoke.Grant{
+			Kind: "secret", Label: "stripe", Handle: "shop/prod/QmNeverSet", Ops: []string{"get"},
+		})
 	})
 	require.ErrorIs(t, err, invokesecret.ErrNotSet)
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	registry "github.com/taubyte/tau/services/registry/client"
 )
@@ -37,7 +38,9 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 	artifacts := n.Artifacts()
 	id := registry.Identity{Project: "shop", Environment: "prod", Resource: "res", Commit: "c0ffee"}
 
-	_, err := artifacts.Artifact(t.Context(), registry.Identity{Project: "shop", Environment: "prod", Resource: "res"})
+	_, err := rpctest.Again(t, func() (string, error) {
+		return artifacts.Artifact(t.Context(), registry.Identity{Project: "shop", Environment: "prod", Resource: "res"})
+	})
 	require.ErrorIs(t, err, ErrNotBuilt, "a revision pinning nothing for it")
 	require.ErrorContains(t, err, "shop/prod's res", "and it names what was not built")
 
@@ -69,7 +72,7 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 	staging := id
 	staging.Environment = "staging"
 	require.NotEqual(t, prod, runs(staging, "built for staging"))
-	got, err := artifacts.Artifact(t.Context(), id)
+	got, err := rpctest.Again(t, func() (string, error) { return artifacts.Artifact(t.Context(), id) })
 	require.NoError(t, err)
 	require.Equal(t, prod, got)
 	require.Equal(t, 2, n.index.Held())

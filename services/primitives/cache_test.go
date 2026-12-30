@@ -56,25 +56,25 @@ func TestACrdtCacheKeepsACopyOnEveryNodeThatUsesIt(t *testing.T) {
 			ctx := t.Context()
 			pages := grantFor(id)
 
-			require.NoError(t, a.Local().CachePut(ctx, pages, "home", []byte("<h1>")))
-			require.Equal(t, "<h1>", value(t, b.Local(), pages, "home"), "pulled when b opened its copy")
+			require.NoError(t, a.Guest().CachePut(ctx, pages, "home", []byte("<h1>")))
+			require.Equal(t, "<h1>", value(t, b.Guest(), pages, "home"), "pulled when b opened its copy")
 
-			require.NoError(t, b.Local().CachePut(ctx, pages, "about", []byte("<h2>")))
+			require.NoError(t, b.Guest().CachePut(ctx, pages, "about", []byte("<h2>")))
 			require.Eventually(t, func() bool {
-				got, err := a.Local().CacheGet(ctx, pages, "about")
+				got, err := a.Guest().CacheGet(ctx, pages, "about")
 				return err == nil && string(got) == "<h2>"
 			}, 10*time.Second, 10*time.Millisecond, "b's write never reached a")
 
-			require.NoError(t, a.Local().CacheDelete(ctx, pages, "home"))
+			require.NoError(t, a.Guest().CacheDelete(ctx, pages, "home"))
 			require.Eventually(t, func() bool {
-				_, err := b.Local().CacheGet(ctx, pages, "home")
+				_, err := b.Guest().CacheGet(ctx, pages, "home")
 				return err != nil
 			}, 10*time.Second, 10*time.Millisecond, "a's delete never reached b")
-			_, err := b.Local().CacheGet(ctx, pages, "home")
+			_, err := b.Guest().CacheGet(ctx, pages, "home")
 			require.ErrorIs(t, err, ErrNoEntry)
 			require.ErrorIs(t, err, wasmtier.ErrNotFound)
 
-			keys, err := b.Local().CacheList(ctx, pages, "")
+			keys, err := b.Guest().CacheList(ctx, pages, "")
 			require.NoError(t, err)
 			require.Equal(t, []string{"about"}, keys)
 			require.True(t, holds(a, id))
@@ -94,23 +94,24 @@ func TestARaftCacheIsHeldByTheLeaderAlone(t *testing.T) {
 	ctx := t.Context()
 	hot := grantFor(hotID)
 
-	require.NoError(t, follower.Local().CachePut(ctx, hot, "k", []byte("v")))
-	require.Equal(t, "v", value(t, writer.Local(), hot, "k"))
-	require.Equal(t, "v", value(t, follower.Local(), hot, "k"))
-	keys, err := follower.Local().CacheList(ctx, hot, "")
+	require.NoError(t, follower.Guest().CachePut(ctx, hot, "k", []byte("v")))
+	require.Equal(t, "v", value(t, writer.Guest(), hot, "k"))
+	require.Equal(t, "v", value(t, follower.Guest(), hot, "k"))
+	keys, err := follower.Guest().CacheList(ctx, hot, "")
 	require.NoError(t, err)
 	require.Equal(t, []string{"k"}, keys)
-	require.NoError(t, follower.Local().CacheDelete(ctx, hot, "k"))
-	_, err = writer.Local().CacheGet(ctx, hot, "k")
+	require.NoError(t, follower.Guest().CacheDelete(ctx, hot, "k"))
+	_, err = writer.Guest().CacheGet(ctx, hot, "k")
 	require.ErrorIs(t, err, ErrNoEntry)
 
 	require.True(t, holds(writer, hotID))
 	require.False(t, holds(follower, hotID), "a follower holds nothing of a raft cache")
 
 	// OVER THE WIRE TOO, the follower sending each call on.
-	client, err := primitivesclient.New(writer.in).At(follower.host.ID())
+	remote, err := primitivesclient.New(writer.in).At(follower.host.ID())
 	require.NoError(t, err)
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { remote.Close() })
+	client := guestOf(t, remote)
 	require.NoError(t, client.CachePut(ctx, hot, "w", []byte("wire")))
 	require.Equal(t, "wire", value(t, client, hot, "w"))
 	keys, err = client.CacheList(ctx, hot, "w")
@@ -142,24 +143,25 @@ func TestEachInstanceOfACacheIsAStoreOfItsOwn(t *testing.T) {
 	ctx := t.Context()
 	general, lobby := in(roomsID, "general"), in(roomsID, "lobby")
 
-	require.NoError(t, follower.Local().CachePut(ctx, general, "greeting", []byte("hello")))
-	require.Equal(t, "hello", value(t, writer.Local(), general, "greeting"))
-	_, err := writer.Local().CacheGet(ctx, lobby, "greeting")
+	require.NoError(t, follower.Guest().CachePut(ctx, general, "greeting", []byte("hello")))
+	require.Equal(t, "hello", value(t, writer.Guest(), general, "greeting"))
+	_, err := writer.Guest().CacheGet(ctx, lobby, "greeting")
 	require.ErrorIs(t, err, ErrNoEntry, "another instance is another store")
-	require.NoError(t, follower.Local().CachePut(ctx, lobby, "greeting", []byte("hi")))
-	require.Equal(t, "hello", value(t, follower.Local(), general, "greeting"))
-	require.Equal(t, "hi", value(t, follower.Local(), lobby, "greeting"))
+	require.NoError(t, follower.Guest().CachePut(ctx, lobby, "greeting", []byte("hi")))
+	require.Equal(t, "hello", value(t, follower.Guest(), general, "greeting"))
+	require.Equal(t, "hi", value(t, follower.Guest(), lobby, "greeting"))
 
-	_, err = writer.Local().CacheGet(ctx, grantFor(roomsID), "greeting")
+	_, err = writer.Guest().CacheGet(ctx, grantFor(roomsID), "greeting")
 	require.ErrorIs(t, err, ErrNoInstance)
-	_, err = writer.Local().CacheGet(ctx, in(roomsID, ""), "greeting")
+	_, err = writer.Guest().CacheGet(ctx, in(roomsID, ""), "greeting")
 	require.ErrorIs(t, err, ErrNoInstance)
-	require.ErrorIs(t, writer.Local().CachePut(ctx, in(pagesID, "general"), "k", nil), ErrInstanceUndeclared)
+	require.ErrorIs(t, writer.Guest().CachePut(ctx, in(pagesID, "general"), "k", nil), ErrInstanceUndeclared)
 
 	// OVER THE WIRE, the instance travels on the Ref.
-	client, err := primitivesclient.New(writer.in).At(follower.host.ID())
+	remote, err := primitivesclient.New(writer.in).At(follower.host.ID())
 	require.NoError(t, err)
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { remote.Close() })
+	client := guestOf(t, remote)
 	require.Equal(t, "hi", value(t, client, lobby, "greeting"))
 	keys, err := client.CacheList(ctx, general, "")
 	require.NoError(t, err)
@@ -183,14 +185,14 @@ func TestAReplicatedRaftCacheIsReadWhereItIsAsked(t *testing.T) {
 	ctx := t.Context()
 	mirror := grantFor(mirrorID)
 
-	require.NoError(t, follower.Local().CachePut(ctx, mirror, "k", []byte("one")))
-	require.Equal(t, "one", value(t, writer.Local(), mirror, "k"))
-	require.Equal(t, "one", value(t, follower.Local(), mirror, "k"), "pulled when the follower opened its copy")
+	require.NoError(t, follower.Guest().CachePut(ctx, mirror, "k", []byte("one")))
+	require.Equal(t, "one", value(t, writer.Guest(), mirror, "k"))
+	require.Equal(t, "one", value(t, follower.Guest(), mirror, "k"), "pulled when the follower opened its copy")
 	require.True(t, holds(follower, mirrorID), "the follower reads from a copy of its own")
 
-	require.NoError(t, writer.Local().CachePut(ctx, mirror, "k", []byte("two")))
+	require.NoError(t, writer.Guest().CachePut(ctx, mirror, "k", []byte("two")))
 	require.Eventually(t, func() bool {
-		got, err := follower.Local().CacheGet(ctx, mirror, "k")
+		got, err := follower.Guest().CacheGet(ctx, mirror, "k")
 		return err == nil && string(got) == "two"
 	}, 10*time.Second, 10*time.Millisecond, "the leader's write never reached the follower's copy")
 
@@ -206,8 +208,8 @@ func TestANodeThatNoLongerLeadsLetsGoOfWhatItHeld(t *testing.T) {
 	ctx := t.Context()
 
 	h := starting(t)
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
 	h.cycle(ctx)
 	require.True(t, holds(h, hotID), "a leader keeps what it holds")
 	h.cluster.stepDown()
@@ -215,7 +217,7 @@ func TestANodeThatNoLongerLeadsLetsGoOfWhatItHeld(t *testing.T) {
 	require.False(t, holds(h, hotID))
 	require.True(t, holds(h, pagesID), "a copy is no leader's to let go")
 
-	err := h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v"))
+	err := h.Answers().CachePut(ctx, grantFor(hotID), "k", []byte("v"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable, "the leader it names is on no swarm")
 	var named NotLeading
 	require.ErrorAs(t, err, &named)
@@ -223,9 +225,9 @@ func TestANodeThatNoLongerLeadsLetsGoOfWhatItHeld(t *testing.T) {
 
 	// Asked before the pass comes round.
 	h = starting(t)
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
 	h.cluster.stepDown()
-	_, err = h.Local().CacheGet(ctx, grantFor(hotID), "k")
+	_, err = h.Answers().CacheGet(ctx, grantFor(hotID), "k")
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	require.False(t, holds(h, hotID))
 }
@@ -236,7 +238,7 @@ func TestACacheWithNothingLiveIsLetGo(t *testing.T) {
 	ctx := t.Context()
 	pages := grantFor(pagesID)
 
-	require.NoError(t, h.Local().CachePut(ctx, pages, "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, pages, "k", []byte("v")))
 	h.cycle(ctx)
 	require.True(t, holds(h, pagesID))
 
@@ -244,7 +246,7 @@ func TestACacheWithNothingLiveIsLetGo(t *testing.T) {
 	h.cycle(ctx)
 	require.False(t, holds(h, pagesID), "every entry expired")
 
-	_, err := h.Local().CacheGet(ctx, pages, "k")
+	_, err := h.Guest().CacheGet(ctx, pages, "k")
 	require.ErrorIs(t, err, ErrNoEntry)
 	require.True(t, holds(h, pagesID), "brought up again by the call")
 }
@@ -258,15 +260,15 @@ func TestARedeployCountsTheSameEntriesUnderTheNewCeiling(t *testing.T) {
 	hot := grantFor(hotID)
 	big := []byte(strings.Repeat("x", 100))
 
-	require.NoError(t, h.Local().CachePut(ctx, hot, "k", []byte("v")))
-	err := h.Local().CachePut(ctx, hot, "big", big)
+	require.NoError(t, h.Guest().CachePut(ctx, hot, "k", []byte("v")))
+	err := h.Guest().CachePut(ctx, hot, "big", big)
 	require.ErrorIs(t, err, ErrTooLarge)
 	require.ErrorIs(t, err, wasmtier.ErrTooLarge, "a cache's own arm for a value larger than it")
 
 	redeployed(t, n, 2, compiledWith(t, "256B"))
-	require.Eventually(t, func() bool { return h.Local().CachePut(ctx, hot, "big", big) == nil },
+	require.Eventually(t, func() bool { return h.Guest().CachePut(ctx, hot, "big", big) == nil },
 		10*time.Second, 10*time.Millisecond, "the new ceiling was never read")
-	require.Equal(t, "v", value(t, h.Local(), hot, "k"), "the entries outlived the redeploy")
+	require.Equal(t, "v", value(t, h.Guest(), hot, "k"), "the entries outlived the redeploy")
 }
 
 // EVERY REFUSAL A CACHE CALL CAN MEET, as the tier and the wire each name it.
@@ -275,18 +277,18 @@ func TestACacheCallIsRefusedByName(t *testing.T) {
 	ctx := t.Context()
 	pages := grantFor(pagesID)
 
-	_, err := h.Local().CacheGet(ctx, pages, "missing")
+	_, err := h.Guest().CacheGet(ctx, pages, "missing")
 	require.ErrorIs(t, err, ErrNoEntry)
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 
-	require.ErrorIs(t, h.Local().CachePut(ctx, pages, "", []byte("v")), ErrNoKey)
-	_, err = h.Local().CacheGet(ctx, pages, "")
+	require.ErrorIs(t, h.Guest().CachePut(ctx, pages, "", []byte("v")), ErrNoKey)
+	_, err = h.Guest().CacheGet(ctx, pages, "")
 	require.ErrorIs(t, err, ErrNoKey)
-	require.ErrorIs(t, h.Local().CacheDelete(ctx, pages, ""), ErrNoKey)
+	require.ErrorIs(t, h.Guest().CacheDelete(ctx, pages, ""), ErrNoKey)
 
-	_, err = h.Local().CacheGet(ctx, grantFor(jobsID), "k")
+	_, err = h.Guest().CacheGet(ctx, grantFor(jobsID), "k")
 	require.ErrorIs(t, err, ErrNotACache)
-	_, err = h.Local().CacheList(ctx, grantFor("0e5b5d0c-58a6-4b06-a4a8-6a4b3a1a0f53"), "")
+	_, err = h.Guest().CacheList(ctx, grantFor("0e5b5d0c-58a6-4b06-a4a8-6a4b3a1a0f53"), "")
 	require.ErrorIs(t, err, ErrNotDeclared)
 	require.ErrorIs(t, err, wasmtier.ErrNotFound)
 	require.ErrorIs(t, keepsConsensus("paxos"), ErrConsensusUnserved)
@@ -296,11 +298,11 @@ func TestACacheCallIsRefusedByName(t *testing.T) {
 
 	bad := pages
 	bad.Handle = "no-handle"
-	_, err = h.Local().CacheGet(ctx, bad, "k")
+	_, err = h.Guest().CacheGet(ctx, bad, "k")
 	require.Error(t, err)
-	require.Error(t, h.Local().CachePut(ctx, bad, "k", nil))
-	require.Error(t, h.Local().CacheDelete(ctx, bad, "k"))
-	_, err = h.Local().CacheList(ctx, bad, "")
+	require.Error(t, h.Guest().CachePut(ctx, bad, "k", nil))
+	require.Error(t, h.Guest().CacheDelete(ctx, bad, "k"))
+	_, err = h.Guest().CacheList(ctx, bad, "")
 	require.Error(t, err)
 
 	// OVER THE WIRE, by status.
@@ -327,22 +329,22 @@ func TestACopyNeedsLinks(t *testing.T) {
 	ctx := t.Context()
 	h.caches.link(nil)
 
-	_, err := h.Local().CacheGet(ctx, grantFor(pagesID), "k")
+	_, err := h.Answers().CacheGet(ctx, grantFor(pagesID), "k")
 	require.ErrorIs(t, err, ErrNoLinks)
 	require.False(t, holds(h, pagesID))
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
 }
 
 // A CLOSED SERVICE answers no cache call and holds none.
 func TestAClosedServiceHoldsNoCache(t *testing.T) {
 	h := starting(t)
 	ctx := t.Context()
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
-	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
+	require.NoError(t, h.Guest().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
 
 	require.NoError(t, h.Close())
 	require.False(t, holds(h, pagesID))
 	require.False(t, holds(h, hotID))
-	_, err := h.Local().CacheGet(ctx, grantFor(pagesID), "k")
+	_, err := h.Answers().CacheGet(ctx, grantFor(pagesID), "k")
 	require.ErrorIs(t, err, ErrClosed)
 }

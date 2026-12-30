@@ -13,6 +13,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
@@ -84,11 +85,17 @@ func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channel
 	return &channels{node: n.Service}
 }
 
+// dial is c's answer to a dial, sent again while the network failed it.
+func dial(ctx context.Context, t *testing.T, c *channels, grant invoke.Grant, body []byte) ([]byte, error) {
+	t.Helper()
+	return rpctest.Again(t, func() ([]byte, error) { return c.Dial(ctx, grant, body) })
+}
+
 func TestAChannelToAFunctionIsItsAnswer(t *testing.T) {
 	mn := peertest.Net(t)
 	c := dialingNode(t, mn, &answering{name: "wasm", status: 200})
 
-	got, err := c.Dial(t.Context(), channelGrant(), []byte("x"))
+	got, err := dial(t.Context(), t, c, channelGrant(), []byte("x"))
 	require.NoError(t, err)
 	require.Equal(t, []byte("200"), got)
 }
@@ -97,7 +104,7 @@ func TestAFailingServerIsAFailedChannel(t *testing.T) {
 	mn := peertest.Net(t)
 	c := dialingNode(t, mn, &answering{name: "wasm", status: 503})
 
-	_, err := c.Dial(t.Context(), channelGrant(), []byte("x"))
+	_, err := dial(t.Context(), t, c, channelGrant(), []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrChannelFailed)
 	require.Contains(t, err.Error(), "503")
 }
@@ -114,7 +121,7 @@ func TestAConnectedKindIsDialled(t *testing.T) {
 	require.Contains(t, err.Error(), "service/absent")
 
 	c := dialingNode(t, mn, &answering{name: "wasm", status: 200})
-	_, err = c.Dial(t.Context(), grant, []byte("x"))
+	_, err = dial(t.Context(), t, c, grant, []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 	require.Contains(t, err.Error(), "service/absent")
 	require.NotContains(t, err.Error(), "dialling")
@@ -126,7 +133,7 @@ func TestAFunctionNothingDeploysIsNoAnswer(t *testing.T) {
 	grant := channelGrant()
 	grant.Settings["serve/name"] = "absent"
 
-	_, err := c.Dial(t.Context(), grant, []byte("x"))
+	_, err := dial(t.Context(), t, c, grant, []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 }
 
@@ -138,7 +145,7 @@ func TestAPlacedDialToNothingIsNoAnswer(t *testing.T) {
 	grant.Settings["serve/kind"] = "service"
 	grant.Settings["serve/name"] = "absent"
 
-	_, err := (&channels{node: n.Service}).Dial(t.Context(), grant, []byte("x"))
+	_, err := dial(t.Context(), t, &channels{node: n.Service}, grant, []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 }
 
@@ -215,7 +222,9 @@ func servingOnAPort(t *testing.T, mn *taupeer.Mocknet) (*node, invoke.Grant) {
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: servedOnAPort(t),
 	})
 
-	spec, err := n.Worker().Resolve(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "dialer"})
+	spec, err := rpctest.Again(t, func() (invoke.Spec, error) {
+		return n.Worker().Resolve(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "dialer"})
+	})
 	require.NoError(t, err)
 	require.Len(t, spec.Reaches, 1)
 	grant := spec.Reaches[0]
@@ -229,7 +238,7 @@ func readToTheEnd(t *testing.T, n *node, grant invoke.Grant) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	got, err := (&channels{node: n.Service}).Dial(ctx, grant, []byte("GET /reserved HTTP/1.0\r\n\r\n"))
+	got, err := dial(ctx, t, &channels{node: n.Service}, grant, []byte("GET /reserved HTTP/1.0\r\n\r\n"))
 	require.NoError(t, err)
 	require.Equal(t, "read to the end on http: GET /reserved HTTP/1.0\r\n\r\n", string(got))
 }

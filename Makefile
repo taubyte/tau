@@ -37,7 +37,7 @@ DREAM_P ?= $(shell n=$$(nproc 2>/dev/null || echo 4); p=$$((n / 4)); [ $$p -lt 1
 # it fails the package outright rather than skipping it.
 DREAM_PKGS = $(shell grep -rl --include='*_test.go' '//go:build dreaming' . | xargs grep -L '//go:build dreaming && ee' | sed 's|^\./||' | grep -vE '^(ee/|tools/tau/|\.)' | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
-.PHONY: test test-cli test-acme test-acme-live test-dreaming test-raft test-starved test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
+.PHONY: test test-cli test-acme test-acme-live test-dreaming test-raft test-starved test-faults test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
 
 # THE TIMEOUT IS EXPLICIT BECAUSE THE DEFAULT IS A GUESS ABOUT THE MACHINE.
 # go test allows a package 10 minutes unless told otherwise, and pkg/kvdb spends
@@ -121,6 +121,23 @@ STARVED_CPU ?= 50%
 STARVED_PROCS ?= 8
 test-starved:
 	go test -exec 'env GOMAXPROCS=$(STARVED_PROCS) TAU_CAP_SLICE=tau-starved.slice TAU_CAP_CPU=$(STARVED_CPU) TAU_CAP_CLASS=small $(CURDIR)/scripts/cap -- $(LEAKCHECK)' -p 1 -timeout 60m $(FLAGS) $(STARVED_PKGS)
+
+# test-faults runs every package whose tests build a mock network (peertest.Net)
+# under each fault profile in FAULT_PROFILES, once for each seed in FAULT_SEEDS and
+# once for a seed drawn for the run. It prints the profile and seed before each pass
+# and the passes that failed at the end; a failing test logs the same pair, and
+# setting TAU_FAULTS and TAU_FAULTS_SEED to it replays its faults. reliable plans no
+# fault, so make test is its run.
+FAULT_PKGS = $(shell go list -e -test -f '{{.ImportPath}} {{join .Deps " "}}' $(TAU_PKGS) 2>/dev/null | awk '$$1 ~ /\.test$$/ && / github\.com\/taubyte\/tau\/p2p\/peer\/peertest( |$$)/ { sub(/\.test$$/, "", $$1); print $$1 }')
+FAULT_PROFILES ?= lossy slow reordering duplicating partitioned
+FAULT_SEEDS ?= 1 2
+test-faults:
+	@seeds="$(FAULT_SEEDS) $$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')"; failed=; \
+	for profile in $(FAULT_PROFILES); do for seed in $$seeds; do \
+		echo "test-faults: TAU_FAULTS=$$profile TAU_FAULTS_SEED=$$seed"; \
+		TAU_FAULTS=$$profile TAU_FAULTS_SEED=$$seed go test -exec $(LEAKCHECK) -timeout 20m $(FLAGS) $(FAULT_PKGS) || failed="$$failed TAU_FAULTS=$$profile/TAU_FAULTS_SEED=$$seed"; \
+	done; done; \
+	if [ -n "$$failed" ]; then echo "test-faults: failed under$$failed"; exit 1; fi
 
 # Container backend integration suites. Both drive the same conformance suite
 # (pkg/containers/backends/conformance), which is what keeps docker and

@@ -4,10 +4,13 @@
 package manifeststest
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/client"
 )
@@ -41,8 +44,8 @@ func (r *Register) Publish(t testing.TB, p client.Publication) client.ObjectID {
 	return id
 }
 
-// until retries do while manifests is still being found, failing the test on what
-// it last answered.
+// until sends do again while manifests is still being found, or its answer is one to
+// send again, failing the test on any other answer, or what it last answered.
 func (r *Register) until(t testing.TB, what string, do func() error) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -51,7 +54,7 @@ func (r *Register) until(t testing.TB, what string, do func() error) {
 		if err == nil {
 			return
 		}
-		if time.Now().After(deadline) {
+		if !rpctest.SendAgain(err) && !errors.Is(err, service.ErrNoneRuns) || time.Now().After(deadline) {
 			t.Fatalf("manifeststest: %s: %v", what, err)
 		}
 		time.Sleep(20 * time.Millisecond)
