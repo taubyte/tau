@@ -62,7 +62,12 @@ func TestAStoreInsideTheMinimumIntervalAnswersWithTheNewest(t *testing.T) {
 	require.True(t, first.GetStored())
 
 	// Two nodes minting at once end with one key: the later gets the first back.
-	second := storeKey(t, c.follower(), ref("auth", "signing"), ring, newKey(t))
+	var second *keyringv1.Stored
+	require.NoError(t, c.throughFollower(func(s *server) error {
+		var err error
+		second, err = storeOnce(t, s, ref("auth", "signing"), ring, newKey(t))
+		return err
+	}))
 	assert.False(t, second.GetStored())
 	assert.EqualValues(t, 1, second.GetNewest().GetVersion())
 	assert.Equal(t, first.GetNewest().GetEncrypted(), second.GetNewest().GetEncrypted())
