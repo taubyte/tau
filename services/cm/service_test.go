@@ -242,7 +242,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	f.nodesMu.Lock()
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
-	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
+	in := reaching(servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...))
 	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.copyOn(t, in), WithClock(f.Now), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	if len(cms) > 0 {
