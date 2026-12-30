@@ -2,7 +2,12 @@ package keyring
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,17 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/services/keyring/client"
 )
-
-// acknowledged is a store the keyring answered with success: the key the caller
-// made, the ring it encrypted it to, and what the keyring said it kept.
-type acknowledged struct {
-	side   int
-	key    []byte
-	ring   *keyringv1.StoredRing
-	stored *keyringv1.StoredKey
-}
 
 // soleRing waits for s, linked to no other node, to hold a ring over itself alone
 // and a share of it, and returns it. Nothing else can make that ring, so once
@@ -60,73 +58,284 @@ func keyOn(t *testing.T, s *server, r *keyringv1.KeyRef, v uint64) (*keyringv1.S
 	return got, err
 }
 
-// Two keyring nodes that start apart each form a group of their own, each make a
-// ring, and each take a store of one key: both answer success, version 1. Once
-// they meet, raft merges the two groups into one. A store the keyring answered
-// with success is one its caller seals secrets with, so whatever the merge keeps,
-// each acknowledged version must still be there, as it was acknowledged, on every
-// node, and still open to the key its caller made.
+// holds is whether s holds k as it was acknowledged: the same version, ring and
+// encryption, stored at the same time.
+func holds(s *server, k *keyringv1.StoredKey) (bool, error) {
+	all, err := versions(s.storage, k.GetRef())
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(all, func(held *keyringv1.StoredKey) bool { return proto.Equal(held, k) }), nil
+}
+
+// shelves is one service's store as a split leaves it: a shelf for each side
+// while the sides are apart, and one for all of them once merged, as the
+// service's own storage merges when its nodes meet.
+type shelves struct {
+	mu     sync.Mutex
+	kept   []map[string][]byte
+	merged bool
+}
+
+func newShelves(sides int) *shelves {
+	s := &shelves{kept: make([]map[string][]byte, sides)}
+	for i := range s.kept {
+		s.kept[i] = map[string][]byte{}
+	}
+	return s
+}
+
+// merge puts every side's secrets on one shelf. The sides name their secrets
+// apart, so nothing is written over.
+func (s *shelves) merge() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, other := range s.kept[1:] {
+		maps.Copy(s.kept[0], other)
+	}
+	s.merged = true
+}
+
+// shelf is the store as one side reaches it.
+type shelf struct {
+	all  *shelves
+	side int
+}
+
+var _ client.Store = shelf{}
+
+func (s shelf) kept() map[string][]byte {
+	if s.all.merged {
+		return s.all.kept[0]
+	}
+	return s.all.kept[s.side]
+}
+
+func (s shelf) Get(_ context.Context, name string) ([]byte, error) {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	v, ok := s.kept()[name]
+	if !ok {
+		return nil, client.ErrNotFound
+	}
+	return bytes.Clone(v), nil
+}
+
+func (s shelf) Put(_ context.Context, name string, sealed []byte) error {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	s.kept()[name] = bytes.Clone(sealed)
+	return nil
+}
+
+func (s shelf) Replace(_ context.Context, name string, old, sealed []byte) error {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	if !bytes.Equal(s.kept()[name], old) {
+		return client.ErrChanged
+	}
+	s.kept()[name] = bytes.Clone(sealed)
+	return nil
+}
+
+func (s shelf) Delete(_ context.Context, name string) error {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	delete(s.kept(), name)
+	return nil
+}
+
+func (s shelf) List(_ context.Context, prefix string) ([]string, error) {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	var out []string
+	for name := range s.kept() {
+		if strings.HasPrefix(name, prefix) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// splitSide is one side of a split: its keyring node, the ring it made alone,
+// a service's secrets through a client on its node, and what that service set
+// and was acknowledged.
+type splitSide struct {
+	srv     *server
+	ring    *keyringv1.StoredRing
+	secrets *client.Secrets
+	acked   *keyringv1.StoredKey
+}
+
+// serve is owner's secrets in store through a client on node, holding nothing yet.
+func serve(t *testing.T, node taupeer.Node, store client.Store, owner string, opts ...client.SecretsOption) *client.Secrets {
+	t.Helper()
+	s, err := client.New(node).Secrets(store, owner, opts...)
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// sealedUnder is the key, version and ring a secret is sealed under.
+func sealedUnder(ctx context.Context, store client.Store, name string) (*keyringv1.Sealed, error) {
+	raw, err := store.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	sealed := new(keyringv1.Sealed)
+	return sealed, sealed.UnmarshalVT(raw)
+}
+
+// passes is what the last rotation passes answered, read after a wait that may
+// still be running one.
+type passes struct {
+	mu   sync.Mutex
+	last []error
+}
+
+func (p *passes) record(errs []error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.last = errs
+}
+
+func (p *passes) String() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return fmt.Sprint(p.last)
+}
+
+// Two keyring nodes that start apart each form a group of their own and make a
+// ring, and a service on each seals secrets under its key, which each side's
+// keyring stores at version 1 in its own ring. Once the nodes meet, raft merges
+// the groups into one and the leader makes a ring over both. Whatever the merge
+// keeps, nothing either side acknowledged may be lost: each stored key stays as it
+// was acknowledged on every node, its ring stays until nothing uses it, the
+// service rotates every secret onto the new ring, and then every secret either
+// side set opens on every node with nothing held in memory, while the rings made
+// apart retire.
 func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 	c := newCluster(t, 0)
-	sides := []*server{c.apart(), c.apart()}
-	r := ref("cm", "split")
+	const owner, key = "auth", "sealing"
+	r := &keyringv1.KeyRef{Owner: owner, Name: []string{key}}
+	store := newShelves(2)
+	set := map[string][]byte{}
+	opts := []client.SecretsOption{client.WithRotationEvery(time.Hour), client.WithGrace(0)}
 
-	acks := make([]acknowledged, 0, len(sides))
-	for i, s := range sides {
-		ring := soleRing(t, s)
-		members, err := s.storage.(raftStorage).cluster.Members()
+	sides := make([]*splitSide, 2)
+	for i := range sides {
+		sides[i] = &splitSide{srv: c.apart()}
+	}
+	for i, side := range sides {
+		side.ring = soleRing(t, side.srv)
+		members, err := side.srv.storage.(raftStorage).cluster.Members()
 		require.NoError(t, err)
 		require.Len(t, members, 1, "side %d is not a group of its own", i)
-		key := newKey(t)
-		stored := storeKey(t, s, r, ring, key)
-		require.True(t, stored.GetStored(), "side %d stored nothing", i)
-		require.EqualValues(t, 1, stored.GetNewest().GetVersion())
-		acks = append(acks, acknowledged{side: i, key: key, ring: ring, stored: stored.GetNewest()})
+		side.secrets = serve(t, c.nodes[i], shelf{store, i}, owner, opts...)
+		for n := range 3 {
+			name, value := fmt.Sprintf("side-%d/before-%d", i, n), fmt.Appendf(nil, "side %d's secret %d", i, n)
+			require.NoError(t, side.secrets.Set(t.Context(), key, name, value))
+			set[name] = value
+		}
+		side.acked, err = keyOn(t, side.srv, r, 0)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, side.acked.GetVersion())
+		require.Equal(t, side.ring.GetId(), side.acked.GetRing())
 	}
-	require.NotEqual(t, acks[0].ring.GetId(), acks[1].ring.GetId())
-	require.False(t, bytes.Equal(acks[0].key, acks[1].key))
+	require.NotEqual(t, sides[0].ring.GetId(), sides[1].ring.GetId())
 
 	c.heal()
 	merged := c.awaitRing()
+	store.merge()
 	t.Logf("one group; ring %s at epoch %d over %d peers", merged.GetId(), merged.GetEpoch(), len(merged.GetPeers()))
 
-	held := make([]*keyringv1.StoredKey, len(sides))
-	for i, s := range sides {
-		k, err := keyOn(t, s, r, 1)
-		require.NoError(t, err, "node %d holds no version 1 of the key", i)
-		held[i] = k
-		all, err := versions(s.storage, r)
-		require.NoError(t, err)
-		t.Logf("node %d holds %d version(s); version 1 is encrypted to ring %s", i, len(all), k.GetRing())
-	}
-	assert.True(t, proto.Equal(held[0], held[1]), "the nodes do not agree on version 1")
-
-	for _, a := range acks {
-		for i := range sides {
-			assert.True(t, proto.Equal(a.stored, held[i]),
-				"side %d's acknowledged version %d is not what node %d holds: encrypted to ring %s, node %d holds one encrypted to ring %s",
-				a.side, a.stored.GetVersion(), i, a.ring.GetId(), i, held[i].GetRing())
-		}
-		assert.Eventually(t, func() bool {
-			got, err := openKey(t.Context(), c, a.stored, a.ring)
-			return err == nil && bytes.Equal(got, a.key)
-		}, 10*time.Second, 20*time.Millisecond, "side %d's acknowledged key no longer opens to the key its caller stored", a.side)
-	}
-
-	// Every version kept is encrypted to a ring the keyring still holds.
-	for i, s := range sides {
-		all, err := versions(s.storage, r)
-		require.NoError(t, err)
-		for _, k := range all {
-			_, err := ring(s.storage, k.GetRing())
-			assert.NoError(t, err, "node %d: version %d is encrypted to a ring the keyring does not hold", i, k.GetVersion())
-		}
-		for _, a := range acks {
-			gone, err := retired(s.storage, a.ring.GetId())
+	// The ring over both is on every node, made after the merge: every node has
+	// applied the merge, so what it holds of the sides' keys is what the merge kept.
+	for j, s := range c.srvs {
+		for i, side := range sides {
+			held, err := holds(s, side.acked)
 			require.NoError(t, err)
-			_, noShare := s.local.Get(t.Context(), a.ring.GetId())
-			t.Logf("node %d: side %d's ring retired=%v, share held=%v, version 1 is side %d's=%v",
-				i, a.side, gone, noShare == nil, a.side, proto.Equal(held[i], a.stored))
+			assert.True(t, held, "node %d no longer holds the key side %d's keyring acknowledged, encrypted to ring %s", j, i, side.ring.GetId())
+			gone, err := retired(s.storage, side.ring.GetId())
+			require.NoError(t, err)
+			assert.False(t, gone, "node %d: side %d's ring %s retired while a key side %d acknowledged is encrypted to it", j, i, side.ring.GetId(), i)
+		}
+	}
+
+	// Each side seals more under the key it holds in memory.
+	for i, side := range sides {
+		for n := range 2 {
+			name, value := fmt.Sprintf("side-%d/after-%d", i, n), fmt.Appendf(nil, "side %d's later secret %d", i, n)
+			require.NoError(t, side.secrets.Set(t.Context(), key, name, value))
+			set[name] = value
+		}
+	}
+
+	// A rotation comes long after the keys in use went cold, every hour against ten
+	// minutes hot: each side's service starts again holding nothing. A pass runs on
+	// each side until every secret is sealed under one version of the key, in the
+	// ring over both. No newer ring comes, so no rotation is due once there.
+	for i, side := range sides {
+		require.NoError(t, side.secrets.Close())
+		side.secrets = serve(t, c.nodes[i], shelf{store, i}, owner, opts...)
+	}
+	names := slices.Sorted(maps.Keys(set))
+	var rotated passes
+	moved := assert.Eventually(t, func() bool {
+		var errs []error
+		for _, side := range sides {
+			if err := side.secrets.Rotate(t.Context()); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		rotated.record(errs)
+		newest, err := version(sides[0].srv.storage, r, 0)
+		if err != nil || newest.GetRing() != merged.GetId() {
+			return false
+		}
+		for _, name := range names {
+			sealed, err := sealedUnder(t.Context(), shelf{store, 0}, name)
+			if err != nil || sealed.GetVersion() != newest.GetVersion() || sealed.GetRing() != merged.GetId() {
+				return false
+			}
+		}
+		return true
+	}, 60*time.Second, 50*time.Millisecond, "the secrets never all moved to one version in ring %s", merged.GetId())
+	if !moved {
+		t.Logf("the last rotation passes answered: %s", &rotated)
+	}
+
+	// Nothing is sealed under the rings made apart once every secret moved, and the
+	// old version went with the grace of none: both retire, and every node drops
+	// its share of them.
+	if moved {
+		assert.Eventually(t, func() bool {
+			for _, s := range c.srvs {
+				for _, side := range sides {
+					gone, err := retired(s.storage, side.ring.GetId())
+					if err != nil || !gone {
+						return false
+					}
+					if _, err := s.local.Get(t.Context(), side.ring.GetId()); err == nil {
+						return false
+					}
+				}
+			}
+			return true
+		}, 60*time.Second, 50*time.Millisecond, "the rings made apart never retired once nothing used them")
+	}
+
+	// With nothing in memory, every secret either side set opens on every node.
+	for j := range c.srvs {
+		cold := serve(t, c.nodes[j], shelf{store, 0}, owner, client.WithRotationEvery(time.Hour))
+		for _, name := range names {
+			sealed, err := sealedUnder(t.Context(), shelf{store, 0}, name)
+			require.NoError(t, err)
+			got, err := cold.Get(t.Context(), name)
+			if assert.NoError(t, err, "node %d: %s, sealed under version %d in ring %s, does not open", j, name, sealed.GetVersion(), sealed.GetRing()) {
+				assert.Equal(t, set[name], got, "node %d: %s opens to another value", j, name)
+			}
 		}
 	}
 }
