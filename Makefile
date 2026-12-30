@@ -116,7 +116,7 @@ test-raft:
 # pinned core does not, and that is how the failures a loaded gate found and an idle
 # box never did were reproduced by hand. One package at a time, so the quota is its
 # own.
-STARVED_PKGS ?= ./pkg/raft/ ./pkg/protocolcache/ ./p2p/peer/ ./p2p/discovery/ ./services/registry/ ./services/registry/client/ ./services/placement/ ./services/placement/client/ ./services/worker/ ./services/worker/client/ ./services/manifests/client/ ./services/vault/ ./services/plm/jobs/
+STARVED_PKGS ?= ./pkg/raft/ ./pkg/protocolcache/ ./p2p/peer/ ./p2p/discovery/ ./services/registry/ ./services/registry/client/ ./services/placement/ ./services/placement/client/ ./services/worker/ ./services/worker/client/ ./services/manifests/client/ ./services/vault/ ./services/plm/jobs/ ./services/primitives/
 STARVED_CPU ?= 50%
 STARVED_PROCS ?= 8
 test-starved:
