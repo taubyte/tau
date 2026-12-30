@@ -152,6 +152,109 @@ func Check[S comparable, I, O any](m Model[S, I, O], history []Op[I, O]) Result 
 	return Result{Linearizable: true, Order: order}
 }
 
+// Joining is a model whose state is every value the object may hold, so states join
+// into one holding each, and a call explains its reply from a joined state when it
+// does from one of its parts.
+type Joining[S comparable, I, O any] interface {
+	Model[S, I, O]
+	Join(states ...S) S
+}
+
+// joined is one set of calls linearized, with the states its orders leave and their
+// join; ret and call are where, in return and call order, the first call not among
+// them is.
+type joined[S any] struct {
+	done      []uint64
+	states    []S
+	state     S
+	ret, call int
+}
+
+// CheckJoining is whether history is linearizable under m, searching sets of calls
+// rather than orders of them: every order of one set leaves a state, and those join
+// into one. A set grows by a call made before every call outside it returned, so a
+// history of n calls is n steps of sets, and no order is tried again for each order
+// of the calls before it, which is what makes Check's search grow with a history's
+// length when its calls' answers leave the state open. When it is not linearizable,
+// Order is the largest set of calls some order explains, in the order they were
+// made; when it is, Order is nil.
+func CheckJoining[S comparable, I, O any](m Joining[S, I, O], history []Op[I, O]) Result {
+	n := len(history)
+	byCall, byReturn := make([]int, n), make([]int, n)
+	for i := range n {
+		byCall[i], byReturn[i] = i, i
+	}
+	slices.SortStableFunc(byCall, func(a, b int) int { return cmp.Compare(history[a].Call, history[b].Call) })
+	slices.SortStableFunc(byReturn, func(a, b int) int { return cmp.Compare(history[a].Return, history[b].Return) })
+	in := func(done []uint64, op int) bool { return done[op/64]&(1<<(op%64)) != 0 }
+	words := (n + 63) / 64
+	key := make([]byte, 8*words)
+
+	level := []*joined[S]{{done: make([]uint64, words), state: m.Init()}}
+	for range n {
+		next := map[string]*joined[S]{}
+		var order []*joined[S]
+		for _, at := range level {
+			ret := at.ret
+			for ret < n && in(at.done, byReturn[ret]) {
+				ret++
+			}
+			call := at.call
+			for call < n && in(at.done, byCall[call]) {
+				call++
+			}
+			bound := Never
+			if ret < n {
+				bound = history[byReturn[ret]].Return
+			}
+			for _, op := range byCall[call:] {
+				if history[op].Call > bound {
+					break
+				}
+				if in(at.done, op) {
+					continue
+				}
+				s, ok := m.Step(at.state, history[op].In, history[op].Out)
+				if !ok {
+					continue
+				}
+				done := slices.Clone(at.done)
+				done[op/64] |= 1 << (op % 64)
+				for i, w := range done {
+					for b := range 8 {
+						key[8*i+b] = byte(w >> (8 * b))
+					}
+				}
+				if j, ok := next[string(key)]; ok {
+					j.states = append(j.states, s)
+					continue
+				}
+				j := &joined[S]{done: done, states: []S{s}, ret: ret, call: call}
+				next[string(key)] = j
+				order = append(order, j)
+			}
+		}
+		for _, j := range order {
+			j.state = j.states[0]
+			if len(j.states) > 1 {
+				j.state = m.Join(j.states...)
+			}
+			j.states = nil
+		}
+		if len(order) == 0 {
+			var largest []int
+			for _, op := range byCall {
+				if in(level[0].done, op) {
+					largest = append(largest, op)
+				}
+			}
+			return Result{Order: largest}
+		}
+		level = order
+	}
+	return Result{Linearizable: true}
+}
+
 // remember records (s, done) as explored, saying whether it was new.
 func remember[S comparable](seen map[S]map[string]struct{}, s S, done []uint64, key []byte) bool {
 	for i, w := range done {

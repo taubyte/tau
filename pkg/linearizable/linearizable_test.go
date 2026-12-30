@@ -94,6 +94,66 @@ func TestALostCallMayHaveTakenEffectOrNot(t *testing.T) {
 	require.False(t, Check(register{}, h2).Linearizable)
 }
 
+// possible is a register whose state is every value it may hold, one bit each.
+type possible struct{}
+
+func (possible) Init() uint64 { return 1 }
+
+func (possible) Step(s uint64, in regIn, out regOut) (uint64, bool) {
+	switch {
+	case in.write && out.unknown:
+		return s | 1<<in.value, true
+	case in.write:
+		return 1 << in.value, true
+	}
+	return 1 << out.value, s&(1<<out.value) != 0
+}
+
+func (possible) Join(states ...uint64) uint64 {
+	var all uint64
+	for _, s := range states {
+		all |= s
+	}
+	return all
+}
+
+func TestCheckingSetsOfCallsAgreesWithCheckingOrders(t *testing.T) {
+	histories := [][]Op[regIn, regOut]{
+		{},
+		{write(1, 1, 2), read(1, 3, 4), write(2, 5, 6), read(2, 7, 8)},
+		{write(1, 1, 2), write(2, 3, 6), read(1, 4, 5)},
+		{write(1, 1, 2), write(2, 3, 6), read(2, 4, 5)},
+		{read(1, 1, 10), write(1, 2, 3)},
+		{read(1, 1, 5), write(1, 5, 6)},
+		{write(1, 1, 2), write(2, 3, 4), read(1, 5, 6)},
+		{read(7, 1, 2)},
+		{write(1, 1, 4), write(2, 2, 3), read(2, 5, 6), read(1, 7, 8)},
+		{
+			{In: regIn{write: true, value: 2}, Out: regOut{unknown: true}, Call: 1, Return: Never},
+			write(3, 2, 3), read(2, 4, 5), read(3, 6, 7),
+		},
+	}
+	for seed := range uint64(20) {
+		histories = append(histories, run(seed, &guarded{}, 4, 10), run(seed, &guarded{stale: true}, 4, 10))
+	}
+	for i, h := range histories {
+		whole, sets := Check(register{}, h), CheckJoining(possible{}, h)
+		require.Equal(t, whole.Linearizable, sets.Linearizable, "history %d", i)
+		if !sets.Linearizable {
+			require.LessOrEqual(t, len(sets.Order), len(h))
+		}
+	}
+}
+
+// The largest set of calls explained is what CheckJoining answers a history no
+// order explains with.
+func TestCheckingSetsOfCallsSaysHowFarItGot(t *testing.T) {
+	r := CheckJoining(possible{}, []Op[regIn, regOut]{write(1, 1, 2), write(2, 3, 4), read(1, 5, 6)})
+	require.False(t, r.Linearizable)
+	require.Equal(t, []int{0, 1}, r.Order)
+	require.Nil(t, CheckJoining(possible{}, []Op[regIn, regOut]{write(1, 1, 2)}).Order)
+}
+
 // registers is a register per key.
 type registers struct{ register }
 

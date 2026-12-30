@@ -353,6 +353,8 @@ whatever its other tests cover:
 - the raft cache: `services/primitives/cache_history_test.go`;
 - the log: `TestGauntletALogIsOneOrderInWhichEachIDLandsOnce` in
   `services/primitives/log_history_test.go`;
+- the queue: `services/primitives/queue_model_test.go`, `queue_history_test.go` and
+  `queue_orderings_test.go`;
 - the protocol cache: `pkg/protocolcache` (`model_test.go`, `trace_test.go`,
   `driver_test.go`).
 
