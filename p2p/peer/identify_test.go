@@ -50,7 +50,8 @@ func TestAProtocolWhosePushWasLostIsLearnt(t *testing.T) {
 
 	const late = protocol.ID("/tau/test/identify/late")
 	before := m.Faulted(a.ID(), b.ID())
-	b.Host().SetStreamHandler(late, func(s network.Stream) { s.Reset() })
+	// A reset can overtake the answer to the negotiation the handler runs after.
+	b.Host().SetStreamHandler(late, func(s network.Stream) { s.Close() })
 	require.Eventually(t, func() bool { return m.Faulted(a.ID(), b.ID()) > before }, 5*time.Second, 10*time.Millisecond,
 		"no push was lost")
 	require.Eventually(t, func() bool { return lists(a, b, late) }, 10*time.Second, 10*time.Millisecond,
