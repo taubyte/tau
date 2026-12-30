@@ -275,7 +275,7 @@ func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 		var holds bool
 		require.Eventually(t, func() bool {
 			cs, err := s.advise(ctx, "worker", kept, 3, quiet, &protocolcache.Depends{})
-			holds = err == nil && len(cs) == 1 && cs[0].holds
+			holds = err == nil && len(cs) > 0 && cs[0].peer == at.ID().String() && cs[0].holds
 			return holds || c.mn.Faulted(at.ID(), c.nodes[0].ID()) != faulted
 		}, 10*time.Second, 20*time.Millisecond, "the garbage collector never kept what the worker holds")
 		if holds {
