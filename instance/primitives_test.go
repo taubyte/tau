@@ -10,6 +10,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	primitivesService "github.com/taubyte/tau/services/primitives"
@@ -132,7 +133,7 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	t.Cleanup(func() { client.Close() })
 
 	// NO WORKER ANYWHERE: the window crossed and is refused, never answered done.
-	err = client.CronTask(t.Context(), at(2, 59), at(3, 0))
+	err = rpctest.Sent(t, func() error { return client.CronTask(t.Context(), at(2, 59), at(3, 0)) })
 	require.ErrorContains(t, err, primitivesService.ErrNoClock.Error(),
 		"the window either never crossed or was answered done by a node that finds no worker")
 }

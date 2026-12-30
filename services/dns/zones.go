@@ -64,8 +64,8 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 	// unserved, not absent, when none is.
 	injected := in.Injected(name)
 	if len(injected) > 0 && (q.Qtype == dns.TypeA || q.Qtype == dns.TypeAAAA) {
-		nodes := s.serving(ctx, name, injected[0].Kind)
-		if len(nodes) == 0 {
+		nodes, err := s.serving(ctx, name, injected[0].Kind)
+		if err != nil || len(nodes) == 0 {
 			reply.Rcode = dns.RcodeServerFailure
 			return reply
 		}
@@ -77,18 +77,19 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 	// author can read in their own repository is not overridden by code, and asking
 	// first would put a component start on every query the zone already answers.
 	answer, err := s.resolved(ctx, in, q)
-	if err == nil && answer != nil && answer.Exists {
+	switch {
+	case err != nil:
+		// A RESOLVER THAT FAILED HAS SAID NOTHING, about the name or about the type:
+		// NXDOMAIN and NOERROR with nothing are both cached as an absence.
+		reply.Rcode = dns.RcodeServerFailure
+		return reply
+	case answer != nil && answer.Exists:
 		reply.Answer = s.resolvedRecords(in.Zone.Fqdn, q.Name, answer.Records)
 		return reply
 	}
 
 	// WHAT THE ZONE NAMES AT ANOTHER TYPE, OR BELOW, EXISTS: NOERROR with nothing.
 	if len(at) > 0 || len(injected) > 0 || below || in.Below(name) {
-		return reply
-	}
-	// A RESOLVER THAT FAILED HAS SAID NOTHING, and NXDOMAIN is cached as an absence.
-	if err != nil {
-		reply.Rcode = dns.RcodeServerFailure
 		return reply
 	}
 	reply.Rcode = dns.RcodeNameError
@@ -98,7 +99,7 @@ func (s *Service) answerZone(ctx context.Context, reply *dns.Msg, in *zone.Cover
 // serving is the nodes answering on a name a zone points at a resource of kind: the
 // proxies holding a socket for it, or the gateways, those holding its certificate
 // first.
-func (s *Service) serving(ctx context.Context, name, kind string) []node {
+func (s *Service) serving(ctx context.Context, name, kind string) ([]node, error) {
 	if kind == specs.KindProxy {
 		return s.served(ctx, name)
 	}

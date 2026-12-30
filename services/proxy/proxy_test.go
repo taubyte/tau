@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/libp2p/go-libp2p/core/network"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
@@ -24,6 +27,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/fsys"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -234,6 +238,13 @@ func (w *workers) asked() (specs.Address, string) {
 	return w.at, w.port
 }
 
+// forget is this asked to reach nothing yet, for a run of a step of its own.
+func (w *workers) forget() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.at, w.port = specs.Address{}, ""
+}
+
 func (w *workers) Conn(_ context.Context, at worker.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
 	w.at, w.port = at, port
@@ -308,6 +319,13 @@ func (w *warnings) all() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return strings.Join(w.said, "\n")
+}
+
+// forget is the operator told nothing yet, for a run of a step of its own.
+func (w *warnings) forget() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.said = nil
 }
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
@@ -444,7 +462,7 @@ func (c *cloud) placing(t *testing.T) {
 }
 
 // carry is what placement has s carry from now on.
-func (c *cloud) carry(s *Service, binds ...Bind) {
+func (c *cloud) carry(s *proxied, binds ...Bind) {
 	ls := make([]placements.Listener, 0, len(binds))
 	for _, b := range binds {
 		ls = append(ls, placements.Listener{Project: b.Project, Environment: b.Environment, Scope: b.Scope, Name: b.Name})
@@ -452,27 +470,227 @@ func (c *cloud) carry(s *Service, binds ...Bind) {
 	c.placement.SetListeners(s.h.Peer().ID(), ls...)
 }
 
-// carrying is the socket s serves pgwire on once placement has it carry pgwire. A
-// proxy in a cloud with placement serves only what placement has it carry, so a test
-// that wants placement's advice on workers has it say so.
-func (c *cloud) carrying(t *testing.T, s *Service) Socket {
+// proxied is a proxy in its cloud: what a test reaches through it, and the network that
+// carries what it reaches.
+type proxied struct {
+	*Service
+	cloud *cloud
+	node  *servicetest.Instance
+	// reaches is each service the proxy reaches, and the nodes of its cloud serving it.
+	reaches map[protocol.ID][]libp2ppeer.ID
+}
+
+// rejoined waits until the proxy is connected to every node serving what it reaches
+// and its discovery finds each of them again. A cut lasts longer than a run, and
+// discovery doubts a node for a while after its connection is lost: a run begun
+// before then is faulted, or finds nothing, however many times it is run.
+func (p *proxied) rejoined(t testing.TB) {
 	t.Helper()
-	c.carry(s, pgwire())
-	var sock Socket
 	require.Eventually(t, func() bool {
-		got := s.Serving()
-		if len(got) != 1 {
-			return false
+		for id, at := range p.reaches {
+			known := discovery.Find(p.node, id).Known()
+			for _, n := range at {
+				if p.node.Host().Network().Connectedness(n) != network.Connected || !slices.Contains(known, n) {
+					return false
+				}
+			}
 		}
-		sock = got[0]
 		return true
-	}, 10*time.Second, 5*time.Millisecond, "placement's word did not start it")
+	}, 10*time.Second, 10*time.Millisecond, "the proxy never found its cloud's services again")
+}
+
+// faults is how many faults the network has made so far on the streams between the
+// proxy's node and every other node of its cloud. It only grows.
+func (p *proxied) faults() uint64 {
+	var n uint64
+	for _, in := range p.cloud.nodes {
+		n += p.cloud.mn.Faulted(p.h.Peer().ID(), in.ID())
+	}
+	return n
+}
+
+// attempts bounds the runs of a step before one is carried intact: at the profiles'
+// rates, that many faulted in a row, each begun once the proxy rejoined its cloud, is
+// a fault the step itself makes.
+const attempts = 20
+
+// intact runs step until a run of it is carried with no fault on the proxy's streams,
+// and answers that run. Each faulted run is checked by faulted, with what the contract
+// promises whatever the network did.
+func intact[T any](t *testing.T, p *proxied, step func() T, faulted func(T)) T {
+	t.Helper()
+	for range attempts {
+		p.rejoined(t)
+		before := p.faults()
+		got := step()
+		if p.faults() == before {
+			return got
+		}
+		faulted(got)
+	}
+	t.Fatalf("no run in %d was carried with no fault on the proxy's streams", attempts)
+	var zero T
+	return zero
+}
+
+// trial is one run of a step, and the faults the network had made when it began.
+type trial struct {
+	n      int
+	p      *proxied
+	before uint64
+}
+
+// faulted is whether the network has made a fault on the proxy's streams since this
+// run began.
+func (r trial) faulted() bool { return r.p.faults() != r.before }
+
+// until waits for cond, or for the run to be faulted, and says whether cond came true.
+func (r trial) until(t *testing.T, cond func() bool, wait time.Duration, msg string) bool {
+	t.Helper()
+	var came bool
+	require.Eventually(t, func() bool {
+		if cond() {
+			came = true
+			return true
+		}
+		return r.faulted()
+	}, wait, 20*time.Millisecond, msg)
+	return came
+}
+
+// trials runs step until a run of it finishes with no fault on the proxy's streams.
+// A step asserts exactly only what it saw before its run faulted, and gives the run
+// up at the first wait the network ended.
+func (p *proxied) trials(t *testing.T, step func(r trial)) {
+	t.Helper()
+	for n := range attempts {
+		p.rejoined(t)
+		r := trial{n: n, p: p, before: p.faults()}
+		step(r)
+		if !r.faulted() {
+			return
+		}
+	}
+	t.Fatalf("no run in %d was carried with no fault on the proxy's streams", attempts)
+}
+
+// prefixOf is the check of a faulted exchange whose intact answer is want: a
+// connection the network failed ends early, with what it carried before.
+func prefixOf(t *testing.T, want string) func(string) {
+	return func(got string) {
+		t.Helper()
+		require.True(t, strings.HasPrefix(want, got), "a faulted exchange answered %q, which no exchange answering %q begins with", got, want)
+	}
+}
+
+// says is body said through p until an exchange is carried intact, and what came back.
+// Each run first forgets what fresh says.
+func (p *proxied) says(t *testing.T, sock Socket, body, want string, fresh ...forgets) string {
+	t.Helper()
+	return intact(t, p, func() string {
+		forget(fresh)
+		return says(t, sock, body)
+	}, prefixOf(t, want))
+}
+
+// tb is what a step's helpers fail through: a test, or one run of a step.
+type tb interface {
+	require.TestingT
+	Helper()
+	Cleanup(func())
+	Context() context.Context
+}
+
+// run is one run of a conversation through a proxy. What failed in it is kept from the
+// test until the run is known to have been carried intact or not.
+type run struct {
+	t        *testing.T
+	failures []string
+	ended    error
+	cleanups []func()
+}
+
+func (r *run) Helper()                  {}
+func (r *run) Context() context.Context { return r.t.Context() }
+func (r *run) Cleanup(f func())         { r.cleanups = append(r.cleanups, f) }
+func (r *run) FailNow()                 { runtime.Goexit() }
+func (r *run) Errorf(format string, args ...any) {
+	r.failures = append(r.failures, fmt.Sprintf(format, args...))
+}
+
+func (r *run) clean() {
+	for i := len(r.cleanups) - 1; i >= 0; i-- {
+		r.cleanups[i]()
+	}
+}
+
+// hungUp is a conversation's connection ending with err: the end of the run, which a
+// run the network faulted may come to, as a connection over a network that failed
+// does. In a test it is a failure.
+func hungUp(t tb, err error) {
+	t.Helper()
+	if r, ok := t.(*run); ok {
+		r.ended = err
+		runtime.Goexit()
+	}
+	require.NoError(t, err)
+}
+
+// alive is err as a conversation checks it: nil, or the connection ending.
+func alive(t tb, err error) {
+	t.Helper()
+	if err != nil {
+		hungUp(t, err)
+	}
+}
+
+// converse runs talk through p until a run of it is carried with no fault on the
+// proxy's streams. A run the network faulted may end early and nothing else: whatever
+// it read before was what the conversation says. A run it did not fault must pass.
+func (p *proxied) converse(t *testing.T, talk func(t tb), fresh ...forgets) {
+	t.Helper()
+	for range attempts {
+		p.rejoined(t)
+		forget(fresh)
+		r := &run{t: t}
+		before := p.faults()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer r.clean()
+			talk(r)
+		}()
+		<-done
+		faulted := p.faults() != before
+		if len(r.failures) > 0 {
+			t.Fatalf("a conversation through the proxy went wrong (the network faulted it: %t):\n%s", faulted, strings.Join(r.failures, "\n"))
+		}
+		if !faulted {
+			require.NoError(t, r.ended, "the connection ended with no fault on the proxy's streams")
+			return
+		}
+	}
+	t.Fatalf("no conversation in %d was carried with no fault on the proxy's streams", attempts)
+}
+
+// serving is b served on s, sent again while it answers what the contract says to
+// send again.
+func serving(t *testing.T, s *proxied, b Bind) (Socket, error) {
+	t.Helper()
+	return rpctest.Again(t, func() (Socket, error) { return s.Serve(t.Context(), b) })
+}
+
+// socketOf is b served on s.
+func socketOf(t *testing.T, s *proxied, b Bind) Socket {
+	t.Helper()
+	sock, err := serving(t, s, b)
+	require.NoError(t, err)
 	return sock
 }
 
 // proxy is a proxy started on an instance of its own in the cloud, its section cfg.
 // It sweeps every 20ms unless cfg says otherwise.
-func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
+func (c *cloud) proxy(t *testing.T, cfg Config) (*proxied, *warnings) {
 	t.Helper()
 	in := servicetest.New(t, c.mn, c.nodes...)
 	if cfg.Sweep == 0 {
@@ -486,24 +704,27 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		*into.(*hostConfig) = section
 		return nil
 	})
-	found := []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol}
-	if c.placement != nil {
-		found = append(found, placements.Protocol)
-	}
-	for _, id := range found {
-		require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	reaches := map[protocol.ID][]libp2ppeer.ID{}
+	for _, id := range []protocol.ID{manifests.Protocol, worker.Protocol, cmclient.Protocol, placements.Protocol} {
+		for _, n := range c.nodes {
+			if slices.Contains(n.Host().Mux().Protocols(), id) {
+				reaches[id] = append(reaches[id], n.ID())
+			}
+		}
 	}
 	s, err := New(in.For(t, proxyclient.Name))
 	require.NoError(t, err)
 	said := &warnings{}
 	s.warn = said.add
+	p := &proxied{Service: s, cloud: c, node: in, reaches: reaches}
+	p.rejoined(t)
 	in.Start(t, proxyclient.Name, s)
-	return s, said
+	return p, said
 }
 
 // served is a proxy in a cloud deploying res, with no placement to say what it
 // carries.
-func served(t *testing.T, cfg Config, res *declared, w *workers) (*Service, *warnings) {
+func served(t *testing.T, cfg Config, res *declared, w *workers) (*proxied, *warnings) {
 	t.Helper()
 	return newCloud(t, res, w).proxy(t, cfg)
 }
@@ -513,36 +734,53 @@ func pgwire() Bind {
 }
 
 // serve is a proxy accepting on a listener of the test's own.
-func serve(t *testing.T, res *declared, w *workers) (net.Listener, *warnings) {
+func serve(t *testing.T, res *declared, w *workers) (*proxied, net.Listener, *warnings) {
 	t.Helper()
 	s, said := served(t, Config{}, res, w)
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
-	return l, said
+	return s, l, said
+}
+
+// exchanged is body said through p on l until an exchange is carried intact, and what
+// came back, read to its end. Each run first forgets what fresh says.
+func (p *proxied) exchanged(t *testing.T, l net.Listener, body, want string, fresh ...forgets) string {
+	t.Helper()
+	return p.exchangedAt(t, l.Addr().String(), body, want, fresh...)
+}
+
+func (p *proxied) exchangedAt(t *testing.T, addr, body, want string, fresh ...forgets) string {
+	t.Helper()
+	r := intact(t, p, func() reply {
+		forget(fresh)
+		return saysTo(t, addr, body)
+	}, func(r reply) { prefixOf(t, want)(r.body) })
+	require.NoError(t, r.err)
+	return r.body
+}
+
+// forgets is a fake that records what it was asked, made to forget it for a run of its
+// own.
+type forgets interface{ forget() }
+
+func forget(fresh []forgets) {
+	for _, f := range fresh {
+		f.forget()
+	}
 }
 
 func TestAConnectionIsCarriedToTheWorkload(t *testing.T) {
 	w := &workers{said: "pong:"}
-	l, _ := serve(t, servable(), w)
+	s, l, _ := serve(t, servable(), w)
 
-	c, err := net.Dial("tcp", l.Addr().String())
-	require.NoError(t, err)
-	defer c.Close()
+	require.Equal(t, "pong:ping", s.exchanged(t, l, "ping", "pong:ping"), "the bytes went both ways")
 
-	_, err = c.Write([]byte("ping"))
-	require.NoError(t, err)
-	require.NoError(t, c.(*net.TCPConn).CloseWrite())
-
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	got, err := io.ReadAll(c)
-	require.NoError(t, err)
-	require.Equal(t, "pong:ping", string(got), "the bytes went both ways")
-
-	require.Equal(t, "service", w.at.Kind)
-	require.Equal(t, "db", w.at.Name)
-	require.Equal(t, "pg", w.port, "the workload's own port, by the name the author declared")
+	at, port := w.asked()
+	require.Equal(t, "service", at.Kind)
+	require.Equal(t, "db", at.Name)
+	require.Equal(t, "pg", port, "the workload's own port, by the name the author declared")
 }
 
 // A FULL WORKER CARRIES NOTHING, so the connection goes on to the next worker
@@ -559,22 +797,33 @@ func TestAFullWorkerHandsTheConnectionOn(t *testing.T) {
 		{Peer: full.ID(), Holds: true}, {Peer: c.nodes[1].ID()},
 	}})
 
-	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	sock := c.carrying(t, s)
+	s, _ := c.proxy(t, Config{})
+	addr := carriedAt(t, c, s)
 
-	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
-	require.NoError(t, err)
-	defer conn.Close()
-	_, err = conn.Write([]byte("ping"))
-	require.NoError(t, err)
-	require.NoError(t, conn.(*net.TCPConn).CloseWrite())
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	got, err := io.ReadAll(conn)
-	require.NoError(t, err)
-	require.Equal(t, "pong:ping", string(got), "the worker with room carried it")
+	require.Equal(t, "pong:ping", s.exchangedAt(t, addr, "ping", "pong:ping", busy), "the worker with room carried it")
 
 	at, _ := busy.asked()
 	require.Equal(t, "db", at.Name, "the full worker was asked first")
+}
+
+// accepting is a listener of the test's own s carries pgwire on. Only a proxy with
+// no placement to ask keeps it: a sweep closes every listener placement does not
+// name.
+func accepting(t *testing.T, s *proxied) net.Listener {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
+	return l
+}
+
+// carriedAt is the address s serves pgwire on once placement has it carry pgwire.
+func carriedAt(t *testing.T, c *cloud, s *proxied) string {
+	t.Helper()
+	c.carry(s, pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond,
+		"the proxy never served what placement has it carry")
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(int(s.Serving()[0].Port)))
 }
 
 // A WORKER HOLDING AN INSTANCE OF WHAT A PROXY FORWARDS TO CARRIES THE CONNECTION,
@@ -596,19 +845,10 @@ func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
 		{Peer: c.nodes[1].ID(), Holds: true}, {Peer: full.ID()},
 	}})
 
-	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	sock := c.carrying(t, s)
+	s, _ := c.proxy(t, Config{})
+	addr := carriedAt(t, c, s)
 
-	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
-	require.NoError(t, err)
-	defer conn.Close()
-	_, err = conn.Write([]byte("ping"))
-	require.NoError(t, err)
-	require.NoError(t, conn.(*net.TCPConn).CloseWrite())
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	got, err := io.ReadAll(conn)
-	require.NoError(t, err)
-	require.Equal(t, "pong:ping", string(got))
+	require.Equal(t, "pong:ping", s.exchangedAt(t, addr, "ping", "pong:ping", busy))
 
 	at, _ := busy.asked()
 	require.Empty(t, at.Name, "the deployment's top worker was asked, though it holds no instance")
@@ -618,6 +858,8 @@ func TestAWorkerWithAnInstanceOfTheWorkloadCarriesTheConnection(t *testing.T) {
 // crowded is a worker with no room for anything a proxy asks of it, counting each
 // ask.
 type crowded struct{ asks atomic.Int32 }
+
+func (c *crowded) forget() { c.asks.Store(0) }
 
 func (c *crowded) authorize(specs.Address, *invoke.Connection) (*invoke.Verdict, error) {
 	c.asks.Add(1)
@@ -661,7 +903,8 @@ func TestTheAuthorizerAndTheRouterArePlacedByTheirHandles(t *testing.T) {
 	}
 
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	require.Equal(t, "pong:ping", says(t, c.carrying(t, s), "ping"))
+	sock := socketOf(t, s, pgwire())
+	require.Equal(t, "pong:ping", s.says(t, sock, "ping", "pong:ping", crowd, busy, steered))
 
 	require.Zero(t, crowd.asks.Load(), "the deployment's top worker was asked, though it holds no instance")
 	at, _ := busy.asked()
@@ -675,15 +918,12 @@ func TestTheAuthorizerAndTheRouterArePlacedByTheirHandles(t *testing.T) {
 
 func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {
 	w := &workers{}
-	l, _ := serve(t, servable(), w)
+	s, l, _ := serve(t, servable(), w)
 
-	c, err := net.Dial("tcp", l.Addr().String())
-	require.NoError(t, err)
-	c.(*net.TCPConn).CloseWrite()
-	io.ReadAll(c)
-	c.Close()
+	s.exchanged(t, l, "", "", w)
 
 	at, _ := w.asked()
+	require.Equal(t, "db", at.Name)
 	require.Empty(t, at.Scope, "the proxy is at the root, so its forward resolves there")
 }
 
@@ -694,7 +934,7 @@ func refusedBy(t *testing.T, change uncompilable) {
 	res.uncompilable = append(res.uncompilable, change)
 
 	w := &workers{}
-	l, said := serve(t, res, w)
+	_, l, said := serve(t, res, w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -711,7 +951,7 @@ func refusedBy(t *testing.T, change uncompilable) {
 
 func TestAnUnreachableWorkloadClosesTheConnection(t *testing.T) {
 	w := &workers{err: context.DeadlineExceeded}
-	l, said := serve(t, servable(), w)
+	_, l, said := serve(t, servable(), w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -741,8 +981,7 @@ func TestCloseStopsAcceptingNewConnections(t *testing.T) {
 func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), &workers{said: "pong:"})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 
 	require.NotZero(t, sock.Port, "the kernel allocated one")
 	require.Equal(t, "postgres", sock.Protocol)
@@ -758,8 +997,7 @@ func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 func TestAProxyWithNoNameIsFoundByItsSrvID(t *testing.T) {
 	s, said := served(t, Config{}, servable(), &workers{})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.NotZero(t, sock.Port)
 	require.Empty(t, sock.Host, "a generated name with no cloud zone cannot be spelled")
 	require.Equal(t, cmmock.SrvOf(projectID, "prod", "", proxyID), sock.ID)
@@ -773,19 +1011,23 @@ func TestAProxyWithNoSrvIDIsNotServed(t *testing.T) {
 	c := cloudOf(t, &workers{})
 	c.publish(t, servable())
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	_, err := s.Serve(t.Context(), pgwire())
+	_, err := serving(t, s, pgwire())
 	require.ErrorIs(t, err, cmclient.ErrNotAssigned)
 	require.Empty(t, s.Serving())
 
+	// One ask while cm is out, whose Unavailable is the answer checked: only an ask the
+	// network faulted is made again.
 	c.cm.AssignSrv(projectID, "prod", "", proxyID)
 	c.cm.Fail(errors.New("cm is out"))
-	_, err = s.Serve(t.Context(), pgwire())
+	err = intact(t, s, func() error {
+		_, err := s.Serve(t.Context(), pgwire())
+		return err
+	}, func(err error) { require.Error(t, err) })
 	require.ErrorContains(t, err, "SRV id")
 	require.Empty(t, s.Serving())
 
 	c.cm.Fail(nil)
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.Equal(t, cmmock.SrvOf(projectID, "prod", "", proxyID), sock.ID)
 }
 
@@ -795,23 +1037,16 @@ func TestAProxyAnswersOnV4AndV6(t *testing.T) {
 			w := &workers{said: "pong:"}
 			s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), w)
 
-			sock, err := s.Serve(t.Context(), pgwire())
-			require.NoError(t, err)
+			sock := socketOf(t, s, pgwire())
 
-			c, err := net.Dial("tcp", net.JoinHostPort(dial, strconv.Itoa(int(sock.Port))))
+			addr := net.JoinHostPort(dial, strconv.Itoa(int(sock.Port)))
+			l, err := net.Listen("tcp", net.JoinHostPort(dial, "0"))
 			if err != nil {
 				t.Skipf("no %s on this machine: %s", dial, err)
 			}
-			defer c.Close()
+			l.Close()
 
-			_, err = c.Write([]byte("ping"))
-			require.NoError(t, err)
-			require.NoError(t, c.(*net.TCPConn).CloseWrite())
-
-			c.SetReadDeadline(time.Now().Add(2 * time.Second))
-			got, err := io.ReadAll(c)
-			require.NoError(t, err)
-			require.Equal(t, "pong:ping", string(got))
+			require.Equal(t, "pong:ping", s.exchangedAt(t, addr, "ping", "pong:ping"))
 		})
 	}
 }
@@ -819,8 +1054,7 @@ func TestAProxyAnswersOnV4AndV6(t *testing.T) {
 func TestANameAZoneInjectsIsCompleteOnItsOwn(t *testing.T) {
 	s, _ := served(t, Config{}, injected(servable(), "db"), &workers{})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.Equal(t, "db.shop.example.com", sock.Host)
 	require.Equal(t, []string{"db.shop.example.com"}, sock.Names)
 	require.Equal(t, "postgres", sock.Protocol, "the proxy's own service")
@@ -832,8 +1066,7 @@ func TestEveryNameAProxyAnswersOnIsItsSockets(t *testing.T) {
 	res := injected(servable(), "db", "pg")
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.Equal(t, "db.shop.example.com", sock.Host)
 	require.Equal(t, []string{"db.shop.example.com", "pg.shop.example.com", generatedName(t, res)}, sock.Names)
 }
@@ -848,7 +1081,7 @@ func unservable() *declared {
 func TestServeRefusesBeforeItBinds(t *testing.T) {
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, unservable(), &workers{})
 
-	_, err := s.Serve(t.Context(), pgwire())
+	_, err := serving(t, s, pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
 	require.Empty(t, s.Serving(), "and nothing is published")
 }
@@ -858,8 +1091,7 @@ func TestTheSrvLabelsFallBackToTheVocabularysDefaults(t *testing.T) {
 	res.service = ""
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
+	sock := socketOf(t, s, pgwire())
 	require.Equal(t, "pgwire", sock.Protocol, "the resource's own name, not the name it was looked up by")
 	require.Equal(t, Transport, sock.Transport, "which the kind states, because no resource does")
 }
@@ -867,16 +1099,16 @@ func TestTheSrvLabelsFallBackToTheVocabularysDefaults(t *testing.T) {
 func TestServeFailsWhenTheProjectCannotBeRead(t *testing.T) {
 	s, _ := served(t, Config{}, servable(), &workers{})
 
-	_, err := s.Serve(t.Context(), Bind{Project: projectID, Environment: "prod", Name: "nosuch"})
-	require.Error(t, err)
+	_, err := serving(t, s, Bind{Project: projectID, Environment: "prod", Name: "nosuch"})
+	require.True(t, gone(err), "%v", err)
 	require.Empty(t, s.Serving())
 }
 
 func TestServeFailsForADeploymentNothingPublished(t *testing.T) {
 	s, _ := served(t, Config{}, servable(), &workers{})
 
-	_, err := s.Serve(t.Context(), Bind{Project: projectID, Environment: "staging", Name: "pgwire"})
-	require.Error(t, err)
+	_, err := serving(t, s, Bind{Project: projectID, Environment: "staging", Name: "pgwire"})
+	require.True(t, gone(err), "%v", err)
 	require.Empty(t, s.Serving())
 }
 

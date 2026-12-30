@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -22,6 +24,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	worker "github.com/taubyte/tau/services/worker/client"
 )
 
 func TestTheWholeChain(t *testing.T) {
@@ -54,9 +57,7 @@ func TestAHostIsMatchedHoweverItWasTyped(t *testing.T) {
 	h := newHarness(t, Config{})
 
 	for _, host := range []string{"ask.example.com", "ASK.Example.com", "ask.example.com:8443", "ask.example.com."} {
-		r := httptestRequest(http.MethodPost, "/", host)
-		w := recorder()
-		h.Gateway.Handler().ServeHTTP(w, r)
+		w := h.answered(t, func() *http.Request { return httptestRequest(http.MethodPost, "/", host) })
 		require.Equal(t, http.StatusOK, w.Code, host)
 	}
 }
@@ -132,22 +133,31 @@ func TestAPreflightIsAnswered(t *testing.T) {
 }
 
 func TestTheRateLimitIsTheAuthorsNumber(t *testing.T) {
-	// `ask` is the fixture's tightest: 60 rpm, burst 10.
+	// `ask` is the fixture's tightest: 60 rpm, burst 10. A request the network failed
+	// spent from it too, and was sent again, so a burst the network touched is spent
+	// again from full, a minute on.
 	h := newHarness(t, Config{})
 
-	for i := range 10 {
+	h.intact(t, func() error {
+		h.clock.advance(time.Minute)
+		for i := range 10 {
+			w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
+			if w.Code == http.StatusTooManyRequests {
+				return fmt.Errorf("request %d was refused as over the limit", i)
+			}
+			require.Equal(t, http.StatusOK, w.Code, "request %d", i)
+		}
+
 		w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
-		require.Equal(t, http.StatusOK, w.Code, "request %d", i)
-	}
+		require.Equal(t, http.StatusTooManyRequests, w.Code)
+		require.NotEmpty(t, w.Header().Get("Retry-After"))
 
-	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
-	require.Equal(t, http.StatusTooManyRequests, w.Code)
-	require.NotEmpty(t, w.Header().Get("Retry-After"))
-
-	// And it refills: 60 per minute is one per second.
-	h.clock.advance(2 * time.Second)
-	w = h.do(t, http.MethodPost, "http://ask.example.com/", "")
-	require.Equal(t, http.StatusOK, w.Code)
+		// And it refills: 60 per minute is one per second.
+		h.clock.advance(2 * time.Second)
+		w = h.do(t, http.MethodPost, "http://ask.example.com/", "")
+		require.Equal(t, http.StatusOK, w.Code)
+		return nil
+	})
 }
 
 func TestAFailClosedTransformerThatCannotRunRefuses(t *testing.T) {
@@ -314,8 +324,12 @@ func TestABodyLargerThanTheBudgetIsRefused(t *testing.T) {
 func TestAFullWorkerHandsTheRequestOn(t *testing.T) {
 	h := newHarnessWith(t, compiled(t), Config{}, setup{full: true})
 
-	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
-	require.Equal(t, http.StatusOK, w.Code)
+	// A worker the network kept from being asked is passed over as a full one is, so
+	// only a request the network left intact says which was asked.
+	h.intact(t, func() error {
+		require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://ask.example.com/", "").Code)
+		return nil
+	})
 	require.Len(t, h.Full.seen(), 1, "the full worker was asked first")
 	require.Len(t, h.Workers.seen(), 1, "the worker with room answered")
 }
@@ -336,8 +350,12 @@ func TestAWorkerWithAnInstanceOfTheHandlerTakesTheRequest(t *testing.T) {
 	h := newHarnessWith(t, compiled(t), Config{}, setup{full: true})
 	h.hot(supportAgent)
 
-	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
-	require.Equal(t, http.StatusOK, w.Code)
+	// A placement the network kept from being asked leaves the deployment's advice, so
+	// only a request the network left intact says which worker was asked.
+	h.intact(t, func() error {
+		require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://ask.example.com/", "").Code)
+		return nil
+	})
 	require.Empty(t, h.Full.seen(), "the deployment's top worker was asked, though it holds no instance")
 	require.Len(t, h.Workers.seen(), 1)
 	require.Contains(t, h.Placement.Asked(), supportAgent)
@@ -357,10 +375,15 @@ func TestEveryCallIsPlacedByItsResourcesHandle(t *testing.T) {
 		"edge-router": {To: &invoke.Destination{Kind: specs.KindFunction, Name: "checkout"}},
 	}
 
+	// A placement the network kept from being asked leaves the deployment's advice, so
+	// only requests the network left intact say which worker was asked.
 	presence, _ := busNamed(t, "presence", busCloud)
-	require.Equal(t, http.StatusUpgradeRequired, h.do(t, http.MethodGet, "http://"+presence+"/", "").Code)
-	require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://shop.example.com/checkout", "an order").Code)
-	require.Equal(t, http.StatusOK, h.do(t, http.MethodGet, "http://api.example.com/orders", "").Code)
+	h.intact(t, func() error {
+		require.Equal(t, http.StatusUpgradeRequired, h.do(t, http.MethodGet, "http://"+presence+"/", "").Code)
+		require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://shop.example.com/checkout", "an order").Code)
+		require.Equal(t, http.StatusOK, h.do(t, http.MethodGet, "http://api.example.com/orders", "").Code)
+		return nil
+	})
 
 	require.Len(t, h.Workers.guards(), 1)
 	require.Len(t, h.Workers.asked(), 1)
@@ -386,7 +409,9 @@ func TestWhatTheWorkerSaysBecomesWhatTheClientIsTold(t *testing.T) {
 		{specs.ErrNotFound, http.StatusNotFound},
 		{manifests.ErrNotPublished, http.StatusNotFound},
 		{invoke.ErrAtCapacity, http.StatusServiceUnavailable},
-		{errors.New("a tier that is not registered"), http.StatusBadGateway},
+		{fmt.Errorf("%w: a tier that is not registered", worker.ErrNoRuntime), http.StatusBadGateway},
+		// A failure the worker names nothing for crosses as one it cannot answer now.
+		{errors.New("the workload would not start"), http.StatusServiceUnavailable},
 	} {
 		h := newHarness(t, Config{})
 		h.Workers.fail(c.err)
@@ -433,7 +458,8 @@ func TestTheGatewayKeepsNoHostTableOfItsOwn(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 }
 
-// With no manifests to ask, a name is not missing: the host table is unreachable.
+// With no manifests to ask, a name is not missing: the host table is unreachable,
+// until a manifests node is known.
 func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
 	in := servicetest.New(t, peertest.Net(t))
 	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
@@ -442,7 +468,7 @@ func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
 
 	w := recorder()
 	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
-	require.Equal(t, http.StatusBadGateway, w.Code)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
 func TestARequestWithNoHostIsRefused(t *testing.T) {
@@ -471,9 +497,38 @@ func TestStatusFor(t *testing.T) {
 		{connect.NewError(connect.CodeDeadlineExceeded, errors.New("slow")), http.StatusGatewayTimeout},
 		{connect.NewError(connect.CodeFailedPrecondition, errors.New("no tier")), http.StatusBadGateway},
 		{errors.New("something else"), http.StatusBadGateway},
+		// A node that says it cannot answer now, and a call whose answer was lost on
+		// the way, are worth asking again; an unknown failure the node sent is not.
+		{connect.NewWireError(connect.CodeUnavailable, errors.New("manifests is out")), http.StatusServiceUnavailable},
+		{connect.NewError(connect.CodeUnavailable, errors.New("stream reset")), http.StatusServiceUnavailable},
+		{connect.NewError(connect.CodeUnknown, errors.New("read message: stream reset")), http.StatusServiceUnavailable},
+		{connect.NewWireError(connect.CodeUnknown, errors.New("the node broke")), http.StatusBadGateway},
+		{fmt.Errorf("gateway: service/api on port %q: %w", "http", network.ErrReset), http.StatusServiceUnavailable},
+		// No node of a service is known now, as in a partition.
+		{fmt.Errorf("manifests: %w: /tau/manifests/v1", service.ErrNoneRuns), http.StatusServiceUnavailable},
+		{fmt.Errorf("placement: %w", worker.ErrNoneReady), http.StatusServiceUnavailable},
+		// Every worker asked for a port's connection said another might give it, the
+		// last of them at capacity.
+		{fmt.Errorf("placement: no worker took a connection for service/api: %w",
+			fmt.Errorf("%w: %w: engine: at capacity", worker.ErrUnreachableNode, worker.ErrNoConnection)), http.StatusServiceUnavailable},
 	} {
 		require.Equal(t, c.want, statusFor(c.err), "%v", c.err)
 	}
+}
+
+// A host table the network cannot reach has said nothing about the name: the client
+// is told to come back, and not that the gateway can do nothing.
+func TestAHostTableTheNetworkCannotReachIsUnavailable(t *testing.T) {
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	servicetest.Gone(t, mn, in.Node, mn.Mock(t.Context()), manifests.Protocol)
+	s, err := New(in.For(t, gatewayclient.Descriptor.Name))
+	require.NoError(t, err)
+	in.Start(t, gatewayclient.Descriptor.Name, s)
+
+	w := recorder()
+	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
 func TestAnEnvironmentThatCannotBeRead(t *testing.T) {
@@ -538,6 +593,18 @@ func (m *meter) recorded() []Accounted {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Accounted(nil), m.events...)
+}
+
+func (m *meter) mark() []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return []int{len(m.events)}
+}
+
+func (m *meter) rewind(mark []int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.events = m.events[:mark[0]]
 }
 
 func (m *meter) only(t *testing.T) Accounted {
@@ -622,7 +689,7 @@ func TestAWorkloadThatCannotServeIsLoggedWithItsReason(t *testing.T) {
 
 	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
 
-	require.Equal(t, http.StatusBadGateway, w.Code)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code, "a failure the worker names nothing for is one it cannot answer now")
 	require.NotContains(t, w.Body.String(), "127.0.0.1", "the reason is the operator's, not the caller's")
 	lines := log.said()
 	require.Len(t, lines, 1)
@@ -642,6 +709,18 @@ func (s *said) Warnf(format string, args ...any) {
 	s.mu.Unlock()
 }
 
+func (s *said) mark() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return []int{len(s.lines)}
+}
+
+func (s *said) rewind(mark []int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lines = s.lines[:mark[0]]
+}
+
 func (s *said) said() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -657,11 +736,11 @@ func (undeclared) Close() error { return nil }
 func TestABodyOfUnknownLengthIsStillBoundedAndReadWhole(t *testing.T) {
 	h := newHarness(t, Config{MaxBody: 8})
 	send := func(body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPost, "http://ask.example.com/", nil)
-		r.Body, r.ContentLength = undeclared{strings.NewReader(body)}, -1
-		w := httptest.NewRecorder()
-		h.Gateway.Handler().ServeHTTP(w, r)
-		return w
+		return h.answered(t, func() *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "http://ask.example.com/", nil)
+			r.Body, r.ContentLength = undeclared{strings.NewReader(body)}, -1
+			return r
+		})
 	}
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, send("more than eight bytes").Code)

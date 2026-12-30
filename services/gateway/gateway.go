@@ -32,8 +32,10 @@ import (
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
+	"github.com/libp2p/go-libp2p/core/network"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/objectcache"
 	"github.com/taubyte/tau/pkg/ratelimit"
@@ -156,6 +158,12 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.Timeout)
 	defer cancel()
 
+	if r.ContentLength != 0 {
+		body := &sent{ReadCloser: r.Body}
+		r.Body = body
+		defer body.end(w)
+	}
+
 	// A deferred emission accounts every exit, including ones added later.
 	x := &exchange{crossing: crossing{w: w, started: s.now()}}
 	billed := &x.crossing
@@ -178,7 +186,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusNotFound, "no site answers on "+name)
 			return
 		}
-		refuse(w, http.StatusBadGateway, "the host table is unreachable")
+		refuse(w, statusFor(err), "the host table is unreachable")
 		return
 	}
 
@@ -610,7 +618,9 @@ func hostOf(r *http.Request) string {
 
 // statusFor turns a failure from below into what the client is told. A deployment
 // missing a piece (tier, artifact, secret) is a 502: the caller can do nothing. A
-// node at capacity is a 503, worth retrying. A 404 would send somebody looking for a
+// node at capacity, a port no worker could give a connection to, a service no node
+// is known to run now, one that says it cannot answer now, and a call that got no
+// answer at all are a 503, worth retrying. A 404 would send somebody looking for a
 // typo.
 func statusFor(err error) int {
 	switch {
@@ -618,19 +628,34 @@ func statusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
-	case errors.Is(err, invoke.ErrAtCapacity):
+	case errors.Is(err, invoke.ErrAtCapacity), errors.Is(err, worker.ErrUnreachableNode), unanswered(err):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, service.ErrNoneRuns), errors.Is(err, worker.ErrNoneReady):
+		// Discovery knows the nodes that are reachable now: one a partition took out
+		// of reach is known again once it is back.
 		return http.StatusServiceUnavailable
 	}
 
 	switch connect.CodeOf(err) {
 	case connect.CodeNotFound:
 		return http.StatusNotFound
-	case connect.CodeResourceExhausted:
+	case connect.CodeResourceExhausted, connect.CodeUnavailable:
 		return http.StatusServiceUnavailable
 	case connect.CodeDeadlineExceeded:
 		return http.StatusGatewayTimeout
 	}
 	return http.StatusBadGateway
+}
+
+// unanswered is a call to another node that came back with nothing the node said:
+// it never reached the node, its answer was lost on the way, or the stream a port is
+// spoken over was reset under it. It says nothing about what was asked, and asking
+// again may be answered.
+func unanswered(err error) bool {
+	var lost *connect.Error
+	return rpc.Unreached(err) || errors.Is(err, network.ErrReset) ||
+		(errors.As(err, &lost) && !connect.IsWireError(lost) &&
+			(lost.Code() == connect.CodeUnavailable || lost.Code() == connect.CodeUnknown))
 }
 
 // refuse is the one place a failure body is written. It says nothing about the
@@ -639,6 +664,32 @@ func refuse(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
 	fmt.Fprintln(w, why)
+}
+
+// sent is a client's body, noting whether it was read to its end.
+//
+// AN ANSWER BEFORE THE END OF THE BODY ends it, the gateway's own refusals as much
+// as a port's answer. net/http reads what is left of a body before it writes an
+// answer the handler gave without reading it, so a client streaming its body would
+// otherwise wait on its own refusal.
+type sent struct {
+	io.ReadCloser
+	ended atomic.Bool
+}
+
+func (b *sent) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		b.ended.Store(true)
+	}
+	return n, err
+}
+
+// end stops reading the body where it is, once the answer is given.
+func (b *sent) end(w http.ResponseWriter) {
+	if !b.ended.Load() {
+		http.NewResponseController(w).SetReadDeadline(longAgo)
+	}
 }
 
 // Held is how many compiled projects are cached. It exists for a test and for an

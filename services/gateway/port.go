@@ -140,10 +140,11 @@ func (c *relayed) RoundTrip(out *http.Request) (*http.Response, error) {
 	}
 
 	ctx := out.Context()
-	conn, err := c.s.workers.Conn(ctx, c.at, c.port)
+	opened, err := c.s.workers.Conn(ctx, c.at, c.port)
 	if err != nil {
 		return nil, c.wrap(err)
 	}
+	conn := &noting{Conn: opened}
 
 	a := &answer{conn: conn, w: c.w, sent: make(chan struct{})}
 	a.body, _ = out.Body.(*upload)
@@ -155,15 +156,37 @@ func (c *relayed) RoundTrip(out *http.Request) (*http.Response, error) {
 		err = errUpgrade
 	}
 	if err != nil {
+		// Closing ends the client's body where it is, which net/http takes for the
+		// client gone: what ended the request is read before.
+		ended := ctx.Err()
 		a.Close()
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		switch {
+		case ended != nil:
+			err = ended
+		case conn.err != nil && !errors.Is(err, conn.err):
+			err = fmt.Errorf("%w: %w", conn.err, err)
 		}
 		return nil, c.wrap(err)
 	}
 	a.ReadCloser = res.Body
 	res.Body = a
 	return res, nil
+}
+
+// noting is a port's connection noting the first error a read on it met: an answer
+// cut partway through its head reads to net/http as a malformed one, and what cut
+// it is the reason. Only the goroutine reading the answer reads from it.
+type noting struct {
+	net.Conn
+	err error
+}
+
+func (n *noting) Read(p []byte) (int, error) {
+	got, err := n.Conn.Read(p)
+	if err != nil && n.err == nil {
+		n.err = err
+	}
+	return got, err
 }
 
 func (c *relayed) wrap(err error) error {

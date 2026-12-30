@@ -62,8 +62,8 @@ func (s *Service) answerService(ctx context.Context, reply *dns.Msg, name string
 	if q.Qtype != dns.TypeA && q.Qtype != dns.TypeAAAA {
 		return true
 	}
-	nodes := s.advised(ctx, name, label)
-	if len(nodes) == 0 {
+	nodes, err := s.advised(ctx, name, label)
+	if err != nil || len(nodes) == 0 {
 		reply.Rcode = dns.RcodeServerFailure
 		return true
 	}

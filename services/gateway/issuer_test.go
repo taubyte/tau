@@ -32,25 +32,24 @@ func TestAGeneratedNameIsServedWithTheCertificateCmServesItWith(t *testing.T) {
 	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
 	h.CM.Issue(served, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
 
-	got, err := h.Gateway.Certificate(hello(name))
+	got, err := h.certificate(t, name)
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
-	require.Equal(t, []string{served}, h.CM.Asked(), "cm is asked for the deployment's wildcard")
+	require.Equal(t, []string{served}, h.asked(), "cm is asked for the deployment's wildcard")
 
 	// A name outside the cloud's zone is never asked for under it: cm is asked for
 	// the project's certificate covering it, which holds nothing here.
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
+	_, err = h.certificate(t, "shop.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.Equal(t, []string{served, "certificate " + exampleCertificate}, h.CM.Asked())
+	require.Equal(t, []string{served, "certificate " + exampleCertificate}, h.asked())
 
-	// An issuance that fails is the handshake's failure.
+	// An issuance that fails is the handshake's failure, once the refusal reaches the
+	// gateway.
 	h.CM.Refuse(served, "ca down")
 	require.Eventually(t, func() bool {
-		_, err := h.Gateway.Certificate(hello(name))
-		return err != nil
+		_, err := h.certificate(t, name)
+		return err != nil && strings.Contains(err.Error(), "ca down")
 	}, 10*time.Second, 10*time.Millisecond)
-	_, err = h.Gateway.Certificate(hello(name))
-	require.ErrorContains(t, err, "ca down")
 }
 
 // A CA's HTTP-01 request is answered before any name is looked up, and only with
@@ -94,9 +93,9 @@ const exampleCertificate = "acf7165f-ade1-4fc1-b70e-917c900b3cb8"
 
 func TestAProjectsNameIsServedWithTheCertificateCoveringIt(t *testing.T) {
 	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
-	_, err := h.Gateway.Certificate(hello("shop.example.com"))
+	_, err := h.certificate(t, "shop.example.com")
 	require.ErrorIs(t, err, ErrNoCertificate, "cm holds nothing for it yet")
-	require.Equal(t, []string{"certificate " + exampleCertificate}, h.CM.Asked(), "cm is asked for the certificate covering the name, not for the name")
+	require.Equal(t, []string{"certificate " + exampleCertificate}, h.asked(), "cm is asked for the certificate covering the name, not for the name")
 
 	cert, key, _ := issued(t, "example.com", "*.example.com")
 	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
@@ -110,17 +109,15 @@ func TestAProjectsNameIsServedWithTheCertificateCoveringIt(t *testing.T) {
 	narrow, narrowKey, _ := issued(t, "shop.example.com")
 	h.CM.Hold("shop", exampleCertificate, cmmock.Issued{Chain: []byte(narrow), Key: []byte(narrowKey)})
 	require.Eventually(t, func() bool {
-		_, err := h.Gateway.Certificate(hello("shop.example.com"))
-		return err != nil
+		_, err = h.certificate(t, "shop.example.com")
+		return err != nil && strings.Contains(err.Error(), "does not cover")
 	}, 10*time.Second, 10*time.Millisecond)
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.ErrorContains(t, err, "does not cover")
 
 	// A generated name still goes the zone's way.
 	name := generatedName(t)
 	cert, key, _ = issued(t, wildcardOf(name))
 	h.CM.Issue(wildcardOf(name), cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
-	_, err = h.Gateway.Certificate(hello(name))
+	_, err = h.certificate(t, name)
 	require.NoError(t, err)
 }

@@ -112,14 +112,14 @@ func compiledFrom(t testing.TB, docs map[string]string) []byte {
 // zoned is dns answering c on a node of its own, a project that declares z published
 // to manifests elsewhere on the network, with a worker answering its resolver from r
 // when there is one: dns reads the zone itself, through manifests.
-func zoned(t *testing.T, c *cloud, z declaredZone, r *asked) *Service {
+func zoned(t *testing.T, c *cloud, z declaredZone, r *asked) server {
 	t.Helper()
 	return publishedZone(t, c, hostConfig{}, z.hosts(), compiledWith(t, z), r)
 }
 
 // publishedZone is dns answering c with its section cfg, compiled published for the
 // project answering on hosts, and a worker answering from r when there is one.
-func publishedZone(t testing.TB, c *cloud, cfg hostConfig, hosts []string, compiled []byte, r *asked) *Service {
+func publishedZone(t testing.TB, c *cloud, cfg hostConfig, hosts []string, compiled []byte, r *asked) server {
 	t.Helper()
 	l := newLAN(t)
 	manifeststest.Serve(t, l.instance(t)).Publish(t, manifests.Publication{
@@ -127,6 +127,7 @@ func publishedZone(t testing.TB, c *cloud, cfg hostConfig, hosts []string, compi
 	})
 	if r != nil {
 		workertest.Serve(t, l.instance(t), r)
+		l.resolvers = append(l.resolvers, r)
 	}
 	s, _ := l.dns(t, c, cfg)
 	return s
@@ -135,12 +136,12 @@ func publishedZone(t testing.TB, c *cloud, cfg hostConfig, hosts []string, compi
 // unreadable is dns answering for a project that owns apex and whose compiled
 // project cannot be read: manifests names its owner and holds nothing a project
 // loads from.
-func unreadable(t *testing.T, apex string, r *asked) *Service {
+func unreadable(t *testing.T, apex string, r *asked) server {
 	t.Helper()
 	return publishedZone(t, &cloud{}, hostConfig{}, []string{apex}, []byte("not a compiled project"), r)
 }
 
-func zoning(t *testing.T, apex string, lines ...string) *Service {
+func zoning(t *testing.T, apex string, lines ...string) server {
 	t.Helper()
 	return zoned(t, &cloud{}, zoneOf(apex, "", lines...), nil)
 }
@@ -156,17 +157,17 @@ func TestAZoneAnswersTypesRoutingCannot(t *testing.T) {
 		"docs 300 IN CNAME pages.example.net.",
 	)
 
-	mx := s.Answer(query("example.com", dns.TypeMX))
+	mx := s.ask(t, query("example.com", dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, mx.Rcode)
 	require.Len(t, mx.Answer, 1)
 	require.Equal(t, "mail.example.com.", mx.Answer[0].(*dns.MX).Mx)
 	require.EqualValues(t, 10, mx.Answer[0].(*dns.MX).Preference)
 
-	txt := s.Answer(query("example.com", dns.TypeTXT))
+	txt := s.ask(t, query("example.com", dns.TypeTXT))
 	require.Len(t, txt.Answer, 1)
 	require.Equal(t, []string{"v=spf1 -all"}, txt.Answer[0].(*dns.TXT).Txt)
 
-	cname := s.Answer(query("docs.example.com", dns.TypeCNAME))
+	cname := s.ask(t, query("docs.example.com", dns.TypeCNAME))
 	require.Len(t, cname.Answer, 1)
 	require.Equal(t, "pages.example.net.", cname.Answer[0].(*dns.CNAME).Target)
 }
@@ -176,13 +177,13 @@ func TestAZoneAnswersTypesRoutingCannot(t *testing.T) {
 func TestARelativeRecordResolvesUnderItsApex(t *testing.T) {
 	s := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
 
-	reply := s.Answer(query("www.example.com", dns.TypeA))
+	reply := s.ask(t, query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "1.2.3.4", reply.Answer[0].(*dns.A).A.String())
 	require.Equal(t, "www.example.com.", reply.Answer[0].Header().Name)
 
 	// And the apex itself is a different name.
-	require.Empty(t, s.Answer(query("example.com", dns.TypeA)).Answer)
+	require.Empty(t, s.ask(t, query("example.com", dns.TypeA)).Answer)
 }
 
 // TestANAUTHOREDRECORDWINS over the resource the zone points the name at. It is the
@@ -191,7 +192,7 @@ func TestAnAuthoredRecordBeatsTheResourceTheNameIsPointedAt(t *testing.T) {
 	s := zoned(t, serving("shop.example.com", node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}),
 		zoneOf("example.com", "", "shop 300 IN A 1.2.3.4").pointing("shop"), nil)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "1.2.3.4", reply.Answer[0].(*dns.A).A.String(),
 		"the authored record, not the node serving the name")
@@ -203,17 +204,19 @@ func TestANameTheZonePointsAtAProxyIsAnsweredByItsHolders(t *testing.T) {
 	s := zoned(t, serving("shop.example.com", node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9", "2001:db8::9"}}),
 		zoneOf("example.com", "").pointing("shop", "idle"), nil)
 
-	reply := s.Answer(query("Shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("Shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "203.0.113.9", reply.Answer[0].(*dns.A).A.String())
-	require.Equal(t, "2001:db8::9", s.Answer(query("shop.example.com", dns.TypeAAAA)).Answer[0].(*dns.AAAA).AAAA.String())
+	aaaa := s.ask(t, query("shop.example.com", dns.TypeAAAA)).Answer
+	require.Len(t, aaaa, 1)
+	require.Equal(t, "2001:db8::9", aaaa[0].(*dns.AAAA).AAAA.String())
 
-	mx := s.Answer(query("shop.example.com", dns.TypeMX))
+	mx := s.ask(t, query("shop.example.com", dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, mx.Rcode, "the name exists and holds no MX")
 	require.Empty(t, mx.Answer)
 
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("idle.example.com", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("idle.example.com", dns.TypeA)).Rcode)
 }
 
 // A name the zone points at a gateway is answered by the gateways, those holding its
@@ -228,7 +231,7 @@ func TestANameTheZonePointsAtAGatewayIsAnsweredByTheGateways(t *testing.T) {
 	})
 	s := publishedZone(t, gateways, hostConfig{}, []string{"example.com", "www.example.com"}, compiled, nil)
 
-	reply := s.Answer(query("www.example.com", dns.TypeA))
+	reply := s.ask(t, query("www.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String())
@@ -240,11 +243,11 @@ func TestANameAboveOneTheZoneHoldsIsNeverNXDOMAIN(t *testing.T) {
 	s := zoned(t, &cloud{}, zoneOf("example.com", "", "a.b.c 300 IN TXT \"deep\"").pointing("db.eu"), nil)
 
 	for _, name := range []string{"b.c.example.com", "c.example.com", "eu.example.com"} {
-		reply := s.Answer(query(name, dns.TypeA))
+		reply := s.ask(t, query(name, dns.TypeA))
 		require.Equal(t, dns.RcodeSuccess, reply.Rcode, name)
 		require.Empty(t, reply.Answer, name)
 	}
-	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.b.c.example.com", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeNameError, s.ask(t, query("x.b.c.example.com", dns.TypeA)).Rcode)
 }
 
 // TestANAMEWITHNORECORDOFTHATTYPEEXISTS. NOERROR with no records says "no A
@@ -252,7 +255,7 @@ func TestANameAboveOneTheZoneHoldsIsNeverNXDOMAIN(t *testing.T) {
 func TestANameDeclaredAtAnotherTypeIsNoerrorAndEmpty(t *testing.T) {
 	s := zoning(t, "example.com", "@ 3600 IN MX 10 mail.example.com.")
 
-	reply := s.Answer(query("example.com", dns.TypeA))
+	reply := s.ask(t, query("example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode, "the name exists and has no A")
 	require.Empty(t, reply.Answer)
 }
@@ -261,7 +264,7 @@ func TestANameDeclaredAtAnotherTypeIsNoerrorAndEmpty(t *testing.T) {
 func TestANameItsZoneSaysNothingOfIsNXDOMAIN(t *testing.T) {
 	s := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
 
-	reply := s.Answer(query("other.example.com", dns.TypeA))
+	reply := s.ask(t, query("other.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeNameError, reply.Rcode)
 	require.True(t, reply.Authoritative)
 }
@@ -271,7 +274,7 @@ func TestANameInNoZoneIsRefused(t *testing.T) {
 	s := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
 
 	for _, qtype := range []uint16{dns.TypeA, dns.TypeCAA, dns.TypeSRV} {
-		reply := s.Answer(query("shop.elsewhere.net", qtype))
+		reply := s.ask(t, query("shop.elsewhere.net", qtype))
 		require.Equal(t, dns.RcodeRefused, reply.Rcode, dns.TypeToString[qtype])
 		require.False(t, reply.Authoritative, "it is authoritative for nothing holding it")
 		require.Empty(t, reply.Answer)
@@ -286,7 +289,7 @@ func TestAnUnparseableLineIsSkippedAndTheRestAreServed(t *testing.T) {
 		"www 300 IN A 1.2.3.4",
 	)
 
-	reply := s.Answer(query("www.example.com", dns.TypeA))
+	reply := s.ask(t, query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1, "the good line still answers")
 }
 
@@ -295,5 +298,5 @@ func TestAnUnparseableLineIsSkippedAndTheRestAreServed(t *testing.T) {
 func TestAZoneThatCannotBeReadIsServfail(t *testing.T) {
 	s := unreadable(t, "example.com", nil)
 
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("www.example.com", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("www.example.com", dns.TypeA)).Rcode)
 }

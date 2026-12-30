@@ -14,6 +14,12 @@
 // the message came on: a stream negotiated for it, then reset. The answer goes in
 // the book, and a change is announced as identify announces one, with
 // EvtPeerProtocolsUpdated.
+//
+// Identify runs once on a connection. One it failed on leaves a peer heard of on no
+// other connection with nothing in the book for as long as it lives, so gossip,
+// routing and discovery, which go by the book, pass the peer by. A Keeper connects
+// to such a peer again, so identify runs on a new connection: soon after the first
+// failure, and twice as long after each failure that follows, up to reconnectMax.
 package protobook
 
 import (
@@ -43,6 +49,11 @@ const (
 	// eventBuffer is slack for a burst of messages: libp2p blocks an emitter whose
 	// subscriber is behind.
 	eventBuffer = 128
+
+	// A peer identify failed on is connected again after reconnectFirst, and after
+	// twice as long as the last time each time it fails again, up to reconnectMax.
+	reconnectFirst = 50 * time.Millisecond
+	reconnectMax   = 5 * time.Second
 )
 
 // Keeper holds a host's book to what its peers answer.
@@ -56,8 +67,11 @@ type Keeper struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	// heard is what each connected peer's last message named. It is the loop's own.
+	// heard is what each connected peer's last message named, and pause how long the
+	// loop waits before it connects again to a peer identify failed on. Both are the
+	// loop's own.
 	heard map[peer.ID][]protocol.ID
+	pause map[peer.ID]time.Duration
 
 	mu     sync.Mutex
 	asking map[question]bool
@@ -77,7 +91,11 @@ func Keep(ctx context.Context, h host.Host) (*Keeper, error) {
 
 func keep(ctx context.Context, h host.Host, timeout, retry time.Duration) (*Keeper, error) {
 	sub, err := h.EventBus().Subscribe(
-		[]any{new(event.EvtPeerIdentificationCompleted), new(event.EvtPeerConnectednessChanged)},
+		[]any{
+			new(event.EvtPeerIdentificationCompleted),
+			new(event.EvtPeerIdentificationFailed),
+			new(event.EvtPeerConnectednessChanged),
+		},
 		eventbus.BufSize(eventBuffer),
 		eventbus.Name("p2p/protobook"),
 	)
@@ -97,6 +115,7 @@ func keep(ctx context.Context, h host.Host, timeout, retry time.Duration) (*Keep
 		retry:   retry,
 		done:    make(chan struct{}),
 		heard:   make(map[peer.ID][]protocol.ID),
+		pause:   make(map[peer.ID]time.Duration),
 		asking:  make(map[question]bool),
 	}
 	k.ctx, k.cancel = context.WithCancel(ctx)
@@ -126,7 +145,10 @@ func (k *Keeper) run(sub event.Subscription) {
 			}
 			switch v := e.(type) {
 			case event.EvtPeerIdentificationCompleted:
+				delete(k.pause, v.Peer)
 				k.heardFrom(v.Peer, v.Protocols)
+			case event.EvtPeerIdentificationFailed:
+				k.unidentified(v.Peer)
 			case event.EvtPeerConnectednessChanged:
 				if v.Connectedness != network.Connected {
 					delete(k.heard, v.Peer)
@@ -154,6 +176,56 @@ func (k *Keeper) heardFrom(p peer.ID, said []protocol.ID) {
 	for _, id := range disputed(said, book, before) {
 		k.ask(question{peer: p, protocol: id})
 	}
+}
+
+// unidentified connects to p again, after a pause, if identify failed on its
+// connection and nothing is in the book for it. It is called from the loop only.
+func (k *Keeper) unidentified(p peer.ID) {
+	if !k.unknown(p) {
+		return
+	}
+	pause, failed := k.pause[p]
+	if !failed {
+		pause = reconnectFirst
+	}
+	k.pause[p] = min(2*pause, reconnectMax)
+	k.asks.Add(1)
+	go func() {
+		defer k.asks.Done()
+		select {
+		case <-time.After(pause):
+		case <-k.ctx.Done():
+			return
+		}
+		if k.unknown(p) {
+			k.reconnect(p)
+		}
+	}()
+}
+
+// unknown reports whether p is connected with nothing in the book.
+func (k *Keeper) unknown(p peer.ID) bool {
+	if k.host.Network().Connectedness(p) != network.Connected {
+		return false
+	}
+	book, err := k.host.Peerstore().GetProtocols(p)
+	return err == nil && len(book) == 0
+}
+
+// reconnect closes p's connections and connects to it again, where the book has it
+// and where its connections reached it. One that fails leaves p for whoever needs
+// it to dial.
+func (k *Keeper) reconnect(p peer.ID) {
+	at := k.host.Peerstore().PeerInfo(p)
+	for _, c := range k.host.Network().ConnsToPeer(p) {
+		if a := c.RemoteMultiaddr(); !slices.ContainsFunc(at.Addrs, a.Equal) {
+			at.Addrs = append(at.Addrs, a)
+		}
+	}
+	k.host.Network().ClosePeer(p)
+	ctx, cancel := context.WithTimeout(k.ctx, k.timeout)
+	defer cancel()
+	k.host.Connect(ctx, at)
 }
 
 // disputed is every protocol a message, the book and the message before it do not

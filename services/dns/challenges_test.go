@@ -15,7 +15,7 @@ import (
 
 // presenting is dns in a cloud issuing certificates for tau.example.io, and cm's
 // writer of DNS-01 values on its node: each holding its own copy of the values.
-func presenting(t *testing.T) (*Service, *cm.Challenges) {
+func presenting(t *testing.T) (server, *cm.Challenges) {
 	t.Helper()
 	l := newLAN(t)
 	l.cm = issuing
@@ -44,7 +44,7 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 	// The reader answers once any value has reached its copy; wait for both.
 	var reply *dns.Msg
 	require.Eventually(t, func() bool {
-		reply = s.Answer(query("_acme-challenge.Build.tau.example.io", dns.TypeTXT))
+		reply = s.ask(t, query("_acme-challenge.Build.tau.example.io", dns.TypeTXT))
 		return len(reply.Answer) == 2
 	}, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -55,24 +55,26 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 	require.ElementsMatch(t, []string{"one", "two"}, txt)
 
 	// The zone's own, which is where a wildcard is proved.
-	reply = s.Answer(query("_acme-challenge.tau.example.io", dns.TypeTXT))
+	reply = s.ask(t, query("_acme-challenge.tau.example.io", dns.TypeTXT))
+	require.Len(t, reply.Answer, 1)
 	require.Equal(t, []string{"apex"}, reply.Answer[0].(*dns.TXT).Txt)
 
 	// A name under tau.<cloud>, where the cloud's own services are named.
-	reply = s.Answer(query("_acme-challenge.auth.tau.servicetest", dns.TypeTXT))
+	reply = s.ask(t, query("_acme-challenge.auth.tau.servicetest", dns.TypeTXT))
+	require.Len(t, reply.Answer, 1)
 	require.Equal(t, []string{"service"}, reply.Answer[0].(*dns.TXT).Txt)
 
 	// Nothing presented is SERVFAIL, not "no record": the value may not have
 	// reached this node yet. Another type holds nothing.
-	reply = s.Answer(query("_acme-challenge.other.tau.example.io", dns.TypeTXT))
+	reply = s.ask(t, query("_acme-challenge.other.tau.example.io", dns.TypeTXT))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 	require.Empty(t, reply.Answer)
-	reply = s.Answer(query("_acme-challenge.build.tau.example.io", dns.TypeA))
+	reply = s.ask(t, query("_acme-challenge.build.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 
 	// Outside the zone it is not this function's name.
-	reply = s.Answer(query("_acme-challenge.example.com", dns.TypeTXT))
+	reply = s.ask(t, query("_acme-challenge.example.com", dns.TypeTXT))
 	require.Empty(t, reply.Answer)
 }
 
@@ -88,7 +90,7 @@ func TestAChallengeStoreThatCannotBeReadIsSERVFAIL(t *testing.T) {
 	s, writer := presenting(t)
 	require.NoError(t, writer.Present(t.Context(), "tau.example.io", "apex"))
 	s.from.challenges = challengesOver(unanswering{}, "tau.example.io")
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("_acme-challenge.tau.example.io", dns.TypeTXT)).Rcode)
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("_acme-challenge.tau.example.io", dns.TypeTXT)).Rcode)
 }
 
 func TestChallengesNeedAZone(t *testing.T) {

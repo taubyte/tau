@@ -187,7 +187,7 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 
 	p.messaging, err = pubsub.NewGossipSub(
 		p.ctx,
-		p.host,
+		gossipHost{p.host},
 		pubsub.WithFloodPublish(true),
 	)
 	if err != nil {

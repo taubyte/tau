@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 
@@ -74,9 +75,36 @@ func (h *harness) listen(t testing.TB) string {
 	return strings.TrimPrefix(srv.URL, "http://")
 }
 
-func dial(t testing.TB, addr, host string) (*websocket.Conn, *http.Response, error) {
+// handshake is a browser's websocket handshake and what it was answered.
+type handshake struct {
+	conn *websocket.Conn
+	res  *http.Response
+	err  error
+}
+
+// dial is a browser's handshake with the gateway listening at addr, for host at
+// path, sent again as again says.
+func (h *harness) dial(t testing.TB, addr, host, path string) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
-	return websocket.DefaultDialer.Dial("ws://"+addr+"/", http.Header{"Host": []string{host}})
+	got := again(t, h, func() (handshake, int) {
+		conn, res, err := websocket.DefaultDialer.Dial("ws://"+addr+path, http.Header{"Host": []string{host}})
+		if res == nil {
+			return handshake{conn, res, err}, 0
+		}
+		return handshake{conn, res, err}, res.StatusCode
+	})
+	return got.conn, got.res, got.err
+}
+
+// upgraded is the gateway's answer to the handshake upgradeRequest makes for host at
+// path, sent again as again says.
+func (h *harness) upgraded(t testing.TB, host, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return h.answered(t, func() *http.Request {
+		r := upgradeRequest(host)
+		r.URL.Path = path
+		return r
+	})
 }
 
 // upgradeRequest is what a browser's handshake looks like, for the refusals
@@ -132,7 +160,7 @@ func read(t testing.TB, conn *websocket.Conn) string {
 // the workload publishes reaches the browser: the two are on one topic.
 func meets(t testing.TB, h *harness, fqdn, path, handle string) (*websocket.Conn, bus.Attachment) {
 	t.Helper()
-	conn, res, err := websocket.DefaultDialer.Dial("ws://"+h.listen(t)+path, http.Header{"Host": []string{fqdn}})
+	conn, res, err := h.dial(t, h.listen(t), fqdn, path)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusSwitchingProtocols, res.StatusCode)
 	t.Cleanup(func() { conn.Close() })
@@ -180,7 +208,7 @@ func TestABusIsReachedAtItsGeneratedName(t *testing.T) {
 	fqdn, _ := busNamed(t, "presence", "tau.example.io")
 	require.True(t, strings.HasSuffix(fqdn, ".tau.example.io"))
 
-	conn, res, err := dial(t, h.listen(t), fqdn)
+	conn, res, err := h.dial(t, h.listen(t), fqdn, "/")
 	require.NoError(t, err)
 	require.Equal(t, http.StatusSwitchingProtocols, res.StatusCode)
 	conn.Close()
@@ -190,8 +218,7 @@ func TestAPlainRequestToABusIsToldToUpgrade(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: busCloud})
 	fqdn, _ := busNamed(t, "presence", busCloud)
 
-	w := recorder()
-	h.Gateway.Handler().ServeHTTP(w, httptestRequest(http.MethodGet, "/", fqdn))
+	w := h.answered(t, func() *http.Request { return httptestRequest(http.MethodGet, "/", fqdn) })
 	require.Equal(t, http.StatusUpgradeRequired, w.Code)
 	require.Contains(t, w.Body.String(), "websocket")
 }
@@ -218,10 +245,7 @@ func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 	h.Workers.mu.Unlock()
 	fqdn, id := busNamed(t, "chat", busCloud)
 
-	w := recorder()
-	r := upgradeRequest(fqdn)
-	r.URL.Path = "/room-42"
-	h.Gateway.Handler().ServeHTTP(w, r)
+	w := h.upgraded(t, fqdn, "/room-42")
 
 	require.Equal(t, http.StatusForbidden, w.Code)
 	require.False(t, h.attached(specs.Handle("shop", "prod", id)+"/room-42"), "nothing was subscribed to")
@@ -231,20 +255,39 @@ func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 	require.NotContains(t, w.Body.String(), "may-open")
 }
 
+// cutOff is a validator the network keeps from answering.
+type cutOff struct{ Admits }
+
+func (cutOff) AdmitInstance(context.Context, string, map[string]string, string) error {
+	return connect.NewError(connect.CodeUnavailable, errors.New("stream reset"))
+}
+
+// A validator the network kept from answering has refused nothing: the browser is
+// told to come back, and not that its instance was refused.
+func TestAnInstanceWhoseValidatorCannotBeAskedIsNotRefused(t *testing.T) {
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	h.Gateway.admits = cutOff{h.Gateway.admits}
+	fqdn, id := busNamed(t, "chat", busCloud)
+
+	w := recorder()
+	r := upgradeRequest(fqdn)
+	r.URL.Path = "/room-42"
+	h.Gateway.Handler().ServeHTTP(w, r)
+
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.False(t, h.attached(specs.Handle("shop", "prod", id)+"/room-42"), "nothing was subscribed to")
+}
+
 func TestABusIsAddressedTheWayItsBlockSaysItIs(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: busCloud})
 
 	many, manyID := busNamed(t, "chat", busCloud)
-	w := recorder()
-	h.Gateway.Handler().ServeHTTP(w, upgradeRequest(many))
+	w := h.upgraded(t, many, "/")
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Contains(t, w.Body.String(), "holds many instances")
 
 	one, oneID := busNamed(t, "presence", busCloud)
-	w = recorder()
-	r := upgradeRequest(one)
-	r.URL.Path = "/room-42"
-	h.Gateway.Handler().ServeHTTP(w, r)
+	w = h.upgraded(t, one, "/room-42")
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Contains(t, w.Body.String(), "holds one topic")
 
@@ -256,10 +299,7 @@ func TestAPathWithTwoSegmentsIsNotAnInstance(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: busCloud})
 	fqdn, id := busNamed(t, "chat", busCloud)
 
-	w := recorder()
-	r := upgradeRequest(fqdn)
-	r.URL.Path = "/room-42/sub"
-	h.Gateway.Handler().ServeHTTP(w, r)
+	w := h.upgraded(t, fqdn, "/room-42/sub")
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.False(t, h.attached(specs.Handle("shop", "prod", id)+"/room-42/sub"))
@@ -300,8 +340,7 @@ func TestAnAttachmentIsMeteredAsAnAttach(t *testing.T) {
 func TestAnUpgradeAtANameWithNoBusIsARequest(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: busCloud})
 
-	w := recorder()
-	h.Gateway.Handler().ServeHTTP(w, upgradeRequest("ask.example.com"))
+	w := h.upgraded(t, "ask.example.com", "/")
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code, "`ask` is POST-only, which is the route answering")
 	require.Empty(t, h.in.Messaging().GetTopics(), "and nothing was attached for it")
 }

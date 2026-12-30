@@ -1,6 +1,7 @@
 package instance
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
@@ -32,8 +35,8 @@ func linkedPeers(t *testing.T, mn *peer.Mocknet, n int) []peer.Node {
 	t.Helper()
 
 	// Every peer gossips before it is connected: a pubsub stream is opened at start or
-	// when identify reports gossip, never retried, and a late identify push is limited
-	// per subnet (every mocknet peer shares one).
+	// when identify reports gossip, and a late identify push is limited per subnet
+	// (every mocknet peer shares one).
 	peers := make([]peer.Node, n)
 	for i := range n {
 		peers[i] = mockPeer(t, mn)
@@ -98,11 +101,14 @@ func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 	}
 	nodes, _ := fleet(t, mn, configs...)
 
+	// A stream the network ends is opened again while the two stay connected, and a
+	// cut pair is connected again once it ends, so each stream is there in the end.
 	for i, from := range nodes {
-		peers := from.Messaging().ListPeers("")
 		for j, to := range nodes {
 			if i != j {
-				require.Contains(t, peers, to.Host().ID(), "node %d has no stream to node %d", i, j)
+				require.Eventually(t, func() bool {
+					return slices.Contains(from.Messaging().ListPeers(""), to.Host().ID())
+				}, 30*time.Second, 10*time.Millisecond, "node %d has no stream to node %d%s", i, j, gossipWith{from.Host()})
 			}
 		}
 	}
@@ -123,7 +129,7 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 
 	finds(t, compute, manifests.Protocol)
 
-	spec, err := held[1].worker.Worker().Resolve(t.Context(), workerTarget())
+	spec, err := rpctest.Again(t, func() (invoke.Spec, error) { return held[1].worker.Worker().Resolve(t.Context(), workerTarget()) })
 	require.NoError(t, err)
 	require.Equal(t, "oci", spec.Runtime)
 	require.Equal(t, "ghcr.io/acme/checkout:1", spec.Artifact, "the image the project's package names")
@@ -152,10 +158,21 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	reached, err := workers.New(edge.Node)
 	require.NoError(t, err)
 	t.Cleanup(func() { reached.Close() })
-	res, err := reached.Invoke(t.Context(), workers.Callee{Address: workerTarget()}, &invoke.Request{Method: "GET", Path: "/"})
-	require.Error(t, err, "the tier starts nothing in this test")
-	require.Nil(t, res)
-	require.NotContains(t, err.Error(), "no worker is ready", "a worker was found and asked")
+
+	// A RUN THE NETWORK FAULTED may have failed before it asked the worker, so only a
+	// run it carried intact says the worker was asked. A faulted run is made again
+	// after a pause, which outlasts a cut.
+	require.NoError(t, rpc.Retry{}.Do(t.Context(), func() error {
+		before := mn.Faulted(edge.ID(), compute.ID())
+		res, err := reached.Invoke(t.Context(), workers.Callee{Address: workerTarget()}, &invoke.Request{Method: "GET", Path: "/"})
+		require.Error(t, err, "the tier starts nothing in this test")
+		require.Nil(t, res)
+		if mn.Faulted(edge.ID(), compute.ID()) != before {
+			return fmt.Errorf("the network faulted the invoke: %w", err)
+		}
+		require.NotContains(t, err.Error(), "no worker is ready", "a worker was found and asked")
+		return nil
+	}), "no invoke was carried with no fault between the gateway and the worker")
 }
 
 func TestAWarmWorkerIsAdvertised(t *testing.T) {
@@ -172,7 +189,7 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	require.NoError(t, err)
 	finds(t, compute, manifests.Protocol)
 
-	_, err = held[1].worker.Worker().Resolve(t.Context(), workerTarget())
+	_, err = rpctest.Again(t, func() (invoke.Spec, error) { return held[1].worker.Worker().Resolve(t.Context(), workerTarget()) })
 	require.NoError(t, err)
 
 	// THE CLAIM REACHES PLACEMENT, on the other node, which routes the deployment to it.
@@ -262,7 +279,7 @@ func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 		return kv.Put(t.Context(), "session:1", []byte("alice")) == nil
 	}, 30*time.Second, 100*time.Millisecond, "the database service was never reachable over the wire")
 
-	value, err := kv.Get(t.Context(), "session:1")
+	value, err := rpctest.Again(t, func() ([]byte, error) { return kv.Get(t.Context(), "session:1") })
 	require.NoError(t, err)
 	require.Equal(t, []byte("alice"), value)
 }

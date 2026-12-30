@@ -47,6 +47,25 @@ func (a *asked) questions() []invoke.Question {
 	return slices.Clone(a.question)
 }
 
+// mark is how many questions it has been asked.
+func (a *asked) mark() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.question)
+}
+
+// rewind lets go of the questions asked since mark, by a query the network failed,
+// once none of them was asked twice: one query asks the resolver once.
+func (a *asked) rewind(t testing.TB, mark int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	since := a.question[mark:]
+	for i, q := range since {
+		require.NotContains(t, since[i+1:], q, "one query asked the resolver twice")
+	}
+	a.question = a.question[:mark]
+}
+
 func (*asked) Invoke(context.Context, worker.Target, *invoke.Request) (*invoke.Response, error) {
 	return nil, errNotHere
 }
@@ -64,7 +83,7 @@ func (*asked) Authorize(context.Context, worker.Target, *invoke.Connection) (*in
 }
 func (*asked) Conn(context.Context, worker.Target, string) (net.Conn, error) { return nil, errNotHere }
 
-func resolving(t *testing.T, apex string, r *asked, lines ...string) *Service {
+func resolving(t *testing.T, apex string, r *asked, lines ...string) server {
 	t.Helper()
 	return zoned(t, &cloud{}, zoneOf(apex, "warren", lines...), r)
 }
@@ -78,7 +97,7 @@ func TestAResolverAnswersAName(t *testing.T) {
 		"geo.example.com.": records("geo 60 IN A 203.0.113.9"),
 	}})
 
-	reply := s.Answer(query("geo.example.com", dns.TypeA))
+	reply := s.ask(t, query("geo.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "203.0.113.9", reply.Answer[0].(*dns.A).A.String())
@@ -88,7 +107,7 @@ func TestAResolverIsAskedTheAbsoluteNameAndTheType(t *testing.T) {
 	r := &asked{answers: map[string]*invoke.Resolution{}}
 	s := resolving(t, "example.com", r)
 
-	s.Answer(query("Geo.Example.COM", dns.TypeAAAA))
+	s.ask(t, query("Geo.Example.COM", dns.TypeAAAA))
 
 	require.Equal(t, []invoke.Question{{Name: "geo.example.com.", Type: "AAAA"}}, r.questions(),
 		"absolute and lower-cased, so a guest matching on it need not guess")
@@ -100,7 +119,7 @@ func TestAWrittenRecordBeatsTheResolver(t *testing.T) {
 	}}
 	s := resolving(t, "example.com", r, "www 300 IN A 1.2.3.4")
 
-	reply := s.Answer(query("www.example.com", dns.TypeA))
+	reply := s.ask(t, query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "1.2.3.4", reply.Answer[0].(*dns.A).A.String(), "the authored line")
 	require.Empty(t, r.questions(), "and the expensive arm was never asked")
@@ -111,7 +130,7 @@ func TestAResolverSayingEmptyIsNoErrorWithNoRecords(t *testing.T) {
 		"quiet.example.com.": {Exists: true, Records: []string{}},
 	}})
 
-	reply := s.Answer(query("quiet.example.com", dns.TypeA))
+	reply := s.ask(t, query("quiet.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
@@ -121,7 +140,7 @@ func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
 		"gone.example.com.": {Exists: false},
 	}})
 
-	reply := s.Answer(query("gone.example.com", dns.TypeA))
+	reply := s.ask(t, query("gone.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeNameError, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
@@ -133,12 +152,12 @@ func TestTheResolverIsNotAskedWhatTheZonePointsAtAResource(t *testing.T) {
 	r := &asked{answers: map[string]*invoke.Resolution{"shop.example.com.": {Exists: false}}}
 	s := zoned(t, proxies, zoneOf("example.com", "warren").pointing("shop"), r)
 
-	reply := s.Answer(query("shop.example.com", dns.TypeA))
+	reply := s.ask(t, query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1, "the proxy serving it")
 	require.Empty(t, r.questions())
 
-	mx := s.Answer(query("shop.example.com", dns.TypeMX))
+	mx := s.ask(t, query("shop.example.com", dns.TypeMX))
 	require.Equal(t, dns.RcodeSuccess, mx.Rcode, "absent from the resolver, the name is still the zone's")
 	require.Len(t, r.questions(), 1, "asked only about the type the zone does not answer")
 }
@@ -146,20 +165,30 @@ func TestTheResolverIsNotAskedWhatTheZonePointsAtAResource(t *testing.T) {
 func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
 	s := resolving(t, "example.com", &asked{err: errors.New("the component would not start")})
 
-	reply := s.Answer(query("anything.example.com", dns.TypeA))
+	reply := s.ask(t, query("anything.example.com", dns.TypeA))
 	require.NotEqual(t, dns.RcodeNameError, reply.Rcode,
 		"a resolver that could not run has not said the name is gone")
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
+}
+
+// Nor about a type at a name the zone holds at another: NOERROR with nothing is
+// cached as that type's absence.
+func TestAFailingResolverIsNotAnAbsenceAtANameTheZoneHolds(t *testing.T) {
+	s := resolving(t, "example.com", &asked{err: errors.New("the component would not start")},
+		"www 300 IN A 1.2.3.4")
+
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("www.example.com", dns.TypeMX)).Rcode)
+	require.Len(t, s.ask(t, query("www.example.com", dns.TypeA)).Answer, 1, "what the zone says itself is still answered")
 }
 
 func TestAResolverGivingNoAnswerLeavesTheZonesWord(t *testing.T) {
 	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{}},
 		"www 300 IN A 1.2.3.4")
 
-	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("nope.example.com", dns.TypeA)).Rcode,
+	require.Equal(t, dns.RcodeServerFailure, s.ask(t, query("nope.example.com", dns.TypeA)).Rcode,
 		"a resolver that gave no answer has said nothing about a name the zone does not hold")
 
-	reply := s.Answer(query("www.example.com", dns.TypeA))
+	reply := s.ask(t, query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1, "and the file still answers")
 }
 
@@ -168,7 +197,7 @@ func TestAResolvedLineForAnotherNameIsNotAnAnswer(t *testing.T) {
 		"geo.example.com.": records("somewhereelse 60 IN A 203.0.113.9"),
 	}})
 
-	reply := s.Answer(query("geo.example.com", dns.TypeA))
+	reply := s.ask(t, query("geo.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
@@ -180,7 +209,7 @@ func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
 		"geo.example.com.": records("geo 60 IN A 203.0.113.9"),
 	}})
 
-	reply := s.Answer(query("geo.example.com", dns.TypeA))
+	reply := s.ask(t, query("geo.example.com", dns.TypeA))
 	require.Empty(t, reply.Answer, "an apex that could not be read is not an apex")
 }
 
@@ -189,6 +218,6 @@ func TestAnUnnamedQtypeIsNotAsked(t *testing.T) {
 	s := resolving(t, "example.com", r)
 
 	// 666 has no entry in miekg's TypeToString; 65535 does ("Reserved").
-	s.Answer(query("geo.example.com", 666))
+	s.ask(t, query("geo.example.com", 666))
 	require.Empty(t, r.questions(), "no text form, so nothing was asked")
 }

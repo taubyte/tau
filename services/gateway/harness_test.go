@@ -27,6 +27,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
@@ -66,6 +67,190 @@ type harness struct {
 	nodes    []*servicetest.Instance
 	in       *servicetest.Instance
 	revision uint64
+
+	// tapes is what a test reads back of what was asked and done: the workers', cm's,
+	// and the meter's and the log's when the test keeps them.
+	tapes []tape
+	asks  *asks
+	watch faultWatch
+}
+
+// tape is a record a test reads back. What a request the network failed left on it
+// is let go before the request is sent again, so the test reads what the request
+// that answered did.
+type tape interface {
+	// mark is how far each of its records reaches.
+	mark() []int
+	// rewind lets go of everything after mark.
+	rewind(mark []int)
+}
+
+// faults is how many faults the network has made between any two of h's nodes so
+// far. It only grows.
+func (h *harness) faults() uint64 {
+	var n uint64
+	for i, a := range h.nodes {
+		for _, b := range h.nodes[i+1:] {
+			n += h.mn.Faulted(a.ID(), b.ID())
+		}
+	}
+	return n
+}
+
+// errSendAgain is a 503 the network made, which a client that honours a 503 sends
+// again.
+var errSendAgain = errors.New("the network failed the request, and it is sent again")
+
+// heal is how far past the moment it was made a fault reaches. A cut lasts up to a
+// second and is counted once, as it begins; the nodes it took apart are held back by
+// discovery until they connect again, and the sessions it reset are read through
+// once more after it. A call made in that time can fail with no fault of its own.
+const heal = 3 * time.Second
+
+// faultWatch is when the network last made a fault between a set of nodes, as far
+// as it has been looked at.
+type faultWatch struct {
+	mu    sync.Mutex
+	count uint64
+	at    time.Time
+}
+
+// look is when the count last changed, now if it changed since the last look.
+func (f *faultWatch) look(count uint64) time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if count != f.count {
+		f.count, f.at = count, time.Now()
+	}
+	return f.at
+}
+
+// resend runs send again, pausing as a node's clients do, while a run says it may
+// have been the network's and the network made a fault between two of h's nodes as
+// it ran or in the heal before it. Before each run, what the runs before it left on
+// h's tapes is let go. It is errSendAgain when no run was left intact before the
+// retry ran out.
+func (h *harness) resend(t testing.TB, send func() bool) error {
+	t.Helper()
+	marks := make([][]int, len(h.tapes))
+	for i, tp := range h.tapes {
+		marks[i] = tp.mark()
+	}
+	return rpc.Retry{}.Do(t.Context(), func() error {
+		for i, tp := range h.tapes {
+			tp.rewind(marks[i])
+		}
+		start := time.Now()
+		last := h.watch.look(h.faults())
+		if send() && (h.watch.look(h.faults()) != last || start.Sub(last) < heal) {
+			return errSendAgain
+		}
+		return nil
+	})
+}
+
+// again is what send answers, as a client that honours a 503 has it: sent again
+// while the answer is a 503 and the network made a fault as resend says. A 503
+// with no fault beside it is the gateway's answer, and so is any other status.
+func again[T any](t testing.TB, h *harness, send func() (T, int)) T {
+	t.Helper()
+	var answer T
+	h.resend(t, func() bool {
+		var status int
+		answer, status = send()
+		return status == http.StatusServiceUnavailable
+	})
+	return answer
+}
+
+// errUnavailable is a step answered with a 503.
+var errUnavailable = errors.New("the gateway could not serve it now")
+
+// intact runs step until a run the network made no fault in: a step whose every
+// part must be carried whole, a stream read to its end. A run the network faulted
+// may fail only as a fault makes it fail, which step returns as its error, and
+// requires everything else; the run left intact must not fail.
+func (h *harness) intact(t testing.TB, step func() error) {
+	t.Helper()
+	var err error
+	require.NoError(t, h.resend(t, func() bool {
+		err = step()
+		return true
+	}), "no run was left intact by the network")
+	require.NoError(t, err)
+}
+
+// outcome is what a call answered, or why it answered nothing.
+type outcome[T any] struct {
+	v   T
+	err error
+}
+
+// called is what call answers, made again as again says while its failure is one
+// the gateway tells a client to come back for.
+func called[T any](t testing.TB, h *harness, call func() (T, error)) (T, error) {
+	t.Helper()
+	got := again(t, h, func() (outcome[T], int) {
+		v, err := call()
+		return outcome[T]{v, err}, statusOf(err)
+	})
+	return got.v, got.err
+}
+
+// statusOf is what a client is told of err, 200 for none.
+func statusOf(err error) int {
+	if err == nil {
+		return http.StatusOK
+	}
+	return statusFor(err)
+}
+
+// asks is what cm was asked, as a tape. cm's mock keeps every ask, so what a request
+// the network failed asked it is passed over, not let go.
+type asks struct {
+	cm   *cmmock.CM
+	mu   sync.Mutex
+	kept []string
+	read int
+}
+
+// sync keeps what cm was asked since it was last read. a.mu is held.
+func (a *asks) sync() {
+	all := a.cm.Asked()
+	a.kept = append(a.kept, all[a.read:]...)
+	a.read = len(all)
+}
+
+func (a *asks) mark() []int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.sync()
+	return []int{len(a.kept)}
+}
+
+func (a *asks) rewind(mark []int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.kept = a.kept[:mark[0]]
+	a.read = len(a.cm.Asked())
+}
+
+// asked is what cm was asked, in order, by the requests that answered.
+func (h *harness) asked() []string {
+	h.asks.mu.Lock()
+	defer h.asks.mu.Unlock()
+	h.asks.sync()
+	return slices.Clone(h.asks.kept)
+}
+
+// answered is the gateway's answer to the request made, sent again as again says.
+func (h *harness) answered(t testing.TB, request func() *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	return again(t, h, func() (*httptest.ResponseRecorder, int) {
+		w := httptest.NewRecorder()
+		h.Gateway.Handler().ServeHTTP(w, request())
+		return w, w.Code
+	})
 }
 
 // setup is what a test changes about a gateway before it starts: what it accounts
@@ -148,6 +333,16 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	if set.logger != nil {
 		s.logger = set.logger
 	}
+	h.asks = &asks{cm: h.CM}
+	h.tapes = append(h.tapes, h.Workers, h.asks)
+	if h.Full != nil {
+		h.tapes = append(h.tapes, h.Full)
+	}
+	for _, kept := range []any{set.meter, set.logger} {
+		if tp, ok := kept.(tape); ok {
+			h.tapes = append(h.tapes, tp)
+		}
+	}
 	h.in.Start(t, gatewayclient.Descriptor.Name, s)
 	h.Gateway = s
 	return h
@@ -210,19 +405,17 @@ type cloudWide struct {
 	CM        cm.Config `yaml:"cm,omitempty"`
 }
 
-// do makes one request against the gateway.
+// do is the gateway's answer to one request, sent again as again says.
 func (h *harness) do(t testing.TB, method, url string, body string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
-
-	r := httptest.NewRequest(method, url, strings.NewReader(body))
-	r.RemoteAddr = "203.0.113.7:51000"
-	for i := 0; i+1 < len(headers); i += 2 {
-		r.Header.Set(headers[i], headers[i+1])
-	}
-
-	w := httptest.NewRecorder()
-	h.Gateway.Handler().ServeHTTP(w, r)
-	return w
+	return h.answered(t, func() *http.Request {
+		r := httptest.NewRequest(method, url, strings.NewReader(body))
+		r.RemoteAddr = "203.0.113.7:51000"
+		for i := 0; i+1 < len(headers); i += 2 {
+			r.Header.Set(headers[i], headers[i+1])
+		}
+		return r
+	})
 }
 
 func compiled(t testing.TB) []byte {
@@ -541,6 +734,20 @@ func (w *recordingWorkers) Conn(ctx context.Context, at worker.Target, port stri
 		out.Write(workload)
 	}()
 	return client, nil
+}
+
+func (w *recordingWorkers) mark() []int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return []int{len(w.calls), len(w.transformed), len(w.routed), len(w.admitted), len(w.guarded), len(w.filed)}
+}
+
+func (w *recordingWorkers) rewind(mark []int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.calls, w.transformed, w.routed = w.calls[:mark[0]], w.transformed[:mark[1]], w.routed[:mark[2]]
+	w.admitted, w.declared = w.admitted[:mark[3]], w.declared[:mark[3]]
+	w.guarded, w.filed = w.guarded[:mark[4]], w.filed[:mark[5]]
 }
 
 func (w *recordingWorkers) seen() []call {

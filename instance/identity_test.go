@@ -14,6 +14,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	authService "github.com/taubyte/tau/services/auth"
@@ -61,7 +62,9 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	defer client.Close()
 	identities := authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL())
 
-	got, err := identities.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "someone-else"}))
+	got, err := rpctest.Again(t, func() (*connect.Response[authv1.Admission], error) {
+		return identities.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "someone-else"}))
+	})
 	require.NoError(t, err)
 	require.False(t, got.Msg.GetAdmitted())
 	require.Equal(t, "not linked", got.Msg.GetReason())

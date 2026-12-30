@@ -36,59 +36,87 @@ func ended(t *testing.T, c net.Conn, wait time.Duration) bool {
 	return !errors.Is(err, os.ErrDeadlineExceeded)
 }
 
-func TestAQuietConnectionEndsAfterItsIdleTimeout(t *testing.T) {
-	l, _ := serve(t, living("idle: 200ms"), &workers{})
-	c, opened := dialed(t, l)
+// A connection the network fails ends early: how long one lived is asserted of a run
+// the network did not fault.
 
-	require.True(t, ended(t, c, 5*time.Second), "a quiet connection was kept open")
-	require.GreaterOrEqual(t, time.Since(opened), 200*time.Millisecond)
+func TestAQuietConnectionEndsAfterItsIdleTimeout(t *testing.T) {
+	s, l, _ := serve(t, living("idle: 200ms"), &workers{})
+
+	s.trials(t, func(r trial) {
+		c, opened := dialed(t, l)
+		require.True(t, ended(t, c, 5*time.Second), "a quiet connection was kept open")
+		if r.faulted() {
+			return
+		}
+		require.GreaterOrEqual(t, time.Since(opened), 200*time.Millisecond)
+	})
 }
 
 func TestAConnectionWithNoLifetimeIsKeptWhileQuiet(t *testing.T) {
-	l, _ := serve(t, servable(), &workers{})
-	c, _ := dialed(t, l)
+	s, l, _ := serve(t, servable(), &workers{})
 
-	require.False(t, ended(t, c, 500*time.Millisecond), "nothing said to end it")
+	s.trials(t, func(r trial) {
+		c, _ := dialed(t, l)
+		kept := !ended(t, c, 500*time.Millisecond)
+		if r.faulted() {
+			return
+		}
+		require.True(t, kept, "nothing said to end it")
+	})
 }
 
 // Traffic either way keeps a connection alive past its idle timeout.
 func TestABusyConnectionOutlivesItsIdleTimeout(t *testing.T) {
-	l, _ := serve(t, living("idle: 200ms"), &workers{said: "pong:"})
-	c, opened := dialed(t, l)
+	s, l, _ := serve(t, living("idle: 200ms"), &workers{said: "pong:"})
 
-	for range 8 {
-		_, err := c.Write([]byte("x"))
+	s.trials(t, func(r trial) {
+		c, opened := dialed(t, l)
+		for range 8 {
+			if _, err := c.Write([]byte("x")); err != nil {
+				require.True(t, r.faulted(), "a busy connection ended with no fault on the proxy's streams: %v", err)
+				return
+			}
+			time.Sleep(75 * time.Millisecond)
+		}
+		require.Greater(t, time.Since(opened), 500*time.Millisecond)
+		c.(*net.TCPConn).CloseWrite()
+		require.NoError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
+		got, err := io.ReadAll(c)
+		if r.faulted() {
+			prefixOf(t, "pong:xxxxxxxx")(string(got))
+			return
+		}
 		require.NoError(t, err)
-		time.Sleep(75 * time.Millisecond)
-	}
-	require.Greater(t, time.Since(opened), 500*time.Millisecond)
-	require.NoError(t, c.(*net.TCPConn).CloseWrite())
-	require.NoError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
-	got, err := io.ReadAll(c)
-	require.NoError(t, err)
-	require.Equal(t, "pong:xxxxxxxx", string(got), "the answer still came back")
+		require.Equal(t, "pong:xxxxxxxx", string(got), "the answer still came back")
+	})
 }
 
 func TestAConnectionEndsAtItsMaxLifetimeHoweverBusy(t *testing.T) {
-	l, _ := serve(t, living("max: 300ms"), &workers{said: "pong:"})
-	c, opened := dialed(t, l)
+	s, l, _ := serve(t, living("max: 300ms"), &workers{said: "pong:"})
 
-	stop := make(chan struct{})
-	t.Cleanup(func() { close(stop) })
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-				if _, err := c.Write([]byte("x")); err != nil {
+	s.trials(t, func(r trial) {
+		c, opened := dialed(t, l)
+
+		stop := make(chan struct{})
+		defer close(stop)
+		go func() {
+			for {
+				select {
+				case <-stop:
 					return
+				case <-time.After(20 * time.Millisecond):
+					if _, err := c.Write([]byte("x")); err != nil {
+						return
+					}
 				}
 			}
+		}()
+		require.True(t, ended(t, c, 5*time.Second), "a busy connection outlived its max lifetime")
+		if r.faulted() {
+			return
 		}
-	}()
-	require.True(t, ended(t, c, 5*time.Second), "a busy connection outlived its max lifetime")
-	require.GreaterOrEqual(t, time.Since(opened), 300*time.Millisecond)
+		require.GreaterOrEqual(t, time.Since(opened), 300*time.Millisecond)
+	})
 }
 
 // A CONNECTION THROUGH A PROXY ITS DEPLOYMENT DROPPED IS ENDED: nothing is kept open
@@ -96,14 +124,30 @@ func TestAConnectionEndsAtItsMaxLifetimeHoweverBusy(t *testing.T) {
 func TestAConnectionEndsWhenItsDeploymentDropsTheProxy(t *testing.T) {
 	c := newCloud(t, servable(), &workers{})
 	s, _ := c.proxy(t, Config{})
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
-	conn, _ := dialed(t, l)
-	require.Eventually(t, func() bool { return s.handling.Load() == 1 }, 5*time.Second, 10*time.Millisecond)
-	require.False(t, ended(t, conn, 200*time.Millisecond), "carried while the proxy is declared")
+	l := accepting(t, s)
 
-	c.publish(t, nil)
-	require.True(t, ended(t, conn, 5*time.Second), "the connection outlived its proxy")
-	require.Eventually(t, func() bool { return s.handling.Load() == 0 }, 5*time.Second, 10*time.Millisecond)
+	s.trials(t, func(r trial) {
+		if r.n > 0 {
+			c.publish(t, servable())
+			require.Eventually(t, func() bool {
+				_, _, _, _, err := s.resource(t.Context(), pgwire())
+				return err == nil
+			}, 5*time.Second, 10*time.Millisecond, "the proxy never read it declared again")
+		}
+
+		conn, _ := dialed(t, l)
+		// While the network carries it, a connection to a declared proxy is held.
+		if !r.until(t, func() bool { return s.handling.Load() == 1 }, 5*time.Second, "it was never carried") {
+			return
+		}
+		kept := !ended(t, conn, 200*time.Millisecond)
+		if r.faulted() {
+			return
+		}
+		require.True(t, kept, "carried while the proxy is declared")
+
+		c.publish(t, nil)
+		require.True(t, ended(t, conn, 5*time.Second), "the connection outlived its proxy")
+		require.Eventually(t, func() bool { return s.handling.Load() == 0 }, 5*time.Second, 10*time.Millisecond)
+	})
 }

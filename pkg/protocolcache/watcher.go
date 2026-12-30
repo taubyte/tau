@@ -83,8 +83,11 @@ func WasBound(h http.Header, err error) bool {
 type WatcherLimits struct {
 	// Sessions is how many nodes a reader watches through at once.
 	Sessions int
-	// Retry is how long a node a session could not be opened on, or that ended one,
-	// is passed over.
+	// Retry is the longest a node a session could not be opened on, or that ended one,
+	// is passed over. Its first failure passes it over for a fiftieth of that, each
+	// failure after it for twice as long as the last, so one fault costs a reader its
+	// watch for moments and a node that keeps failing is asked no more than once a
+	// Retry.
 	Retry time.Duration
 	// Misses is how many beats a session may miss before it is ended.
 	Misses int
@@ -122,7 +125,7 @@ type Watcher[N Node] struct {
 	caches      []wentLive
 	live        []*watchSession[N]
 	opening     map[libp2ppeer.ID]bool
-	failed      map[libp2ppeer.ID]time.Time
+	failed      map[libp2ppeer.ID]failure
 	fallback    N
 	hasFallback bool
 	closed      bool
@@ -133,7 +136,35 @@ func NewWatcher[N Node](from Nodes[N], limits WatcherLimits) *Watcher[N] {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Watcher[N]{
 		from: from, limits: limits, ctx: ctx, cancel: cancel,
-		wake: make(chan struct{}, 1), opening: map[libp2ppeer.ID]bool{}, failed: map[libp2ppeer.ID]time.Time{},
+		wake: make(chan struct{}, 1), opening: map[libp2ppeer.ID]bool{}, failed: map[libp2ppeer.ID]failure{},
+	}
+}
+
+// failure is the last time a node failed a session, and how long it is passed over
+// for it.
+type failure struct {
+	at    time.Time
+	pause time.Duration
+}
+
+// failedOn passes id over after it failed a session at now: briefly the first time,
+// twice as long as the last time while it keeps failing, up to Retry. A node that has
+// held a session longer than Retry since it last failed starts brief again. The
+// caller holds w.mu.
+func (w *Watcher[N]) failedOn(id libp2ppeer.ID, now time.Time) {
+	pause := max(w.limits.Retry/50, time.Millisecond)
+	if last, ok := w.failed[id]; ok && now.Sub(last.at) < last.pause+w.limits.Retry {
+		pause = min(2*last.pause, w.limits.Retry)
+	}
+	w.failed[id] = failure{at: now, pause: pause}
+	time.AfterFunc(pause, w.poke)
+}
+
+// poke has keep look for a session to open now.
+func (w *Watcher[N]) poke() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -278,7 +309,7 @@ func (w *Watcher[N]) top() {
 		if want == 0 {
 			break
 		}
-		if used[id] || w.opening[id] || now.Sub(w.failed[id]) < w.limits.Retry {
+		if f, ok := w.failed[id]; used[id] || w.opening[id] || ok && now.Sub(f.at) < f.pause {
 			continue
 		}
 		w.opening[id] = true
@@ -293,7 +324,7 @@ func (w *Watcher[N]) open(id libp2ppeer.ID) {
 	w.mu.Lock()
 	delete(w.opening, id)
 	if err != nil || w.closed {
-		w.failed[id] = time.Now()
+		w.failedOn(id, time.Now())
 		w.mu.Unlock()
 		if s != nil {
 			s.die()
@@ -318,12 +349,9 @@ func (w *Watcher[N]) open(id libp2ppeer.ID) {
 			break
 		}
 	}
-	w.failed[id] = time.Now()
+	w.failedOn(id, time.Now())
 	w.mu.Unlock()
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
+	w.poke()
 }
 
 func (w *Watcher[N]) dial(id libp2ppeer.ID) (*watchSession[N], error) {
