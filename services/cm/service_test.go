@@ -33,6 +33,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
+	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/certificate/acme/acmetest"
@@ -69,6 +70,7 @@ type fleet struct {
 	ca      *acmetest.CA
 	txt     *records
 	http01  atomic.Pointer[cmclient.Certificates]
+	dns     atomic.Pointer[reader]
 	now     time.Time
 	nowMu   sync.Mutex
 	nodesMu sync.Mutex
@@ -167,7 +169,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	f.db = database(t, f.ring, replicated{f})
 	f.ca = acmetest.Start(t, acmetest.Config{})
 
-	reader := f.challenges(t)
+	f.dns.Store(f.reader(t))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	answers := mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
@@ -184,7 +186,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 			}
 		}
 		if fqdn, ok := strings.CutPrefix(strings.TrimSuffix(q.Name, "."), "_acme-challenge."); ok && q.Qtype == mdns.TypeTXT {
-			values, _ := reader.Challenges(context.Background(), fqdn)
+			values, _ := f.dns.Load().copy.Challenges(context.Background(), fqdn)
 			for _, v := range values {
 				m.Answer = append(m.Answer, &mdns.TXT{Hdr: mdns.RR_Header{Name: q.Name, Rrtype: mdns.TypeTXT, Class: mdns.ClassINET, Ttl: 0}, Txt: []string{v}})
 			}
@@ -293,6 +295,53 @@ func (f *fleet) connect(t *testing.T) {
 	}
 	for _, n := range others {
 		servicetest.Finds(t, n, Protocol, f.peers()...)
+	}
+	if f.dns.Load() != nil {
+		f.listens(t)
+	}
+}
+
+// reader is a copy of the DNS-01 values on a node of the test that runs no cm; the
+// fleet's dns is the one the CA's DNS lookups are answered from.
+type reader struct {
+	node *servicetest.Instance
+	copy *cmclient.Challenges
+}
+
+func (f *fleet) reader(t *testing.T) *reader {
+	t.Helper()
+	n := f.node(t)
+	return &reader{node: n, copy: f.copyOn(t, n)}
+}
+
+// listens waits until the copy the CA's DNS lookups are answered from is linked to
+// every cm node's. A copy whose first stream to another was refused is never linked
+// to it, and hears what it presents only at the next resync, a minute later: a
+// reader the network left unlinked is replaced by one on a node of its own.
+func (f *fleet) listens(t *testing.T) {
+	t.Helper()
+	topic := pkgcache.Topic(cmclient.Protocol)
+	for {
+		r := f.dns.Load()
+		f.nodesMu.Lock()
+		cms := slices.Clone(f.cms)
+		f.nodesMu.Unlock()
+		if within(10*time.Second, func() bool {
+			for _, cm := range cms {
+				if !slices.Contains(r.node.Messaging().ListPeers(topic), cm.ID()) || !slices.Contains(cm.Messaging().ListPeers(topic), r.node.ID()) {
+					return false
+				}
+			}
+			return true
+		}) {
+			return
+		}
+		var faults uint64
+		for _, cm := range cms {
+			faults += f.mn.Faulted(r.node.ID(), cm.ID())
+		}
+		require.NotZero(t, faults, "the DNS reader's copy and a cm node's never linked")
+		f.dns.Store(f.reader(t))
 	}
 }
 
