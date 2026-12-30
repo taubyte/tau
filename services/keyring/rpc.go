@@ -61,7 +61,7 @@ func (h *keyringHandler) Store(ctx context.Context, req *connect.Request[keyring
 // Key answers from this node, or from the leader for a version this node has not
 // applied yet: a client told a key is not there must be able to believe it.
 func (h *keyringHandler) Key(ctx context.Context, req *connect.Request[keyringv1.KeyRequest]) (*connect.Response[keyringv1.StoredKey], error) {
-	k, err := h.srv.read(ctx, req.Msg.GetRef(), req.Msg.GetVersion(), req.Header().Get(sentHeader) != "")
+	k, err := h.srv.read(ctx, req.Msg, req.Header().Get(sentHeader) != "")
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -69,7 +69,7 @@ func (h *keyringHandler) Key(ctx context.Context, req *connect.Request[keyringv1
 }
 
 func (h *keyringHandler) Partial(ctx context.Context, req *connect.Request[keyringv1.KeyRequest]) (*connect.Response[keyringv1.PartialDecryption], error) {
-	p, err := h.srv.partial(ctx, req.Msg.GetRef(), req.Msg.GetVersion())
+	p, err := h.srv.partial(ctx, req.Msg)
 	audit(ctx, "partial", req.Msg.GetRef(), err)
 	if err != nil {
 		return nil, wire(err)
@@ -93,7 +93,7 @@ func (h *keyringHandler) Delete(ctx context.Context, req *connect.Request[keyrin
 	if res, sent, err := onLeader(ctx, h.srv, req, keyringv1connect.KeyringServiceClient.Delete); sent || err != nil {
 		return res, err
 	}
-	err := h.srv.remove(req.Msg.GetRef(), req.Msg.GetVersion())
+	err := h.srv.remove(req.Msg)
 	audit(ctx, "delete", req.Msg.GetRef(), err)
 	if err != nil {
 		return nil, wire(err)

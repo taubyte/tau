@@ -80,7 +80,8 @@ type KeyringServiceClient interface {
 	// for a ring of the keyring; the genesis ring is weaker in that one node's share
 	// is all of it, which is why what is sealed under it is transient.
 	GenesisPartial(context.Context, *connect.Request[v1.GenesisRequest]) (*connect.Response[v1.PartialDecryption], error)
-	// Delete removes one version of a key, or every version when version is 0.
+	// Delete removes one copy of a key, every copy of a version when no copy is
+	// named, or every version when version is 0.
 	Delete(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
 	Health(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.HealthState], error)
 }
@@ -199,7 +200,8 @@ type KeyringServiceHandler interface {
 	// for a ring of the keyring; the genesis ring is weaker in that one node's share
 	// is all of it, which is why what is sealed under it is transient.
 	GenesisPartial(context.Context, *connect.Request[v1.GenesisRequest]) (*connect.Response[v1.PartialDecryption], error)
-	// Delete removes one version of a key, or every version when version is 0.
+	// Delete removes one copy of a key, every copy of a version when no copy is
+	// named, or every version when version is 0.
 	Delete(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
 	Health(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.HealthState], error)
 }

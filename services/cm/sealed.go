@@ -43,12 +43,12 @@ type querier interface {
 // read is the secret called name; ErrNotFound when it is not set.
 func read(ctx context.Context, q querier, name string) (*keyringv1.Sealed, error) {
 	var (
-		owner, key, ring                        string
+		owner, key, copyID, ring                string
 		version                                 int64
 		nonce, ciphertext, genesisR, genesisKey []byte
 	)
-	err := q.QueryRow(ctx, `SELECT owner, key, version, ring, nonce, ciphertext, genesis_r, genesis_key FROM sealed WHERE name = ?`, name).
-		Scan(&owner, &key, &version, &ring, &nonce, &ciphertext, &genesisR, &genesisKey)
+	err := q.QueryRow(ctx, `SELECT owner, key, version, copy, ring, nonce, ciphertext, genesis_r, genesis_key FROM sealed WHERE name = ?`, name).
+		Scan(&owner, &key, &version, &copyID, &ring, &nonce, &ciphertext, &genesisR, &genesisKey)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, keyring.ErrNotFound
@@ -56,7 +56,7 @@ func read(ctx context.Context, q querier, name string) (*keyringv1.Sealed, error
 		return nil, err
 	}
 	return &keyringv1.Sealed{
-		Key: &keyringv1.KeyRef{Owner: owner, Name: strings.Split(key, "/")}, Version: uint64(version), Ring: ring,
+		Key: &keyringv1.KeyRef{Owner: owner, Name: strings.Split(key, "/")}, Version: uint64(version), Copy: copyID, Ring: ring,
 		Nonce: nonce, Ciphertext: ciphertext, GenesisR: genesisR, GenesisKey: genesisKey,
 	}, nil
 }
@@ -145,10 +145,10 @@ func (st sealed) write(ctx context.Context, here func() error, there func(cmv1co
 
 func (st sealed) put(ctx context.Context, name string, v *keyringv1.Sealed) error {
 	return st.s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
-		_, err := tx.Exec(ctx, `INSERT INTO sealed (name, owner, key, version, ring, nonce, ciphertext, genesis_r, genesis_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (name) DO UPDATE SET owner = excluded.owner, key = excluded.key, version = excluded.version, ring = excluded.ring,
+		_, err := tx.Exec(ctx, `INSERT INTO sealed (name, owner, key, version, copy, ring, nonce, ciphertext, genesis_r, genesis_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (name) DO UPDATE SET owner = excluded.owner, key = excluded.key, version = excluded.version, copy = excluded.copy, ring = excluded.ring,
 			nonce = excluded.nonce, ciphertext = excluded.ciphertext, genesis_r = excluded.genesis_r, genesis_key = excluded.genesis_key`,
-			name, v.GetKey().GetOwner(), strings.Join(v.GetKey().GetName(), "/"), int64(v.GetVersion()), v.GetRing(),
+			name, v.GetKey().GetOwner(), strings.Join(v.GetKey().GetName(), "/"), int64(v.GetVersion()), v.GetCopy(), v.GetRing(),
 			v.GetNonce(), v.GetCiphertext(), v.GetGenesisR(), v.GetGenesisKey())
 		return nil, err
 	})
@@ -168,8 +168,8 @@ func (st sealed) replace(ctx context.Context, name string, was, v *keyringv1.Sea
 		if !proto.Equal(have, was) {
 			return nil, keyring.ErrChanged
 		}
-		_, err = tx.Exec(ctx, `UPDATE sealed SET owner = ?, key = ?, version = ?, ring = ?, nonce = ?, ciphertext = ?, genesis_r = ?, genesis_key = ? WHERE name = ?`,
-			v.GetKey().GetOwner(), strings.Join(v.GetKey().GetName(), "/"), int64(v.GetVersion()), v.GetRing(),
+		_, err = tx.Exec(ctx, `UPDATE sealed SET owner = ?, key = ?, version = ?, copy = ?, ring = ?, nonce = ?, ciphertext = ?, genesis_r = ?, genesis_key = ? WHERE name = ?`,
+			v.GetKey().GetOwner(), strings.Join(v.GetKey().GetName(), "/"), int64(v.GetVersion()), v.GetCopy(), v.GetRing(),
 			v.GetNonce(), v.GetCiphertext(), v.GetGenesisR(), v.GetGenesisKey(), name)
 		return nil, err
 	})

@@ -219,12 +219,13 @@ func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyring
 	return stored, err
 }
 
-// key is one version of ref, its newest when v is 0; errNoKey when there is none.
-func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
+// key is one stored copy of ref: the copy of version v named, v's newest copy when
+// none is, or ref's newest when v is 0; errNoKey when there is none.
+func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyringv1.StoredKey, error) {
 	var out *keyringv1.StoredKey
 	err := c.read(ctx, func(ctx context.Context) error {
 		return c.first(func(api keyringv1connect.KeyringServiceClient) error {
-			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
+			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v, Copy: copyID}))
 			if err == nil {
 				out = res.Msg
 			}
@@ -275,7 +276,7 @@ func (c *Client) openOnce(ctx context.Context, sk *keyringv1.StoredKey) ([]byte,
 			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
 		}
-		res, err := api.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion()}))
+		res, err := api.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion(), Copy: sk.GetCopy()}))
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
@@ -361,7 +362,7 @@ func (c *Client) openGenesisOnce(ctx context.Context, sk *keyringv1.StoredKey) (
 	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrUnreachable)...))
 }
 
-// delete removes one version of ref from the keyring.
+// delete removes every copy of one version of ref from the keyring.
 func (c *Client) delete(ctx context.Context, ref *keyringv1.KeyRef, v uint64) error {
 	return c.first(func(api keyringv1connect.KeyringServiceClient) error {
 		_, err := api.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))

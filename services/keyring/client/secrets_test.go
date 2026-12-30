@@ -133,7 +133,7 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 		_, err := s.Key(ctx, ref, before.GetVersion())
 		return errors.Is(err, client.ErrNoKey)
 	}, 30*time.Second, 200*time.Millisecond, "the old key was never deleted")
-	assert.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion()}), "the old key stayed in memory")
+	assert.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion(), Copy: before.GetCopy()}), "the old key stayed in memory")
 }
 
 // changing is a Store whose secrets change under every Replace: a value set by
@@ -176,16 +176,18 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	ref := &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}
 
 	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
+	held, err := s.Key(ctx, ref, 1)
+	require.NoError(t, err)
 	clock.advance(30 * time.Second)
 	s.ForgetIdle(ctx)
-	require.True(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}), "a key in use was forgotten")
+	require.True(t, s.Hot(held), "a key in use was forgotten")
 
 	clock.advance(time.Minute)
 	s.ForgetIdle(ctx)
-	require.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}), "an idle key stayed while the keyring was healthy")
+	require.False(t, s.Hot(held), "an idle key stayed while the keyring was healthy")
 
 	// Hot again, then the keyring goes: the key is held, and its secrets still open.
-	_, err := s.Get(ctx, "a")
+	_, err = s.Get(ctx, "a")
 	require.NoError(t, err)
 	for _, r := range c.rings {
 		require.NoError(t, r.Close())
@@ -199,7 +201,7 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	// Held, it waits out the hold before asking again.
 	clock.advance(30 * time.Second)
 	s.ForgetIdle(ctx)
-	assert.True(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: 1}))
+	assert.True(t, s.Hot(held))
 }
 
 func TestWhatSecretsRefuses(t *testing.T) {

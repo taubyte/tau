@@ -394,7 +394,7 @@ func openKey(ctx context.Context, c *cluster, k *keyringv1.StoredKey, ring *keyr
 		if uint32(len(partials)) == ring.GetThreshold() {
 			break
 		}
-		p, err := (&keyringHandler{s}).Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion()}))
+		p, err := (&keyringHandler{s}).Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()}))
 		if err != nil {
 			continue
 		}

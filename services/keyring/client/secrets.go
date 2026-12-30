@@ -248,22 +248,24 @@ func (s *Secrets) ref(key string) (*keyringv1.KeyRef, error) {
 
 func keyOfRef(ref *keyringv1.KeyRef) string { return strings.Join(ref.GetName(), "/") }
 
-func hotName(key string, version uint64) string {
-	return key + "#" + strconv.FormatUint(version, 10)
+// hotVersion is the prefix every copy of one version of a key is held under.
+func hotVersion(key string, version uint64) string {
+	return key + "#" + strconv.FormatUint(version, 10) + "/"
 }
 
 // genesisKey is whether a key is one encrypted to the genesis ring: the keyring
 // numbers the versions it stores from 1, and stores none in that ring.
 func genesisKey(version uint64) bool { return version == 0 }
 
-// hotNameOf is the name a key in use is held under: its version, or for a genesis
-// key, which has none, the key itself.
+// hotNameOf is the name a key in use is held under: its version and copy, as two
+// copies of one version are two keys, or for a genesis key, which has none, the key
+// itself.
 func hotNameOf(sk *keyringv1.StoredKey) string {
 	if genesisKey(sk.GetVersion()) {
 		sum := sha256.Sum256(sk.GetR())
 		return keyOfRef(sk.GetRef()) + "#" + sk.GetRing() + ":" + hex.EncodeToString(sum[:8])
 	}
-	return hotName(keyOfRef(sk.GetRef()), sk.GetVersion())
+	return hotVersion(keyOfRef(sk.GetRef()), sk.GetVersion()) + sk.GetCopy()
 }
 
 // Set seals value under the newest version of key, the service's own name for the
@@ -331,10 +333,10 @@ func (s *Secrets) List(ctx context.Context, prefix string) ([]string, error) {
 	return s.store.List(ctx, prefix)
 }
 
-// valueAAD binds a sealed secret to its owner and name, and to the key, version and
-// ring it was sealed under, so it opens nowhere else.
+// valueAAD binds a sealed secret to its owner and name, and to the key, version,
+// copy and ring it was sealed under, so it opens nowhere else.
 func valueAAD(owner, name string, sk *keyringv1.StoredKey) []byte {
-	return []byte("tau/secrets/value/v2\x00" + owner + "\x00" + name + "\x00" + keyOfRef(sk.GetRef()) + "\x00" + strconv.FormatUint(sk.GetVersion(), 10) + "\x00" + sk.GetRing())
+	return []byte("tau/secrets/value/v3\x00" + owner + "\x00" + name + "\x00" + keyOfRef(sk.GetRef()) + "\x00" + strconv.FormatUint(sk.GetVersion(), 10) + "\x00" + sk.GetCopy() + "\x00" + sk.GetRing())
 }
 
 func (s *Secrets) seal(name string, sk *keyringv1.StoredKey, sym, value []byte) ([]byte, error) {
@@ -342,7 +344,7 @@ func (s *Secrets) seal(name string, sk *keyringv1.StoredKey, sym, value []byte) 
 	if err != nil {
 		return nil, err
 	}
-	sealed := &keyringv1.Sealed{Key: sk.GetRef(), Version: sk.GetVersion(), Ring: sk.GetRing(), Nonce: nonce, Ciphertext: ciphertext}
+	sealed := &keyringv1.Sealed{Key: sk.GetRef(), Version: sk.GetVersion(), Copy: sk.GetCopy(), Ring: sk.GetRing(), Nonce: nonce, Ciphertext: ciphertext}
 	if genesisKey(sk.GetVersion()) {
 		sealed.GenesisR, sealed.GenesisKey = sk.GetR(), sk.GetEncrypted()
 	}
@@ -366,12 +368,12 @@ func (s *Secrets) open(ctx context.Context, name string, raw []byte) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	sk := &keyringv1.StoredKey{Ref: sealed.GetKey(), Version: sealed.GetVersion(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()}
+	sk := &keyringv1.StoredKey{Ref: sealed.GetKey(), Version: sealed.GetVersion(), Copy: sealed.GetCopy(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()}
 	var sym []byte
 	if genesisKey(sealed.GetVersion()) {
 		sym, err = s.keyOf(ctx, sk)
 	} else {
-		sym, err = s.keyAt(ctx, sealed.GetKey(), sealed.GetVersion())
+		sym, err = s.keyAt(ctx, sk)
 	}
 	if err != nil {
 		return nil, err
@@ -385,7 +387,7 @@ func (s *Secrets) open(ctx context.Context, name string, raw []byte) ([]byte, er
 // A keyring that cannot answer is the genesis ring's turn, when this service falls
 // back to it.
 func (s *Secrets) current(ctx context.Context, ref *keyringv1.KeyRef) (*keyringv1.StoredKey, []byte, error) {
-	sk, err := s.kr.key(ctx, ref, 0)
+	sk, err := s.kr.key(ctx, ref, 0, "")
 	switch {
 	case errors.Is(err, errNoKey):
 		return s.mint(ctx, ref)
@@ -477,12 +479,12 @@ func (s *Secrets) real(ctx context.Context, ref *keyringv1.KeyRef) (*keyringv1.S
 	return sk, bytes.Clone(kept), nil
 }
 
-// keyAt is one version of a key: hot, or opened from its ring.
-func (s *Secrets) keyAt(ctx context.Context, ref *keyringv1.KeyRef, version uint64) ([]byte, error) {
-	if sym, ok := s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: version}); ok {
+// keyAt is the stored copy of a key that named names: hot, or opened from its ring.
+func (s *Secrets) keyAt(ctx context.Context, named *keyringv1.StoredKey) ([]byte, error) {
+	if sym, ok := s.hotKey(named); ok {
 		return sym, nil
 	}
-	sk, err := s.kr.key(ctx, ref, version)
+	sk, err := s.kr.key(ctx, named.GetRef(), named.GetVersion(), named.GetCopy())
 	if err != nil {
 		return nil, err
 	}
@@ -522,13 +524,18 @@ func (s *Secrets) keep(sk *keyringv1.StoredKey, sym []byte) {
 	s.hot[hotNameOf(sk)] = &hotKey{key: sym, used: s.clock.Now()}
 }
 
-func (s *Secrets) forget(sk *keyringv1.StoredKey) {
+// forgetVersion drops every copy of one version of a key from memory.
+func (s *Secrets) forgetVersion(ref *keyringv1.KeyRef, v uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	name := hotNameOf(sk)
-	if h, ok := s.hot[name]; ok {
-		clear(h.key)
-		delete(s.hot, name)
+	prefix := hotVersion(keyOfRef(ref), v)
+	for name, h := range s.hot {
+		// A key named below this one is held under this prefix too, a '/' or a
+		// '#' further on.
+		if rest, ok := strings.CutPrefix(name, prefix); ok && !strings.ContainsAny(rest, "#/") {
+			clear(h.key)
+			delete(s.hot, name)
+		}
 	}
 }
 
@@ -696,7 +703,7 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv1.KeyRef, secs []seal
 	transient := slices.ContainsFunc(secs, func(sec sealedSecret) bool { return genesisKey(sec.sealed.GetVersion()) })
 	var sk *keyringv1.StoredKey
 	var sym []byte
-	sk, err := s.kr.key(ctx, ref, 0)
+	sk, err := s.kr.key(ctx, ref, 0, "")
 	switch {
 	case errors.Is(err, errNoKey) && transient:
 		// Sealed under genesis only: the first real key, once the keyring keeps one.
@@ -743,10 +750,12 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv1.KeyRef, secs []seal
 	return errors.Join(append(failures, s.dropOld(ctx, sk, used))...)
 }
 
-// moving is whether a secret is to move to sk: sealed under an older version, or
+// moving is whether a secret is to move to sk: sealed under an older version, under
+// another copy of sk's version, which groups formed apart leave once they merge, or
 // under the genesis ring.
 func moving(sec sealedSecret, sk *keyringv1.StoredKey) bool {
-	return genesisKey(sec.sealed.GetVersion()) || sec.sealed.GetVersion() < sk.GetVersion()
+	v := sec.sealed.GetVersion()
+	return genesisKey(v) || v < sk.GetVersion() || (v == sk.GetVersion() && sec.sealed.GetCopy() != sk.GetCopy())
 }
 
 // Transient is how many of the service's secrets the last rotation pass left sealed
@@ -807,8 +816,10 @@ func (s *Secrets) reseal(ctx context.Context, sec sealedSecret, sk *keyringv1.St
 	return true, nil
 }
 
-// dropOld deletes a key's versions older than sk from the keyring and from memory,
-// once sk's grace is over, but none a secret is still sealed under.
+// dropOld deletes a key's versions older than sk, every copy of each, from the
+// keyring and from memory, once sk's grace is over, but none a secret is still
+// sealed under a copy of. Another copy of sk's own version goes with that version,
+// once a later one replaces it.
 func (s *Secrets) dropOld(ctx context.Context, sk *keyringv1.StoredKey, used map[uint64]bool) error {
 	if s.clock.Now().Sub(time.Unix(0, sk.GetStoredAt())) < s.grace {
 		return nil
@@ -819,7 +830,7 @@ func (s *Secrets) dropOld(ctx context.Context, sk *keyringv1.StoredKey, used map
 		if used[v] {
 			continue
 		}
-		if _, err := s.kr.key(ctx, ref, v); err != nil {
+		if _, err := s.kr.key(ctx, ref, v, ""); err != nil {
 			if !errors.Is(err, errNoKey) {
 				failures = append(failures, err)
 			}
@@ -829,7 +840,7 @@ func (s *Secrets) dropOld(ctx context.Context, sk *keyringv1.StoredKey, used map
 			failures = append(failures, err)
 			continue
 		}
-		s.forget(&keyringv1.StoredKey{Ref: ref, Version: v})
+		s.forgetVersion(ref, v)
 	}
 	return errors.Join(failures...)
 }

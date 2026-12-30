@@ -18,6 +18,13 @@
 // client asks a threshold of the ring's peers for a partial decryption, each made
 // with its own share against the key the request names, and combines them itself.
 //
+// Groups formed apart can each store a copy of one version, and once they merge the
+// keyring keeps every copy: each is its own entry, named by its version and a copy
+// id made from what was stored. Every node orders copies the same way, by version,
+// then when stored, then copy id, and the last is the newest. A client seals and
+// opens by version and copy, and its rotation moves what is sealed under any other
+// copy to the newest; a ring stays while any copy is encrypted to it.
+//
 // The keyring never holds a secret. Each client keeps its secrets, encrypted with
 // its keys, in its own store.
 //

@@ -76,18 +76,18 @@ func TestAPeerThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 	// behind a barrier before saying so.
 	_, err = (&keyringHandler{lag}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("absent")}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = leader.read(ctx, ref("absent"), 0, false)
+	_, err = leader.read(ctx, &keyringv1.KeyRequest{Ref: ref("absent")}, false)
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// A partial on a peer that lags is made against the key the leader holds.
 	id, err := tdh.ParticipantID("lagging")
 	require.NoError(t, err)
 	require.NoError(t, lag.local.Put(ctx, ring.GetId(), secretsharing.Share{ID: id, Value: tdh.Group.RandomNonZeroScalar(rand.Reader)}))
-	_, err = lag.partial(ctx, k, 1)
+	_, err = lag.partial(ctx, &keyringv1.KeyRequest{Ref: k, Version: 1})
 	require.NoError(t, err)
 
 	// Without a leader, a peer answers with what it holds.
 	alone := c.lagging(behind{err: errors.New("no leader")})
-	_, err = alone.read(ctx, k, 1, false)
+	_, err = alone.read(ctx, &keyringv1.KeyRequest{Ref: k, Version: 1}, false)
 	require.ErrorIs(t, err, ErrNotFound)
 }

@@ -26,9 +26,10 @@ func (c *Client) Offered(ctx context.Context) ([]*keyringv1.Ring, error) { retur
 
 func (c *Client) Healthy(ctx context.Context) bool { return c.healthy(ctx) }
 
-// Key is one version of ref, as the keyring holds it.
+// Key is the newest copy of one version of ref, or ref's newest when v is 0, as
+// the keyring holds it.
 func (s *Secrets) Key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
-	return s.kr.key(ctx, ref, v)
+	return s.kr.key(ctx, ref, v, "")
 }
 
 // Hot is whether sk's key is held in memory.

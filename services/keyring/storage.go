@@ -1,6 +1,9 @@
 package keyring
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -86,6 +89,8 @@ const (
 
 	// versionDigits pads a version so the storage's byte order is version order.
 	versionDigits = 20
+	// copyBytes is how much of a copy's hash names it.
+	copyBytes = 16
 )
 
 var (
@@ -121,20 +126,49 @@ func versionPath(ref *keyringv1.KeyRef, version uint64) string {
 	return keyDir(ref) + fmt.Sprintf("%0*d", versionDigits, version)
 }
 
-// versions is every stored version of ref, oldest first.
+// copyPath is where one copy of a version is kept. Each copy is its own entry, so
+// groups formed apart that each stored a copy of one version keep both once they
+// merge.
+func copyPath(ref *keyringv1.KeyRef, version uint64, copyID string) string {
+	return versionPath(ref, version) + "/" + copyID
+}
+
+// copyOf names a copy by what was stored: the same bytes in the same ring are the
+// same copy, wherever they were stored.
+func copyOf(ring string, r, encrypted []byte) string {
+	h := sha256.New()
+	h.Write([]byte("tau/keyring/copy/v1\x00" + ring + "\x00"))
+	h.Write(r)
+	h.Write([]byte{0})
+	h.Write(encrypted)
+	return hex.EncodeToString(h.Sum(nil)[:copyBytes])
+}
+
+// versions is every stored copy of ref, oldest first.
 func versions(s Storage, ref *keyringv1.KeyRef) ([]*keyringv1.StoredKey, error) {
+	return copies(s, ref, 0)
+}
+
+// copies is every stored copy of version v of ref, or of every version when v is
+// 0, oldest first. A key named below ref has none of them.
+func copies(s Storage, ref *keyringv1.KeyRef, v uint64) ([]*keyringv1.StoredKey, error) {
 	dir := keyDir(ref)
-	paths, err := s.Keys(dir)
+	prefix := dir
+	if v != 0 {
+		prefix = versionPath(ref, v) + "/"
+	}
+	paths, err := s.Keys(prefix)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*keyringv1.StoredKey, 0, len(paths))
 	for _, p := range paths {
-		rest := strings.TrimPrefix(p, dir)
-		if len(rest) != versionDigits || strings.Contains(rest, "/") {
-			continue // a key named below this one
+		digits, copyID, ok := strings.Cut(strings.TrimPrefix(p, dir), "/")
+		if !ok || len(digits) != versionDigits || !validCopy(copyID) {
+			continue
 		}
-		if _, err := strconv.ParseUint(rest, 10, 64); err != nil {
+		n, err := strconv.ParseUint(digits, 10, 64)
+		if err != nil || (v != 0 && n != v) {
 			continue
 		}
 		k, err := storedKey(s, p)
@@ -143,10 +177,29 @@ func versions(s Storage, ref *keyringv1.KeyRef) ([]*keyringv1.StoredKey, error) 
 		}
 		out = append(out, k)
 	}
-	slices.SortFunc(out, func(a, b *keyringv1.StoredKey) int {
-		return cmpUint(a.GetVersion(), b.GetVersion())
-	})
+	slices.SortFunc(out, newer)
 	return out, nil
+}
+
+// newer orders stored copies the way every node does from the same state: by
+// version, then when stored, then by copy.
+func newer(a, b *keyringv1.StoredKey) int {
+	if c := cmpUint(a.GetVersion(), b.GetVersion()); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.GetStoredAt(), b.GetStoredAt()); c != 0 {
+		return c
+	}
+	return strings.Compare(a.GetCopy(), b.GetCopy())
+}
+
+// validCopy is whether s can name a copy: what copyOf makes.
+func validCopy(s string) bool {
+	if len(s) != 2*copyBytes {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil && strings.ToLower(s) == s
 }
 
 func cmpUint(a, b uint64) int {
@@ -174,19 +227,35 @@ func storedKey(s Storage, path string) (*keyringv1.StoredKey, error) {
 	return k, nil
 }
 
-// version is one version of ref, the newest when version is 0.
-func version(s Storage, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
-	if v != 0 {
-		return storedKey(s, versionPath(ref, v))
+// version is one stored copy of ref: the one named, the newest copy of version v
+// when no copy is named, or the newest of all when v is 0.
+func version(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyringv1.StoredKey, error) {
+	if err := validNaming(v, copyID); err != nil {
+		return nil, err
 	}
-	all, err := versions(s, ref)
+	if copyID != "" {
+		return storedKey(s, copyPath(ref, v, copyID))
+	}
+	all, err := copies(s, ref, v)
 	if err != nil {
 		return nil, err
 	}
 	if len(all) == 0 {
-		return nil, fmt.Errorf("key %s: %w", keyDir(ref), ErrNotFound)
+		return nil, fmt.Errorf("key %s version %d: %w", keyDir(ref), v, ErrNotFound)
 	}
 	return all[len(all)-1], nil
+}
+
+// validNaming is whether a version and a copy name stored copies: a copy names one
+// of a version, never of the newest.
+func validNaming(v uint64, copyID string) error {
+	if copyID == "" {
+		return nil
+	}
+	if v == 0 || !validCopy(copyID) {
+		return fmt.Errorf("%w: copy %q of version %d", ErrInvalidRef, copyID, v)
+	}
+	return nil
 }
 
 // rings is every ring the storage holds that is not retired, newest first.

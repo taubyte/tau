@@ -41,15 +41,15 @@ func soleRing(t *testing.T, s *server) *keyringv1.StoredRing {
 	return sole
 }
 
-// keyOn is version v of r as s answers it, asked again while it answers
-// Unavailable.
-func keyOn(t *testing.T, s *server, r *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
+// keyOn is the stored copy req names as s answers it, asked again while it
+// answers Unavailable.
+func keyOn(t *testing.T, s *server, req *keyringv1.KeyRequest) (*keyringv1.StoredKey, error) {
 	t.Helper()
 	var got *keyringv1.StoredKey
 	var err error
 	require.Eventually(t, func() bool {
 		var res *connect.Response[keyringv1.StoredKey]
-		res, err = (&keyringHandler{s}).Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Version: v}))
+		res, err = (&keyringHandler{s}).Key(t.Context(), connect.NewRequest(req))
 		if err == nil {
 			got = res.Msg
 		}
@@ -58,14 +58,12 @@ func keyOn(t *testing.T, s *server, r *keyringv1.KeyRef, v uint64) (*keyringv1.S
 	return got, err
 }
 
-// holds is whether s holds k as it was acknowledged: the same version, ring and
-// encryption, stored at the same time.
-func holds(s *server, k *keyringv1.StoredKey) (bool, error) {
-	all, err := versions(s.storage, k.GetRef())
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(all, func(held *keyringv1.StoredKey) bool { return proto.Equal(held, k) }), nil
+// holds is whether s holds k as it was acknowledged, asked for by all that names
+// it: its key, version and copy.
+func holds(t *testing.T, s *server, k *keyringv1.StoredKey) bool {
+	t.Helper()
+	held, err := keyOn(t, s, &keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()})
+	return err == nil && proto.Equal(held, k)
 }
 
 // shelves is one service's store as a split leaves it: a shelf for each side
@@ -216,7 +214,8 @@ func (p *passes) String() string {
 // side set opens on every node with nothing held in memory, while the rings made
 // apart retire.
 func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
-	c := newCluster(t, 0)
+	clock := newFakeClock()
+	c := newCluster(t, 0, withClock(clock))
 	const owner, key = "auth", "sealing"
 	r := &keyringv1.KeyRef{Owner: owner, Name: []string{key}}
 	store := newShelves(2)
@@ -238,12 +237,16 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 			require.NoError(t, side.secrets.Set(t.Context(), key, name, value))
 			set[name] = value
 		}
-		side.acked, err = keyOn(t, side.srv, r, 0)
+		side.acked, err = keyOn(t, side.srv, &keyringv1.KeyRequest{Ref: r})
 		require.NoError(t, err)
 		require.EqualValues(t, 1, side.acked.GetVersion())
 		require.Equal(t, side.ring.GetId(), side.acked.GetRing())
+		sealed, err := sealedUnder(t.Context(), shelf{store, i}, fmt.Sprintf("side-%d/before-0", i))
+		require.NoError(t, err)
+		require.Equal(t, side.acked.GetCopy(), sealed.GetCopy(), "side %d sealed under a copy its keyring does not name newest", i)
 	}
 	require.NotEqual(t, sides[0].ring.GetId(), sides[1].ring.GetId())
+	require.NotEqual(t, sides[0].acked.GetCopy(), sides[1].acked.GetCopy())
 
 	c.heal()
 	merged := c.awaitRing()
@@ -252,11 +255,17 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 
 	// The ring over both is on every node, made after the merge: every node has
 	// applied the merge, so what it holds of the sides' keys is what the merge kept.
+	// Every node orders the copies the same way, so names the same one newest.
+	var newest *keyringv1.StoredKey
 	for j, s := range c.srvs {
+		k, err := version(s.storage, r, 0, "")
+		require.NoError(t, err)
+		if newest == nil {
+			newest = k
+		}
+		assert.True(t, proto.Equal(newest, k), "node %d names another copy newest", j)
 		for i, side := range sides {
-			held, err := holds(s, side.acked)
-			require.NoError(t, err)
-			assert.True(t, held, "node %d no longer holds the key side %d's keyring acknowledged, encrypted to ring %s", j, i, side.ring.GetId())
+			assert.True(t, holds(t, s, side.acked), "node %d no longer holds the key side %d's keyring acknowledged, encrypted to ring %s", j, i, side.ring.GetId())
 			gone, err := retired(s.storage, side.ring.GetId())
 			require.NoError(t, err)
 			assert.False(t, gone, "node %d: side %d's ring %s retired while a key side %d acknowledged is encrypted to it", j, i, side.ring.GetId(), i)
@@ -272,10 +281,12 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 		}
 	}
 
-	// A rotation comes long after the keys in use went cold, every hour against ten
-	// minutes hot: each side's service starts again holding nothing. A pass runs on
-	// each side until every secret is sealed under one version of the key, in the
-	// ring over both. No newer ring comes, so no rotation is due once there.
+	// A rotation comes an hour on, long after the keys in use went cold and past the
+	// keyring's minimum interval: each side's service starts again holding nothing.
+	// A pass runs on each side until every secret is sealed under one version of
+	// the key, in the ring over both. No newer ring comes, so no rotation is due
+	// once there.
+	clock.advance(time.Hour)
 	for i, side := range sides {
 		require.NoError(t, side.secrets.Close())
 		side.secrets = serve(t, c.nodes[i], shelf{store, i}, owner, opts...)
@@ -290,13 +301,13 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 			}
 		}
 		rotated.record(errs)
-		newest, err := version(sides[0].srv.storage, r, 0)
+		newest, err := version(sides[0].srv.storage, r, 0, "")
 		if err != nil || newest.GetRing() != merged.GetId() {
 			return false
 		}
 		for _, name := range names {
 			sealed, err := sealedUnder(t.Context(), shelf{store, 0}, name)
-			if err != nil || sealed.GetVersion() != newest.GetVersion() || sealed.GetRing() != merged.GetId() {
+			if err != nil || sealed.GetVersion() != newest.GetVersion() || sealed.GetCopy() != newest.GetCopy() || sealed.GetRing() != merged.GetId() {
 				return false
 			}
 		}

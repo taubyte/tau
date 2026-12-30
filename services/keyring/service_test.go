@@ -41,7 +41,7 @@ func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
 	assert.Equal(t, key, got)
 
 	// The storage holds the key encrypted, never in the clear.
-	raw, held, err := c.leader().storage.Get(versionPath(ref("cm", "domain"), 1))
+	raw, held, err := c.leader().storage.Get(copyPath(ref("cm", "domain"), 1, stored.GetNewest().GetCopy()))
 	require.NoError(t, err)
 	require.True(t, held)
 	assert.NotContains(t, string(raw), string(key))
@@ -145,7 +145,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 		return true
 	}, 30*time.Second, 100*time.Millisecond, "a write off the leader was never made")
 	require.True(t, stored.GetStored())
-	k, err := version(c.leader().storage, ref("cm", "acme"), 0)
+	k, err := version(c.leader().storage, ref("cm", "acme"), 0, "")
 	require.NoError(t, err)
 	assert.Equal(t, stored.GetNewest().GetEncrypted(), k.GetEncrypted())
 
@@ -157,7 +157,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 		require.NoError(t, err)
 		return true
 	}, 30*time.Second, 100*time.Millisecond, "a delete off the leader was never made")
-	_, err = version(c.leader().storage, ref("cm", "acme"), 0)
+	_, err = version(c.leader().storage, ref("cm", "acme"), 0, "")
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// A write already sent on once is refused rather than chasing leadership.

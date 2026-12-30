@@ -278,8 +278,8 @@ func (x *KeyRef) GetName() []string {
 	return nil
 }
 
-// StoredKey is one version of a client's symmetric key, encrypted with a ring's
-// public half.
+// StoredKey is one stored copy of a version of a client's symmetric key,
+// encrypted with a ring's public half.
 type StoredKey struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Ref     *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
@@ -289,7 +289,11 @@ type StoredKey struct {
 	R         []byte `protobuf:"bytes,4,opt,name=r,proto3" json:"r,omitempty"`
 	Encrypted []byte `protobuf:"bytes,5,opt,name=encrypted,proto3" json:"encrypted,omitempty"`
 	// stored_at is when it was stored, in unix nanoseconds on the leader's clock.
-	StoredAt      int64 `protobuf:"varint,6,opt,name=stored_at,json=storedAt,proto3" json:"stored_at,omitempty"`
+	StoredAt int64 `protobuf:"varint,6,opt,name=stored_at,json=storedAt,proto3" json:"stored_at,omitempty"`
+	// copy names this copy of its version, made from what was stored by the leader
+	// that stored it, and never changes. Groups formed apart can each store a copy
+	// of one version, and once they merge the keyring keeps both.
+	Copy          string `protobuf:"bytes,7,opt,name=copy,proto3" json:"copy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -364,6 +368,13 @@ func (x *StoredKey) GetStoredAt() int64 {
 		return x.StoredAt
 	}
 	return 0
+}
+
+func (x *StoredKey) GetCopy() string {
+	if x != nil {
+		return x.Copy
+	}
+	return ""
 }
 
 type StoreRequest struct {
@@ -489,11 +500,15 @@ func (x *Stored) GetStored() bool {
 	return false
 }
 
-// KeyRequest names one version of a key; version 0 is its newest.
+// KeyRequest names one stored copy of a key: version 0 is its newest, and a
+// version without a copy is that version's newest copy. Newest is last in the
+// order (version, stored_at, copy).
 type KeyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Version       uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Ref     *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Version uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// copy is empty when version is 0.
+	Copy          string `protobuf:"bytes,3,opt,name=copy,proto3" json:"copy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -540,6 +555,13 @@ func (x *KeyRequest) GetVersion() uint64 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *KeyRequest) GetCopy() string {
+	if x != nil {
+		return x.Copy
+	}
+	return ""
 }
 
 // GenesisRequest names a key a client encrypted to the genesis ring, and carries
@@ -842,7 +864,7 @@ func (x *ReplayRequest) GetRing() string {
 }
 
 // Sealed is a client's secret as the client keeps it in its own store: the
-// key, version and ring it was encrypted under, and the AES-GCM ciphertext.
+// key, version, copy and ring it was encrypted under, and the AES-GCM ciphertext.
 type Sealed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Key   *KeyRef                `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -855,8 +877,10 @@ type Sealed struct {
 	// genesis_r and genesis_key are set when version is zero: the key the secret is
 	// sealed under, encrypted to the genesis ring, kept with the secret since the
 	// keyring stores no key in that ring.
-	GenesisR      []byte `protobuf:"bytes,6,opt,name=genesis_r,json=genesisR,proto3" json:"genesis_r,omitempty"`
-	GenesisKey    []byte `protobuf:"bytes,7,opt,name=genesis_key,json=genesisKey,proto3" json:"genesis_key,omitempty"`
+	GenesisR   []byte `protobuf:"bytes,6,opt,name=genesis_r,json=genesisR,proto3" json:"genesis_r,omitempty"`
+	GenesisKey []byte `protobuf:"bytes,7,opt,name=genesis_key,json=genesisKey,proto3" json:"genesis_key,omitempty"`
+	// copy is the stored copy of the version; empty with the genesis ring.
+	Copy          string `protobuf:"bytes,8,opt,name=copy,proto3" json:"copy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -940,6 +964,13 @@ func (x *Sealed) GetGenesisKey() []byte {
 	return nil
 }
 
+func (x *Sealed) GetCopy() string {
+	if x != nil {
+		return x.Copy
+	}
+	return ""
+}
+
 var File_tau_keyring_v1_keyring_proto protoreflect.FileDescriptor
 
 const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
@@ -959,14 +990,15 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\x05rings\x18\x01 \x03(\v2\x14.tau.keyring.v1.RingR\x05rings\"2\n" +
 	"\x06KeyRef\x12\x14\n" +
 	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x12\n" +
-	"\x04name\x18\x02 \x03(\tR\x04name\"\xac\x01\n" +
+	"\x04name\x18\x02 \x03(\tR\x04name\"\xc0\x01\n" +
 	"\tStoredKey\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
 	"\x04ring\x18\x03 \x01(\tR\x04ring\x12\f\n" +
 	"\x01r\x18\x04 \x01(\fR\x01r\x12\x1c\n" +
 	"\tencrypted\x18\x05 \x01(\fR\tencrypted\x12\x1b\n" +
-	"\tstored_at\x18\x06 \x01(\x03R\bstoredAt\"x\n" +
+	"\tstored_at\x18\x06 \x01(\x03R\bstoredAt\x12\x12\n" +
+	"\x04copy\x18\a \x01(\tR\x04copy\"x\n" +
 	"\fStoreRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x12\n" +
 	"\x04ring\x18\x02 \x01(\tR\x04ring\x12\f\n" +
@@ -974,11 +1006,12 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\tencrypted\x18\x04 \x01(\fR\tencrypted\"S\n" +
 	"\x06Stored\x121\n" +
 	"\x06newest\x18\x01 \x01(\v2\x19.tau.keyring.v1.StoredKeyR\x06newest\x12\x16\n" +
-	"\x06stored\x18\x02 \x01(\bR\x06stored\"P\n" +
+	"\x06stored\x18\x02 \x01(\bR\x06stored\"d\n" +
 	"\n" +
 	"KeyRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x04R\aversion\"\\\n" +
+	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
+	"\x04copy\x18\x03 \x01(\tR\x04copy\"\\\n" +
 	"\x0eGenesisRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x12\n" +
 	"\x04ring\x18\x02 \x01(\tR\x04ring\x12\f\n" +
@@ -1000,7 +1033,7 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\vshare_value\x18\a \x01(\fR\n" +
 	"shareValue\"#\n" +
 	"\rReplayRequest\x12\x12\n" +
-	"\x04ring\x18\x01 \x01(\tR\x04ring\"\xd4\x01\n" +
+	"\x04ring\x18\x01 \x01(\tR\x04ring\"\xe8\x01\n" +
 	"\x06Sealed\x12(\n" +
 	"\x03key\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03key\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
@@ -1011,7 +1044,8 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"ciphertext\x12\x1b\n" +
 	"\tgenesis_r\x18\x06 \x01(\fR\bgenesisR\x12\x1f\n" +
 	"\vgenesis_key\x18\a \x01(\fR\n" +
-	"genesisKey2\xe1\x03\n" +
+	"genesisKey\x12\x12\n" +
+	"\x04copy\x18\b \x01(\tR\x04copy2\xe1\x03\n" +
 	"\x0eKeyringService\x128\n" +
 	"\x05Rings\x12\x15.tau.keyring.v1.Empty\x1a\x18.tau.keyring.v1.RingList\x12=\n" +
 	"\x05Store\x12\x1c.tau.keyring.v1.StoreRequest\x1a\x16.tau.keyring.v1.Stored\x12<\n" +

@@ -172,7 +172,7 @@ func (srv *server) retire() error {
 	return srv.storage.Write(writes...)
 }
 
-// ringsInUse is every ring some stored key version is encrypted to.
+// ringsInUse is every ring some stored copy of a key is encrypted to.
 func ringsInUse(s Storage) (map[string]bool, error) {
 	paths, err := s.Keys(keyPrefix)
 	if err != nil {
