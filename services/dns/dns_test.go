@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,7 +22,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
-	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -117,29 +115,24 @@ type lan struct {
 	// resolvers are the workers on it answering a zone's resolver.
 	resolvers []*asked
 
-	// faulted is when the network last made a fault between its nodes, as far as
-	// it was looked at; count is how many it had made then.
-	mu      sync.Mutex
-	count   uint64
-	faulted time.Time
+	// served is each node dns was started on.
+	served []*servicetest.Instance
 }
 
-// heal is how far past the moment it was made a fault reaches. A cut lasts up to a
-// second and is counted once, as it begins; the nodes it took apart are held back by
-// discovery until they connect again, and the sessions it reset are read through
-// once more after it. A query made in that time can fail with no fault of its own.
-const heal = 3 * time.Second
+// reached is what dns reaches, each found on the nodes serving it.
+var reached = []protocol.ID{placements.Protocol, manifests.Protocol, worker.Protocol}
 
-// lastFault is when the network last made a fault between l's nodes: now, if it
-// made one since the last look.
-func (l *lan) lastFault() time.Time {
-	count := l.faults()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if count != l.count {
-		l.count, l.faulted = count, time.Now()
+// rejoined waits until each node dns runs on is connected again to every node
+// serving what dns reaches, and its discovery finds each of them. A fault is counted
+// once, as it begins, and a query asked before the nodes it took apart have rejoined
+// fails for it with no count of its own.
+func (l *lan) rejoined(t testing.TB) {
+	t.Helper()
+	for _, in := range l.served {
+		for _, id := range reached {
+			servicetest.Rejoined(t, in, id, l.nodes...)
+		}
 	}
-	return l.faulted
 }
 
 func newLAN(t testing.TB) *lan { return &lan{mn: peertest.Net(t)} }
@@ -159,11 +152,12 @@ func (l *lan) faults() uint64 {
 // errAskAgain is a SERVFAIL the network made, which a resolver asks again.
 var errAskAgain = errors.New("the network failed the query, and it is asked again")
 
-// answered is what ask answers, as a resolver has it: asked again while it answers
-// SERVFAIL, dns's "not now", and the network made a fault between two of l's nodes
-// as it answered or within heal before. Before it asks again, what the resolvers on
-// l were asked by the query the network failed is let go, once none of it was asked
-// twice. A SERVFAIL with no fault beside it is dns's answer, and so is any other.
+// answered is what ask answers, as a resolver has it: asked once dns rejoined its
+// cloud, and again while it answers SERVFAIL, dns's "not now", and the network made
+// a fault between two of l's nodes as it answered. Before it asks again, what the
+// resolvers on l were asked by the query the network failed is let go, once none of
+// it was asked twice. A SERVFAIL with no fault beside it is dns's answer, and so is
+// any other.
 func (l *lan) answered(t testing.TB, ask func() *dns.Msg) *dns.Msg {
 	t.Helper()
 	marks := make([]int, len(l.resolvers))
@@ -175,10 +169,10 @@ func (l *lan) answered(t testing.TB, ask func() *dns.Msg) *dns.Msg {
 		for i, r := range l.resolvers {
 			r.rewind(t, marks[i])
 		}
-		start := time.Now()
-		last := l.lastFault()
+		l.rejoined(t)
+		before := l.faults()
 		reply = ask()
-		if reply.Rcode == dns.RcodeServerFailure && (l.lastFault() != last || start.Sub(last) < heal) {
+		if reply.Rcode == dns.RcodeServerFailure && l.faults() != before {
 			return errAskAgain
 		}
 		return nil
@@ -248,14 +242,13 @@ func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, be
 	for _, b := range beside {
 		in.Carry(b)
 	}
-	for _, id := range []protocol.ID{placements.Protocol, manifests.Protocol, worker.Protocol} {
-		if slices.ContainsFunc(l.nodes, func(n *servicetest.Instance) bool { return n != in && slices.Contains(n.Host().Mux().Protocols(), id) }) {
-			require.Eventually(t, func() bool { return len(discovery.Find(in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
-		}
+	for _, id := range reached {
+		servicetest.Rejoined(t, in, id, l.nodes...)
 	}
 	s, err := New(in.For(t, Name))
 	require.NoError(t, err)
 	in.Start(t, Name, s)
+	l.served = append(l.served, in)
 	return server{Service: s, l: l}
 }
 
