@@ -34,6 +34,7 @@ type Placement struct {
 	every     map[string]placements.Advice
 	listeners map[libp2ppeer.ID][]placements.Listener
 	failing   error
+	unsaid    error
 	asked     []string
 	updates   map[string][]*placementv1.UpdateRequest
 }
@@ -94,6 +95,15 @@ func listenersKey(node libp2ppeer.ID) string { return "listeners/" + node.String
 func (p *Placement) Fail(err error) {
 	p.mu.Lock()
 	p.failing = err
+	p.mu.Unlock()
+	p.watches.Reset()
+}
+
+// FailListeners has every ask of what a proxy carries answered with err, as a
+// placement that cannot say it, while advice is still given; nil answers again.
+func (p *Placement) FailListeners(err error) {
+	p.mu.Lock()
+	p.unsaid = err
 	p.mu.Unlock()
 	p.watches.Reset()
 }
@@ -166,6 +176,9 @@ func (p *Placement) Listeners(ctx context.Context, req *connect.Request[placemen
 		defer p.mu.Unlock()
 		if p.failing != nil {
 			return nil, d, p.failing
+		}
+		if p.unsaid != nil {
+			return nil, d, p.unsaid
 		}
 		out := &placementv1.ListenersResponse{}
 		for _, l := range p.listeners[node] {

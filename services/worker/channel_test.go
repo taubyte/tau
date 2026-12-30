@@ -73,15 +73,15 @@ func TestANodeThatCanReachNoWorkerAnswersNothing(t *testing.T) {
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 }
 
-// dialingNode is a worker with no placement to ask and no other worker — so a
-// dial goes to its own worker, the only workload it can reach — serving the
-// fixture's checkout function.
+// dialingNode is a worker placement places every workload on, serving the fixture's
+// checkout function.
 func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channels {
 	t.Helper()
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
 	n.Manifests().Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
+	findsItself(t, n)
 	return &channels{node: n.Service}
 }
 

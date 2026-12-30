@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -19,6 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"
@@ -128,8 +130,7 @@ func consumingAs(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled
 	_, err := rpctest.Again(t, func() (invoke.Spec, error) { return n.Worker().Resolve(t.Context(), target) })
 	require.NoError(t, err)
 
-	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
-	// asking before it does answers "no worker is ready to take this".
+	// THIS NODE TAKES ITS OWN WORK: placement places it on the node's own worker.
 	findsItself(t, n)
 
 	return n, &dispatcher{node: n.Service}
@@ -559,9 +560,9 @@ func (r *noRoom) Conn(context.Context, client.Target, string) (net.Conn, error) 
 	return nil, r.refused()
 }
 
-// A DELIVERY A FULL WORKER REFUSED RAN NOTHING, so it goes on to the next worker, here
-// the node's own, which a node asks after the others, and the item is acknowledged
-// rather than left to expire.
+// A DELIVERY A FULL WORKER REFUSED RAN NOTHING, so it goes on to the next worker
+// placement named, here the node's own, and the item is acknowledged rather than left
+// to expire.
 func TestADeliveryAFullWorkerRefusesRunsOnTheNext(t *testing.T) {
 	untilIntact(t, func(t *testing.T, mn *taupeer.Mocknet) bool {
 		answers := &answering{name: "wasm", status: 200}
@@ -573,6 +574,7 @@ func TestADeliveryAFullWorkerRefusesRunsOnTheNext(t *testing.T) {
 		workertest.Serve(t, full, busy)
 		require.NoError(t, full.Host().Connect(t.Context(), n.host.Node.Host().Peerstore().PeerInfo(n.host.ID())))
 		servicetest.Finds(t, n.host.Node, client.Protocol, full.ID(), n.host.ID())
+		n.advising.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: full.ID()}, {Peer: n.host.ID()}}})
 
 		push(t, n, "1", []byte("hello"))
 		s := n.span()

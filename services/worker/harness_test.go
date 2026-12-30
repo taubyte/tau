@@ -129,6 +129,8 @@ type node struct {
 	net *peer.Mocknet
 	// cloud is every node of the test's cloud, the worker's first.
 	cloud []libp2ppeer.ID
+	// advising is the placement findsItself served, which n asks where work runs.
+	advising *placementtest.Placement
 }
 
 // faults is how many faults the network has made between any two of the cloud's
@@ -562,9 +564,9 @@ func findsItself(t *testing.T, n *node) {
 	t.Helper()
 	in := servicetest.New(t, n.net)
 	n.joins(in.ID())
-	p := placementtest.Serve(t, in)
+	n.advising = placementtest.Serve(t, in)
 	servicetest.Meet(t, n.net, n.host.Node, in.Node, placements.Protocol)
-	p.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: n.host.ID(), Holds: true}}})
+	n.advising.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: n.host.ID(), Holds: true}}})
 	require.Eventually(t, func() bool {
 		found, err := service.Found(n.host.Node, engine.Protocol)
 		return err == nil && slices.Contains(found, n.host.ID())

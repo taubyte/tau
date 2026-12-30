@@ -67,8 +67,7 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withStepFunction(t),
 	})
 
-	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
-	// asking before it does answers "no worker is ready to take this".
+	// THIS NODE TAKES ITS OWN WORK: placement places it on the node's own worker.
 	findsItself(t, n)
 
 	return n, &dispatcher{node: n.Service}

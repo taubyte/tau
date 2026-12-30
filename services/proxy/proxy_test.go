@@ -330,8 +330,9 @@ func (w *warnings) forget() {
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
 // discovery: manifests holding the project, the worker, cm giving each proxy its SRV
-// id, and placement once placing has added it. A cloud issuing orders certificates
-// and answers with wildcards.
+// id, and placement, which places every workload on the worker and says what a proxy
+// carries once placing has it. A cloud issuing orders certificates and answers with
+// wildcards.
 type cloud struct {
 	mn        *peer.Mocknet
 	nodes     []*servicetest.Instance
@@ -380,10 +381,16 @@ func cloudOf(t *testing.T, w *workers) *cloud {
 		cm: cmmock.New(cmclient.Defaults()).UnderServices(servicesZone)}
 	workertest.Serve(t, worker, w)
 	cm.Start(t, service.CM, c.cm.On(cm.For(t, service.CM)))
-	c.placing(t)
+	in := servicetest.New(t, mn, c.nodes...)
+	c.placement = placementtest.Serve(t, in)
+	c.nodes = append(c.nodes, in)
+	c.placement.FailListeners(errNothingSaid)
 	c.placement.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: worker.ID()}}})
 	return c
 }
+
+// errNothingSaid is placement saying nothing of what a proxy carries, until placing.
+var errNothingSaid = errors.New("placement says nothing of what a proxy carries")
 
 // cloudZone is the zone the tests' cloud generates names in, and placed is where
 // the project's deployment sits in it.
@@ -455,16 +462,11 @@ func (d *declared) compilable() *declared {
 	return &c
 }
 
-// placing adds placement, which has each proxy carry what carry says and places every
-// workload on the cloud's worker; a cloud that has it keeps it.
+// placing has placement say what each proxy carries: what carry says. Until then a
+// proxy serves what it was handed, and its sweeps leave it served.
 func (c *cloud) placing(t *testing.T) {
 	t.Helper()
-	if c.placement != nil {
-		return
-	}
-	in := servicetest.New(t, c.mn, c.nodes...)
-	c.placement = placementtest.Serve(t, in)
-	c.nodes = append(c.nodes, in)
+	c.placement.FailListeners(nil)
 }
 
 // carry is what placement has s carry from now on.

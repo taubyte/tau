@@ -226,10 +226,16 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	r := httptest.NewRequest(http.MethodGet, "http://shop.example.com/", nil)
-	r.RemoteAddr = "203.0.113.7:51000"
-	w := httptest.NewRecorder()
-	n.Handler().ServeHTTP(w, r)
+	// A 503 is sent again, as a client sends it: until the node's worker has reported
+	// to placement, nothing is placed to run the request.
+	var w *httptest.ResponseRecorder
+	require.Eventually(t, func() bool {
+		r := httptest.NewRequest(http.MethodGet, "http://shop.example.com/", nil)
+		r.RemoteAddr = "203.0.113.7:51000"
+		w = httptest.NewRecorder()
+		n.Handler().ServeHTTP(w, r)
+		return w.Code != http.StatusServiceUnavailable
+	}, 30*time.Second, 50*time.Millisecond, "nothing was ever placed to run the request")
 
 	// THE TIER IS WHERE IT STOPS, and that is the honest boundary: this test's
 	// tier starts nothing, so a 502 here means the host table, manifests,
