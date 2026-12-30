@@ -82,11 +82,16 @@ func TestAMergeReadsItsBaseFromTheCacheOfTreeNodes(t *testing.T) {
 func TestTheCacheOfTreeNodesStaysWithinItsBudget(t *testing.T) {
 	t.Parallel()
 	// The tree's live upper levels alone outgrow the small budget: the cache forgets what
-	// no root reaches, so a smaller tree would never press it. At 6000 keys a loaded
-	// box pressed it as few as four times in a run; at 12000 never fewer than 2000.
+	// no root reaches, so a smaller tree would never press it. At 12000 keys the store's
+	// own reads pressed it never fewer than 250 times in a run.
+	//
+	// The oracle reads every element of every merge, which was nine tenths of the run
+	// and whose reads pressed the cache too. The merge is the other tests' to check;
+	// this one checks the cache under the store's own reads.
 	const small, keys = 16 << 10, 12000
 	replicas, dagsyncs, done := makeSeparateStoresWith(t, 2, func(i int) *Options {
 		o := noAutoCompact()
+		o.checks = nil
 		if i == 1 {
 			o.treeCache = small
 		}
