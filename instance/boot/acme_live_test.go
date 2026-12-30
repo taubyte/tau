@@ -42,6 +42,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
@@ -64,6 +65,11 @@ const (
 	liveParent = "example.test"
 	liveCloud  = "tau." + liveParent
 )
+
+// liveRetry is how long the fleet's clients wait for a service they find no node of.
+// The fleet runs no worker, so a request the fixture's guard must run waits this long
+// for one and is answered 503, inside the timeout a request to the fleet is given.
+var liveRetry = rpc.Retry{For: 5 * time.Second}
 
 // fleet is three nodes: two run cm and dns and are the zone's NS, and a third
 // runs only a gateway and the plm service, and is handed what it serves by cm.
@@ -228,7 +234,7 @@ func (f *fleet) sameLeafEverywhere(t *testing.T, name string, roots *x509.CertPo
 // pebble's root: the first node asked orders it, and the others read it.
 func issued(t *testing.T, address, name string, roots *x509.CertPool) *http.Response {
 	t.Helper()
-	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: name}}}
+	client := &http.Client{Timeout: 2 * liveRetry.For, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: name}}}
 	var res *http.Response
 	eventually(t, name+" is served at "+address, 3*time.Minute, func() bool {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/", nil)
@@ -256,6 +262,7 @@ func liveNode(t *testing.T, ca *livePebble, cfg cm.CertificateConfig, addr strin
 			Cloud:     liveParent,
 			CloudFqdn: liveCloud,
 			Sections:  map[string]any{service.CM: cm.Config{Certificate: cfg}},
+			Clients:   instance.Clients{Retry: liveRetry},
 		},
 		Root:       t.TempDir(),
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),
