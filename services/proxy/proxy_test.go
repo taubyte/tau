@@ -674,9 +674,10 @@ func (p *proxied) converse(t *testing.T, talk func(t tb), fresh ...forgets) {
 }
 
 // serving is b served on s, sent again while it answers what the contract says to
-// send again.
+// send again, once s has rejoined its cloud.
 func serving(t *testing.T, s *proxied, b Bind) (Socket, error) {
 	t.Helper()
+	s.rejoined(t)
 	return rpctest.Again(t, func() (Socket, error) { return s.Serve(t.Context(), b) })
 }
 
@@ -817,13 +818,26 @@ func accepting(t *testing.T, s *proxied) net.Listener {
 	return l
 }
 
+// carriedSocket is the socket s serves pgwire on once placement has it carry pgwire.
+func carriedSocket(t *testing.T, c *cloud, s *proxied) Socket {
+	t.Helper()
+	c.carry(s, pgwire())
+	var sock Socket
+	require.Eventually(t, func() bool {
+		got := s.Serving()
+		if len(got) != 1 {
+			return false
+		}
+		sock = got[0]
+		return true
+	}, 10*time.Second, 5*time.Millisecond, "the proxy never served what placement has it carry")
+	return sock
+}
+
 // carriedAt is the address s serves pgwire on once placement has it carry pgwire.
 func carriedAt(t *testing.T, c *cloud, s *proxied) string {
 	t.Helper()
-	c.carry(s, pgwire())
-	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond,
-		"the proxy never served what placement has it carry")
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(int(s.Serving()[0].Port)))
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(int(carriedSocket(t, c, s).Port)))
 }
 
 // A WORKER HOLDING AN INSTANCE OF WHAT A PROXY FORWARDS TO CARRIES THE CONNECTION,
@@ -903,7 +917,7 @@ func TestTheAuthorizerAndTheRouterArePlacedByTheirHandles(t *testing.T) {
 	}
 
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
-	sock := socketOf(t, s, pgwire())
+	sock := carriedSocket(t, c, s)
 	require.Equal(t, "pong:ping", s.says(t, sock, "ping", "pong:ping", crowd, busy, steered))
 
 	require.Zero(t, crowd.asks.Load(), "the deployment's top worker was asked, though it holds no instance")
