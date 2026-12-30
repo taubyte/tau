@@ -192,7 +192,7 @@ func newCloud(t *testing.T, n int, region cm.Region, opts ...Option) *cloud {
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))
 	}
-	require.Eventually(t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "placement's group never elected a leader")
+	require.Eventually(t, func() bool { return c.oneGroup() && c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "placement's nodes never made one group with a leader")
 	t.Cleanup(c.recheck)
 	return c
 }
@@ -248,6 +248,37 @@ func (c *cloud) leader() *server {
 		}
 	}
 	return nil
+}
+
+// oneGroup is whether every node keeps placement's database in one raft group,
+// each naming the same members and every node among them. Nodes started one after
+// another can each form a group of their own, each leading it, until the groups
+// merge; until then a term names no one group and a write may wait out the merge.
+func (c *cloud) oneGroup() bool {
+	var first []string
+	for i, p := range c.places {
+		held, err := p.db.Group().Members()
+		if err != nil {
+			return false
+		}
+		ids := make([]string, 0, len(held))
+		for _, m := range held {
+			ids = append(ids, m.ID.String())
+		}
+		slices.Sort(ids)
+		if i == 0 {
+			first = ids
+		}
+		if !slices.Equal(ids, first) {
+			return false
+		}
+	}
+	for _, n := range c.nodes {
+		if !slices.Contains(first, n.ID().String()) {
+			return false
+		}
+	}
+	return true
 }
 
 // term is the raft term of placement's group on the node at i, as the group answers

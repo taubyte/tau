@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -190,20 +191,32 @@ func TestAnEntryThatDoesNotEvaluateIsRefused(t *testing.T) {
 	}
 }
 
+// A loop never blocks, so its deadline cannot run on a bubble's clock: it shows only
+// that an engine which never yields is stopped. The await, on the bubble's clock,
+// shows the deadline is the spec's to the nanosecond and that nothing the start ran
+// outlives it.
 func TestAModuleThatNeverFinishesLoadingHitsTheDeadline(t *testing.T) {
-	for name, worker := range map[string]string{
-		"a top-level loop":  `for (;;) {} export default {};`,
-		"a top-level await": `await new Promise(() => {}); export default {};`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t, worker)
-			f.spec.Timeout = 100 * time.Millisecond
+	const timeout = 100 * time.Millisecond
+	t.Run("a top-level loop", func(t *testing.T) {
+		f := newFixture(t, `for (;;) {} export default {};`)
+		f.spec.Timeout = timeout
+		began := time.Now()
+		inst, err := f.tier.Start(t.Context(), f.spec)
+		require.ErrorIs(t, err, warp.ErrDeadline)
+		require.True(t, inst == nil)
+		require.GreaterOrEqual(t, time.Since(began), timeout)
+	})
+	t.Run("a top-level await", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := newFixture(t, `await new Promise(() => {}); export default {};`)
+			f.spec.Timeout = timeout
 			began := time.Now()
-			_, err := f.tier.Start(t.Context(), f.spec)
+			inst, err := f.tier.Start(t.Context(), f.spec)
 			require.ErrorIs(t, err, warp.ErrDeadline)
-			require.Less(t, time.Since(began), time.Second)
+			require.True(t, inst == nil)
+			require.Equal(t, timeout, time.Since(began))
 		})
-	}
+	})
 
 	f := newFixture(t, `await later(20); export default { fetch() { return new Response("awaited"); } };`)
 	require.Equal(t, "awaited", string(serve(t, f.start(), get("/")).Body), "a top-level await that settles loads")
