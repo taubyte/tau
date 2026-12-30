@@ -74,8 +74,11 @@ func TestNobodyAndOurselvesAreNotPeers(t *testing.T) {
 func TestTheQuarantineIsSweptRatherThanKept(t *testing.T) {
 	d, _ := guarded(t, WithRetryInterval(DefaultRetryInterval))
 
-	for range 3 {
-		d.Failed(someone(t))
+	// Made before any is failed: making a host can take longer than the interval
+	// under load, and the first one's quarantine would end before the last began.
+	failed := []peer.ID{someone(t), someone(t), someone(t)}
+	for _, pid := range failed {
+		d.Failed(pid)
 	}
 
 	d.mu.Lock()
