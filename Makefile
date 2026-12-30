@@ -37,7 +37,7 @@ DREAM_P ?= $(shell n=$$(nproc 2>/dev/null || echo 4); p=$$((n / 4)); [ $$p -lt 1
 # it fails the package outright rather than skipping it.
 DREAM_PKGS = $(shell grep -rl --include='*_test.go' '//go:build dreaming' . | xargs grep -L '//go:build dreaming && ee' | sed 's|^\./||' | grep -vE '^(ee/|tools/tau/|\.)' | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
-.PHONY: test test-cli test-acme test-acme-live test-dreaming test-raft test-starved test-faults test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
+.PHONY: test test-cli test-acme test-acme-live test-dreaming test-dream-faults test-raft test-starved test-faults test-docker test-containerd test-service test-build test-corpus test-external-databases forge-images test-forges test-containers cover-containers cover-containers-unit cover-containers-docker cover-containers-root cover-containers-rootless cover-containers-report test-taucorder test-race test-all bench bench-tcc proto-v2 proto-v2-check vault-helper
 
 # THE TIMEOUT IS EXPLICIT BECAUSE THE DEFAULT IS A GUESS ABOUT THE MACHINE.
 # go test allows a package 10 minutes unless told otherwise, and pkg/kvdb spends
@@ -102,9 +102,33 @@ test-corpus:
 # deploy, as any cloud does, in containers behind the cloud's restricted build
 # egress, so it needs a docker daemon and root, and its builds take it past the
 # others' timeout.
+DREAMING_TEST = GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(filter-out ./instance/dream,$(DREAM_PKGS))
+DREAM_TIMEOUT ?= 60m
+DREAM_TEST = GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags dreaming -timeout $(DREAM_TIMEOUT) $(FLAGS) ./instance/dream
+
 test-dreaming:
-	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(filter-out ./instance/dream,$(DREAM_PKGS))
-	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags dreaming -timeout 60m $(FLAGS) ./instance/dream
+	$(DREAMING_TEST)
+	$(DREAM_TEST)
+
+# test-dream-faults runs test-dreaming's suites once under each fault profile of
+# p2p/peer/faults.go but reliable. Dream's nodes are real libp2p hosts, which
+# p2p/mesh puts under the profile TAU_FAULTS names; the mock networks a test makes
+# meet it through peertest. Each profile runs with a seed of its own, printed
+# before it starts and again by every cloud: setting TAU_FAULTS and TAU_FAULTS_SEED
+# to that pair replays it. Every profile runs, and the target fails if any failed.
+# DREAM_FAULTS= names fewer profiles; TAU_FAULTS_SEED= one seed for all of them.
+# A build whose builder the network lost runs again only once its claim lapses
+# (instance/dream's dreamBuildTimeout), so instance/dream gets longer here.
+DREAM_FAULTS ?= lossy slow reordering duplicating partitioned
+test-dream-faults: DREAM_TIMEOUT = 120m
+test-dream-faults:
+	@failed=""; for profile in $(DREAM_FAULTS); do \
+		seed=$${TAU_FAULTS_SEED:-$$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')}; \
+		echo "=== test-dream-faults: TAU_FAULTS=$$profile TAU_FAULTS_SEED=$$seed"; \
+		TAU_FAULTS=$$profile TAU_FAULTS_SEED=$$seed $(DREAMING_TEST) -count=1 || failed="$$failed $$profile"; \
+		TAU_FAULTS=$$profile TAU_FAULTS_SEED=$$seed $(DREAM_TEST) -count=1 || failed="$$failed $$profile"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "=== test-dream-faults: failed under$$failed"; exit 1; fi
 
 test-raft:
 	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags raft_integration -p 1 -timeout 20m $(FLAGS) ./pkg/raft/...

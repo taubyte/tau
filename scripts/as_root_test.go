@@ -71,6 +71,22 @@ func TestAsRootKeepsGOTMPDIR(t *testing.T) {
 	assert.Equal(t, gotmp, values["gotmpdir"])
 }
 
+// A ROOT TEST RUNS UNDER THE FAULTS ITS RUN NAMES, even where sudo drops the
+// caller's environment.
+func TestAsRootKeepsTheRunsFaults(t *testing.T) {
+	root := asRoot(t)
+
+	cmd := exec.Command(root, "sh", "-c", `echo "uid=$(id -u)"; echo "faults=$TAU_FAULTS"; echo "seed=$TAU_FAULTS_SEED"`)
+	cmd.Env = append(os.Environ(), "TAU_FAULTS=lossy", "TAU_FAULTS_SEED=42")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+
+	values := said(string(out))
+	assert.Equal(t, "0", values["uid"])
+	assert.Equal(t, "lossy", values["faults"])
+	assert.Equal(t, "42", values["seed"])
+}
+
 func TestWhatARootRunLeavesIsRemovedByTheNextRun(t *testing.T) {
 	root := asRoot(t)
 	c := newCapped(t)

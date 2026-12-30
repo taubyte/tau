@@ -314,18 +314,33 @@ type faulty struct {
 }
 
 func (h faulty) NewStream(ctx context.Context, p peer.ID, pids ...protocol.ID) (network.Stream, error) {
+	return h.net.faults.open(ctx, h.Host, p, pids, mockPartition{h.net})
+}
+
+// mockPartition takes a Mocknet's nodes apart by unlinking them.
+type mockPartition struct {
+	m *Mocknet
+}
+
+func (c mockPartition) Cut(a, b peer.ID, d time.Duration) error { return c.m.cut(a, b, d) }
+
+func (c mockPartition) IsCut(a, b peer.ID) bool { return c.m.faults.isCut(a, b) }
+
+// open is a stream h opens to p, planned before it opens: a cut it draws is made
+// through by.
+func (f *faulting) open(ctx context.Context, h host.Host, p peer.ID, pids []protocol.ID, by Partition) (network.Stream, error) {
 	var proto protocol.ID
 	if len(pids) > 0 {
 		proto = pids[0]
 	}
-	plan := h.net.faults.plan(h.ID(), p, proto, network.DirOutbound)
+	plan := f.plan(h.ID(), p, proto, network.DirOutbound)
 	if plan.cut > 0 {
-		if err := h.net.cut(h.ID(), p, plan.cut); err != nil {
+		if err := by.Cut(h.ID(), p, plan.cut); err != nil {
 			return nil, err
 		}
 	}
-	if h.net.faults.isCut(h.ID(), p) {
-		h.net.faults.strike(h.ID(), p)
+	if by.IsCut(h.ID(), p) {
+		f.strike(h.ID(), p)
 		return nil, fmt.Errorf("%s to %s on %s: %w", h.ID(), p, proto, ErrCut)
 	}
 	if plan.delay > 0 {
@@ -338,14 +353,14 @@ func (h faulty) NewStream(ctx context.Context, p peer.ID, pids ...protocol.ID) (
 		}
 	}
 	if plan.refuse {
-		h.net.faults.strike(h.ID(), p)
+		f.strike(h.ID(), p)
 		return nil, fmt.Errorf("%s to %s on %s: %w", h.ID(), p, proto, ErrRefused)
 	}
-	s, err := h.Host.NewStream(ctx, p, pids...)
+	s, err := h.NewStream(ctx, p, pids...)
 	if err != nil {
 		return nil, err
 	}
-	return h.net.faults.on(plan, s), nil
+	return f.on(plan, s), nil
 }
 
 // on is s as p has it: s itself when nothing becomes of it.
@@ -490,6 +505,10 @@ func (m *Mocknet) inboundOf(s network.Stream, proto protocol.ID) network.Stream 
 	if m.faults == nil || len(m.faults.profile.Faults) == 0 {
 		return s
 	}
-	local := s.Conn().LocalPeer()
-	return m.faults.on(m.faults.plan(local, s.Conn().RemotePeer(), proto, network.DirInbound), s)
+	return m.faults.accepted(s, proto)
+}
+
+// accepted is a stream a peer opened on proto, planned as it is handed on.
+func (f *faulting) accepted(s network.Stream, proto protocol.ID) network.Stream {
+	return f.on(f.plan(s.Conn().LocalPeer(), s.Conn().RemotePeer(), proto, network.DirInbound), s)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/raftsql"
 )
 
@@ -120,12 +121,22 @@ func wire(err error) error {
 		return connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, ErrPersonal), errors.Is(err, ErrNotEmpty), errors.Is(err, ErrLastOwner), errors.Is(err, ErrLastSpace), errors.Is(err, ErrMainLinked):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
-	// The leader that has not yet applied all before it, and a node that stopped
-	// leading mid-write: both are a write to try again.
-	case errors.Is(err, replication.ErrNotWriter):
+	case Unavailable(err):
 		return connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewError(connect.CodeInternal, err)
+}
+
+// Unavailable is whether err is a write to send again, to whichever node writes the
+// orgs database by then: the leader that has not yet applied all before it, a node
+// that stopped leading mid-write or is shutting down, or a group taking no writes
+// while it hands its state to another.
+func Unavailable(err error) bool {
+	return errors.Is(err, replication.ErrNotWriter) ||
+		errors.Is(err, raft.ErrNotLeader) ||
+		errors.Is(err, raft.ErrLeadershipLost) ||
+		errors.Is(err, raft.ErrFrozen) ||
+		errors.Is(err, raft.ErrShutdown)
 }
 
 func orgToWire(g Org) *authv1.Org {
