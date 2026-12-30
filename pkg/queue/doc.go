@@ -75,7 +75,8 @@
 // and hand out an item its predecessor claimed. A write that failed, as one that timed
 // out, may still land, and a barrier does not wait for an entry that is not
 // committed yet: the first barrier after a failed write commits an entry of its own,
-// behind which the failed one has landed or never will.
+// behind which the failed one has landed or never will. That entry deletes
+// queue/settled, a key of the group's that no caller may write ([ErrReservedKey]).
 //
 // # Exclusivity
 //

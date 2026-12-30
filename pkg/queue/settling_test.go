@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -55,13 +56,13 @@ func TestAClaimThatTimedOutAndLandedHoldsTheItem(t *testing.T) {
 	}
 
 	store.slowNext = true
-	if _, err := jobs.Claim(); err == nil {
-		t.Fatal("the first claim's entry was meant to time out")
+	if _, err := jobs.Claim(); !errors.Is(err, raft.ErrApplyTimeout) {
+		t.Fatalf("the first claim: got %v, want its entry to time out", err)
 	}
 	now = now.Add(time.Second)
-	if second, err := jobs.Claim(); err == nil {
-		t.Errorf("handed out at %s while the first claim, which landed, holds it: attempt %d",
-			now.Format(time.TimeOnly), second.Attempt)
+	if second, err := jobs.Claim(); !errors.Is(err, ErrNoItem) {
+		t.Errorf("handed out at %s while the first claim, which landed, holds it: attempt %d, %v",
+			now.Format(time.TimeOnly), second.Attempt, err)
 	}
 
 	now = now.Add(time.Minute - time.Second)
@@ -72,8 +73,8 @@ func TestAClaimThatTimedOutAndLandedHoldsTheItem(t *testing.T) {
 	if again.Attempt != 2 {
 		t.Errorf("attempt %d, where the first claim was attempt 1", again.Attempt)
 	}
-	if _, err := jobs.Claim(); err == nil {
-		t.Error("one item handed out twice at once")
+	if _, err := jobs.Claim(); !errors.Is(err, ErrNoItem) {
+		t.Errorf("one item handed out twice at once: %v", err)
 	}
 }
 
@@ -84,8 +85,8 @@ func TestAPushThatTimedOutAndWasSentAgainIsOneItem(t *testing.T) {
 	store, jobs := lateJobs(t, &now)
 
 	store.slowNext = true
-	if err := jobs.Push("a", []byte("a")); err == nil {
-		t.Fatal("the first push's entry was meant to time out")
+	if err := jobs.Push("a", []byte("a")); !errors.Is(err, raft.ErrApplyTimeout) {
+		t.Fatalf("the first push: got %v, want its entry to time out", err)
 	}
 	now = now.Add(time.Second)
 	if err := jobs.Push("a", []byte("a")); err != nil {
@@ -95,8 +96,8 @@ func TestAPushThatTimedOutAndWasSentAgainIsOneItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second, err := jobs.Claim(); err == nil {
-		t.Errorf("one item handed out twice at once: attempts %d and %d", first.Attempt, second.Attempt)
+	if second, err := jobs.Claim(); !errors.Is(err, ErrNoItem) {
+		t.Errorf("one item handed out twice at once: attempts %d and %d, %v", first.Attempt, second.Attempt, err)
 	}
 }
 
@@ -105,15 +106,17 @@ func TestABarrierAfterAFailedBatchCommitsAnEntry(t *testing.T) {
 	now := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	store, jobs := lateJobs(t, &now)
 	store.slowNext = true
-	if err := jobs.Push("a", []byte("a")); err == nil {
-		t.Fatal("the push's entry was meant to time out")
+	if err := jobs.Push("a", []byte("a")); !errors.Is(err, raft.ErrApplyTimeout) {
+		t.Fatalf("the push: got %v, want its entry to time out", err)
 	}
 	if len(store.pending) != 1 {
 		t.Fatalf("%d entries waiting, want the push's", len(store.pending))
 	}
+	jobs.group.mu.Lock()
+	defer jobs.group.mu.Unlock()
 	store.slowNext = true
-	if err := jobs.group.store.Barrier(time.Second); err == nil {
-		t.Fatal("the barrier's own entry was meant to time out")
+	if err := jobs.group.store.Barrier(time.Second); !errors.Is(err, raft.ErrApplyTimeout) {
+		t.Fatalf("the barrier: got %v, want its own entry to time out", err)
 	}
 	if err := jobs.group.store.Barrier(time.Second); err != nil {
 		t.Fatal(err)
@@ -128,5 +131,27 @@ func TestABarrierAfterAFailedBatchCommitsAnEntry(t *testing.T) {
 	}
 	if !store.slowNext {
 		t.Error("a barrier with nothing failed before it wrote an entry")
+	}
+}
+
+// The key a barrier settles with is the group's: a caller's value there would be
+// deleted by the next settling entry, so no caller may write it.
+func TestPushWithRefusesTheKeyABarrierSettlesWith(t *testing.T) {
+	now := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
+	store, jobs := lateJobs(t, &now)
+
+	for _, op := range []raft.BatchOp{
+		{Set: &raft.SetCommand{Key: settledKey, Value: []byte("mine")}},
+		{Delete: &raft.DeleteCommand{Key: settledKey}},
+	} {
+		if err := jobs.PushWith([]Item{{ID: "a", Data: []byte("a")}}, op); !errors.Is(err, ErrReservedKey) {
+			t.Fatalf("PushWith on %q: got %v, want ErrReservedKey", settledKey, err)
+		}
+	}
+	if _, held := store.MockCluster.Get(settledKey); held {
+		t.Error("a refused call wrote the key a barrier settles with")
+	}
+	if ready, err := store.MockCluster.Keys(jobs.keys.readyPrefix()); err != nil || len(ready) != 0 {
+		t.Errorf("a refused call pushed anyway: %v, %v", ready, err)
 	}
 }

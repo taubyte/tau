@@ -145,8 +145,8 @@ func (q *Queue) Push(id string, data []byte) error {
 // queue that means "the push happened": a clock claiming a period must not record the
 // claim without the work.
 //
-// The operations may not touch this queue, its dead letter or the group's run
-// counter ([ErrReservedKey]). Otherwise it is [Queue.Push] for items of any run: an
+// The operations may not touch this queue, its dead letter, the group's run counter
+// or queue/settled ([ErrReservedKey]). Otherwise it is [Queue.Push] for items of any run: an
 // item already held is skipped, and no items still commits the operations.
 func (q *Queue) PushWith(items []Item, also ...raft.BatchOp) error {
 	for _, item := range items {
@@ -282,10 +282,11 @@ func (q *Queue) holds(k keyspace, id string, run uint64, now time.Time) (held bo
 	return false, key
 }
 
-// owns is whether a key is part of this queue's state machine, its dead letter's, or
-// the group's run counter.
+// owns is whether a key is part of this queue's state machine, its dead letter's, the
+// group's run counter, or the key a barrier settles with.
 func (q *Queue) owns(key string) bool {
-	return strings.HasPrefix(key, q.keys.prefix) || strings.HasPrefix(key, q.dead.prefix) || key == runsKey
+	return strings.HasPrefix(key, q.keys.prefix) || strings.HasPrefix(key, q.dead.prefix) ||
+		key == runsKey || key == settledKey
 }
 
 // touched is the key one operation acts on, refusing one that names neither
