@@ -142,8 +142,9 @@ func TestTheCloudsServicesReadALinksCredentialsAndARelinks(t *testing.T) {
 	_, err = rpctest.Again(t, func() (*authv1.LinkHookSecret, error) { return beside.HookSecret(ctx, p.ID, "github.com/acme/other") })
 	require.ErrorIs(t, err, ErrNoCredentials)
 
-	// A node running no auth reads them from one discovery names.
-	n := newNode(t, f.mn, shared{})
+	// A node running no auth reads them from one discovery names, waiting for it past
+	// a cut as a node does.
+	n := servicetest.Reaching(newNode(t, f.mn, shared{}))
 	servicetest.Meet(t, f.mn, n, f.n, Protocol)
 	far := authclient.New(n).Links()
 	t.Cleanup(func() { far.Close() })
