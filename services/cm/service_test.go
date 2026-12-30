@@ -283,7 +283,12 @@ func (f *fleet) connect(t *testing.T) {
 	f.nodesMu.Unlock()
 	for _, cm := range cms {
 		for _, n := range others {
-			require.NoError(t, n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID())))
+			// A DIAL THE NETWORK CUT is dialled again once the cut heals.
+			var err error
+			require.True(t, within(reachFor, func() bool {
+				err = n.Host().Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID()))
+				return err == nil
+			}), "a node never reached a cm node: %v", err)
 		}
 	}
 	for _, n := range others {
