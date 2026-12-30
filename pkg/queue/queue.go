@@ -72,7 +72,7 @@ func NewGroup(store Store, opts ...Option) (*Group, error) {
 	if store == nil {
 		return nil, ErrNoStore
 	}
-	g := &Group{store: store, now: time.Now}
+	g := &Group{store: &settling{Store: store}, now: time.Now}
 	for _, opt := range opts {
 		if err := opt(g); err != nil {
 			return nil, err

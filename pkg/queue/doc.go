@@ -72,7 +72,10 @@
 // [ErrNotLeader] (raft.ErrNotLeader) before doing any work, so a follower consumes
 // nothing. [Queue.Depth] works anywhere and may be stale. Every method that reads
 // before it writes issues a Barrier, so a fresh leader cannot read a stale ready set
-// and hand out an item its predecessor claimed.
+// and hand out an item its predecessor claimed. A write that failed, as one that timed
+// out, may still land, and a barrier does not wait for an entry that is not
+// committed yet: the first barrier after a failed write commits an entry of its own,
+// behind which the failed one has landed or never will.
 //
 // # Exclusivity
 //
