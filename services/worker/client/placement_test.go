@@ -679,16 +679,28 @@ func TestAConnectionThatLostItsAnswerIsNotOpenedElsewhere(t *testing.T) {
 	lost, next := &dropping{answering: answering{conn: pipes[1]}}, &answering{conn: pipes[3]}
 	first := c.worker(t, lost)
 	other := c.worker(t, next)
-	w, in := c.reaching(t, nil)
+	_, in := c.reaching(t, nil)
 	lost.answering.mu.Lock()
 	lost.node, lost.caller = first.Node, in.ID()
 	lost.answering.mu.Unlock()
 	c.advise(first.ID(), other.ID())
 
-	_, err := w.Conn(t.Context(), at(), "http")
-	require.Error(t, err)
-	require.Equal(t, 1, lost.count())
-	require.Zero(t, next.count(), "a connection that may have been opened was opened again")
+	for {
+		r, losts, nexts := c.start(t, in), lost.count(), next.count()
+		conn, err := r.w.Conn(t.Context(), at(), "http")
+		if err == nil {
+			conn.Close()
+		}
+		require.LessOrEqual(t, lost.count()+next.count(), losts+nexts+1, "a connection that may have been opened was opened again")
+		if !c.intact(r) {
+			r.w.Close()
+			continue
+		}
+		require.Error(t, err)
+		require.Equal(t, losts+1, lost.count())
+		require.Equal(t, nexts, next.count(), "a connection that may have been opened was opened again")
+		return
+	}
 }
 
 // A CONNECTION GOES ON past a worker that could not reach the workload or had no
