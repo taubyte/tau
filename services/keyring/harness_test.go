@@ -115,6 +115,32 @@ func (c *cluster) grow() *server {
 	for _, other := range c.nodes {
 		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
 	}
+	return c.run(p)
+}
+
+// apart starts the keyring on one more node, linked to none of the others: it
+// forms a group of its own until heal links it.
+func (c *cluster) apart() *server {
+	c.t.Helper()
+	p := c.mn.Mock(c.t.Context())
+	c.t.Cleanup(p.Close)
+	return c.run(p)
+}
+
+// heal links every node to every other and connects them.
+func (c *cluster) heal() {
+	c.t.Helper()
+	require.NoError(c.t, c.mn.LinkAll())
+	for i, m := range c.nodes {
+		for _, other := range c.nodes[i+1:] {
+			require.NoError(c.t, m.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
+		}
+	}
+}
+
+// run starts the keyring on p.
+func (c *cluster) run(p taupeer.Node) *server {
+	c.t.Helper()
 	m := &machine{Node: p, root: c.t.TempDir(), Served: &service.Served{}}
 	rpc.SetRetry(p, rpc.Retry{For: 50 * time.Millisecond})
 	m.running = []service.Running{{Service: groupsOn{p}}}
