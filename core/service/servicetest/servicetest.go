@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/network"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
@@ -75,6 +76,28 @@ func Finds(t testing.TB, from taupeer.Node, id protocol.ID, at ...libp2ppeer.ID)
 		}
 		return true
 	}, 10*time.Second, 10*time.Millisecond, "%s never found %v serving %s", from.ID(), at, id)
+}
+
+// Rejoined waits until from is connected to each of nodes that serves id, and its
+// discovery finds each of them serving it: what from has once a fault between them
+// has passed, discovery's doubt of a node it lost to the fault included.
+func Rejoined(t testing.TB, from *Instance, id protocol.ID, nodes ...*Instance) {
+	t.Helper()
+	var at []libp2ppeer.ID
+	for _, n := range nodes {
+		if n.ID() != from.ID() && slices.Contains(n.Host().Mux().Protocols(), id) {
+			at = append(at, n.ID())
+		}
+	}
+	require.Eventually(t, func() bool {
+		known := discovery.Find(from, id).Known()
+		for _, p := range at {
+			if from.Host().Network().Connectedness(p) != network.Connected || !slices.Contains(known, p) {
+				return false
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "%s never found %v serving %s again", from.ID(), at, id)
 }
 
 // Told waits until each of nodes knows every protocol each other one serves.

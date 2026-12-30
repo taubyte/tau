@@ -24,7 +24,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
-	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -72,7 +71,8 @@ type harness struct {
 	// and the meter's and the log's when the test keeps them.
 	tapes []tape
 	asks  *asks
-	watch faultWatch
+	// found is what the gateway reaches, each found on the nodes serving it.
+	found []protocol.ID
 }
 
 // tape is a record a test reads back. What a request the network failed left on it
@@ -101,35 +101,22 @@ func (h *harness) faults() uint64 {
 // again.
 var errSendAgain = errors.New("the network failed the request, and it is sent again")
 
-// heal is how far past the moment it was made a fault reaches. A cut lasts up to a
-// second and is counted once, as it begins; the nodes it took apart are held back by
-// discovery until they connect again, and the sessions it reset are read through
-// once more after it. A call made in that time can fail with no fault of its own.
-const heal = 3 * time.Second
-
-// faultWatch is when the network last made a fault between a set of nodes, as far
-// as it has been looked at.
-type faultWatch struct {
-	mu    sync.Mutex
-	count uint64
-	at    time.Time
-}
-
-// look is when the count last changed, now if it changed since the last look.
-func (f *faultWatch) look(count uint64) time.Time {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if count != f.count {
-		f.count, f.at = count, time.Now()
+// rejoined waits until the gateway's node is connected again to every node serving
+// what it reaches, and its discovery finds each of them. A fault is counted once, as
+// it begins, and a request sent before the nodes it took apart have rejoined fails
+// for it with no count of its own.
+func (h *harness) rejoined(t testing.TB) {
+	t.Helper()
+	for _, id := range h.found {
+		servicetest.Rejoined(t, h.in, id, h.nodes...)
 	}
-	return f.at
 }
 
-// resend runs send again, pausing as a node's clients do, while a run says it may
-// have been the network's and the network made a fault between two of h's nodes as
-// it ran or in the heal before it. Before each run, what the runs before it left on
-// h's tapes is let go. It is errSendAgain when no run was left intact before the
-// retry ran out.
+// resend runs send once the gateway's node has rejoined its cloud, and again,
+// pausing as a node's clients do, while a run says it may have been the network's
+// and the network made a fault between two of h's nodes as it ran. Before each run,
+// what the runs before it left on h's tapes is let go. It is errSendAgain when no run
+// was left intact before the retry ran out.
 func (h *harness) resend(t testing.TB, send func() bool) error {
 	t.Helper()
 	marks := make([][]int, len(h.tapes))
@@ -140,9 +127,9 @@ func (h *harness) resend(t testing.TB, send func() bool) error {
 		for i, tp := range h.tapes {
 			tp.rewind(marks[i])
 		}
-		start := time.Now()
-		last := h.watch.look(h.faults())
-		if send() && (h.watch.look(h.faults()) != last || start.Sub(last) < heal) {
+		h.rejoined(t)
+		before := h.faults()
+		if send() && h.faults() != before {
 			return errSendAgain
 		}
 		return nil
@@ -150,8 +137,9 @@ func (h *harness) resend(t testing.TB, send func() bool) error {
 }
 
 // again is what send answers, as a client that honours a 503 has it: sent again
-// while the answer is a 503 and the network made a fault as resend says. A 503
-// with no fault beside it is the gateway's answer, and so is any other status.
+// while the answer is a 503 and the network made a fault as it was answered. A 503
+// sent once the gateway rejoined its cloud, with no fault beside it, is the
+// gateway's answer, and so is any other status.
 func again[T any](t testing.TB, h *harness, send func() (T, int)) T {
 	t.Helper()
 	var answer T
@@ -321,9 +309,8 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 
 	h.in = h.instance(t)
 	h.in.Configure(gatewayclient.Descriptor.Name, section(cfg, set.issuing))
-	for _, id := range found {
-		require.Eventually(t, func() bool { return len(discovery.Find(h.in, id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
-	}
+	h.found = found
+	h.rejoined(t)
 	s, err := New(h.in.For(t, gatewayclient.Descriptor.Name))
 	require.NoError(t, err)
 	s.now = h.clock.Now
