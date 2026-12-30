@@ -45,6 +45,27 @@ func TestTheWholeChain(t *testing.T) {
 	require.Equal(t, []byte("a question"), seen[0].req.Body)
 }
 
+// A REQUEST NOTHING IS PLACED TO RUN IS ANSWERED 503 AT ONCE, saying so, and no worker
+// is asked: not even the one discovery finds.
+func TestARequestNothingIsPlacedToRunIsUnavailableAtOnce(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.Placement.SetEvery(service.Worker, placements.Advice{})
+
+	require.Eventually(t, func() bool {
+		w := h.do(t, http.MethodPost, "http://ask.example.com/", "a question")
+		return w.Code == http.StatusServiceUnavailable && strings.Contains(w.Body.String(), "no worker is placed to run this")
+	}, 10*time.Second, 10*time.Millisecond, "the gateway never said nothing is placed")
+	require.Empty(t, h.Workers.seen(), "a worker placement did not name was asked")
+}
+
+// A refusal says when nothing is placed to run what was asked, or placement cannot be
+// asked; any other failure keeps the refusal's own words.
+func TestARefusalSaysWhyNoWorkerWasAsked(t *testing.T) {
+	require.Equal(t, "no worker is placed to run this", whyNot(fmt.Errorf("x: %w", placements.ErrNonePlaced), "could not"))
+	require.Equal(t, "placement cannot be reached to say where this runs", whyNot(fmt.Errorf("%w: %w", placements.ErrUnreachable, errors.New("no route")), "could not"))
+	require.Equal(t, "could not", whyNot(errors.New("the workload trapped"), "could not"))
+}
+
 func TestANameNobodyOwnsIsNotFound(t *testing.T) {
 	h := newHarness(t, Config{})
 

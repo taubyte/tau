@@ -32,6 +32,8 @@ import (
 	"github.com/taubyte/tau/services/keyring/keyringtest"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
 	primitives "github.com/taubyte/tau/services/primitives/client"
 	"github.com/taubyte/tau/services/primitives/primitivestest"
 	registry "github.com/taubyte/tau/services/registry/client"
@@ -554,10 +556,15 @@ func overDouble(t *testing.T, f opensDatabases) *node {
 	return &node{Service: &Service{dbs: databases{f}}}
 }
 
-// findsItself waits until discovery names the node's own worker: what a router with
-// no advice from placement chooses from.
+// findsItself has placement, on a node of its own that n finds, place every workload
+// on n's own worker, and waits until discovery names that worker.
 func findsItself(t *testing.T, n *node) {
 	t.Helper()
+	in := servicetest.New(t, n.net)
+	n.joins(in.ID())
+	p := placementtest.Serve(t, in)
+	servicetest.Meet(t, n.net, n.host.Node, in.Node, placements.Protocol)
+	p.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: n.host.ID(), Holds: true}}})
 	require.Eventually(t, func() bool {
 		found, err := service.Found(n.host.Node, engine.Protocol)
 		return err == nil && slices.Contains(found, n.host.ID())
