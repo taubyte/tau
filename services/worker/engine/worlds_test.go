@@ -102,7 +102,7 @@ func (i *fakeInstance) Authorize(_ context.Context, conn *invoke.Connection) (*i
 
 // worldsHarness is a worker over a project holding one function per world, and a
 // handler to name where a world was wanted.
-func worldsHarness(t *testing.T) (*harness, *worker.Client) {
+func worldsHarness(t *testing.T) (*harness, *named) {
 	t.Helper()
 	fn := func(id, world, call string) string {
 		return "id: " + id + "\npackage: code\nimplements: " + world + "\nexecution:\n    call: " + call + "\n    timeout: 5s\n    memory: 16MB\n"
@@ -126,11 +126,11 @@ func fn(name string) worker.Callee {
 
 // transformed and looked are calls through the worker's client as its callers
 // make them: sent again while the answer is one to send again.
-func transformed(t *testing.T, c *worker.Client, at worker.Callee, req *invoke.Request) (*invoke.Outcome, error) {
+func transformed(t *testing.T, c *named, at worker.Callee, req *invoke.Request) (*invoke.Outcome, error) {
 	return rpctest.Again(t, func() (*invoke.Outcome, error) { return c.Transform(t.Context(), at, req) })
 }
 
-func looked(t *testing.T, c *worker.Client, at worker.Callee, q invoke.Question) (*invoke.Resolution, error) {
+func looked(t *testing.T, c *named, at worker.Callee, q invoke.Question) (*invoke.Resolution, error) {
 	return rpctest.Again(t, func() (*invoke.Resolution, error) { return c.Lookup(t.Context(), at, q) })
 }
 

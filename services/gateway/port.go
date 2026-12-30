@@ -121,7 +121,7 @@ func (c *relayed) answered(res *http.Response) error {
 // failed is a port that gave no answer.
 func (c *relayed) failed(w http.ResponseWriter, _ *http.Request, err error) {
 	c.s.logger.Warnf("%s/%s %s/%s could not be served: %v", c.at.Project, c.at.Environment, c.at.Kind, c.at.Name, err)
-	refuse(w, statusFor(err), "this route could not be served")
+	refuse(w, statusFor(err), whyNot(err, "this route could not be served"))
 }
 
 var (

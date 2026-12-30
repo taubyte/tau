@@ -16,7 +16,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement/client"
-	"github.com/taubyte/tau/services/placement/placementtest"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -106,13 +105,13 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 	ran := &fires{status: 200}
 	var workers []*servicetest.Instance
 	for range 2 {
-		in := n.instance(t)
-		workertest.Serve(t, in, &filling{firing: firing{held: &listing{}, fired: ran}, taken: taken})
-		workers = append(workers, in)
+		workers = append(workers, n.worker(t, &filling{firing: firing{held: &listing{}, fired: ran}, taken: taken}))
 	}
 	in := n.instance(t)
 	w := workersAt(t, in)
-	faults := func() uint64 { return n.mn.Faulted(in.ID(), workers[0].ID()) + n.mn.Faulted(in.ID(), workers[1].ID()) }
+	faults := func() uint64 {
+		return n.mn.Faulted(in.ID(), workers[0].ID()) + n.mn.Faulted(in.ID(), workers[1].ID()) + n.mn.Faulted(in.ID(), n.placementAt.ID())
+	}
 
 	// A fire the network carried intact is the case; one it faulted ran at most once,
 	// and is fired again. Each begins once both workers are found: a fault before it
@@ -144,8 +143,7 @@ func TestAFireAFullWorkerRefusesGoesToOneWithRoom(t *testing.T) {
 // worker, which would have to start one.
 func TestAFireGoesToAWorkerWithItsTargetHot(t *testing.T) {
 	n := newNetwork(t)
-	placedAt := n.instance(t)
-	advice := placementtest.Serve(t, placedAt)
+	advice := n.placement
 	s := nightly("0 3 * * *")
 	s.Fires[0].Handle = specs.Handle(projectID, "prod", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8")
 	held := &listing{schedules: []Schedule{s}}
@@ -164,7 +162,7 @@ func TestAFireGoesToAWorkerWithItsTargetHot(t *testing.T) {
 	h.turn(t, at(2, 30))
 	faults := func() uint64 {
 		var sum uint64
-		for _, o := range []*servicetest.Instance{placedAt, coldAt, hotAt} {
+		for _, o := range []*servicetest.Instance{n.placementAt, coldAt, hotAt} {
 			sum += n.mn.Faulted(h.in.ID(), o.ID())
 		}
 		return sum
@@ -191,8 +189,12 @@ func workersAt(t *testing.T, in *servicetest.Instance) *workersOn {
 	t.Helper()
 	placed, err := worker.New(in.Node)
 	require.NoError(t, err)
-	t.Cleanup(func() { placed.Close() })
-	return &workersOn{node: in.Node, placed: placed}
+	advice := placements.New(in.Node)
+	t.Cleanup(func() {
+		placed.Close()
+		advice.Close()
+	})
+	return &workersOn{node: in.Node, advice: advice, placed: placed}
 }
 
 // fireAnswer is what one fire answered.
@@ -201,9 +203,10 @@ type fireAnswer struct {
 	err error
 }
 
-// A FIRE MADE WHILE DISCOVERY FINDS NO WORKER RAN NOWHERE, so it is sent again until
-// a worker takes it, rather than put off as one a worker refused.
-func TestAFireMadeWhileNoWorkerIsFoundWaitsForOne(t *testing.T) {
+// A FIRE MADE WHILE PLACEMENT NAMES NO WORKER RAN NOWHERE, so it is sent again, and
+// placement asked again, until a worker it names takes it, rather than put off as one
+// a worker refused.
+func TestAFireMadeWhileNoWorkerIsPlacedWaitsForOne(t *testing.T) {
 	for {
 		n := newNetwork(t)
 		in := n.instance(t)
@@ -217,11 +220,10 @@ func TestAFireMadeWhileNoWorkerIsFoundWaitsForOne(t *testing.T) {
 		}()
 		time.Sleep(300 * time.Millisecond)
 		ran := &fires{status: 200}
-		at := n.instance(t)
-		workertest.Serve(t, at, &firing{held: &listing{}, fired: ran})
+		at := n.worker(t, &firing{held: &listing{}, fired: ran})
 		got := <-answered
 		require.LessOrEqual(t, len(ran.seen()), 1, "a fire ran twice")
-		if n.mn.Faulted(in.ID(), at.ID()) != 0 {
+		if n.mn.Faulted(in.ID(), at.ID()) != 0 || n.mn.Faulted(in.ID(), n.placementAt.ID()) != 0 {
 			continue
 		}
 		require.NoError(t, got.err, "a fire made before any worker was found was not sent again")
@@ -242,7 +244,7 @@ func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
 	waiting, stop := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer stop()
 	none, err := alone.Schedules(waiting)
-	require.ErrorIs(t, err, worker.ErrNoneReady)
+	require.ErrorIs(t, err, worker.ErrNoneFound)
 	require.Nil(t, none)
 
 	workertest.Serve(t, n.instance(t), &deaf{firing{held: &listing{}, fired: &fires{}}})

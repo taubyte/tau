@@ -136,11 +136,10 @@ func (c *Client) Close() error {
 }
 
 // placements is where a reader finds the placement nodes it caches advice through.
-// It is not protocolcache.Retrying: what placement says is a hint, which dns,
-// primitives and the worker's client each have an answer of their own to when
-// placement cannot be asked, and which a proxy's sweep and a worker's standing step
-// ask again next time, so a read finding no placement node fails at once rather
-// than hold up every request for the node's retry.
+// It is not protocolcache.Retrying: a caller asking where a request runs answers its
+// own caller with the failure while placement cannot be asked, and a proxy's sweep
+// and a worker's standing step ask again next time, so a read finding no placement
+// node fails at once rather than hold up every request for the node's retry.
 type placements struct{ node taupeer.Node }
 
 func (p placements) Found() ([]peer.ID, error) { return found(p.node) }

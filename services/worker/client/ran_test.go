@@ -118,30 +118,30 @@ func (p pooled) Conn(ctx context.Context, _ worker.Target, port string) (net.Con
 // verb is one call a caller makes of the workers.
 type verb struct {
 	name string
-	call func(context.Context, *worker.Client) error
+	call func(context.Context, *asking) error
 }
 
 // pooledVerbs are the calls a worker runs on a pooled instance.
 func pooledVerbs() []verb {
 	conn := &invoke.Connection{Source: "10.0.0.1:1"}
 	return []verb{
-		{"invoke", func(ctx context.Context, w *worker.Client) error {
+		{"invoke", func(ctx context.Context, w *asking) error {
 			_, err := w.Invoke(ctx, at(), &invoke.Request{})
 			return err
 		}},
-		{"transform", func(ctx context.Context, w *worker.Client) error {
+		{"transform", func(ctx context.Context, w *asking) error {
 			_, err := w.Transform(ctx, at(), &invoke.Request{})
 			return err
 		}},
-		{"route", func(ctx context.Context, w *worker.Client) error {
+		{"route", func(ctx context.Context, w *asking) error {
 			_, err := w.Route(ctx, at(), &invoke.Request{})
 			return err
 		}},
-		{"direct", func(ctx context.Context, w *worker.Client) error {
+		{"direct", func(ctx context.Context, w *asking) error {
 			_, err := w.Direct(ctx, at(), conn, []byte("PG"))
 			return err
 		}},
-		{"authorize", func(ctx context.Context, w *worker.Client) error {
+		{"authorize", func(ctx context.Context, w *asking) error {
 			_, err := w.Authorize(ctx, at(), conn)
 			return err
 		}},
@@ -219,14 +219,14 @@ func TestAWorkloadThatNeverStartedIsTakenByTheNextWorker(t *testing.T) {
 func TestEveryVerbThatRanIsNotAskedAgainElsewhere(t *testing.T) {
 	ran := invoke.Ran(errors.New("wasm trap: unreachable"))
 	for _, v := range []verb{
-		{"lookup", func(ctx context.Context, w *worker.Client) error {
+		{"lookup", func(ctx context.Context, w *asking) error {
 			_, err := w.Lookup(ctx, at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
 			return err
 		}},
-		{"admit instance", func(ctx context.Context, w *worker.Client) error {
+		{"admit instance", func(ctx context.Context, w *asking) error {
 			return w.AdmitInstance(ctx, checkout, nil, "room-42")
 		}},
-		{"admit request", func(ctx context.Context, w *worker.Client) error {
+		{"admit request", func(ctx context.Context, w *asking) error {
 			_, err := w.AdmitRequest(ctx, at(), &invoke.Request{})
 			return err
 		}},

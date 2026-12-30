@@ -112,8 +112,10 @@ type lan struct {
 	nodes []*servicetest.Instance
 	cm    cm.Config
 
-	// resolvers are the workers on it answering a zone's resolver.
+	// resolvers are the workers on it answering a zone's resolver, on the nodes
+	// resolving; placement places every workload on those nodes.
 	resolvers []*asked
+	resolving []peer.ID
 
 	// served is each node dns was started on.
 	served []*servicetest.Instance
@@ -207,6 +209,11 @@ func (l *lan) instance(t testing.TB) *servicetest.Instance {
 func (l *lan) dns(t testing.TB, c *cloud, cfg hostConfig, beside ...any) (server, *servicetest.Instance) {
 	t.Helper()
 	c.placement = placementtest.Serve(t, l.instance(t))
+	var resolving placements.Advice
+	for _, id := range l.resolving {
+		resolving.Candidates = append(resolving.Candidates, placements.Candidate{Peer: id})
+	}
+	c.placement.SetEvery(service.Worker, resolving)
 	in := l.instance(t)
 	for key, rows := range c.nodes {
 		rows = named(key, rows)

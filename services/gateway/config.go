@@ -27,7 +27,7 @@ type Hosts interface {
 
 // Admits decides whether a browser may attach to one instance of a bus, and whether a
 // request a route guards may pass, with what ops: a worker's admission
-// (services/worker/client.Admits), asked of whichever worker answers.
+// (services/worker/client.Admits), asked of the workers placement names for it.
 //
 // IT IS THE VOCABULARY'S OWN CONTROL and the only one a bus has. A bus with a
 // `host:` is reachable from the internet; `instances:` is where the project says
@@ -40,11 +40,10 @@ type Admits interface {
 
 // Workers runs a request against a resource.
 //
-// THE GATEWAY DOES NOT CHOOSE A NODE. Which worker answers is a routing
-// decision made from live measurements (services/discovery), and putting it behind
-// this interface is what keeps that decision in one place instead of half here.
-// *services/worker.Client satisfies it for a fixed peer; a placement-aware
-// implementation satisfies it for a fleet.
+// THE GATEWAY DOES NOT CHOOSE A NODE: placement does. The gateway's placedWorkers asks
+// placement which workers are placed for the resource, unless its placement client
+// already holds that answer, and calls them in that order; nothing placed is an
+// error at once.
 type Workers interface {
 	Invoke(ctx context.Context, at worker.Callee, req *invoke.Request) (*invoke.Response, error)
 

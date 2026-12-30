@@ -57,7 +57,7 @@ func (s *Service) Start(ctx context.Context) error {
 		return err
 	}
 	s.owned = append(s.owned, workers)
-	if p.zones, err = zone.New(views, projects, workers); err != nil {
+	if p.zones, err = zone.New(views, projects, placedWorkers{placement: advice, workers: workers}); err != nil {
 		return err
 	}
 

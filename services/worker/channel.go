@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
+	placements "github.com/taubyte/tau/services/placement/client"
 	"github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -140,28 +141,30 @@ func (c *channels) connect(ctx context.Context, grant invoke.Grant, at specs.Add
 // can route, through the local worker where it cannot.
 func (c *channels) conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
 	if c.node.workers != nil {
-		return c.node.workers.Conn(ctx, c.node.calleeOf(ctx, at), port)
+		return placed{c.node}.Conn(ctx, at, port)
 	}
 	if c.node.worker != nil {
 		return c.node.worker.Conn(ctx, at, port)
 	}
-	return nil, client.ErrNoneReady
+	return nil, client.ErrNoneNamed
 }
 
 func (c *channels) invoke(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
 	if c.node.workers != nil {
-		return c.node.workers.Invoke(ctx, c.node.calleeOf(ctx, at), req)
+		return placed{c.node}.Invoke(ctx, at, req)
 	}
 	if c.node.worker != nil {
 		return c.node.worker.Invoke(ctx, at, req)
 	}
-	return nil, client.ErrNoneReady
+	return nil, client.ErrNoneNamed
 }
 
 // unanswered is "the far end is not there", as against "the far end said no".
-// A deployment that holds no such resource is the far end not being there too:
-// the dialer can do nothing about it but ask again once something serves it.
+// A deployment that holds no such resource is the far end not being there too, and
+// so is one placement names no worker for or cannot be asked about: the dialer can do
+// nothing about it but ask again once something serves it.
 func unanswered(err error) bool {
-	return errors.Is(err, client.ErrNoneReady) || errors.Is(err, engine.ErrNoTarget) ||
+	return errors.Is(err, client.ErrNoneNamed) || errors.Is(err, placements.ErrNonePlaced) ||
+		errors.Is(err, placements.ErrUnreachable) || errors.Is(err, engine.ErrNoTarget) ||
 		errors.Is(err, specs.ErrNotFound)
 }

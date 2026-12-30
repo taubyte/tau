@@ -7,6 +7,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -228,7 +229,7 @@ func (c *cloud) faults(in *servicetest.Instance) uint64 {
 // placement is what it asks and not what an earlier client cached, with what the cloud
 // had faulted and been asked before it.
 type run struct {
-	w      *worker.Client
+	w      *asking
 	in     *servicetest.Instance
 	faults uint64
 	asked  int
@@ -243,10 +244,18 @@ func (c *cloud) start(t *testing.T, in *servicetest.Instance) run {
 		return len(discovery.Find(in, worker.Protocol).Known()) == c.workers &&
 			len(discovery.Find(in, placements.Protocol).Known()) == 1
 	}, 10*time.Second, 10*time.Millisecond, "placement or a worker was never found again")
+	w := askingFrom(t, in)
+	return run{w: w, in: in, faults: c.faults(in), asked: len(c.placement.Asked())}
+}
+
+// askingFrom is the workers as a caller on in reaches them, asking placement first.
+func askingFrom(t *testing.T, in *servicetest.Instance) *asking {
+	t.Helper()
 	w, err := worker.New(in.Node)
 	require.NoError(t, err)
-	t.Cleanup(func() { w.Close() })
-	return run{w: w, in: in, faults: c.faults(in), asked: len(c.placement.Asked())}
+	a := &asking{Client: w, advice: placements.New(in.Node)}
+	t.Cleanup(func() { a.Close() })
+	return a
 }
 
 // intact is whether the network carried every stream between r's node and the rest of
@@ -268,7 +277,7 @@ func (c *cloud) worker(t *testing.T, a worker.Answers) *servicetest.Instance {
 
 // reaching is the workers as a gateway on a node of this cloud reaches them, that
 // node's own worker answering local when there is one.
-func (c *cloud) reaching(t *testing.T, local worker.Answers) (*worker.Client, *servicetest.Instance) {
+func (c *cloud) reaching(t *testing.T, local worker.Answers) (*asking, *servicetest.Instance) {
 	t.Helper()
 	in := c.node(t)
 	if local != nil {
@@ -276,10 +285,7 @@ func (c *cloud) reaching(t *testing.T, local worker.Answers) (*worker.Client, *s
 		c.workers++
 	}
 	finds(t, in, placements.Protocol)
-	w, err := worker.New(in.Node)
-	require.NoError(t, err)
-	t.Cleanup(func() { w.Close() })
-	return w, in
+	return askingFrom(t, in), in
 }
 
 // finds waits for in's discovery to find a node serving id.
@@ -419,85 +425,111 @@ func TestNoInstanceAnywhereLeavesTheDeploymentsOrder(t *testing.T) {
 	}
 }
 
-// Where placement advises nobody for the deployment, a worker with an instance still
-// leads the workers discovery finds, this node's own included, and none is asked
-// twice.
-func TestAWorkerWithAnInstanceLeadsTheDiscoveredOnes(t *testing.T) {
+// Where placement advises nobody for the deployment, a worker it names as holding an
+// instance is still asked, and a worker discovery finds that placement does not name
+// is not.
+func TestAWorkerWithAnInstanceIsAskedWithoutTheDeploymentsAdvice(t *testing.T) {
 	c := newCloud(t)
-	local, far := &answering{err: invoke.ErrAtCapacity}, &answering{}
+	local, far := &answering{}, &answering{}
 	c.worker(t, far)
 	_, in := c.reaching(t, local)
-	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
 	c.hot([]libp2ppeer.ID{in.ID()})
 
 	for {
-		r, locals, fars := c.start(t, in), local.count(), far.count()
+		r, locals := c.start(t, in), local.count()
 		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
 		require.LessOrEqual(t, local.count(), locals+1, "this node's own worker was asked twice in one call")
-		require.LessOrEqual(t, far.count(), fars+1)
 		if !c.intact(r) {
 			r.w.Close()
 			continue
 		}
 		require.NoError(t, err)
-		require.Equal(t, locals+1, local.count(), "this node's own worker holds the instance, so it was asked first")
-		require.Equal(t, fars+1, far.count())
-		r.w.Close()
-		break
-	}
-
-	far.fail(invoke.ErrAtCapacity)
-	for {
-		r, locals, fars := c.start(t, in), local.count(), far.count()
-		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
-		require.Error(t, err, "no worker had room")
-		require.LessOrEqual(t, local.count(), locals+1, "this node's own worker was asked twice in one call")
-		require.LessOrEqual(t, far.count(), fars+1)
-		if !c.intact(r) {
-			r.w.Close()
-			continue
-		}
-		require.ErrorIs(t, err, invoke.ErrAtCapacity)
-		require.Equal(t, locals+1, local.count())
-		require.Equal(t, fars+1, far.count())
+		require.Equal(t, locals+1, local.count(), "the worker holding the instance took it")
+		require.Zero(t, far.count(), "a worker placement did not name was asked")
 		return
 	}
 }
 
-func TestNothingReadyIsSaidPlainly(t *testing.T) {
-	w, _ := newCloud(t).reaching(t, nil)
+// NOTHING PLACED IS SAID PLAINLY AND AT ONCE, for every verb, and no worker is asked,
+// not this node's own nor one discovery finds. Every client on the node pauses a day
+// before it asks again, so a call that answers at all paused nowhere.
+func TestNothingPlacedIsSaidPlainlyAndAtOnce(t *testing.T) {
+	c := newCloud(t)
+	local, far := &answering{}, &answering{}
+	c.worker(t, far)
+	_, in := c.reaching(t, admitting{local})
+	rpc.SetRetry(in.Node, rpc.Retry{First: 24 * time.Hour, Max: 24 * time.Hour, For: 24 * time.Hour})
+	r := c.start(t, in)
 
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.ErrorIs(t, err, worker.ErrNoneReady)
-
-	_, err = w.Conn(t.Context(), at(), "http")
-	require.ErrorIs(t, err, worker.ErrNoneReady)
+	_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.ErrorIs(t, err, placements.ErrNonePlaced)
+	_, err = r.w.Conn(t.Context(), at(), "http")
+	require.ErrorIs(t, err, placements.ErrNonePlaced)
+	_, err = r.w.AdmitRequest(t.Context(), at(), &invoke.Request{})
+	require.ErrorIs(t, err, placements.ErrNonePlaced)
+	require.ErrorIs(t, r.w.AdmitInstance(t.Context(), specs.Handle("shop", "prod", "chat"), nil, "room-42"), placements.ErrNonePlaced)
+	require.Zero(t, local.count()+far.count(), "a worker placement did not name was asked")
 }
 
-// A CALL MADE BEFORE ANY WORKER IS FOUND WAITS FOR ONE, for as long as the node's
-// clients wait for a service, rather than answering at once that none is ready.
-func TestACallMadeBeforeAnyWorkerIsFoundWaitsForOne(t *testing.T) {
-	for {
-		c := newCloud(t)
-		w, in := c.reaching(t, nil)
-		rpc.SetRetry(in.Node, rpc.Retry{For: 10 * time.Second})
-		before := c.faults(in)
+// A PLACEMENT OUT OF REACH FAILS THE CALL, and no worker discovery finds is asked in
+// its stead: one that cannot be found, and one that cannot answer.
+func TestAPlacementOutOfReachFailsTheCallAndAsksNoWorker(t *testing.T) {
+	mn := peertest.Net(t)
+	far := &answering{}
+	there := servicetest.New(t, mn)
+	workertest.Serve(t, there, far)
+	in := servicetest.New(t, mn, there)
+	finds(t, in, worker.Protocol)
+	_, err := askingFrom(t, in).Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.ErrorIs(t, err, placements.ErrUnreachable)
+	require.Zero(t, far.count(), "a worker discovery found was asked")
 
-		answered := make(chan error, 1)
-		go func() {
-			_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-			answered <- err
-		}()
-		time.Sleep(300 * time.Millisecond)
-		far := &answering{}
-		c.worker(t, far)
-		err := <-answered
-		require.LessOrEqual(t, far.count(), 1)
-		if c.faults(in) != before {
+	c := newCloud(t)
+	local, other := &answering{}, &answering{}
+	w, _ := c.reaching(t, local)
+	c.worker(t, other)
+	c.advise(c.nodes[len(c.nodes)-1].ID())
+	c.placement.Fail(errors.New("placement is out"))
+	_, err = w.Invoke(t.Context(), resolved(), &invoke.Request{})
+	require.ErrorContains(t, err, "placement is out")
+	require.Zero(t, local.count()+other.count(), "a worker discovery found was asked")
+}
+
+// A CALL HANDED NO WORKER FAILS AT ONCE: inside a bubble whose clock moves only when
+// every goroutine in it waits, it answers before the clock has moved at all.
+func TestACallHandedNoWorkerFailsAtOnce(t *testing.T) {
+	n := elsewhere(t)
+	synctest.Test(t, func(t *testing.T) {
+		w, err := worker.New(n)
+		require.NoError(t, err)
+		start := time.Now()
+		_, err = w.Invoke(t.Context(), worker.Placed{Address: at().Address}, &invoke.Request{})
+		require.ErrorIs(t, err, worker.ErrNoneNamed)
+		_, err = w.Conn(t.Context(), worker.Placed{Address: at().Address}, "http")
+		require.ErrorIs(t, err, worker.ErrNoneNamed)
+		require.Equal(t, start, time.Now(), "the call waited")
+	})
+}
+
+// THE WORKERS NAMED ARE ASKED IN THE ORDER NAMED, each once, until one takes it.
+func TestTheWorkersNamedAreAskedInOrder(t *testing.T) {
+	c := newCloud(t)
+	_, in := c.reaching(t, nil)
+	first, second, third := &answering{err: invoke.ErrAtCapacity}, &answering{}, &answering{}
+	order := []libp2ppeer.ID{c.worker(t, first).ID(), c.worker(t, second).ID(), c.worker(t, third).ID()}
+
+	for {
+		r, firsts, seconds := c.start(t, in), first.count(), second.count()
+		_, err := r.w.Client.Invoke(t.Context(), worker.Placed{Address: at().Address, Workers: order}, &invoke.Request{})
+		require.LessOrEqual(t, first.count()+second.count(), firsts+seconds+2)
+		if !c.intact(r) {
+			r.w.Close()
 			continue
 		}
-		require.NoError(t, err, "the call did not wait for a worker")
-		require.Equal(t, 1, far.count())
+		require.NoError(t, err)
+		require.Equal(t, firsts+1, first.count(), "the first named, full, was asked first")
+		require.Equal(t, seconds+1, second.count(), "the second named took it")
+		require.Zero(t, third.count(), "a worker after the one that took it was asked")
 		return
 	}
 }
@@ -615,17 +647,17 @@ func TestAWorkerThatAnsweredIsNotAskedAgainElsewhere(t *testing.T) {
 	type testCase struct {
 		name    string
 		answers func(*answering) worker.Answers
-		call    func(*worker.Client) error
+		call    func(*asking) error
 		want    error
 	}
 	for _, tc := range []testCase{
 		{"a target not there", func(a *answering) worker.Answers { a.fail(specs.ErrNotFound); return a },
-			func(w *worker.Client) error {
+			func(w *asking) error {
 				_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 				return err
 			}, specs.ErrNotFound},
 		{"a transformer that decided nothing", func(a *answering) worker.Answers { return undecided{a} },
-			func(w *worker.Client) error {
+			func(w *asking) error {
 				_, err := w.Transform(t.Context(), at(), &invoke.Request{})
 				return err
 			}, worker.ErrNoOutcome},
@@ -828,47 +860,6 @@ func TestACallNoWorkerTookSaysWhyEachDidNot(t *testing.T) {
 	}
 }
 
-// Without advice the workers discovery finds are tried, this node's own last: a node
-// does not favour itself.
-func TestANodeDoesNotFavourItself(t *testing.T) {
-	c := newCloud(t)
-	local, far := &answering{}, &answering{}
-	c.worker(t, far)
-	_, in := c.reaching(t, local)
-	finds(t, in, worker.Protocol)
-	require.Eventually(t, func() bool { return len(discovery.Find(in, worker.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
-
-	for {
-		r, locals, fars := c.start(t, in), local.count(), far.count()
-		_, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
-		require.LessOrEqual(t, local.count()+far.count(), locals+fars+1, "the call ran twice")
-		if !c.intact(r) {
-			r.w.Close()
-			continue
-		}
-		require.NoError(t, err)
-		require.Equal(t, fars+1, far.count())
-		require.Equal(t, locals, local.count())
-		return
-	}
-}
-
-// Where placement cannot be asked, or advises nobody, a request goes to the workers
-// discovery finds.
-func TestWithoutAdviceEveryDiscoveredWorkerIsTried(t *testing.T) {
-	c := newCloud(t)
-	local := &answering{}
-	w, _ := c.reaching(t, local)
-
-	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.NoError(t, err, "placement advises nobody")
-
-	c.placement.Fail(errors.New("placement is out"))
-	_, err = w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.NoError(t, err, "placement cannot be asked")
-	require.Equal(t, 2, local.count())
-}
-
 func TestWhatItRefuses(t *testing.T) {
 	_, err := worker.New(nil)
 	require.ErrorIs(t, err, worker.ErrNoHost)
@@ -889,55 +880,55 @@ func TestCloseIsIdempotentAndFinal(t *testing.T) {
 func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 	type testCase struct {
 		name string
-		call func(*worker.Client) error
+		call func(*asking) error
 	}
 	for _, tc := range []testCase{
-		{"transform", func(w *worker.Client) error {
+		{"transform", func(w *asking) error {
 			out, err := w.Transform(t.Context(), at(), &invoke.Request{})
 			if err == nil && out.Answer.Status != 204 {
 				return errors.New("not the transformer's answer")
 			}
 			return err
 		}},
-		{"route", func(w *worker.Client) error {
+		{"route", func(w *asking) error {
 			out, err := w.Route(t.Context(), at(), &invoke.Request{})
 			if err == nil && out.None != "nowhere" {
 				return errors.New("not the router's answer")
 			}
 			return err
 		}},
-		{"direct", func(w *worker.Client) error {
+		{"direct", func(w *asking) error {
 			out, err := w.Direct(t.Context(), at(), &invoke.Connection{Source: "10.0.0.1:1"}, []byte("PG"))
 			if err == nil && out.Refused != "not this one" {
 				return errors.New("not the proxy router's answer")
 			}
 			return err
 		}},
-		{"authorize", func(w *worker.Client) error {
+		{"authorize", func(w *asking) error {
 			out, err := w.Authorize(t.Context(), at(), &invoke.Connection{Source: "10.0.0.1:1"})
 			if err == nil && out.Refused != "not admitted" {
 				return errors.New("not the proxy authorizer's answer")
 			}
 			return err
 		}},
-		{"admit instance", func(w *worker.Client) error {
+		{"admit instance", func(w *asking) error {
 			return w.AdmitInstance(t.Context(), specs.Handle("shop", "prod", "chat"), nil, "room-42")
 		}},
-		{"admit request", func(w *worker.Client) error {
+		{"admit request", func(w *asking) error {
 			out, err := w.AdmitRequest(t.Context(), at(), &invoke.Request{})
 			if err == nil && len(out.Granted) != 1 {
 				return errors.New("not the guard's answer")
 			}
 			return err
 		}},
-		{"files", func(w *worker.Client) error {
+		{"files", func(w *asking) error {
 			out, err := w.Files(t.Context(), at(), site.Serving{Mode: site.ModeSPA}, "GET", "/a")
 			if err == nil && string(out.Body) != site.ModeSPA+"/a" {
 				return errors.New("not the package's file")
 			}
 			return err
 		}},
-		{"lookup", func(w *worker.Client) error {
+		{"lookup", func(w *asking) error {
 			out, err := w.Lookup(t.Context(), at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
 			if err == nil && !out.Exists {
 				return errors.New("not the resolver's answer")

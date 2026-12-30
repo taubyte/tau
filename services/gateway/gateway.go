@@ -41,6 +41,7 @@ import (
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/utils/regex"
 )
@@ -379,7 +380,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	res, err := s.workers.Invoke(ctx, at, req)
 	if err != nil {
 		s.logger.Warnf("%s/%s %s/%s could not be served: %v", at.Project, at.Environment, at.Kind, at.Name, err)
-		refuse(w, statusFor(err), "this route could not be served")
+		refuse(w, statusFor(err), whyNot(err, "this route could not be served"))
 		return
 	}
 
@@ -434,7 +435,7 @@ func (s *Service) admitted(ctx context.Context, m match, p *specs.Project, proje
 		Name:        name,
 	}), req)
 	if err != nil {
-		return http.StatusServiceUnavailable, "the function that guards this name could not be run"
+		return http.StatusServiceUnavailable, whyNot(err, "the function that guards this name could not be run")
 	}
 	if admission.Denied != "" {
 		return http.StatusForbidden, "this request was not admitted"
@@ -469,7 +470,7 @@ func (s *Service) destination(ctx context.Context, m match, p *specs.Project, pr
 	if err != nil {
 		s.logger.Warnf("%s/%s router %s could not be run: %v", projectName, environment, router, err)
 		return worker.Callee{}, nil, http.StatusServiceUnavailable,
-			"the function that routes this name could not be run"
+			whyNot(err, "the function that routes this name could not be run")
 	}
 
 	switch {
@@ -516,7 +517,7 @@ func (s *Service) shaped(ctx context.Context, m match, p *specs.Project, project
 	}), req)
 	if err != nil {
 		s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, t, err)
-		return nil, http.StatusServiceUnavailable, "the function every request to this name passes through could not be run"
+		return nil, http.StatusServiceUnavailable, whyNot(err, "the function every request to this name passes through could not be run")
 	}
 
 	switch {
@@ -633,9 +634,9 @@ func statusFor(err error) int {
 		return http.StatusBadGateway
 	case errors.Is(err, invoke.ErrAtCapacity), errors.Is(err, worker.ErrUnreachableNode), unanswered(err):
 		return http.StatusServiceUnavailable
-	case errors.Is(err, service.ErrNoneRuns), errors.Is(err, worker.ErrNoneReady):
-		// Discovery knows the nodes that are reachable now: one a partition took out
-		// of reach is known again once it is back.
+	case errors.Is(err, service.ErrNoneRuns), unplaced(err):
+		// Nothing is placed to run it, or placement cannot be asked, now: a worker
+		// placement names later, or a placement back in reach, may answer.
 		return http.StatusServiceUnavailable
 	}
 
@@ -670,6 +671,25 @@ func unanswered(err error) bool {
 
 // refuse is the one place a failure body is written. It says nothing about the
 // project: a public listener must not describe somebody's deployment.
+// unplaced is a call no worker was asked to run: placement named none, or could not
+// be asked.
+func unplaced(err error) bool {
+	return errors.Is(err, placements.ErrNonePlaced) || errors.Is(err, placements.ErrUnreachable) ||
+		errors.Is(err, worker.ErrNoneNamed)
+}
+
+// whyNot is the reason a refusal gives for err: nothing placed to run it, and
+// placement out of reach, are said as such, since neither is the workload's doing.
+func whyNot(err error, why string) string {
+	switch {
+	case errors.Is(err, placements.ErrNonePlaced):
+		return "no worker is placed to run this"
+	case errors.Is(err, placements.ErrUnreachable):
+		return "placement cannot be reached to say where this runs"
+	}
+	return why
+}
+
 func refuse(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)

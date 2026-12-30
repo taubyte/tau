@@ -126,8 +126,9 @@ func publishedZone(t testing.TB, c *cloud, cfg hostConfig, hosts []string, compi
 		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	if r != nil {
-		workertest.Serve(t, l.instance(t), r)
-		l.resolvers = append(l.resolvers, r)
+		at := l.instance(t)
+		workertest.Serve(t, at, r)
+		l.resolvers, l.resolving = append(l.resolvers, r), append(l.resolving, at.ID())
 	}
 	s, _ := l.dns(t, c, cfg)
 	return s

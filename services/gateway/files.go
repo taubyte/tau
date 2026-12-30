@@ -33,7 +33,7 @@ func (s *Service) serveFiles(ctx context.Context, m match, p *specs.Project, pro
 		return nil, statusFor(err), "this package has not been built"
 	}
 	s.logger.Warnf("%s/%s package %s: %v", projectName, environment, at.Name, err)
-	return nil, statusFor(err), "this package's files could not be read"
+	return nil, statusFor(err), whyNot(err, "this package's files could not be read")
 }
 
 // Close releases what Start opened for this gateway.

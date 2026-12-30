@@ -24,6 +24,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 )
 
@@ -506,7 +507,10 @@ func TestStatusFor(t *testing.T) {
 		{fmt.Errorf("gateway: service/api on port %q: %w", "http", network.ErrReset), http.StatusServiceUnavailable},
 		// No node of a service is known now, as in a partition.
 		{fmt.Errorf("manifests: %w: /tau/manifests/v1", service.ErrNoneRuns), http.StatusServiceUnavailable},
-		{fmt.Errorf("placement: %w", worker.ErrNoneReady), http.StatusServiceUnavailable},
+		// Nothing placed to run it, or placement out of reach, now.
+		{placements.ErrNonePlaced, http.StatusServiceUnavailable},
+		{fmt.Errorf("%w: %w", placements.ErrUnreachable, errors.New("no route")), http.StatusServiceUnavailable},
+		{worker.ErrNoneNamed, http.StatusServiceUnavailable},
 		// Every worker asked for a port's connection said another might give it, the
 		// last of them at capacity.
 		{fmt.Errorf("placement: no worker took a connection for service/api: %w",

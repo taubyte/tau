@@ -242,7 +242,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	s.declare = &declarations{projects: projects}
 	s.groups, s.stores = o.groups, o.stores
 	s.now, s.sweep, s.dead = now, sweep, o.dead
-	s.workloads = &workersOn{node: h.Peer(), placed: workers}
+	s.workloads = &workersOn{node: h.Peer(), advice: advice, placed: workers}
 	s.tasking = tasking
 	s.records = &records{service: s}
 	s.work = &work{service: s}

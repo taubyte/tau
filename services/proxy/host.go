@@ -29,7 +29,7 @@ func (s *Service) Descriptor() service.Descriptor { return proxyclient.Descripto
 
 // Start serves its proxies the way a gateway serves its routes: those placement has
 // it carry, their projects read from manifests, each connection forwarded to the
-// worker placement advises.
+// workers placement names, asked through the proxy's own placement client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := worker.New(h.Peer())
@@ -48,7 +48,7 @@ func (s *Service) Start(ctx context.Context) error {
 	certs := cm.New(h.Peer())
 	srvs := certs.Srv()
 	s.owned = append(s.owned, srvs)
-	p := parts{projects: projects, workers: workers, listeners: carried{advice}, srvs: srvs}
+	p := parts{projects: projects, workers: placedWorkers{placement: advice, workers: workers}, listeners: carried{advice}, srvs: srvs}
 	held, err := certs.Issued(cm.HostConfig{CloudFqdn: cfg.CloudFqdn, CM: cfg.CM}, h.Cloud())
 	if err != nil {
 		return fmt.Errorf("proxy: %w", err)

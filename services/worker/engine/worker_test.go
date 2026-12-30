@@ -44,7 +44,7 @@ func invokedOver(t *testing.T, h *harness, req *workerv1.InvokeRequest) (*connec
 
 // invoked is a call through the worker's client, sent again while its answer is
 // one to send again.
-func invoked(t *testing.T, c *worker.Client, at worker.Callee, req *invoke.Request) (*invoke.Response, error) {
+func invoked(t *testing.T, c *named, at worker.Callee, req *invoke.Request) (*invoke.Response, error) {
 	return rpctest.Again(t, func() (*invoke.Response, error) { return c.Invoke(t.Context(), at, req) })
 }
 

@@ -5,19 +5,22 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 )
 
-// workersOn is the workers the clock fires through, found by discovery: which crons
-// exist, asked of a worker, and each fire run where placement advises.
+// workersOn is the workers the clock fires through: which crons exist, asked of a
+// worker discovery finds, and each fire run on the workers placement names.
 type workersOn struct {
 	node   taupeer.Node
+	advice *placements.Client
 	placed *worker.Client
 }
 
@@ -48,19 +51,24 @@ func (w *workersOn) Schedules(ctx context.Context) ([]Schedule, error) {
 	return schedulesOf(crons), nil
 }
 
-// Fire runs a fire where placement advises, naming its target by the handle the
-// worker listing the cron gave it. A fire that reached no worker ran nowhere, so it
-// is sent again until one takes it or ctx, the claim's budget, ends.
+// Fire runs a fire on the workers placement names for its target, asked through this
+// service's placement client by the handle the worker listing the cron gave it. A
+// fire that reached no worker ran nowhere, nothing placed and placement out of reach
+// included, so it is sent again, placement asked again each time, until one takes it
+// or ctx, the claim's budget, ends.
 func (w *workersOn) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {
-	callee := worker.Callee{Address: specs.Address{
+	address := specs.Address{
 		Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name,
-	}, Handle: at.Handle}
+	}
 	var (
 		res *invoke.Response
 		err error
 	)
 	rpc.Retry{}.Do(ctx, func() error {
-		res, err = w.placed.Invoke(ctx, callee, req)
+		var ids []libp2ppeer.ID
+		if ids, err = w.advice.Workers(ctx, at.Handle, at.Project, at.Environment); err == nil {
+			res, err = w.placed.Invoke(ctx, worker.Placed{Address: address, Workers: ids}, req)
+		}
 		if reachedNone(err) {
 			return err
 		}
@@ -75,10 +83,12 @@ func faulted(err error) bool {
 	return reachedNone(err) || connect.CodeOf(err) == connect.CodeUnavailable && !connect.IsWireError(err)
 }
 
-// reachedNone is a call no worker took: one that never reached a worker, or made
-// while discovery found none to ask.
+// reachedNone is a call no worker took: one that never reached a worker, one
+// placement named none for or could not be asked about, or a listing made while
+// discovery found none to ask.
 func reachedNone(err error) bool {
-	return rpc.Unreached(err) || errors.Is(err, worker.ErrNoneReady)
+	return rpc.Unreached(err) || errors.Is(err, worker.ErrNoneFound) || errors.Is(err, worker.ErrNoneNamed) ||
+		errors.Is(err, placements.ErrNonePlaced) || errors.Is(err, placements.ErrUnreachable)
 }
 
 // schedulesOf is crons as a worker lists them, in this service's shape: every field

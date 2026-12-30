@@ -138,7 +138,7 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Gateway}},
+		mn, Config{Services: []string{service.Manifests, service.Gateway, service.Placement}},
 		Config{Services: []string{service.Worker}},
 	)
 	edge, compute := nodes[0], nodes[1]
@@ -153,24 +153,36 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	finds(t, compute, manifests.Protocol)
 
 	// The gateway's node has no worker of its own, so this can only have gone over
-	// the swarm. It reaches the tier and stops there, which is what this test's tier
-	// does.
+	// the swarm, to the worker placement names. It reaches the tier and stops there,
+	// which is what this test's tier does.
+	advice := placementService.New(edge.Node)
 	reached, err := workers.New(edge.Node)
 	require.NoError(t, err)
-	t.Cleanup(func() { reached.Close() })
+	t.Cleanup(func() {
+		reached.Close()
+		advice.Close()
+	})
+
+	// Placement names the worker once the worker has reported to it.
+	var named []libp2ppeer.ID
+	require.Eventually(t, func() bool {
+		named, err = advice.Workers(t.Context(), "", "shop", "prod")
+		return err == nil
+	}, 30*time.Second, 50*time.Millisecond, "placement never named the worker")
+	require.Equal(t, []libp2ppeer.ID{compute.ID()}, named)
 
 	// A RUN THE NETWORK FAULTED may have failed before it asked the worker, so only a
 	// run it carried intact says the worker was asked. A faulted run is made again
 	// after a pause, which outlasts a cut.
 	require.NoError(t, rpc.Retry{}.Do(t.Context(), func() error {
 		before := mn.Faulted(edge.ID(), compute.ID())
-		res, err := reached.Invoke(t.Context(), workers.Callee{Address: workerTarget()}, &invoke.Request{Method: "GET", Path: "/"})
+		res, err := reached.Invoke(t.Context(), workers.Placed{Address: workerTarget(), Workers: named}, &invoke.Request{Method: "GET", Path: "/"})
 		require.Error(t, err, "the tier starts nothing in this test")
 		require.Nil(t, res)
 		if mn.Faulted(edge.ID(), compute.ID()) != before {
 			return fmt.Errorf("the network faulted the invoke: %w", err)
 		}
-		require.NotContains(t, err.Error(), "no worker is ready", "a worker was found and asked")
+		require.False(t, rpc.Unreached(err), "the worker placement named was reached and asked: %v", err)
 		return nil
 	}), "no invoke was carried with no fault between the gateway and the worker")
 }

@@ -29,6 +29,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	placements "github.com/taubyte/tau/services/placement/client"
+	"github.com/taubyte/tau/services/placement/placementtest"
 	worker "github.com/taubyte/tau/services/worker/client"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -134,6 +135,11 @@ type network struct {
 	nodes     []*servicetest.Instance
 	reg       *manifeststest.Register
 	manifests *servicetest.Instance
+	// placement is where the network's workloads run: every worker on n, in the order
+	// they were made.
+	placement   *placementtest.Placement
+	placementAt *servicetest.Instance
+	placed      []placements.Candidate
 }
 
 func newNetwork(t *testing.T) *network {
@@ -151,6 +157,8 @@ func newNetworkOf(t *testing.T, object []byte) *network {
 		n.reg = manifeststest.Serve(t, n.manifests)
 		n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: object})
 	}
+	n.placementAt = n.instance(t)
+	n.placement = placementtest.Serve(t, n.placementAt)
 	return n
 }
 
@@ -162,10 +170,21 @@ func (n *network) instance(t *testing.T) *servicetest.Instance {
 	return in
 }
 
+// worker is a node on n whose worker answers a, placed by n's placement for every
+// workload after those placed before it.
+func (n *network) worker(t *testing.T, a worker.Answers) *servicetest.Instance {
+	t.Helper()
+	in := n.instance(t)
+	workertest.Serve(t, in, a)
+	n.placed = append(n.placed, placements.Candidate{Peer: in.ID()})
+	n.placement.SetEvery(service.Worker, placements.Advice{Candidates: n.placed})
+	return in
+}
+
 // working is a worker on n listing held's crons and taking their fires.
 func (n *network) working(t *testing.T, held *listing, fired *fires) {
 	t.Helper()
-	workertest.Serve(t, n.instance(t), &firing{held: held, fired: fired})
+	n.worker(t, &firing{held: held, fired: fired})
 }
 
 // fakeCluster is raft.MockCluster plus a node that is not the leader; the mock alone

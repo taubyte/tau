@@ -142,14 +142,14 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 }
 
 // newWorkerClient is the worker's client as the caller's node reaches this worker.
-func newWorkerClient(t testing.TB, h *harness) *worker.Client {
+func newWorkerClient(t testing.TB, h *harness) *named {
 	t.Helper()
 	return newWorkerClientTo(t, h, h.ServerHost)
 }
 
 // newWorkerClientTo is the worker's client on a node connected only to the worker on
-// at, so that worker is the one its discovery finds.
-func newWorkerClientTo(t testing.TB, h *harness, at host.Host) *worker.Client {
+// at, each call naming that worker.
+func newWorkerClientTo(t testing.TB, h *harness, at host.Host) *named {
 	t.Helper()
 	c, _ := newWorkerClientFrom(t, h, at)
 	return c
@@ -157,7 +157,7 @@ func newWorkerClientTo(t testing.TB, h *harness, at host.Host) *worker.Client {
 
 // newWorkerClientFrom is newWorkerClientTo with the node the client calls from, for a
 // case that reads what the network did between the two.
-func newWorkerClientFrom(t testing.TB, h *harness, at host.Host) (*worker.Client, peer.Node) {
+func newWorkerClientFrom(t testing.TB, h *harness, at host.Host) (*named, peer.Node) {
 	t.Helper()
 	n := newNode(t, h.mn)
 	require.NoError(t, n.Host().Connect(t.Context(), at.Peerstore().PeerInfo(at.ID())))
@@ -167,7 +167,7 @@ func newWorkerClientFrom(t testing.TB, h *harness, at host.Host) (*worker.Client
 	c, err := worker.New(n)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	return c, n
+	return &named{Client: c, at: at.ID()}, n
 }
 
 func newNode(t testing.TB, mn *peer.Mocknet) peer.Node {

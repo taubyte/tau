@@ -167,9 +167,10 @@ func (s *Service) attach(w http.ResponseWriter, r *http.Request, billed *crossin
 		return
 	case settings != nil:
 		if err := s.admits.AdmitInstance(r.Context(), handle, settings, instance); err != nil {
-			// A validator the network kept from answering has refused nothing.
-			if unanswered(err) {
-				refuse(w, http.StatusServiceUnavailable, "this instance could not be admitted now")
+			// A validator the network kept from answering, or that nothing is placed
+			// to run, has refused nothing.
+			if unanswered(err) || unplaced(err) {
+				refuse(w, http.StatusServiceUnavailable, whyNot(err, "this instance could not be admitted now"))
 				return
 			}
 			// WHAT A VALIDATOR SAID, WITHOUT SAYING WHOSE. A refusal that named

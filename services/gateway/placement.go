@@ -42,8 +42,7 @@ func (r reporting) Report() placements.Report {
 func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
 
 // reportTo runs the gateway's report to placement until the gateway closes.
-func (s *Service) reportTo(h service.Host, certs Held) {
-	client := placements.New(h.Peer())
+func (s *Service) reportTo(h service.Host, client *placements.Client, certs Held) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

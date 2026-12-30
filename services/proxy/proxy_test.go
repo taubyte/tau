@@ -380,6 +380,8 @@ func cloudOf(t *testing.T, w *workers) *cloud {
 		cm: cmmock.New(cmclient.Defaults()).UnderServices(servicesZone)}
 	workertest.Serve(t, worker, w)
 	cm.Start(t, service.CM, c.cm.On(cm.For(t, service.CM)))
+	c.placing(t)
+	c.placement.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: worker.ID()}}})
 	return c
 }
 
@@ -453,9 +455,13 @@ func (d *declared) compilable() *declared {
 	return &c
 }
 
-// placing adds placement, which has each proxy carry what carry says.
+// placing adds placement, which has each proxy carry what carry says and places every
+// workload on the cloud's worker; a cloud that has it keeps it.
 func (c *cloud) placing(t *testing.T) {
 	t.Helper()
+	if c.placement != nil {
+		return
+	}
 	in := servicetest.New(t, c.mn, c.nodes...)
 	c.placement = placementtest.Serve(t, in)
 	c.nodes = append(c.nodes, in)

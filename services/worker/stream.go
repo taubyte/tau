@@ -80,12 +80,29 @@ func (p placed) Invoke(ctx context.Context, at specs.Address, req *invoke.Reques
 	if p.node.workers == nil {
 		return p.node.worker.Invoke(ctx, at, req)
 	}
-	return p.node.workers.Invoke(ctx, p.node.calleeOf(ctx, at), req)
+	to, err := p.node.placedOf(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	return p.node.workers.Invoke(ctx, to, req)
 }
 
 // Conn opens a connection to one of a workload's ports through placement.
 func (p placed) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
-	return p.node.workers.Conn(ctx, p.node.calleeOf(ctx, at), port)
+	to, err := p.node.placedOf(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	return p.node.workers.Conn(ctx, to, port)
+}
+
+// placedOf is at and the workers placement names for it, asked through this node's
+// placement client, which keeps the answer until placement says it changed. Nothing
+// placed, or placement out of reach, is that error at once.
+func (n *Service) placedOf(ctx context.Context, at specs.Address) (client.Placed, error) {
+	callee := n.calleeOf(ctx, at)
+	ids, err := n.placement.Workers(ctx, callee.Handle, at.Project, at.Environment)
+	return client.Placed{Address: at, Workers: ids}, err
 }
 
 // calleeOf is at as placement knows it, as a gateway names what it calls: with the

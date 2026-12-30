@@ -41,8 +41,8 @@ func TestThisIsThePublicService(t *testing.T) {
 
 // What a gateway reaches is what the services it reaches answer.
 func TestWhatTheGatewayReachesIsWhatAnswersIt(t *testing.T) {
-	var _ Workers = (*worker.Client)(nil)
-	var _ Admits = (*worker.Client)(nil)
+	var _ Workers = placedWorkers{}
+	var _ Admits = placedWorkers{}
 	var _ Hosts = (*manifests.Views)(nil)
 	var _ manifests.Source = (*manifests.Views)(nil)
 	var _ worker.Answers = (*recordingWorkers)(nil)

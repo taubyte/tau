@@ -9,6 +9,7 @@ import (
 	cm "github.com/taubyte/tau/services/cm/client"
 	gatewayclient "github.com/taubyte/tau/services/gateway/client"
 	manifests "github.com/taubyte/tau/services/manifests/client"
+	placements "github.com/taubyte/tau/services/placement/client"
 	worker "github.com/taubyte/tau/services/worker/client"
 )
 
@@ -23,17 +24,20 @@ func (s *Service) Descriptor() service.Descriptor { return gatewayclient.Descrip
 
 // Start builds the gateway's parts from its node and serves: names resolved and
 // projects read through manifests' client, requests placed, transformed, routed,
-// admitted and served a package's files on workers on placement's advice, and the
-// bus a browser attaches to; certificates are ordered through its own cm client.
+// admitted and served a package's files on the workers placement names, asked through
+// the gateway's own placement client, and the bus a browser attaches to; certificates
+// are ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := worker.New(h.Peer())
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}
+	advice := placements.New(h.Peer())
 	views := manifests.New(h.Peer()).Views(h.Region())
 	s.owned = append(s.owned, workers, views)
-	p := parts{hosts: views, source: views, workers: workers, admits: workers}
+	on := placedWorkers{placement: advice, workers: workers}
+	p := parts{hosts: views, source: views, workers: on, admits: on}
 
 	// THE NODE'S ONE BUS, which a workload publishes to: a browser attaching here
 	// must be on the same mesh.
@@ -61,7 +65,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if certs != nil {
 		held = certs
 	}
-	s.reportTo(h, held)
+	s.reportTo(h, advice, held)
 	return nil
 }
 

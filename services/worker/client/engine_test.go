@@ -110,7 +110,7 @@ func (d *deciding) Conn(context.Context, worker.Target, string) (net.Conn, error
 }
 
 // deciding is d reached as the one worker placement advises for at()'s deployment.
-func (c *cloud) deciding(t *testing.T, d *deciding) *worker.Client {
+func (c *cloud) deciding(t *testing.T, d *deciding) *asking {
 	t.Helper()
 	w, in := c.reaching(t, d)
 	c.advise(in.ID())

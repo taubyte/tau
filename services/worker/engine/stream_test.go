@@ -34,7 +34,7 @@ func exchanged(t *testing.T, h *harness, port string, sent string) string {
 	}
 }
 
-func exchange(t *testing.T, c *worker.Client, port string, sent string) (string, error) {
+func exchange(t *testing.T, c *named, port string, sent string) (string, error) {
 	conn, err := c.Conn(t.Context(), dbTarget(), port)
 	if err != nil {
 		return "", err

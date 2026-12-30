@@ -55,8 +55,9 @@ type harness struct {
 	Workers *recordingWorkers
 	// Full is the worker with no room setup.full advises first, nil without it.
 	Full *recordingWorkers
-	// Placement is what setup.full advises from, nil without it; workers and full
-	// are the peers Workers and Full answer on.
+	// Placement is what the gateway asks where a request runs: it advises Workers for
+	// every resource, and setup.full advises Full first for the deployment. workers
+	// and full are the peers Workers and Full answer on.
 	Placement     *placementtest.Placement
 	workers, full libp2ppeer.ID
 	CM            *cmmock.CM
@@ -291,17 +292,17 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	h.Reg = manifeststest.Serve(t, h.instance(t))
 	workers := h.instance(t)
 	workertest.Serve(t, workers, h.Workers)
-	found := []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol}
+	found := []protocol.ID{manifests.Protocol, worker.Protocol, cm.Protocol, placements.Protocol}
+	h.Placement, h.workers = placementtest.Serve(t, h.instance(t)), workers.ID()
+	h.Placement.SetEvery(service.Worker, placements.Advice{Candidates: []placements.Candidate{{Peer: workers.ID()}}})
 	if set.full {
 		h.Full = &recordingWorkers{err: invoke.ErrAtCapacity}
 		full := h.instance(t)
 		workertest.Serve(t, full, h.Full)
-		placement := placementtest.Serve(t, h.instance(t))
-		placement.Set(service.Worker, placements.Deployment("shop", "prod"), placements.Advice{Candidates: []placements.Candidate{
+		h.Placement.Set(service.Worker, placements.Deployment("shop", "prod"), placements.Advice{Candidates: []placements.Candidate{
 			{Peer: full.ID(), Holds: true}, {Peer: workers.ID()},
 		}})
-		h.Placement, h.workers, h.full = placement, workers.ID(), full.ID()
-		found = append(found, placements.Protocol)
+		h.full = full.ID()
 	}
 	certs := h.instance(t)
 	certs.Start(t, service.CM, h.CM.On(certs.For(t, service.CM)))

@@ -38,7 +38,7 @@ import (
 )
 
 // Workers opens a connection to a workload, wherever it runs. The proxy does not
-// choose a node: that is a routing decision made from live measurements.
+// choose a node: placement does, and the proxy's placedWorkers asks it.
 type Workers interface {
 	Conn(ctx context.Context, at worker.Callee, port string) (net.Conn, error)
 
