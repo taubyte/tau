@@ -4,6 +4,8 @@ package dream_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -83,6 +85,22 @@ func TestAPublishOnOneNodeResolvesOnAnother(t *testing.T) {
 		return err
 	}))
 	require.Equal(t, []byte("memory: 64MB"), obj.Msg.GetCompiled())
+}
+
+// A node whose datastore cannot be opened runs no manifests, and says so: a file
+// stands where the first peer's manifests directory would be made.
+func TestStartFailsOnAPeerWhoseDatastoreCannotBeOpened(t *testing.T) {
+	m, err := mesh.New(t.Context(), t.Name())
+	require.NoError(t, err)
+	defer m.Close()
+
+	dir := filepath.Join(m.Root(), "peer-0")
+	require.NoError(t, os.MkdirAll(dir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, manifests.Descriptor.Name), nil, 0o600))
+
+	_, err = manifestsDream.Start(m)
+	require.ErrorContains(t, err, "datastore")
+	require.Empty(t, m.Peers())
 }
 
 // published is when a publish is sent again: manifests takes a publication sent again
