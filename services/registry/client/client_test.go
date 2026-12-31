@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/ipfs/boxo/ipld/merkledag"
+	"github.com/ipfs/go-cid"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,14 +42,14 @@ type aRegistry struct {
 	kept   map[Identity]Artifact
 	bytes  map[string][]byte
 	here   []bool
-	ended  []bool
-	trees  []bool
+	stored []Stored
 	limits []Limits
 	asked  int
 	forgot map[string][]uint64
 
-	// refuse is every keep's answer once its head came.
-	refuse error
+	// refuse is every keep's answer; refusals, the first that many keeps'.
+	refuse   error
+	refusals int
 	// cut ends every read after its first chunk.
 	cut error
 	// opens, when set, holds every session's opening until it is closed.
@@ -78,41 +81,52 @@ func (r *aRegistry) released() map[string][]uint64 {
 	return r.forgot
 }
 
-func (r *aRegistry) Keep(_ context.Context, stream *connect.ClientStream[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
-	if !stream.Receive() {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no head"))
+// held is what the calling nodes hold, by cid, for a registry to fetch.
+var held sync.Map
+
+// holding is b as a calling node holds it, for a keep to name.
+func holding(b []byte) Stored {
+	c := merkledag.NewRawNode(b).Cid()
+	held.Store(c.String(), b)
+	return Stored{CID: c, Size: uint64(len(b)), From: holder()}
+}
+
+// holder is the calling node a keep names as holding its DAG.
+var holder = sync.OnceValue(func() libp2ppeer.ID {
+	id, err := libp2ppeer.Decode("12D3KooWD3eckifWpRn9wQpMG9R9hX3sD158z7EqHWmweQAJU5SA")
+	if err != nil {
+		panic(err)
 	}
-	id, err := IdentityOf(stream.Msg().GetHead().GetIdentity())
+	return id
+})
+
+func (r *aRegistry) Keep(_ context.Context, req *connect.Request[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
+	id, err := IdentityOf(req.Msg.GetIdentity())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	root, err := cid.Decode(req.Msg.GetCid())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	from, err := libp2ppeer.Decode(req.Msg.GetFrom())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	r.mu.Lock()
-	r.limits = append(r.limits, LimitsOf(stream.Msg().GetHead().GetLimits()))
-	r.mu.Unlock()
-	if r.refuse != nil {
+	r.limits = append(r.limits, LimitsOf(req.Msg.GetLimits()))
+	r.stored = append(r.stored, Stored{CID: root, Size: req.Msg.GetSize(), From: from})
+	if r.refuse != nil && (r.refusals == 0 || len(r.stored) <= r.refusals) {
+		r.mu.Unlock()
 		return nil, r.refuse
 	}
-	r.mu.Lock()
-	r.trees = append(r.trees, stream.Msg().GetHead().GetTree())
-	r.mu.Unlock()
-	var body bytes.Buffer
-	ended := false
-	for stream.Receive() {
-		switch part := stream.Msg().GetPart().(type) {
-		case *registryv1.KeepRequest_Chunk:
-			body.Write(part.Chunk)
-		case *registryv1.KeepRequest_End:
-			ended = uint64(body.Len()) == part.End.GetSize()
-		}
-	}
-	r.mu.Lock()
-	r.ended = append(r.ended, ended)
-	if !ended {
+	b, ok := held.Load(root.String())
+	if !ok {
 		r.mu.Unlock()
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no end"))
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the node holding it gave nothing"))
 	}
-	a := Artifact{Identity: id, CID: "bafy-" + id.Commit, Size: uint64(body.Len()), Kept: time.UnixMilli(1700000000000)}
-	r.kept[id], r.bytes[a.CID] = a, body.Bytes()
+	a := Artifact{Identity: id, CID: root.String(), Size: req.Msg.GetSize(), Kept: time.UnixMilli(1700000000000)}
+	r.kept[id], r.bytes[a.CID] = a, b.([]byte)
 	r.mu.Unlock()
 	r.watches.Changed(indexKey(id))
 	return connect.NewResponse(&registryv1.KeepResponse{Artifact: WireArtifact(a), Holders: 2}), nil
@@ -267,24 +281,18 @@ func readAll(t *testing.T, r reads, cid string) ([]byte, error) {
 	})
 }
 
-// kept is what a keep of b as id answers, sent again while what it answered is one
-// to send again.
+// kept is what a keep of b as id answers, b held by a calling node, sent again while
+// what it answered is one to send again.
 func kept(t *testing.T, k keeps, id Identity, l Limits, b []byte) (Kept, error) {
 	t.Helper()
-	return rpctest.Again(t, func() (Kept, error) { return k.Keep(t.Context(), id, l, bytes.NewReader(b)) })
-}
-
-// keptTree is kept, of a tar kept as its tree.
-func keptTree(t *testing.T, k keeps, id Identity, l Limits, archive []byte) (Kept, error) {
-	t.Helper()
-	return rpctest.Again(t, func() (Kept, error) { return k.KeepTree(t.Context(), id, l, bytes.NewReader(archive)) })
+	s := holding(b)
+	return rpctest.Again(t, func() (Kept, error) { return k.Keep(t.Context(), id, l, s) })
 }
 
 // keeps is what keeps an artifact: one registry node, or the registry as discovery
 // reaches it.
 type keeps interface {
-	Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error)
-	KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error)
+	Keep(ctx context.Context, id Identity, limits Limits, stored Stored) (Kept, error)
 }
 
 // resolved is what r answers of id, asked again while what it answered is one to
@@ -329,9 +337,10 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 		k, err := kept(t, r, shop, Limits{}, b)
 		require.NoError(t, err)
 		require.Equal(t, 2, k.Holders)
-		require.Equal(t, Artifact{Identity: shop, CID: "bafy-c1", Size: uint64(len(b)), Kept: time.UnixMilli(1700000000000)}, k.Artifact)
+		root := holding(b).CID.String()
+		require.Equal(t, Artifact{Identity: shop, CID: root, Size: uint64(len(b)), Kept: time.UnixMilli(1700000000000)}, k.Artifact)
 		reg.mu.Lock()
-		require.Equal(t, b, reg.bytes["bafy-c1"], "the bytes kept are the bytes sent, across chunks")
+		require.Equal(t, b, reg.bytes[root], "the bytes kept are the bytes the calling node held")
 		reg.mu.Unlock()
 
 		a, err := resolved(t, r, shop)
@@ -348,7 +357,7 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	require.Equal(t, []bool{false, true}, reg.here, "a read through the node may ask another; one here may not")
 	reg.mu.Unlock()
 
-	_, err := r.Keep(ctx, Identity{Project: "p", Commit: "c"}, Limits{}, bytes.NewReader(b))
+	_, err := r.Keep(ctx, Identity{Project: "p", Commit: "c"}, Limits{}, holding(b))
 	require.ErrorIs(t, err, ErrIncomplete)
 	_, err = r.Resolve(ctx, Identity{Resource: "r"})
 	require.ErrorIs(t, err, ErrIncomplete)
@@ -357,7 +366,7 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	// the registry is never asked about it.
 	noEnvironment := shop
 	noEnvironment.Environment = ""
-	_, err = r.Keep(ctx, noEnvironment, Limits{}, bytes.NewReader(b))
+	_, err = r.Keep(ctx, noEnvironment, Limits{}, holding(b))
 	require.ErrorIs(t, err, ErrIncomplete)
 	require.ErrorContains(t, err, "its environment")
 	_, err = r.Resolve(ctx, noEnvironment)
@@ -369,41 +378,41 @@ func TestAnArtifactCrossesTheWireWhole(t *testing.T) {
 	require.Equal(t, shop, back, "the environment crosses the wire")
 }
 
-// A TREE IS SAID SO IN THE HEAD, from one node and through discovery alike, and
-// its bytes and its limits cross the wire as any keep's do.
-func TestAKeptTreeSaysSoInItsHead(t *testing.T) {
+// A KEEP NAMES ITS DAG and the node holding it, from one node and through discovery
+// alike; one naming neither is never sent.
+func TestAKeepNamesItsDAGAndTheNodeHoldingIt(t *testing.T) {
 	ctx := t.Context()
 	versions := int64(2)
 	declared := Limits{Versions: &versions, Destinations: 1}
-	archive := bytes.Repeat([]byte("tar"), ChunkSize/2)
+	b := bytes.Repeat([]byte("dag"), ChunkSize/2)
+	want := holding(b)
 	reg := carried(t, func(_ *aRegistry, caller, at taupeer.Node) {
 		r := remoteAt(t, caller, at)
-		k, err := keptTree(t, r, shop, declared, archive)
+		k, err := kept(t, r, shop, declared, b)
 		require.NoError(t, err)
-		require.Equal(t, uint64(len(archive)), k.Size)
-		_, err = kept(t, r, shop, Limits{}, []byte("bytes"))
-		require.NoError(t, err)
+		require.Equal(t, uint64(len(b)), k.Size)
+		_, err = r.Keep(ctx, shop, declared, Stored{From: holder()})
+		require.ErrorContains(t, err, "names its DAG's root")
+		_, err = r.Keep(ctx, shop, declared, Stored{CID: want.CID})
+		require.ErrorContains(t, err, "the node holding it")
 	})
-
 	reg.mu.Lock()
-	require.Equal(t, []bool{true, false}, reg.trees)
-	require.Equal(t, []Limits{declared, {}}, reg.limits)
+	require.Equal(t, []Stored{want}, reg.stored, "a keep naming no DAG or no node was sent")
+	require.Equal(t, []Limits{declared}, reg.limits)
 	reg.mu.Unlock()
 
 	found := carried(t, func(_ *aRegistry, caller, _ taupeer.Node) {
 		c := New(caller)
 		t.Cleanup(func() { c.Close() })
-		_, err := keptTree(t, c, shop, declared, archive)
+		_, err := kept(t, c, shop, declared, b)
 		require.NoError(t, err)
-		_, err = c.KeepTree(ctx, Identity{Project: "p"}, declared, bytes.NewReader(archive))
+		_, err = c.Keep(ctx, Identity{Project: "p"}, declared, want)
 		require.ErrorIs(t, err, ErrIncomplete)
 	})
-
 	found.mu.Lock()
 	defer found.mu.Unlock()
-	require.Equal(t, []bool{true}, found.trees)
-	require.Equal(t, []Limits{declared}, found.limits)
-	require.Equal(t, archive, found.bytes["bafy-c1"])
+	require.Equal(t, []Stored{want}, found.stored)
+	require.Equal(t, b, found.bytes[want.CID.String()])
 }
 
 func TestARegistryFoundByDiscoveryIsReached(t *testing.T) {
@@ -576,53 +585,40 @@ func TestAReadCutShortSaysWhy(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a read that broke off is not a short artifact")
 }
 
-// failing reads after, then fails with err.
-type failing struct {
-	after []byte
-	err   error
-}
+// A KEEP ANSWERED UNAVAILABLE IS SENT AGAIN through discovery, as a read is: sent
+// again, it keeps the same artifact. One node answers as it answered.
+func TestAKeepAnsweredUnavailableIsSentAgain(t *testing.T) {
+	reg := newRegistry()
+	reg.refuse, reg.refusals = connect.NewError(connect.CodeUnavailable, errors.New("held by too few")), 2
+	r := remoteOf(t, reg)
+	s := holding([]byte("again"))
+	_, err := r.Keep(t.Context(), shop, Limits{}, s)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "one node is asked once")
 
-func (f *failing) Read(p []byte) (int, error) {
-	if len(f.after) == 0 {
-		return 0, f.err
-	}
-	n := copy(p, f.after)
-	f.after = f.after[n:]
-	return n, nil
-}
-
-func TestASourceThatFailsSendsNoEnd(t *testing.T) {
-	ctx := t.Context()
-	broken := errors.New("the build's output went away")
-	reg := carried(t, func(reg *aRegistry, caller, _ taupeer.Node) {
-		c := New(caller)
-		t.Cleanup(func() { c.Close() })
-		_, err := rpctest.Again(t, func() (Kept, error) {
-			return c.Keep(ctx, shop, Limits{}, &failing{after: []byte("half"), err: broken})
-		})
-		require.ErrorIs(t, err, broken)
-		_, err = resolved(t, c, shop)
-		require.ErrorIs(t, err, ErrNotFound)
-		reg.mu.Lock()
-		defer reg.mu.Unlock()
-		require.NotContains(t, reg.ended, true, "the registry was told the bytes were whole")
-	})
-	require.Eventually(t, func() bool {
-		reg.mu.Lock()
-		defer reg.mu.Unlock()
-		return len(reg.ended) > 0
-	}, 10*time.Second, 10*time.Millisecond, "the registry never heard the keep end")
+	caller, _ := served(t, reg)
+	rpc.SetRetry(caller, rpc.Retry{})
+	c := New(caller)
+	t.Cleanup(func() { c.Close() })
+	k, err := c.Keep(t.Context(), shop, Limits{}, s)
+	require.NoError(t, err)
+	require.Equal(t, s.CID.String(), k.CID)
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
-	require.Equal(t, []bool{false}, reg.ended, "the registry was told the bytes were whole")
+	require.Len(t, reg.stored, 3, "the keep was not sent again until it was kept")
 }
 
+// A KEEP REFUSED for good is the registry's answer, never sent again.
 func TestARefusedKeepIsTheRegistrysAnswer(t *testing.T) {
 	reg := newRegistry()
-	reg.refuse = connect.NewError(connect.CodeUnavailable, errors.New("held by too few"))
-	r := remoteOf(t, reg)
-	_, err := r.Keep(t.Context(), shop, Limits{}, bytes.NewReader(bytes.Repeat([]byte("x"), 8*ChunkSize)))
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	reg.refuse = connect.NewError(connect.CodeResourceExhausted, errors.New("past its size"))
+	caller, _ := served(t, reg)
+	c := New(caller)
+	t.Cleanup(func() { c.Close() })
+	_, err := rpctest.Again(t, func() (Kept, error) { return c.Keep(t.Context(), shop, Limits{}, holding([]byte("x"))) })
+	require.ErrorIs(t, err, ErrOverSize)
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	require.Len(t, reg.stored, 1)
 }
 
 func TestAnArtifactNamesItsBytes(t *testing.T) {
@@ -634,26 +630,4 @@ func TestAnArtifactNamesItsBytes(t *testing.T) {
 	back, err := ArtifactOf(WireArtifact(a))
 	require.NoError(t, err)
 	require.Equal(t, a, back)
-}
-
-// A keep that read some of its content before its call turned out never to have
-// reached a node is not one to try again: the next attempt would keep the rest.
-func TestAKeepThatReadItsContentIsNotTriedAgain(t *testing.T) {
-	mn := peertest.Net(t)
-	from, gone := mn.Mock(t.Context()), mn.Mock(t.Context())
-	t.Cleanup(from.Close)
-	gone.Close()
-	conn, err := rpc.NewClient(from.Host(), gone.ID(), Protocol)
-	require.NoError(t, err)
-	defer conn.Close()
-	_, err = registryv1connect.NewRegistryServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
-		Resolve(t.Context(), connect.NewRequest(&registryv1.ResolveRequest{}))
-	require.True(t, rpc.Unreached(err), "a call to a node that is gone never reached it: %v", err)
-	require.False(t, rpc.Unreached(unsent{err}))
-	require.ErrorContains(t, unsent{err}, err.Error())
-
-	src := &source{r: bytes.NewReader([]byte("x"))}
-	require.False(t, src.read)
-	io.ReadAll(src)
-	require.True(t, src.read)
 }

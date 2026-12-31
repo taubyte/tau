@@ -94,6 +94,21 @@ func (x *index) commit(ctx context.Context, fn func(tx *boost.Tx) ([]string, err
 // not recorded at all.
 func (x *index) record(ctx context.Context, a client.Artifact, holder string, l limits) error {
 	return x.commit(ctx, func(tx *boost.Tx) ([]string, error) {
+		var kept string
+		err := tx.QueryRow(ctx,
+			`SELECT cid FROM artifacts WHERE project = ? AND environment = ? AND resource = ? AND commit_id = ?`,
+			a.Project, a.Environment, a.Resource, a.Commit).Scan(&kept)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if kept == a.CID {
+			// A KEEP SENT AGAIN finds its record: it keeps its time and its place
+			// among its environment's builds, and only names one more holder.
+			if _, err := tx.Exec(ctx, `INSERT OR IGNORE INTO held (cid, peer) VALUES (?, ?)`, a.CID, holder); err != nil {
+				return nil, err
+			}
+			return []string{artifactKey(a.Identity)}, nil
+		}
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO artifacts (project, environment, resource, commit_id, cid, size, kept_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (project, environment, resource, commit_id) DO UPDATE SET cid = excluded.cid, size = excluded.size, kept_ms = excluded.kept_ms`,

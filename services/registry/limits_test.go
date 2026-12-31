@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -198,7 +197,7 @@ func TestAKeepPastItsEnvironmentsSizeIsRefusedAndDropsNothing(t *testing.T) {
 
 	cl := c.discovered()
 	_, err = rpctest.Again(t, func() (client.Kept, error) {
-		return cl.Keep(ctx, shop("c2"), prod.limits(), bytes.NewReader(content(62, 600)))
+		return cl.Keep(ctx, shop("c2"), prod.limits(), c.built(content(62, 600)))
 	})
 	require.ErrorIs(t, err, client.ErrOverSize, "the same refusal, through the client")
 
@@ -331,7 +330,7 @@ func TestAKeepWhoseDeploymentCannotBeReadIsNotRecorded(t *testing.T) {
 
 	rpc.SetRetry(c.regs[0].h.Peer(), rpc.Retry{For: 300 * time.Millisecond})
 	c.deploys.Close()
-	_, err = c.at(0).Keep(ctx, shopIn("staging", "c1"), client.Limits{}, bytes.NewReader(content(102, 10)))
+	_, err = c.at(0).Keep(ctx, shopIn("staging", "c1"), client.Limits{}, c.built(content(102, 10)))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	c.kept(shopIn("staging", "c1"), false)
 }

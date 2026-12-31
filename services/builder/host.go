@@ -117,12 +117,17 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	if err != nil {
 		return nil, err
 	}
+	held, err := newOnNode(h.Peer())
+	if err != nil {
+		return nil, err
+	}
 	table := manifests.New(h.Peer()).Table()
 	linkedTo := auth.New(h.Peer()).Links()
 	projectSecrets := vault.New(h.Peer())
-	assets := kept{logs: storage.New(h.Peer()), artifacts: registry.New(h.Peer())}
-	r := newRuns(nil, assets, table, h, logs)
-	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
+	logStore, artifacts := storage.New(h.Peer()), registry.New(h.Peer())
+	r := newRuns(nil, kept{logs: logStore, artifacts: artifacts, built: held}, table, h, logs)
+	held.start(artifacts, Recheck)
+	r.also = []io.Closer{table, linkedTo, projectSecrets, logStore, artifacts, held}
 	domains, err := provers(h, cfg)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())

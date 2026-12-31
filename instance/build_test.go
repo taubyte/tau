@@ -2,7 +2,6 @@ package instance
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	plmclient "github.com/taubyte/tau/services/plm/client"
 	registry "github.com/taubyte/tau/services/registry/client"
+	"github.com/taubyte/tau/services/registry/registrytest"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -139,7 +139,7 @@ func TestAWorkerRunsTheArtifactItsRevisionNames(t *testing.T) {
 	finds(t, nodes[1], registry.Protocol)
 
 	built, err := registry.New(nodes[1].Node).Keep(t.Context(),
-		registry.Identity{Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee"}, registry.Limits{}, strings.NewReader("built"))
+		registry.Identity{Project: "shop", Environment: "prod", Resource: "checkout", Commit: "c0ffee"}, registry.Limits{}, registrytest.Built(t, nodes[1].Node, []byte("built")))
 	require.NoError(t, err)
 	_, err = held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("shop"),

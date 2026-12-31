@@ -16,6 +16,7 @@ import (
 	"github.com/samyfodil/musql/replication"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/filetree"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	registryv1 "github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1"
@@ -26,38 +27,36 @@ import (
 	"github.com/taubyte/tau/services/registry/client"
 )
 
-var (
-	errNoHead   = errors.New("registry: a keep opens with the identity of what it keeps")
-	errNoEnd    = errors.New("registry: the keep closed before its end, so what came is not the whole artifact")
-	errAfterEnd = errors.New("registry: a keep sends nothing after its end")
-	// errUnsettled is a resolve the node leading the index cannot answer yet.
-	errUnsettled = errors.New("registry: the index's new leader has not applied what came before it")
-)
+// errUnsettled is a resolve the node leading the index cannot answer yet.
+var errUnsettled = errors.New("registry: the index's new leader has not applied what came before it")
 
 // handler is the registry's protocol.
 type handler struct{ s *server }
 
 var _ registryv1connect.RegistryServiceHandler = handler{}
 
-// Keep adds the bytes to this node's DAG, records them as the artifact and as held
-// here, and waits for enough nodes to hold them.
-func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
+// Keep fetches the DAG from the node holding it, records it as the artifact and as
+// held here, and waits for enough nodes to hold it. It answers with the artifact as
+// the index keeps it, so a keep sent again answers as the first did.
+func (h handler) Keep(ctx context.Context, req *connect.Request[registryv1.KeepRequest]) (*connect.Response[registryv1.KeepResponse], error) {
 	s := h.s
 	if err := s.closing(); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	if !stream.Receive() {
-		return nil, invalid(errors.Join(errNoHead, stream.Err()))
-	}
-	head := stream.Msg().GetHead()
-	if head == nil {
-		return nil, invalid(errNoHead)
-	}
-	id, err := client.IdentityOf(head.GetIdentity())
+	id, err := client.IdentityOf(req.Msg.GetIdentity())
 	if err != nil {
 		return nil, invalid(err)
 	}
-	a, release, err := s.keep(ctx, id, head.GetTree(), client.LimitsOf(head.GetLimits()), &keepBody{stream: stream}, stream.RequestHeader())
+	root, err := cid.Decode(req.Msg.GetCid())
+	if err != nil {
+		return nil, invalid(fmt.Errorf("registry: a keep names its DAG by its root, and %q is not a cid: %w", req.Msg.GetCid(), err))
+	}
+	from, err := libp2ppeer.Decode(req.Msg.GetFrom())
+	if err != nil {
+		return nil, invalid(fmt.Errorf("registry: a keep names the node holding its DAG, and %q is not a peer id: %w", req.Msg.GetFrom(), err))
+	}
+	stored := client.Stored{CID: root, Size: req.Msg.GetSize(), From: from}
+	a, release, err := s.keep(ctx, id, stored, client.LimitsOf(req.Msg.GetLimits()), req.Header())
 	if err != nil {
 		return nil, err
 	}
@@ -66,34 +65,25 @@ func (h handler) Keep(ctx context.Context, stream *connect.ClientStream[registry
 	if err != nil {
 		return nil, err
 	}
+	if kept, err := s.index.resolve(ctx, id); err == nil && kept.CID == a.CID {
+		a = kept
+	}
 	return connect.NewResponse(&registryv1.KeepResponse{Artifact: client.WireArtifact(a), Holders: uint32(holders)}), nil
 }
 
-// keep adds content, as a tree when it is one, and records it as id, held here. What
-// it writes is held until it is pinned as held here; when it cannot be recorded, this
-// node lets it go again, unless it held those bytes already for another artifact.
-// What it kept is pinned until the release it returns: the record is the leader's
-// once it returns, and this node's index may not have it yet, so its repair would
-// read the root as one no artifact names.
-func (s *server) keep(ctx context.Context, id client.Identity, tree bool, said client.Limits, body *keepBody, h http.Header) (client.Artifact, func(), error) {
-	w := s.blocks.writing()
-	defer w.Release()
-	add := s.blocks.add
-	if tree {
-		add = s.blocks.addTree
-	}
-	root, err := add(ctx, w, body)
-	if body.err != nil {
-		return client.Artifact{}, nil, invalid(body.err)
-	}
-	if errors.Is(err, errNotATree) {
-		return client.Artifact{}, nil, invalid(err)
-	}
-	if err != nil {
+// keep fetches stored's DAG and records it as id, held here. What it fetches is held
+// while it is fetched; when it cannot be recorded, this node lets it go again,
+// unless it held that DAG already for another artifact. What it kept is pinned until
+// the release it returns: the record is the leader's once it returns, and this
+// node's index may not have it yet, so its repair would read the root as one no
+// artifact names.
+func (s *server) keep(ctx context.Context, id client.Identity, stored client.Stored, said client.Limits, h http.Header) (client.Artifact, func(), error) {
+	root := stored.CID
+	release := s.pin(root)
+	if err := s.fetched(ctx, stored); err != nil {
+		release()
 		return client.Artifact{}, nil, err
 	}
-	release := s.pin(root)
-	w.Release()
 	had, err := s.local.has(ctx, root)
 	if err == nil && !had {
 		err = s.local.hold(ctx, root)
@@ -102,7 +92,7 @@ func (s *server) keep(ctx context.Context, id client.Identity, tree bool, said c
 		release()
 		return client.Artifact{}, nil, err
 	}
-	a := client.Artifact{Identity: id, CID: root.String(), Size: body.size, Kept: s.h.Now().Truncate(time.Millisecond)}
+	a := client.Artifact{Identity: id, CID: root.String(), Size: stored.Size, Kept: s.h.Now().Truncate(time.Millisecond)}
 	if err := s.recorded(ctx, a, said, h); err != nil {
 		release()
 		if had {
@@ -161,46 +151,31 @@ func (s *server) await(ctx context.Context, root string) (int, error) {
 	}
 }
 
-// keepBody is a keep's chunks as one reader, ending at its end.
-type keepBody struct {
-	stream *connect.ClientStream[registryv1.KeepRequest]
-	buf    []byte
-	size   uint64
-	ended  bool
-	err    error
-}
-
-func (b *keepBody) Read(p []byte) (int, error) {
-	for len(b.buf) == 0 {
-		if b.ended {
-			return 0, io.EOF
-		}
-		if !b.stream.Receive() {
-			b.err = errors.Join(errNoEnd, b.stream.Err())
-			return 0, b.err
-		}
-		switch part := b.stream.Msg().GetPart().(type) {
-		case *registryv1.KeepRequest_Chunk:
-			b.buf = part.Chunk
-			b.size += uint64(len(part.Chunk))
-		case *registryv1.KeepRequest_End:
-			if got := part.End.GetSize(); got != b.size {
-				b.err = fmt.Errorf("registry: the keep's end says %d bytes and %d came", got, b.size)
-				return 0, b.err
-			}
-			if b.stream.Receive() {
-				b.err = errAfterEnd
-				return 0, b.err
-			}
-			b.ended = true
-		default:
-			b.err = errors.New("registry: a keep's head comes once, first")
-			return 0, b.err
-		}
+// fetched fetches every block of stored's DAG this node lacks, from the node holding
+// it, within Fetch, and checks that the DAG is whole and its files hold the bytes
+// the keep said. A DAG this node cannot fetch whole is Unavailable, for the keep to
+// be sent again: a block lost on the way is fetched again then.
+func (s *server) fetched(ctx context.Context, stored client.Stored) error {
+	fetch, cancel := context.WithTimeout(ctx, s.timing.Fetch)
+	defer cancel()
+	if err := s.blocks.fetch(fetch, stored.CID, []libp2ppeer.ID{stored.From}); err != nil {
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: fetching %s from %s: %w", stored.CID, stored.From, err))
 	}
-	n := copy(p, b.buf)
-	b.buf = b.buf[n:]
-	return n, nil
+	whole, err := s.blocks.complete(ctx, stored.CID)
+	if err != nil {
+		return err
+	}
+	if !whole {
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("registry: %s is not here whole after its fetch", stored.CID))
+	}
+	size, err := filetree.Size(ctx, s.blocks.local, stored.CID)
+	if err != nil {
+		return err
+	}
+	if size != stored.Size {
+		return invalid(fmt.Errorf("registry: the keep says %s holds %d bytes, and its files hold %d", stored.CID, stored.Size, size))
+	}
+	return nil
 }
 
 // Resolve answers from this node's index, bound for a reader that caches it to the

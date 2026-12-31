@@ -3,13 +3,10 @@ package registry
 import (
 	"archive/tar"
 	"bytes"
-	"errors"
 	"io"
 	"testing"
-	"testing/iotest"
 	"time"
 
-	"connectrpc.com/connect"
 	ufsio "github.com/ipfs/boxo/ipld/unixfs/io"
 	"github.com/ipfs/go-cid"
 	ipld "github.com/ipfs/go-ipld-format"
@@ -100,7 +97,8 @@ func TestATreeIsKeptAsItsFilesAndReadBackAsATar(t *testing.T) {
 	)
 	kept, err := c.treeAt(0, shop("c1"), client.Limits{}, first)
 	require.NoError(t, err)
-	require.Equal(t, uint64(len(first)), kept.Size, "an artifact's size is what its keep carried")
+	files := len(`{"imageLayoutVersion":"1.0.0"}`) + len(layer) + len(config) + len(`{"manifests":[]}`)
+	require.Equal(t, uint64(files), kept.Size, "a tree's size is what its files hold")
 
 	read := c.bytesOf(c.at(0), kept.CID)
 	require.Equal(t, []entry{
@@ -178,40 +176,6 @@ func TestATreeIsHeldAcrossNodesAndKeepsWhatItShares(t *testing.T) {
 		require.Equal(t, []entry{dir("blobs/"), file("blobs/layer", shared), file("index.json", []byte("second"))},
 			entriesOf(t, c.here(i, two.CID)), "node %d still holds the layer the second tree shares", i)
 	}
-}
-
-// WHAT IS NOT A TAR OF A TREE is refused as the caller's fault, and keeps nothing.
-func TestATreeKeepRefusesWhatIsNotATree(t *testing.T) {
-	c := newCloud(t, 1, holding(1, 1), quick)
-	for name, archive := range map[string][]byte{
-		"outside":        tarOf(t, time.Unix(0, 0), file("../etc/passwd", []byte("x"))),
-		"hard link":      tarOf(t, time.Unix(0, 0), file("a", []byte("x")), entry{name: "b", kind: tar.TypeLink, link: "a"}),
-		"file then dir":  tarOf(t, time.Unix(0, 0), file("a", []byte("x")), file("a/b", []byte("y"))),
-		"dir then file":  tarOf(t, time.Unix(0, 0), dir("a/"), file("a", []byte("x"))),
-		"a file at root": tarOf(t, time.Unix(0, 0), file(".", []byte("x"))),
-		"a link at root": tarOf(t, time.Unix(0, 0), link("./", "x")),
-		"not a tar":      bytes.Repeat([]byte("not a tar "), 100),
-	} {
-		_, err := c.treeAt(0, shop("c1"), client.Limits{}, archive)
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%s: %v", name, err)
-		require.ErrorContains(t, err, "a tree is kept from a tar", name)
-	}
-	_, err := c.resolved(0, shop("c1"))
-	require.ErrorIs(t, err, client.ErrNotFound, "nothing refused was kept")
-}
-
-// A KEEP WHOSE STREAM BREAKS AFTER ITS TAR keeps nothing: what follows the tar's end
-// is read through so that the keep's own end is checked, and a break there is the
-// keep's failure.
-func TestAKeepWhoseStreamBreaksAfterItsTarIsNoTree(t *testing.T) {
-	c := newCloud(t, 1, holding(1, 1), quick)
-	broken := errors.New("the stream broke")
-	archive := tarOf(t, time.Unix(0, 0), file("index.json", []byte("{}")))
-
-	w := c.regs[0].blocks.writing()
-	defer w.Release()
-	_, err := c.regs[0].blocks.addTree(t.Context(), w, io.MultiReader(bytes.NewReader(archive), iotest.ErrReader(broken)))
-	require.ErrorIs(t, err, broken)
 }
 
 // A READ OF A TREE CLOSED BEFORE ITS FIRST ENTRY stops the stream there, and the tree

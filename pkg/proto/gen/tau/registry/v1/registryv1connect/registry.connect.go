@@ -4,12 +4,12 @@
 
 // registry keeps what builds made. An artifact is named by the project it belongs
 // to, the environment and the resource it was built for and the commit it was
-// built from, and is its bytes: a DAG in the registry's own blockstore, exchanged
-// on the registry's own bitswap. Its index, which artifact is which DAG and which
-// registry nodes hold it, is a musql database on a raft group of the registry's
-// nodes. A DAG is held by a few of them, the ones rendezvous hashing over the
-// registry nodes discovery finds puts it on, and each node fetches what it should
-// hold and drops what it no longer should once those holders have it.
+// built from, and is its bytes: a DAG on the node's own, pinned there by the
+// registry. Its index, which artifact is which DAG and which registry nodes hold
+// it, is a musql database on a raft group of the registry's nodes. A DAG is held by
+// a few of them, the ones rendezvous hashing over the registry nodes discovery
+// finds puts it on, and each node fetches what it should hold and lets go of what
+// it no longer should once those holders have it.
 package registryv1connect
 
 import (
@@ -60,9 +60,12 @@ const (
 
 // RegistryServiceClient is a client for the tau.registry.v1.RegistryService service.
 type RegistryServiceClient interface {
-	// Keep keeps an artifact's bytes, and returns once the nodes asked to hold
-	// them do, or enough of them that losing one loses nothing.
-	Keep(context.Context) *connect.ClientStreamForClient[v1.KeepRequest, v1.KeepResponse]
+	// Keep fetches an artifact's DAG from the node holding it and keeps it, and
+	// returns once the nodes asked to hold it do, or enough of them that losing one
+	// loses nothing. A keep of an artifact already kept as the same DAG changes
+	// nothing and answers as the first did; one kept as another DAG, as a rebuild of
+	// the same commit is, replaces it.
+	Keep(context.Context, *connect.Request[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error)
 	// Resolve is the artifact an identity names; NotFound for one never kept.
 	Resolve(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.Artifact], error)
 	// Read streams the bytes of the DAG under cid, from whichever node holds them,
@@ -147,8 +150,8 @@ type registryServiceClient struct {
 }
 
 // Keep calls tau.registry.v1.RegistryService.Keep.
-func (c *registryServiceClient) Keep(ctx context.Context) *connect.ClientStreamForClient[v1.KeepRequest, v1.KeepResponse] {
-	return c.keep.CallClientStream(ctx)
+func (c *registryServiceClient) Keep(ctx context.Context, req *connect.Request[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error) {
+	return c.keep.CallUnary(ctx, req)
 }
 
 // Resolve calls tau.registry.v1.RegistryService.Resolve.
@@ -183,9 +186,12 @@ func (c *registryServiceClient) Forget(ctx context.Context, req *connect.Request
 
 // RegistryServiceHandler is an implementation of the tau.registry.v1.RegistryService service.
 type RegistryServiceHandler interface {
-	// Keep keeps an artifact's bytes, and returns once the nodes asked to hold
-	// them do, or enough of them that losing one loses nothing.
-	Keep(context.Context, *connect.ClientStream[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error)
+	// Keep fetches an artifact's DAG from the node holding it and keeps it, and
+	// returns once the nodes asked to hold it do, or enough of them that losing one
+	// loses nothing. A keep of an artifact already kept as the same DAG changes
+	// nothing and answers as the first did; one kept as another DAG, as a rebuild of
+	// the same commit is, replaces it.
+	Keep(context.Context, *connect.Request[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error)
 	// Resolve is the artifact an identity names; NotFound for one never kept.
 	Resolve(context.Context, *connect.Request[v1.ResolveRequest]) (*connect.Response[v1.Artifact], error)
 	// Read streams the bytes of the DAG under cid, from whichever node holds them,
@@ -209,7 +215,7 @@ type RegistryServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewRegistryServiceHandler(svc RegistryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	registryServiceMethods := v1.File_tau_registry_v1_registry_proto.Services().ByName("RegistryService").Methods()
-	registryServiceKeepHandler := connect.NewClientStreamHandler(
+	registryServiceKeepHandler := connect.NewUnaryHandler(
 		RegistryServiceKeepProcedure,
 		svc.Keep,
 		connect.WithSchema(registryServiceMethods.ByName("Keep")),
@@ -276,7 +282,7 @@ func NewRegistryServiceHandler(svc RegistryServiceHandler, opts ...connect.Handl
 // UnimplementedRegistryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedRegistryServiceHandler struct{}
 
-func (UnimplementedRegistryServiceHandler) Keep(context.Context, *connect.ClientStream[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error) {
+func (UnimplementedRegistryServiceHandler) Keep(context.Context, *connect.Request[v1.KeepRequest]) (*connect.Response[v1.KeepResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.registry.v1.RegistryService.Keep is not implemented"))
 }
 

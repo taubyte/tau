@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/invoke"
 	registry "github.com/taubyte/tau/services/registry/client"
+	"github.com/taubyte/tau/services/registry/registrytest"
 )
 
 func TestAnAssetStoreIsEnoughToRunCode(t *testing.T) {
@@ -54,7 +54,7 @@ func TestAResourceRunsTheArtifactItsRevisionNames(t *testing.T) {
 		var k registry.Kept
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			var err error
-			k, err = kept.Keep(t.Context(), id, registry.Limits{}, strings.NewReader(content))
+			k, err = kept.Keep(t.Context(), id, registry.Limits{}, registrytest.Built(t, n.host.Peer(), []byte(content)))
 			assert.NoError(c, err)
 		}, 10*time.Second, 20*time.Millisecond, "%q was never kept", content)
 		require.EventuallyWithT(t, func(c *assert.CollectT) {

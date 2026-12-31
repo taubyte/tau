@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
@@ -71,17 +72,23 @@ type Kept struct {
 	Holders int
 }
 
+// Stored is an artifact's DAG as a node holds it, for the registry to fetch: its
+// root, how many bytes its files hold, and the node. The DAG is a file's, or a
+// tree's, a tar kept as its files by filetree, so a file two artifacts hold is held
+// once, as the layers two images share are. A Read of a tree is a tar of its files.
+type Stored struct {
+	CID  cid.Cid
+	Size uint64
+	From libp2ppeer.ID
+}
+
 // Artifacts is the registry as a caller asks it.
 type Artifacts interface {
-	// Keep keeps content as the artifact id names, held to the limits its build's
-	// revision declares, and returns once enough registry nodes hold it that losing
-	// one loses nothing.
-	Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error)
-
-	// KeepTree is Keep of a tar held as its files: each a DAG of its own under
-	// one directory, so a file two artifacts hold is held once, as the layers two
-	// images share are. A Read of it is a tar of those files.
-	KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error)
+	// Keep fetches stored's DAG and keeps it as the artifact id names, held to the
+	// limits its build's revision declares, and returns once enough registry nodes
+	// hold it that losing one loses nothing. stored's node holds the DAG until then.
+	// A keep sent again keeps the same artifact, and answers as the first did.
+	Keep(ctx context.Context, id Identity, limits Limits, stored Stored) (Kept, error)
 
 	// Resolve is the artifact id names; ErrNotFound for one never kept.
 	Resolve(ctx context.Context, id Identity) (Artifact, error)
@@ -121,51 +128,21 @@ func (r *Remote) Close() error {
 	return nil
 }
 
-// Keep sends content in chunks after a head naming it and its limits, and an end
-// saying how many bytes it was.
-func (r *Remote) Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error) {
-	return r.keep(ctx, id, false, limits, content)
-}
-
-// KeepTree is Keep with a head saying the bytes are a tar, to be held as its files.
-func (r *Remote) KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error) {
-	return r.keep(ctx, id, true, limits, archive)
-}
-
-func (r *Remote) keep(ctx context.Context, id Identity, tree bool, limits Limits, content io.Reader) (Kept, error) {
+// Keep asks the node to fetch stored's DAG and keep it as id.
+func (r *Remote) Keep(ctx context.Context, id Identity, limits Limits, stored Stored) (Kept, error) {
 	if err := id.Valid(); err != nil {
 		return Kept{}, err
 	}
-	stream := r.svc.Keep(ctx)
-	head := &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Head{Head: &registryv1.KeepHead{Identity: WireIdentity(id), Tree: tree, Limits: WireLimits(limits)}}}
-	if err := stream.Send(head); err != nil {
-		return Kept{}, closed(stream, err)
+	if !stored.CID.Defined() || stored.From == "" {
+		return Kept{}, fmt.Errorf("registry: a keep of %v names its DAG's root and the node holding it", id)
 	}
-	buf := make([]byte, ChunkSize)
-	var size uint64
-	for {
-		n, err := content.Read(buf)
-		if n > 0 {
-			if serr := stream.Send(&registryv1.KeepRequest{Part: &registryv1.KeepRequest_Chunk{Chunk: buf[:n]}}); serr != nil {
-				return Kept{}, closed(stream, serr)
-			}
-			size += uint64(n)
-		}
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			// A SOURCE THAT FAILS closes the stream without its end, which the
-			// registry refuses: only an end says the bytes before it are the whole
-			// artifact.
-			stream.CloseAndReceive()
-			return Kept{}, err
-		}
-	}
-	if err := stream.Send(&registryv1.KeepRequest{Part: &registryv1.KeepRequest_End{End: &registryv1.KeepEnd{Size: size}}}); err != nil {
-		return Kept{}, closed(stream, err)
-	}
-	res, err := stream.CloseAndReceive()
+	res, err := r.svc.Keep(ctx, connect.NewRequest(&registryv1.KeepRequest{
+		Identity: WireIdentity(id),
+		Cid:      stored.CID.String(),
+		Size:     stored.Size,
+		From:     stored.From.String(),
+		Limits:   WireLimits(limits),
+	}))
 	if err != nil {
 		return Kept{}, Unwire(err)
 	}
@@ -174,15 +151,6 @@ func (r *Remote) keep(ctx context.Context, id Identity, tree bool, limits Limits
 		return Kept{}, err
 	}
 	return Kept{Artifact: a, Holders: int(res.Msg.GetHolders())}, nil
-}
-
-// closed is the registry's answer to a stream that stopped taking sends, which is
-// why it stopped.
-func closed(stream *connect.ClientStreamForClient[registryv1.KeepRequest, registryv1.KeepResponse], sent error) error {
-	if _, err := stream.CloseAndReceive(); err != nil {
-		return Unwire(err)
-	}
-	return sent
 }
 
 // Resolve asks the node for the artifact id names.
@@ -348,51 +316,15 @@ func New(n taupeer.Node) *Client {
 // At is the registry node at id.
 func (c *Client) At(id libp2ppeer.ID) (*Remote, error) { return dial(c.node.Host(), id) }
 
-// Keep keeps content through a registry node discovery finds. A node that turns out
-// not to be reached is replaced by another only while none of content was read:
-// another attempt would keep what was left of it.
-func (c *Client) Keep(ctx context.Context, id Identity, limits Limits, content io.Reader) (Kept, error) {
-	return c.keep(ctx, id, false, limits, content)
-}
-
-// KeepTree keeps a tar as the tree of its files, through a node as Keep does.
-func (c *Client) KeepTree(ctx context.Context, id Identity, limits Limits, archive io.Reader) (Kept, error) {
-	return c.keep(ctx, id, true, limits, archive)
-}
-
-func (c *Client) keep(ctx context.Context, id Identity, tree bool, limits Limits, content io.Reader) (out Kept, err error) {
-	src := &source{r: content}
-	err = c.reach.Do(ctx, func(r Artifacts) error {
-		if tree {
-			out, err = r.KeepTree(ctx, id, limits, src)
-		} else {
-			out, err = r.Keep(ctx, id, limits, src)
-		}
-		if err != nil && src.read && rpc.Unreached(err) {
-			return unsent{err}
-		}
+// Keep keeps stored's DAG through a registry node discovery finds. A keep sent
+// again keeps the same artifact, so one that brought no answer, or was answered
+// Unavailable, is sent again as a read is.
+func (c *Client) Keep(ctx context.Context, id Identity, limits Limits, stored Stored) (out Kept, err error) {
+	err = c.reach.Repeat(ctx, rpc.Reads{}, func(ctx context.Context, r Artifacts) error {
+		out, err = r.Keep(ctx, id, limits, stored)
 		return err
 	})
 	return out, err
-}
-
-// source is a keep's content, and whether any of it was read.
-type source struct {
-	r    io.Reader
-	read bool
-}
-
-func (s *source) Read(p []byte) (int, error) {
-	s.read = true
-	return s.r.Read(p)
-}
-
-// unsent is a keep that reached no node after it read some of its content. It does
-// not unwrap to the unreached call it was: it cannot be sent again.
-type unsent struct{ err error }
-
-func (u unsent) Error() string {
-	return "registry: a keep that read its content reached no node: " + u.err.Error()
 }
 
 func (c *Client) Resolve(ctx context.Context, id Identity) (out Artifact, err error) {

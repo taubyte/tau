@@ -1,9 +1,10 @@
 // Package registry keeps what builds make. An artifact is named by the project, the
-// environment, the resource and the commit it was built for; its bytes are a DAG in
-// the registry's own store, exchanged on its own bitswap, held by as many of the
-// region's registry nodes as the region's settings say. Bytes two artifacts share are
-// one DAG. An image is kept as a tree (tree.go): its archive's files, each a DAG of its
-// own, so two images share the layers they have in common.
+// environment, the resource and the commit it was built for; its bytes are a DAG on
+// the node's own DAG, pinned by the registry on as many of the region's registry nodes
+// as the region's settings say. A build holds what it made on its own node and names
+// the DAG in its keep, and the registry fetches it from there. Bytes two artifacts
+// share are one DAG. An image is a tree (pkg/filetree): its archive's files, each a
+// DAG of its own, so two images share the layers they have in common.
 //
 // Which artifacts exist, and which nodes hold each one's bytes, is an index: a musql
 // database on a raft group of the registry's nodes. Which nodes should hold a root is

@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
+	"github.com/taubyte/tau/pkg/filetree"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
@@ -379,17 +380,72 @@ func (c *cloud) resolved(i int, id client.Identity) (client.Artifact, error) {
 // moves, is sent again, as a caller is told to.
 func (c *cloud) keepAt(i int, id client.Identity, said client.Limits, b []byte) (client.Kept, error) {
 	c.t.Helper()
-	return rpctest.Again(c.t, func() (client.Kept, error) {
-		return c.at(i).Keep(c.t.Context(), id, said, bytes.NewReader(b))
-	})
+	s, err := c.stored(b, false)
+	require.NoError(c.t, err)
+	return c.keepStored(i, id, said, s)
 }
 
 // treeAt is keepAt for a tar kept as its tree.
 func (c *cloud) treeAt(i int, id client.Identity, said client.Limits, archive []byte) (client.Kept, error) {
 	c.t.Helper()
+	s, err := c.stored(archive, true)
+	if err != nil {
+		return client.Kept{}, err
+	}
+	return c.keepStored(i, id, said, s)
+}
+
+// keepStored is what the node at i answers of a keep of s as id.
+func (c *cloud) keepStored(i int, id client.Identity, said client.Limits, s client.Stored) (client.Kept, error) {
+	c.t.Helper()
 	return rpctest.Again(c.t, func() (client.Kept, error) {
-		return c.at(i).KeepTree(c.t.Context(), id, said, bytes.NewReader(archive))
+		return c.at(i).Keep(c.t.Context(), id, said, s)
 	})
+}
+
+// writing is a write to the DAG of s's node, holding what it adds until it ends.
+func writing(s *server) *taupeer.Writing { return s.blocks.pins.Writing(s.blocks.dag) }
+
+// addedBy is the root of b, added through w.
+func addedBy(t *testing.T, w *taupeer.Writing, b []byte) cid.Cid {
+	t.Helper()
+	nd, err := w.AddFile(t.Context(), bytes.NewReader(b))
+	require.NoError(t, err)
+	return nd.Cid()
+}
+
+// built is b as the calling node holds it, for a keep to name.
+func (c *cloud) built(b []byte) client.Stored {
+	c.t.Helper()
+	s, err := c.stored(b, false)
+	require.NoError(c.t, err)
+	return s
+}
+
+// stored is b on the calling node's DAG, as a builder holds what it built until the
+// registry holds it: pinned, as the tree of its files when tree says b is a tar.
+func (c *cloud) stored(b []byte, tree bool) (client.Stored, error) {
+	c.t.Helper()
+	ctx := c.t.Context()
+	n := c.calling().Node
+	dag, err := n.DAG()
+	require.NoError(c.t, err)
+	w := n.Pins().Writing(dag)
+	defer w.Release()
+	var root cid.Cid
+	if tree {
+		if root, err = filetree.Add(ctx, w, bytes.NewReader(b)); err != nil {
+			return client.Stored{}, err
+		}
+	} else {
+		nd, err := w.AddFile(ctx, bytes.NewReader(b))
+		require.NoError(c.t, err)
+		root = nd.Cid()
+	}
+	require.NoError(c.t, w.Pin(ctx, "built", root, taupeer.Tree))
+	size, err := filetree.Size(ctx, dag, root)
+	require.NoError(c.t, err)
+	return client.Stored{CID: root, Size: size, From: n.ID()}, nil
 }
 
 // keepAs keeps b as id on the node at i, built for a revision declaring said,

@@ -48,18 +48,6 @@ func unkept(t *testing.T) cid.Cid {
 	return cid.NewCidV1(cid.Raw, sum)
 }
 
-func head(id *registryv1.Identity) *registryv1.KeepRequest {
-	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Head{Head: &registryv1.KeepHead{Identity: id}}}
-}
-
-func chunk(b []byte) *registryv1.KeepRequest {
-	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_Chunk{Chunk: b}}
-}
-
-func end(n uint64) *registryv1.KeepRequest {
-	return &registryv1.KeepRequest{Part: &registryv1.KeepRequest_End{End: &registryv1.KeepEnd{Size: n}}}
-}
-
 func TestAnArtifactKeptIsResolvedAndRead(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, holding(3, 2), quick)
@@ -83,13 +71,13 @@ func TestAnArtifactKeptIsResolvedAndRead(t *testing.T) {
 	require.Equal(t, b, c.bytesOf(cl, k.CID))
 
 	same, err := rpctest.Again(t, func() (client.Kept, error) {
-		return cl.Keep(ctx, shop("c2"), client.Limits{}, bytes.NewReader(b))
+		return cl.Keep(ctx, shop("c2"), client.Limits{}, c.built(b))
 	})
 	require.NoError(t, err)
 	require.Equal(t, k.CID, same.CID, "bytes are kept once, whatever names them")
 
 	empty, err := rpctest.Again(t, func() (client.Kept, error) {
-		return cl.Keep(ctx, shop("c3"), client.Limits{}, bytes.NewReader(nil))
+		return cl.Keep(ctx, shop("c3"), client.Limits{}, c.built(nil))
 	})
 	require.NoError(t, err)
 	require.Zero(t, empty.Size)
@@ -360,7 +348,7 @@ func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	_, err = r.Resolve(ctx, client.Identity{Project: "p"})
 	require.ErrorIs(t, err, client.ErrIncomplete)
-	_, err = r.Keep(ctx, client.Identity{Project: "p", Resource: "r"}, client.Limits{}, bytes.NewReader(nil))
+	_, err = r.Keep(ctx, client.Identity{Project: "p", Resource: "r"}, client.Limits{}, c.built(nil))
 	require.ErrorIs(t, err, client.ErrIncomplete)
 	_, err = rpctest.Again(t, func() (*connect.Response[registryv1.Artifact], error) {
 		return c.wire(0).Resolve(ctx, connect.NewRequest(&registryv1.ResolveRequest{}))
@@ -370,7 +358,7 @@ func TestWhatWasNeverKeptIsNotFound(t *testing.T) {
 	noEnvironment := shopIn("", "c1")
 	_, err = r.Resolve(ctx, noEnvironment)
 	require.ErrorIs(t, err, client.ErrIncomplete, "an artifact no environment built is none")
-	_, err = r.Keep(ctx, noEnvironment, client.Limits{}, bytes.NewReader([]byte("x")))
+	_, err = r.Keep(ctx, noEnvironment, client.Limits{}, c.built([]byte("x")))
 	require.ErrorIs(t, err, client.ErrIncomplete)
 	wired := client.WireIdentity(shop("c1"))
 	wired.Environment = ""
@@ -459,39 +447,35 @@ func TestANodeWithNoWriterToAskSaysToTryAgain(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
-// A keep is a head naming it, its bytes, and an end saying how many: anything else
-// keeps nothing.
-func TestAKeepIsItsHeadItsBytesAndItsEnd(t *testing.T) {
+// A KEEP NAMES its artifact whole, its DAG by its root, the node holding it, and how
+// many bytes its files hold: a keep missing any of them, or miscounting, keeps
+// nothing.
+func TestAKeepNamesItsArtifactItsDAGItsHolderAndItsSize(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, holding(3, 2), quick)
 	svc := c.wire(0)
-	keep := func(parts ...*registryv1.KeepRequest) error {
+	keep := func(req *registryv1.KeepRequest) error {
 		return rpctest.Sent(t, func() error {
-			s := svc.Keep(ctx)
-			for _, p := range parts {
-				if s.Send(p) != nil {
-					break
-				}
-			}
-			_, err := s.CloseAndReceive()
+			_, err := svc.Keep(ctx, connect.NewRequest(req))
 			return err
 		})
 	}
-	whole := head(client.WireIdentity(shop("c")))
-	unbuilt := client.WireIdentity(shop("c"))
-	unbuilt.Environment = ""
-	abc := chunk([]byte("abc"))
-	for name, parts := range map[string][]*registryv1.KeepRequest{
-		"nothing":                      nil,
-		"bytes before the head":        {abc, end(3)},
-		"a head missing a part":        {head(&registryv1.Identity{Project: "p"}), abc, end(3)},
-		"a head naming no environment": {head(unbuilt), abc, end(3)},
-		"no end":                       {whole, abc},
-		"an end that miscounts":        {whole, abc, end(4)},
-		"bytes after the end":          {whole, abc, end(3), abc},
-		"a second head":                {whole, whole, abc, end(3)},
+	s := c.built([]byte("abc"))
+	whole := func() *registryv1.KeepRequest {
+		return &registryv1.KeepRequest{Identity: client.WireIdentity(shop("c")), Cid: s.CID.String(), Size: s.Size, From: s.From.String()}
+	}
+	for name, change := range map[string]func(*registryv1.KeepRequest){
+		"nothing":           func(r *registryv1.KeepRequest) { *r = registryv1.KeepRequest{} },
+		"a part missing":    func(r *registryv1.KeepRequest) { r.Identity = &registryv1.Identity{Project: "p"} },
+		"no environment":    func(r *registryv1.KeepRequest) { r.Identity.Environment = "" },
+		"no root":           func(r *registryv1.KeepRequest) { r.Cid = "" },
+		"a root not a cid":  func(r *registryv1.KeepRequest) { r.Cid = "not a cid" },
+		"no holder":         func(r *registryv1.KeepRequest) { r.From = "" },
+		"a size miscounted": func(r *registryv1.KeepRequest) { r.Size = s.Size + 1 },
 	} {
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(keep(parts...)), name)
+		req := whole()
+		change(req)
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(keep(req)), name)
 	}
 	_, err := c.resolved(0, shop("c"))
 	require.ErrorIs(t, err, client.ErrNotFound, "a refused keep names nothing")
@@ -499,39 +483,49 @@ func TestAKeepIsItsHeadItsBytesAndItsEnd(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, here, "a refused keep holds nothing")
 
-	require.NoError(t, keep(whole, abc, end(3)))
+	require.NoError(t, keep(whole()))
 	k, err := c.resolved(0, shop("c"))
 	require.NoError(t, err)
 	require.Equal(t, []byte("abc"), c.bytesOf(c.at(0), k.CID))
 }
 
-// failing reads after, then fails with err.
-type failing struct {
-	after []byte
-	err   error
-}
-
-func (f *failing) Read(p []byte) (int, error) {
-	if len(f.after) == 0 {
-		return 0, f.err
-	}
-	n := copy(p, f.after)
-	f.after = f.after[n:]
-	return n, nil
-}
-
-// A source that fails keeps nothing: the stream ends without its end.
-func TestAKeepWhoseSourceFailsKeepsNothing(t *testing.T) {
+// A KEEP WHOSE DAG CANNOT BE FETCHED, its holder holding none of it, is Unavailable,
+// to be sent again, and keeps nothing.
+func TestAKeepWhoseDAGCannotBeFetchedKeepsNothing(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, holding(3, 2), quick)
-	broken := errors.New("the build's output went away")
-	cl := c.discovered()
-	_, err := rpctest.Again(t, func() (client.Kept, error) {
-		return cl.Keep(ctx, shop("c1"), client.Limits{}, &failing{after: content(3, 1<<20), err: broken})
-	})
-	require.ErrorIs(t, err, broken)
+	timing := quick
+	timing.Fetch = 300 * time.Millisecond
+	c := newCloud(t, 1, holding(1, 1), timing)
+	nowhere := c.built(content(3, 600<<10))
+	nowhere.CID = unkept(t)
+	var err error
+	waitFor(t, func() bool {
+		_, err = c.at(0).Keep(ctx, shop("c1"), client.Limits{}, nowhere)
+		return !rpc.Unreached(err) && !rpc.Lost(err)
+	}, "every keep was lost on the way")
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	_, err = c.resolved(0, shop("c1"))
 	require.ErrorIs(t, err, client.ErrNotFound)
+	here, err := c.regs[0].local.all(ctx)
+	require.NoError(t, err)
+	require.Empty(t, here, "a keep it could not fetch holds nothing")
+}
+
+// A KEEP SENT AGAIN keeps the same artifact: it answers as the first did, with the
+// time the first kept it, and refuses nothing the first was allowed.
+func TestAKeepSentAgainAnswersAsTheFirstDid(t *testing.T) {
+	c := newCloud(t, 2, holding(2, 2), quick)
+	s := c.built(content(9, 600<<10))
+	first, err := c.keepStored(0, shop("c1"), client.Limits{}, s)
+	require.NoError(t, err)
+	again, err := c.keepStored(1, shop("c1"), client.Limits{}, s)
+	require.NoError(t, err)
+	require.Equal(t, first.Artifact, again.Artifact, "a keep sent again kept the artifact anew")
+
+	rebuilt := c.built(content(10, 600<<10))
+	other, err := c.keepStored(0, shop("c1"), client.Limits{}, rebuilt)
+	require.NoError(t, err)
+	require.Equal(t, rebuilt.CID.String(), other.CID, "a rebuild of the same commit replaces it")
 }
 
 func TestEveryNodeTheRegionAsksForHoldsWhatOneKept(t *testing.T) {
@@ -605,11 +599,9 @@ func TestARootHeldHereThatNoArtifactNamesIsLetGo(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, holding(3, 2), quick)
 	s := c.regs[0]
-	w := s.blocks.writing()
-	root, err := s.blocks.add(ctx, w, bytes.NewReader(content(8, 600<<10)))
-	if err == nil {
-		err = s.local.hold(ctx, root)
-	}
+	w := writing(s)
+	root := addedBy(t, w, content(8, 600<<10))
+	err := s.local.hold(ctx, root)
 	w.Release()
 	require.NoError(t, err)
 	waitFor(t, func() bool {
@@ -631,9 +623,8 @@ func TestANodesPinsAreSettledWithTheRootsItHolds(t *testing.T) {
 	root, err := cid.Decode(k.CID)
 	require.NoError(t, err)
 
-	w := s.blocks.writing()
-	stray, err := s.blocks.add(ctx, w, bytes.NewReader(content(42, 600<<10)))
-	require.NoError(t, err)
+	w := writing(s)
+	stray := addedBy(t, w, content(42, 600<<10))
 	require.NoError(t, w.Pin(ctx, heldPin, stray, peer.Tree))
 	require.NoError(t, s.blocks.pins.Unpin(ctx, heldPin, root))
 
@@ -766,13 +757,12 @@ func TestACollectionThatCannotReadAPinnedRootDeletesNothing(t *testing.T) {
 	require.NoError(t, err)
 
 	pins := s.blocks.pins
-	w := s.blocks.writing()
+	w := writing(s)
 	require.NoError(t, w.WriteBlock(ctx, blk))
 	require.NoError(t, w.Pin(ctx, "broken", broken, peer.Tree))
 	require.NoError(t, w.Pin(ctx, "missing", unkept(t), peer.Tree))
-	plain := s.blocks.writing()
-	stray, err := s.blocks.add(ctx, plain, bytes.NewReader(content(16, 600<<10)))
-	require.NoError(t, err)
+	plain := writing(s)
+	stray := addedBy(t, plain, content(16, 600<<10))
 	plain.Release()
 
 	before := blocksHere(t, s)
@@ -909,27 +899,15 @@ func TestAnIndexWriteSaysWhetherToTryAgain(t *testing.T) {
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(written(errors.New("disk full"))))
 }
 
-func TestAKeepThatBrokeOffLeavesNoBlocks(t *testing.T) {
-	ctx := t.Context()
-	timing := quick
-	timing.Verify = 100 * time.Millisecond
-	c := newCloud(t, 1, holding(3, 2), timing)
-	err := rpctest.Sent(t, func() error {
-		s := c.wire(0).Keep(ctx)
-		parts := []*registryv1.KeepRequest{head(client.WireIdentity(shop("c1")))}
-		for i := range 3 {
-			parts = append(parts, chunk(content(12+uint64(i), client.ChunkSize)))
-		}
-		for _, p := range parts {
-			if s.Send(p) != nil {
-				break
-			}
-		}
-		_, err := s.CloseAndReceive()
-		return err
-	})
+// A KEEP REFUSED AFTER ITS FETCH leaves nothing pinned: the node's collector takes
+// what it fetched.
+func TestAKeepRefusedAfterItsFetchLeavesNoBlocks(t *testing.T) {
+	c := newCloud(t, 1, holding(3, 2), quick)
+	s := c.built(content(12, 3*client.ChunkSize))
+	s.Size++
+	_, err := c.keepStored(0, shop("c1"), client.Limits{}, s)
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-	waitFor(t, func() bool { return blocksLeft(t, c.regs[0]) == 0 }, "what the broken keep wrote was never collected")
+	waitFor(t, func() bool { return blocksLeft(t, c.regs[0]) == 0 }, "what the refused keep fetched was never collected")
 }
 
 func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
@@ -941,9 +919,9 @@ func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
 	require.Zero(t, n)
 }
 
-// A keep reaching a node while the index has no leader waits for one: the bytes it
-// sent are here, and a keep cannot be sent again. The node closed is the one shown
-// leading as it was closed, and the keep goes to another.
+// A keep reaching a node while the index has no leader waits for one, with what it
+// fetched here. The node closed is the one shown leading as it was closed, and the
+// keep goes to another.
 func TestAKeepWaitsOutAnIndexWithNoLeader(t *testing.T) {
 	c := newCloud(t, 3, holding(1, 1), quick)
 	closed, _ := c.closeLeader()
@@ -957,7 +935,7 @@ func TestAKeepWaitsOutAnIndexWithNoLeader(t *testing.T) {
 }
 
 // One that waited as long as a client waits and found no leader is refused, to be
-// tried again, and the bytes it sent are let go. Of two nodes, the one left once the
+// tried again, and what it fetched is let go. Of two nodes, the one left once the
 // leader is closed can never lead: it is shown still in the term the closed node led
 // in, so it led in none since, and a cloud where it is not is made again.
 func TestAKeepNoIndexRecordsIsRefusedAndLetGo(t *testing.T) {
@@ -982,17 +960,18 @@ func TestAKeepNoIndexRecordsIsRefusedAndLetGo(t *testing.T) {
 	faults := func() uint64 {
 		return c.mn.Faulted(c.calling().ID(), node) + c.mn.Faulted(node, c.deploys.ID())
 	}
+	s := c.built(content(17, 10))
 	for {
 		faulted := faults()
 		started := time.Now()
-		_, err := at.Keep(t.Context(), shop("c1"), client.Limits{}, bytes.NewReader(content(17, 10)))
+		_, err := at.Keep(t.Context(), shop("c1"), client.Limits{}, s)
 		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 		if faults() == faulted {
 			require.GreaterOrEqual(t, time.Since(started), 300*time.Millisecond, "it waited for a leader")
 			break
 		}
 	}
-	waitFor(t, func() bool { return blocksLeft(t, f) == 0 }, "what the keep wrote was never collected")
+	waitFor(t, func() bool { return blocksLeft(t, f) == 0 }, "what the keep fetched was never collected")
 }
 
 func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {
@@ -1008,7 +987,7 @@ func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {
 	c.nodes, c.regs = append(c.nodes, in), append(c.regs, s.(*server))
 	c.settle()
 
-	_, err = c.at(0).Keep(ctx, shop("c1"), client.Limits{}, bytes.NewReader([]byte("x")))
+	_, err = c.at(0).Keep(ctx, shop("c1"), client.Limits{}, c.built([]byte("x")))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	again, err := c.regs[0].repair(ctx, false)
 	require.False(t, again)

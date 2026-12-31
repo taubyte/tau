@@ -2,12 +2,12 @@ syntax = "proto3";
 
 // registry keeps what builds made. An artifact is named by the project it belongs
 // to, the environment and the resource it was built for and the commit it was
-// built from, and is its bytes: a DAG in the registry's own blockstore, exchanged
-// on the registry's own bitswap. Its index, which artifact is which DAG and which
-// registry nodes hold it, is a musql database on a raft group of the registry's
-// nodes. A DAG is held by a few of them, the ones rendezvous hashing over the
-// registry nodes discovery finds puts it on, and each node fetches what it should
-// hold and drops what it no longer should once those holders have it.
+// built from, and is its bytes: a DAG on the node's own, pinned there by the
+// registry. Its index, which artifact is which DAG and which registry nodes hold
+// it, is a musql database on a raft group of the registry's nodes. A DAG is held by
+// a few of them, the ones rendezvous hashing over the registry nodes discovery
+// finds puts it on, and each node fetches what it should hold and lets go of what
+// it no longer should once those holders have it.
 package tau.registry.v1;
 
 import "tau/protocolcache/v1/protocolcache.proto";
@@ -32,17 +32,6 @@ message Artifact {
   int64 kept_unix_ms = 4;
 }
 
-// KeepHead says which artifact the bytes after it are, and what the revision its
-// build belongs to declares of its environment. It is the first message of a Keep.
-message KeepHead {
-  Identity identity = 1;
-  // tree says the bytes are a tar, kept as the tree of its files: each file a DAG
-  // of its own under one directory, so a file two artifacts hold is held once,
-  // as two images share their layers. A Read of its root streams a tar of them.
-  bool tree = 2;
-  Limits limits = 3;
-}
-
 // Limits is what a revision declares of its environment: how many builds of each
 // resource it keeps and how many bytes they may take in all, each unset where it
 // says nothing and the region's holds, and how many destinations it runs in.
@@ -52,19 +41,20 @@ message Limits {
   uint32 destinations = 3;
 }
 
-// KeepEnd says the bytes before it are the whole artifact. It is the last message
-// of a Keep: a stream that closes without it kept nothing.
-message KeepEnd {
-  // size is how many bytes the chunks carried.
-  uint64 size = 1;
-}
-
+// KeepRequest names an artifact and the DAG it is, held by the node from, which the
+// registry fetches it from, and says what the revision its build belongs to
+// declares of its environment. Sent again, it keeps the same artifact.
 message KeepRequest {
-  oneof part {
-    KeepHead head = 1;
-    bytes chunk = 2;
-    KeepEnd end = 3;
-  }
+  Identity identity = 1;
+  // cid is the root of the DAG: a file's, or a tree's, a tar kept as its files,
+  // each a DAG of its own under one directory, so a file two artifacts hold is
+  // held once, as two images share their layers. A Read of a tree streams a tar.
+  string cid = 2;
+  // size is how many bytes its files hold.
+  uint64 size = 3;
+  // from is the peer id of the node holding the DAG until the keep returns.
+  string from = 4;
+  Limits limits = 5;
 }
 
 message KeepResponse {
@@ -107,9 +97,12 @@ message HeldRequest {
 message HeldResponse {}
 
 service RegistryService {
-  // Keep keeps an artifact's bytes, and returns once the nodes asked to hold
-  // them do, or enough of them that losing one loses nothing.
-  rpc Keep(stream KeepRequest) returns (KeepResponse);
+  // Keep fetches an artifact's DAG from the node holding it and keeps it, and
+  // returns once the nodes asked to hold it do, or enough of them that losing one
+  // loses nothing. A keep of an artifact already kept as the same DAG changes
+  // nothing and answers as the first did; one kept as another DAG, as a rebuild of
+  // the same commit is, replaces it.
+  rpc Keep(KeepRequest) returns (KeepResponse);
   // Resolve is the artifact an identity names; NotFound for one never kept.
   rpc Resolve(ResolveRequest) returns (Artifact);
   // Read streams the bytes of the DAG under cid, from whichever node holds them,

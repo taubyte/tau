@@ -13,6 +13,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/pkg/filetree"
 )
 
 // blocks is the node's DAG as the registry uses it: what it adds, fetches and reads.
@@ -36,32 +37,18 @@ func blocksOf(n peer.Node) (*blocks, error) {
 	return &blocks{node: n, dag: dag, pins: n.Pins(), local: merkledag.NewDAGService(blockservice.New(dag.BlockStore(), nil))}, nil
 }
 
-// writer is where a keep writes its blocks: the node's DAG as that one write sees it,
-// holding each block until the keep holds or pins what it wrote.
-type writer interface {
-	ipld.DAGService
-	AddFile(ctx context.Context, r io.Reader) (ipld.Node, error)
-}
-
-func (b *blocks) writing() *peer.Writing { return b.pins.Writing(b.dag) }
-
-// add keeps content, and is its root.
-func (b *blocks) add(ctx context.Context, w writer, content io.Reader) (cid.Cid, error) {
-	nd, err := w.AddFile(ctx, content)
-	if err != nil {
-		return cid.Undef, err
-	}
-	return nd.Cid(), nil
-}
-
 // fetch fetches every block under root this node lacks, asking from first: the nodes
-// the index says hold it, which are dialled rather than waited for.
+// the index says hold it, which are dialled rather than waited for. Each block is held
+// from before it is asked for until the fetch ends; the caller holds root as a tree
+// from before the fetch, which keeps the tree once it is whole.
 func (b *blocks) fetch(ctx context.Context, root cid.Cid, from []libp2ppeer.ID) error {
 	for _, p := range from {
 		// One holder out of reach is the next one's to answer.
 		b.node.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: p})
 	}
-	return merkledag.FetchGraph(ctx, root, b.dag)
+	w := b.pins.Writing(b.dag)
+	defer w.Release()
+	return merkledag.FetchGraph(ctx, root, w)
 }
 
 // complete reports whether every block under root is here, each hashing to its cid;
@@ -109,8 +96,8 @@ func (b *blocks) read(ctx context.Context, root cid.Cid) (io.ReadCloser, error) 
 	if err != nil {
 		return nil, err
 	}
-	if isTree(nd) {
-		return treeTar(ctx, b.local, nd), nil
+	if filetree.IsTree(nd) {
+		return filetree.Tar(ctx, b.local, nd), nil
 	}
 	return ufsio.NewDagReader(ctx, nd, b.local)
 }
