@@ -50,12 +50,12 @@ func (b peerBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) 
 	if err := b.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: from}); err != nil {
 		return stored{}, fmt.Errorf("reaching %s: %w", from, err)
 	}
-	held := b.pins.Hold(root, peer.Tree)
-	if err := walk(ctx, sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}, root); err != nil {
-		held.Release()
+	w := b.pins.Writing(b.dag)
+	if err := walk(ctx, sound{peerBytes: b, NodeGetter: w.Session(ctx)}, root); err != nil {
+		w.Release()
 		return stored{}, err
 	}
-	return stored{root: root, held: held}, nil
+	return stored{root: root, held: w.Keep(root, peer.Tree)}, nil
 }
 
 func (b peerBytes) Pin(ctx context.Context, ref string, root cid.Cid) error {

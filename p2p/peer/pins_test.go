@@ -257,6 +257,34 @@ func TestAWritesBlocksAreKeptUntilItEnds(t *testing.T) {
 	require.False(t, here(t, n, nd.Cid()))
 }
 
+// What a write reads is held from before it asks, as what it adds is: a block here
+// that nothing keeps stays once a write has read it, whichever way it was read, until
+// the write ends.
+func TestAWritesReadsAreKeptUntilItEnds(t *testing.T) {
+	ctx := t.Context()
+	n := testNet(t).Mock(ctx)
+	defer n.Close()
+	root, all := added(t, n, big("read "))
+	byGet, byMany, bySession := all[0], all[1:2], all[2:]
+
+	w := n.Pins().Writing(dagOf(t, n))
+	_, err := w.Get(ctx, byGet)
+	require.NoError(t, err)
+	for o := range w.GetMany(ctx, byMany) {
+		require.NoError(t, o.Err)
+	}
+	for o := range w.Session(ctx).GetMany(ctx, bySession) {
+		require.NoError(t, o.Err)
+	}
+	collect(t, n)
+	for _, c := range all {
+		require.True(t, here(t, n, c), "a block a write read was deleted")
+	}
+	w.Release()
+	collect(t, n)
+	require.False(t, here(t, n, root))
+}
+
 func mustSum(t *testing.T, s string) multihash.Multihash {
 	t.Helper()
 	mh, err := multihash.Sum([]byte(s), multihash.SHA2_256, -1)

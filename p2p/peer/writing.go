@@ -11,9 +11,13 @@ import (
 )
 
 // Writing is the node's DAG as one write sees it: each block it adds is held from
-// before it is stored until the write ends, with a pin (Pin), a hold (Keep) or
-// neither (Release). A collection running meanwhile keeps what the write wrote so
-// far, and the write never waits for one longer than one block.
+// before it is stored, and each it reads from before it is asked for, until the
+// write ends, with a pin (Pin), a hold (Keep) or neither (Release). A fetch is a
+// write: a block arriving from the network is stored with no hold of its own, so a
+// collection marking before the block above it had arrived would take it, as it
+// would take one already here that nothing kept. A collection running meanwhile
+// keeps what the write wrote or read so far, and the write never waits for one
+// longer than one block.
 type Writing struct {
 	ipld.DAGService
 	dag  *DAGService
@@ -56,6 +60,38 @@ func (w *Writing) WriteBlock(ctx context.Context, b blocks.Block) error {
 // AddFile adds r as the DAG's AddFile does, its blocks held as they are written.
 func (w *Writing) AddFile(ctx context.Context, r io.Reader) (ipld.Node, error) {
 	return addFile(w, r)
+}
+
+// Get reads c, here or fetched.
+func (w *Writing) Get(ctx context.Context, c cid.Cid) (ipld.Node, error) {
+	return heldGetter{w: w, get: w.dag}.Get(ctx, c)
+}
+
+func (w *Writing) GetMany(ctx context.Context, cids []cid.Cid) <-chan *ipld.NodeOption {
+	return heldGetter{w: w, get: w.dag}.GetMany(ctx, cids)
+}
+
+// Session is a fetching session of the write.
+func (w *Writing) Session(ctx context.Context) ipld.NodeGetter {
+	return heldGetter{w: w, get: w.dag.Session(ctx)}
+}
+
+// heldGetter reads for a write, holding each block before it asks for it.
+type heldGetter struct {
+	w   *Writing
+	get ipld.NodeGetter
+}
+
+func (g heldGetter) Get(ctx context.Context, c cid.Cid) (ipld.Node, error) {
+	g.w.hold(c)
+	return g.get.Get(ctx, c)
+}
+
+func (g heldGetter) GetMany(ctx context.Context, cids []cid.Cid) <-chan *ipld.NodeOption {
+	for _, c := range cids {
+		g.w.hold(c)
+	}
+	return g.get.GetMany(ctx, cids)
 }
 
 // Pin pins c for ref, then lets go of what the write held.
