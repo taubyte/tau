@@ -18,8 +18,6 @@ import (
 // The node-local rows, never replicated and rebuildable, so deletion is decided
 // locally with no distributed refcount:
 //
-//	/local/blk/<cid>                                    this service's own
-//	                                                    block index
 //	/local/ref/<rootcid>/<bkt>/<hexname>/<^stamp>       the reference list
 //	/local/superseded/<bkt>/<hexname>/<^stamp>          when the version was
 //	                                                    first found superseded
@@ -28,18 +26,17 @@ import (
 //	/local/adopted/<shard>                              a shard an old holder
 //	                                                    handed this node
 //
-// The blockstore is shared with kvdb's own DAG blocks, so the sweep enumerates only
-// /local/blk, written for every imported block. A reference row is written on every
-// push that lands here, even when the blocks were already present, or a second
-// tenant's reference is lost and the first tenant's delete frees its bytes. Every
-// block arrives by a push that records its reference, so the local list is complete.
+// Each reference row pins its root on the node, under the row's key. A reference row
+// is written on every push that lands here, even when the blocks were already
+// present, or a second tenant's reference is lost and the first tenant's delete lets
+// its bytes go. Every block arrives by a push that records its reference, so the
+// local list is complete.
 // An observation is local and first-write-wins, so no stamp can shorten a grace
 // window and a restart cannot reset one. They are timed on this node's wall clock.
 
 const (
 	localRoot = "/local"
 
-	localBlocks     = localRoot + "/blk"
 	localRefs       = localRoot + "/ref"
 	localSuperseded = localRoot + "/superseded"
 	localAbsent     = localRoot + "/absent"
@@ -115,27 +112,6 @@ func NewLocal(store Datastore, now func() time.Time) (*Local, error) {
 	return &Local{store: store, now: now}, nil
 }
 
-// blockKey is a row in this service's own block index.
-func blockKey(c cid.Cid) (string, error) {
-	seg, err := cidSegment(c)
-	if err != nil {
-		return "", err
-	}
-	return localBlocks + "/" + seg, nil
-}
-
-func cidFromBlockKey(key string) (cid.Cid, error) {
-	rest, ok := strings.CutPrefix(key, localBlocks+"/")
-	if !ok || strings.Contains(rest, "/") {
-		return cid.Undef, fmt.Errorf("%w: %q is not a block index row", ErrNotThisServicesRow, key)
-	}
-	c, err := cid.Decode(rest)
-	if err != nil {
-		return cid.Undef, fmt.Errorf("%w: block index row %q: %w", ErrNotThisServicesRow, key, err)
-	}
-	return c, nil
-}
-
 // refKey is a reference row: this bucket instance's object, at this version,
 // uses this root.
 func refKey(root cid.Cid, a Address, name string, stamp uint64) (string, error) {
@@ -205,26 +181,6 @@ func observationKey(namespace string, a Address, name string, stamp uint64) (str
 		return "", err
 	}
 	return strings.Join([]string{namespace, inst, nameSeg, stampSegment(stamp)}, "/"), nil
-}
-
-// Imported records that this node imported a block. It is written for every
-// block, and it is the ONLY enumeration the sweep is allowed to make.
-func (l *Local) Imported(ctx context.Context, c cid.Cid) error {
-	key, err := blockKey(c)
-	if err != nil {
-		return err
-	}
-	return l.store.Put(ctx, ds.RawKey(key), encodeMS(uint64(l.now().UnixMilli())))
-}
-
-// Forget removes a block's index row. The sweep calls it AFTER the block is
-// gone — see gc.go for why that order and not the other.
-func (l *Local) Forget(ctx context.Context, c cid.Cid) error {
-	key, err := blockKey(c)
-	if err != nil {
-		return err
-	}
-	return l.store.Delete(ctx, ds.RawKey(key))
 }
 
 // Saw records that this node was written a row of an instance, so it keeps that
@@ -309,23 +265,6 @@ func (l *Local) Seen(ctx context.Context) ([]Address, error) {
 	return out, nil
 }
 
-// IndexedBlocks lists every block this service imported on this node.
-func (l *Local) IndexedBlocks(ctx context.Context) ([]cid.Cid, error) {
-	keys, err := l.list(ctx, localBlocks)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]cid.Cid, 0, len(keys))
-	for _, k := range keys {
-		c, err := cidFromBlockKey(k)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, nil
-}
-
 // Reference records that a bucket instance's object version uses a root, on this
 // node, even when every block was already present (see the file header).
 func (l *Local) Reference(ctx context.Context, root cid.Cid, a Address, name string, stamp uint64) error {
@@ -342,8 +281,8 @@ func (l *Local) Sync(ctx context.Context) error {
 }
 
 // Dereference drops one reference row. It is the second half of a delete on
-// this node, and it never touches a block: blocks are freed by the sweep,
-// behind the grace window, once nothing references them.
+// this node, and it never touches a block: the root's pin goes after it, and the
+// node deletes the blocks once no pin keeps them.
 func (l *Local) Dereference(ctx context.Context, root cid.Cid, a Address, name string, stamp uint64) error {
 	key, err := refKey(root, a, name, stamp)
 	if err != nil {

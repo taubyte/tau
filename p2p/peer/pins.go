@@ -117,6 +117,46 @@ func (p Pins) Pinned(ctx context.Context, ref string, c cid.Cid) (bool, error) {
 	return p.p.store.Has(ctx, pinKey(c, p.owner, ref))
 }
 
+// Pin is one pin an owner holds: what it keeps, for what reason.
+type Pin struct {
+	Ref  string
+	Cid  cid.Cid
+	Kind Kind
+}
+
+// List is every pin this owner holds, for an owner to check against its own records.
+func (p Pins) List(ctx context.Context) ([]Pin, error) {
+	res, err := p.p.store.Query(ctx, query.Query{Prefix: pinsPrefix.String()})
+	if err != nil {
+		return nil, err
+	}
+	defer res.Close()
+	var out []Pin
+	for r := range res.Next() {
+		if r.Error != nil {
+			return nil, r.Error
+		}
+		parts := strings.Split(strings.TrimPrefix(r.Key, pinsPrefix.String()+"/"), "/")
+		if len(parts) != 3 || parts[1] != p.owner {
+			continue
+		}
+		c, err := cid.Decode(parts[0])
+		if err != nil {
+			return nil, fmt.Errorf("peer: a pin of %q: %w", parts[0], err)
+		}
+		ref, err := base64.RawURLEncoding.DecodeString(parts[2])
+		if err != nil {
+			return nil, fmt.Errorf("peer: a pin of %s: %w", c, err)
+		}
+		var kind Kind
+		if len(r.Value) == 1 {
+			kind = Kind(r.Value[0])
+		}
+		out = append(out, Pin{Ref: string(ref), Cid: c, Kind: kind})
+	}
+	return out, nil
+}
+
 // Sync makes every pin written so far durable.
 func (p Pins) Sync(ctx context.Context) error {
 	return p.p.store.Sync(ctx, pinsPrefix)
@@ -247,11 +287,24 @@ func walk(ctx context.Context, local ipld.DAGService, root cid.Cid, kept marks) 
 	return nil
 }
 
-// rotted deletes c if the block held under it no longer hashes to it, read again
-// under the collector's lock so a copy fetched since is not the one deleted.
+// rotted deletes c if the block held under it no longer hashes to it. A block that
+// does is the common answer and takes no lock; one that does not is read again under
+// the collector's lock, so a copy fetched since is not the one deleted.
 func (p *pinning) rotted(ctx context.Context, dag *DAGService, c cid.Cid) (bool, error) {
+	if bad, err := rots(ctx, dag, c); err != nil || !bad {
+		return false, err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if bad, err := rots(ctx, dag, c); err != nil || !bad {
+		return false, err
+	}
+	return true, dag.bstore.DeleteBlock(ctx, c)
+}
+
+// rots reports whether the block held under c here does not hash to c; one not here
+// does not.
+func rots(ctx context.Context, dag *DAGService, c cid.Cid) (bool, error) {
 	b, err := dag.bstore.Get(ctx, c)
 	if ipld.IsNotFound(err) {
 		return false, nil
@@ -263,8 +316,5 @@ func (p *pinning) rotted(ctx context.Context, dag *DAGService, c cid.Cid) (bool,
 	if err != nil {
 		return false, err
 	}
-	if sum.Equals(c) {
-		return false, nil
-	}
-	return true, dag.bstore.DeleteBlock(ctx, c)
+	return !sum.Equals(c), nil
 }

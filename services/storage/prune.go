@@ -28,12 +28,12 @@ import (
 // byte holders to find it superseded first.
 func (s *server) pruneAfter() time.Duration { return 2 * s.cfg.GraceGC }
 
-// pruneIfDue prunes every shard this node holds open, once every resweep.
+// pruneIfDue prunes every shard this node holds open, once every resettle.
 func (s *server) pruneIfDue(ctx context.Context) error {
 	s.collectMu.Lock()
 	defer s.collectMu.Unlock()
 	now := s.now()
-	if !s.pruned.IsZero() && now.Sub(s.pruned) < resweep {
+	if !s.pruned.IsZero() && now.Sub(s.pruned) < resettle {
 		return nil
 	}
 	s.pruned = now

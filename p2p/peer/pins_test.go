@@ -314,6 +314,29 @@ func TestAPinIsOfAKind(t *testing.T) {
 	require.Error(t, n.Pins().Pin(ctx, "x", root, Kind('z')))
 }
 
+// An owner lists its own pins, and no other owner's.
+func TestAnOwnerListsItsOwnPins(t *testing.T) {
+	ctx := t.Context()
+	n := testNet(t).Mock(ctx)
+	defer n.Close()
+	a, _ := added(t, n, big("listed a "))
+	b, _ := added(t, n, big("listed b "))
+	storage, registry := scopeOf(t, n, "storage").Pins(), scopeOf(t, n, "registry").Pins()
+	require.NoError(t, storage.Pin(ctx, "/refs/one/two", a, Tree))
+	require.NoError(t, storage.Pin(ctx, "block", b, Block))
+	require.NoError(t, registry.Pin(ctx, "held", a, Tree))
+
+	listed, err := storage.List(ctx)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []Pin{{Ref: "/refs/one/two", Cid: a, Kind: Tree}, {Ref: "block", Cid: b, Kind: Block}}, listed)
+	listed, err = registry.List(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []Pin{{Ref: "held", Cid: a, Kind: Tree}}, listed)
+	listed, err = n.Pins().List(ctx)
+	require.NoError(t, err)
+	require.Empty(t, listed)
+}
+
 func TestPinsOutliveTheirNode(t *testing.T) {
 	root, key := t.TempDir(), keypair.NewRaw()
 	open := func() Node {

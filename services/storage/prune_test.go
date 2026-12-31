@@ -136,8 +136,8 @@ func TestANodePrunesItsShardsOnceAResweep(t *testing.T) {
 	clk.advance(n.pruneAfter())
 	require.NoError(t, n.pruneIfDue(t.Context()))
 	require.Equal(t, 1, rows())
-	clk.advance(resweep - time.Second)
+	clk.advance(resettle - time.Second)
 	putOn(t, c, at, "page", "the fourth page", Object{})
 	require.NoError(t, n.pruneIfDue(t.Context()))
-	require.Equal(t, 2, rows(), "a prune ran before resweep")
+	require.Equal(t, 2, rows(), "a prune ran before resettle")
 }

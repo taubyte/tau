@@ -29,17 +29,27 @@ import (
 type Bytes interface {
 	Blocks
 
-	// Add stores content on this node: its root, its length and every block it made.
-	Add(ctx context.Context, content io.Reader) (root cid.Cid, size uint64, blocks []cid.Cid, err error)
+	// Add stores content on this node, kept there until the answer is released:
+	// long enough to pin it.
+	Add(ctx context.Context, content io.Reader) (stored, error)
 
-	// Fetch makes every block of root present on this node, asking from first, and
-	// returns them.
-	Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) ([]cid.Cid, error)
+	// Fetch makes every block of root present on this node, asking from first, kept
+	// there until the answer is released.
+	Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) (stored, error)
 
 	// Read is an object's bytes, from wherever they are held.
 	Read(ctx context.Context, root cid.Cid) (io.ReadSeekCloser, error)
 
-	// Sync makes every block this node stored durable.
+	// Pin keeps root's blocks on this node for ref, one reference row, until
+	// Unpin. Nothing of this service deletes a block: the node deletes what no pin
+	// keeps.
+	Pin(ctx context.Context, ref string, root cid.Cid) error
+	Unpin(ctx context.Context, ref string, root cid.Cid) error
+
+	// Pinned is every pin this service holds on this node, by ref.
+	Pinned(ctx context.Context) (map[string]cid.Cid, error)
+
+	// Sync makes every block this node stored, and every pin, durable.
 	Sync(ctx context.Context) error
 }
 
@@ -103,14 +113,14 @@ type server struct {
 	repairMu sync.Mutex
 	proofs   map[string]proof
 
-	// sweeper frees blocks no reference reaches, and keeps go through it.
-	// asked is when collect last asked about each reference; owed is a
-	// reference dropped since swept, the last sweep. See collect.go.
-	sweeper   *Sweeper
+	// keeping is held to read by a keep from its pin to its row, and to write
+	// while pins are settled with rows, so a keep's pin is never taken for one a
+	// crash left. asked is when collect last asked about each reference; settled
+	// is when pins were last settled. See collect.go.
+	keeping   sync.RWMutex
 	collectMu sync.Mutex
 	asked     map[string]time.Time
-	owed      atomic.Bool
-	swept     time.Time
+	settled   time.Time
 	// pruned is when this node last pruned its shards (prune.go).
 	pruned time.Time
 
@@ -288,12 +298,6 @@ func (s *server) assemble(h host.Host, node rpc.Keeper, storers discovery.Resolv
 	if err != nil {
 		return err
 	}
-	sweeper, err := NewSweeper(local, o.bytes, nil)
-	if err != nil {
-		return err
-	}
-	s.sweeper = sweeper
-	s.owed.Store(true)
 	s.storers, s.node, s.host, s.self, s.cfg = storers, node, h, h.ID().String(), cfg
 	s.bytes, s.local, s.shards, s.catalog = o.bytes, local, shards, o.catalog
 	s.clock, s.now, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.sweep, o.logf
@@ -384,8 +388,8 @@ func (s *server) run(ctx context.Context) {
 		if err := s.collect(ctx); err != nil && ctx.Err() == nil {
 			s.logf("storage: collecting versions: %v", err)
 		}
-		if err := s.sweepIfDue(ctx); err != nil && ctx.Err() == nil {
-			s.logf("storage: sweeping blocks: %v", err)
+		if err := s.settleIfDue(ctx); err != nil && ctx.Err() == nil {
+			s.logf("storage: settling pins: %v", err)
 		}
 		if err := s.pruneIfDue(ctx); err != nil && ctx.Err() == nil {
 			s.logf("storage: pruning rows: %v", err)

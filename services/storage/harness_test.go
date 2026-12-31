@@ -247,17 +247,13 @@ func (c *fixedClock) set(unixMS int64) {
 	c.t = time.UnixMilli(unixMS)
 }
 
-// memBlocks is the byte plane as gc.go sees it: a set of blocks and their
-// links, with no network anywhere. It is deliberately not boxo — the point of
-// config.go's narrow Blocks interface is that the sweep is testable with none.
+// memBlocks is the byte plane as a proof of possession sees it: a set of blocks and
+// their links, with no network anywhere. It is deliberately not boxo — the point of
+// config.go's narrow Blocks interface is that a proof is testable with none.
 type memBlocks struct {
 	mu      sync.Mutex
 	present map[string][]cid.Cid
-	deleted []cid.Cid
 
-	// failDelete makes a delete fail, which is how a node dying mid-sweep is
-	// simulated.
-	failDelete func(c cid.Cid) error
 	// failLinks makes a link read fail.
 	failLinks func(c cid.Cid) error
 	// failHas makes the possession check fail.
@@ -308,19 +304,6 @@ func (m *memBlocks) Block(_ context.Context, c cid.Cid) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s", ErrNotHeld, c)
 	}
 	return c.Bytes(), nil
-}
-
-func (m *memBlocks) Delete(_ context.Context, c cid.Cid) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.failDelete != nil {
-		if err := m.failDelete(c); err != nil {
-			return err
-		}
-	}
-	delete(m.present, c.KeyString())
-	m.deleted = append(m.deleted, c)
-	return nil
 }
 
 func (m *memBlocks) held() int {

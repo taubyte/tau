@@ -29,11 +29,20 @@ type written struct {
 	holders int
 }
 
-// stored is a put's bytes, as this node holds them.
+// stored is bytes this node stored or fetched, kept on it until release.
 type stored struct {
-	root   cid.Cid
-	size   uint64
-	blocks []cid.Cid
+	root cid.Cid
+	size uint64
+	held releaser
+}
+
+// releaser lets go of what it keeps.
+type releaser interface{ Release() }
+
+func (b stored) release() {
+	if b.held != nil {
+		b.held.Release()
+	}
 }
 
 // putting is how far a put got: the version it writes, of which bytes, and what it
@@ -55,11 +64,11 @@ func (s *server) put(ctx context.Context, a Address, name string, o Object, cont
 		return written{}, err
 	}
 
-	root, size, blocks, err := s.bytes.Add(ctx, content)
+	b, err := s.bytes.Add(ctx, content)
 	if err != nil {
 		return written{}, fmt.Errorf("storage: storing the bytes here: %w", err)
 	}
-	b := stored{root: root, size: size, blocks: blocks}
+	defer b.release()
 	if o.ID == "" {
 		p, err := s.write(ctx, a, name, o, b, putting{}, replicas, barrier)
 		return p.written, err
@@ -81,26 +90,26 @@ func (s *server) write(ctx context.Context, a Address, name string, o Object, b 
 		}
 		p = putting{root: b.root, stamp: stamp, created: uint64(s.now().UnixMilli())}
 	}
-	root, blocks, stamp := b.root, b.blocks, p.stamp
+	root, stamp := b.root, p.stamp
 
 	holders, err := blockHolders(root.String(), s.placement(), replicas)
 	if err != nil {
 		return p, err
 	}
 	// A WRITER PLACEMENT DOES NOT NAME KEEPS ITS COPY TOO, while the holders fetch
-	// it, and until the repair loop finds them all holding it (repair.go): kept,
-	// no sweep takes a block they still fetch from it, and the copy is a misplaced
-	// one the loop drops rather than bytes nothing indexes.
+	// it, and until the repair loop finds them all holding it (repair.go): pinned,
+	// the node deletes no block they still fetch from it, and the copy is a
+	// misplaced one the loop drops rather than bytes nothing references.
 	mine := make(chan error, 1)
 	if slices.Contains(holders, s.self) {
 		mine <- nil
 	} else {
-		go func() { mine <- s.keep(ctx, root, blocks, a, name, stamp) }()
+		go func() { mine <- s.keep(ctx, root, a, name, stamp) }()
 	}
 	need := max(1, min(barrier, len(holders)))
 	held := s.acks(ctx, holders, need, func(ctx context.Context, holder string) error {
 		if holder == s.self {
-			return s.keep(ctx, root, blocks, a, name, stamp)
+			return s.keep(ctx, root, a, name, stamp)
 		}
 		return s.askHold(ctx, holder, root, a, name, stamp)
 	})
@@ -234,27 +243,80 @@ func (s *server) acks(ctx context.Context, holders []string, need int, ask func(
 	return n
 }
 
-// keep records blocks this node holds for a version, durably before it says so:
+// keep records that this node holds root for a version, durably before it says so:
 // the writer counts this node toward the copies it promises, and nothing
-// replicates a node's own blocks and rows or brings back what a crash took. It goes
-// through the sweeper, which refuses it when a sweep took a block meanwhile.
-func (s *server) keep(ctx context.Context, root cid.Cid, blocks []cid.Cid, a Address, name string, stamp uint64) error {
-	if err := s.sweeper.Keep(ctx, root, blocks, a, name, stamp); err != nil {
+// replicates a node's own blocks and rows or brings back what a crash took. The
+// reference is pinned before its row is written, so no row names bytes the node may
+// delete; a pin whose row a crash lost is let go of by settlePins. The caller keeps
+// root's blocks on the node until keep returns.
+func (s *server) keep(ctx context.Context, root cid.Cid, a Address, name string, stamp uint64) error {
+	ref, err := refKey(root, a, name, stamp)
+	if err != nil {
 		return err
+	}
+	s.keeping.RLock()
+	defer s.keeping.RUnlock()
+	if err := s.bytes.Pin(ctx, ref, root); err != nil {
+		return fmt.Errorf("storage: pinning %s: %w", root, err)
 	}
 	if err := s.bytes.Sync(ctx); err != nil {
 		return fmt.Errorf("storage: syncing %s's blocks: %w", root, err)
+	}
+	if err := s.local.Reference(ctx, root, a, name, stamp); err != nil {
+		return err
 	}
 	return s.local.Sync(ctx)
 }
 
 // hold fetches a root from the node that has it and keeps it.
 func (s *server) hold(ctx context.Context, root cid.Cid, from libp2ppeer.ID, a Address, name string, stamp uint64) error {
-	blocks, err := s.bytes.Fetch(ctx, root, from)
+	b, err := s.bytes.Fetch(ctx, root, from)
 	if err != nil {
 		return fmt.Errorf("storage: fetching %s from %s: %w", root, from, err)
 	}
-	return s.keep(ctx, root, blocks, a, name, stamp)
+	defer b.release()
+	return s.keep(ctx, root, a, name, stamp)
+}
+
+// drop drops one reference row, then its pin: the node deletes the root's blocks
+// once nothing else keeps them.
+func (s *server) drop(ctx context.Context, r Reference) error {
+	if err := s.local.Dereference(ctx, r.Root, r.Address, r.Name, r.Stamp); err != nil {
+		return err
+	}
+	if err := s.local.Sync(ctx); err != nil {
+		return err
+	}
+	return s.bytes.Unpin(ctx, r.key, r.Root)
+}
+
+// settlePins makes this service's pins on the node the references it holds: a pin
+// whose row is gone is let go of, and a row with no pin is pinned. A crash between a
+// keep's pin and its row, or a drop's row and its pin, leaves one without the other.
+// No keep runs meanwhile.
+func (s *server) settlePins(ctx context.Context) error {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	refs, err := s.local.References(ctx)
+	if err != nil {
+		return err
+	}
+	pinned, err := s.bytes.Pinned(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, r := range refs {
+		if _, ok := pinned[r.key]; ok {
+			delete(pinned, r.key)
+			continue
+		}
+		errs = append(errs, s.bytes.Pin(ctx, r.key, r.Root))
+	}
+	for ref, root := range pinned {
+		errs = append(errs, s.bytes.Unpin(ctx, ref, root))
+	}
+	return errors.Join(errs...)
 }
 
 // appendHere writes one row into this node's copy of the instance's index.

@@ -78,9 +78,8 @@ type catalogRecorder interface {
 	Record(ctx context.Context, a Address) error
 }
 
-// Blocks is the byte plane as the index half sees it: has, local links, delete, and
-// nothing that fetches from the network, so a sweep never holds a deletion decision
-// open across a partition. To be implemented over *peer.DAGService.
+// Blocks is the byte plane as a proof of possession reads it: what this node holds,
+// and nothing that fetches from the network, so a proof is of this node's copy.
 type Blocks interface {
 	// Has reports whether a block is in this node's blockstore.
 	Has(ctx context.Context, c cid.Cid) (bool, error)
@@ -92,8 +91,4 @@ type Blocks interface {
 	// Block is a block's bytes WITHOUT leaving the node: ErrNotHeld when this
 	// node does not hold it, never a network fetch.
 	Block(ctx context.Context, c cid.Cid) ([]byte, error)
-
-	// Delete removes one block. The sweep calls it once per unmarked block in
-	// this service's OWN block index — never over the whole blockstore.
-	Delete(ctx context.Context, c cid.Cid) error
 }

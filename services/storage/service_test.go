@@ -43,6 +43,11 @@ type swarm struct {
 	unreadable map[libp2ppeer.ID]bool
 	// stalls holds a node's fetches until its channel closes.
 	stalls map[libp2ppeer.ID]chan struct{}
+	// pins is what storage pinned on each node, by ref; held is what an Add or a
+	// Fetch keeps there until it is released. A node's collect deletes what
+	// neither keeps, as the node's collector does.
+	pins map[libp2ppeer.ID]map[string]cid.Cid
+	held map[libp2ppeer.ID]map[string]int
 }
 
 func newSwarm() *swarm {
@@ -53,7 +58,21 @@ func newSwarm() *swarm {
 		failing:    map[libp2ppeer.ID]bool{},
 		unreadable: map[libp2ppeer.ID]bool{},
 		stalls:     map[libp2ppeer.ID]chan struct{}{},
+		pins:       map[libp2ppeer.ID]map[string]cid.Cid{},
+		held:       map[libp2ppeer.ID]map[string]int{},
 	}
+}
+
+// pinned reports whether storage at at pins c for any reference.
+func (s *swarm) pinned(at libp2ppeer.ID, c cid.Cid) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.pins[at] {
+		if p.Equals(c) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *swarm) holdsDurably(at libp2ppeer.ID, c cid.Cid) bool {
@@ -76,18 +95,101 @@ type nodeBytes struct {
 	self  libp2ppeer.ID
 }
 
-func (b *nodeBytes) Add(_ context.Context, content io.Reader) (cid.Cid, uint64, []cid.Cid, error) {
+func (b *nodeBytes) Add(_ context.Context, content io.Reader) (stored, error) {
 	data, err := io.ReadAll(content)
 	if err != nil {
-		return cid.Undef, 0, nil, err
+		return stored{}, err
 	}
 	sum, err := mh.Sum(data, mh.SHA2_256, -1)
 	if err != nil {
-		return cid.Undef, 0, nil, err
+		return stored{}, err
 	}
 	c := cid.NewCidV1(cid.Raw, sum)
+	h := b.hold(c)
 	b.put(c, data)
-	return c, uint64(len(data)), []cid.Cid{c}, nil
+	return stored{root: c, size: uint64(len(data)), held: h}, nil
+}
+
+// swarmHold is c kept on a node until Release.
+type swarmHold struct {
+	b    *nodeBytes
+	c    cid.Cid
+	once sync.Once
+}
+
+func (h *swarmHold) Release() {
+	h.once.Do(func() {
+		h.b.swarm.mu.Lock()
+		defer h.b.swarm.mu.Unlock()
+		if h.b.swarm.held[h.b.self][h.c.KeyString()]--; h.b.swarm.held[h.b.self][h.c.KeyString()] <= 0 {
+			delete(h.b.swarm.held[h.b.self], h.c.KeyString())
+		}
+	})
+}
+
+func (b *nodeBytes) hold(c cid.Cid) *swarmHold {
+	b.swarm.mu.Lock()
+	defer b.swarm.mu.Unlock()
+	if b.swarm.held[b.self] == nil {
+		b.swarm.held[b.self] = map[string]int{}
+	}
+	b.swarm.held[b.self][c.KeyString()]++
+	return &swarmHold{b: b, c: c}
+}
+
+func (b *nodeBytes) Pin(_ context.Context, ref string, root cid.Cid) error {
+	b.swarm.mu.Lock()
+	defer b.swarm.mu.Unlock()
+	if b.swarm.pins[b.self] == nil {
+		b.swarm.pins[b.self] = map[string]cid.Cid{}
+	}
+	b.swarm.pins[b.self][ref] = root
+	return nil
+}
+
+func (b *nodeBytes) Unpin(_ context.Context, ref string, _ cid.Cid) error {
+	b.swarm.mu.Lock()
+	defer b.swarm.mu.Unlock()
+	delete(b.swarm.pins[b.self], ref)
+	return nil
+}
+
+func (b *nodeBytes) Pinned(context.Context) (map[string]cid.Cid, error) {
+	b.swarm.mu.Lock()
+	defer b.swarm.mu.Unlock()
+	out := make(map[string]cid.Cid, len(b.swarm.pins[b.self]))
+	for ref, c := range b.swarm.pins[b.self] {
+		out[ref] = c
+	}
+	return out, nil
+}
+
+// collect deletes every block of this node no pin or hold keeps, as the node's
+// collector does, and says how many.
+func (b *nodeBytes) collect() int {
+	b.swarm.mu.Lock()
+	kept := map[string]bool{}
+	for _, c := range b.swarm.pins[b.self] {
+		kept[c.KeyString()] = true
+	}
+	for k := range b.swarm.held[b.self] {
+		kept[k] = true
+	}
+	var gone []string
+	for k := range b.swarm.stores[b.self] {
+		if !kept[k] {
+			gone = append(gone, k)
+			delete(b.swarm.stores[b.self], k)
+			delete(b.swarm.durable[b.self], k)
+		}
+	}
+	b.swarm.mu.Unlock()
+	b.mu.Lock()
+	for _, k := range gone {
+		delete(b.present, k)
+	}
+	b.mu.Unlock()
+	return len(gone)
 }
 
 // hashesTo is data hashing to c.
@@ -106,7 +208,7 @@ func (b *nodeBytes) put(c cid.Cid, data []byte) {
 	b.add(c)
 }
 
-func (b *nodeBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) ([]cid.Cid, error) {
+func (b *nodeBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) (stored, error) {
 	b.swarm.mu.Lock()
 	stall := b.swarm.stalls[b.self]
 	b.swarm.mu.Unlock()
@@ -114,9 +216,10 @@ func (b *nodeBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID)
 		select {
 		case <-stall:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return stored{}, ctx.Err()
 		}
 	}
+	h := b.hold(root)
 	b.swarm.mu.Lock()
 	down := b.swarm.down[b.self] || b.swarm.down[from]
 	data, ok := b.swarm.stores[from][root.KeyString()]
@@ -128,13 +231,15 @@ func (b *nodeBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID)
 	}
 	b.swarm.mu.Unlock()
 	if down {
-		return nil, errors.New("unreachable")
+		h.Release()
+		return stored{}, errors.New("unreachable")
 	}
 	if !ok {
-		return nil, fmt.Errorf("%s does not have %s", from, root)
+		h.Release()
+		return stored{}, fmt.Errorf("%s does not have %s", from, root)
 	}
 	b.put(root, data)
-	return []cid.Cid{root}, nil
+	return stored{root: root, held: h}, nil
 }
 
 func (b *nodeBytes) Block(_ context.Context, c cid.Cid) ([]byte, error) {
@@ -156,18 +261,6 @@ func (b *nodeBytes) lose(c cid.Cid) {
 	b.mu.Lock()
 	delete(b.present, c.KeyString())
 	b.mu.Unlock()
-}
-
-// Delete frees c on this node, from the swarm as from its own blocks.
-func (b *nodeBytes) Delete(ctx context.Context, c cid.Cid) error {
-	if err := b.memBlocks.Delete(ctx, c); err != nil {
-		return err
-	}
-	b.swarm.mu.Lock()
-	defer b.swarm.mu.Unlock()
-	delete(b.swarm.stores[b.self], c.KeyString())
-	delete(b.swarm.durable[b.self], c.KeyString())
-	return nil
 }
 
 func (b *nodeBytes) Sync(context.Context) error {
@@ -348,15 +441,13 @@ func apart(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 		c.clocks = append(c.clocks, clock)
 	}
 	// Every node's first maintenance pass is done before a test drives the cluster:
-	// the next is an hour away, so the passes a test runs are the only ones. A sweep
-	// clears owed as it starts and holds collectMu until it ends, so owed is read
-	// under that lock: clear before the sweep finished is a sweep still running, which
-	// takes whatever a test puts down meanwhile.
+	// the next is an hour away, so the passes a test runs are the only ones. Settling
+	// pins is the pass's last step but pruning, and it holds collectMu while it runs.
 	for _, s := range c.nodes {
 		require.Eventually(t, func() bool {
 			s.collectMu.Lock()
 			defer s.collectMu.Unlock()
-			return !s.owed.Load()
+			return !s.settled.IsZero()
 		}, 10*time.Second, 5*time.Millisecond, "a first pass never finished")
 	}
 	listed.opened.Store(true)

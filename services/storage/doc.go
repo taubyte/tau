@@ -24,11 +24,10 @@
 // No raft (TestRaftAppearsNowhere): pkg/raft has no conditional write, so its only
 // correctness argument bounds a group to one writer, and a shard holds many buckets.
 //
-// Reclamation (gc.go) enumerates only this service's own block index, never the
-// shared blockstore. Approximations err toward keeping: a false positive keeps a dead
-// block, an incomplete walk deletes nothing. A delete drops the reference before the
-// bytes; the sweep frees a block before its index row. Grace is timed from local
-// observation, and possession is proven by probe, never claimed.
+// Reclamation (gc.go) drops references; each reference pins its root on the node,
+// and the node's collector deletes what no pin of any service keeps. This service
+// deletes no block. A delete drops the reference row before its pin. Grace is timed
+// from local observation, and possession is proven by probe, never claimed.
 //
 // Buckets size per instance; a shadow environment keys under its parent's
 // environment; `instances.limit` rows are keyed under the bucket so they can be

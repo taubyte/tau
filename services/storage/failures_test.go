@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
@@ -82,8 +81,6 @@ func TestAScanThatFailsPartwayIsAnErrorNotAnEmptyResult(t *testing.T) {
 
 	l, err := NewLocal(erroringScan{Datastore: newOrderedMem()}, nil)
 	require.NoError(t, err)
-	_, err = l.IndexedBlocks(ctx)
-	require.ErrorIs(t, err, errInjected)
 	_, err = l.References(ctx)
 	require.ErrorIs(t, err, errInjected)
 }
@@ -175,67 +172,6 @@ func TestAtRefusesAForeignRowAtTheStamp(t *testing.T) {
 
 	_, err = i.At(ctx, a, "obj", 5)
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
-}
-
-func TestTheSweepStopsWhenItsOwnBookkeepingFails(t *testing.T) {
-	ctx := context.Background()
-	clk := newFixedClock(1_700_000_000_000)
-	a := addr(t)
-
-	// The block index cannot be enumerated.
-	base := newOrderedMem()
-	l, err := NewLocal(selectiveFailure{Datastore: base, queryPrefix: localBlocks}, clk.now)
-	require.NoError(t, err)
-	s, err := NewSweeper(l, newMemBlocks(), nil)
-	require.NoError(t, err)
-	_, err = s.Sweep(ctx)
-	require.ErrorIs(t, err, errInjected)
-
-	// The index row cannot be dropped after the block was freed. The block is
-	// gone and the row remains, which is exactly the crash window the ordering
-	// was chosen for: the next sweep resolves it.
-	base2 := newOrderedMem()
-	l2, err := NewLocal(selectiveFailure{Datastore: base2, deletePrefix: localBlocks}, clk.now)
-	require.NoError(t, err)
-	blocks := newMemBlocks()
-	dead := testCID(t, "dead")
-	blocks.add(dead)
-	require.NoError(t, l2.Imported(ctx, dead))
-	s2, err := NewSweeper(l2, blocks, nil)
-	require.NoError(t, err)
-	_, err = s2.Sweep(ctx)
-	require.ErrorIs(t, err, errInjected)
-	require.Zero(t, blocks.held(), "the block went first, which is the order that is recoverable")
-
-	// And the possession check failing stops the walk.
-	s3, l3, blocks3 := sweeper(t, clk)
-	root := testCID(t, "root")
-	blocks3.add(root)
-	require.NoError(t, l3.Reference(ctx, root, a, "obj", 1))
-	blocks3.failHas = func(cid.Cid) error { return errInjected }
-	_, err = s3.Sweep(ctx)
-	require.ErrorIs(t, err, errInjected)
-}
-
-func TestTwoReferencesToOneRootWalkItOnce(t *testing.T) {
-	ctx := context.Background()
-	clk := newFixedClock(1_700_000_000_000)
-	s, l, blocks := sweeper(t, clk)
-
-	ids := dag(t, blocks, map[string][]string{"shared": {"chunk"}, "chunk": {}})
-	for _, c := range ids {
-		require.NoError(t, l.Imported(ctx, c))
-	}
-	alice := instance(t, "alice", "prod", "assets", "main")
-	bob := instance(t, "bob", "prod", "assets", "main")
-	require.NoError(t, l.Reference(ctx, ids["shared"], alice, "logo.png", 10))
-	require.NoError(t, l.Reference(ctx, ids["shared"], bob, "logo.png", 20))
-
-	got, err := s.Sweep(ctx)
-	require.NoError(t, err)
-	require.Equal(t, 1, got.Roots, "two references, one root, one walk")
-	require.Equal(t, 2, got.Marked)
-	require.Zero(t, got.Deleted)
 }
 
 func TestARefusedRequestIsTheRefusalAtTheCaller(t *testing.T) {

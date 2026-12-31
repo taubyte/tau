@@ -18,7 +18,7 @@ import (
 // Collection. Each pass, for references this node holds, it asks the holders of the
 // version's index shard what their copies hold of the version (Standing), and drops
 // the reference once the version is superseded or abandoned past the grace window
-// (gc.go); the sweep then frees what no reference reaches. A version found live is
+// (gc.go), unpinning its root; the node then deletes what no pin keeps. A version found live is
 // asked about again after reask, at most collectBudget of them a pass, the longest
 // unasked first. A version found superseded is never asked about again: rows are never
 // removed, so it stays superseded, and its reference waits out the grace window here.
@@ -34,13 +34,12 @@ const (
 	// standingWait bounds asking one index holder.
 	standingWait = 10 * time.Second
 
-	// resweep is how often a node sweeps having dropped nothing: what a crash
-	// left indexed and unreferenced goes within it.
-	resweep = time.Hour
+	// resettle is how often a node settles its pins with its references, and
+	// prunes its shards: what a crash left pinned and unreferenced goes within it.
+	resettle = time.Hour
 )
 
-// collect is one pass: it drops every reference whose gates open, and owes a sweep
-// when it dropped one.
+// collect is one pass: it drops every reference whose gates open.
 func (s *server) collect(ctx context.Context) error {
 	s.collectMu.Lock()
 	defer s.collectMu.Unlock()
@@ -213,34 +212,26 @@ func (s *server) answerSuperseded(ctx context.Context, a Address, name string, s
 	return i.Standing(ctx, a, name, stamp, root.String())
 }
 
-// dropReference drops one reference and what was found of its version, and owes a
-// sweep.
+// dropReference drops one reference and what was found of its version.
 func (s *server) dropReference(ctx context.Context, r Reference) error {
-	if err := s.local.Dereference(ctx, r.Root, r.Address, r.Name, r.Stamp); err != nil {
+	if err := s.drop(ctx, r); err != nil {
 		return err
 	}
-	s.owed.Store(true)
 	delete(s.asked, r.key)
 	return s.local.Collected(ctx, r.Address, r.Name, r.Stamp)
 }
 
-// sweepIfDue sweeps when a reference was dropped since the last sweep, or resweep
-// has passed.
-func (s *server) sweepIfDue(ctx context.Context) error {
+// settleIfDue settles this service's pins with its references at start, and once
+// every resettle.
+func (s *server) settleIfDue(ctx context.Context) error {
 	s.collectMu.Lock()
 	defer s.collectMu.Unlock()
-	if !s.owed.Load() && s.now().Sub(s.swept) < resweep {
+	if !s.settled.IsZero() && s.now().Sub(s.settled) < resettle {
 		return nil
 	}
-	s.owed.Store(false)
-	res, err := s.sweeper.Sweep(ctx)
-	if err != nil {
-		s.owed.Store(true)
+	if err := s.settlePins(ctx); err != nil {
 		return err
 	}
-	s.swept = s.now()
-	if res.Deleted > 0 || len(res.Incomplete) > 0 {
-		s.logf("storage: swept %d blocks of %d indexed; %d roots could not be walked here", res.Deleted, res.Indexed, len(res.Incomplete))
-	}
+	s.settled = s.now()
 	return nil
 }

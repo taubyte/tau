@@ -15,10 +15,12 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 )
 
-// peerBytes is a node's DAG as this service keeps bytes in it.
+// peerBytes is a node's DAG as this service keeps bytes in it: what it keeps it pins
+// in its own name, and it deletes nothing, which is the node's collector's to do.
 type peerBytes struct {
 	peer.Node
-	dag *peer.DAGService
+	dag  *peer.DAGService
+	pins peer.Pins
 }
 
 // bytesOf is n's DAG as this service keeps bytes in it.
@@ -27,40 +29,66 @@ func bytesOf(n peer.Node) (peerBytes, error) {
 	if err != nil {
 		return peerBytes{}, fmt.Errorf("storage: its DAG: %w", err)
 	}
-	return peerBytes{Node: n, dag: dag}, nil
+	return peerBytes{Node: n, dag: dag, pins: n.Pins()}, nil
 }
 
 var _ Bytes = peerBytes{}
 
-func (b peerBytes) Add(ctx context.Context, content io.Reader) (cid.Cid, uint64, []cid.Cid, error) {
+func (b peerBytes) Add(ctx context.Context, content io.Reader) (stored, error) {
 	counted := &countingReader{r: content}
-	root, err := b.dag.AddFile(ctx, counted, nil)
+	w := b.pins.Writing(b.dag)
+	root, err := w.AddFile(ctx, counted)
 	if err != nil {
-		return cid.Undef, 0, nil, err
+		w.Release()
+		return stored{}, err
 	}
-	blocks, err := walk(ctx, b.dag, root.Cid())
-	return root.Cid(), counted.n, blocks, err
+	return stored{root: root.Cid(), size: counted.n, held: w.Keep(root.Cid(), peer.Tree)}, nil
 }
 
-func (b peerBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) ([]cid.Cid, error) {
+func (b peerBytes) Fetch(ctx context.Context, root cid.Cid, from libp2ppeer.ID) (stored, error) {
 	// The writer is who has every block, so it is asked first rather than found.
 	if err := b.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: from}); err != nil {
-		return nil, fmt.Errorf("reaching %s: %w", from, err)
+		return stored{}, fmt.Errorf("reaching %s: %w", from, err)
 	}
-	return walk(ctx, sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}, root)
+	held := b.pins.Hold(root, peer.Tree)
+	if err := walk(ctx, sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}, root); err != nil {
+		held.Release()
+		return stored{}, err
+	}
+	return stored{root: root, held: held}, nil
+}
+
+func (b peerBytes) Pin(ctx context.Context, ref string, root cid.Cid) error {
+	return b.pins.Pin(ctx, ref, root, peer.Tree)
+}
+
+func (b peerBytes) Unpin(ctx context.Context, ref string, root cid.Cid) error {
+	return b.pins.Unpin(ctx, ref, root)
+}
+
+func (b peerBytes) Pinned(ctx context.Context) (map[string]cid.Cid, error) {
+	pins, err := b.pins.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]cid.Cid, len(pins))
+	for _, p := range pins {
+		out[p.Ref] = p.Cid
+	}
+	return out, nil
 }
 
 // sound reads a block through a session once the copy here, if any, hashes to its
-// cid: a block that rotted is deleted first and fetched again. A blockstore hands
-// back what it holds without checking it, and a copy that rotted would otherwise be
-// kept again by the very fetch that was to replace it.
+// cid: one that rotted is reported to the node, which deletes it, and is fetched
+// again. A blockstore hands back what it holds without checking it, and a copy that
+// rotted would otherwise be kept again by the very fetch that was to replace it.
 type sound struct {
 	peerBytes
 	ipld.NodeGetter
 }
 
 func (s sound) Get(ctx context.Context, c cid.Cid) (ipld.Node, error) {
-	if err := s.dropRotted(ctx, c); err != nil {
+	if _, err := s.Rotted(ctx, c); err != nil {
 		return nil, err
 	}
 	return s.NodeGetter.Get(ctx, c)
@@ -68,7 +96,7 @@ func (s sound) Get(ctx context.Context, c cid.Cid) (ipld.Node, error) {
 
 func (s sound) GetMany(ctx context.Context, cids []cid.Cid) <-chan *ipld.NodeOption {
 	for _, c := range cids {
-		if err := s.dropRotted(ctx, c); err != nil {
+		if _, err := s.Rotted(ctx, c); err != nil {
 			out := make(chan *ipld.NodeOption, 1)
 			out <- &ipld.NodeOption{Err: err}
 			close(out)
@@ -78,41 +106,42 @@ func (s sound) GetMany(ctx context.Context, cids []cid.Cid) <-chan *ipld.NodeOpt
 	return s.NodeGetter.GetMany(ctx, cids)
 }
 
-// dropRotted deletes the copy of c here when it does not hash to c.
-func (s sound) dropRotted(ctx context.Context, c cid.Cid) error {
-	block, err := s.dag.BlockStore().Get(ctx, c)
-	switch {
-	case ipld.IsNotFound(err):
-		return nil
-	case err != nil:
-		return err
-	}
-	sum, err := c.Prefix().Sum(block.RawData())
-	if err != nil {
-		return err
-	}
-	if sum.Equals(c) {
-		return nil
-	}
-	if err := s.dag.DeleteBlocks(ctx, []cid.Cid{c}); err != nil {
-		return fmt.Errorf("deleting %s, which rotted: %w", c, err)
-	}
-	return nil
-}
-
+// Sync makes every block this node stored, and every pin, durable.
 func (b peerBytes) Sync(ctx context.Context) error {
-	return b.dag.BlockLog().Sync(ctx, ds.NewKey("/"))
+	if err := b.dag.BlockLog().Sync(ctx, ds.NewKey("/")); err != nil {
+		return err
+	}
+	return b.pins.Sync(ctx)
 }
 
 // Read reads every block through sound: what it returns hashes to root, a block that
-// rotted here is fetched again, and one not here is fetched.
+// rotted here is fetched again, and one not here is fetched. What it reads is held
+// until it is closed.
 func (b peerBytes) Read(ctx context.Context, root cid.Cid) (io.ReadSeekCloser, error) {
+	held := b.pins.Hold(root, peer.Tree)
 	get := sound{peerBytes: b, NodeGetter: b.dag.Session(ctx)}
 	nd, err := get.Get(ctx, root)
 	if err != nil {
+		held.Release()
 		return nil, err
 	}
-	return ufsio.NewDagReader(ctx, nd, get)
+	r, err := ufsio.NewDagReader(ctx, nd, get)
+	if err != nil {
+		held.Release()
+		return nil, err
+	}
+	return heldReader{DagReader: r, held: held}, nil
+}
+
+// heldReader lets go of what it read once closed.
+type heldReader struct {
+	ufsio.DagReader
+	held *peer.Held
+}
+
+func (r heldReader) Close() error {
+	defer r.held.Release()
+	return r.DagReader.Close()
 }
 
 func (b peerBytes) Has(ctx context.Context, c cid.Cid) (bool, error) {
@@ -150,15 +179,10 @@ func (b peerBytes) Block(ctx context.Context, c cid.Cid) ([]byte, error) {
 	return block.RawData(), nil
 }
 
-func (b peerBytes) Delete(ctx context.Context, c cid.Cid) error {
-	return b.dag.DeleteBlocks(ctx, []cid.Cid{c})
-}
-
-// walk is every block under root, each read through get, which fetches what is not
-// here when it is a session.
-func walk(ctx context.Context, get ipld.NodeGetter, root cid.Cid) ([]cid.Cid, error) {
+// walk reads every block under root through get, which fetches what is not here
+// when it is a session.
+func walk(ctx context.Context, get ipld.NodeGetter, root cid.Cid) error {
 	seen := map[cid.Cid]bool{}
-	var out []cid.Cid
 	stack := []cid.Cid{root}
 	for len(stack) > 0 {
 		c := stack[len(stack)-1]
@@ -169,14 +193,13 @@ func walk(ctx context.Context, get ipld.NodeGetter, root cid.Cid) ([]cid.Cid, er
 		seen[c] = true
 		nd, err := get.Get(ctx, c)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", c, err)
+			return fmt.Errorf("reading %s: %w", c, err)
 		}
-		out = append(out, c)
 		for _, l := range nd.Links() {
 			stack = append(stack, l.Cid)
 		}
 	}
-	return out, nil
+	return nil
 }
 
 type countingReader struct {

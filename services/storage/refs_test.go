@@ -108,54 +108,6 @@ func TestParseRefKeyRefusesEverythingItDidNotWrite(t *testing.T) {
 	}
 }
 
-func TestBlockIndexRowsRoundTrip(t *testing.T) {
-	c := testCID(t, "block")
-	key, err := blockKey(c)
-	require.NoError(t, err)
-	require.True(t, clean(key))
-	got, err := cidFromBlockKey(key)
-	require.NoError(t, err)
-	require.Equal(t, c, got)
-
-	_, err = cidFromBlockKey("/elsewhere/x")
-	require.ErrorIs(t, err, ErrNotThisServicesRow)
-	_, err = cidFromBlockKey(localBlocks + "/a/b")
-	require.ErrorIs(t, err, ErrNotThisServicesRow)
-	_, err = cidFromBlockKey(localBlocks + "/not-a-cid")
-	require.ErrorIs(t, err, ErrNotThisServicesRow)
-	_, err = blockKey(cid.Undef)
-	require.ErrorIs(t, err, ErrNotThisServicesRow)
-}
-
-func TestTheBlockIndexIsWhatTheSweepEnumerates(t *testing.T) {
-	ctx := context.Background()
-	clk := newFixedClock(1_700_000_000_000)
-	l, store := newLocal(t, clk)
-
-	blocks := []cid.Cid{testCID(t, "a"), testCID(t, "b"), testCID(t, "c")}
-	for _, c := range blocks {
-		require.NoError(t, l.Imported(ctx, c))
-	}
-
-	// A block somebody ELSE put in the node's blockstore — pkg/kvdb's own
-	// Merkle-DAG blocks are exactly this — is not in the index and therefore
-	// not enumerable here. That is the whole point of the index existing.
-	foreign := testCID(t, "kvdb-delta")
-	require.NoError(t, store.Put(ctx, ds.RawKey("/some/other/consumer/"+foreign.String()), []byte("x")))
-
-	got, err := l.IndexedBlocks(ctx)
-	require.NoError(t, err)
-	require.ElementsMatch(t, blocks, got)
-
-	require.NoError(t, l.Forget(ctx, blocks[0]))
-	got, err = l.IndexedBlocks(ctx)
-	require.NoError(t, err)
-	require.ElementsMatch(t, blocks[1:], got)
-
-	require.ErrorIs(t, l.Imported(ctx, cid.Undef), ErrNotThisServicesRow)
-	require.ErrorIs(t, l.Forget(ctx, cid.Undef), ErrNotThisServicesRow)
-}
-
 func TestTwoTenantsPushingIdenticalBytesLeaveTwoReferences(t *testing.T) {
 	ctx := context.Background()
 	clk := newFixedClock(1_700_000_000_000)
@@ -291,10 +243,6 @@ func TestACorruptLocalRowIsAnErrorNotAZero(t *testing.T) {
 	_, _, err = l.Observed(ctx, a, "x", 1)
 	require.ErrorIs(t, err, ErrNotThisServicesRow, "the superseded row is still corrupt")
 
-	require.NoError(t, store.Put(ctx, ds.RawKey(localBlocks+"/nope"), []byte("1")))
-	_, err = l.IndexedBlocks(ctx)
-	require.ErrorIs(t, err, ErrNotThisServicesRow)
-
 	require.NoError(t, store.Put(ctx, ds.RawKey(localRefs+"/a/b"), []byte("1")))
 	_, err = l.References(ctx)
 	require.Error(t, err)
@@ -307,8 +255,6 @@ func TestALocalStoreFailurePropagates(t *testing.T) {
 	a := addr(t)
 	c := testCID(t, "x")
 
-	require.ErrorIs(t, l.Imported(ctx, c), errInjected)
-	require.ErrorIs(t, l.Forget(ctx, c), errInjected)
 	require.ErrorIs(t, l.Reference(ctx, c, a, "x", 1), errInjected)
 	require.ErrorIs(t, l.Dereference(ctx, c, a, "x", 1), errInjected)
 	require.ErrorIs(t, l.Present(ctx, a, "x", 1), errInjected)
@@ -320,8 +266,6 @@ func TestALocalStoreFailurePropagates(t *testing.T) {
 	_, err = l.References(ctx)
 	require.ErrorIs(t, err, errInjected)
 	_, err = l.ReferencesTo(ctx, c)
-	require.ErrorIs(t, err, errInjected)
-	_, err = l.IndexedBlocks(ctx)
 	require.ErrorIs(t, err, errInjected)
 }
 

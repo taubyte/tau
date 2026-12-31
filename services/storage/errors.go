@@ -48,10 +48,6 @@ var (
 	// has not merged anything yet, which answers for nothing.
 	ErrEmptyCopy = errors.New("storage: this copy of the index holds nothing of the instance yet")
 
-	// ErrSwept is a keep refused because a block it relies on is gone: a sweep
-	// deleted it after the write found it here.
-	ErrSwept = errors.New("storage: a block the write relied on was swept")
-
 	// ErrNoSettings is a node that has not heard the region's settings from cm, so
 	// it does not know how many copies to place or wait for.
 	ErrNoSettings = errors.New("storage: the region's settings have not been heard")

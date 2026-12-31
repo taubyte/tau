@@ -33,11 +33,11 @@ func collectAll(t *testing.T, c *cluster) {
 	}
 }
 
+// sweepAll runs every node's collector, which deletes what no pin keeps.
 func sweepAll(t *testing.T, c *cluster) {
 	t.Helper()
-	for i, n := range c.nodes {
-		_, err := n.sweeper.Sweep(t.Context())
-		require.NoError(t, err, "node %d", i)
+	for _, n := range c.nodes {
+		n.bytes.(*nodeBytes).collect()
 	}
 }
 
@@ -208,11 +208,13 @@ func newestRow(t *testing.T, store *orderedMem, at Address, name string) row {
 func abandoned(t *testing.T, c *cluster, at Address, content string) (cid.Cid, uint64) {
 	t.Helper()
 	n := c.nodes[0]
-	root, _, blocks, err := n.bytes.Add(t.Context(), strings.NewReader(content))
+	b, err := n.bytes.Add(t.Context(), strings.NewReader(content))
 	require.NoError(t, err)
+	defer b.release()
+	root := b.root
 	stamp, err := n.stamp(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, n.keep(t.Context(), root, blocks, at, "ghost", stamp))
+	require.NoError(t, n.keep(t.Context(), root, at, "ghost", stamp))
 	for _, other := range c.nodes[1:] {
 		require.NoError(t, other.hold(t.Context(), root, c.ids[0], at, "ghost", stamp))
 	}
@@ -361,8 +363,8 @@ func TestAWritersCopyPlacementDoesNotNameIsDroppedOnceItsHoldersProveIt(t *testi
 	refs, err = writer.local.ReferencesTo(t.Context(), root)
 	require.NoError(t, err)
 	require.Empty(t, refs, "a copy every holder proved and took was kept")
-	_, err = writer.sweeper.Sweep(t.Context())
-	require.NoError(t, err)
+	require.False(t, c.swarm.pinned(c.ids[0], root), "a dropped copy is still pinned")
+	writer.bytes.(*nodeBytes).collect()
 	require.False(t, c.swarm.holds(c.ids[0], root))
 	for _, h := range holders {
 		require.True(t, c.swarm.holds(peerOf(t, h), root), "%s is a holder and lost its copy", h)
@@ -416,27 +418,34 @@ func TestABareMisplacedNodeHandsOverItsReferences(t *testing.T) {
 	}
 }
 
-// A SWEEP RUNS WHEN A REFERENCE WAS DROPPED, OR ONCE resweep HAS PASSED: a pass that
-// dropped nothing walks nothing.
-func TestASweepIsOwedByADropOrResweep(t *testing.T) {
+// PINS ARE SETTLED WITH REFERENCES at start and once every resettle: a pin whose row
+// a crash lost is let go of, and a row a crash left unpinned is pinned.
+func TestPinsAreSettledWithReferencesAtStartAndEveryResettle(t *testing.T) {
 	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	n := c.nodes[0]
+	root := putOn(t, c, at, "page", "the page", Object{})
+	refs, err := n.local.ReferencesTo(t.Context(), root)
+	require.NoError(t, err)
+	require.NotEmpty(t, refs)
 
 	stray := testCID(t, "stray")
 	n.bytes.(*nodeBytes).put(stray, []byte("stray"))
-	require.NoError(t, n.local.Imported(t.Context(), stray))
-	require.NoError(t, n.sweepIfDue(t.Context()))
-	require.True(t, c.swarm.holds(c.ids[0], stray), "a sweep ran with nothing owed")
+	require.NoError(t, n.bytes.Pin(t.Context(), "/local/ref/lost", stray))
+	require.NoError(t, n.bytes.Unpin(t.Context(), refs[0].key, root))
 
-	clk.advance(resweep)
-	require.NoError(t, n.sweepIfDue(t.Context()))
-	require.False(t, c.swarm.holds(c.ids[0], stray), "no sweep ran once resweep passed")
+	require.NoError(t, n.settleIfDue(t.Context()))
+	require.True(t, c.swarm.pinned(c.ids[0], stray), "pins were settled again before resettle")
+	require.False(t, c.swarm.pinned(c.ids[0], root))
 
-	n.owed.Store(true)
-	require.NoError(t, n.sweepIfDue(t.Context()))
-	require.False(t, n.owed.Load())
+	clk.advance(resettle)
+	require.NoError(t, n.settleIfDue(t.Context()))
+	require.False(t, c.swarm.pinned(c.ids[0], stray), "a pin no row names was kept")
+	require.True(t, c.swarm.pinned(c.ids[0], root), "a row left unpinned stayed so")
+	n.bytes.(*nodeBytes).collect()
+	require.False(t, c.swarm.holds(c.ids[0], stray))
+	require.True(t, c.swarm.holds(c.ids[0], root))
 }
 
 // A COLLECTION NEEDS THE REGION'S SETTINGS: without them it knows no holders to ask.

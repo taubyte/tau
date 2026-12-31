@@ -56,6 +56,15 @@ func bytesFor(t *testing.T, n peer.Node) peerBytes {
 	return b
 }
 
+// lastLeaf is the last block root links to, read where it is.
+func lastLeaf(t *testing.T, b peerBytes, root cid.Cid) cid.Cid {
+	t.Helper()
+	links, err := b.Links(t.Context(), root)
+	require.NoError(t, err)
+	require.NotEmpty(t, links, "a file larger than a chunk is a tree")
+	return links[len(links)-1]
+}
+
 // bareNode is a node running nothing yet.
 func bareNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
@@ -193,22 +202,30 @@ func TestAPeersBlocksAreReadOnlyWhereTheyAre(t *testing.T) {
 	require.NoError(t, err)
 
 	content := strings.Repeat("x", 600<<10)
-	root, size, blocks, err := bytes.Add(ctx, strings.NewReader(content))
+	added, err := bytes.Add(ctx, strings.NewReader(content))
 	require.NoError(t, err)
-	require.Equal(t, uint64(len(content)), size)
-	require.Greater(t, len(blocks), 1, "a file larger than a chunk is a tree")
+	root := added.root
+	require.Equal(t, uint64(len(content)), added.size)
 
 	links, err := bytes.Links(ctx, root)
 	require.NoError(t, err)
-	require.NotEmpty(t, links)
+	require.NotEmpty(t, links, "a file larger than a chunk is a tree")
 	leaf, err := bytes.Links(ctx, links[0])
 	require.NoError(t, err)
 	require.Empty(t, leaf, "a raw leaf links nothing")
 
-	require.NoError(t, bytes.Delete(ctx, links[0]))
+	_, err = i.Collect(ctx)
+	require.NoError(t, err)
 	held, err := bytes.Has(ctx, links[0])
 	require.NoError(t, err)
-	require.False(t, held)
+	require.True(t, held, "what an Add stored went before it was released")
+
+	added.release()
+	_, err = i.Collect(ctx)
+	require.NoError(t, err)
+	held, err = bytes.Has(ctx, links[0])
+	require.NoError(t, err)
+	require.False(t, held, "what no pin keeps stayed")
 	_, err = bytes.Links(ctx, links[0])
 	require.Error(t, err, "a block not here is an error, never a fetch")
 
@@ -227,19 +244,23 @@ func TestAFetchReplacesABlockThatRotted(t *testing.T) {
 	require.NoError(t, a.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: b.ID(), Addrs: b.Host().Addrs()}))
 	from, to := bytesFor(t, a.Node), bytesFor(t, b.Node)
 
-	root, _, _, err := from.Add(ctx, strings.NewReader(strings.Repeat("a block that will rot ", 40000)))
+	added, err := from.Add(ctx, strings.NewReader(strings.Repeat("a block that will rot ", 40000)))
 	require.NoError(t, err)
+	defer added.release()
+	root := added.root
 	fetched, err := to.Fetch(ctx, root, a.ID())
 	require.NoError(t, err)
-	leaf := fetched[len(fetched)-1]
+	defer fetched.release()
+	leaf := lastLeaf(t, to, root)
 
-	require.NoError(t, to.Delete(ctx, leaf))
+	require.NoError(t, to.dag.BlockStore().DeleteBlock(ctx, leaf))
 	rotten, err := blocks.NewBlockWithCid([]byte("rot"), leaf)
 	require.NoError(t, err)
 	require.NoError(t, to.dag.BlockStore().Put(ctx, rotten))
 
-	_, err = to.Fetch(ctx, root, a.ID())
+	again, err := to.Fetch(ctx, root, a.ID())
 	require.NoError(t, err)
+	again.release()
 	raw, err := to.Block(ctx, leaf)
 	require.NoError(t, err)
 	sum, err := leaf.Prefix().Sum(raw)
@@ -258,12 +279,15 @@ func TestAReadReplacesABlockThatRotted(t *testing.T) {
 	from, to := bytesFor(t, a.Node), bytesFor(t, b.Node)
 
 	content := strings.Repeat("a block that will rot ", 40000)
-	root, _, _, err := from.Add(ctx, strings.NewReader(content))
+	added, err := from.Add(ctx, strings.NewReader(content))
 	require.NoError(t, err)
+	defer added.release()
+	root := added.root
 	fetched, err := to.Fetch(ctx, root, a.ID())
 	require.NoError(t, err)
-	leaf := fetched[len(fetched)-1]
-	require.NoError(t, to.Delete(ctx, leaf))
+	defer fetched.release()
+	leaf := lastLeaf(t, to, root)
+	require.NoError(t, to.dag.BlockStore().DeleteBlock(ctx, leaf))
 	rotten, err := blocks.NewBlockWithCid([]byte("rot"), leaf)
 	require.NoError(t, err)
 	require.NoError(t, to.dag.BlockStore().Put(ctx, rotten))

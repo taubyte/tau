@@ -31,7 +31,7 @@ import (
 //
 // A copy placement no longer puts on this node is dropped once every holder it names
 // proved the root and took every reference this node has to it (gates, gc.go): the
-// references go, and the sweep frees the bytes.
+// references and their pins go, and the node's collector deletes the bytes.
 
 const (
 	// reprove is how long a root every holder proved goes before it is proven
@@ -114,15 +114,14 @@ func (s *server) repair(ctx context.Context) error {
 }
 
 // dropRoot drops every reference this node has to r's root, a copy placement does
-// not name, and owes a sweep.
+// not name.
 func (s *server) dropRoot(ctx context.Context, r rooted) error {
 	for _, ref := range r.refs {
-		if err := s.local.Dereference(ctx, r.root, ref.Address, ref.Name, ref.Stamp); err != nil {
+		if err := s.drop(ctx, ref); err != nil {
 			return err
 		}
 	}
 	delete(s.proofs, r.root.KeyString())
-	s.owed.Store(true)
 	return nil
 }
 
