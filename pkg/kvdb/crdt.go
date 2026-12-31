@@ -1778,8 +1778,8 @@ func (store *Datastore) writeBlocks(ctx context.Context, b block, nodes ...ipld.
 	return nil
 }
 
-// A BlockRemover removes blocks without the block service's per-block context
-// and span. peer.DAGService is one.
+// A BlockRemover lets go of blocks without the block service's per-block context
+// and span. A database's view of the node's DAG is one: it unpins them.
 type BlockRemover interface {
 	DeleteBlocks(ctx context.Context, cids []cid.Cid) error
 }

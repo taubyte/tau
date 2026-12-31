@@ -338,6 +338,7 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 		}
 	}
 
+	p.collects(CollectEvery)
 	return &p, nil
 }
 

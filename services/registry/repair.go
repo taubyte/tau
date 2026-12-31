@@ -24,8 +24,9 @@ import (
 // placed before a backlog.
 //
 // What this node holds it pins; letting a root go unpins it, and the node's collector
-// deletes what no pin keeps. Every Verify, the pass first checks each block of what
-// this node holds, telling the node what rotted, and fetches what that left missing.
+// deletes what no pin keeps. Every Verify, the pass first settles those pins with
+// the roots held here, then checks each block of what this node holds, telling the
+// node what rotted, and fetches what that left missing.
 
 // repairs runs passes until the registry closes: at once, at each change of the
 // index, and every Repair otherwise, as discovery may have found or lost a node.
@@ -75,6 +76,11 @@ func (s *server) repair(ctx context.Context, verify bool) (again bool, err error
 		return false, fmt.Errorf("the region's settings: %w", err)
 	}
 	changed := s.changed.next()
+	if verify {
+		if err := s.local.settle(ctx); err != nil {
+			return false, fmt.Errorf("settling pins with what is held here: %w", err)
+		}
+	}
 	roots, err := s.index.roots(ctx)
 	if err != nil {
 		return false, err

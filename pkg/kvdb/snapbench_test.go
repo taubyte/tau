@@ -635,9 +635,10 @@ func newNetSnapNode(b *testing.B, name string, opts *Options) *netSnapNode {
 		cancel()
 		b.Fatal(err)
 	}
-	m := &dagMeter{DAGService: dag}
+	view := newPinnedDAG(dag, node.Pins(), name, nil).(SessionDAGService)
+	m := &dagMeter{DAGService: view}
 	n := &netSnapNode{Node: node, meter: m, cancel: cancel}
-	n.snapReplica = openSnap(b, snapEnv{name: name, dir: b.TempDir(), dag: &sessionMeter{dagMeter: m, sessions: dag}, opts: replicaOptions(opts, name)})
+	n.snapReplica = openSnap(b, snapEnv{name: name, dir: b.TempDir(), dag: &sessionMeter{dagMeter: m, sessions: view}, opts: replicaOptions(opts, name)})
 	return n
 }
 

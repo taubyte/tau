@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ipfs/boxo/ipld/merkledag"
 	blocks "github.com/ipfs/go-block-format"
@@ -312,6 +313,24 @@ func TestAPinIsOfAKind(t *testing.T) {
 	defer n.Close()
 	root, _ := added(t, n, big("kind "))
 	require.Error(t, n.Pins().Pin(ctx, "x", root, Kind('z')))
+}
+
+// A NODE COLLECTS BY ITSELF, every so often, and keeps what a pin keeps; a node that
+// closes stops collecting before its DAG closes.
+func TestANodeCollectsByItself(t *testing.T) {
+	ctx := t.Context()
+	m := NewMocknet()
+	t.Cleanup(func() { m.Close() })
+	n := m.Mock(ctx)
+	w := n.Pins().Writing(dagOf(t, n))
+	kept, err := w.AddFile(ctx, strings.NewReader(big("kept ")))
+	require.NoError(t, err)
+	require.NoError(t, w.Pin(ctx, "kept", kept.Cid(), Tree))
+	left, _ := added(t, n, big("left "))
+	require.Eventually(t, func() bool { return !here(t, n, left) }, 10*time.Second, 20*time.Millisecond,
+		"a node never collected a block no pin keeps")
+	require.True(t, here(t, n, kept.Cid()))
+	n.Close()
 }
 
 // An owner lists its own pins, and no other owner's.

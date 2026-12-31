@@ -62,8 +62,8 @@ type Timing struct {
 	// Fetch bounds fetching one artifact's bytes from its holders.
 	Fetch time.Duration
 
-	// Verify is how often a node checks every block of what it holds, deleting what
-	// rotted to fetch it again.
+	// Verify is how often a node settles its pins with what it holds and checks
+	// every block of that, telling the node what rotted to fetch it again.
 	Verify time.Duration
 }
 
@@ -146,7 +146,7 @@ func (s *server) Start(ctx context.Context) error {
 	s.deployments = manifests.New(p).Table()
 	s.peers = discovery.Find(p, client.Protocol)
 	s.reach = client.New(p)
-	s.local = holdings{store: namespace.Wrap(p.Store(), ds.NewKey("registry")), pins: p.Pins()}
+	s.local = newHoldings(namespace.Wrap(p.Store(), ds.NewKey("registry")), p.Pins())
 	var err error
 	if s.projects, err = manifests.NewCache(s.deployments, loadProject); err != nil {
 		s.Close()

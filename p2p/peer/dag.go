@@ -210,9 +210,13 @@ func (d *DAGService) WriteBlock(ctx context.Context, b blocks.Block) error {
 	return d.writer.WriteBlock(ctx, b)
 }
 
-func (d *DAGService) DeleteBlocks(ctx context.Context, cids []cid.Cid) error {
-	return d.writer.DeleteBlocks(ctx, cids)
-}
+// ErrNotYoursToDelete is a delete asked of the node's DAG: what keeps a block is a
+// pin, and only the node's collector deletes one no pin keeps.
+var ErrNotYoursToDelete = errors.New("peer: only the node's collector deletes a block; unpin it")
+
+func (d *DAGService) Remove(context.Context, cid.Cid) error { return ErrNotYoursToDelete }
+
+func (d *DAGService) RemoveMany(context.Context, []cid.Cid) error { return ErrNotYoursToDelete }
 
 // BlockLog is the datastore d writes its blocks to, the one it was made
 // over, in order with the store's other writes.

@@ -108,7 +108,8 @@ func netReplica(t *testing.T, name string) *netPeer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewDatastore(newSortedStore(), ds.NewKey("anykey"), dag, &nullBroadcaster{}, replicaOptions(o, name))
+	store := newSortedStore()
+	r, err := NewDatastore(store, ds.NewKey("anykey"), newPinnedDAG(dag, node.Pins(), name, store), &nullBroadcaster{}, replicaOptions(o, name))
 	if err != nil {
 		t.Fatal(err)
 	}

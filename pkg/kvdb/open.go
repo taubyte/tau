@@ -138,7 +138,7 @@ func open(p peer.Node, path string, options ...OpenOption) (*kvDatabase, error) 
 		d.closeCtxC()
 		return nil, err
 	}
-	d.datastore, err = NewDatastore(p.Store(), storeKey(path), dag, d.broadcaster, opts)
+	d.datastore, err = NewDatastore(p.Store(), storeKey(path), newPinnedDAG(dag, p.Pins(), path, p.Store()), d.broadcaster, opts)
 	if err != nil {
 		d.closeCtxC()
 		return nil, err
@@ -242,7 +242,28 @@ func (d *kvDatabase) Destroy(ctx context.Context) error {
 			return err
 		}
 	}
-	return batch.Commit(ctx)
+	if err := batch.Commit(ctx); err != nil {
+		return err
+	}
+	return unpinAll(ctx, d.Pins(), d.path)
+}
+
+// unpinAll lets go of every block the database at path pinned, for the node's
+// collector to delete.
+func unpinAll(ctx context.Context, pins peer.Pins, path string) error {
+	all, err := pins.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		if p.Ref != path {
+			continue
+		}
+		if err := pins.Unpin(ctx, p.Ref, p.Cid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Holding reports whether p has bytes for path without opening it: opening subscribes,

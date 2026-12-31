@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
@@ -34,11 +35,13 @@ type Mocknet struct {
 	nodes map[peer.ID]*node
 	// faults is what the network does to what it carries, nil on a reliable one.
 	faults *faulting
+	// collectEvery is how often each node made on it collects.
+	collectEvery time.Duration
 }
 
 // NewMocknet is an empty network.
 func NewMocknet() *Mocknet {
-	return &Mocknet{net: netmock.New(), nodes: map[peer.ID]*node{}}
+	return &Mocknet{net: netmock.New(), nodes: map[peer.ID]*node{}, collectEvery: mockCollectEvery}
 }
 
 // NewFaultyMocknet is an empty network that injects profile's faults, drawn from
@@ -204,6 +207,7 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 	m.nodes[p.id] = &p
 	m.mu.Unlock()
 
+	p.collects(m.collectEvery)
 	return &p
 }
 

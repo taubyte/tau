@@ -619,6 +619,36 @@ func TestARootHeldHereThatNoArtifactNamesIsLetGo(t *testing.T) {
 	require.Empty(t, indexed(t, s, root.String()))
 }
 
+// A NODE'S PINS ARE THE ROOTS IT HOLDS: a pin a crash left with no row is let go of,
+// and a row a crash left unpinned is pinned, each at the next verification.
+func TestANodesPinsAreSettledWithTheRootsItHolds(t *testing.T) {
+	ctx := t.Context()
+	timing := quick
+	timing.Repair = time.Hour
+	c := newCloud(t, 1, holding(1, 1), timing)
+	s := c.regs[0]
+	k := c.keepOn(0, shop("c1"), content(41, 600<<10))
+	root, err := cid.Decode(k.CID)
+	require.NoError(t, err)
+
+	w := s.blocks.writing()
+	stray, err := s.blocks.add(ctx, w, bytes.NewReader(content(42, 600<<10)))
+	require.NoError(t, err)
+	require.NoError(t, w.Pin(ctx, heldPin, stray, peer.Tree))
+	require.NoError(t, s.blocks.pins.Unpin(ctx, heldPin, root))
+
+	_, err = s.repair(ctx, true)
+	require.NoError(t, err)
+	pinned, err := s.blocks.pins.Pinned(ctx, heldPin, stray)
+	require.NoError(t, err)
+	require.False(t, pinned, "a pin no root held here names was kept")
+	pinned, err = s.blocks.pins.Pinned(ctx, heldPin, root)
+	require.NoError(t, err)
+	require.True(t, pinned, "a root held here was left unpinned")
+	require.True(t, collectedAway(t, s, stray))
+	require.False(t, collectedAway(t, s, root))
+}
+
 // What a node holds is what it says it holds itself: an index that stopped naming it
 // is told again, and its blocks are never swept meanwhile.
 func TestANodeKeepsWhatItHoldsWhateverItsIndexSays(t *testing.T) {

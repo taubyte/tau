@@ -88,8 +88,11 @@ func TestMock_Done(t *testing.T) {
 }
 
 // testNet is a network of the test's own, closed when it ends.
+// testNet is a network whose nodes collect only when a test says, but for the one
+// test of the loop itself.
 func testNet(t testing.TB) *Mocknet {
 	m := NewMocknet()
+	m.collectEvery = time.Hour
 	t.Cleanup(func() { m.Close() })
 	return m
 }
