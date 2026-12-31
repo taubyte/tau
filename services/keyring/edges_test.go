@@ -171,7 +171,7 @@ func TestAStorageThatFailsIsAnErrorEverywhere(t *testing.T) {
 	_, err = srv.store(&keyringv1.StoreRequest{Ref: r, Ring: "x", R: []byte("r"), Encrypted: []byte("e")})
 	assert.Error(t, err)
 	assert.Error(t, srv.release(&keyringv1.KeyRequest{Ref: r, Version: 2, Copy: garbledCopy}))
-	assert.Error(t, srv.sweep())
+	assert.Error(t, srv.sweep(nil))
 	assert.Error(t, srv.unlease(&keyringv1.StoredKey{Ref: r, Version: 2, Copy: garbledCopy}, 1))
 	_, err = srv.key(&keyringv1.KeyRequest{Ref: r})
 	assert.Error(t, err)

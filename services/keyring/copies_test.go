@@ -212,9 +212,9 @@ func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 		assert.True(t, held, "a copy of the oldest version was not released past maxVersions")
 	}
 
-	require.NoError(t, srv.sweep())
+	require.NoError(t, srv.sweep(nil))
 	srv.clock = &fakeClock{at: time.Now().Add(srv.lease)}
-	require.NoError(t, srv.sweep())
+	require.NoError(t, srv.sweep(nil))
 	all, err = versions(s, r)
 	require.NoError(t, err)
 	require.Len(t, all, 3)

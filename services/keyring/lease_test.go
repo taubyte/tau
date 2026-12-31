@@ -23,6 +23,9 @@ const (
 	testLease    = time.Hour
 )
 
+// aRoster is the roster every pass of a test's sweep finds, unless it says otherwise.
+var aRoster = []string{"p1"}
+
 // leased is a keyring over memory, timed by hand, that has swept once since it came
 // to lead, and holds one ring.
 type leased struct {
@@ -39,7 +42,7 @@ func newLeased(t *testing.T) *leased {
 	clock := newFakeClock()
 	srv.clock, srv.lifetime, srv.lease, srv.minInterval = clock, testLifetime, testLease, 0
 	l := &leased{srv: srv, s: s, clock: clock, ring: aRing(t, s, "a", "p1")}
-	require.NoError(t, srv.sweep())
+	require.NoError(t, srv.sweep(aRoster))
 	return l
 }
 
@@ -92,7 +95,7 @@ func TestAReleasedCopyNobodyUsesGoesWhenItsLeaseEnds(t *testing.T) {
 	assert.Equal(t, now+testLease.Nanoseconds(), got.GetUntil())
 
 	l.clock.advance(testLease - time.Nanosecond)
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(aRoster))
 	assert.True(t, l.holds(t, k), "a copy went before its lease ended")
 
 	newer := aRing(t, l.s, "b", "p1")
@@ -101,7 +104,7 @@ func TestAReleasedCopyNobodyUsesGoesWhenItsLeaseEnds(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, l.s.Write(Write{Key: ringPrefix + "b", Value: data}))
 	l.clock.advance(time.Nanosecond)
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(aRoster))
 	assert.False(t, l.holds(t, k), "a copy outlived a lease with no use")
 	_, held = l.lease(t, k)
 	assert.False(t, held, "a lease outlived its copy")
@@ -148,7 +151,7 @@ func TestAUseDuringTheLeaseKeepsTheCopy(t *testing.T) {
 			_, held := l.lease(t, k)
 			require.False(t, held, "a use left the lease")
 			l.clock.advance(2 * testLease)
-			require.NoError(t, l.srv.sweep())
+			require.NoError(t, l.srv.sweep(aRoster))
 			assert.True(t, l.holds(t, k), "a copy used during its lease went")
 		})
 	}
@@ -191,13 +194,13 @@ func TestACopyExpiresUsedOrNot(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 	_, err = h.Key(t.Context(), connect.NewRequest(named(k)))
 	require.NoError(t, err, "a copy named does not answer before it expires")
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(aRoster))
 	assert.True(t, l.holds(t, k))
 
 	l.clock.advance(testLease)
 	_, err = h.Key(t.Context(), connect.NewRequest(named(k)))
 	require.NoError(t, err)
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(aRoster))
 	assert.False(t, l.holds(t, k), "an expired copy outlived the sweep")
 
 	// A store once every copy went keeps a new copy.
@@ -221,22 +224,31 @@ func TestOpenLeasesRestartWhenTheRosterChangesOrALeaderComes(t *testing.T) {
 	data, err := rejoined.MarshalVT()
 	require.NoError(t, err)
 	require.NoError(t, l.s.Write(Write{Key: ringPrefix + "b", Value: data}))
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(aRoster))
 	got, _ := l.lease(t, k)
 	assert.Equal(t, first.GetReleasedAt(), got.GetReleasedAt())
+	assert.Equal(t, l.clock.Now().Add(testLease).UnixNano(), got.GetUntil(), "a lease did not restart when the newest ring's peers changed")
+
+	l.clock.advance(testLease / 2)
+	wide := []string{"p1", "p2", "p3"}
+	require.NoError(t, l.srv.sweep(wide))
+	got, _ = l.lease(t, k)
 	assert.Equal(t, l.clock.Now().Add(testLease).UnixNano(), got.GetUntil(), "a lease did not restart when the roster changed")
 
 	l.clock.advance(testLease / 2)
+	require.NoError(t, l.srv.sweep(wide))
+	got, _ = l.lease(t, k)
+	assert.Equal(t, l.clock.Now().Add(testLease/2).UnixNano(), got.GetUntil(), "a lease restarted with nothing changed")
 	l.srv.notLeading()
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(wide))
 	got, _ = l.lease(t, k)
 	assert.Equal(t, l.clock.Now().Add(testLease).UnixNano(), got.GetUntil(), "a lease did not restart when this node came to lead")
 
 	l.clock.advance(testLease - time.Nanosecond)
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(wide))
 	assert.True(t, l.holds(t, k))
 	l.clock.advance(time.Nanosecond)
-	require.NoError(t, l.srv.sweep())
+	require.NoError(t, l.srv.sweep(wide))
 	assert.False(t, l.holds(t, k))
 }
 
@@ -439,7 +451,7 @@ func TestOrderingsOfUseSweepAndTheEndOfALeaseOrALife(t *testing.T) {
 					srv.lifetime, srv.lease, srv.minInterval = testLifetime, testLease, 0
 					synctest.Test(t, func(t *testing.T) {
 						ring := aRing(t, s, "a", "p1")
-						require.NoError(t, srv.sweep())
+						require.NoError(t, srv.sweep(aRoster))
 						w := wrapped(t, ring.GetPublic(), ref("k"), ring.GetId())
 						res, err := srv.store(&keyringv1.StoreRequest{Ref: ref("k"), Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK})
 						require.NoError(t, err)
@@ -463,7 +475,7 @@ func TestOrderingsOfUseSweepAndTheEndOfALeaseOrALife(t *testing.T) {
 								want := m.apply(p, time.Now())
 								assert.Equal(t, want, err == nil, "use: %v", err)
 							case stepSweep:
-								require.NoError(t, srv.sweep())
+								require.NoError(t, srv.sweep(aRoster))
 								m.apply(p, time.Now())
 							}
 							time.Sleep(time.Minute)

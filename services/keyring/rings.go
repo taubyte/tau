@@ -22,7 +22,7 @@ func (srv *server) reconcile(ctx context.Context) error {
 		srv.notLeading()
 		return errors.Join(failures...)
 	}
-	failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.sweep(), srv.retire())
+	failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.sweep(srv.roster()), srv.retire())
 	return errors.Join(failures...)
 }
 

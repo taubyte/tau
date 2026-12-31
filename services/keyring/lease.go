@@ -136,22 +136,23 @@ func (srv *server) unleaseHeld(k *keyringv1.StoredKey) error {
 // once the last copy encrypted to it does. It converges from whatever it finds: a
 // pass missed or run twice changes nothing.
 //
-// Every open lease runs a whole lease from the last time the roster or the newest
-// ring's peers changed, or a pass found this node leading after one that did not:
-// one ending sooner is restarted then. Nodes rejoining after
-// a split bring the leases their side wrote while apart; restarted, each gives the
-// side that kept using its copy a whole lease to show it.
+// Every open lease runs a whole lease from the last time roster, the keyring's
+// nodes as this pass found them, or the newest ring's peers changed, or a pass
+// found this node leading after one that did not: one ending sooner is restarted
+// then. Nodes rejoining after a split bring the leases their side wrote while
+// apart; restarted, each gives the side that kept using its copy a whole lease to
+// show it.
 //
 // It holds the lock a release, a use and a store take, and reads behind a barrier:
 // a use that ended a lease is never followed by the copy's deletion for that lease.
-func (srv *server) sweep() error {
+func (srv *server) sweep(roster []string) error {
 	srv.writing.Lock()
 	defer srv.writing.Unlock()
 	if err := srv.storage.Sync(); err != nil {
 		return err
 	}
 	now := srv.clock.Now().UnixNano()
-	from, err := srv.leasesFrom(now)
+	from, err := srv.leasesFrom(now, roster)
 	if err != nil {
 		return err
 	}
@@ -216,7 +217,7 @@ func (srv *server) sweep() error {
 // first swept, or last saw the roster or the newest ring's peers change. The roster
 // changes as soon as discovery finds nodes rejoining; the ring's peers only once a
 // ring over them is made, and stay as they are while discovery comes and goes.
-func (srv *server) leasesFrom(now int64) (int64, error) {
+func (srv *server) leasesFrom(now int64, roster []string) (int64, error) {
 	all, err := rings(srv.storage)
 	if err != nil {
 		return 0, err
@@ -225,11 +226,10 @@ func (srv *server) leasesFrom(now int64) (int64, error) {
 	if len(all) > 0 {
 		peers = all[0].GetPeers()
 	}
-	roster := srv.roster()
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if !srv.leaseLed || !slices.Equal(roster, srv.leaseRoster) || !slices.Equal(peers, srv.leaseRing) {
-		srv.leaseLed, srv.leaseRoster, srv.leaseRing, srv.leaseFrom = true, roster, slices.Clone(peers), now
+		srv.leaseLed, srv.leaseRoster, srv.leaseRing, srv.leaseFrom = true, slices.Clone(roster), slices.Clone(peers), now
 	}
 	return srv.leaseFrom, nil
 }
