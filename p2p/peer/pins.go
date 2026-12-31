@@ -26,7 +26,7 @@ const (
 	Block Kind = 'b'
 )
 
-var pinsPrefix = datastore.NewKey("/pins")
+const pinsPrefix = "/pins"
 
 // pinning is the node's record of what the things running on it keep of its blocks:
 // pins, written to the node's store, and holds, kept in memory. A collection takes mu
@@ -126,7 +126,7 @@ type Pin struct {
 
 // List is every pin this owner holds, for an owner to check against its own records.
 func (p Pins) List(ctx context.Context) ([]Pin, error) {
-	res, err := p.p.store.Query(ctx, query.Query{Prefix: pinsPrefix.String()})
+	res, err := p.p.store.Query(ctx, query.Query{Prefix: pinsPrefix})
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (p Pins) List(ctx context.Context) ([]Pin, error) {
 		if r.Error != nil {
 			return nil, r.Error
 		}
-		parts := strings.Split(strings.TrimPrefix(r.Key, pinsPrefix.String()+"/"), "/")
+		parts := strings.Split(strings.TrimPrefix(r.Key, pinsPrefix+"/"), "/")
 		if len(parts) != 3 || parts[1] != p.owner {
 			continue
 		}
@@ -159,13 +159,13 @@ func (p Pins) List(ctx context.Context) ([]Pin, error) {
 
 // Sync makes every pin written so far durable.
 func (p Pins) Sync(ctx context.Context) error {
-	return p.p.store.Sync(ctx, pinsPrefix)
+	return p.p.store.Sync(ctx, datastore.NewKey(pinsPrefix))
 }
 
 // pinKey is /pins/<cid>/<owner>/<ref>: one key per pin, the cid first so a
 // collection reads every pin of a block together.
 func pinKey(c cid.Cid, owner, ref string) datastore.Key {
-	return pinsPrefix.ChildString(c.String()).ChildString(owner).ChildString(base64.RawURLEncoding.EncodeToString([]byte(ref)))
+	return datastore.NewKey(pinsPrefix).ChildString(c.String()).ChildString(owner).ChildString(base64.RawURLEncoding.EncodeToString([]byte(ref)))
 }
 
 // Collected is what one collection did.
@@ -209,7 +209,7 @@ type marks map[string]bool
 
 // mark is every block a pin keeps.
 func (p *pinning) mark(ctx context.Context, dag *DAGService) (marks, error) {
-	res, err := p.store.Query(ctx, query.Query{Prefix: pinsPrefix.String()})
+	res, err := p.store.Query(ctx, query.Query{Prefix: pinsPrefix})
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func (p *pinning) mark(ctx context.Context, dag *DAGService) (marks, error) {
 }
 
 func pinnedCid(key string) (cid.Cid, error) {
-	rest := strings.TrimPrefix(key, pinsPrefix.String()+"/")
+	rest := strings.TrimPrefix(key, pinsPrefix+"/")
 	s, _, _ := strings.Cut(rest, "/")
 	return cid.Decode(s)
 }
