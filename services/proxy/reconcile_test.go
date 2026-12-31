@@ -110,18 +110,21 @@ func TestASweepWithNoPlacementDoesNothing(t *testing.T) {
 }
 
 // What is served stays served while placement cannot be asked, rather than every
-// socket closing, coming back on a new port, and moving its SRV record.
+// socket closing, coming back on a new port, and moving its SRV record. A connection
+// to it meanwhile is not carried, since no worker can be named for it.
 func TestAProxyKeepsWhatItServesWhilePlacementCannotBeAsked(t *testing.T) {
 	s, c, said := sweeping(t, servable(), pgwire())
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
 	before := said.len()
 
-	c.placement.Fail(errors.New("placement is unreachable"))
+	unreachable := errors.New("placement is unreachable")
+	c.placement.Fail(unreachable)
 	sweeps(t, s, 3)
 	require.Len(t, s.Serving(), 1)
-	require.True(t, listening(t, port), "on the socket it had")
 	require.Equal(t, before, said.len(), "and refused nothing for it")
+	require.True(t, listening(t, port), "on the socket it had")
+	require.Eventually(t, func() bool { return strings.Contains(said.all(), unreachable.Error()) }, 5*time.Second, 5*time.Millisecond, "a connection meanwhile is not carried, and says why")
 
 	c.placement.Fail(nil)
 	c.carry(s)
