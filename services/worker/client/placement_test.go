@@ -322,13 +322,14 @@ func TestAWarmNodeIsPreferred(t *testing.T) {
 	for {
 		r, ran := c.start(t, in), local.count()
 		res, err := r.w.Invoke(t.Context(), at(), &invoke.Request{})
-		require.NoError(t, err, "this node's own worker is always reached")
-		require.Equal(t, 200, res.Status)
-		require.Equal(t, ran+1, local.count())
+		require.LessOrEqual(t, local.count(), ran+1, "the call ran twice")
 		if !c.intact(r) {
 			r.w.Close()
 			continue
 		}
+		require.NoError(t, err, "this node's own worker is reached")
+		require.Equal(t, 200, res.Status)
+		require.Equal(t, ran+1, local.count())
 
 		// ONE QUESTION, about the deployment: placement answers the warm nodes first.
 		require.Equal(t, []string{deployment}, c.asked(r))
@@ -388,13 +389,14 @@ func TestAFullWorkerWithAnInstanceHandsTheCallToTheDeployment(t *testing.T) {
 	for {
 		r, tops, fulls := c.start(t, in), top.count(), full.count()
 		_, err := r.w.Invoke(t.Context(), resolved(), &invoke.Request{})
-		require.NoError(t, err, "this node's own worker is always reached")
-		require.Equal(t, tops+1, top.count())
+		require.LessOrEqual(t, top.count(), tops+1, "the call ran twice")
 		require.LessOrEqual(t, full.count(), fulls+1, "the full worker was asked twice")
 		if !c.intact(r) {
 			r.w.Close()
 			continue
 		}
+		require.NoError(t, err, "this node's own worker is reached")
+		require.Equal(t, tops+1, top.count())
 		require.Equal(t, fulls+1, full.count(), "the full worker was asked once")
 		return
 	}
@@ -480,13 +482,16 @@ func TestAPlacementOutOfReachFailsTheCallAndAsksNoWorker(t *testing.T) {
 	workertest.Serve(t, there, far)
 	in := servicetest.New(t, mn, there)
 	finds(t, in, worker.Protocol)
-	_, err := askingFrom(t, in).Invoke(t.Context(), resolved(), &invoke.Request{})
+	once := askingFrom(t, in)
+	once.once = true
+	_, err := once.Invoke(t.Context(), resolved(), &invoke.Request{})
 	require.ErrorIs(t, err, placements.ErrUnreachable)
 	require.Zero(t, far.count(), "a worker discovery found was asked")
 
 	c := newCloud(t)
 	local, other := &answering{}, &answering{}
 	w, _ := c.reaching(t, local)
+	w.once = true
 	c.worker(t, other)
 	c.advise(c.nodes[len(c.nodes)-1].ID())
 	c.placement.Fail(errors.New("placement is out"))
@@ -944,12 +949,13 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 
 			for {
 				r, ran := c.start(t, in), local.count()
-				require.NoError(t, tc.call(r.w), "this node's own worker is always reached")
-				require.Equal(t, ran+1, local.count())
+				err := tc.call(r.w)
 				if !c.intact(r) {
 					r.w.Close()
 					continue
 				}
+				require.NoError(t, err, "this node's own worker is reached")
+				require.Equal(t, ran+1, local.count())
 
 				// THE WARM QUESTION FIRST, for every verb and not just Invoke.
 				asked := c.asked(r)

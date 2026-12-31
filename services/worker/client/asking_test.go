@@ -2,8 +2,12 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"net"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -12,14 +16,28 @@ import (
 )
 
 // asking is the workers as a gateway reaches them: it asks placement, through its own
-// placement client, which workers are placed for what it calls, and calls those.
+// placement client, which workers are placed for what it calls, and calls those. A
+// placement it could not ask, or whose answer was lost, asked no worker, and is asked
+// again as a gateway's client sends again the 503 it answers, unless once says to
+// hand that failure back.
 type asking struct {
 	*worker.Client
 	advice *placements.Client
+	once   bool
 }
 
 func (a *asking) to(ctx context.Context, at worker.Callee) (worker.Placed, error) {
-	ids, err := a.advice.Workers(ctx, at.Handle, at.Project, at.Environment)
+	var (
+		ids []libp2ppeer.ID
+		err error
+	)
+	rpc.Retry{}.Do(ctx, func() error {
+		ids, err = a.advice.Workers(ctx, at.Handle, at.Project, at.Environment)
+		if !a.once && (errors.Is(err, placements.ErrUnreachable) || rpc.Lost(err)) {
+			return err
+		}
+		return nil
+	})
 	return worker.Placed{Address: at.Address, Workers: ids}, err
 }
 
