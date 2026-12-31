@@ -266,13 +266,13 @@ func storedKey(s Storage, path string) (*keyringv1.StoredKey, error) {
 // version is one stored copy of ref: the one named, the newest copy of version v
 // when no copy is named, or the newest of all when v is 0.
 func version(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyringv1.StoredKey, error) {
-	return unexpired(s, ref, v, copyID, math.MinInt64)
+	return lasting(s, ref, v, copyID, math.MinInt64)
 }
 
-// unexpired is version, the newest picked only among copies not expired at now,
-// in unix nanoseconds: no client seals anything new under a copy the keyring is
-// about to delete. A copy named is answered until it is deleted.
-func unexpired(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string, now int64) (*keyringv1.StoredKey, error) {
+// lasting is version, the newest picked only among copies expiring after past, in
+// unix nanoseconds: no client seals anything new under a copy the keyring is about
+// to delete. A copy named is answered until it is deleted.
+func lasting(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string, past int64) (*keyringv1.StoredKey, error) {
 	if err := validNaming(v, copyID); err != nil {
 		return nil, err
 	}
@@ -283,16 +283,16 @@ func unexpired(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string, now in
 	if err != nil {
 		return nil, err
 	}
-	if k := newest(all, now); k != nil {
+	if k := newest(all, past); k != nil {
 		return k, nil
 	}
 	return nil, fmt.Errorf("key %s version %d: %w", keyDir(ref), v, ErrNotFound)
 }
 
-// newest is the last of copies, oldest first, not expired at now.
-func newest(all []*keyringv1.StoredKey, now int64) *keyringv1.StoredKey {
+// newest is the last of copies, oldest first, expiring after past.
+func newest(all []*keyringv1.StoredKey, past int64) *keyringv1.StoredKey {
 	for i := len(all) - 1; i >= 0; i-- {
-		if all[i].GetExpiresAt() > now {
+		if all[i].GetExpiresAt() > past {
 			return all[i]
 		}
 	}

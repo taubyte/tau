@@ -12,10 +12,13 @@
 // the AES-GCM ciphertext (keyring's Sealed message), bound to its owner and name so
 // it opens nowhere else.
 //
-// Rotation is the client's: once a ring newer than a key's exists, Secrets makes a
-// new version of the key in a ring it chooses, re-encrypts the secrets sealed under
-// it through Store.Replace, and deletes the old version from the keyring once
-// nothing uses it.
+// Rotation is the client's: once a ring newer than a key's exists, or less than a
+// quarter of the key's lifetime is left, Secrets makes a new version of the key in a
+// ring it chooses, re-encrypts the secrets sealed under it through Store.Replace,
+// and releases each copy it moved them all off. It never deletes a key: the keyring
+// does, once a released copy's lease passes with no use, or the copy expires. A key
+// used from memory reaches the keyring again once every hot period, so the keyring
+// sees it used.
 package client
 
 import (

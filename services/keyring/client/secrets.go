@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,8 +123,8 @@ type Secrets struct {
 	values map[string]*heldValue
 	// transient is each key's genesis key in use while the keyring cannot keep one.
 	transient map[string]*keyringv1.StoredKey
-	// unreleased is each copy a rotation moved every secret off whose release the
-	// keyring did not answer, by the name it is held under; the next pass tries again.
+	// unreleased is each copy this node's rotation moved secrets off and has not
+	// released yet, by the name it is held under; every pass tries again.
 	unreleased map[string]*keyringv1.StoredKey
 
 	// rotation serialises rotation passes; counted is what the last one left on
@@ -704,18 +705,18 @@ func (s *Secrets) secrets(ctx context.Context) ([]sealedSecret, error) {
 // rotate moves one key on, when it is due and its last rotation is finished.
 //
 // A KEY IS NEVER ROTATED AGAIN WHILE A SECRET IS STILL SEALED UNDER AN OLDER
-// VERSION. The keyring keeps a bounded number of versions and drops the oldest past
-// it; rotating on regardless, while one secret's re-encryption keeps being refused,
-// would push the version it is sealed under off the end. Finishing first keeps at
-// most two versions in use.
+// VERSION. The keyring keeps a bounded number of versions and releases the oldest
+// past it; rotating on regardless, while one secret's re-encryption keeps being
+// refused, would put the version it is sealed under on a lease. Finishing first
+// keeps at most two versions in use.
 func (s *Secrets) rotate(ctx context.Context, ref *keyringv1.KeyRef, secs []sealedSecret) error {
-	transient := slices.ContainsFunc(secs, func(sec sealedSecret) bool { return genesisKey(sec.sealed.GetVersion()) })
 	var sk *keyringv1.StoredKey
 	var sym []byte
 	sk, err := s.kr.key(ctx, ref, 0, "")
 	switch {
-	case errors.Is(err, errNoKey) && transient:
-		// Sealed under genesis only: the first real key, once the keyring keeps one.
+	case errors.Is(err, errNoKey):
+		// Sealed under genesis only, or under copies the keyring no longer offers as
+		// the newest, near their expiry: a new version to move them to.
 		if sk, sym, err = s.real(ctx, ref); err != nil {
 			return err
 		}
@@ -758,39 +759,73 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv1.KeyRef, secs []seal
 		case genesisKey(under.GetVersion()):
 		case moved:
 			left[hotNameOf(under)] = under
-		default:
+		case err != nil:
 			kept[hotNameOf(under)] = true
+		default:
+			// Changed meanwhile, by a write or another node's rotation: what it is
+			// sealed under now is what it keeps.
+			if err := s.sealedNow(ctx, sec.name, under, left, kept); err != nil {
+				failures = append(failures, fmt.Errorf("%s: %w", sec.name, err))
+			}
 		}
 	}
 	return errors.Join(append(failures, s.releaseLeft(ctx, ref, left, kept))...)
 }
 
-// releaseLeft releases every copy of ref a pass moved secrets off, or an earlier
-// pass did and could not release, that no secret this pass read is still sealed
-// under. A copy this client never saw a secret leave is never released by it: a
+// sealedNow reads again a secret a rotation found changed, which was sealed under
+// under: what it is sealed under now is kept, and under is left when that is
+// another copy, or the secret is gone. A store that cannot answer keeps under.
+func (s *Secrets) sealedNow(ctx context.Context, name string, under *keyringv1.StoredKey, left map[string]*keyringv1.StoredKey, kept map[string]bool) error {
+	raw, err := s.store.Get(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		left[hotNameOf(under)] = under
+		return nil
+	}
+	if err != nil {
+		kept[hotNameOf(under)] = true
+		return err
+	}
+	sealed, err := s.sealed(raw)
+	if err != nil {
+		kept[hotNameOf(under)] = true
+		return err
+	}
+	now := &keyringv1.StoredKey{Ref: sealed.GetKey(), Version: sealed.GetVersion(), Copy: sealed.GetCopy(), Ring: sealed.GetRing()}
+	if hotNameOf(now) == hotNameOf(under) {
+		kept[hotNameOf(under)] = true
+		return nil
+	}
+	left[hotNameOf(under)] = under
+	if !genesisKey(now.GetVersion()) {
+		kept[hotNameOf(now)] = true
+	}
+	return nil
+}
+
+// releaseLeft releases every copy of ref this node moved secrets off, in this pass
+// or an earlier one, that no secret this pass read is still sealed under. A copy
+// stays to release while a secret is still under it, and while the keyring does not
+// answer. A copy this client never saw a secret leave is never released by it: a
 // secret it cannot see, another node's or another side's, may be under it. The
 // keyring deletes a copy nobody released when it expires.
 func (s *Secrets) releaseLeft(ctx context.Context, ref *keyringv1.KeyRef, left map[string]*keyringv1.StoredKey, kept map[string]bool) error {
 	s.mu.Lock()
+	maps.Copy(s.unreleased, left)
+	pending := map[string]*keyringv1.StoredKey{}
 	for name, sk := range s.unreleased {
-		if keyOfRef(sk.GetRef()) == keyOfRef(ref) {
-			left[name] = sk
+		if keyOfRef(sk.GetRef()) == keyOfRef(ref) && !kept[name] {
+			pending[name] = sk
 		}
 	}
 	s.mu.Unlock()
 	var failures []error
-	for name, sk := range left {
-		if !kept[name] {
-			err := s.kr.release(ctx, sk)
-			if code := connect.CodeOf(err); err != nil && code != connect.CodeNotFound && code != connect.CodeInvalidArgument {
-				failures = append(failures, fmt.Errorf("releasing version %d copy %s: %w", sk.GetVersion(), sk.GetCopy(), err))
-				s.mu.Lock()
-				s.unreleased[name] = sk
-				s.mu.Unlock()
-				continue
-			}
-			s.forget(sk)
+	for name, sk := range pending {
+		err := s.kr.release(ctx, sk)
+		if code := connect.CodeOf(err); err != nil && code != connect.CodeNotFound && code != connect.CodeInvalidArgument {
+			failures = append(failures, fmt.Errorf("releasing version %d copy %s: %w", sk.GetVersion(), sk.GetCopy(), err))
+			continue
 		}
+		s.forget(sk)
 		s.mu.Lock()
 		delete(s.unreleased, name)
 		s.mu.Unlock()

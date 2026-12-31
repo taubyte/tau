@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/cloudflare/circl/secretsharing"
@@ -183,8 +184,9 @@ func TestCopiesOfOneVersionAreOrderedTheSameEverywhere(t *testing.T) {
 	assert.Len(t, all, 4)
 }
 
-// Past maxVersions the oldest versions go with every copy of each; every copy of
-// a version kept stays. A stored copy is named by what was stored.
+// Past maxVersions the oldest versions are released, every copy of each, and go once
+// a lease passes with no use; every copy of a version kept stays. A stored copy is
+// named by what was stored.
 func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 	s := newMemStorage()
 	srv := idle(t, s)
@@ -203,15 +205,30 @@ func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 
 	all, err := versions(s, r)
 	require.NoError(t, err)
+	require.Len(t, all, 5, "a version past maxVersions went at once")
+	for _, k := range old {
+		_, held, err := leaseAt(s, leaseOf(pathOf(k)))
+		require.NoError(t, err)
+		assert.True(t, held, "a copy of the oldest version was not released past maxVersions")
+	}
+
+	require.NoError(t, srv.sweep())
+	srv.clock = &fakeClock{at: time.Now().Add(srv.lease)}
+	require.NoError(t, srv.sweep())
+	all, err = versions(s, r)
+	require.NoError(t, err)
 	require.Len(t, all, 3)
 	for _, k := range kept {
 		got, err := version(s, r, 2, k.GetCopy())
 		require.NoError(t, err)
 		assert.True(t, proto.Equal(k, got), "a copy of a version kept went")
+		_, held, err := leaseAt(s, leaseOf(pathOf(k)))
+		require.NoError(t, err)
+		assert.False(t, held, "a copy of a version kept was released")
 	}
 	for _, k := range old {
 		_, err = version(s, r, 1, k.GetCopy())
-		assert.ErrorIs(t, err, ErrNotFound, "a copy of the oldest version stayed past maxVersions")
+		assert.ErrorIs(t, err, ErrNotFound, "a copy of the oldest version stayed a lease past maxVersions")
 	}
 	got, err := version(s, r, 0, "")
 	require.NoError(t, err)

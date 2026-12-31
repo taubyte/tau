@@ -116,9 +116,9 @@ func WithReleaseLease(d time.Duration) Option {
 	}
 }
 
-// WithMaxVersions is how many versions of a stored key are kept; the oldest go. At
-// least two: the version a client's secrets are moving to, and the one they are
-// moving from, which must outlive the move.
+// WithMaxVersions is how many versions of a stored key are kept before the keyring
+// releases the oldest, each to go once a lease passes with no use. At least two: the
+// version a client's secrets are moving to, and the one they are moving from.
 func WithMaxVersions(n int) Option {
 	return func(o *options) error {
 		if n < 2 {
@@ -245,6 +245,11 @@ type server struct {
 	mu         sync.Mutex
 	rounds     map[string]*round
 	lastRoster []string
+	// leaseLed is whether this node has swept since it came to lead; leaseRoster
+	// the newest ring's peers then, and leaseFrom when the leases last restarted.
+	leaseLed    bool
+	leaseRoster []string
+	leaseFrom   int64
 
 	// writing serialises the leader's versioned writes.
 	writing sync.Mutex

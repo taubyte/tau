@@ -43,12 +43,18 @@ func (srv *server) release(req *keyringv1.KeyRequest) error {
 	if _, held, err := leaseAt(srv.storage, leaseOf(path)); err != nil || held {
 		return err
 	}
-	now := srv.clock.Now().UnixNano()
-	data, err := (&keyringv1.Lease{ReleasedAt: now, Until: min(now+srv.lease.Nanoseconds(), k.GetExpiresAt())}).MarshalVT()
+	w, err := srv.leasing(k, srv.clock.Now().UnixNano())
 	if err != nil {
 		return err
 	}
-	return srv.storage.Write(Write{Key: leaseOf(path), Value: data})
+	return srv.storage.Write(w)
+}
+
+// leasing is the write putting k on a lease released at now: lease long, never past
+// k's expiry, when the keyring deletes it anyway.
+func (srv *server) leasing(k *keyringv1.StoredKey, now int64) (Write, error) {
+	data, err := (&keyringv1.Lease{ReleasedAt: now, Until: min(now+srv.lease.Nanoseconds(), k.GetExpiresAt())}).MarshalVT()
+	return Write{Key: leaseOf(pathOf(k)), Value: data}, err
 }
 
 // used records a use of k, which ends its lease. Only a copy on a lease, as this
@@ -127,6 +133,11 @@ func (srv *server) unleaseHeld(k *keyringv1.StoredKey) error {
 // once the last copy encrypted to it does. It converges from whatever it finds: a
 // pass missed or run twice changes nothing.
 //
+// Every open lease runs a whole lease from the last time the roster changed, or
+// this node came to lead: one ending sooner is restarted then. Nodes rejoining after
+// a split bring the leases their side wrote while apart; restarted, each gives the
+// side that kept using its copy a whole lease to show it.
+//
 // It holds the lock a release, a use and a store take, and reads behind a barrier:
 // a use that ended a lease is never followed by the copy's deletion for that lease.
 func (srv *server) sweep() error {
@@ -136,20 +147,25 @@ func (srv *server) sweep() error {
 		return err
 	}
 	now := srv.clock.Now().UnixNano()
+	from, err := srv.leasesFrom(now)
+	if err != nil {
+		return err
+	}
 	paths, err := srv.storage.Keys(keyPrefix)
 	if err != nil {
 		return err
 	}
-	held := map[string]bool{}
-	gone := map[string]bool{}
+	expiry := map[string]int64{}
+	writes := map[string]Write{}
+	gone := func(path string) { writes[path] = Write{Key: path, Delete: true} }
 	for _, p := range paths {
 		k, err := storedKey(srv.storage, p)
 		if err != nil {
 			return err
 		}
-		held[p] = true
+		expiry[p] = k.GetExpiresAt()
 		if k.GetExpiresAt() <= now {
-			gone[p] = true
+			gone(p)
 		}
 	}
 	leases, err := srv.storage.Keys(leasePrefix)
@@ -161,21 +177,60 @@ func (srv *server) sweep() error {
 		if err != nil {
 			return err
 		}
+		if !ok {
+			continue
+		}
 		p := copyOfLease(lp)
+		expires, held := expiry[p]
+		_, expired := writes[p]
+		restarted := min(from+srv.lease.Nanoseconds(), expires)
 		switch {
-		case !ok:
-		case !held[p] || gone[p]:
-			gone[lp] = true
-		case l.GetUntil() <= now:
-			gone[p], gone[lp] = true, true
+		case !held || expired:
+			gone(lp)
+		case max(l.GetUntil(), restarted) <= now:
+			gone(p)
+			gone(lp)
+		case l.GetUntil() < restarted:
+			data, err := (&keyringv1.Lease{ReleasedAt: l.GetReleasedAt(), Until: restarted}).MarshalVT()
+			if err != nil {
+				return err
+			}
+			writes[lp] = Write{Key: lp, Value: data}
 		}
 	}
-	if len(gone) == 0 {
+	if len(writes) == 0 {
 		return nil
 	}
-	writes := make([]Write, 0, len(gone))
-	for _, p := range slices.Sorted(maps.Keys(gone)) {
-		writes = append(writes, Write{Key: p, Delete: true})
+	out := make([]Write, 0, len(writes))
+	for _, p := range slices.Sorted(maps.Keys(writes)) {
+		out = append(out, writes[p])
 	}
-	return srv.storage.Write(writes...)
+	return srv.storage.Write(out...)
+}
+
+// leasesFrom is when every open lease last restarted: when this node, leading,
+// first swept, or last saw the newest ring's peers change.
+func (srv *server) leasesFrom(now int64) (int64, error) {
+	all, err := rings(srv.storage)
+	if err != nil {
+		return 0, err
+	}
+	var peers []string
+	if len(all) > 0 {
+		peers = all[0].GetPeers()
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if !srv.leaseLed || !slices.Equal(peers, srv.leaseRoster) {
+		srv.leaseLed, srv.leaseRoster, srv.leaseFrom = true, slices.Clone(peers), now
+	}
+	return srv.leaseFrom, nil
+}
+
+// notLeading forgets when the leases last restarted: whenever this node comes to
+// lead again, it restarts them.
+func (srv *server) notLeading() {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	srv.leaseLed = false
 }

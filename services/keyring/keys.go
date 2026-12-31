@@ -19,7 +19,8 @@ import (
 // A version stored less than minInterval before stays the newest, and is what the
 // caller gets back: two nodes of one service minting a key at once end with one.
 // Answering with it is a use of it, which ends its lease. Past maxVersions the
-// oldest versions go, each with every copy of it and their leases.
+// keyring releases the oldest versions, every copy of each, as a client would:
+// each goes once a lease passes with no use, never at once.
 //
 // A copy expires lifetime after it is stored, and carries how many nodes back its
 // ring.
@@ -51,7 +52,7 @@ func (srv *server) store(req *keyringv1.StoreRequest) (*keyringv1.Stored, error)
 	if n := len(all); n > 0 {
 		next = all[n-1].GetVersion() + 1
 	}
-	if kept := newest(all, now); kept != nil && now-kept.GetStoredAt() < srv.minInterval.Nanoseconds() {
+	if kept := newest(all, srv.offeredPast(now)); kept != nil && now-kept.GetStoredAt() < srv.minInterval.Nanoseconds() {
 		if err := srv.unleaseHeld(kept); err != nil {
 			return nil, err
 		}
@@ -74,7 +75,17 @@ func (srv *server) store(req *keyringv1.StoreRequest) (*keyringv1.Stored, error)
 	}
 	writes := []Write{{Key: pathOf(k), Value: data}}
 	for _, old := range pruned(all, srv.maxVersions-1) {
-		writes = append(writes, Write{Key: pathOf(old), Delete: true}, Write{Key: leaseOf(pathOf(old)), Delete: true})
+		if _, held, err := leaseAt(srv.storage, leaseOf(pathOf(old))); err != nil || held {
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		w, err := srv.leasing(old, now)
+		if err != nil {
+			return nil, err
+		}
+		writes = append(writes, w)
 	}
 	if err := srv.storage.Write(writes...); err != nil {
 		return nil, err
@@ -98,12 +109,19 @@ func pruned(all []*keyringv1.StoredKey, keep int) []*keyringv1.StoredKey {
 }
 
 // key is the stored copy req names as this node holds it, the newest picked among
-// those not expired.
+// those offered.
 func (srv *server) key(req *keyringv1.KeyRequest) (*keyringv1.StoredKey, error) {
 	if err := validRef(req.GetRef()); err != nil {
 		return nil, err
 	}
-	return unexpired(srv.storage, req.GetRef(), req.GetVersion(), req.GetCopy(), srv.clock.Now().UnixNano())
+	return lasting(srv.storage, req.GetRef(), req.GetVersion(), req.GetCopy(), srv.offeredPast(srv.clock.Now().UnixNano()))
+}
+
+// offeredPast is the time a copy must outlast to be picked newest at now: a
+// lease on. A client sealing under it has a lease of the copy's life to use it,
+// or move off it, before the keyring deletes it.
+func (srv *server) offeredPast(now int64) int64 {
+	return now + srv.lease.Nanoseconds()
 }
 
 // read is the stored copy req names as the keyring holds it, not only as this node

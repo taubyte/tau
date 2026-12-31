@@ -88,7 +88,8 @@ message Stored {
 
 // KeyRequest names one stored copy of a key: version 0 is its newest, and a
 // version without a copy is that version's newest copy. Newest is last in the
-// order (version, members, stored_at, copy), of the copies not expired.
+// order (version, members, stored_at, copy), of the copies with more than the
+// keyring's lease of life left.
 message KeyRequest {
   KeyRef ref = 1;
   uint64 version = 2;

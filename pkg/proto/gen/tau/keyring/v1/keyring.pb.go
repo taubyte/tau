@@ -522,7 +522,8 @@ func (x *Stored) GetStored() bool {
 
 // KeyRequest names one stored copy of a key: version 0 is its newest, and a
 // version without a copy is that version's newest copy. Newest is last in the
-// order (version, members, stored_at, copy), of the copies not expired.
+// order (version, members, stored_at, copy), of the copies with more than the
+// keyring's lease of life left.
 type KeyRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Ref     *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`

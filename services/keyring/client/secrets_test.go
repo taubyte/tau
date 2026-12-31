@@ -170,6 +170,97 @@ func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	// And the version that secret is still sealed under is kept in the keyring.
 	_, err = s.Key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 1)
 	require.NoError(t, err, "a key a secret is sealed under was deleted")
+	assert.Zero(t, s.Unreleased(), "a copy a secret is still under was taken to be left")
+}
+
+// racing is a Store where another node seals "b" again, under the newest key,
+// between a rotation's read and its first write.
+type racing struct {
+	*memory
+	other    *client.Secrets
+	value    []byte
+	once     sync.Once
+	otherErr error
+}
+
+func (r *racing) Replace(ctx context.Context, name string, old, sealed []byte) error {
+	r.once.Do(func() { r.otherErr = r.other.Set(ctx, "k", "b", r.value) })
+	return r.memory.Replace(ctx, name, old, sealed)
+}
+
+// A rotation that finds a secret moved by another node meanwhile counts it under
+// what it is sealed under now: the copy every secret left is released, and goes
+// once its lease passes with no use, its ring with it.
+func TestARotationReleasesACopyAnotherNodeMovedASecretOff(t *testing.T) {
+	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond),
+		keyring.WithReleaseLease(300*time.Millisecond), keyring.WithKeyLifetime(time.Hour))
+	ctx := t.Context()
+	shared := newMemory()
+	store := &racing{memory: shared, other: c.secrets(shared), value: []byte("vb")}
+	s := c.secrets(store)
+	require.NoError(t, s.Set(ctx, "k", "a", []byte("va")))
+	require.NoError(t, s.Set(ctx, "k", "b", []byte("vb")))
+	raw, err := store.Get(ctx, "a")
+	require.NoError(t, err)
+	before := new(keyringv1.Sealed)
+	require.NoError(t, codec.DecodeNonEmpty(raw, before))
+
+	require.Eventually(t, func() bool {
+		if err := s.Rotate(ctx); err != nil {
+			return false
+		}
+		for _, name := range []string{"a", "b"} {
+			raw, err := store.Get(ctx, name)
+			if err != nil {
+				return false
+			}
+			now := new(keyringv1.Sealed)
+			if codec.DecodeNonEmpty(raw, now) != nil || now.GetVersion() <= before.GetVersion() {
+				return false
+			}
+		}
+		return true
+	}, 60*time.Second, 200*time.Millisecond, "the secrets never moved off version %d", before.GetVersion())
+	require.NoError(t, store.otherErr)
+	assert.Zero(t, s.Unreleased())
+	for name, want := range map[string]string{"a": "va", "b": "vb"} {
+		got, err := s.Get(ctx, name)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got))
+	}
+	require.Eventually(t, func() bool {
+		rings, err := c.nodes.Offered(ctx)
+		return err == nil && !slices.ContainsFunc(rings, func(r *keyringv1.Ring) bool { return r.GetId() == before.GetRing() })
+	}, 30*time.Second, 100*time.Millisecond, "the copy every secret left was never released")
+}
+
+// A key in use is rotated once less than a quarter of its lifetime is left, with
+// no newer ring on offer, and the copy it left is released.
+func TestAKeyNearItsExpiryIsRotated(t *testing.T) {
+	c := newCloud(t, 1, keyring.WithMinInterval(0), keyring.WithKeyLifetime(time.Hour), keyring.WithReleaseLease(time.Minute))
+	ctx := t.Context()
+	clock := &fakeClock{at: time.Now()}
+	store := newMemory()
+	s := c.secrets(store, client.WithClock(clock))
+	require.NoError(t, s.Set(ctx, "k", "n", []byte("v")))
+	sealedVersion := func() uint64 {
+		raw, err := store.Get(ctx, "n")
+		require.NoError(t, err)
+		sealed := new(keyringv1.Sealed)
+		require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
+		return sealed.GetVersion()
+	}
+	require.EqualValues(t, 1, sealedVersion())
+
+	require.NoError(t, s.Rotate(ctx))
+	require.EqualValues(t, 1, sealedVersion(), "a key with most of its lifetime left was rotated")
+	clock.advance(46 * time.Minute)
+	require.NoError(t, s.Rotate(ctx))
+	assert.EqualValues(t, 2, sealedVersion(), "a key in its last quarter was not rotated")
+	assert.Zero(t, s.Unreleased())
+	got, err := s.Get(ctx, "n")
+	require.NoError(t, err)
+	assert.Equal(t, "v", string(got))
 }
 
 func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {

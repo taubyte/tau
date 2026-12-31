@@ -2,6 +2,7 @@ package keyring
 
 import (
 	"crypto/rand"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
 )
@@ -90,13 +93,19 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 		require.True(t, storeKey(t, s, r, ring, newKey(t)).GetStored())
 		clock.advance(time.Second)
 	}
-	all, err := versions(s.storage, r)
-	require.NoError(t, err)
-	var kept []uint64
-	for _, k := range all {
-		kept = append(kept, k.GetVersion())
-	}
-	assert.Equal(t, []uint64{3, 4, 5}, kept)
+	// The versions past the newest three are released, and go a lease on.
+	clock.advance(defaultLease)
+	require.Eventually(t, func() bool {
+		all, err := versions(s.storage, r)
+		if err != nil {
+			return false
+		}
+		var kept []uint64
+		for _, k := range all {
+			kept = append(kept, k.GetVersion())
+		}
+		return slices.Equal([]uint64{3, 4, 5}, kept)
+	}, 30*time.Second, 20*time.Millisecond, "the versions past the newest three never went")
 
 	h := &keyringHandler{s}
 	newest, err := h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
@@ -107,7 +116,7 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 
 	// A key named below another is its own key, not one of its versions.
 	require.True(t, storeKey(t, s, ref("vault", "shop", "prod", "nested"), ring, newKey(t)).GetStored())
-	all, err = versions(s.storage, r)
+	all, err := versions(s.storage, r)
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
 }
@@ -390,6 +399,45 @@ func TestTheOptionsRefuseWhatTheyCannotUse(t *testing.T) {
 	assert.Equal(t, defaultMaxVersions, o.maxVersions)
 	assert.Equal(t, defaultMinInterval, o.minInterval)
 	assert.Equal(t, defaultRingEvery, o.ringEvery)
+	assert.Equal(t, defaultLifetime, o.lifetime)
+	assert.Equal(t, defaultLease, o.lease)
+	assert.Greater(t, defaultLease, time.Hour+10*time.Minute, "a lease shorter than a client's rotation interval and hot keys")
+
+	for _, refused := range [][]Option{
+		{WithKeyLifetime(0)},
+		{WithReleaseLease(0)},
+		{WithKeyLifetime(time.Hour), WithReleaseLease(time.Hour)},
+		{WithReleaseLease(defaultLifetime)},
+		Config{Lifetime: time.Hour}.options(),
+	} {
+		_, err := resolve(refused)
+		assert.Error(t, err, "a lease not shorter than a key's lifetime")
+	}
+	o, err = resolve(Config{Lifetime: 48 * time.Hour, Lease: 2 * time.Hour}.options())
+	require.NoError(t, err)
+	assert.Equal(t, 48*time.Hour, o.lifetime)
+	assert.Equal(t, 2*time.Hour, o.lease)
+}
+
+// A node's section sets its keys' lifetime and lease, and one whose lease is not
+// shorter than the lifetime is refused.
+func TestTheSectionSetsTheLifetimeAndTheLease(t *testing.T) {
+	p := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(p.Close)
+	m := &machine{Node: p, root: t.TempDir(), Served: &service.Served{}}
+	m.config = func(into any) error {
+		into.(*Config).Lifetime, into.(*Config).Lease = 48*time.Hour, 2*time.Hour
+		return nil
+	}
+	s, err := New(m)
+	require.NoError(t, err)
+	assert.Equal(t, 2*time.Hour, s.(*server).o.lease)
+	m.config = func(into any) error {
+		into.(*Config).Lease = defaultLifetime
+		return nil
+	}
+	_, err = New(m)
+	assert.Error(t, err)
 }
 
 func TestThresholdSurvivesLosingOne(t *testing.T) {

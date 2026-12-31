@@ -18,9 +18,11 @@ import (
 // whose lease ended, and retires rings no stored key is encrypted to.
 func (srv *server) reconcile(ctx context.Context) error {
 	failures := []error{srv.repair(ctx), srv.dropRetired(ctx)}
-	if srv.storage.Leading() {
-		failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.sweep(), srv.retire())
+	if !srv.storage.Leading() {
+		srv.notLeading()
+		return errors.Join(failures...)
 	}
+	failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.sweep(), srv.retire())
 	return errors.Join(failures...)
 }
 
