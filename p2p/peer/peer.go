@@ -233,6 +233,7 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 	if err != nil {
 		return nil, fmt.Errorf("creating datastore failed with %w", err)
 	}
+	p.pins.store = p.store
 
 	p.key, err = crypto.UnmarshalPrivateKey(privateKey)
 	if err != nil {

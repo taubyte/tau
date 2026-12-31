@@ -180,6 +180,7 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 	if err != nil {
 		panic(err)
 	}
+	p.pins.store = p.store
 
 	p.drouter = discovery.NewRoutingDiscovery(p.dht)
 

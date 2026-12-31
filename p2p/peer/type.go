@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cockroachdb/pebble/v2"
+	"github.com/ipfs/go-cid"
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/taubyte/tau/p2p/protobook"
 	"github.com/taubyte/tau/utils/fs/dir"
@@ -29,8 +30,17 @@ type BootstrapParams struct {
 type Node interface {
 	Close()
 	Context() context.Context
-	// DAG is the blocks kept in Store, exchanged over bitswap, made on first use.
+	// DAG is the node's blocks, exchanged over the node's one bitswap, made on first
+	// use. Every scope of the node reads and writes the same blocks: what keeps a
+	// block is a pin (Pins), and only the node's collector deletes one.
 	DAG() (*DAGService, error)
+	// Pins is what this node, or this scope of it, keeps of the node's blocks.
+	Pins() Pins
+	// Rotted deletes c if the block held under it no longer hashes to it, and says
+	// so: a pin keeping it then fetches it again.
+	Rotted(ctx context.Context, c cid.Cid) (bool, error)
+	// Collect deletes every block of the node no pin keeps, now.
+	Collect(ctx context.Context) (Collected, error)
 	Discovery() discovery.Discovery
 	Done() <-chan struct{}
 	ID() peer.ID
@@ -49,9 +59,8 @@ type Node interface {
 	Store() datastore.Batching
 	WaitForSwarm(timeout time.Duration) error
 
-	// Scope is the node as one thing running on it sees it: the node's host, gossip
-	// and routing, with a Store and a DAG of its own, its blocks exchanged on a
-	// bitswap of its own.
+	// Scope is the node as one thing running on it sees it: the node's host, gossip,
+	// routing and blocks, with a Store of its own and pins in its own name.
 	Scope(name string) (Node, error)
 
 	// Keep is the value the node keeps under key, v when it keeps none yet: what a
@@ -75,6 +84,7 @@ type node struct {
 	drouter             discovery.Discovery
 	messaging           *pubsub.PubSub
 	dag                 lazyDAG
+	pins                pinning
 	peering             PeeringService
 	// mocknet is the network a mock node was made on, nil for a real one.
 	mocknet *Mocknet
@@ -127,6 +137,28 @@ func (p *node) DAG() (*DAGService, error) {
 		return nil, errorClosed
 	}
 	return p.dag.open(p.ctx, p.store, p.host, p.dht, "")
+}
+
+// nodeOwner is whose pins the node's own are, as against a scope's.
+const nodeOwner = "node"
+
+func (p *node) Pins() Pins { return Pins{p: &p.pins, owner: nodeOwner} }
+
+func (p *node) Rotted(ctx context.Context, c cid.Cid) (bool, error) {
+	dag, err := p.DAG()
+	if err != nil {
+		return false, err
+	}
+	return p.pins.rotted(ctx, dag, c)
+}
+
+// Collect deletes every block of the node no pin keeps.
+func (p *node) Collect(ctx context.Context) (Collected, error) {
+	dag, err := p.DAG()
+	if err != nil {
+		return Collected{}, err
+	}
+	return p.pins.collect(ctx, dag)
 }
 
 func (p *node) Discovery() discovery.Discovery {

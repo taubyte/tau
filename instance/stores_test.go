@@ -12,9 +12,10 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 )
 
-// Each service a node runs keeps what it keeps apart: a datastore and a DAG of its
-// own, and databases and raft groups over them, none of them the node's or another
-// service's.
+// Each service a node runs keeps what it keeps apart: a datastore of its own, and
+// databases and raft groups over it, none of them the node's or another service's.
+// Blocks are the node's: every service reads and writes them through the node's one
+// DAG, and keeps what it needs by pinning it in its own name.
 func TestEachServiceKeepsWhatItKeepsApart(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
@@ -35,7 +36,10 @@ func TestEachServiceKeepsWhatItKeepsApart(t *testing.T) {
 	require.NoError(t, err)
 	builderDAG, err := builder.Peer().DAG()
 	require.NoError(t, err)
-	require.NotSame(t, authDAG, builderDAG)
+	require.Same(t, authDAG, builderDAG)
+	nodeDAG, err := n.Node.DAG()
+	require.NoError(t, err)
+	require.Same(t, nodeDAG, authDAG)
 
 	authDBs, ok := service.Get[service.Databases](auth)
 	require.True(t, ok)

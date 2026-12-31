@@ -12,7 +12,6 @@ import (
 	"github.com/ipfs/go-cid"
 	"github.com/ipfs/go-datastore"
 	peercore "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 	"github.com/taubyte/tau/p2p/keypair"
 )
@@ -44,8 +43,8 @@ func TestAScopeKeepsAStoreOfItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []byte("storage's"), got)
 
-	require.NotSame(t, dagOf(t, storage), dagOf(t, registry))
-	require.True(t, dagOf(t, storage).BlockLog() == storage.Store(), "a scope's blocks are not in its store")
+	require.Same(t, dagOf(t, n), dagOf(t, storage), "a scope's blocks are not the node's")
+	require.Same(t, dagOf(t, n), dagOf(t, registry), "a scope's blocks are not the node's")
 }
 
 func TestAScopeIsNamedByADirectory(t *testing.T) {
@@ -77,10 +76,10 @@ func TestAScopeIsKeptUnderTheNodesRoot(t *testing.T) {
 	require.Equal(t, []byte("v"), got)
 }
 
-// A scope's blocks are exchanged on its own bitswap: the same scope on another node
-// fetches them, another scope there and the node's own DAG never see them asked for.
-// Each DAG here is made after its node connected.
-func TestAScopesBlocksAreExchangedOnItsOwnBitswap(t *testing.T) {
+// A node has one bitswap, whatever runs on it: what one scope added on a node,
+// another scope on another node fetches. Each DAG here is made after its node
+// connected.
+func TestEveryScopesBlocksAreExchangedOnTheNodesOneBitswap(t *testing.T) {
 	ctx := t.Context()
 	mn := testNet(t)
 	x, y := mn.Mock(ctx), mn.Mock(ctx)
@@ -89,19 +88,14 @@ func TestAScopesBlocksAreExchangedOnItsOwnBitswap(t *testing.T) {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, y.Host().Connect(ctx, peercore.AddrInfo{ID: x.ID(), Addrs: x.Host().Addrs()}))
 
-	content := strings.Repeat("kept by storage ", 30000)
-	nd, err := dagOf(t, scopeOf(t, x, "storage")).AddFile(ctx, strings.NewReader(content), nil)
+	content := strings.Repeat("kept by the builder ", 30000)
+	nd, err := dagOf(t, scopeOf(t, x, "builder")).AddFile(ctx, strings.NewReader(content), nil)
 	require.NoError(t, err)
-	require.Contains(t, x.Host().Mux().Protocols(), protocol.ID("/tau/storage/ipfs/bitswap/1.2.0"))
-
-	require.Equal(t, content, read(t, dagOf(t, scopeOf(t, y, "storage")), nd.Cid(), 10*time.Second))
-
-	for name, other := range map[string]Node{"registry": scopeOf(t, y, "registry"), "the node": y} {
-		short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-		_, err := dagOf(t, other).Get(short, nd.Cid())
-		cancel()
-		require.Error(t, err, "%s fetched storage's block", name)
+	for _, p := range x.Host().Mux().Protocols() {
+		require.False(t, strings.HasPrefix(string(p), "/tau/builder/"), "the builder has a bitswap of its own: %s", p)
 	}
+
+	require.Equal(t, content, read(t, dagOf(t, scopeOf(t, y, "registry")), nd.Cid(), 10*time.Second))
 }
 
 func read(t *testing.T, dag *DAGService, c cid.Cid, within time.Duration) string {

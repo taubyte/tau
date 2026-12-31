@@ -22,14 +22,13 @@ import (
 const scopeCache = 64 << 20
 
 // scope is the node as one thing running on it sees it: the node's host, gossip,
-// routing and discovery, over a datastore and a DAG of its own. The datastore is kept
-// under <root>/<name>, and its blocks are exchanged on a bitswap of its own,
-// /tau/<name>, so no block of one scope is asked for or served on another's.
+// routing, discovery and blocks, over a datastore of its own kept under <root>/<name>.
+// Its blocks are the node's, exchanged on the node's one bitswap; it keeps them by
+// pinning them in its own name, and only the node's collector deletes one.
 type scope struct {
 	*node
 	name  string
 	store *pebbleds.Store
-	dag   lazyDAG
 }
 
 // Scope is the node as name sees it. Asked for name again, the node hands the same
@@ -67,18 +66,9 @@ func (p *node) Scope(name string) (Node, error) {
 
 func (s *scope) Store() datastore.Batching { return s.store }
 
-func (s *scope) DAG() (*DAGService, error) {
-	if s.closed.Load() {
-		return nil, errorClosed
-	}
-	return s.dag.open(s.ctx, s.store, s.host, s.dht, protocol.ID("/tau/"+s.name))
-}
+func (s *scope) Pins() Pins { return Pins{p: &s.node.pins, owner: s.name} }
 
-// close closes the DAG before the store it reads.
-func (s *scope) close() error {
-	dagErr := s.dag.close()
-	return errors.Join(dagErr, s.store.Close())
-}
+func (s *scope) close() error { return s.store.Close() }
 
 // closeScopes closes every scope the node handed out; Scope hands out none after.
 func (p *node) closeScopes() error {
