@@ -285,12 +285,13 @@ func (c *Client) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyring
 	return stored, err
 }
 
-// key is one version of ref, its newest when v is 0; errNoKey when there is none.
-func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
+// key is one stored copy of ref: the copy of version v named, v's newest copy when
+// none is, or ref's newest when v is 0; errNoKey when there is none.
+func (c *Client) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyringv1.StoredKey, error) {
 	var out *keyringv1.StoredKey
 	err := c.read(ctx, func(ctx context.Context) error {
 		return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
-			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
+			res, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v, Copy: copyID}))
 			if err == nil {
 				out = res.Msg
 			}
@@ -341,7 +342,7 @@ func (c *Client) openOnce(ctx context.Context, sk *keyringv1.StoredKey) ([]byte,
 			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
 		}
-		res, err := api.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion()}))
+		res, err := api.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion(), Copy: sk.GetCopy()}))
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
@@ -427,16 +428,30 @@ func (c *Client) openGenesisOnce(ctx context.Context, sk *keyringv1.StoredKey) (
 	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), unreachable(failures))
 }
 
-// delete removes one version of ref from the keyring.
-func (c *Client) delete(ctx context.Context, ref *keyringv1.KeyRef, v uint64) error {
+// release tells the keyring nothing of this client needs the copy sk names any
+// more. The keyring decides what to do with it: it keeps it for a lease, for a use
+// this client did not see, then deletes it.
+func (c *Client) release(ctx context.Context, sk *keyringv1.StoredKey) error {
 	return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
-		_, err := api.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: v}))
+		_, err := api.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion(), Copy: sk.GetCopy()}))
 		return err
 	})
 }
 
-// healthTimeout bounds asking whether the keyring is healthy: a node that does not
-// answer is an answer.
+// touch reads the copy sk names once, for the keyring to see it used, and keeps
+// no answer: a key held in memory is used without the keyring otherwise hearing of
+// it. Bounded, and never asked again.
+func (c *Client) touch(ctx context.Context, sk *keyringv1.StoredKey) error {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	return c.first(ctx, func(api keyringv1connect.KeyringServiceClient) error {
+		_, err := api.Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion(), Copy: sk.GetCopy()}))
+		return err
+	})
+}
+
+// healthTimeout bounds asking whether the keyring is healthy, or touching a key:
+// a node that does not answer is an answer.
 const healthTimeout = 5 * time.Second
 
 // healthy is whether the keyring's raft group has a leader, as a node it reaches says.

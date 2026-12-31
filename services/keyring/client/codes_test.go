@@ -50,7 +50,7 @@ func TestARingNoNodeCouldBeAskedForIsAskedForAgain(t *testing.T) {
 // sent again: asked again, that node may answer.
 func TestACallANodeMayAnswerWhenAskedAgainIsSentAgain(t *testing.T) {
 	c := reaching(t, answering{err: refusal}, answering{err: reset})
-	_, err := c.key(t.Context(), someRef, 1)
+	_, err := c.key(t.Context(), someRef, 1, "")
 	require.ErrorIs(t, err, ErrUnreachable)
 	require.True(t, rpctest.SendAgain(err), "%v", err)
 

@@ -30,13 +30,16 @@ func (broken) Leader() (peer.ID, error)         { return "", errBroken }
 func (broken) Healthy() bool                    { return false }
 func (broken) Close() error                     { return nil }
 
-// garbled is a Storage that lists one key and holds bytes no record decodes from.
+// garbled is a Storage that lists a copy below any prefix, of a version or of
+// a key, and holds bytes no record decodes from.
 type garbled struct{ broken }
 
 func (garbled) Get(string) ([]byte, bool, error) { return []byte{0xff, 0xff}, true, nil }
 func (garbled) Keys(prefix string) ([]string, error) {
-	return []string{prefix + "00000000000000000001"}, nil
+	return []string{prefix + "00000000000000000001/" + garbledCopy, prefix + garbledCopy}, nil
 }
+
+const garbledCopy = "00000000000000000000000000000000"
 
 // vanished is a Storage that lists one key and holds nothing under it: a ring
 // retired between the listing and its read.
@@ -141,15 +144,19 @@ func TestAStorageThatFailsIsAnErrorEverywhere(t *testing.T) {
 	for _, s := range []Storage{broken{}, garbled{}} {
 		_, err := versions(s, r)
 		assert.Error(t, err)
-		_, err = version(s, r, 0)
+		_, err = version(s, r, 0, "")
 		assert.Error(t, err)
-		_, err = version(s, r, 3)
+		_, err = version(s, r, 3, "")
+		assert.Error(t, err)
+		_, err = version(s, r, 3, garbledCopy)
 		assert.Error(t, err)
 		_, err = rings(s)
 		assert.Error(t, err)
 		_, err = ring(s, "x")
 		assert.Error(t, err)
 		_, err = ringsInUse(s)
+		assert.Error(t, err)
+		_, _, err = leaseAt(s, leasePrefix+"x")
 		assert.Error(t, err)
 	}
 	_, err := retired(broken{}, "x")
@@ -163,9 +170,10 @@ func TestAStorageThatFailsIsAnErrorEverywhere(t *testing.T) {
 	ctx := t.Context()
 	_, err = srv.store(&keyringv1.StoreRequest{Ref: r, Ring: "x", R: []byte("r"), Encrypted: []byte("e")})
 	assert.Error(t, err)
-	assert.Error(t, srv.remove(r, 0))
-	assert.Error(t, srv.remove(r, 2))
-	_, err = srv.key(r, 0)
+	assert.Error(t, srv.release(&keyringv1.KeyRequest{Ref: r, Version: 2, Copy: garbledCopy}))
+	assert.Error(t, srv.sweep(nil))
+	assert.Error(t, srv.unlease(&keyringv1.StoredKey{Ref: r, Version: 2, Copy: garbledCopy}, 1))
+	_, err = srv.key(&keyringv1.KeyRequest{Ref: r})
 	assert.Error(t, err)
 	_, err = srv.offered(ctx)
 	assert.Error(t, err)

@@ -20,7 +20,7 @@ var schema = []table{
 	{"named", `name TEXT NOT NULL, secret TEXT NOT NULL, not_after INTEGER NOT NULL, chain TEXT NOT NULL, kept_at INTEGER NOT NULL, PRIMARY KEY (name, secret)`},
 	{"held", `project TEXT NOT NULL, certificate TEXT NOT NULL, secret TEXT NOT NULL, provided INTEGER NOT NULL, not_after INTEGER NOT NULL, chain TEXT NOT NULL, kept_at INTEGER NOT NULL, PRIMARY KEY (project, certificate, secret)`},
 	{"proofs", `zone TEXT NOT NULL, project TEXT NOT NULL, outcome TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (zone, project)`},
-	{"sealed", `name TEXT NOT NULL PRIMARY KEY, owner TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, ring TEXT NOT NULL, nonce BLOB, ciphertext BLOB, genesis_r BLOB, genesis_key BLOB`},
+	{"sealed", `name TEXT NOT NULL PRIMARY KEY, owner TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, copy TEXT NOT NULL, ring TEXT NOT NULL, nonce BLOB, ciphertext BLOB, genesis_r BLOB, genesis_key BLOB`},
 	generatedLabels.schema(),
 	srvIDs.schema(),
 }

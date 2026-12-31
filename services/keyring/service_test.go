@@ -3,8 +3,9 @@ package keyring
 import (
 	"bytes"
 	"crypto/rand"
-	"errors"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring/client/tdh"
@@ -63,7 +66,7 @@ func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
 	require.Eventually(t, func() bool {
 		var held bool
 		var err error
-		raw, held, err = c.leader().storage.Get(versionPath(r, 1))
+		raw, held, err = c.leader().storage.Get(copyPath(r, 1, stored.GetNewest().GetCopy()))
 		return err == nil && held
 	}, 10*time.Second, 20*time.Millisecond)
 	assert.NotContains(t, string(raw), string(key))
@@ -120,13 +123,19 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 		require.True(t, storeKey(t, s, r, ring, newKey(t)).GetStored())
 		clock.advance(time.Second)
 	}
-	all, err := versions(s.storage, r)
-	require.NoError(t, err)
-	var kept []uint64
-	for _, k := range all {
-		kept = append(kept, k.GetVersion())
-	}
-	assert.Equal(t, []uint64{3, 4, 5}, kept)
+	// The versions past the newest three are released, and go a lease on.
+	clock.advance(defaultLease)
+	require.Eventually(t, func() bool {
+		all, err := versions(s.storage, r)
+		if err != nil {
+			return false
+		}
+		var kept []uint64
+		for _, k := range all {
+			kept = append(kept, k.GetVersion())
+		}
+		return slices.Equal([]uint64{3, 4, 5}, kept)
+	}, 30*time.Second, 20*time.Millisecond, "the versions past the newest three never went")
 
 	h := &keyringHandler{s}
 	newest, err := h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
@@ -137,21 +146,9 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 
 	// A key named below another is its own key, not one of its versions.
 	require.True(t, storeKey(t, s, ref("vault", "shop", "prod", "nested"), ring, newKey(t)).GetStored())
-	all, err = versions(s.storage, r)
+	all, err := versions(s.storage, r)
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
-
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Version: 4}))
-	require.NoError(t, err)
-	all, err = versions(s.storage, r)
-	require.NoError(t, err)
-	assert.Len(t, all, 2)
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	require.NoError(t, err)
-	_, err = h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	require.NoError(t, err, "deleting what is not there is nothing")
 }
 
 // A write refused as unavailable, leadership having moved under it, is sent again, as
@@ -185,19 +182,26 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 		}
 	}
 	require.True(t, stored.GetStored())
+	var k *keyringv1.StoredKey
 	require.Eventually(t, func() bool {
-		k, err := version(c.leader().storage, r, 0)
+		var err error
+		k, err = version(c.leader().storage, r, 0, "")
 		return err == nil && bytes.Equal(stored.GetNewest().GetEncrypted(), k.GetEncrypted())
 	}, 10*time.Second, 20*time.Millisecond, "the leader of the moment never held the write")
 
+	release := &keyringv1.KeyRequest{Ref: r, Version: k.GetVersion(), Copy: k.GetCopy()}
 	require.NoError(t, rpctest.Sent(t, func() error {
-		_, err := (&keyringHandler{c.follower()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
+		_, err := (&keyringHandler{c.follower()}).Release(t.Context(), connect.NewRequest(release))
 		return err
-	}), "a delete off the leader was never made")
+	}), "a release off the leader was never made")
 	require.Eventually(t, func() bool {
-		_, err := version(c.leader().storage, r, 0)
-		return errors.Is(err, ErrNotFound)
-	}, 10*time.Second, 20*time.Millisecond, "the leader of the moment still held a deleted key")
+		for _, s := range c.live() {
+			if _, held, err := leaseAt(s.storage, leaseOf(pathOf(k))); err != nil || !held {
+				return false
+			}
+		}
+		return true
+	}, 30*time.Second, 20*time.Millisecond, "a release off the leader left no lease")
 
 	// A write already sent on once is refused rather than chasing leadership, by a
 	// node that does not lead: run until the node led at no point of the step.
@@ -230,7 +234,7 @@ func TestTheHandlersRefuseWhatTheyCannotUse(t *testing.T) {
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 		_, err = h.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad}))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-		_, err = h.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad}))
+		_, err = h.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad, Version: 1, Copy: strings.Repeat("0", 2*copyBytes)}))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	}
 	_, err := h.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k"), Ring: ring.GetId()}))
@@ -253,7 +257,7 @@ func TestTheHandlersRefuseWhatTheyCannotUse(t *testing.T) {
 	require.NoError(t, c.srvs[0].Close())
 	_, err = h.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	_, err = h.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
+	_, err = h.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	_, err = d.Contribute(ctx, connect.NewRequest(&keyringv1.Contribution{}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
@@ -339,10 +343,13 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 	_, err := ring(c.leader().storage, first.GetId())
 	require.NoError(t, err, "a ring a key is encrypted to was retired")
 
+	// Released, and its lease passed with no use, the key goes, and its ring with it.
+	k := stored.GetNewest()
 	require.NoError(t, rpctest.Sent(t, func() error {
-		_, err := (&keyringHandler{c.leader()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: stored.GetNewest().GetRef()}))
+		_, err := (&keyringHandler{c.leader()}).Release(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()}))
 		return err
 	}))
+	clock.advance(defaultLease)
 	require.Eventually(t, func() bool {
 		gone, err := retired(c.leader().storage, first.GetId())
 		if err != nil || !gone {
@@ -451,6 +458,45 @@ func TestTheOptionsRefuseWhatTheyCannotUse(t *testing.T) {
 	assert.Equal(t, defaultMaxVersions, o.maxVersions)
 	assert.Equal(t, defaultMinInterval, o.minInterval)
 	assert.Equal(t, defaultRingEvery, o.ringEvery)
+	assert.Equal(t, defaultLifetime, o.lifetime)
+	assert.Equal(t, defaultLease, o.lease)
+	assert.Greater(t, defaultLease, time.Hour+10*time.Minute, "a lease shorter than a client's rotation interval and hot keys")
+
+	for _, refused := range [][]Option{
+		{WithKeyLifetime(0)},
+		{WithReleaseLease(0)},
+		{WithKeyLifetime(time.Hour), WithReleaseLease(time.Hour)},
+		{WithReleaseLease(defaultLifetime)},
+		Config{Lifetime: time.Hour}.options(),
+	} {
+		_, err := resolve(refused)
+		assert.Error(t, err, "a lease not shorter than a key's lifetime")
+	}
+	o, err = resolve(Config{Lifetime: 48 * time.Hour, Lease: 2 * time.Hour}.options())
+	require.NoError(t, err)
+	assert.Equal(t, 48*time.Hour, o.lifetime)
+	assert.Equal(t, 2*time.Hour, o.lease)
+}
+
+// A node's section sets its keys' lifetime and lease, and one whose lease is not
+// shorter than the lifetime is refused.
+func TestTheSectionSetsTheLifetimeAndTheLease(t *testing.T) {
+	p := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(p.Close)
+	m := &machine{Node: p, root: t.TempDir(), Served: &service.Served{}}
+	m.config = func(into any) error {
+		into.(*Config).Lifetime, into.(*Config).Lease = 48*time.Hour, 2*time.Hour
+		return nil
+	}
+	s, err := New(m)
+	require.NoError(t, err)
+	assert.Equal(t, 2*time.Hour, s.(*server).o.lease)
+	m.config = func(into any) error {
+		into.(*Config).Lease = defaultLifetime
+		return nil
+	}
+	_, err = New(m)
+	assert.Error(t, err)
 }
 
 func TestThresholdSurvivesLosingOne(t *testing.T) {

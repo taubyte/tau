@@ -15,7 +15,13 @@ import (
 // one is a sealed secret as the keyring client's Secrets hands it over.
 func one(t *testing.T, ciphertext string) []byte {
 	t.Helper()
-	b, err := (&keyringv1.Sealed{Key: &keyringv1.KeyRef{Owner: Name, Name: []string{"leaf", "x"}}, Version: 2, Ring: "r", Nonce: []byte("n"), Ciphertext: []byte(ciphertext)}).MarshalVT()
+	return under(t, "c", ciphertext)
+}
+
+// under is a sealed secret under one stored copy of its key's version.
+func under(t *testing.T, copyID, ciphertext string) []byte {
+	t.Helper()
+	b, err := (&keyringv1.Sealed{Key: &keyringv1.KeyRef{Owner: Name, Name: []string{"leaf", "x"}}, Version: 2, Copy: copyID, Ring: "r", Nonce: []byte("n"), Ciphertext: []byte(ciphertext)}).MarshalVT()
 	require.NoError(t, err)
 	return b
 }
@@ -47,6 +53,7 @@ func TestCmsSealedSecretsAreRowsOfItsDatabase(t *testing.T) {
 	assert.True(t, proto.Equal(want, have), "%v is not %v", have, want)
 
 	require.ErrorIs(t, s.Replace(ctx, "leaf-1", one(t, "one"), one(t, "resealed")), keyring.ErrChanged, "a Replace over a newer set")
+	require.ErrorIs(t, s.Replace(ctx, "leaf-1", under(t, "other", "two"), one(t, "resealed")), keyring.ErrChanged, "a Replace of a secret under another copy")
 	require.NoError(t, s.Replace(ctx, "leaf-1", got, one(t, "two, resealed")))
 	got, err = s.Get(ctx, "leaf-1")
 	require.NoError(t, err)
