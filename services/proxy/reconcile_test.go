@@ -123,8 +123,13 @@ func TestAProxyKeepsWhatItServesWhilePlacementCannotBeAsked(t *testing.T) {
 	sweeps(t, s, 3)
 	require.Len(t, s.Serving(), 1)
 	require.Equal(t, before, said.len(), "and refused nothing for it")
-	require.True(t, listening(t, port), "on the socket it had")
-	require.Eventually(t, func() bool { return strings.Contains(said.all(), unreachable.Error()) }, 5*time.Second, 5*time.Millisecond, "a connection meanwhile is not carried, and says why")
+	// The probe's own connection says why it was not carried, on a run the network
+	// carried intact: a faulted one may fail it at another step first.
+	s.trials(t, func(r trial) {
+		from := said.len()
+		require.True(t, listening(t, port), "on the socket it had")
+		r.until(t, func() bool { return said.toldSince(from, unreachable.Error()) }, 10*time.Second, "a connection meanwhile is not carried, and says why")
+	})
 
 	c.placement.Fail(nil)
 	c.carry(s)

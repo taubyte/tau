@@ -310,9 +310,14 @@ func (w *warnings) len() int {
 
 // told says one thing the operator was told mentions about.
 func (w *warnings) told(about string) bool {
+	return w.toldSince(0, about)
+}
+
+// toldSince is told, of what was said after the first n.
+func (w *warnings) toldSince(n int, about string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return slices.ContainsFunc(w.said, func(s string) bool { return strings.Contains(s, about) })
+	return slices.ContainsFunc(w.said[min(n, len(w.said)):], func(s string) bool { return strings.Contains(s, about) })
 }
 
 func (w *warnings) all() string {
