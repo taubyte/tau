@@ -171,6 +171,60 @@ func (x *StoredShare) GetStoredAt() int64 {
 	return 0
 }
 
+// Lease is a copy of a stored key its client released: deleted at until unless
+// used before. Both are unix nanoseconds on the clock of the leader that wrote it.
+type Lease struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReleasedAt    int64                  `protobuf:"varint,1,opt,name=released_at,json=releasedAt,proto3" json:"released_at,omitempty"`
+	Until         int64                  `protobuf:"varint,2,opt,name=until,proto3" json:"until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Lease) Reset() {
+	*x = Lease{}
+	mi := &file_tau_keyring_v1_store_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Lease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Lease) ProtoMessage() {}
+
+func (x *Lease) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_keyring_v1_store_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Lease.ProtoReflect.Descriptor instead.
+func (*Lease) Descriptor() ([]byte, []int) {
+	return file_tau_keyring_v1_store_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Lease) GetReleasedAt() int64 {
+	if x != nil {
+		return x.ReleasedAt
+	}
+	return 0
+}
+
+func (x *Lease) GetUntil() int64 {
+	if x != nil {
+		return x.Until
+	}
+	return 0
+}
+
 // StoredRound is a round the leader started and has not recorded as a ring yet:
 // what lets a later leader tell a round that never finished, and retire it so its
 // peers drop whatever shares they made. started_at is unix nanoseconds on the
@@ -187,7 +241,7 @@ type StoredRound struct {
 
 func (x *StoredRound) Reset() {
 	*x = StoredRound{}
-	mi := &file_tau_keyring_v1_store_proto_msgTypes[2]
+	mi := &file_tau_keyring_v1_store_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -199,7 +253,7 @@ func (x *StoredRound) String() string {
 func (*StoredRound) ProtoMessage() {}
 
 func (x *StoredRound) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v1_store_proto_msgTypes[2]
+	mi := &file_tau_keyring_v1_store_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -212,7 +266,7 @@ func (x *StoredRound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoredRound.ProtoReflect.Descriptor instead.
 func (*StoredRound) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v1_store_proto_rawDescGZIP(), []int{2}
+	return file_tau_keyring_v1_store_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StoredRound) GetId() string {
@@ -259,7 +313,11 @@ const file_tau_keyring_v1_store_proto_rawDesc = "" +
 	"\vStoredShare\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x1b\n" +
-	"\tstored_at\x18\x03 \x01(\x03R\bstoredAt\"h\n" +
+	"\tstored_at\x18\x03 \x01(\x03R\bstoredAt\">\n" +
+	"\x05Lease\x12\x1f\n" +
+	"\vreleased_at\x18\x01 \x01(\x03R\n" +
+	"releasedAt\x12\x14\n" +
+	"\x05until\x18\x02 \x01(\x03R\x05until\"h\n" +
 	"\vStoredRound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x14\n" +
@@ -281,11 +339,12 @@ func file_tau_keyring_v1_store_proto_rawDescGZIP() []byte {
 	return file_tau_keyring_v1_store_proto_rawDescData
 }
 
-var file_tau_keyring_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_tau_keyring_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_tau_keyring_v1_store_proto_goTypes = []any{
 	(*StoredRing)(nil),  // 0: tau.keyring.v1.StoredRing
 	(*StoredShare)(nil), // 1: tau.keyring.v1.StoredShare
-	(*StoredRound)(nil), // 2: tau.keyring.v1.StoredRound
+	(*Lease)(nil),       // 2: tau.keyring.v1.Lease
+	(*StoredRound)(nil), // 3: tau.keyring.v1.StoredRound
 }
 var file_tau_keyring_v1_store_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -306,7 +365,7 @@ func file_tau_keyring_v1_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_keyring_v1_store_proto_rawDesc), len(file_tau_keyring_v1_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

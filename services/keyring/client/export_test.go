@@ -34,8 +34,22 @@ func (s *Secrets) Key(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*ke
 
 // Hot is whether sk's key is held in memory.
 func (s *Secrets) Hot(sk *keyringv1.StoredKey) bool {
-	_, ok := s.hotKey(sk)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.hot[hotNameOf(sk)]
 	return ok
+}
+
+// Release releases the copy sk names, as a rotation does.
+func (c *Client) Release(ctx context.Context, sk *keyringv1.StoredKey) error {
+	return c.release(ctx, sk)
+}
+
+// Unreleased is how many copies wait for their release to be answered.
+func (s *Secrets) Unreleased() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.unreleased)
 }
 
 func (s *Secrets) ForgetIdle(ctx context.Context) { s.forgetIdle(ctx) }

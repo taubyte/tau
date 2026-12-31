@@ -2,7 +2,7 @@ package client_test
 
 import (
 	"context"
-	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -94,10 +94,11 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 	}
 }
 
-func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
-	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
+func TestRotationMovesSecretsToANewerRingAndReleasesTheOldKey(t *testing.T) {
+	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond),
+		keyring.WithReleaseLease(300*time.Millisecond), keyring.WithKeyLifetime(time.Hour))
 	store := newMemory()
-	s := c.secrets(store, client.WithGrace(0))
+	s := c.secrets(store)
 	ctx := t.Context()
 
 	require.NoError(t, s.Set(ctx, "cm/certs", "leaf-1", []byte("private key")))
@@ -124,16 +125,19 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "private key", string(got))
 
-	// The old version goes from the keyring once nothing is sealed under it.
+	// The pass that moved the secret released the copy it left, and forgot it; the
+	// keyring deletes it once its lease passes with no use. Reading it would be a
+	// use, so the wait is on its ring, which retires once no copy is encrypted to it
+	// and never comes back.
 	ref := &keyringv1.KeyRef{Owner: "vault", Name: []string{"cm", "certs"}}
-	require.Eventually(t, func() bool {
-		if err := s.Rotate(ctx); err != nil {
-			return false
-		}
-		_, err := s.Key(ctx, ref, before.GetVersion())
-		return errors.Is(err, client.ErrNoKey)
-	}, 30*time.Second, 200*time.Millisecond, "the old key was never deleted")
 	assert.False(t, s.Hot(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion(), Copy: before.GetCopy()}), "the old key stayed in memory")
+	assert.Zero(t, s.Unreleased())
+	require.Eventually(t, func() bool {
+		rings, err := c.nodes.Offered(ctx)
+		return err == nil && !slices.ContainsFunc(rings, func(r *keyringv1.Ring) bool { return r.GetId() == before.GetRing() })
+	}, 30*time.Second, 100*time.Millisecond, "the old key's ring never retired")
+	_, err = s.Key(ctx, ref, before.GetVersion())
+	assert.ErrorIs(t, err, client.ErrNoKey, "the old key is still kept")
 }
 
 // changing is a Store whose secrets change under every Replace: a value set by
@@ -145,7 +149,7 @@ func (changing) Replace(context.Context, string, []byte, []byte) error { return 
 func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := changing{newMemory()}
-	s := c.secrets(store, client.WithGrace(0))
+	s := c.secrets(store)
 	ctx := t.Context()
 
 	require.NoError(t, s.Set(ctx, "k", "n", []byte("v")))
@@ -210,7 +214,7 @@ func TestWhatSecretsRefuses(t *testing.T) {
 	require.ErrorIs(t, err, client.ErrInvalid)
 	_, err = none.Secrets(newMemory(), "a/b")
 	require.ErrorIs(t, err, client.ErrInvalid)
-	for _, o := range []client.SecretsOption{client.WithHotFor(0), client.WithHoldFor(0), client.WithRotationEvery(0), client.WithGrace(-1)} {
+	for _, o := range []client.SecretsOption{client.WithHotFor(0), client.WithHoldFor(0), client.WithRotationEvery(0)} {
 		_, err := none.Secrets(newMemory(), "o", o)
 		require.Error(t, err)
 	}
@@ -257,7 +261,7 @@ func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
 func TestRotationRunsOnItsOwn(t *testing.T) {
 	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := newMemory()
-	s := c.secrets(store, client.WithRotationEvery(100*time.Millisecond), client.WithGrace(0))
+	s := c.secrets(store, client.WithRotationEvery(100*time.Millisecond))
 	require.NoError(t, s.Set(t.Context(), "k", "n", []byte("v")))
 
 	require.Eventually(t, func() bool {

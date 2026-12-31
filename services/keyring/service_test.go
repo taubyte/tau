@@ -2,6 +2,7 @@ package keyring
 
 import (
 	"crypto/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,18 +110,6 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 	all, err = versions(s.storage, r)
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
-
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Version: 4}))
-	require.NoError(t, err)
-	all, err = versions(s.storage, r)
-	require.NoError(t, err)
-	assert.Len(t, all, 2)
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	require.NoError(t, err)
-	_, err = h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r}))
-	require.NoError(t, err, "deleting what is not there is nothing")
 }
 
 // A write refused as unavailable, leadership having moved under it, is sent again, as
@@ -149,16 +138,18 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, stored.GetNewest().GetEncrypted(), k.GetEncrypted())
 
+	release := &keyringv1.KeyRequest{Ref: ref("cm", "acme"), Version: k.GetVersion(), Copy: k.GetCopy()}
 	require.Eventually(t, func() bool {
-		_, err := (&keyringHandler{c.follower()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("cm", "acme")}))
+		_, err := (&keyringHandler{c.follower()}).Release(t.Context(), connect.NewRequest(release))
 		if connect.CodeOf(err) == connect.CodeUnavailable {
 			return false
 		}
 		require.NoError(t, err)
 		return true
-	}, 30*time.Second, 100*time.Millisecond, "a delete off the leader was never made")
-	_, err = version(c.leader().storage, ref("cm", "acme"), 0, "")
-	require.ErrorIs(t, err, ErrNotFound)
+	}, 30*time.Second, 100*time.Millisecond, "a release off the leader was never made")
+	_, held, err := leaseAt(c.leader().storage, leaseOf(pathOf(k)))
+	require.NoError(t, err)
+	assert.True(t, held, "a release off the leader left no lease")
 
 	// A write already sent on once is refused rather than chasing leadership.
 	sent := connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})
@@ -180,7 +171,7 @@ func TestTheHandlersRefuseWhatTheyCannotUse(t *testing.T) {
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 		_, err = h.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad}))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-		_, err = h.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad}))
+		_, err = h.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: bad, Version: 1, Copy: strings.Repeat("0", 2*copyBytes)}))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	}
 	_, err := h.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k"), Ring: ring.GetId()}))
@@ -203,7 +194,7 @@ func TestTheHandlersRefuseWhatTheyCannotUse(t *testing.T) {
 	require.NoError(t, c.srvs[0].Close())
 	_, err = h.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	_, err = h.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
+	_, err = h.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	_, err = d.Contribute(ctx, connect.NewRequest(&keyringv1.Contribution{}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
@@ -289,8 +280,11 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 	_, err := ring(c.leader().storage, first.GetId())
 	require.NoError(t, err, "a ring a key is encrypted to was retired")
 
-	_, err = (&keyringHandler{c.leader()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: stored.GetNewest().GetRef()}))
+	// Released, and its lease passed with no use, the key goes, and its ring with it.
+	k := stored.GetNewest()
+	_, err = (&keyringHandler{c.leader()}).Release(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()}))
 	require.NoError(t, err)
+	clock.advance(defaultLease)
 	require.Eventually(t, func() bool {
 		gone, err := retired(c.leader().storage, first.GetId())
 		if err != nil || !gone {

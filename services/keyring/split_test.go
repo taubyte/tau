@@ -3,6 +3,7 @@ package keyring
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -213,23 +214,38 @@ func (p *passes) String() string {
 	return fmt.Sprint(p.last)
 }
 
-// Two keyring nodes that start apart each form a group of their own and make a
-// ring, and a service on each seals secrets under its key, which each side's
-// keyring stores at version 1 in its own ring. Once the nodes meet, raft merges
-// the groups into one and the leader makes a ring over both. Whatever the merge
-// keeps, nothing either side acknowledged may be lost: each stored key stays as it
-// was acknowledged on every node, its ring stays until nothing uses it, the
-// service rotates every secret onto the new ring, and then every secret either
-// side set opens on every node with nothing held in memory, while the rings made
-// apart retire.
-func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
-	clock := newFakeClock()
+const splitOwner, splitKey = "auth", "sealing"
+
+// split is two keyring nodes that started apart and have met: each formed a group
+// of its own and made a ring, and a service on each sealed secrets under its key,
+// which each side's keyring stored at version 1 in its own ring. Once the nodes
+// met, raft merged the groups into one and the leader made a ring over both. The
+// service's store is still a shelf per side.
+type split struct {
+	clock  *fakeClock
+	c      *cluster
+	r      *keyringv1.KeyRef
+	store  *shelves
+	set    map[string][]byte
+	sides  []*splitSide
+	merged *keyringv1.StoredRing
+}
+
+// rotateHourly is how a split's services are served: a pass at once, the next an
+// hour off, which a test runs by hand.
+var rotateHourly = []client.SecretsOption{client.WithRotationEvery(time.Hour)}
+
+func splitThenHeal(t *testing.T) *split {
+	t.Helper()
+	// The services' clients read the time off the system: the keyring's starts
+	// there too, so neither judges the other's keys by another year.
+	clock := &fakeClock{at: time.Now()}
 	c := newCluster(t, 0, withClock(clock))
-	const owner, key = "auth", "sealing"
+	const owner, key = splitOwner, splitKey
 	r := &keyringv1.KeyRef{Owner: owner, Name: []string{key}}
 	store := newShelves(2)
 	set := map[string][]byte{}
-	opts := []client.SecretsOption{client.WithRotationEvery(time.Hour), client.WithGrace(0)}
+	opts := rotateHourly
 
 	sides := make([]*splitSide, 2)
 	for i := range sides {
@@ -262,8 +278,22 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 
 	c.heal()
 	merged := c.awaitRing()
-	store.merge()
 	t.Logf("one group; ring %s at epoch %d over %d peers", merged.GetId(), merged.GetEpoch(), len(merged.GetPeers()))
+	return &split{clock: clock, c: c, r: r, store: store, set: set, sides: sides, merged: merged}
+}
+
+// Whatever the merge keeps, nothing either side acknowledged may be lost: each
+// stored key stays as it was acknowledged on every node, its ring stays until
+// nothing uses it, the service rotates every secret onto the new ring and releases
+// the copies it left, the keyring deletes them once their lease passes with no use,
+// and then every secret either side set opens on every node with nothing held in
+// memory, while the rings made apart retire.
+func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
+	sp := splitThenHeal(t)
+	clock, c, r, store, set, sides, merged := sp.clock, sp.c, sp.r, sp.store, sp.set, sp.sides, sp.merged
+	const owner, key = splitOwner, splitKey
+	opts := rotateHourly
+	store.merge()
 
 	// The ring over both is on every node, made after the merge: every node has
 	// applied the merge, so what it holds of the sides' keys is what the merge kept.
@@ -330,9 +360,10 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 	}
 
 	// Nothing is sealed under the rings made apart once every secret moved, and the
-	// old version went with the grace of none: both retire, and every node drops
-	// its share of them.
+	// copies released go once their lease passes: both rings retire, and every node
+	// drops its share of them.
 	if moved {
+		clock.advance(defaultLease)
 		assert.Eventually(t, func() bool {
 			for _, s := range c.srvs {
 				for _, side := range sides {
@@ -361,4 +392,79 @@ func TestAKeyStoredOnEachSideOfASplitSurvivesTheHeal(t *testing.T) {
 			}
 		}
 	}
+}
+
+// sideNames is the names of the secrets one side set, sorted.
+func (sp *split) sideNames(i int) []string {
+	var out []string
+	for name := range sp.set {
+		if strings.HasPrefix(name, fmt.Sprintf("side-%d/", i)) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// After a heal, one side rotates before its service's store has merged the other's.
+// It releases only copies it moved its own secrets off, and the keyring deletes a
+// released copy only once its lease passes with no use: the other side, its keys
+// gone cold, opens its secrets within the lease, so the copy they are sealed under
+// stays, and they open again after the lease. What the first side released and
+// nobody used goes.
+func TestAfterAHealARotationOnOneSideLosesNothingTheOtherStillUses(t *testing.T) {
+	sp := splitThenHeal(t)
+	a, b := sp.sides[0], sp.sides[1]
+	ctx := t.Context()
+	leader := sp.c.leader()
+
+	sp.clock.advance(time.Hour)
+	var rotated passes
+	require.Eventually(t, func() bool {
+		var errs []error
+		if err := a.secrets.Rotate(ctx); err != nil {
+			errs = append(errs, err)
+		}
+		rotated.record(errs)
+		for _, name := range sp.sideNames(0) {
+			sealed, err := sealedUnder(ctx, shelf{sp.store, 0}, name)
+			if err != nil || sealed.GetRing() != sp.merged.GetId() {
+				return false
+			}
+		}
+		return true
+	}, 60*time.Second, 50*time.Millisecond, "side 0's secrets never moved to ring %s; last passes: %s", sp.merged.GetId(), &rotated)
+	_, held, err := leaseAt(leader.storage, leaseOf(pathOf(a.acked)))
+	require.NoError(t, err)
+	require.True(t, held, "side 0 moved every secret off its copy and did not release it")
+
+	// Side 1's keys go cold; it opens what it set, under its own copy, within the
+	// lease: a use of that copy.
+	opened := func() {
+		t.Helper()
+		require.NoError(t, b.secrets.Close())
+		b.secrets = serve(t, sp.c.nodes[1], shelf{sp.store, 1}, splitOwner, rotateHourly...)
+		for _, name := range sp.sideNames(1) {
+			got, err := b.secrets.Get(ctx, name)
+			if assert.NoError(t, err, "side 1's %s does not open", name) {
+				assert.Equal(t, sp.set[name], got)
+			}
+		}
+	}
+	opened()
+
+	// Past the lease, what side 0 released and nobody used is gone; every copy a
+	// secret of side 1 is sealed under is still kept, and they open cold again.
+	sp.clock.advance(defaultLease)
+	require.Eventually(t, func() bool {
+		_, err := storedKey(leader.storage, pathOf(a.acked))
+		return errors.Is(err, ErrNotFound)
+	}, 30*time.Second, 20*time.Millisecond, "a copy released and never used outlived its lease")
+	for _, name := range sp.sideNames(1) {
+		sealed, err := sealedUnder(ctx, shelf{sp.store, 1}, name)
+		require.NoError(t, err)
+		_, err = storedKey(leader.storage, copyPath(sp.r, sealed.GetVersion(), sealed.GetCopy()))
+		assert.NoError(t, err, "side 1's %s is sealed under version %d copy %s, which went", name, sealed.GetVersion(), sealed.GetCopy())
+	}
+	opened()
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,6 +87,7 @@ const (
 	roundPrefix   = "rounds/"
 	retiredPrefix = "retired/"
 	keyPrefix     = "keys/"
+	leasePrefix   = "leases/"
 	epochKey      = "epoch"
 
 	// versionDigits pads a version so the storage's byte order is version order.
@@ -132,6 +134,34 @@ func versionPath(ref *keyringv1.KeyRef, version uint64) string {
 // merge.
 func copyPath(ref *keyringv1.KeyRef, version uint64, copyID string) string {
 	return versionPath(ref, version) + "/" + copyID
+}
+
+// leaseOf is where the lease of the copy kept at path is, when it has one: one
+// entry per copy, beside none of the copy's own.
+func leaseOf(path string) string {
+	return leasePrefix + strings.TrimPrefix(path, keyPrefix)
+}
+
+// copyOfLease is the path of the copy a lease kept at path is of.
+func copyOfLease(path string) string {
+	return keyPrefix + strings.TrimPrefix(path, leasePrefix)
+}
+
+func pathOf(k *keyringv1.StoredKey) string {
+	return copyPath(k.GetRef(), k.GetVersion(), k.GetCopy())
+}
+
+// leaseAt is the lease kept at path, if there is one.
+func leaseAt(s Storage, path string) (*keyringv1.Lease, bool, error) {
+	raw, held, err := s.Get(path)
+	if err != nil || !held {
+		return nil, false, err
+	}
+	l := new(keyringv1.Lease)
+	if err := codec.DecodeNonEmpty(raw, l); err != nil {
+		return nil, false, fmt.Errorf("%s: %w", path, err)
+	}
+	return l, true, nil
 }
 
 // copyOf names a copy by what was stored: the same bytes in the same ring are the
@@ -183,10 +213,14 @@ func copies(s Storage, ref *keyringv1.KeyRef, v uint64) ([]*keyringv1.StoredKey,
 	return out, nil
 }
 
-// newer orders stored copies the way every node does from the same state: by
-// version, then when stored, then by copy.
+// newer orders stored copies the way every node does from the same state, from
+// what each entry carries: by version, then by how many nodes back its ring, then
+// when stored, then by copy.
 func newer(a, b *keyringv1.StoredKey) int {
 	if c := cmpUint(a.GetVersion(), b.GetVersion()); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.GetMembers(), b.GetMembers()); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(a.GetStoredAt(), b.GetStoredAt()); c != 0 {
@@ -232,6 +266,13 @@ func storedKey(s Storage, path string) (*keyringv1.StoredKey, error) {
 // version is one stored copy of ref: the one named, the newest copy of version v
 // when no copy is named, or the newest of all when v is 0.
 func version(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyringv1.StoredKey, error) {
+	return unexpired(s, ref, v, copyID, math.MinInt64)
+}
+
+// unexpired is version, the newest picked only among copies not expired at now,
+// in unix nanoseconds: no client seals anything new under a copy the keyring is
+// about to delete. A copy named is answered until it is deleted.
+func unexpired(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string, now int64) (*keyringv1.StoredKey, error) {
 	if err := validNaming(v, copyID); err != nil {
 		return nil, err
 	}
@@ -242,10 +283,20 @@ func version(s Storage, ref *keyringv1.KeyRef, v uint64, copyID string) (*keyrin
 	if err != nil {
 		return nil, err
 	}
-	if len(all) == 0 {
-		return nil, fmt.Errorf("key %s version %d: %w", keyDir(ref), v, ErrNotFound)
+	if k := newest(all, now); k != nil {
+		return k, nil
 	}
-	return all[len(all)-1], nil
+	return nil, fmt.Errorf("key %s version %d: %w", keyDir(ref), v, ErrNotFound)
+}
+
+// newest is the last of copies, oldest first, not expired at now.
+func newest(all []*keyringv1.StoredKey, now int64) *keyringv1.StoredKey {
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].GetExpiresAt() > now {
+			return all[i]
+		}
+	}
+	return nil
 }
 
 // validNaming is whether a version and a copy name stored copies: a copy names one

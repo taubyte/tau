@@ -86,15 +86,15 @@ func (h *keyringHandler) GenesisPartial(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(&keyringv1.PartialDecryption{Id: p.ID, D: p.D}), nil
 }
 
-func (h *keyringHandler) Delete(ctx context.Context, req *connect.Request[keyringv1.KeyRequest]) (*connect.Response[keyringv1.Empty], error) {
+func (h *keyringHandler) Release(ctx context.Context, req *connect.Request[keyringv1.KeyRequest]) (*connect.Response[keyringv1.Empty], error) {
 	if err := h.srv.closing(); err != nil {
 		return nil, wire(err)
 	}
-	if res, sent, err := onLeader(ctx, h.srv, req, keyringv1connect.KeyringServiceClient.Delete); sent || err != nil {
+	if res, sent, err := onLeader(ctx, h.srv, req, keyringv1connect.KeyringServiceClient.Release); sent || err != nil {
 		return res, err
 	}
-	err := h.srv.remove(req.Msg)
-	audit(ctx, "delete", req.Msg.GetRef(), err)
+	err := h.srv.release(req.Msg)
+	audit(ctx, "release", req.Msg.GetRef(), err)
 	if err != nil {
 		return nil, wire(err)
 	}

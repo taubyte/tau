@@ -36,9 +36,6 @@ type options struct {
 type Config struct {
 	// RotateEvery is how often the vault looks for a key to rotate.
 	RotateEvery time.Duration `yaml:"rotateEvery,omitempty"`
-	// Grace is how long a key rotated out stays in the keyring, for a writer that
-	// read the newest version just before it changed.
-	Grace *time.Duration `yaml:"grace,omitempty"`
 }
 
 // keys is the section as the vault's keyring client is configured.
@@ -46,9 +43,6 @@ func (c Config) keys() []keyring.SecretsOption {
 	var out []keyring.SecretsOption
 	if c.RotateEvery != 0 {
 		out = append(out, keyring.WithRotationEvery(c.RotateEvery))
-	}
-	if c.Grace != nil {
-		out = append(out, keyring.WithGrace(*c.Grace))
 	}
 	return out
 }

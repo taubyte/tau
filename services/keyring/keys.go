@@ -18,7 +18,11 @@ import (
 //
 // A version stored less than minInterval before stays the newest, and is what the
 // caller gets back: two nodes of one service minting a key at once end with one.
-// Past maxVersions the oldest versions go, each with every copy of it.
+// Answering with it is a use of it, which ends its lease. Past maxVersions the
+// oldest versions go, each with every copy of it and their leases.
+//
+// A copy expires lifetime after it is stored, and carries how many nodes back its
+// ring.
 func (srv *server) store(req *keyringv1.StoreRequest) (*keyringv1.Stored, error) {
 	ref := req.GetRef()
 	if err := validRef(ref); err != nil {
@@ -34,21 +38,24 @@ func (srv *server) store(req *keyringv1.StoreRequest) (*keyringv1.Stored, error)
 	}
 	// Under the lock retire takes, so the ring cannot be judged unused between this
 	// check and the write.
-	if _, err := ring(srv.storage, req.GetRing()); err != nil {
+	r, err := ring(srv.storage, req.GetRing())
+	if err != nil {
 		return nil, err
 	}
 	all, err := versions(srv.storage, ref)
 	if err != nil {
 		return nil, err
 	}
-	now := srv.clock.Now()
+	now := srv.clock.Now().UnixNano()
 	next := uint64(1)
 	if n := len(all); n > 0 {
-		newest := all[n-1]
-		if now.UnixNano()-newest.GetStoredAt() < srv.minInterval.Nanoseconds() {
-			return &keyringv1.Stored{Newest: newest}, nil
+		next = all[n-1].GetVersion() + 1
+	}
+	if kept := newest(all, now); kept != nil && now-kept.GetStoredAt() < srv.minInterval.Nanoseconds() {
+		if err := srv.unleaseHeld(kept); err != nil {
+			return nil, err
 		}
-		next = newest.GetVersion() + 1
+		return &keyringv1.Stored{Newest: kept}, nil
 	}
 	k := &keyringv1.StoredKey{
 		Ref:       &keyringv1.KeyRef{Owner: ref.GetOwner(), Name: slices.Clone(ref.GetName())},
@@ -56,16 +63,18 @@ func (srv *server) store(req *keyringv1.StoreRequest) (*keyringv1.Stored, error)
 		Ring:      req.GetRing(),
 		R:         req.GetR(),
 		Encrypted: req.GetEncrypted(),
-		StoredAt:  now.UnixNano(),
+		StoredAt:  now,
 		Copy:      copyOf(req.GetRing(), req.GetR(), req.GetEncrypted()),
+		ExpiresAt: now + srv.lifetime.Nanoseconds(),
+		Members:   uint32(len(r.GetPeers())),
 	}
 	data, err := k.MarshalVT()
 	if err != nil {
 		return nil, err
 	}
-	writes := []Write{{Key: copyPath(ref, next, k.GetCopy()), Value: data}}
+	writes := []Write{{Key: pathOf(k), Value: data}}
 	for _, old := range pruned(all, srv.maxVersions-1) {
-		writes = append(writes, Write{Key: copyPath(ref, old.GetVersion(), old.GetCopy()), Delete: true})
+		writes = append(writes, Write{Key: pathOf(old), Delete: true}, Write{Key: leaseOf(pathOf(old)), Delete: true})
 	}
 	if err := srv.storage.Write(writes...); err != nil {
 		return nil, err
@@ -88,52 +97,29 @@ func pruned(all []*keyringv1.StoredKey, keep int) []*keyringv1.StoredKey {
 	return nil
 }
 
-// remove deletes one copy of a key, every copy of version v when no copy is
-// named, or every version when v is 0. Removing what is not there is nothing.
-func (srv *server) remove(req *keyringv1.KeyRequest) error {
-	ref, v, copyID := req.GetRef(), req.GetVersion(), req.GetCopy()
-	if err := validRef(ref); err != nil {
-		return err
-	}
-	if err := validNaming(v, copyID); err != nil {
-		return err
-	}
-	srv.writing.Lock()
-	defer srv.writing.Unlock()
-	if copyID != "" {
-		return srv.storage.Write(Write{Key: copyPath(ref, v, copyID), Delete: true})
-	}
-	if err := srv.storage.Sync(); err != nil {
-		return err
-	}
-	all, err := copies(srv.storage, ref, v)
-	if err != nil || len(all) == 0 {
-		return err
-	}
-	writes := make([]Write, 0, len(all))
-	for _, k := range all {
-		writes = append(writes, Write{Key: copyPath(ref, k.GetVersion(), k.GetCopy()), Delete: true})
-	}
-	return srv.storage.Write(writes...)
-}
-
-// key is the stored copy req names as this node holds it.
+// key is the stored copy req names as this node holds it, the newest picked among
+// those not expired.
 func (srv *server) key(req *keyringv1.KeyRequest) (*keyringv1.StoredKey, error) {
 	if err := validRef(req.GetRef()); err != nil {
 		return nil, err
 	}
-	return version(srv.storage, req.GetRef(), req.GetVersion(), req.GetCopy())
+	return unexpired(srv.storage, req.GetRef(), req.GetVersion(), req.GetCopy(), srv.clock.Now().UnixNano())
 }
 
 // read is the stored copy req names as the keyring holds it, not only as this node
 // has applied it so far: a copy this node has not seen is read where it was
 // written. sent is a read another node already sent here, which goes no further.
+// Reading a copy is a use of it.
 func (srv *server) read(ctx context.Context, req *keyringv1.KeyRequest, sent bool) (*keyringv1.StoredKey, error) {
 	k, err := srv.key(req)
-	if !errors.Is(err, ErrNotFound) {
-		return k, err
+	if errors.Is(err, ErrNotFound) {
+		k, err = srv.fromLeader(ctx, req, sent)
 	}
-	return srv.fromLeader(ctx, req, sent)
+	if err != nil {
+		return nil, err
+	}
+	srv.used(ctx, k, sent)
+	return k, nil
 }
 
 // fromLeader is a key this node does not hold, as the leader holds it: read here
@@ -169,7 +155,8 @@ func (srv *server) fromLeader(ctx context.Context, req *keyringv1.KeyRequest, se
 // partial applies this node's share to the stored copy the request names. It never
 // takes the bytes to decrypt from the caller: a peer must not be an oracle for
 // whatever a caller made up. A key this node has not applied yet is read from the
-// leader, so a member that lags still answers for a key just stored.
+// leader, so a member that lags still answers for a key just stored. It is a use
+// of the copy.
 func (srv *server) partial(ctx context.Context, req *keyringv1.KeyRequest) (*tdh.Partial, error) {
 	k, err := srv.read(ctx, req, false)
 	if err != nil {

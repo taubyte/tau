@@ -2,6 +2,7 @@ package client
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +31,7 @@ func TestTwoCopiesOfOneVersionAreTwoKeys(t *testing.T) {
 	assert.True(t, moving(sealedAs("k", 1, "bb"), &keyringv1.StoredKey{Ref: ref, Version: 2, Copy: "bb"}))
 	assert.False(t, moving(sealedAs("k", 2, "cc"), b), "a secret under a newer version moved back")
 
-	s := &Secrets{clock: systemClock{}, hot: map[string]*hotKey{}}
+	s := &Secrets{clock: systemClock{}, hotFor: time.Hour, hot: map[string]*hotKey{}}
 	s.keep(a, []byte("a"))
 	s.keep(b, []byte("b"))
 	other := &keyringv1.StoredKey{Ref: ref, Version: 2, Copy: "aa"}
@@ -38,20 +39,18 @@ func TestTwoCopiesOfOneVersionAreTwoKeys(t *testing.T) {
 	below := &keyringv1.StoredKey{Ref: &keyringv1.KeyRef{Owner: "o", Name: []string{"k#1", "x"}}, Version: 1, Copy: "aa"}
 	s.keep(below, []byte("below"))
 
-	got, ok := s.hotKey(a)
+	got, ok := s.hotKey(t.Context(), a)
 	require.True(t, ok)
 	assert.Equal(t, []byte("a"), got)
-	got, ok = s.hotKey(b)
+	got, ok = s.hotKey(t.Context(), b)
 	require.True(t, ok)
 	assert.Equal(t, []byte("b"), got)
 
-	s.forgetVersion(ref, 1)
-	for _, gone := range []*keyringv1.StoredKey{a, b} {
-		_, ok := s.hotKey(gone)
-		assert.False(t, ok, "copy %s of version 1 is still held", gone.GetCopy())
-	}
-	for _, kept := range []*keyringv1.StoredKey{other, below} {
-		_, ok := s.hotKey(kept)
-		assert.True(t, ok, "%v went with version 1 of another key", kept)
+	s.forget(a)
+	_, ok = s.hotKey(t.Context(), a)
+	assert.False(t, ok, "copy %s is still held", a.GetCopy())
+	for _, kept := range []*keyringv1.StoredKey{b, other, below} {
+		_, ok := s.hotKey(t.Context(), kept)
+		assert.True(t, ok, "%v went with copy %s", kept, a.GetCopy())
 	}
 }

@@ -3,6 +3,7 @@ package keyring
 import (
 	"crypto/rand"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -76,24 +77,28 @@ func wrapped(t *testing.T, public []byte, r *keyringv1.KeyRef, ring string) *tdh
 	return w
 }
 
-// copyAt writes one copy of version v of r, encrypted to ring, stored at when,
-// as a merge of groups formed apart leaves it.
+// copyAt writes one copy of version v of r, encrypted to ring, stored at when and
+// expiring never, as a merge of groups formed apart leaves it.
 func copyAt(t *testing.T, s Storage, r *keyringv1.KeyRef, v uint64, ring *keyringv1.StoredRing, when int64) *keyringv1.StoredKey {
 	t.Helper()
 	w := wrapped(t, ring.GetPublic(), r, ring.GetId())
-	k := &keyringv1.StoredKey{Ref: r, Version: v, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK, StoredAt: when, Copy: copyOf(ring.GetId(), w.R, w.WrappedDEK)}
+	k := &keyringv1.StoredKey{
+		Ref: r, Version: v, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK, StoredAt: when, Copy: copyOf(ring.GetId(), w.R, w.WrappedDEK),
+		ExpiresAt: math.MaxInt64, Members: uint32(len(ring.GetPeers())),
+	}
 	data, err := k.MarshalVT()
 	require.NoError(t, err)
 	require.NoError(t, s.Write(Write{Key: copyPath(r, v, k.GetCopy()), Value: data}))
 	return k
 }
 
-// aRing is a ring record with a public half and nothing else of a round.
-func aRing(t *testing.T, s Storage, id string) *keyringv1.StoredRing {
+// aRing is a ring record with a public half and its peers, and nothing else of a
+// round.
+func aRing(t *testing.T, s Storage, id string, peers ...string) *keyringv1.StoredRing {
 	t.Helper()
 	public, err := tdh.Group.RandomElement(rand.Reader).MarshalBinary()
 	require.NoError(t, err)
-	r := &keyringv1.StoredRing{Id: id, Epoch: 1, Public: public, Threshold: 1}
+	r := &keyringv1.StoredRing{Id: id, Epoch: 1, Public: public, Threshold: 1, Peers: peers}
 	data, err := r.MarshalVT()
 	require.NoError(t, err)
 	require.NoError(t, s.Write(Write{Key: ringPrefix + id, Value: data}))
@@ -115,7 +120,8 @@ func byCopy(a, b *keyringv1.StoredKey) (*keyringv1.StoredKey, *keyringv1.StoredK
 }
 
 // Every copy of a version is its own entry, and every node orders them the same:
-// by version, then when stored, then copy id. Any copy is read by what names it.
+// by version, then how many nodes back its ring, then when stored, then copy id.
+// Any copy is read by what names it.
 func TestCopiesOfOneVersionAreOrderedTheSameEverywhere(t *testing.T) {
 	s := newMemStorage()
 	r := ref("k")
@@ -142,6 +148,10 @@ func TestCopiesOfOneVersionAreOrderedTheSameEverywhere(t *testing.T) {
 	got, err := version(s, r, 0, "")
 	require.NoError(t, err)
 	assert.True(t, proto.Equal(later, got), "a later copy is newer whatever its id")
+	backed := copyAt(t, s, r, 1, aRing(t, s, "c", "p1", "p2", "p3"), 1)
+	got, err = version(s, r, 0, "")
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(backed, got), "a copy backed by more nodes is newer whenever stored")
 	newest := copyAt(t, s, r, 2, second, 1)
 	got, err = version(s, r, 0, "")
 	require.NoError(t, err)
@@ -167,10 +177,10 @@ func TestCopiesOfOneVersionAreOrderedTheSameEverywhere(t *testing.T) {
 	copyAt(t, s, below, 1, first, 99)
 	all, err = versions(s, r)
 	require.NoError(t, err)
-	assert.Len(t, all, 4)
+	assert.Len(t, all, 5)
 	all, err = copies(s, r, 1)
 	require.NoError(t, err)
-	assert.Len(t, all, 3)
+	assert.Len(t, all, 4)
 }
 
 // Past maxVersions the oldest versions go with every copy of each; every copy of
@@ -208,40 +218,39 @@ func TestPruningCountsVersionsAndKeepsEveryCopyOfAKeptOne(t *testing.T) {
 	assert.True(t, proto.Equal(stored.GetNewest(), got))
 }
 
-// A delete names one copy, every copy of a version, or the whole key.
-func TestADeleteNamesOneCopyEveryCopyOfAVersionOrTheKey(t *testing.T) {
+// A release names one copy, by its version and copy id, and deletes nothing: it
+// puts that copy alone on a lease.
+func TestAReleaseNamesOneCopyAndDeletesNothing(t *testing.T) {
 	s := newMemStorage()
 	srv := idle(t, s)
 	h := &keyringHandler{srv}
 	r := ref("k")
 	first, second := aRing(t, s, "a"), aRing(t, s, "b")
 	a, b := copyAt(t, s, r, 1, first, 1), copyAt(t, s, r, 1, second, 1)
-	c := copyAt(t, s, r, 2, first, 2)
 
-	_, err := h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Copy: a.GetCopy()}))
-	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "a copy of no version")
-	_, err = h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Copy: a.GetCopy()}))
+	for _, bad := range []naming{{0, ""}, {1, ""}, {0, a.GetCopy()}, {1, "short"}} {
+		_, err := h.Release(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Version: bad.v, Copy: bad.copyID}))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "version %d copy %q", bad.v, bad.copyID)
+	}
+	_, err := h.Key(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Copy: a.GetCopy()}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "a copy of no version")
 
-	require.NoError(t, srv.remove(&keyringv1.KeyRequest{Ref: r, Version: 1, Copy: a.GetCopy()}))
+	_, err = h.Release(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: r, Version: 1, Copy: a.GetCopy()}))
+	require.NoError(t, err)
 	all, err := versions(s, r)
 	require.NoError(t, err)
-	require.Len(t, all, 2)
-	assert.True(t, proto.Equal(b, all[0]))
-	assert.True(t, proto.Equal(c, all[1]))
-
-	copyAt(t, s, r, 1, first, 3)
-	require.NoError(t, srv.remove(&keyringv1.KeyRequest{Ref: r, Version: 1}))
-	all, err = versions(s, r)
+	assert.Len(t, all, 2, "a release deleted a copy")
+	_, held, err := leaseAt(s, leaseOf(pathOf(a)))
 	require.NoError(t, err)
-	require.Len(t, all, 1)
-	assert.True(t, proto.Equal(c, all[0]))
-	require.NoError(t, srv.remove(&keyringv1.KeyRequest{Ref: r, Version: 1}), "removing what is not there is nothing")
-
-	require.NoError(t, srv.remove(&keyringv1.KeyRequest{Ref: r}))
-	all, err = versions(s, r)
+	assert.True(t, held)
+	_, held, err = leaseAt(s, leaseOf(pathOf(b)))
 	require.NoError(t, err)
-	assert.Empty(t, all)
+	assert.False(t, held, "a release of one copy put another on a lease")
+
+	require.NoError(t, srv.release(&keyringv1.KeyRequest{Ref: r, Version: 1, Copy: strings.Repeat("0", 2*copyBytes)}), "releasing what is not there is nothing")
+	leases, err := s.Keys(leasePrefix)
+	require.NoError(t, err)
+	assert.Len(t, leases, 1)
 }
 
 // A partial is made against the stored copy the request names, never another copy
@@ -274,7 +283,7 @@ func TestAPartialIsMadeAgainstTheCopyTheRequestNames(t *testing.T) {
 	used, err := ringsInUse(s)
 	require.NoError(t, err)
 	assert.True(t, used[ring.GetId()])
-	require.NoError(t, srv.remove(&keyringv1.KeyRequest{Ref: r, Version: 1, Copy: high.GetCopy()}))
+	require.NoError(t, s.Write(Write{Key: pathOf(high), Delete: true}))
 	used, err = ringsInUse(s)
 	require.NoError(t, err)
 	assert.True(t, used[ring.GetId()], "a ring went with one copy while another is encrypted to it")

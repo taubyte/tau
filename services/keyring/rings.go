@@ -14,12 +14,12 @@ import (
 
 // reconcile is one pass of the keyring's upkeep. Every node repairs the shares it
 // should hold and drops those of retired rings; the leader also retires rounds that
-// will never finish, makes a ring when one is due, and retires rings no stored key
-// is encrypted to.
+// will never finish, makes a ring when one is due, deletes the copies expired or
+// whose lease ended, and retires rings no stored key is encrypted to.
 func (srv *server) reconcile(ctx context.Context) error {
 	failures := []error{srv.repair(ctx), srv.dropRetired(ctx)}
 	if srv.storage.Leading() {
-		failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.retire())
+		failures = append(failures, srv.abandon(), srv.ringIfDue(ctx), srv.sweep(), srv.retire())
 	}
 	return errors.Join(failures...)
 }

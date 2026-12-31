@@ -293,7 +293,13 @@ type StoredKey struct {
 	// copy names this copy of its version, made from what was stored by the leader
 	// that stored it, and never changes. Groups formed apart can each store a copy
 	// of one version, and once they merge the keyring keeps both.
-	Copy          string `protobuf:"bytes,7,opt,name=copy,proto3" json:"copy,omitempty"`
+	Copy string `protobuf:"bytes,7,opt,name=copy,proto3" json:"copy,omitempty"`
+	// expires_at is when the keyring deletes this copy, whether used or not, in unix
+	// nanoseconds on the clock of the leader that stored it.
+	ExpiresAt int64 `protobuf:"varint,8,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// members is how many peers hold a share of its ring. Of two copies of one
+	// version, the one backed by more nodes is the newer.
+	Members       uint32 `protobuf:"varint,9,opt,name=members,proto3" json:"members,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -375,6 +381,20 @@ func (x *StoredKey) GetCopy() string {
 		return x.Copy
 	}
 	return ""
+}
+
+func (x *StoredKey) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+func (x *StoredKey) GetMembers() uint32 {
+	if x != nil {
+		return x.Members
+	}
+	return 0
 }
 
 type StoreRequest struct {
@@ -502,7 +522,7 @@ func (x *Stored) GetStored() bool {
 
 // KeyRequest names one stored copy of a key: version 0 is its newest, and a
 // version without a copy is that version's newest copy. Newest is last in the
-// order (version, stored_at, copy).
+// order (version, members, stored_at, copy), of the copies not expired.
 type KeyRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Ref     *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
@@ -990,7 +1010,7 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\x05rings\x18\x01 \x03(\v2\x14.tau.keyring.v1.RingR\x05rings\"2\n" +
 	"\x06KeyRef\x12\x14\n" +
 	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x12\n" +
-	"\x04name\x18\x02 \x03(\tR\x04name\"\xc0\x01\n" +
+	"\x04name\x18\x02 \x03(\tR\x04name\"\xf9\x01\n" +
 	"\tStoredKey\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
@@ -998,7 +1018,10 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\x01r\x18\x04 \x01(\fR\x01r\x12\x1c\n" +
 	"\tencrypted\x18\x05 \x01(\fR\tencrypted\x12\x1b\n" +
 	"\tstored_at\x18\x06 \x01(\x03R\bstoredAt\x12\x12\n" +
-	"\x04copy\x18\a \x01(\tR\x04copy\"x\n" +
+	"\x04copy\x18\a \x01(\tR\x04copy\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\b \x01(\x03R\texpiresAt\x12\x18\n" +
+	"\amembers\x18\t \x01(\rR\amembers\"x\n" +
 	"\fStoreRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v1.KeyRefR\x03ref\x12\x12\n" +
 	"\x04ring\x18\x02 \x01(\tR\x04ring\x12\f\n" +
@@ -1045,14 +1068,14 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\tgenesis_r\x18\x06 \x01(\fR\bgenesisR\x12\x1f\n" +
 	"\vgenesis_key\x18\a \x01(\fR\n" +
 	"genesisKey\x12\x12\n" +
-	"\x04copy\x18\b \x01(\tR\x04copy2\xe1\x03\n" +
+	"\x04copy\x18\b \x01(\tR\x04copy2\xe2\x03\n" +
 	"\x0eKeyringService\x128\n" +
 	"\x05Rings\x12\x15.tau.keyring.v1.Empty\x1a\x18.tau.keyring.v1.RingList\x12=\n" +
 	"\x05Store\x12\x1c.tau.keyring.v1.StoreRequest\x1a\x16.tau.keyring.v1.Stored\x12<\n" +
 	"\x03Key\x12\x1a.tau.keyring.v1.KeyRequest\x1a\x19.tau.keyring.v1.StoredKey\x12H\n" +
 	"\aPartial\x12\x1a.tau.keyring.v1.KeyRequest\x1a!.tau.keyring.v1.PartialDecryption\x12S\n" +
-	"\x0eGenesisPartial\x12\x1e.tau.keyring.v1.GenesisRequest\x1a!.tau.keyring.v1.PartialDecryption\x12;\n" +
-	"\x06Delete\x12\x1a.tau.keyring.v1.KeyRequest\x1a\x15.tau.keyring.v1.Empty\x12<\n" +
+	"\x0eGenesisPartial\x12\x1e.tau.keyring.v1.GenesisRequest\x1a!.tau.keyring.v1.PartialDecryption\x12<\n" +
+	"\aRelease\x12\x1a.tau.keyring.v1.KeyRequest\x1a\x15.tau.keyring.v1.Empty\x12<\n" +
 	"\x06Health\x12\x15.tau.keyring.v1.Empty\x1a\x1b.tau.keyring.v1.HealthState2\x99\x01\n" +
 	"\rDealerService\x12A\n" +
 	"\n" +
@@ -1102,7 +1125,7 @@ var file_tau_keyring_v1_keyring_proto_depIdxs = []int32{
 	7,  // 9: tau.keyring.v1.KeyringService.Key:input_type -> tau.keyring.v1.KeyRequest
 	7,  // 10: tau.keyring.v1.KeyringService.Partial:input_type -> tau.keyring.v1.KeyRequest
 	8,  // 11: tau.keyring.v1.KeyringService.GenesisPartial:input_type -> tau.keyring.v1.GenesisRequest
-	7,  // 12: tau.keyring.v1.KeyringService.Delete:input_type -> tau.keyring.v1.KeyRequest
+	7,  // 12: tau.keyring.v1.KeyringService.Release:input_type -> tau.keyring.v1.KeyRequest
 	0,  // 13: tau.keyring.v1.KeyringService.Health:input_type -> tau.keyring.v1.Empty
 	11, // 14: tau.keyring.v1.DealerService.Contribute:input_type -> tau.keyring.v1.Contribution
 	12, // 15: tau.keyring.v1.DealerService.Replay:input_type -> tau.keyring.v1.ReplayRequest
@@ -1111,7 +1134,7 @@ var file_tau_keyring_v1_keyring_proto_depIdxs = []int32{
 	4,  // 18: tau.keyring.v1.KeyringService.Key:output_type -> tau.keyring.v1.StoredKey
 	9,  // 19: tau.keyring.v1.KeyringService.Partial:output_type -> tau.keyring.v1.PartialDecryption
 	9,  // 20: tau.keyring.v1.KeyringService.GenesisPartial:output_type -> tau.keyring.v1.PartialDecryption
-	0,  // 21: tau.keyring.v1.KeyringService.Delete:output_type -> tau.keyring.v1.Empty
+	0,  // 21: tau.keyring.v1.KeyringService.Release:output_type -> tau.keyring.v1.Empty
 	10, // 22: tau.keyring.v1.KeyringService.Health:output_type -> tau.keyring.v1.HealthState
 	0,  // 23: tau.keyring.v1.DealerService.Contribute:output_type -> tau.keyring.v1.Empty
 	11, // 24: tau.keyring.v1.DealerService.Replay:output_type -> tau.keyring.v1.Contribution

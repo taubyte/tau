@@ -57,8 +57,8 @@ const (
 	// KeyringServiceGenesisPartialProcedure is the fully-qualified name of the KeyringService's
 	// GenesisPartial RPC.
 	KeyringServiceGenesisPartialProcedure = "/tau.keyring.v1.KeyringService/GenesisPartial"
-	// KeyringServiceDeleteProcedure is the fully-qualified name of the KeyringService's Delete RPC.
-	KeyringServiceDeleteProcedure = "/tau.keyring.v1.KeyringService/Delete"
+	// KeyringServiceReleaseProcedure is the fully-qualified name of the KeyringService's Release RPC.
+	KeyringServiceReleaseProcedure = "/tau.keyring.v1.KeyringService/Release"
 	// KeyringServiceHealthProcedure is the fully-qualified name of the KeyringService's Health RPC.
 	KeyringServiceHealthProcedure = "/tau.keyring.v1.KeyringService/Health"
 	// DealerServiceContributeProcedure is the fully-qualified name of the DealerService's Contribute
@@ -80,9 +80,13 @@ type KeyringServiceClient interface {
 	// for a ring of the keyring; the genesis ring is weaker in that one node's share
 	// is all of it, which is why what is sealed under it is transient.
 	GenesisPartial(context.Context, *connect.Request[v1.GenesisRequest]) (*connect.Response[v1.PartialDecryption], error)
-	// Delete removes one copy of a key, every copy of a version when no copy is
-	// named, or every version when version is 0.
-	Delete(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
+	// Release tells the keyring a client no longer needs one copy, named by its
+	// version and copy. It is advice: the keyring puts the copy on a lease, and
+	// deletes it when the lease ends with no use of it meanwhile. A Key, a Partial
+	// or a Store answering with the copy is a use, and ends the lease. No client
+	// deletes a copy; the keyring deletes it at the end of a lease, or once it
+	// expires.
+	Release(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
 	Health(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.HealthState], error)
 }
 
@@ -127,10 +131,10 @@ func NewKeyringServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(keyringServiceMethods.ByName("GenesisPartial")),
 			connect.WithClientOptions(opts...),
 		),
-		delete: connect.NewClient[v1.KeyRequest, v1.Empty](
+		release: connect.NewClient[v1.KeyRequest, v1.Empty](
 			httpClient,
-			baseURL+KeyringServiceDeleteProcedure,
-			connect.WithSchema(keyringServiceMethods.ByName("Delete")),
+			baseURL+KeyringServiceReleaseProcedure,
+			connect.WithSchema(keyringServiceMethods.ByName("Release")),
 			connect.WithClientOptions(opts...),
 		),
 		health: connect.NewClient[v1.Empty, v1.HealthState](
@@ -149,7 +153,7 @@ type keyringServiceClient struct {
 	key            *connect.Client[v1.KeyRequest, v1.StoredKey]
 	partial        *connect.Client[v1.KeyRequest, v1.PartialDecryption]
 	genesisPartial *connect.Client[v1.GenesisRequest, v1.PartialDecryption]
-	delete         *connect.Client[v1.KeyRequest, v1.Empty]
+	release        *connect.Client[v1.KeyRequest, v1.Empty]
 	health         *connect.Client[v1.Empty, v1.HealthState]
 }
 
@@ -178,9 +182,9 @@ func (c *keyringServiceClient) GenesisPartial(ctx context.Context, req *connect.
 	return c.genesisPartial.CallUnary(ctx, req)
 }
 
-// Delete calls tau.keyring.v1.KeyringService.Delete.
-func (c *keyringServiceClient) Delete(ctx context.Context, req *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error) {
-	return c.delete.CallUnary(ctx, req)
+// Release calls tau.keyring.v1.KeyringService.Release.
+func (c *keyringServiceClient) Release(ctx context.Context, req *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error) {
+	return c.release.CallUnary(ctx, req)
 }
 
 // Health calls tau.keyring.v1.KeyringService.Health.
@@ -200,9 +204,13 @@ type KeyringServiceHandler interface {
 	// for a ring of the keyring; the genesis ring is weaker in that one node's share
 	// is all of it, which is why what is sealed under it is transient.
 	GenesisPartial(context.Context, *connect.Request[v1.GenesisRequest]) (*connect.Response[v1.PartialDecryption], error)
-	// Delete removes one copy of a key, every copy of a version when no copy is
-	// named, or every version when version is 0.
-	Delete(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
+	// Release tells the keyring a client no longer needs one copy, named by its
+	// version and copy. It is advice: the keyring puts the copy on a lease, and
+	// deletes it when the lease ends with no use of it meanwhile. A Key, a Partial
+	// or a Store answering with the copy is a use, and ends the lease. No client
+	// deletes a copy; the keyring deletes it at the end of a lease, or once it
+	// expires.
+	Release(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error)
 	Health(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.HealthState], error)
 }
 
@@ -243,10 +251,10 @@ func NewKeyringServiceHandler(svc KeyringServiceHandler, opts ...connect.Handler
 		connect.WithSchema(keyringServiceMethods.ByName("GenesisPartial")),
 		connect.WithHandlerOptions(opts...),
 	)
-	keyringServiceDeleteHandler := connect.NewUnaryHandler(
-		KeyringServiceDeleteProcedure,
-		svc.Delete,
-		connect.WithSchema(keyringServiceMethods.ByName("Delete")),
+	keyringServiceReleaseHandler := connect.NewUnaryHandler(
+		KeyringServiceReleaseProcedure,
+		svc.Release,
+		connect.WithSchema(keyringServiceMethods.ByName("Release")),
 		connect.WithHandlerOptions(opts...),
 	)
 	keyringServiceHealthHandler := connect.NewUnaryHandler(
@@ -267,8 +275,8 @@ func NewKeyringServiceHandler(svc KeyringServiceHandler, opts ...connect.Handler
 			keyringServicePartialHandler.ServeHTTP(w, r)
 		case KeyringServiceGenesisPartialProcedure:
 			keyringServiceGenesisPartialHandler.ServeHTTP(w, r)
-		case KeyringServiceDeleteProcedure:
-			keyringServiceDeleteHandler.ServeHTTP(w, r)
+		case KeyringServiceReleaseProcedure:
+			keyringServiceReleaseHandler.ServeHTTP(w, r)
 		case KeyringServiceHealthProcedure:
 			keyringServiceHealthHandler.ServeHTTP(w, r)
 		default:
@@ -300,8 +308,8 @@ func (UnimplementedKeyringServiceHandler) GenesisPartial(context.Context, *conne
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.keyring.v1.KeyringService.GenesisPartial is not implemented"))
 }
 
-func (UnimplementedKeyringServiceHandler) Delete(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.keyring.v1.KeyringService.Delete is not implemented"))
+func (UnimplementedKeyringServiceHandler) Release(context.Context, *connect.Request[v1.KeyRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.keyring.v1.KeyringService.Release is not implemented"))
 }
 
 func (UnimplementedKeyringServiceHandler) Health(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.HealthState], error) {

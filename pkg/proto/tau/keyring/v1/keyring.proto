@@ -63,6 +63,12 @@ message StoredKey {
   // that stored it, and never changes. Groups formed apart can each store a copy
   // of one version, and once they merge the keyring keeps both.
   string copy = 7;
+  // expires_at is when the keyring deletes this copy, whether used or not, in unix
+  // nanoseconds on the clock of the leader that stored it.
+  int64 expires_at = 8;
+  // members is how many peers hold a share of its ring. Of two copies of one
+  // version, the one backed by more nodes is the newer.
+  uint32 members = 9;
 }
 
 message StoreRequest {
@@ -82,7 +88,7 @@ message Stored {
 
 // KeyRequest names one stored copy of a key: version 0 is its newest, and a
 // version without a copy is that version's newest copy. Newest is last in the
-// order (version, stored_at, copy).
+// order (version, members, stored_at, copy), of the copies not expired.
 message KeyRequest {
   KeyRef ref = 1;
   uint64 version = 2;
@@ -124,9 +130,13 @@ service KeyringService {
   // for a ring of the keyring; the genesis ring is weaker in that one node's share
   // is all of it, which is why what is sealed under it is transient.
   rpc GenesisPartial(GenesisRequest) returns (PartialDecryption);
-  // Delete removes one copy of a key, every copy of a version when no copy is
-  // named, or every version when version is 0.
-  rpc Delete(KeyRequest) returns (Empty);
+  // Release tells the keyring a client no longer needs one copy, named by its
+  // version and copy. It is advice: the keyring puts the copy on a lease, and
+  // deletes it when the lease ends with no use of it meanwhile. A Key, a Partial
+  // or a Store answering with the copy is a use, and ends the lease. No client
+  // deletes a copy; the keyring deletes it at the end of a lease, or once it
+  // expires.
+  rpc Release(KeyRequest) returns (Empty);
   rpc Health(Empty) returns (HealthState);
 }
 

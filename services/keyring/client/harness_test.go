@@ -162,6 +162,7 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 	w, err := tdh.Wrap(public, bytes.Repeat([]byte{1}, 32), client.KeyAAD(ref, ring.GetId()))
 	require.NoError(c.t, err)
 	var through keyringv1connect.KeyringServiceClient
+	var probe *keyringv1.StoredKey
 	require.Eventually(c.t, func() bool {
 		known := c.nodes.Known()
 		if len(known) == 0 {
@@ -175,7 +176,7 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 		if err != nil {
 			return false
 		}
-		through = api
+		through, probe = api, stored.Msg.GetNewest()
 		for _, id := range known[1:] {
 			other, err := c.nodes.At(id)
 			if err != nil {
@@ -187,7 +188,7 @@ func (c *cloud) awaitOneGroup(ring *keyringv1.Ring) {
 		}
 		return true
 	}, 90*time.Second, 50*time.Millisecond, "the keyring nodes never came to keep one state")
-	_, err = through.Delete(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref}))
+	_, err = through.Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref, Version: probe.GetVersion(), Copy: probe.GetCopy()}))
 	require.NoError(c.t, err)
 }
 

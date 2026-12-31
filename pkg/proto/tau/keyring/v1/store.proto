@@ -22,6 +22,13 @@ message StoredShare {
   int64 stored_at = 3;
 }
 
+// Lease is a copy of a stored key its client released: deleted at until unless
+// used before. Both are unix nanoseconds on the clock of the leader that wrote it.
+message Lease {
+  int64 released_at = 1;
+  int64 until = 2;
+}
+
 // StoredRound is a round the leader started and has not recorded as a ring yet:
 // what lets a later leader tell a round that never finished, and retire it so its
 // peers drop whatever shares they made. started_at is unix nanoseconds on the

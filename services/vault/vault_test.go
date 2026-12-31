@@ -210,10 +210,9 @@ func TestASecretsReadDependsOnItsEntries(t *testing.T) {
 }
 
 func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
-	var grace time.Duration
 	c := newCloudWith(t, 1,
 		[]keyringtest.Option{keyringtest.Rotating(time.Second)},
-		Config{RotateEvery: 100 * time.Millisecond, Grace: &grace})
+		Config{RotateEvery: 100 * time.Millisecond})
 	cl := c.client()
 	ctx := t.Context()
 	require.NoError(t, cl.Set(ctx, "shop", "prod", "token", []byte("v")))

@@ -27,6 +27,16 @@ const (
 	defaultReconcile   = time.Minute
 	defaultSettle      = 2 * time.Second
 
+	// defaultLifetime is how long a stored copy is kept, used or not. A client
+	// rotates a key in use once a quarter of its lifetime is left: days of passes
+	// to move its secrets before the keyring deletes the copy.
+	defaultLifetime = 30 * 24 * time.Hour
+	// defaultLease is how long a released copy waits for a use before it goes:
+	// longer than a client's rotation interval (an hour) and how long it keeps a key
+	// hot (ten minutes), so a secret a release missed, in any node's store, is
+	// opened or moved, which is a use, before its copy goes.
+	defaultLease = 24 * time.Hour
+
 	// rosterPoll is how often the roster is read for a change worth a pass.
 	rosterPoll = time.Second
 
@@ -39,6 +49,25 @@ type Config struct {
 	// Key seals this node's shares on disk. It never leaves the node. Empty
 	// derives one from the node's identity, which sits beside the shares.
 	Key string `yaml:"key"`
+	// Lifetime is how long a stored copy of a key is kept before the keyring
+	// deletes it; Lease how long a copy its client released is kept for a use
+	// before the keyring deletes it, shorter than Lifetime. Zero is each one's
+	// default. Whichever node leads applies its own, so every keyring node of a
+	// cloud carries the same.
+	Lifetime time.Duration `yaml:"lifetime,omitempty"`
+	Lease    time.Duration `yaml:"lease,omitempty"`
+}
+
+// options is the section as options, before those New is given.
+func (c Config) options() []Option {
+	var out []Option
+	if c.Lifetime != 0 {
+		out = append(out, WithKeyLifetime(c.Lifetime))
+	}
+	if c.Lease != 0 {
+		out = append(out, WithReleaseLease(c.Lease))
+	}
+	return out
 }
 
 var (
@@ -57,7 +86,34 @@ type options struct {
 	reconcile   time.Duration
 	settle      time.Duration
 	round       time.Duration
+	lifetime    time.Duration
+	lease       time.Duration
 	clock       Clock
+}
+
+// WithKeyLifetime is how long a stored copy of a key is kept, from when it is
+// stored, before the keyring deletes it, used or not.
+func WithKeyLifetime(d time.Duration) Option {
+	return func(o *options) error {
+		if d <= 0 {
+			return errors.New("a key's lifetime must be positive")
+		}
+		o.lifetime = d
+		return nil
+	}
+}
+
+// WithReleaseLease is how long a copy its client released waits for a use before
+// the keyring deletes it. It must be shorter than the lifetime, and should be
+// longer than a client's rotation interval and how long it keeps a key hot.
+func WithReleaseLease(d time.Duration) Option {
+	return func(o *options) error {
+		if d <= 0 {
+			return errors.New("a lease must be positive")
+		}
+		o.lease = d
+		return nil
+	}
 }
 
 // WithMaxVersions is how many versions of a stored key are kept; the oldest go. At
@@ -144,7 +200,7 @@ func New(h service.Host, opts ...Option) (service.Service, error) {
 	if h.Root() == "" {
 		return nil, ErrNoRoot
 	}
-	o, err := resolve(opts)
+	o, err := resolve(append(cfg.options(), opts...))
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +227,8 @@ type server struct {
 	ringEvery   time.Duration
 	reconcileEv time.Duration
 	settle      time.Duration
+	lifetime    time.Duration
+	lease       time.Duration
 
 	roundTimeout time.Duration
 
@@ -238,12 +296,17 @@ func resolve(opts []Option) (options, error) {
 		reconcile:   defaultReconcile,
 		settle:      defaultSettle,
 		round:       defaultRoundTimeout,
+		lifetime:    defaultLifetime,
+		lease:       defaultLease,
 		clock:       systemClock{},
 	}
 	for _, apply := range opts {
 		if err := apply(&o); err != nil {
 			return o, fmt.Errorf("keyring: %w", err)
 		}
+	}
+	if o.lease >= o.lifetime {
+		return o, fmt.Errorf("keyring: a lease of %s is not shorter than a key's lifetime of %s", o.lease, o.lifetime)
 	}
 	return o, nil
 }
@@ -253,7 +316,7 @@ func (srv *server) assemble(h service.Host, storage Storage, local Local, o opti
 	ctx, cancel := context.WithCancel(context.Background())
 	srv.host, srv.instance, srv.storage, srv.local, srv.clock = h.Peer().Host(), h, storage, local, o.clock
 	srv.maxVersions, srv.minInterval, srv.ringEvery, srv.reconcileEv, srv.settle = o.maxVersions, o.minInterval, o.ringEvery, o.reconcile, o.settle
-	srv.roundTimeout = o.round
+	srv.roundTimeout, srv.lifetime, srv.lease = o.round, o.lifetime, o.lease
 	srv.ctx, srv.cancel = ctx, cancel
 	srv.nudge = make(chan struct{}, 1)
 	srv.rounds = map[string]*round{}

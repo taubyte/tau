@@ -99,7 +99,7 @@ func TestAWriteWithNoLeaderIsRefusedToBeRetried(t *testing.T) {
 
 	_, err := h.Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k"), Ring: "r", R: []byte("r"), Encrypted: []byte("e")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
+	_, err = h.Release(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k"), Version: 1, Copy: garbledCopy}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	health, err := h.Health(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 	require.NoError(t, err)
