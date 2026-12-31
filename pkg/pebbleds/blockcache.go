@@ -135,16 +135,20 @@ func (t *hitTable) clear() {
 	}
 }
 
-// An empty way matches nothing: no digest is zero.
+// drop empties every way holding h's digest: two adds of one block racing past
+// each other's check both write it, each in a way of its own. An empty way
+// matches nothing: no digest is zero.
 func (t *hitTable) drop(h []byte) {
 	d, ok := digestOf(h)
 	if !ok {
 		return
 	}
 	s := t.set(d)
-	if i := s.way(d); i >= 0 {
-		for k := range s.ways[i] {
-			s.ways[i][k].Store(0)
+	for i := range s.ways {
+		if holds(&s.ways[i], d) {
+			for k := range s.ways[i] {
+				s.ways[i][k].Store(0)
+			}
 		}
 	}
 }

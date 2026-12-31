@@ -2,6 +2,7 @@ package pebbleds
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"sync"
@@ -144,6 +145,31 @@ func TestBlockMemoryRaces(t *testing.T) {
 		if got != stored {
 			t.Fatalf("%s: has %v, stored %v", b.Cid(), got, stored)
 		}
+	}
+}
+
+// Two adds of one block that each checked before the other wrote both write it, each
+// in a way of its own. A drop empties both: a block deleted is never answered as held,
+// which would have a write of it skipped and the block lost.
+func TestADroppedBlockIsInNoWay(t *testing.T) {
+	var table hitTable
+	h := hashOf(block(t, "twice", cid.Raw).Cid())
+	d, ok := digestOf(h)
+	if !ok {
+		t.Fatal("a sha2-256 block has a digest")
+	}
+	s := table.set(d)
+	for _, i := range []int{0, 2} {
+		for k := range s.ways[i] {
+			s.ways[i][k].Store(binary.LittleEndian.Uint64(d[8*k:]))
+		}
+	}
+	if !table.has(h) {
+		t.Fatal("a block added is held")
+	}
+	table.drop(h)
+	if table.has(h) {
+		t.Fatal("a block dropped is still held in a way a racing add wrote")
 	}
 }
 
