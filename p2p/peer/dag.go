@@ -85,7 +85,7 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 		netOpts = append(netOpts, bsnet.Prefix(prefix))
 	}
 	bswapnet := bsnet.NewFromIpfsHost(host, netOpts...)
-	bswap := bitswap.New(ctx, bswapnet, nil, bs,
+	bswap := bitswap.New(ctx, repliesSentAgain{bswapnet}, nil, bs,
 		bitswap.ProviderSearchDelay(1000*time.Millisecond),
 		bitswap.EngineBlockstoreWorkerCount(128),
 		bitswap.TaskWorkerCount(24),
@@ -111,7 +111,8 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 			connections.Connected(p)
 		}
 	}
-	bserv := blockservice.New(bs, bswap)
+	exch := askedAgain{bswap}
+	bserv := blockservice.New(bs, exch)
 
 	reprovider, err := provider.New(store,
 		provider.DatastorePrefix(datastore.NewKey("repro")),
@@ -131,11 +132,11 @@ func newDAG(ctx context.Context, store datastore.Batching, host host.Host, dht r
 		bstore:     bs,
 		store:      store,
 		bserv:      bserv,
-		exch:       bswap,
+		exch:       exch,
 		reprovider: reprovider,
 		cancel:     cancel,
 		bloom:      bloom,
-		writer:     NewBlockWriter(bs, bswap),
+		writer:     NewBlockWriter(bs, exch),
 	}
 
 	// A cancelled context still tears down, as ipfs-lite does; Close is
