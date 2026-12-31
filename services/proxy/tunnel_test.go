@@ -135,7 +135,11 @@ func TestAConnectionEndsWhenItsDeploymentDropsTheProxy(t *testing.T) {
 			}, 5*time.Second, 10*time.Millisecond, "the proxy never read it declared again")
 		}
 
+		// A run the network faulted let go of its connection, which is counted until
+		// the proxy has let go of it too.
+		require.Eventually(t, func() bool { return s.handling.Load() == 0 }, 10*time.Second, 10*time.Millisecond, "an earlier run's connection was never let go")
 		conn, _ := dialed(t, l)
+		defer conn.Close()
 		// While the network carries it, a connection to a declared proxy is held.
 		if !r.until(t, func() bool { return s.handling.Load() == 1 }, 5*time.Second, "it was never carried") {
 			return
