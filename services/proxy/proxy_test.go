@@ -697,11 +697,13 @@ func socketOf(t *testing.T, s *proxied, b Bind) Socket {
 	return sock
 }
 
-// proxy is a proxy started on an instance of its own in the cloud, its section cfg.
-// It sweeps every 20ms unless cfg says otherwise.
+// proxy is a proxy started on an instance of its own in the cloud, its section cfg,
+// whose clients wait for a service they cannot reach yet as a node's own do. It
+// sweeps every 20ms unless cfg says otherwise.
 func (c *cloud) proxy(t *testing.T, cfg Config) (*proxied, *warnings) {
 	t.Helper()
 	in := servicetest.New(t, c.mn, c.nodes...)
+	servicetest.Reaching(in.Node)
 	if cfg.Sweep == 0 {
 		cfg.Sweep = 20 * time.Millisecond
 	}
