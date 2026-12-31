@@ -327,17 +327,20 @@ func (h heldBy) Read(ctx context.Context, root string) (io.ReadCloser, error) {
 }
 
 // opened is what r answers of a read of root, read whole: a read is sent again, from
-// its start, while what it answered is one to send again.
+// its start, as the client sends one again.
 func (c *cloud) opened(r reads, root string) ([]byte, error) {
 	c.t.Helper()
-	return rpctest.Again(c.t, func() ([]byte, error) {
-		rc, err := r.Read(c.t.Context(), root)
+	var b []byte
+	err := rpc.Retry{}.Repeat(c.t.Context(), rpc.Reads{}, func(ctx context.Context) error {
+		rc, err := r.Read(ctx, root)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		defer rc.Close()
-		return io.ReadAll(rc)
+		b, err = io.ReadAll(rc)
+		return err
 	})
+	return b, err
 }
 
 // bytesOf is every byte r reads under root, failing the test when it cannot.
@@ -378,6 +381,8 @@ func (c *cloud) resolved(i int, id client.Identity) (client.Artifact, error) {
 // keepAt is what the node at i answers of a keep of b as id, built for a revision
 // declaring said. A keep answered Unavailable, as one is while the index's leadership
 // moves, is sent again, as a caller is told to.
+// keepAt is what the node at i answers of a keep of b as id, built for a revision
+// declaring said.
 func (c *cloud) keepAt(i int, id client.Identity, said client.Limits, b []byte) (client.Kept, error) {
 	c.t.Helper()
 	s, err := c.stored(b, false)
@@ -395,12 +400,18 @@ func (c *cloud) treeAt(i int, id client.Identity, said client.Limits, archive []
 	return c.keepStored(i, id, said, s)
 }
 
-// keepStored is what the node at i answers of a keep of s as id.
+// keepStored is what the node at i answers of a keep of s as id, sent again as the
+// client sends a read: while it is Unavailable, as it is while the index's leadership
+// moves or the fetch has not finished, or its answer was lost.
 func (c *cloud) keepStored(i int, id client.Identity, said client.Limits, s client.Stored) (client.Kept, error) {
 	c.t.Helper()
-	return rpctest.Again(c.t, func() (client.Kept, error) {
-		return c.at(i).Keep(c.t.Context(), id, said, s)
+	var k client.Kept
+	err := rpc.Retry{}.Repeat(c.t.Context(), rpc.Reads{}, func(ctx context.Context) error {
+		var err error
+		k, err = c.at(i).Keep(ctx, id, said, s)
+		return err
 	})
+	return k, err
 }
 
 // writing is a write to the DAG of s's node, holding what it adds until it ends.
