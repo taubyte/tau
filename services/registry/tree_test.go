@@ -208,7 +208,9 @@ func TestAKeepWhoseStreamBreaksAfterItsTarIsNoTree(t *testing.T) {
 	broken := errors.New("the stream broke")
 	archive := tarOf(t, time.Unix(0, 0), file("index.json", []byte("{}")))
 
-	_, err := c.regs[0].blocks.addTree(t.Context(), io.MultiReader(bytes.NewReader(archive), iotest.ErrReader(broken)))
+	w := c.regs[0].blocks.writing()
+	defer w.Release()
+	_, err := c.regs[0].blocks.addTree(t.Context(), w, io.MultiReader(bytes.NewReader(archive), iotest.ErrReader(broken)))
 	require.ErrorIs(t, err, broken)
 }
 

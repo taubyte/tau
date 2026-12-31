@@ -15,11 +15,13 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 )
 
-// blocks is the registry's own DAG on its node: what it adds, fetches, reads and
-// sweeps. Nothing but the registry writes to it.
+// blocks is the node's DAG as the registry uses it: what it adds, fetches and reads.
+// What it keeps it pins in its own name; it deletes nothing, which is the node's
+// collector's to do.
 type blocks struct {
 	node peer.Node
 	dag  *peer.DAGService
+	pins peer.Pins
 
 	// local reads only what this node holds: a block not here is an error, never a
 	// fetch.
@@ -31,12 +33,21 @@ func blocksOf(n peer.Node) (*blocks, error) {
 	if err != nil {
 		return nil, fmt.Errorf("registry: its DAG: %w", err)
 	}
-	return &blocks{node: n, dag: dag, local: merkledag.NewDAGService(blockservice.New(dag.BlockStore(), nil))}, nil
+	return &blocks{node: n, dag: dag, pins: n.Pins(), local: merkledag.NewDAGService(blockservice.New(dag.BlockStore(), nil))}, nil
 }
 
+// writer is where a keep writes its blocks: the node's DAG as that one write sees it,
+// holding each block until the keep holds or pins what it wrote.
+type writer interface {
+	ipld.DAGService
+	AddFile(ctx context.Context, r io.Reader) (ipld.Node, error)
+}
+
+func (b *blocks) writing() *peer.Writing { return b.pins.Writing(b.dag) }
+
 // add keeps content, and is its root.
-func (b *blocks) add(ctx context.Context, content io.Reader) (cid.Cid, error) {
-	nd, err := b.dag.AddFile(ctx, content, nil)
+func (b *blocks) add(ctx context.Context, w writer, content io.Reader) (cid.Cid, error) {
+	nd, err := w.AddFile(ctx, content)
 	if err != nil {
 		return cid.Undef, err
 	}
@@ -77,8 +88,8 @@ func (b *blocks) complete(ctx context.Context, root cid.Cid) (bool, error) {
 			return false, err
 		}
 		if !sum.Equals(c) {
-			if err := b.dag.DeleteBlocks(ctx, []cid.Cid{c}); err != nil {
-				return false, fmt.Errorf("deleting %s, which rotted: %w", c, err)
+			if _, err := b.node.Rotted(ctx, c); err != nil {
+				return false, fmt.Errorf("telling the node %s rotted: %w", c, err)
 			}
 			return false, nil
 		}
@@ -102,51 +113,6 @@ func (b *blocks) read(ctx context.Context, root cid.Cid) (io.ReadCloser, error) 
 		return treeTar(ctx, b.local, nd), nil
 	}
 	return ufsio.NewDagReader(ctx, nd, b.local)
-}
-
-// sweep deletes every block here that no root in keep reaches. Blocks are marked by
-// their multihash, which is all a blockstore keys them by: it lists them as raw
-// cids, whatever codec linked them.
-func (b *blocks) sweep(ctx context.Context, keep []cid.Cid) (int, error) {
-	marked := map[string]bool{}
-	stack := append([]cid.Cid(nil), keep...)
-	for len(stack) > 0 {
-		c := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if marked[string(c.Hash())] {
-			continue
-		}
-		marked[string(c.Hash())] = true
-		block, err := b.dag.BlockStore().Get(ctx, c)
-		if ipld.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return 0, err
-		}
-		links, err := linksOf(c, block.RawData())
-		if err != nil {
-			return 0, err
-		}
-		stack = append(stack, links...)
-	}
-	all, err := b.dag.BlockStore().AllKeysChan(ctx)
-	if err != nil {
-		return 0, err
-	}
-	var gone []cid.Cid
-	for c := range all {
-		if !marked[string(c.Hash())] {
-			gone = append(gone, c)
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return 0, err
-	}
-	if len(gone) == 0 {
-		return 0, nil
-	}
-	return len(gone), b.dag.DeleteBlocks(ctx, gone)
 }
 
 // linksOf is what a block links to: nothing for a raw leaf.

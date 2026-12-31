@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/ipfs/go-datastore"
@@ -90,10 +91,14 @@ type lazyDAG struct {
 	once sync.Once
 	dag  *DAGService
 	err  error
+	made atomic.Bool
 }
 
 func (l *lazyDAG) open(ctx context.Context, store datastore.Batching, h host.Host, r routing.Routing, prefix protocol.ID) (*DAGService, error) {
-	l.once.Do(func() { l.dag, l.err = newDAG(ctx, store, h, r, prefix) })
+	l.once.Do(func() {
+		l.dag, l.err = newDAG(ctx, store, h, r, prefix)
+		l.made.Store(l.err == nil)
+	})
 	return l.dag, l.err
 }
 

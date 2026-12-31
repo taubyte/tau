@@ -105,6 +105,7 @@ func (p *node) cleanup() error {
 	// The context goes first, then each DAG service, before the store it reads.
 	// Close is idempotent, so racing the autoclose is safe.
 	p.ctx_cancel()
+	p.collecting.Wait()
 	if err := p.closeScopes(); err != nil {
 		errs = append(errs, err)
 	}

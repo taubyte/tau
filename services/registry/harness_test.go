@@ -465,6 +465,26 @@ func blocksHere(t *testing.T, s *server) int {
 	return n
 }
 
+// collected runs the collector of s's node, as the node runs it every so often.
+func collected(t *testing.T, s *server) {
+	if _, err := s.blocks.node.Collect(t.Context()); err != nil {
+		t.Errorf("collecting: %v", err)
+	}
+}
+
+// blocksLeft is how many blocks s's node holds once its collector ran.
+func blocksLeft(t *testing.T, s *server) int {
+	collected(t, s)
+	return blocksHere(t, s)
+}
+
+// collectedAway reports whether c is gone from s's node once its collector ran.
+func collectedAway(t *testing.T, s *server, c cid.Cid) bool {
+	collected(t, s)
+	has, err := s.blocks.dag.BlockStore().Has(t.Context(), c)
+	return err == nil && !has
+}
+
 func waitFor(t *testing.T, cond func() bool, msg string) {
 	t.Helper()
 	require.Eventually(t, cond, 30*time.Second, 20*time.Millisecond, msg)

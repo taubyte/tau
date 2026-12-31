@@ -85,7 +85,9 @@ type node struct {
 	messaging           *pubsub.PubSub
 	dag                 lazyDAG
 	pins                pinning
-	peering             PeeringService
+	// collecting is the collector's loop, waited for before the DAG it reads closes.
+	collecting sync.WaitGroup
+	peering    PeeringService
 	// mocknet is the network a mock node was made on, nil for a real one.
 	mocknet *Mocknet
 

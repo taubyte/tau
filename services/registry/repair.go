@@ -23,9 +23,9 @@ import (
 // change to the index ends a pass after the fetch it interrupted, so a new keep is
 // placed before a backlog.
 //
-// Then a sweep deletes every block no root this node holds or streams reaches. Every
-// Verify, the pass first checks each block of what this node holds, deleting what
-// rotted, and fetches what that left missing.
+// What this node holds it pins; letting a root go unpins it, and the node's collector
+// deletes what no pin keeps. Every Verify, the pass first checks each block of what
+// this node holds, telling the node what rotted, and fetches what that left missing.
 
 // repairs runs passes until the registry closes: at once, at each change of the
 // index, and every Repair otherwise, as discovery may have found or lost a node.
@@ -89,9 +89,6 @@ func (s *server) repair(ctx context.Context, verify bool) (again bool, err error
 
 	var errs []error
 	known := map[cid.Cid]bool{}
-	// A sweep reads every block here, so it runs when a pass let something go, and
-	// with each verification, which also frees what a keep that broke off left.
-	freed := verify
 	for _, r := range roots {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -123,11 +120,7 @@ func (s *server) repair(ctx context.Context, verify bool) (again bool, err error
 			default:
 			}
 		case have && !want && !s.pinnedNow(root) && (r.named && s.heldByAll(ctx, root, desired) || !r.named && s.unnamed(ctx, r.cid)):
-			if err := s.release(ctx, root, marked); err != nil {
-				errs = append(errs, err)
-			} else {
-				freed = true
-			}
+			errs = append(errs, s.release(ctx, root, marked))
 		case have && !marked:
 			// Held and not said: a mark lost to a leader change, or one this node let
 			// go of and took back.
@@ -144,9 +137,6 @@ func (s *server) repair(ctx context.Context, verify bool) (again bool, err error
 		if !known[root] {
 			errs = append(errs, s.hold(ctx, root, true))
 		}
-	}
-	if freed {
-		errs = append(errs, s.sweep(ctx))
 	}
 	return false, errors.Join(errs...)
 }
@@ -173,8 +163,7 @@ func (s *server) take(ctx context.Context, root cid.Cid, holders []string) error
 	if len(from) == 0 {
 		return fmt.Errorf("%s is held by no other node to fetch it from", root)
 	}
-	s.writing.RLock()
-	defer s.writing.RUnlock()
+	defer s.pin(root)()
 	ctx, cancel := context.WithTimeout(ctx, s.timing.Fetch)
 	defer cancel()
 	if err := s.blocks.fetch(ctx, root, from); err != nil {
@@ -227,7 +216,7 @@ func (s *server) holds(ctx context.Context, id libp2ppeer.ID, root cid.Cid) bool
 }
 
 // release lets go of root here: the index stops naming this node first, then this
-// node forgets it, and the sweep frees its blocks.
+// node forgets and unpins it, and the node's collector frees its blocks.
 func (s *server) release(ctx context.Context, root cid.Cid, marked bool) error {
 	if marked {
 		if err := s.hold(ctx, root, false); err != nil {
@@ -241,29 +230,4 @@ func (s *server) pinnedNow(root cid.Cid) bool {
 	s.pinMu.Lock()
 	defer s.pinMu.Unlock()
 	return s.pinned[root] > 0
-}
-
-// sweep deletes every block that neither a root held here nor one a read streams
-// reaches. Nothing writes blocks meanwhile.
-func (s *server) sweep(ctx context.Context) error {
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	here, err := s.local.all(ctx)
-	if err != nil {
-		return err
-	}
-	keep := make([]cid.Cid, 0, len(here))
-	for root := range here {
-		keep = append(keep, root)
-	}
-	s.pinMu.Lock()
-	for root := range s.pinned {
-		keep = append(keep, root)
-	}
-	s.pinMu.Unlock()
-	n, err := s.blocks.sweep(ctx, keep)
-	if n > 0 {
-		logger.Debugf("swept %d blocks", n)
-	}
-	return err
 }

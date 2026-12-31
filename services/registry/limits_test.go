@@ -286,7 +286,6 @@ func TestWhatTheCountDropsMakesRoomForAKeep(t *testing.T) {
 // Another environment's size is its own, and its refusal lets go of nothing this
 // node holds for another artifact.
 func TestBytesAnEnvironmentKeepsTwiceCountOnce(t *testing.T) {
-	ctx := t.Context()
 	c := newCloud(t, 1, keeping(10, 1000), quick)
 	b := content(81, 600)
 	k := c.keepOn(0, shop("c1"), b)
@@ -298,7 +297,7 @@ func TestBytesAnEnvironmentKeepsTwiceCountOnce(t *testing.T) {
 	_, err := c.keepAt(0, shopIn("staging", "c1"), staging.limits(), b)
 	require.ErrorIs(t, err, client.ErrOverSize)
 	require.ErrorContains(t, err, "held by nothing else")
-	require.NoError(t, c.regs[0].sweep(ctx))
+	collected(t, c.regs[0])
 	require.Equal(t, b, c.here(0, k.CID), "what prod names is still held here")
 }
 

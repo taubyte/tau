@@ -32,6 +32,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/registry/v1/registryv1connect"
@@ -113,13 +114,9 @@ type server struct {
 	watches *protocolcache.Server
 	server  *rpc.Server
 
-	// writing is held to read by whatever writes blocks, a keep or a fetch, until
-	// what it wrote is recorded as held here, and to write by a sweep: a sweep
-	// never sees blocks nothing has claimed yet.
-	writing sync.RWMutex
-
-	// pinned is every root a read is streaming from here, which a sweep keeps
-	// whatever this node holds.
+	// pinned is every root a read is streaming from here or a keep or a fetch is
+	// writing, each held on the node for as long, whatever this node holds; a
+	// repair lets none of them go.
 	pinMu  sync.Mutex
 	pinned map[cid.Cid]int
 
@@ -149,7 +146,7 @@ func (s *server) Start(ctx context.Context) error {
 	s.deployments = manifests.New(p).Table()
 	s.peers = discovery.Find(p, client.Protocol)
 	s.reach = client.New(p)
-	s.local = holdings{store: namespace.Wrap(p.Store(), ds.NewKey("registry"))}
+	s.local = holdings{store: namespace.Wrap(p.Store(), ds.NewKey("registry")), pins: p.Pins()}
 	var err error
 	if s.projects, err = manifests.NewCache(s.deployments, loadProject); err != nil {
 		s.Close()
@@ -231,8 +228,10 @@ func (s *server) closing() error {
 	return nil
 }
 
-// pin keeps root's blocks through any sweep until the release it returns.
+// pin holds root's blocks on the node, and keeps a repair here from letting root go,
+// until the release it returns.
 func (s *server) pin(root cid.Cid) func() {
+	held := s.blocks.pins.Hold(root, peer.Tree)
 	s.pinMu.Lock()
 	s.pinned[root]++
 	s.pinMu.Unlock()
@@ -242,6 +241,7 @@ func (s *server) pin(root cid.Cid) func() {
 			delete(s.pinned, root)
 		}
 		s.pinMu.Unlock()
+		held.Release()
 	}
 }
 

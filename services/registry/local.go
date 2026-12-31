@@ -7,23 +7,36 @@ import (
 	"github.com/ipfs/go-cid"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
+
+	"github.com/taubyte/tau/p2p/peer"
 )
 
 // heldPrefix is where a node keeps, in its own store, the roots it holds.
 const heldPrefix = "/held"
 
-// holdings is what this node holds, as it knows it itself: a root is written here,
-// durably, before the index is told, and dropped from here only after the index
-// stopped naming this node. The index is what other nodes read; this is what the
-// sweep keeps, so a sweep never trusts an index this node has not caught up with.
+// heldPin is the reason the registry pins a root it holds.
+const heldPin = "held"
+
+// holdings is what this node holds, as it knows it itself: a root is pinned and
+// written here, durably, before the index is told, and dropped from here and
+// unpinned only after the index stopped naming this node. The index is what other
+// nodes read; this is what the node's collector keeps, so a root is never let go of
+// on an index this node has not caught up with.
 type holdings struct {
 	store ds.Batching
+	pins  peer.Pins
 }
 
 func heldKey(root cid.Cid) ds.Key { return ds.NewKey(heldPrefix).ChildString(root.String()) }
 
-// hold records root as held here, durably.
+// hold records root as held here, durably, pinned first.
 func (h holdings) hold(ctx context.Context, root cid.Cid) error {
+	if err := h.pins.Pin(ctx, heldPin, root, peer.Tree); err != nil {
+		return err
+	}
+	if err := h.pins.Sync(ctx); err != nil {
+		return err
+	}
 	k := heldKey(root)
 	if err := h.store.Put(ctx, k, nil); err != nil {
 		return err
@@ -31,13 +44,16 @@ func (h holdings) hold(ctx context.Context, root cid.Cid) error {
 	return h.store.Sync(ctx, k)
 }
 
-// drop forgets root as held here.
+// drop forgets root as held here, then unpins it.
 func (h holdings) drop(ctx context.Context, root cid.Cid) error {
 	k := heldKey(root)
 	if err := h.store.Delete(ctx, k); err != nil {
 		return err
 	}
-	return h.store.Sync(ctx, k)
+	if err := h.store.Sync(ctx, k); err != nil {
+		return err
+	}
+	return h.pins.Unpin(ctx, heldPin, root)
 }
 
 func (h holdings) has(ctx context.Context, root cid.Cid) (bool, error) {

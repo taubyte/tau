@@ -26,6 +26,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/rpc/rpctest"
@@ -143,7 +144,6 @@ func TestEachEnvironmentResolvesWhatItBuilt(t *testing.T) {
 // on each node holding it and the index naming each holder once. The root is kept
 // while either artifact names it, and let go once neither does.
 func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
-	ctx := t.Context()
 	c := newCloud(t, 2, holding(2, 2), quick)
 	b := content(33, 600<<10)
 	prod := c.keepOn(0, shopIn("prod", "c1"), b)
@@ -178,7 +178,7 @@ func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
 	moved := c.keepOn(0, shopIn("prod", "c1"), other)
 	waitFor(t, func() bool { return len(c.holders(moved.CID)) == 2 }, "both nodes never held prod's new build")
 	for i, s := range c.regs {
-		require.NoError(t, s.sweep(ctx))
+		collected(t, s)
 		require.Equal(t, b, c.here(i, staging.CID), "node %d let go of what staging still names", i)
 	}
 	waitFor(t, func() bool { return c.indexedEverywhere(staging.CID, both) }, "the index let go of a root staging still names")
@@ -191,10 +191,7 @@ func TestTheSameBytesTwoEnvironmentsBuiltAreKeptOnce(t *testing.T) {
 	root, err := cid.Decode(staging.CID)
 	require.NoError(t, err)
 	for i, s := range c.regs {
-		waitFor(t, func() bool {
-			has, err := s.blocks.dag.BlockStore().Has(ctx, root)
-			return err == nil && !has
-		}, "the root nothing names was never swept")
+		waitFor(t, func() bool { return collectedAway(t, s, root) }, "the root nothing names was never collected")
 		require.Equal(t, other, c.here(i, again.CID))
 	}
 }
@@ -571,7 +568,7 @@ func TestOnlyTheNodesRendezvousNamesKeepHolding(t *testing.T) {
 	again := c.keepOn(o, shop("c2"), b)
 	require.Equal(t, k.CID, again.CID)
 	waitFor(t, settled, "the node not named kept holding")
-	waitFor(t, func() bool { return blocksHere(t, c.regs[o]) == 0 }, "the node not named kept the blocks")
+	waitFor(t, func() bool { return blocksLeft(t, c.regs[o]) == 0 }, "the node not named kept the blocks")
 
 	// A READ THROUGH A NODE HOLDING NOTHING is answered from a node that holds it.
 	require.Equal(t, b, c.bytesOf(c.at(o), k.CID))
@@ -597,10 +594,7 @@ func TestARootNoArtifactNamesIsLetGoEverywhere(t *testing.T) {
 	oldRoot, err := cid.Decode(old.CID)
 	require.NoError(t, err)
 	for i, s := range c.regs {
-		waitFor(t, func() bool {
-			has, err := s.blocks.dag.BlockStore().Has(ctx, oldRoot)
-			return err == nil && !has
-		}, "the first build's blocks were never swept")
+		waitFor(t, func() bool { return collectedAway(t, s, oldRoot) }, "the first build's blocks were never collected")
 		require.Equal(t, b, c.here(i, k.CID))
 	}
 }
@@ -611,16 +605,16 @@ func TestARootHeldHereThatNoArtifactNamesIsLetGo(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, holding(3, 2), quick)
 	s := c.regs[0]
-	s.writing.RLock()
-	root, err := s.blocks.add(ctx, bytes.NewReader(content(8, 600<<10)))
+	w := s.blocks.writing()
+	root, err := s.blocks.add(ctx, w, bytes.NewReader(content(8, 600<<10)))
 	if err == nil {
 		err = s.local.hold(ctx, root)
 	}
-	s.writing.RUnlock()
+	w.Release()
 	require.NoError(t, err)
 	waitFor(t, func() bool {
 		held, err := s.local.has(ctx, root)
-		return err == nil && !held && blocksHere(t, s) == 0
+		return err == nil && !held && blocksLeft(t, s) == 0
 	}, "a root nothing names was kept")
 	require.Empty(t, indexed(t, s, root.String()))
 }
@@ -637,7 +631,7 @@ func TestANodeKeepsWhatItHoldsWhateverItsIndexSays(t *testing.T) {
 	k := c.keepOn(0, shop("c1"), b)
 	require.NoError(t, s.index.hold(ctx, k.CID, s.self.String(), false))
 	waitFor(t, func() bool { return slices.Contains(indexed(t, s, k.CID), s.self.String()) }, "the index was never told again")
-	require.NoError(t, s.sweep(ctx))
+	collected(t, s)
 	require.Equal(t, b, c.here(0, k.CID))
 }
 
@@ -724,17 +718,15 @@ func TestABlockThatWentMissingIsFetchedAgain(t *testing.T) {
 	require.Equal(t, b, c.here(1, k.CID))
 }
 
-// A SWEEP THAT CANNOT READ A ROOT IT KEEPS DELETES NOTHING: a block its codec cannot
-// decode might link to anything, so nothing can be called unreached. A root it keeps
-// that is not here reaches nothing, and what no root reaches goes.
-func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
+// A COLLECTION THAT CANNOT READ A ROOT PINNED DELETES NOTHING: a block its codec
+// cannot decode might link to anything, so nothing can be called unreached. A root
+// pinned that is not here reaches nothing, and what no pin reaches goes.
+func TestACollectionThatCannotReadAPinnedRootDeletesNothing(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, holding(1, 1), quick)
 	s := c.regs[0]
 	b := content(15, 600<<10)
 	k := c.keepOn(0, shop("c1"), b)
-	root, err := cid.Decode(k.CID)
-	require.NoError(t, err)
 
 	garbage := []byte("not a dag-pb node")
 	sum, err := multihash.Sum(garbage, multihash.SHA2_256, -1)
@@ -743,19 +735,18 @@ func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
 	blk, err := blockformat.NewBlockWithCid(garbage, broken)
 	require.NoError(t, err)
 
-	// The test sweeps by hand, so it holds what a sweep holds: the registry's own
-	// sweep would take the block it plants, which nothing claims, before it looks.
-	s.writing.Lock()
-	swept := false
-	defer func() {
-		if !swept {
-			s.writing.Unlock()
-		}
-	}()
-	require.NoError(t, s.blocks.dag.BlockStore().Put(ctx, blk))
+	pins := s.blocks.pins
+	w := s.blocks.writing()
+	require.NoError(t, w.WriteBlock(ctx, blk))
+	require.NoError(t, w.Pin(ctx, "broken", broken, peer.Tree))
+	require.NoError(t, w.Pin(ctx, "missing", unkept(t), peer.Tree))
+	plain := s.blocks.writing()
+	stray, err := s.blocks.add(ctx, plain, bytes.NewReader(content(16, 600<<10)))
+	require.NoError(t, err)
+	plain.Release()
 
 	before := blocksHere(t, s)
-	_, err = s.blocks.sweep(ctx, []cid.Cid{broken})
+	_, err = s.blocks.node.Collect(ctx)
 	require.Error(t, err)
 	require.Equal(t, before, blocksHere(t, s), "nothing was deleted")
 	_, err = s.blocks.complete(ctx, broken)
@@ -764,14 +755,9 @@ func TestASweepThatCannotReadARootItKeepsDeletesNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, leaf, "a raw leaf links to nothing, whatever its bytes")
 
-	gone, err := s.blocks.sweep(ctx, []cid.Cid{root, unkept(t)})
-	require.NoError(t, err)
-	require.NotZero(t, gone)
-	has, err := s.blocks.dag.BlockStore().Has(ctx, broken)
-	require.NoError(t, err)
-	require.False(t, has, "a block no root reaches goes")
-	swept = true
-	s.writing.Unlock()
+	require.NoError(t, pins.Unpin(ctx, "broken", broken))
+	require.True(t, collectedAway(t, s, broken), "a block no pin reaches goes")
+	require.True(t, collectedAway(t, s, stray))
 	require.Equal(t, b, c.here(0, k.CID))
 }
 
@@ -913,7 +899,7 @@ func TestAKeepThatBrokeOffLeavesNoBlocks(t *testing.T) {
 		return err
 	})
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-	waitFor(t, func() bool { return blocksHere(t, c.regs[0]) == 0 }, "what the broken keep wrote was never swept")
+	waitFor(t, func() bool { return blocksLeft(t, c.regs[0]) == 0 }, "what the broken keep wrote was never collected")
 }
 
 func TestAKeepHeldByTooFewIsOneToTryAgain(t *testing.T) {
@@ -976,7 +962,7 @@ func TestAKeepNoIndexRecordsIsRefusedAndLetGo(t *testing.T) {
 			break
 		}
 	}
-	waitFor(t, func() bool { return blocksHere(t, f) == 0 }, "what the keep wrote was never swept")
+	waitFor(t, func() bool { return blocksLeft(t, f) == 0 }, "what the keep wrote was never collected")
 }
 
 func TestAKeepWithoutTheRegionsSettingsIsUnavailable(t *testing.T) {

@@ -119,7 +119,7 @@ func treeNames(name string) ([]string, error) {
 }
 
 // addTree keeps the tar content as a tree, and is its root.
-func (b *blocks) addTree(ctx context.Context, content io.Reader) (cid.Cid, error) {
+func (b *blocks) addTree(ctx context.Context, w writer, content io.Reader) (cid.Cid, error) {
 	r := tar.NewReader(content)
 	root := newTreeDir()
 	for {
@@ -138,9 +138,9 @@ func (b *blocks) addTree(ctx context.Context, content io.Reader) (cid.Cid, error
 		case tar.TypeDir:
 			_, err = root.dir(names)
 		case tar.TypeReg:
-			err = b.addTreeFile(ctx, root, names, r)
+			err = addTreeFile(ctx, w, root, names, r)
 		case tar.TypeSymlink:
-			err = b.addTreeLink(ctx, root, names, h.Linkname)
+			err = addTreeLink(ctx, w, root, names, h.Linkname)
 		default:
 			err = fmt.Errorf("%w, and its %q is none of them", errNotATree, h.Name)
 		}
@@ -153,25 +153,25 @@ func (b *blocks) addTree(ctx context.Context, content io.Reader) (cid.Cid, error
 	if _, err := io.Copy(io.Discard, content); err != nil {
 		return cid.Undef, err
 	}
-	nd, err := root.store(ctx, b.dag)
+	nd, err := root.store(ctx, w)
 	if err != nil {
 		return cid.Undef, err
 	}
 	return nd.Cid(), nil
 }
 
-func (b *blocks) addTreeFile(ctx context.Context, root *treeDir, names []string, r io.Reader) error {
+func addTreeFile(ctx context.Context, w writer, root *treeDir, names []string, r io.Reader) error {
 	if len(names) == 0 {
 		return fmt.Errorf("%w: it has a file where its root is", errNotATree)
 	}
-	nd, err := b.dag.AddFile(ctx, r, nil)
+	nd, err := w.AddFile(ctx, r)
 	if err != nil {
 		return err
 	}
 	return root.put(names, nd)
 }
 
-func (b *blocks) addTreeLink(ctx context.Context, root *treeDir, names []string, target string) error {
+func addTreeLink(ctx context.Context, w writer, root *treeDir, names []string, target string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("%w: it has a link where its root is", errNotATree)
 	}
@@ -183,7 +183,7 @@ func (b *blocks) addTreeLink(ctx context.Context, root *treeDir, names []string,
 	if err := nd.SetCidBuilder(treePrefix); err != nil {
 		return err
 	}
-	if err := b.dag.Add(ctx, nd); err != nil {
+	if err := w.Add(ctx, nd); err != nil {
 		return err
 	}
 	return root.put(names, nd)
