@@ -245,10 +245,12 @@ type server struct {
 	mu         sync.Mutex
 	rounds     map[string]*round
 	lastRoster []string
-	// leaseLed is whether this node has swept since it came to lead; leaseRoster
-	// the newest ring's peers then, and leaseFrom when the leases last restarted.
+	// leaseLed is whether this node has swept since a pass last found it not
+	// leading; leaseRoster and leaseRing the roster and the newest ring's peers then,
+	// and leaseFrom when the leases last restarted.
 	leaseLed    bool
 	leaseRoster []string
+	leaseRing   []string
 	leaseFrom   int64
 
 	// writing serialises the leader's versioned writes.

@@ -156,9 +156,14 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 		require.NoError(t, err)
 		return true
 	}, 30*time.Second, 100*time.Millisecond, "a release off the leader was never made")
-	_, held, err := leaseAt(c.leader().storage, leaseOf(pathOf(k)))
-	require.NoError(t, err)
-	assert.True(t, held, "a release off the leader left no lease")
+	require.Eventually(t, func() bool {
+		for _, s := range c.live() {
+			if _, held, err := leaseAt(s.storage, leaseOf(pathOf(k))); err != nil || !held {
+				return false
+			}
+		}
+		return true
+	}, 30*time.Second, 20*time.Millisecond, "a release off the leader left no lease")
 
 	// A write already sent on once is refused rather than chasing leadership.
 	sent := connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})

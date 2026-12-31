@@ -124,7 +124,8 @@ type Secrets struct {
 	// transient is each key's genesis key in use while the keyring cannot keep one.
 	transient map[string]*keyringv1.StoredKey
 	// unreleased is each copy this node's rotation moved secrets off and has not
-	// released yet, by the name it is held under; every pass tries again.
+	// released yet, by the name it is held under; every pass rotating its key tries
+	// again. One of a key no secret is under any more waits for its expiry.
 	unreleased map[string]*keyringv1.StoredKey
 
 	// rotation serialises rotation passes; counted is what the last one left on
@@ -643,14 +644,14 @@ type sealedSecret struct {
 }
 
 // Rotate moves every key the service's secrets are sealed under that is due -- the
-// best ring on offer is newer than its newest version's, or a quarter of the newest
-// version's lifetime is left -- to a new version in that ring, re-encrypts the
-// secrets sealed under an older version or another copy, and releases each copy it
-// moved them all off. The keyring deletes a released copy once its lease passes
-// with no use. A rotation another node of the service just made is the one taken
-// up. Secrets
-// sealed under the genesis ring move to a ring of the keyring whenever it can keep
-// a key. Transient is counted afresh after every pass.
+// best ring on offer is newer than its newest version's, or less than a quarter of
+// the newest version's lifetime is left -- to a new version in that ring,
+// re-encrypts the secrets sealed under an older version or another copy, and
+// releases each copy it moved them all off. The keyring deletes a released copy
+// once its lease passes with no use. A rotation another node of the service just
+// made is the one taken up. Secrets sealed under the genesis ring move to a ring of
+// the keyring whenever it can keep a key. Transient is counted afresh after every
+// pass.
 func (s *Secrets) Rotate(ctx context.Context) error {
 	s.rotation.Lock()
 	defer s.rotation.Unlock()
@@ -805,9 +806,10 @@ func (s *Secrets) sealedNow(ctx context.Context, name string, under *keyringv1.S
 // releaseLeft releases every copy of ref this node moved secrets off, in this pass
 // or an earlier one, that no secret this pass read is still sealed under. A copy
 // stays to release while a secret is still under it, and while the keyring does not
-// answer. A copy this client never saw a secret leave is never released by it: a
-// secret it cannot see, another node's or another side's, may be under it. The
-// keyring deletes a copy nobody released when it expires.
+// answer. A copy this client never saw a secret leave is never released by it. One
+// it did see secrets leave may still hold a secret it cannot see, another side's
+// after a split: the lease protects that secret, which its own side's use keeps.
+// The keyring deletes a copy nobody released when it expires.
 func (s *Secrets) releaseLeft(ctx context.Context, ref *keyringv1.KeyRef, left map[string]*keyringv1.StoredKey, kept map[string]bool) error {
 	s.mu.Lock()
 	maps.Copy(s.unreleased, left)

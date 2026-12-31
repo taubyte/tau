@@ -80,6 +80,7 @@ func (srv *server) used(ctx context.Context, k *keyringv1.StoredKey, sent bool) 
 		return
 	}
 	if sent {
+		logger.Warnf("a use of %s sent here found this node not leading", pathOf(k))
 		return
 	}
 	if err := srv.useOnLeader(ctx, k); err != nil {
@@ -98,6 +99,8 @@ func (srv *server) useOnLeader(ctx context.Context, k *keyringv1.StoredKey) erro
 	}
 	out := connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion(), Copy: k.GetCopy()})
 	out.Header().Set(sentHeader, "1")
+	ctx, cancel := context.WithTimeout(ctx, storageTimeout)
+	defer cancel()
 	_, err = api.Key(ctx, out)
 	return err
 }
@@ -133,8 +136,9 @@ func (srv *server) unleaseHeld(k *keyringv1.StoredKey) error {
 // once the last copy encrypted to it does. It converges from whatever it finds: a
 // pass missed or run twice changes nothing.
 //
-// Every open lease runs a whole lease from the last time the roster changed, or
-// this node came to lead: one ending sooner is restarted then. Nodes rejoining after
+// Every open lease runs a whole lease from the last time the roster or the newest
+// ring's peers changed, or a pass found this node leading after one that did not:
+// one ending sooner is restarted then. Nodes rejoining after
 // a split bring the leases their side wrote while apart; restarted, each gives the
 // side that kept using its copy a whole lease to show it.
 //
@@ -209,7 +213,9 @@ func (srv *server) sweep() error {
 }
 
 // leasesFrom is when every open lease last restarted: when this node, leading,
-// first swept, or last saw the newest ring's peers change.
+// first swept, or last saw the roster or the newest ring's peers change. The roster
+// changes as soon as discovery finds nodes rejoining; the ring's peers only once a
+// ring over them is made, and stay as they are while discovery comes and goes.
 func (srv *server) leasesFrom(now int64) (int64, error) {
 	all, err := rings(srv.storage)
 	if err != nil {
@@ -219,16 +225,17 @@ func (srv *server) leasesFrom(now int64) (int64, error) {
 	if len(all) > 0 {
 		peers = all[0].GetPeers()
 	}
+	roster := srv.roster()
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	if !srv.leaseLed || !slices.Equal(peers, srv.leaseRoster) {
-		srv.leaseLed, srv.leaseRoster, srv.leaseFrom = true, slices.Clone(peers), now
+	if !srv.leaseLed || !slices.Equal(roster, srv.leaseRoster) || !slices.Equal(peers, srv.leaseRing) {
+		srv.leaseLed, srv.leaseRoster, srv.leaseRing, srv.leaseFrom = true, roster, slices.Clone(peers), now
 	}
 	return srv.leaseFrom, nil
 }
 
-// notLeading forgets when the leases last restarted: whenever this node comes to
-// lead again, it restarts them.
+// notLeading forgets when the leases last restarted: the next pass that finds this
+// node leading restarts them.
 func (srv *server) notLeading() {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()

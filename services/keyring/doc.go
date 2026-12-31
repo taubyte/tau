@@ -45,8 +45,9 @@
 // from whatever it finds. A use served by another node is sent to the leader, only
 // for a copy on a lease. A ring retires once no copy is encrypted to it.
 //
-// Every open lease runs a whole lease from the last time the newest ring's peers
-// changed, or a node came to lead: one ending sooner is restarted then. Raft merges
+// Every open lease runs a whole lease from the last time the leader saw the roster
+// or the newest ring's peers change, or a pass found it leading after one that did
+// not: one ending sooner is restarted then. Raft merges
 // groups that formed apart key by key, so a lease, or a deletion, one side wrote
 // while apart lands on the other. A lease is therefore the longest a side of a split
 // can go without rotating off a copy both sides hold: one released on the other side

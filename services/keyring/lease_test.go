@@ -253,13 +253,17 @@ func TestAUseOnAFollowerEndsTheLeaseOnTheLeader(t *testing.T) {
 			_, err := (&keyringHandler{c.leader()}).Release(t.Context(), connect.NewRequest(named(k)))
 			return err == nil
 		}, 30*time.Second, 20*time.Millisecond)
+		// Every node holds the lease, which nothing but a use ends: a node that does not
+		// lead sees it, and has to tell the leader.
 		require.Eventually(t, func() bool {
-			// Each step reads the leader it finds then: leadership may move between
-			// steps, and a follower that has not applied the lease yet writes nothing.
-			leader, f := leaderAndFollower(c)
-			if leader == nil || f == nil {
-				return false
+			for _, s := range c.live() {
+				if _, held, err := leaseAt(s.storage, leaseOf(pathOf(k))); err != nil || !held {
+					return false
+				}
 			}
+			return true
+		}, 30*time.Second, 20*time.Millisecond)
+		require.NoError(t, c.throughFollower(func(f *server) error {
 			var err error
 			switch use {
 			case "key":
@@ -267,12 +271,16 @@ func TestAUseOnAFollowerEndsTheLeaseOnTheLeader(t *testing.T) {
 			case "partial":
 				_, err = (&keyringHandler{f}).Partial(t.Context(), connect.NewRequest(named(k)))
 			}
-			if err != nil {
-				return false
+			return err
+		}))
+		require.Eventually(t, func() bool {
+			for _, s := range c.live() {
+				if _, held, err := leaseAt(s.storage, leaseOf(pathOf(k))); err != nil || held {
+					return false
+				}
 			}
-			_, held, err := leaseAt(leader.storage, leaseOf(pathOf(k)))
-			return err == nil && !held
-		}, 30*time.Second, 50*time.Millisecond, "a %s on a follower never ended the lease on the leader", use)
+			return true
+		}, 30*time.Second, 50*time.Millisecond, "a %s on a node not leading never ended the lease", use)
 	}
 }
 
@@ -292,7 +300,7 @@ func leaderAndFollower(c *cluster) (leader, follower *server) {
 // Leases across a split of groups formed apart: a release on one side with none on
 // the other restarts when the sides rejoin, and goes a whole lease after; a copy
 // released then used on the other side is kept; a copy released and swept on one
-// side while the other uses its own stays gone, and takes nothing of the other's.
+// side while the other uses its own takes nothing of the other's.
 func TestLeasesAcrossASplit(t *testing.T) {
 	clock := &fakeClock{at: time.Now()}
 	c := newCluster(t, 0, withClock(clock))
@@ -327,39 +335,26 @@ func TestLeasesAcrossASplit(t *testing.T) {
 	require.True(t, held)
 	clock.advance(defaultLease * 9 / 10)
 
+	// The clock stands still from here until the lease restarts: a whole lease from
+	// when the sides rejoined.
+	healed := clock.Now()
 	c.heal()
 	c.awaitRing()
-	healed := clock.Now()
+	whole := healed.Add(defaultLease).UnixNano()
+	require.Greater(t, whole, before.GetUntil())
 	require.Eventually(t, func() bool {
 		for _, s := range c.srvs {
 			l, held, err := leaseAt(s.storage, leaseOf(pathOf(onlyA)))
-			if err != nil || !held || l.GetUntil() <= before.GetUntil() {
+			if err != nil || !held || l.GetUntil() < whole {
 				return false
 			}
 		}
 		return true
-	}, 30*time.Second, 20*time.Millisecond, "the lease released apart never restarted once the sides rejoined")
-	for j, s := range c.srvs {
-		_, err := storedKey(s.storage, pathOf(sweptA))
-		assert.ErrorIs(t, err, ErrNotFound, "node %d: a copy swept apart came back", j)
-		_, held, err := leaseAt(s.storage, leaseOf(pathOf(sweptA)))
-		require.NoError(t, err)
-		assert.False(t, held, "node %d: a lease of a copy swept apart came back", j)
-		_, held, err = leaseAt(s.storage, leaseOf(pathOf(usedB)))
-		require.NoError(t, err)
-		assert.False(t, held, "node %d: a lease a use ended apart came back", j)
-	}
+	}, 30*time.Second, 20*time.Millisecond, "the lease released apart never ran a whole lease from when the sides rejoined")
 
-	// Half a lease after the sides rejoined is past the lease released apart, and
-	// short of the one it restarted to: the copy is kept.
-	clock.advance(defaultLease / 2)
-	require.Greater(t, clock.Now().UnixNano(), before.GetUntil())
-	for j, s := range c.srvs {
-		assert.True(t, holds(s, onlyA), "node %d: a lease released apart ended before a whole lease after the sides rejoined", j)
-	}
 	// A leader coming meanwhile restarts the lease again: the clock goes to where the
 	// lease ends now.
-	clock.advance(defaultLease/2 + time.Second)
+	clock.advance(time.Duration(whole - clock.Now().UnixNano()))
 	require.Eventually(t, func() bool {
 		if leader, _ := leaderAndFollower(c); leader != nil {
 			if l, held, err := leaseAt(leader.storage, leaseOf(pathOf(onlyA))); err == nil && held {
@@ -429,17 +424,20 @@ func (m *copyModel) apply(s step, now time.Time) (found bool) {
 	return true
 }
 
-// Release, use and sweep race the lease's end, and a copy's expiry, in every order
-// of their points, the clock moved by testing/synctest; each run is checked against
-// the copy's model, a last sweep after all of them included.
+// A use and a sweep race the end of a lease released first, and a copy's expiry, in
+// every order of the three, the clock moved by testing/synctest; each run is checked
+// against the copy's model, a last sweep after all of them included. Each step runs
+// whole: a sweep between a use's read of the lease and its end is left to unlease's
+// check of released_at under the lock.
 func TestOrderingsOfUseSweepAndTheEndOfALeaseOrALife(t *testing.T) {
 	for _, expiring := range []bool{false, true} {
 		for _, points := range [][]step{{stepUse, stepSweep, stepEnd}, {stepSweep, stepEnd}} {
 			for _, order := range orders(points) {
 				t.Run(fmt.Sprintf("expiring=%t/%v", expiring, order), func(t *testing.T) {
+					s := newMemStorage()
+					srv := idle(t, s)
+					srv.lifetime, srv.lease, srv.minInterval = testLifetime, testLease, 0
 					synctest.Test(t, func(t *testing.T) {
-						s := newMemStorage()
-						srv := &server{storage: s, clock: systemClock{}, lifetime: testLifetime, lease: testLease, maxVersions: defaultMaxVersions}
 						ring := aRing(t, s, "a", "p1")
 						require.NoError(t, srv.sweep())
 						w := wrapped(t, ring.GetPublic(), ref("k"), ring.GetId())

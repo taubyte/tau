@@ -406,17 +406,34 @@ func (sp *split) sideNames(i int) []string {
 	return out
 }
 
-// After a heal, one side rotates before its service's store has merged the other's.
-// It releases only copies it moved its own secrets off, and the keyring deletes a
-// released copy only once its lease passes with no use: the other side, its keys
-// gone cold, opens its secrets within the lease, so the copy they are sealed under
-// stays, and they open again after the lease. What the first side released and
-// nobody used goes.
+// After a heal, one side rotates before its service's store has merged the other's,
+// and releases the copy it moved its own secrets off. The keyring deletes a released
+// copy only once its lease passes with no use: the other side's copy, released too
+// as the first side does when it moved its secrets through it, is read within the
+// lease, so it stays, and the other side's secrets open cold after the lease. What
+// the first side released and nobody used goes.
 func TestAfterAHealARotationOnOneSideLosesNothingTheOtherStillUses(t *testing.T) {
 	sp := splitThenHeal(t)
 	a, b := sp.sides[0], sp.sides[1]
 	ctx := t.Context()
-	leader := sp.c.leader()
+	leased := func(k *keyringv1.StoredKey, want bool) func() bool {
+		return func() bool {
+			for _, s := range sp.c.live() {
+				if _, held, err := leaseAt(s.storage, leaseOf(pathOf(k))); err != nil || held != want {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	kept := func(k *keyringv1.StoredKey) bool {
+		for _, s := range sp.c.live() {
+			if _, err := storedKey(s.storage, pathOf(k)); err != nil {
+				return false
+			}
+		}
+		return true
+	}
 
 	sp.clock.advance(time.Hour)
 	var rotated passes
@@ -434,12 +451,30 @@ func TestAfterAHealARotationOnOneSideLosesNothingTheOtherStillUses(t *testing.T)
 		}
 		return true
 	}, 60*time.Second, 50*time.Millisecond, "side 0's secrets never moved to ring %s; last passes: %s", sp.merged.GetId(), &rotated)
-	_, held, err := leaseAt(leader.storage, leaseOf(pathOf(a.acked)))
-	require.NoError(t, err)
-	require.True(t, held, "side 0 moved every secret off its copy and did not release it")
+	require.Eventually(t, leased(a.acked, true), 30*time.Second, 20*time.Millisecond,
+		"side 0 moved every secret off its copy and did not release it")
 
-	// Side 1's keys go cold; it opens what it set, under its own copy, within the
-	// lease: a use of that copy.
+	// Side 0 releases side 1's copy too when it moved its secrets through it, which
+	// it does when that copy sorts newest of version 1. Released here outright, the
+	// case runs every time.
+	require.Eventually(t, func() bool {
+		_, err := (&keyringHandler{sp.c.leader()}).Release(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sp.r, Version: b.acked.GetVersion(), Copy: b.acked.GetCopy()}))
+		return err == nil
+	}, 30*time.Second, 50*time.Millisecond)
+	require.Eventually(t, leased(b.acked, true), 30*time.Second, 20*time.Millisecond)
+
+	// Side 1 reads its copy within the lease, as its client does once every hot
+	// period: a use, which ends the lease. A client opening its secrets cold would
+	// rotate them at once onto the merged ring and release the copy itself.
+	require.Eventually(t, func() bool {
+		_, err := (&keyringHandler{sp.c.srvs[1]}).Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sp.r, Version: b.acked.GetVersion(), Copy: b.acked.GetCopy()}))
+		return err == nil
+	}, 30*time.Second, 50*time.Millisecond)
+	require.Eventually(t, leased(b.acked, false), 30*time.Second, 20*time.Millisecond,
+		"side 1 read its copy and the copy's lease did not end")
+
+	// Past the lease, what side 0 released and nobody used is gone; the copy side
+	// 1 used is kept, and its secrets open cold.
 	opened := func() {
 		t.Helper()
 		require.NoError(t, b.secrets.Close())
@@ -451,20 +486,21 @@ func TestAfterAHealARotationOnOneSideLosesNothingTheOtherStillUses(t *testing.T)
 			}
 		}
 	}
-	opened()
-
-	// Past the lease, what side 0 released and nobody used is gone; every copy a
-	// secret of side 1 is sealed under is still kept, and they open cold again.
 	sp.clock.advance(defaultLease)
 	require.Eventually(t, func() bool {
-		_, err := storedKey(leader.storage, pathOf(a.acked))
-		return errors.Is(err, ErrNotFound)
+		for _, s := range sp.c.live() {
+			if _, err := storedKey(s.storage, pathOf(a.acked)); !errors.Is(err, ErrNotFound) {
+				return false
+			}
+		}
+		return true
 	}, 30*time.Second, 20*time.Millisecond, "a copy released and never used outlived its lease")
+	assert.True(t, kept(b.acked), "a copy used within its lease went")
 	for _, name := range sp.sideNames(1) {
 		sealed, err := sealedUnder(ctx, shelf{sp.store, 1}, name)
 		require.NoError(t, err)
-		_, err = storedKey(leader.storage, copyPath(sp.r, sealed.GetVersion(), sealed.GetCopy()))
-		assert.NoError(t, err, "side 1's %s is sealed under version %d copy %s, which went", name, sealed.GetVersion(), sealed.GetCopy())
+		k := &keyringv1.StoredKey{Ref: sp.r, Version: sealed.GetVersion(), Copy: sealed.GetCopy()}
+		assert.True(t, kept(k), "side 1's %s is sealed under version %d copy %s, which went", name, sealed.GetVersion(), sealed.GetCopy())
 	}
 	opened()
 }
