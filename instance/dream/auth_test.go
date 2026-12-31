@@ -19,6 +19,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	"github.com/taubyte/tau/pkg/clients/git/fake"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -78,9 +79,11 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	}, 60*time.Second, time.Second, "the admin signs in once the vault answers")
 	require.NoError(t, last)
 
-	req := connect.NewRequest(&authv1.CreateInviteRequest{Note: "fleet"})
-	req.Header().Set("Authorization", "Bearer "+admin.GetSession().GetAccessToken())
-	inv, err := u0.CreateInvite(ctx, req)
+	inv, err := rpctest.Again(t, func() (*connect.Response[authv1.Invite], error) {
+		req := connect.NewRequest(&authv1.CreateInviteRequest{Note: "fleet"})
+		req.Header().Set("Authorization", "Bearer "+admin.GetSession().GetAccessToken())
+		return u0.CreateInvite(ctx, req)
+	})
 	require.NoError(t, err)
 
 	// Signed up on the other node, which hands the write to the node leading auth's
@@ -94,9 +97,11 @@ func TestSignInAcrossAFleet(t *testing.T) {
 		signedUp = resp.Msg
 		return true
 	}, 60*time.Second, time.Second, "the other node signs up through the leader")
-	link := connect.NewRequest(&authv1.PastedRequest{Provider: f.Host(), Token: f.TokenString()})
-	link.Header().Set("Authorization", "Bearer "+signedUp.GetSession().GetAccessToken())
-	connected, err := s1.Pasted(ctx, link)
+	connected, err := rpctest.Again(t, func() (*connect.Response[authv1.SignedIn], error) {
+		link := connect.NewRequest(&authv1.PastedRequest{Provider: f.Host(), Token: f.TokenString()})
+		link.Header().Set("Authorization", "Bearer "+signedUp.GetSession().GetAccessToken())
+		return s1.Pasted(ctx, link)
+	})
 	require.NoError(t, err)
 	require.Nil(t, connected.Msg.GetSession())
 
@@ -127,10 +132,15 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	}, 60*time.Second, time.Second, "each node's signing key and user reach the other")
 
 	// And the forge identity is now admitted without a tau token, on either.
-	a, err := id0.Admit(ctx, connect.NewRequest(&authv1.Caller{Forge: f.Host(), Subject: fake.Subject}))
+	admit := func(subject string) (*connect.Response[authv1.Admission], error) {
+		return rpctest.Again(t, func() (*connect.Response[authv1.Admission], error) {
+			return id0.Admit(ctx, connect.NewRequest(&authv1.Caller{Forge: f.Host(), Subject: subject}))
+		})
+	}
+	a, err := admit(fake.Subject)
 	require.NoError(t, err)
 	require.True(t, a.Msg.GetAdmitted())
-	a, err = id0.Admit(ctx, connect.NewRequest(&authv1.Caller{Forge: f.Host(), Subject: "stranger"}))
+	a, err = admit("stranger")
 	require.NoError(t, err)
 	require.False(t, a.Msg.GetAdmitted())
 
