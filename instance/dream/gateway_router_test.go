@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/taubyte/tau/core/service"
 
@@ -29,7 +30,7 @@ const routedHost = "routed.example.com"
 
 func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{service.Manifests, service.Worker, service.CM, service.Gateway, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, service.Gateway, service.Placement, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)
@@ -43,16 +44,24 @@ func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	// Three artifacts, one per world.
 	routed := publish(t, u, pids[:1], deployed{name: "with/gateway/router", host: routedHost})[0]
 
+	// A 503 is sent again, as a client sends it: nothing is placed until a worker has
+	// reported itself to placement.
 	ask := func(path string, headers ...string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodPost, "http://"+routedHost+path, bytes.NewReader([]byte("body")))
-		r.Host = routedHost
-		for i := 0; i+1 < len(headers); i += 2 {
-			r.Header.Set(headers[i], headers[i+1])
+		deadline := time.Now().Add(placedBudget)
+		for {
+			r := httptest.NewRequest(http.MethodPost, "http://"+routedHost+path, bytes.NewReader([]byte("body")))
+			r.Host = routedHost
+			for i := 0; i+1 < len(headers); i += 2 {
+				r.Header.Set(headers[i], headers[i+1])
+			}
+			w := httptest.NewRecorder()
+			n.Handler().ServeHTTP(w, r)
+			if w.Code != http.StatusServiceUnavailable || time.Now().After(deadline) {
+				return w
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
-		w := httptest.NewRecorder()
-		n.Handler().ServeHTTP(w, r)
-		return w
 	}
 
 	// THE WHOLE CHAIN. The transformer forwards, the router is handed what it

@@ -92,10 +92,20 @@ func TestAGuardRefusesAnAttachmentBeforeTheUpgrade(t *testing.T) {
 	defer srv.Close()
 
 	// REFUSED, and it is the guard that refused: the header is the fixture's
-	// own deny arm, and nothing else on this path reads it.
-	_, res, err := websocket.DefaultDialer.Dial(
-		"ws://"+strings.TrimPrefix(srv.URL, "http://")+"/",
-		http.Header{"Host": []string{busFor}, "X-Deny": []string{"not on the list"}})
+	// own deny arm, and nothing else on this path reads it. A 503 is sent again,
+	// as a client sends it: nothing is placed until a worker has reported itself.
+	var (
+		res *http.Response
+		err error
+	)
+	for deadline := time.Now().Add(placedBudget); ; time.Sleep(50 * time.Millisecond) {
+		_, res, err = websocket.DefaultDialer.Dial(
+			"ws://"+strings.TrimPrefix(srv.URL, "http://")+"/",
+			http.Header{"Host": []string{busFor}, "X-Deny": []string{"not on the list"}})
+		if err == nil || res == nil || res.StatusCode != http.StatusServiceUnavailable || time.Now().After(deadline) {
+			break
+		}
+	}
 	require.Error(t, err, "the handshake must not complete")
 	require.Equal(t, http.StatusForbidden, res.StatusCode)
 

@@ -5,6 +5,7 @@ package dream_test
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/containers"
+	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement/client"
 	storageService "github.com/taubyte/tau/services/storage"
@@ -39,7 +41,15 @@ func TestAGuestDialsAChannelAndASecondGuestAnswers(t *testing.T) {
 	require.Equal(t, "/server", spec.Reaches[0].Settings["serve/name"])
 
 	// The dial lands inside the other guest: only it could prefix the protocol name.
-	res, err := r.onCarrying(t.Context(), r.function("dialer"), http.MethodPost, "/dial/reserve", "hello")
+	// A dial nothing answers yet is sent again, as the channel's contract says a
+	// caller does: nothing is placed until a worker has reported itself.
+	var res *invoke.Response
+	for deadline := time.Now().Add(placedBudget); ; time.Sleep(50 * time.Millisecond) {
+		res, err = r.onCarrying(t.Context(), r.function("dialer"), http.MethodPost, "/dial/reserve", "hello")
+		if err != nil || !strings.HasPrefix(string(res.Body), "no-answer:") || time.Now().After(deadline) {
+			break
+		}
+	}
 	require.NoError(t, err)
 	require.Equal(t, 200, res.Status, string(res.Body))
 	require.Equal(t, "reserve:hello", string(res.Body))

@@ -20,4 +20,9 @@ const (
 	// most a 2-4s heartbeat timeout, one 4s election and 2s of polling, so 10s; 30s is
 	// 3x.
 	electionBudget = 30 * time.Second
+
+	// placedBudget is a cloud's edge going from nothing placed to a worker placement
+	// names: a worker reports itself to placement when it starts and every 10s
+	// (services/worker/placement.go), so 30s is three reports.
+	placedBudget = 30 * time.Second
 )

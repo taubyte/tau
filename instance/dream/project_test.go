@@ -180,15 +180,23 @@ func (r *running) ask(t *testing.T, method, path string) *httptest.ResponseRecor
 }
 
 // askCarrying is ask with the body named, so two projects on one key write
-// different values and shared storage would show.
+// different values and shared storage would show. A 503 is sent again, as a client
+// sends it: the edge answers one while placement names no worker yet, until a worker
+// has reported itself.
 func (r *running) askCarrying(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequest(method, "http://"+r.host+path, bytes.NewReader([]byte(body)))
-	req.Host = r.host
-	w := httptest.NewRecorder()
-	r.node.Handler().ServeHTTP(w, req)
-	return w
+	deadline := time.Now().Add(placedBudget)
+	for {
+		req := httptest.NewRequest(method, "http://"+r.host+path, bytes.NewReader([]byte(body)))
+		req.Host = r.host
+		w := httptest.NewRecorder()
+		r.node.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable || time.Now().After(deadline) {
+			return w
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // on puts the request to the named node's worker, which ask cannot: a gateway
@@ -360,10 +368,11 @@ func deploy(t testing.TB, name, host string) *running {
 func deployServing(t testing.TB, name, host string, services ...string) *running {
 	t.Helper()
 
-	// SOMEBODY BUILDS IT: the project is built as a push is, by a builder, linked
-	// in auth's project table, in a cloud whose cm answers the region's settings,
-	// which storage and the databases wait for.
-	for _, need := range []string{service.PLM, service.Builder, service.Auth, service.CM} {
+	// SOMEBODY BUILDS IT AND PLACES IT: the project is built as a push is, by a
+	// builder, linked in auth's project table, in a cloud whose cm answers the
+	// region's settings, which storage and the databases wait for, and whose
+	// placement names the workers a request goes to.
+	for _, need := range []string{service.PLM, service.Builder, service.Auth, service.CM, service.Placement} {
 		if !slices.Contains(services, need) {
 			services = append(services, need)
 		}
@@ -759,7 +768,7 @@ type cloud struct {
 
 // fleetServices is what every node of a fleet runs.
 var fleetServices = []string{
-	service.Manifests, service.Worker, service.Gateway, service.CM,
+	service.Manifests, service.Worker, service.Gateway, service.CM, service.Placement,
 	service.Database, service.Primitives, storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth}
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per

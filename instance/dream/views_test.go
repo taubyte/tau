@@ -43,6 +43,7 @@ func inRegionAt(t *testing.T, region, name, host string) (*running, *nodeDream.C
 		Services: []string{
 			service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives,
 			storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth, service.CM,
+			service.Placement,
 		},
 		Configure: func(_ int, c *instance.Config) { c.Region = region },
 		Container: containers.Docker,

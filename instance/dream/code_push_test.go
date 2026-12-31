@@ -30,6 +30,7 @@ func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 		Services: []string{
 			service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives,
 			storageService.Descriptor.Name, service.Registry, service.PLM, service.Builder, service.Auth, service.CM,
+			service.Placement,
 		},
 		Container: containers.Docker,
 	})
