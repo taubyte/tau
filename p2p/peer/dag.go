@@ -173,6 +173,10 @@ func (d *DAGService) Close() error {
 // The frozen ipfs-lite defaults (CIDv1, sha2-256, balanced layout, default
 // chunker, RawLeaves false) determine the CID and must not change.
 func (d *DAGService) AddFile(ctx context.Context, r io.Reader, _ any) (ipld.Node, error) {
+	return addFile(d, r)
+}
+
+func addFile(to ipld.DAGService, r io.Reader) (ipld.Node, error) {
 	prefix, err := merkledag.PrefixForCidVersion(1)
 	if err != nil {
 		return nil, fmt.Errorf("bad CID version: %w", err)
@@ -181,7 +185,7 @@ func (d *DAGService) AddFile(ctx context.Context, r io.Reader, _ any) (ipld.Node
 	prefix.MhLength = -1
 
 	dbp := ihelpers.DagBuilderParams{
-		Dagserv:    d,
+		Dagserv:    to,
 		Maxlinks:   ihelpers.DefaultLinksPerBlock,
 		CidBuilder: &prefix,
 	}

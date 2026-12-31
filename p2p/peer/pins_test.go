@@ -2,14 +2,16 @@ package peer
 
 import (
 	"context"
+	"fmt"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/ipfs/boxo/ipld/merkledag"
 	blocks "github.com/ipfs/go-block-format"
 	"github.com/ipfs/go-cid"
+	ipld "github.com/ipfs/go-ipld-format"
+	"github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
 	"github.com/taubyte/tau/p2p/keypair"
 )
@@ -190,30 +192,95 @@ func TestAPinAwaitedBeforeItsBlocksArriveKeepsThemAsTheyDo(t *testing.T) {
 
 // A collection waits for every lease: a write and the pin that keeps it are never
 // split by one.
-func TestACollectionWaitsForEveryLease(t *testing.T) {
+// written is every block under root, read from dag.
+func written(t *testing.T, dag ipld.DAGService, root cid.Cid) []cid.Cid {
+	t.Helper()
+	var all []cid.Cid
+	seen := cid.NewSet()
+	require.NoError(t, merkledag.Walk(t.Context(), merkledag.GetLinksWithDAG(dag), root, func(c cid.Cid) bool {
+		if !seen.Visit(c) {
+			return false
+		}
+		all = append(all, c)
+		return true
+	}))
+	return all
+}
+
+// A write's blocks are kept by the write until it ends, by a collection that runs
+// between any two of them too.
+func TestAWritesBlocksAreKeptUntilItEnds(t *testing.T) {
 	ctx := t.Context()
 	n := testNet(t).Mock(ctx)
 	defer n.Close()
-	pins := n.Pins()
-	lease := pins.Lease()
+	registry := scopeOf(t, n, "registry")
 
-	var done atomic.Bool
-	go func() {
-		n.Collect(ctx)
-		done.Store(true)
-	}()
-	root, all := added(t, n, big("leased "))
-	time.Sleep(50 * time.Millisecond)
-	require.False(t, done.Load(), "a collection ran during a lease")
-	require.NoError(t, lease.Pin(ctx, "leased", root, Tree))
-	lease.Release()
-	lease.Release()
-
-	require.Eventually(t, done.Load, 5*time.Second, 10*time.Millisecond)
+	pinned := registry.Pins().Writing(dagOf(t, n))
+	root, err := pinned.AddFile(ctx, strings.NewReader(big("pinned ")))
+	require.NoError(t, err)
+	all := written(t, dagOf(t, n), root.Cid())
+	collect(t, n)
+	for _, c := range all {
+		require.True(t, here(t, n, c), "a block of a write under way was deleted")
+	}
+	require.NoError(t, pinned.Pin(ctx, "kept", root.Cid(), Tree))
+	require.NoError(t, registry.Pins().Sync(ctx))
+	collect(t, n)
 	for _, c := range all {
 		require.True(t, here(t, n, c))
 	}
-	require.NoError(t, pins.Sync(ctx))
+
+	dropped := registry.Pins().Writing(dagOf(t, n))
+	other, err := dropped.AddFile(ctx, strings.NewReader(big("dropped ")))
+	require.NoError(t, err)
+	b, err := blocks.NewBlockWithCid([]byte("a block"), cid.NewCidV1(cid.Raw, mustSum(t, "a block")))
+	require.NoError(t, err)
+	require.NoError(t, dropped.WriteBlock(ctx, b))
+	collect(t, n)
+	require.True(t, here(t, n, other.Cid()))
+	require.True(t, here(t, n, b.Cid()))
+	dropped.Release()
+	dropped.Release()
+	collect(t, n)
+	require.False(t, here(t, n, other.Cid()), "a write let go kept its blocks")
+	require.False(t, here(t, n, b.Cid()))
+
+	held := registry.Pins().Writing(dagOf(t, n))
+	nd, err := held.AddFile(ctx, strings.NewReader(big("held ")))
+	require.NoError(t, err)
+	h := held.Keep(nd.Cid(), Tree)
+	collect(t, n)
+	require.True(t, here(t, n, nd.Cid()))
+	h.Release()
+	collect(t, n)
+	require.False(t, here(t, n, nd.Cid()))
+}
+
+func mustSum(t *testing.T, s string) multihash.Multihash {
+	t.Helper()
+	mh, err := multihash.Sum([]byte(s), multihash.SHA2_256, -1)
+	require.NoError(t, err)
+	return mh
+}
+
+// A collection waits for a pin being written, and a pin for a collection running.
+func TestAPinLandsWhollyBeforeOrAfterACollection(t *testing.T) {
+	ctx := t.Context()
+	n := testNet(t).Mock(ctx)
+	defer n.Close()
+	for i := range 20 {
+		w := n.Pins().Writing(dagOf(t, n))
+		nd, err := w.AddFile(ctx, strings.NewReader(big(fmt.Sprintf("race %d ", i))))
+		require.NoError(t, err)
+		var wg sync.WaitGroup
+		wg.Go(func() { n.Collect(ctx) })
+		require.NoError(t, w.Pin(ctx, "raced", nd.Cid(), Tree))
+		wg.Wait()
+		collect(t, n)
+		for _, c := range written(t, dagOf(t, n), nd.Cid()) {
+			require.True(t, here(t, n, c))
+		}
+	}
 }
 
 func TestOnlyARottedBlockIsDeletedAsRotted(t *testing.T) {

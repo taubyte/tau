@@ -28,10 +28,10 @@ const (
 
 var pinsPrefix = datastore.NewKey("/pins")
 
-// pinning is the node's record of what the things running on it keep of its blocks,
-// and the lock its collector takes against every write and fetch: a lease holds it
-// shared from a block's first write to the pin that keeps it, so no collection runs
-// between the two.
+// pinning is the node's record of what the things running on it keep of its blocks:
+// pins, written to the node's store, and holds, kept in memory. A collection takes mu
+// to write while it marks and sweeps; a hold or a pin takes it to read while it is
+// recorded, so each lands wholly before a collection or wholly after one.
 type pinning struct {
 	store datastore.Batching
 	mu    sync.RWMutex
@@ -89,51 +89,27 @@ type Pins struct {
 	owner string
 }
 
-// Lease holds the node's collector off until Release. Pin and Unpin on a lease take
-// no lock of their own; Pins' do, so a lease's holder pins through the lease.
-type Lease struct {
-	pins Pins
-	once sync.Once
-}
-
-// Lease holds the collector off: for writing or fetching blocks, then pinning them.
-func (p Pins) Lease() *Lease {
-	p.p.mu.RLock()
-	return &Lease{pins: p}
-}
-
-func (l *Lease) Release() { l.once.Do(l.pins.p.mu.RUnlock) }
-
-// Pin keeps c, as kind says, for ref. Pinning a root whose blocks are not here yet is
-// how a fetch starts: what arrives under it is kept as it arrives.
-func (l *Lease) Pin(ctx context.Context, ref string, c cid.Cid, kind Kind) error {
+// Pin keeps c, as kind says, for ref. What is not here yet of it is kept as it
+// arrives. A pin written while a collection runs waits for it to end, so what the
+// caller wants kept must be held (Hold, Writing) until the pin is written.
+func (p Pins) Pin(ctx context.Context, ref string, c cid.Cid, kind Kind) error {
 	if kind != Tree && kind != Block {
 		return fmt.Errorf("peer: %q is no kind of pin", kind)
 	}
-	if err := l.pins.p.store.Put(ctx, pinKey(c, l.pins.owner, ref), []byte{byte(kind)}); err != nil {
+	p.p.mu.RLock()
+	defer p.p.mu.RUnlock()
+	if err := p.p.store.Put(ctx, pinKey(c, p.owner, ref), []byte{byte(kind)}); err != nil {
 		return fmt.Errorf("peer: pinning %s for %s: %w", c, ref, err)
 	}
 	return nil
 }
 
 // Unpin lets go of c for ref. A pin not held is no error.
-func (l *Lease) Unpin(ctx context.Context, ref string, c cid.Cid) error {
-	if err := l.pins.p.store.Delete(ctx, pinKey(c, l.pins.owner, ref)); err != nil {
+func (p Pins) Unpin(ctx context.Context, ref string, c cid.Cid) error {
+	if err := p.p.store.Delete(ctx, pinKey(c, p.owner, ref)); err != nil {
 		return fmt.Errorf("peer: unpinning %s for %s: %w", c, ref, err)
 	}
 	return nil
-}
-
-func (p Pins) Pin(ctx context.Context, ref string, c cid.Cid, kind Kind) error {
-	l := p.Lease()
-	defer l.Release()
-	return l.Pin(ctx, ref, c, kind)
-}
-
-func (p Pins) Unpin(ctx context.Context, ref string, c cid.Cid) error {
-	l := p.Lease()
-	defer l.Release()
-	return l.Unpin(ctx, ref, c)
 }
 
 // Pinned reports whether this owner keeps c for ref.
