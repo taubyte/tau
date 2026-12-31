@@ -356,7 +356,9 @@ whatever its other tests cover:
 - the queue: `services/primitives/queue_model_test.go`, `queue_history_test.go` and
   `queue_orderings_test.go`;
 - the protocol cache: `pkg/protocolcache` (`model_test.go`, `trace_test.go`,
-  `driver_test.go`).
+  `driver_test.go`);
+- a node's pins and its collector: `p2p/peer/pins_orderings_test.go` and
+  `pins_history_test.go`.
 
 ### Why this is a rule and not a preference
 
