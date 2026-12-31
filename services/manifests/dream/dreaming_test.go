@@ -3,6 +3,7 @@
 package dream_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/mesh"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/p2p/rpc/rpctest"
 	manifests "github.com/taubyte/tau/services/manifests/client"
 	manifestsDream "github.com/taubyte/tau/services/manifests/dream"
 
@@ -50,10 +52,12 @@ func TestAPublishOnOneNodeResolvesOnAnother(t *testing.T) {
 	toB := dial(t, nodes[a], b)
 	toA := dial(t, nodes[b], a)
 
-	_, err = toB.Publish(t.Context(), connect.NewRequest(&manifestsv1.PublishRequest{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 64MB"),
+	require.NoError(t, rpc.Retry{}.Repeat(t.Context(), published{}, func(ctx context.Context) error {
+		_, err := toB.Publish(ctx, connect.NewRequest(&manifestsv1.PublishRequest{
+			Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("memory: 64MB"),
+		}))
+		return err
 	}))
-	require.NoError(t, err)
 
 	// The CRDT is eventually consistent, so the assertion is that it arrives,
 	// not that it has already arrived.
@@ -73,10 +77,19 @@ func TestAPublishOnOneNodeResolvesOnAnother(t *testing.T) {
 
 	// And the object it names came across too, which is the half that actually
 	// carries the user's configuration.
-	obj, err := toA.Object(t.Context(), connect.NewRequest(&manifestsv1.ObjectRequest{Object: pointer.GetObject()}))
-	require.NoError(t, err)
+	var obj *connect.Response[manifestsv1.CompiledProject]
+	require.NoError(t, rpc.Retry{}.Repeat(t.Context(), rpc.Reads{}, func(ctx context.Context) error {
+		obj, err = toA.Object(ctx, connect.NewRequest(&manifestsv1.ObjectRequest{Object: pointer.GetObject()}))
+		return err
+	}))
 	require.Equal(t, []byte("memory: 64MB"), obj.Msg.GetCompiled())
 }
+
+// published is when a publish is sent again: manifests takes a publication sent again
+// after its answer was lost as the one it already made (State.publishedAgain).
+type published struct{}
+
+func (published) Again(err error) bool { return rpc.Lost(err) || rpctest.SendAgain(err) }
 
 func nodesByID(m *mesh.Mesh) map[string]peer.Node {
 	out := map[string]peer.Node{}
