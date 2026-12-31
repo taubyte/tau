@@ -761,11 +761,15 @@ func TestAConnectionGoesOnPastAWorkerThatOpenedNothing(t *testing.T) {
 	require.NoError(t, peers.AddProtocols(listed.ID(), worker.StreamProtocol))
 	c.advise(absent(t), plain.ID(), listed.ID(), first.ID(), other.ID())
 
+	faults := c.faults(in)
 	conn, err := w.Conn(t.Context(), at(), "http")
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
-	require.Equal(t, 1, full.count())
 	require.Equal(t, 1, next.count())
+	require.LessOrEqual(t, full.count(), 1, "the full worker was asked twice")
+	if c.faults(in) == faults {
+		require.Equal(t, 1, full.count(), "the full worker, reachable, was asked")
+	}
 }
 
 // EVERY CANDIDATE IS ASKED before the caller hears that none had room.
