@@ -139,7 +139,7 @@ var Table = map[string]map[string]Class{
 	// A ring's public half and the keyring's health are metadata; a stored key is
 	// key material, encrypted or not, and so is a partial decryption of one.
 	"tau.keyring.v1.KeyringService": {
-		"Rings": R, "Store": W, "Key": S, "Partial": S, "GenesisPartial": S, "Delete": W, "Health": R,
+		"Rings": R, "Store": W, "Key": S, "Partial": S, "GenesisPartial": S, "Release": W, "Health": R,
 	},
 	"tau.keyring.v1.DealerService": {"Contribute": W, "Replay": S},
 	// cm hands a certificate's private key out through Obtain, which may also order
